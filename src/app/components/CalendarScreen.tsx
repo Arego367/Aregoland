@@ -1,10 +1,9 @@
-import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ColorPicker from "./ColorPicker";
-import IconPicker from "./IconPicker";
 import {
   PALETTE_BORDER_CLASS,
   PALETTE_NAME_KEYS,
@@ -17,17 +16,39 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
-import ProfileAvatar from "./ProfileAvatar";
-import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
+import {
+  CalendarRange,
+  CalendarX2,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Trash2,
+  Edit2,
+  Copy,
+  Clock,
+  Search,
+  Repeat,
+  UserPlus,
+  Check,
+  XCircle,
+  Settings,
+  ChevronDown,
+  Tag,
+  Save,
+  EyeOff,
+  ListFilter,
+  AlertTriangle,
+  ClipboardCheck,
+} from "lucide-react";
+import AppHeader, { SCREEN_EDGE } from "./AppHeader";
+import AppMenu from "./AppMenu";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
-import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
-import Tabs from "./Tabs";
 import MultiSelect from "./MultiSelect";
 import Badge from "./Badge";
 import DurationInput from "./DurationInput";
@@ -43,13 +64,25 @@ import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import GuardianHiddenSpacesNotice from "./GuardianHiddenSpacesNotice";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
-import SettingsCard from "./SettingsCard";
 import RadioCardGroup from "./RadioCardGroup";
-import { CenteredDialog, BottomSheet, ConfirmDialog, FullScreenDialog, DialogTitle, OVERLAY_BG, type Layer } from "@/app/components/ui/AppDialog";
-import Toggle, { ToggleTrack } from "@/app/components/Toggle";
+import { BottomSheet, ConfirmDialog, FullScreenDialog, DialogTitle, OVERLAY_BG } from "@/app/components/ui/AppDialog";
+import { ToggleTrack } from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
-import { DragArea, SortableList, moveItem, useDraggable, useDropTarget, useSortableItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
+import type {
+  CalendarEvent,
+  RecurrenceFreq,
+  CalendarLayer,
+  EventInvitee,
+  InviteStatus,
+  TimeBlock,
+  TimeBlockException,
+  CalendarLabel,
+  CalendarEventDefaults,
+  CalendarBirthday,
+  EventReminder,
+  EventReminderPreset,
+} from "@/app/types";
+import { DragArea, useDraggable, useDropTarget, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import { SwipeArea } from "@/app/components/ui/Swipe";
 import { buildRRule, isRRuleEditableInForm, parseRRule, rruleLabel, type RecurrenceScope } from "@/app/lib/rrule";
 import {
@@ -59,23 +92,46 @@ import {
   getMonthGrid,
   computeRollingDates,
   computeRollingDatesBefore,
-  YEAR_PICKER_ROW_H,
-  YEAR_PICKER_TOTAL_HEIGHT,
-  yearPickerScrollTop,
-  visibleYearRange,
-  yearsForRows,
 } from "@/app/lib/calendar-grid";
-import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, occurrenceSkipDays, skippedDaySet, withMovedSkipDays, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
-import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
-import { blockAtMinute, isBlockWindowValid } from "@/app/lib/block-dnd";
-import { parseBirthdayDE, birthdayDateInYear, birthdayAges, isValidDayMonth } from "@/app/lib/calendar-birthdays";
-import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
+import {
+  shiftDate,
+  daysBetween,
+  resolveSpan,
+  eventSegments,
+  expandEventSegments,
+  segmentToDisplayEvent,
+  hasSpan,
+  fromMinutes,
+  MINUTES_PER_DAY,
+  occurrenceSkipDays,
+  skippedDaySet,
+  withMovedSkipDays,
+  type DisplayEvent,
+  type SpanInput,
+} from "@/app/lib/event-span";
+import { blocksOnDate, resolveBlockOnDate } from "@/app/lib/block-substitute";
+import { blockAtMinute } from "@/app/lib/block-dnd";
+import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
+import {
+  scheduleReminder as scheduleSWReminder,
+  cancelReminder,
+  checkReminders,
+  scheduleBlockReminder,
+  rescheduleAllTaskNudges,
+} from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
-import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { loadContacts } from "@/app/auth/contacts";
+import CalendarSettingsTab, { type CalendarSettingsSection } from "./settings/CalendarSettingsTab";
+import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
+import { loadDaysConfig, saveDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
+import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
+import { DatePickerSheet } from "./DateTimePickers";
+import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
+import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
+import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
-import { loadContactNotes } from "@/app/lib/contact-notes";
 import { resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -85,27 +141,12 @@ import {
   stampUpdatedAt,
   broadcastEventUpsert,
   broadcastEventRemove,
-  broadcastBlockUpsert,
-  broadcastBlockRemove,
-  broadcastBirthdayUpsert,
-  broadcastBirthdayRemove,
   broadcastLabelUpsert,
   broadcastLabelRemove,
-  broadcastBlockTypeUpsert,
 } from "@/app/lib/calendar-sync";
 // Die Schlüssel beim Eigentümer holen, nicht über `calendar-sync` (1685q).
-import { TIME_BLOCKS_KEY, BIRTHDAYS_KEY, LAYERS_KEY, LABELS_KEY } from "@/app/lib/calendar-keys";
-import {
-  BLOCK_TYPE_ICON_KEYS,
-  BLOCK_TYPE_ICON_NAME_KEYS,
-  blockTypeIconComponent,
-  resolveBlockTypes,
-  getBlockTypeDef,
-  blockTypeLabel,
-  blockTypeLocksPriority,
-  loadBlockTypeCatalog,
-  saveBlockTypeCatalog,
-} from "@/app/lib/block-types";
+import { LAYERS_KEY, LABELS_KEY } from "@/app/lib/calendar-keys";
+import { blockTypeLocksPriority } from "@/app/lib/block-types";
 import DayView from "./DayView";
 import {
   loadAlternativeProposals,
@@ -113,34 +154,15 @@ import {
   subscribeAltProposalsChanged,
   type ReceivedEventAlternativeProposal,
 } from "@/app/lib/event-alternative-proposals";
-import SlotRequestForm from "./SlotRequestForm";
-import SlotPickerModal from "./SlotPickerModal";
-import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
-import CookbookManager from "./CookbookManager";
-import ShoppingListManager from "./ShoppingListManager";
-import { EventsOverviewSheet, TasksOverviewSheet, ListsOverviewSheet } from "./CalendarOverviews";
-import type { SlotCandidate, TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
+import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
 import type { TaskInvitedMember, TaskList, TaskListInvitedMember, TaskStatus } from "@/app/types";
-import {
-  loadSlotRequests,
-  loadSlotOutbox,
-  removeSlotRequest,
-  updateSlotRequestStatus,
-  updateSlotOutboxStatus,
-  removeSlotOutboxEntry,
-  subscribeSlotRequestsChanged,
-  type ReceivedSlotRequest,
-  type OutboxSlotRequest,
-} from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree, CookingPot, ShoppingCart, CornerDownRight } from "lucide-react";
-import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
+import { Inbox, Plus, CornerDownRight } from "lucide-react";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import {
   buildRoomTaskCalendarEvents,
   buildChildRoomTaskCalendarEvents,
   isRoomTaskEventId,
-  isRoomTaskChildEventId,
   parseRoomTaskEventId,
   parseRoomTaskChildEventId,
 } from "@/app/lib/calendar-room-tasks-bridge";
@@ -154,7 +176,6 @@ import {
   loadOutbox as loadProposalOutbox,
   loadInbox as loadProposalInbox,
   addOutboxEntry as addProposalOutboxEntry,
-  setOutboxStatus as setProposalOutboxStatus,
   removeInboxEntry as removeProposalInboxEntry,
   loadCalendarSpaceFilter,
   filterBySpaceFilter,
@@ -165,7 +186,6 @@ import {
 import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
 import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
-import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
 
@@ -292,23 +312,6 @@ function loadDefaults(): CalendarEventDefaults {
 function saveDefaults(defaults: CalendarEventDefaults) {
   writeLocal(DEFAULTS_KEY, JSON.stringify(defaults));
 }
-
-// ── Birthday Persistence ────────────────────────────────────────────────────
-
-
-function loadBirthdays(): CalendarBirthday[] {
-  return readStoredList<CalendarBirthday>(BIRTHDAYS_KEY);
-}
-
-function saveBirthdays(birthdays: CalendarBirthday[]) {
-  writeLocal(BIRTHDAYS_KEY, JSON.stringify(birthdays));
-  notifyCalendarChanged();
-}
-
-const DEFAULT_BIRTHDAY_REMINDERS: BirthdayReminder[] = [
-  { preset: '1week' },
-  { preset: '1day' },
-];
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -490,7 +493,7 @@ function withdrawnPillLabel(t: (k: string, o?: Record<string, unknown>) => strin
 
 const SLOT_MIN = 30;          // Raster-Schrittweite in Minuten
 const MIN_EVENT_PX = 16;      // Mindesthöhe einer Termin-Pille (Lesbarkeit/Touch)
-const TIME_GUTTER_W = 22;     // Breite des Stunden-Label-Streifens (px). 648: liegt als OVERLAY über der linken Kante des Rasters (kein reservierter Spalten-Platz mehr), damit die Tage-Spalten links bündig am Rand sitzen wie rechts — gleicher Abstand beidseitig. Nur die Termin-Pillen der ersten Spalte werden um diese Breite eingerückt, damit die Uhrzeiten nichts überdecken.
+const TIME_GUTTER_W = 28;     // Breite der Stunden-Spalte links vom Raster (px). Seit 3300d eine EIGENE Spalte (vorher Overlay über der ersten Tages-Spalte, 648); die Kopfzeilen darüber tragen einen gleich breiten Platzhalter, damit die Tage untereinander stehen.
 const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
 
 // 648: flache Navigations-Pfeile im Alltag-Kopf — kein Ballon-Hintergrund (früher
@@ -666,9 +669,6 @@ interface DayTimeColumnProps {
   dragHoverSlot?: { startMin: number; endMin: number } | null;
   /** Drag-Snap: Klick-Datum dieser Spalte — wird in EventPill als Daten-Attribut zur Master-Erkennung mitgegeben */
   dateStr: string;
-  /** 648: linke Einrückung der Termin-Pillen/Bänder (px), damit der Stunden-Label-Overlay
-   *  in der ersten Spalte nichts überdeckt. 0 für alle übrigen Spalten. */
-  labelInsetPx?: number;
 }
 
 /** Drag-fähige Event-Pille — absolut auf der Zeitleiste positioniert (Aufgabe 482). */
@@ -736,36 +736,79 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   );
 }
 
-/** Stunden-Beschriftung als OVERLAY über der linken Raster-Kante (648). Liegt
- *  absolut auf dem Raster, nimmt keinen eigenen Spalten-Platz weg → Tage-Spalten
- *  sitzen links so eng am Rand wie rechts. `pointer-events-none`, damit Klicks auf
- *  die freien Slots darunter durchgehen. Labels links-bündig. */
+/** Stunden-Beschriftung als EIGENE Spalte links vom Raster (3240s, 3300d) —
+ *  vorher lag sie als Overlay über der ersten Tages-Spalte (648), und deren
+ *  Termine mussten um sie herum eingerückt werden. Jetzt steht keine Uhrzeit
+ *  mehr über einem Termin. Jede Zahl sitzt mittig auf ihrer Stunden-Linie; die
+ *  Ränder des Fensters bleiben ohne Zahl (dort wäre sie halb abgeschnitten). */
 function TimeGutter({ windowStartMin, windowEndMin, height }: { windowStartMin: number; windowEndMin: number; height: number }) {
   const range = windowEndMin - windowStartMin;
-  if (height <= 0 || range <= 0) return null;
+  if (height <= 0 || range <= 0) return <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />;
   const pxPerMin = height / range;
   const hourPx = 60 * pxPerMin;
   const labelStep = Math.max(1, Math.ceil(MIN_LABEL_GAP_PX / Math.max(1, hourPx)));
-  const firstHour = Math.ceil(windowStartMin / 60);
+  const firstHour = Math.floor(windowStartMin / 60) + 1;
   const labels: number[] = [];
-  for (let h = firstHour; h * 60 <= windowEndMin; h++) {
+  for (let h = firstHour; h * 60 < windowEndMin; h++) {
     if ((h - firstHour) % labelStep === 0) labels.push(h);
   }
   return (
-    <div
-      className="absolute inset-y-0 pointer-events-none z-[3]"
-      style={{ insetInlineStart: 0, width: TIME_GUTTER_W }}
-      aria-hidden="true"
-    >
+    <div className="relative shrink-0" style={{ width: TIME_GUTTER_W, height }} aria-hidden="true">
       {labels.map((h) => (
         <span
           key={h}
-          className="absolute start-0.5 text-[10px] leading-none tabular-nums text-fg-muted"
-          style={{ top: Math.max(0, (h * 60 - windowStartMin) * pxPerMin) }}
+          className="absolute end-1 -translate-y-1/2 text-[10px] leading-none tabular-nums text-fg-muted"
+          style={{ top: (h * 60 - windowStartMin) * pxPerMin }}
         >
           {String(h).padStart(2, "0")}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** Minute of the day now, refreshed every minute (for the „jetzt" line). */
+function useNowMinute(): { minute: number; dateStr: string } {
+  const read = () => {
+    const d = new Date();
+    return { minute: d.getHours() * 60 + d.getMinutes(), dateStr: toDateStr(d) };
+  };
+  const [now, setNow] = useState(read);
+  useEffect(() => {
+    // Auf die volle Minute ausrichten, dann jede Minute.
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const first = setTimeout(() => {
+      setNow(read());
+      interval = setInterval(() => setNow(read()), 60_000);
+    }, 60_000 - (Date.now() % 60_000));
+    return () => { clearTimeout(first); if (interval) clearInterval(interval); };
+  }, []);
+  return now;
+}
+
+/**
+ * Die Linie „jetzt" (3240s): quer über ALLE gezeigten Tage, sobald heute
+ * unter ihnen ist und die Uhrzeit im Stunden-Fenster liegt — rechts ein
+ * Kästchen mit der Uhrzeit. Sie nimmt keinen Tipp an; darunter bleibt jede
+ * Stelle des Rasters antippbar.
+ */
+function NowLine({ windowStartMin, windowEndMin, height, nowMinute }: { windowStartMin: number; windowEndMin: number; height: number; nowMinute: number }) {
+  const { t } = useTranslation();
+  const range = windowEndMin - windowStartMin;
+  if (height <= 0 || range <= 0 || nowMinute < windowStartMin || nowMinute >= windowEndMin) return null;
+  const top = (nowMinute - windowStartMin) * (height / range);
+  const time = formatMinuteOfDay(nowMinute);
+  return (
+    <div
+      role="img"
+      aria-label={t('calendar.nowLineLabel', { time })}
+      className="absolute end-0 h-0.5 bg-accent pointer-events-none"
+      style={{ top: top - 1, insetInlineStart: TIME_GUTTER_W, zIndex: 4 }}
+    >
+      <span className="absolute -start-1 -top-[3px] w-2 h-2 rounded-full bg-accent" aria-hidden="true" />
+      <span className="absolute end-0 top-1/2 -translate-y-1/2 px-1 py-0.5 rounded bg-accent text-accent-fg text-[10px] font-bold leading-none tabular-nums" aria-hidden="true">
+        {time}
+      </span>
     </div>
   );
 }
@@ -781,7 +824,6 @@ function DayTimeColumn({
   timeBlocks,
   dragHoverSlot,
   dateStr,
-  labelInsetPx = 0,
 }: DayTimeColumnProps) {
   const range = windowEndMin - windowStartMin;
   const timed = useMemo(() => timedEventsOf(events), [events]);
@@ -861,7 +903,7 @@ function DayTimeColumn({
           <div
             key={`band:${tb.id}:${i}`}
             className={`absolute end-0 overflow-hidden ${tc.bgFaint}`}
-            style={{ top, height: h, insetInlineStart: labelInsetPx, zIndex: 0 }}
+            style={{ top, height: h, insetInlineStart: 0, zIndex: 0 }}
           >
             <span className={`block truncate px-1.5 pt-0.5 text-[10px] leading-none ${tc.textFaint}`}>
               {tb.name}
@@ -943,7 +985,7 @@ function DayTimeColumn({
 
       {/* Termin-Pillen — im eingerückten Container (648): in der ersten Spalte um den
           Stunden-Label-Overlay eingerückt, sonst volle Breite (insetInlineStart 0). */}
-      <div className="absolute inset-y-0" style={{ insetInlineStart: labelInsetPx, insetInlineEnd: 0 }}>
+      <div className="absolute inset-y-0 start-0 end-0">
         {laid.map(({ ev, lane, lanes }) => {
           const s = Math.max(ev.startMin, windowStartMin);
           const e = Math.min(ev.endMin, windowEndMin);
@@ -972,136 +1014,9 @@ function DayTimeColumn({
 // ── Time Blocks ─────────────────────────────────────────────────────────────
 
 
-/** Migrate legacy DND: merge allowedMessagers + allowedCallers → allowedContacts */
-function migrateDnd(dnd?: DoNotDisturbSettings): DoNotDisturbSettings | undefined {
-  if (!dnd) return undefined;
-  if (dnd.allowedContacts !== undefined && !dnd.allowedMessagers && !dnd.allowedCallers) return dnd;
-  const merged = new Set([...(dnd.allowedMessagers ?? []), ...(dnd.allowedCallers ?? [])]);
-  return { enabled: dnd.enabled, allowedContacts: [...merged], notificationMode: dnd.notificationMode };
-}
-
-/** Migrate old TimeBlock format (single dayOfWeek, type-based) to new format */
-function migrateTimeBlock(b: TimeBlock & { dayOfWeek?: number; type?: TimeBlockType }): TimeBlock {
-  const base: TimeBlock = (b.daysOfWeek && b.name !== undefined && b.priority !== undefined)
-    ? b
-    : {
-        id: b.id,
-        name: b.name ?? (b.type === "work" ? "Arbeit" : b.type === "interruptible" ? "Unterbrechbar" : b.type === "buffer" ? "Puffer" : "Verfügbar"),
-        daysOfWeek: b.daysOfWeek ?? (b.dayOfWeek !== undefined ? [b.dayOfWeek] : [0]),
-        startTime: b.startTime,
-        endTime: b.endTime,
-        isInterruptible: b.isInterruptible ?? (b.type === "interruptible"),
-        priority: b.priority ?? 0,
-        bufferBefore: b.bufferBefore,
-        bufferAfter: b.bufferAfter,
-      };
-  return { ...base, doNotDisturb: migrateDnd(base.doNotDisturb) };
-}
-
-function loadTimeBlocks(): TimeBlock[] {
-  try {
-    const raw: TimeBlock[] = JSON.parse(readLocal(TIME_BLOCKS_KEY) ?? "[]");
-    const migrated = raw.map(migrateTimeBlock);
-    // Ensure unique priorities
-    migrated.forEach((b, i) => { if (b.priority === 0 && i > 0) b.priority = i; });
-    return migrated.sort((a, b) => a.priority - b.priority);
-  } catch { return []; }
-}
-
-function saveTimeBlocks(blocks: TimeBlock[]) {
-  // Re-index priorities before saving
-  const indexed = blocks.map((b, i) => ({ ...b, priority: i }));
-  writeLocal(TIME_BLOCKS_KEY, JSON.stringify(indexed));
-  // Gleicher Event-Name wie der Sync-Empfangspfad (calendar-sync.ts), damit die
-  // offene Alltag-Ansicht Block-Pillen/Picker live nachzieht (5.58). Der
-  // CalendarScreen hört auch darauf, lädt aber nur neu und schreibt nicht —
-  // keine Schleife.
-  window.dispatchEvent(new Event("aregoland-calendar-time-blocks-changed"));
-}
-
-/** Zeitblock-Farbe: gespeicherter Wert (Ton-Name, alter Farb-Name oder alte
- *  Hex-Farbe) → Tönung, Rand und Schrift eines Palette-Tons (0.1.2/0.1.42).
- *  `bgFaint` ist derselbe Ton, nur ohne eigene Abstufung: eine zweite, noch
- *  blassere Stufe hätte die Kontrast-Norm gerissen. */
-function tbColor(color?: string): { bg: string; bgFaint: string; border: string; text: string; textFaint: string } {
-  const tone = toPaletteTone(color);
-  const soft = PALETTE_SOFT_CLASS[tone];
-  const text = PALETTE_TEXT_CLASS[tone];
-  return {
-    bg: soft,
-    bgFaint: soft,
-    border: PALETTE_BORDER_CLASS[tone],
-    text,
-    textFaint: text,
-  };
-}
 
 // ── Days-View Config Persistence ────────────────────────────────────────────
 
-const DAYS_CONFIG_KEY = localKey("aregoland_calendar_days_config", {
-  stays: "device",
-  why: "Spaltenzahl und Stunden-Fenster der Tage-Ansicht passen sich dem Bildschirm dieses Geräts an.",
-});
-
-interface DaysConfig {
-  count: number;          // 1–5
-  selectedDays: number[]; // 0=Mo … 6=So (subset)
-  startHour: number;      // 0–23 — untere Kante des sichtbaren Stunden-Fensters
-  endHour: number;        // 1–24 — obere Kante (> startHour)
-}
-
-const DEFAULT_DAYS_CONFIG: DaysConfig = { count: 3, selectedDays: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 };
-
-function loadDaysConfig(): DaysConfig {
-  try {
-    const raw = JSON.parse(readLocal(DAYS_CONFIG_KEY) ?? "null");
-    if (raw && typeof raw.count === "number" && Array.isArray(raw.selectedDays)) {
-      // Stunden-Fenster: clampen + sicherstellen, dass end > start (sonst Default 0–24).
-      let startHour = typeof raw.startHour === "number" ? Math.max(0, Math.min(23, Math.round(raw.startHour))) : 0;
-      let endHour = typeof raw.endHour === "number" ? Math.max(1, Math.min(24, Math.round(raw.endHour))) : 24;
-      if (endHour <= startHour) { startHour = 0; endHour = 24; }
-      // Ganze Zahl 1–5 und nur echte Wochentage 0–6, je einmal (2944b #24) —
-      // ein fremder oder kaputter Stand ließe sonst die Tage-Ansicht leer laufen.
-      const count = Number.isFinite(raw.count) ? Math.max(1, Math.min(5, Math.round(raw.count))) : DEFAULT_DAYS_CONFIG.count;
-      const days = [...new Set((raw.selectedDays as unknown[]).filter(
-        (d): d is number => typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 6,
-      ))].sort((a, b) => a - b);
-      return {
-        count,
-        selectedDays: days.length > 0 ? days : [0],
-        startHour,
-        endHour,
-      };
-    }
-  } catch { /* ignore */ }
-  return DEFAULT_DAYS_CONFIG;
-}
-
-function saveDaysConfig(cfg: DaysConfig) {
-  writeLocal(DAYS_CONFIG_KEY, JSON.stringify(cfg));
-  // 2944d #14: das Alltag-Widget zeigt dieselbe Tage-Anzahl — neu spiegeln.
-  try { window.dispatchEvent(new Event("aregoland-calendar-days-config-changed")); } catch { /* kein window */ }
-}
-
-/** Format days array as compact string: Mo–Fr, Di, etc. */
-function formatDays(days: number[], weekdays: string[]): string {
-  if (days.length === 0) return "";
-  if (days.length === 7) return `${weekdays[0]}–${weekdays[6]}`;
-  const sorted = [...days].sort((a, b) => a - b);
-  // Check for consecutive ranges
-  const ranges: string[] = [];
-  let start = sorted[0];
-  let end = sorted[0];
-  for (let i = 1; i <= sorted.length; i++) {
-    if (i < sorted.length && sorted[i] === end + 1) {
-      end = sorted[i];
-    } else {
-      ranges.push(start === end ? weekdays[start] : `${weekdays[start]}–${weekdays[end]}`);
-      if (i < sorted.length) { start = sorted[i]; end = sorted[i]; }
-    }
-  }
-  return ranges.join(", ");
-}
 
 // ── Reminder Scheduling (delegated to Service Worker) ───────────────────────
 
@@ -1377,6 +1292,8 @@ interface CalendarScreenProps {
    * danach zurück in den Kreis. App.tsx schaltet um.
    */
   onCircleCreateDone?: () => void;
+  /** Opens a contact's card — a birthday from contacts is changed there (3300f). */
+  onOpenContact?: (deviceId: string) => void;
 }
 
 export default function CalendarScreen({
@@ -1396,6 +1313,7 @@ export default function CalendarScreen({
   circleCreatePreset = null,
   onCircleCreatePresetConsumed,
   onCircleCreateDone,
+  onOpenContact,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
@@ -1534,45 +1452,10 @@ export default function CalendarScreen({
   const blockCreatedRef = useRef<((blockId: string) => void) | null>(null);
   /** Zuletzt aus dem Aufgaben-Dialog heraus angelegter Block. */
   const lastCreatedBlockRef = useRef<string | null>(null);
-  const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(loadBirthdays);
-  // Wie bei den Terminen (2944b #7): nächster Stand aus dem aktuellen, dann
-  // speichern + setzen, dann die Nebenwirkungen — nie im Updater.
-  const birthdaysRef = useRef(birthdays);
-  useLayoutEffect(() => { birthdaysRef.current = birthdays; }, [birthdays]);
-  const commitBirthdays = useCallback((next: CalendarBirthday[]) => {
-    birthdaysRef.current = next;
-    saveBirthdays(next);
-    setBirthdays(next);
-  }, []);
-  const [birthdayManager, setBirthdayManager] = useState<null | { defaultOpenId: string | null }>(null);
-  // 1080a — Persönliche Terminanfragen (Slot-Requests)
-  const [slotRequests, setSlotRequests] = useState<ReceivedSlotRequest[]>(loadSlotRequests);
-  const [slotOutbox, setSlotOutbox] = useState<OutboxSlotRequest[]>(loadSlotOutbox);
-  const [showSlotRequestForm, setShowSlotRequestForm] = useState(false);
-  const [slotFormPreset, setSlotFormPreset] = useState<StoredContact | null>(null);
-  // Aktiver SlotPicker. Generischer Deskriptor (172e), damit derselbe Picker
-  // sowohl für empfangene Anfragen (Inbox) als auch für die Reaktion auf einen
-  // Gegenvorschlag bei eigenen gesendeten Anfragen (Outbox / Ping-Pong) dient.
-  // `source` entscheidet, welcher Store nach dem Versenden aktualisiert wird;
-  // `initialCounterMode` öffnet das Modal direkt im Gegenvorschlag-Editor.
-  const [activeSlotPicker, setActiveSlotPicker] = useState<{
-    requestId: string;
-    peerDeviceId: string;
-    peerName: string;
-    candidates: SlotCandidate[];
-    note?: string;
-    allowCounter: boolean;
-    initialCounterMode: boolean;
-    source: "inbox" | "outbox";
-  } | null>(null);
-  const [showSlotRequestManager, setShowSlotRequestManager] = useState(false);
-  // Kochbuch-Manager (5.61) — geöffnet aus dem Plus-Dropdown.
-  const [showCookbook, setShowCookbook] = useState(false);
-  // Einkaufslisten-Manager (5.62) — geöffnet aus dem Plus-Dropdown.
-  const [showShopping, setShowShopping] = useState(false);
-  // Gesamt-Listen (842) — Vollbild-Überblick aus dem Drei-Punkte-Menü über
-  // ALLE Termine / Aufgaben / Listen (5.65).
-  const [overview, setOverview] = useState<"events" | "tasks" | "lists" | null>(null);
+  // Geburtstage (5.11, 3300f): aus den Kontakten und selbst eingetragen —
+  // hier nur gelesen; eingetragen wird in Einstellungen → Alltag → Geburtstage.
+  const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(shownBirthdays);
+  useEffect(() => subscribeBirthdaySources(() => setBirthdays(shownBirthdays())), []);
   // Deep-Link aus einer Gesamt-Liste in die DayView-Bearbeiten-Maske (842).
   const [pendingOpenTaskId, setPendingOpenTaskId] = useState<string | null>(null);
   const [pendingOpenListId, setPendingOpenListId] = useState<string | null>(null);
@@ -1588,35 +1471,15 @@ export default function CalendarScreen({
   const [proposalFormDefaults, setProposalFormDefaults] = useState<{ date?: string; startTime?: string }>({});
   const [showProposalInbox, setShowProposalInbox] = useState(false);
   const [visibleSpaceIds, setVisibleSpaceIdsState] = useState<string[] | null>(() => loadCalendarSpaceFilter());
-  // 1110: Tage-Tab Settings-Dropdown (Tagesanzahl + Wochentag-Auswahl) — wird
-  // beim zweiten Klick auf den bereits aktiven Tage-Tab geöffnet.
-  const [showDaysTabMenu, setShowDaysTabMenu] = useState(false);
-  const [showYearPicker, setShowYearPicker] = useState(false);
-  const yearPickerRef = useRef<HTMLDivElement>(null);
-  // 309c — virtualized year grid: only render rows within the visible scroll window
-  // instead of all 9999 year buttons. `yearPickerScroll` tracks scrollTop.
-  const [yearPickerScroll, setYearPickerScroll] = useState(0);
+  // Datum wählen (3240ac): ein Tipp auf „Heute" in der Leiste.
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  // Einstellungen → Alltag, vom Zahnrad der Leiste aus geöffnet (0.1.61): es
+  // öffnet den Abschnitt der gerade gezeigten Ansicht, und „Zurück" führt
+  // genau hierher zurück — die Ansicht bleibt dahinter stehen.
+  const [settingsOpen, setSettingsOpen] = useState<null | { section: CalendarSettingsSection | null }>(null);
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const WEEKDAYS_FULL = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
-
-  // Stand der Tage-Ansicht als kurzer Text fuer die zugeklappte Titelzeile
-  // („5 Tage · Mo, Di, Mi · 08:00–20:00"). Farbe allein traegt nie die
-  // Bedeutung (0.3) — zugeklappt muss lesbar sein, was eingestellt ist.
-  const daysConfigSummary = useMemo(() => {
-    const parts = [t('calendar.daysCountSummary', { count: daysConfig.count })];
-    if (daysConfig.count > 1) {
-      // Kurz gesagt (2840 C): „täglich“, „Mo–Fr“ — der Titel daneben behält Vorrang.
-      parts.push(compactWeekdays(daysConfig.selectedDays, WEEKDAYS_SHORT, t('calendar.daysEveryDay')));
-    }
-    if (daysConfig.startHour !== 0 || daysConfig.endHour !== 24) {
-      parts.push(
-        `${String(daysConfig.startHour).padStart(2, '0')}:00\u2013${String(daysConfig.endHour).padStart(2, '0')}:00`,
-      );
-    }
-    return parts.join(' \u00b7 ');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [daysConfig, t]);
 
   // Persist — nur, was noch nicht im Speicher liegt (siehe `persistedEventsRef`).
   useEffect(() => {
@@ -1624,18 +1487,6 @@ export default function CalendarScreen({
     persistedEventsRef.current = events;
     saveEvents(events);
   }, [events]);
-
-  // Auto-scroll year picker to selected year. With the virtualized grid the
-  // selected button may not be rendered yet, so we compute scrollTop directly
-  // from its row index instead of relying on scrollIntoView.
-  useEffect(() => {
-    if (showYearPicker && yearPickerRef.current) {
-      const el = yearPickerRef.current;
-      const top = yearPickerScrollTop(selectedDate.getFullYear(), el.clientHeight);
-      el.scrollTop = top;
-      setYearPickerScroll(top);
-    }
-  }, [showYearPicker, selectedDate]);
 
   // Sync layers with current spaces (reactive: re-runs on save in other screens)
   // 1190 — Kind-Konten filtern Raum-Events/Layer durch die Verwalter-Whitelist (`visibleSpaceIds`).
@@ -1733,8 +1584,14 @@ export default function CalendarScreen({
   // fremde neue Blöcke verschwänden, gelöschte stünden wieder auf.
   useEffect(() => {
     const refresh = () => setTimeBlocks(loadTimeBlocks());
-    window.addEventListener('aregoland-calendar-time-blocks-changed', refresh);
-    return () => window.removeEventListener('aregoland-calendar-time-blocks-changed', refresh);
+    window.addEventListener(TIME_BLOCKS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(TIME_BLOCKS_CHANGED_EVENT, refresh);
+  }, []);
+  // Tage-Ansicht wird in Einstellungen → Alltag eingestellt (3300d) — hier nur gelesen.
+  useEffect(() => {
+    const refresh = () => setDaysConfig(loadDaysConfig());
+    window.addEventListener(DAYS_CONFIG_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(DAYS_CONFIG_CHANGED_EVENT, refresh);
   }, []);
 
   // 1190 — Proposal-Outbox/Inbox auf storage-events reagieren lassen.
@@ -1764,7 +1621,6 @@ export default function CalendarScreen({
     // (NotificationsTab), nicht ungefragt hier beim Laden. Erwachsene unverändert.
     if (!isChild && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
     events.forEach(scheduleSWReminder);
-    birthdays.forEach((bd) => { scheduleBirthdayReminder(bd).catch(() => {}); });
     timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });
     // 160b — Task-Nudges beim App-Start nachziehen, damit der 7-Tage-Horizont
     // (NUDGE_HORIZON_DAYS) nachwächst und snooze-abgelaufene Tasks wieder
@@ -1780,14 +1636,6 @@ export default function CalendarScreen({
     // 2944b #24: die Empfangs-Pfade (RSVP, Kind-Wunsch-Antwort, Geräte-Sync)
     // schreiben den Speicher; der Bildschirm übernimmt ihn hier ganz.
     const refreshEvents = () => reloadEvents();
-    // Geräte-Sync (calendar-sync.ts) feuert beim Eintreffen eines Geburtstags
-    // vom Zweitgerät `aregoland-calendar-birthdays-changed` — offene Ansicht
-    // nachziehen, analog zu refreshEvents.
-    const refreshBirthdays = () => setBirthdays(loadBirthdays());
-    const refreshSlots = () => {
-      setSlotRequests(loadSlotRequests());
-      setSlotOutbox(loadSlotOutbox());
-    };
     // 1158d — RoomTask-Bridge: virtuelle Events aus mir zugewiesenen
     // RoomTasks mit Fälligkeit. Quelle ist `loadMyAssignedRoomTasks` (1158c).
     const refreshRoomTasks = () => {
@@ -1800,7 +1648,6 @@ export default function CalendarScreen({
     const bumpTasks = () => setTasksVersion((v) => v + 1);
     window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
     window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
-    window.addEventListener('aregoland-calendar-birthdays-changed', refreshBirthdays);
     window.addEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
     window.addEventListener('aregoland:spaces-changed', refreshRoomTasks);
     window.addEventListener('aregoland-linked-children-updated', refreshRoomTasks);
@@ -1812,26 +1659,9 @@ export default function CalendarScreen({
     // sichtbar geworden am Anlege-Knopf im Aufgaben-Editor (Support #103).
     window.addEventListener('aregoland-task-lists-changed', bumpTasks);
     window.addEventListener('storage', bumpTasks);
-    const unsubscribeSlots = subscribeSlotRequestsChanged(refreshSlots);
-
-    // 1080a — Slot-Request-Form aus ContactDetailModal öffnen
-    const openSlotForm = (e: Event) => {
-      const detail = (e as CustomEvent<{ contact: { deviceId?: string; displayName: string; id: string; type?: string } }>).detail;
-      if (!detail?.contact?.deviceId) return;
-      const c = loadContacts().find((x) => x.deviceId === detail.contact.deviceId);
-      setSlotFormPreset(c ?? null);
-      setShowSlotRequestForm(true);
-    };
-    window.addEventListener('aregoland-open-slot-request', openSlotForm);
-
-    // 1080a — Antwort empfangen → Outbox-Refresh
-    const onSlotResponse = () => refreshSlots();
-    window.addEventListener('aregoland-receive-slot-response', onSlotResponse);
-
     return () => {
       window.removeEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
       window.removeEventListener('aregoland-calendar-events-changed', refreshEvents);
-      window.removeEventListener('aregoland-calendar-birthdays-changed', refreshBirthdays);
       window.removeEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
       window.removeEventListener('aregoland:spaces-changed', refreshRoomTasks);
       window.removeEventListener('aregoland-linked-children-updated', refreshRoomTasks);
@@ -1839,9 +1669,6 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland-tasks-changed', bumpTasks);
       window.removeEventListener('aregoland-task-lists-changed', bumpTasks);
       window.removeEventListener('storage', bumpTasks);
-      window.removeEventListener('aregoland-open-slot-request', openSlotForm);
-      window.removeEventListener('aregoland-receive-slot-response', onSlotResponse);
-      unsubscribeSlots();
     };
   }, []);
 
@@ -1972,52 +1799,6 @@ export default function CalendarScreen({
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, expansionRange, shownLayers, spaceEvents, invitations, shownSubscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
-
-  // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
-  // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
-  // expandiert (sonst trägt eine Serie nur ihr Start-Datum und ein Konflikt an
-  // einem späteren Wochentag bleibt unentdeckt) + sichtbare Raum-/Abo-Events
-  // (`space-`/`sub-`, sonst kommt der Layer-/Prioritäts-Pfad nie zum Tragen).
-  const slotPickerEvents = useMemo<CalendarEvent[]>(() => {
-    if (!activeSlotPicker) return [];
-    const candidateDates = new Set(activeSlotPicker.candidates.map((c) => c.date));
-    if (candidateDates.size === 0) return [];
-    const sorted = [...candidateDates].sort();
-    const rangeStart = sorted[0];
-    const rangeEnd = sorted[sorted.length - 1];
-    const out: CalendarEvent[] = [];
-    // Eigene Events — wiederkehrende UND mehrtägige (5.4.4) auf die
-    // Kandidaten-Tage auffächern. Ohne die Spanne bliebe ein Vorschlag mitten
-    // in einer dreitägigen Schulung unbeanstandet, weil dort nur der erste Tag
-    // als belegt gälte.
-    for (const ev of events) {
-      for (const disp of expandEventDisplay(ev, rangeStart, rangeEnd)) {
-        if (candidateDates.has(disp.date)) out.push(disp);
-      }
-    }
-    // Sichtbare Raum-/Abo-Events — auf die Kandidaten-Tage beschränkt.
-    for (const calEv of buildSpaceSubEvents(spaceEvents, shownSubscriptions, subscribedEvents, shownLayers)) {
-      for (const disp of expandEventDisplay(calEv, rangeStart, rangeEnd)) {
-        if (candidateDates.has(disp.date)) out.push(disp);
-      }
-    }
-    return out;
-  }, [activeSlotPicker, events, spaceEvents, shownSubscriptions, subscribedEvents, shownLayers]);
-
-  // 172e/172g — Anfragen, die meine Aktion brauchen, auf beiden Seiten:
-  // Inbox: offene (`pending`) plus offene Gegenvorschläge der Gegenseite.
-  // Outbox: eingehende Gegenvorschläge (`countered` & counterFromMe===false) —
-  // der Empfänger hat gekontert, der Steller ist am Zug (Ping-Pong, 172g).
-  const slotActionCount = useMemo(
-    () =>
-      slotRequests.filter(
-        (r) => r.status === 'pending' || (r.status === 'countered' && r.counterFromMe === false),
-      ).length +
-      slotOutbox.filter(
-        (o) => o.status === 'countered' && o.counterFromMe === false,
-      ).length,
-    [slotRequests, slotOutbox],
-  );
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
   // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
@@ -2915,76 +2696,12 @@ export default function CalendarScreen({
     }
   }, [commitEvents]);
 
-  // Geburtstage: nächster Stand aus dem aktuellen, speichern + setzen, dann
-  // Erinnerung und Sync (2944b #7) — nie im Updater.
-  const saveBirthdayEntry = useCallback((bd: CalendarBirthday) => {
-    const stamped = stampUpdatedAt(bd);
-    const prev = birthdaysRef.current;
-    const exists = prev.findIndex((b) => b.id === stamped.id);
-    const wasUpdate = exists >= 0;
-    commitBirthdays(wasUpdate
-      ? [...prev.slice(0, exists), stamped, ...prev.slice(exists + 1)]
-      : [...prev, stamped]);
-    // Re-schedule SW reminders for this birthday's next occurrence.
-    cancelBirthdayReminder(stamped.id).then(() => scheduleBirthdayReminder(stamped)).catch(() => {});
-    broadcastBirthdayUpsert(stamped, wasUpdate ? 'update' : 'add');
-  }, [commitBirthdays]);
 
-  const saveBirthdayBatch = useCallback((bds: CalendarBirthday[]) => {
-    const prev = birthdaysRef.current;
-    const existingIds = new Set(prev.map(b => b.id));
-    // Also skip duplicates by contactId
-    const existingContactIds = new Set(prev.filter(b => b.contactId).map(b => b.contactId));
-    const added = bds
-      .filter(b => !existingIds.has(b.id))
-      .filter(b => !b.contactId || !existingContactIds.has(b.contactId))
-      .map(b => stampUpdatedAt(b));
-    if (added.length === 0) return;
-    commitBirthdays([...prev, ...added]);
-    for (const bd of added) {
-      scheduleBirthdayReminder(bd).catch(() => {});
-      broadcastBirthdayUpsert(bd, 'add');
-    }
-  }, [commitBirthdays]);
-
-  const deleteBirthday = useCallback((id: string) => {
-    commitBirthdays(birthdaysRef.current.filter((b) => b.id !== id));
-    cancelBirthdayReminder(id).catch(() => {});
-    broadcastBirthdayRemove(id);
-  }, [commitBirthdays]);
-
-  // Wrap setTimeBlocks/saveTimeBlocks so SW reminders are reconciled.
-  // Cancel reminders for removed blocks, then re-schedule for the new full set.
+  // Speichern samt Erinnerungen und Abgleich — der eine Weg (`time-blocks-store.ts`),
+  // den auch Einstellungen → Alltag → Tage-Ansicht nimmt.
   const persistTimeBlocks = useCallback((next: TimeBlock[]) => {
-    const prev = timeBlocks;
-    const prevById = new Map(prev.map((b) => [b.id, b] as const));
-    const nextIds = new Set(next.map((b) => b.id));
-    const removed = prev.map((b) => b.id).filter((id) => !nextIds.has(id));
-    // 1079: nur tatsächlich geänderte / neue Blöcke stempeln + broadcasten,
-    // damit Last-Write-Wins auf anderen Geräten greift ohne unnötigen Traffic.
-    // 2944b #15: die Rangfolge VOR dem Vergleich neu durchzählen — so, wie
-    // `saveTimeBlocks` sie ablegt. Vorher zählte erst das Speichern um, der
-    // Vergleich sah beim Umsortieren keine Änderung, und die anderen Geräte
-    // erfuhren die neue Reihenfolge nie.
-    const stamped = next.map((b, i) => ({ ...b, priority: i })).map((b) => {
-      const before = prevById.get(b.id);
-      if (before && JSON.stringify({ ...before, updatedAt: undefined }) === JSON.stringify({ ...b, updatedAt: undefined })) {
-        return before;
-      }
-      const s = stampUpdatedAt(b);
-      broadcastBlockUpsert(s, before ? 'update' : 'add');
-      return s;
-    });
-    setTimeBlocks(stamped);
-    saveTimeBlocks(stamped);
-    for (const id of removed) {
-      cancelBlockReminder(id).catch(() => {});
-      broadcastBlockRemove(id);
-    }
-    for (const block of stamped) {
-      cancelBlockReminder(block.id).then(() => scheduleBlockReminder(block)).catch(() => {});
-    }
-  }, [timeBlocks]);
+    setTimeBlocks(persistTimeBlockList(next));
+  }, []);
 
   /**
    * Den Zeitblock-Editor aus einem Aufgaben-Dialog heraus öffnen (Support #103).
@@ -3017,6 +2734,73 @@ export default function CalendarScreen({
       blockCreatedRef.current("");
     }
   }, [timeBlocks, persistTimeBlocks]);
+
+  /** Name of a view in the bar and its menu (3240y). */
+  const viewName = (v: View): string =>
+    v === "month" ? t('calendar.month') : v === "days" ? t('calendar.days') : t('calendar.alltag');
+
+  // Steht in der gezeigten Ansicht der heutige Tag (Monat: der heutige Monat)?
+  // Dann heißt das Datum der Leiste „Heute" (3240e).
+  const showsToday = (() => {
+    const now = new Date();
+    if (view === "alltag") return alltagDay === toDateStr(now);
+    if (view === "days") return daysAnchor === null || toDateStr(daysAnchor) === toDateStr(now);
+    return selectedDate.getFullYear() === now.getFullYear() && selectedDate.getMonth() === now.getMonth();
+  })();
+
+  // Das Datum in der Leiste, wenn nicht heute: Tag und Monat kurz, liegt es in
+  // einem anderen Jahr, mit Jahr (3240ae); im Monat der Monat mit Jahr.
+  const dateLabel = (() => {
+    const lang = i18n.language;
+    if (view === "month") {
+      const y = selectedDate.getFullYear();
+      return selectedDate.toLocaleDateString(lang, { month: 'short', year: y >= 2000 && y <= 2099 ? '2-digit' : 'numeric' });
+    }
+    const d = view === "alltag"
+      ? parseDate(alltagDay)
+      : (computeRollingDates(daysAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays)[0] ?? new Date());
+    return d.getFullYear() === new Date().getFullYear()
+      ? d.toLocaleDateString(lang, { day: 'numeric', month: 'short' })
+      : d.toLocaleDateString(lang, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  })();
+
+  /** Ein im Datums-Auswähler gewählter Tag — für die gerade gezeigte Ansicht. */
+  const jumpToDate = (iso: string) => {
+    const d = parseDate(iso);
+    if (Number.isNaN(d.getTime())) return;
+    if (view === "alltag") {
+      setAlltagDay(iso);
+    } else if (view === "days") {
+      setSelectedDate(d);
+      setDaysAnchor(iso === toDateStr(new Date()) ? null : d);
+    } else {
+      setSelectedDate(d);
+    }
+  };
+
+  /**
+   * Ein Geburtstag im Monat oder in Tage: einer aus den Kontakten öffnet den
+   * Kontakt — dort wird er geändert —, ein selbst eingetragener Einstellungen →
+   * Alltag → Geburtstage.
+   */
+  const openBirthday = (bd: CalendarBirthday) => {
+    if (isContactBirthday(bd) && bd.contactId && onOpenContact) onOpenContact(bd.contactId);
+    else setSettingsOpen({ section: "birthdays" });
+  };
+
+  /** Lupe in der Leiste: Suche auf und zu (zu räumt Text und Filter). */
+  const toggleSearch = () => {
+    if (calSearchOpen) {
+      setCalSearchOpen(false);
+      setCalSearchQuery("");
+      resetSearchFilters();
+      setCalSearchFiltersOpen(false);
+    } else {
+      setCalSearchOpen(true);
+      setCalSearchQuery("");
+      setTimeout(() => calSearchRef.current?.focus(), 100);
+    }
+  };
 
   const goToday = () => {
     // 1110/1112: Heute-Verhalten pro aktivem Tab.
@@ -3081,9 +2865,8 @@ export default function CalendarScreen({
   // Portale ab; das hier deckt auch die von Hand gebauten Overlays ab.
   const swipeBlockedByDialog =
     showForm || showNewTask || showNewList || !!detailEvent || !!withdrawnDetail ||
-    !!blockEditor || !!birthdayManager || showSlotRequestForm || !!activeSlotPicker ||
-    showSlotRequestManager || showCookbook || showShopping || overview !== null ||
-    showProposalForm || showProposalInbox || showYearPicker ||
+    !!blockEditor ||
+    showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null ||
     showConflictModal;
   // Die Dialoge der Alltag-Ansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
@@ -3227,6 +3010,23 @@ export default function CalendarScreen({
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
+  // Einstellungen → Alltag über das Zahnrad der Leiste (0.1.61): dieselbe Seite
+  // wie über Menü → Einstellungen → Alltag, nur mit dem Abschnitt der Ansicht
+  // schon offen; „Zurück" führt in die Ansicht, aus der man kam.
+  if (settingsOpen) {
+    return (
+      <CalendarSettingsTab
+        initialSection={settingsOpen.section}
+        onBack={() => setSettingsOpen(null)}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+    );
+  }
+
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
@@ -3236,69 +3036,29 @@ export default function CalendarScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        actions={[
-          // „Heute" steht NICHT hier, sondern als Knopf in der Werkzeug-Leiste
-          // darunter. Es war von August bis 28.08.2026 ein Menü-Eintrag an
-          // dieser Stelle — Aras hat es zurückgeholt, weil er es dort nicht
-          // gefunden hat (Support #118: „der heute button ist weg aus alltag").
-          // Ein Weg dorthin, nicht zwei; die Rechnung, was der Knopf die Leiste
-          // kostet, steht an ihr.
-          // Slot-Anfragen-Postfach: nur sichtbar wenn etwas ansteht; Zähler steht
-          // im Label. Wandert wie jede Seiten-Aktion ins Überlauf-Menü (0.1.1).
-          ...(slotActionCount > 0
-            ? [{
-                id: "slotInbox",
-                label: `${t('calendar.inbox.title')} (${slotActionCount})`,
-                icon: Inbox,
-                onClick: () => setShowSlotRequestManager(true),
-              }]
-            : []),
-          // 842: Kein „Neu hinzufügen"-Untermenü mehr — Termine/Aufgaben/Listen
-          // öffnen je eine Gesamt-Liste (5.65), die übrigen Einträge bleiben als
-          // flache Aktionen. Kind-Konten behalten den einzelnen Vorschlag-Knopf.
-          ...(proposesToGuardian
-            ? [{
-                id: "suggest",
-                label: t('calendar.proposal.suggest'),
-                icon: Plus,
-                onClick: () => openNewEventForm(),
-              }]
-            : [
-                { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => setOverview("events") },
-                { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => setOverview("tasks") },
-                { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => setOverview("lists") },
-                { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setBlockEditor({ stacked: false }) },
-                { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
-                { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
-                { id: "cookbook", label: t('calendar.menu.cookbook'), icon: CookingPot, onClick: () => setShowCookbook(true) },
-                { id: "shopping", label: t('calendar.menu.shopping'), icon: ShoppingCart, onClick: () => setShowShopping(true) },
-              ]),
-          {
-            id: "search",
-            label: t('common.search'),
-            icon: Search,
-            active: calSearchOpen,
-            onClick: () => {
-              if (calSearchOpen) {
-                setCalSearchOpen(false);
-                setCalSearchQuery("");
-                resetSearchFilters();
-                setCalSearchFiltersOpen(false);
-              } else {
-                setCalSearchOpen(true);
-                setCalSearchQuery("");
-                setTimeout(() => calSearchRef.current?.focus(), 100);
-              }
-            },
-          },
-        ]}
+        // Das Menü hinter dem Profilbild ist nur noch Konto (3240aa, 3300b):
+        // Profil, QR-Code, Einstellungen, Hilfe bringt der Kopf selbst mit.
+        // Alles, was vorher hier hing, hat seinen Platz in der Seite: Neues
+        // legt man in den Karten an, Lupe und Zahnrad stehen in der Leiste,
+        // Zeitblöcke und Geburtstage in Einstellungen → Alltag, die
+        // Einkaufsliste unter Listen. „Termin anfragen" gibt es nicht mehr —
+        // wer jemanden dabeihaben will, lädt ihn im Termin ein. Ein Kind unter
+        // 12 behält „Vorschlagen" (5.30).
+        actions={proposesToGuardian
+          ? [{
+              id: "suggest",
+              label: t('calendar.proposal.suggest'),
+              icon: Plus,
+              onClick: () => openNewEventForm(),
+            }]
+          : []}
       />
 
       {/* 1445: Termine, Aufgaben, Rezepte, Essensplan und Einkaufsliste liegen
           auf diesem Gerät; ein voller Speicher nimmt sie nicht an, und der
           Eintrag stünde nur bis zum nächsten Start auf dem Schirm. EINE Karte
-          fürs ganze Modul, auch für die Unter-Ansichten (`ShoppingListManager`,
-          `CookbookManager` rendern hier drin): der Speicher ist nicht nach
+          fürs ganze Modul, auch für die Unter-Ansichten (die Einkaufsliste unter
+          „Listen" rendert hier drin): der Speicher ist nicht nach
           Ansicht getrennt, und je Ansicht eine eigene Karte hieße dieselbe
           Auskunft mehrfach — das drängt, statt zu informieren (**P13**).
           Der Zustand bleibt stehen, bis wieder etwas durchgeht. */}
@@ -3570,355 +3330,88 @@ export default function CalendarScreen({
           (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
           Plus, Heute, Suche, Avatar. */}
 
-      {/* Kopf-Zeile: EINE Zeile — links der Ansichts-Umschalter, rechts die
-          Datums-Steuerung; `flex-wrap` bricht die Datums-Gruppe nur dort um, wo
-          der Platz wirklich nicht reicht. Möglich wird das durch die schmale
-          Form der Reiter-Leiste (0.1.35, `size="compact"`): sie ist so breit
-          wie ihre Beschriftungen statt wie der Bildschirm. Die volle Form hatte
-          hier über die ganze Breite gestanden und die Datums-Gruppe in eine
-          halbleere zweite Zeile gedrückt. */}
-      <div className={`${SCREEN_EDGE} pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background`}>
-        {/* Ansicht wählen — Reiter-Leiste (0.1.35). Vorher ein seiten-eigener
-            Segment-Block (`divide-x`, eigene Rundung, `text-xs`) ohne
-            Pfeiltasten-Bedienung und ohne Reiter-Rollen; der Katalog lässt
-            keine zweite Reiter-Umsetzung zu. Die volle Akzent-Fläche bleibt:
-            der aktive Reiter setzt sie IM Baustein (0.1.7).
-
-            Der frühere Doppel-Tipp auf „Tage" ist dabei weggefallen — ein
-            zweiter Tipp auf denselben Reiter darf nicht etwas anderes bedeuten
-            als der erste (dieselbe Überlegung wie bei der doppelt belegten
-            Pille, 0.1.15). Verloren geht nichts: die Ansichts-Einstellungen
-            stehen im Tage-Modus ohnehin als eigener, immer sichtbarer
-            Aufklapper darunter, und genau der war der Grund, warum der
-            unsichtbare Doppel-Tipp nicht mehr der einzige Weg sein musste. */}
-        <Tabs<View>
-          size="compact"
-          value={view}
-          onChange={(v) => { setView(v); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          ariaLabel={t('calendar.viewSwitchLabel')}
-          options={[
-            { value: "month", label: t('calendar.month') },
-            { value: "days", label: t('calendar.days') },
-            { value: "alltag", label: t('calendar.alltag') },
-          ]}
+      {/* Die Leiste unter dem Kopf (3240y/3240ac, 3300b): EINE Zeile —
+          links die Ansicht als Auswahl-Knopf „Alltag ▾" (Menü 0.1.33, die
+          gewählte Ansicht trägt den Haken), daneben Lupe und Zahnrad, rechts
+          ‹ Datum ›. Kein eigener „Heute"-Knopf mehr: steht der heutige Tag da,
+          heißt das Datum „Heute" und ein Tipp darauf wählt ein Datum (jedes
+          Jahr von 1 bis 9999); steht ein anderes da, bringt ein Tipp zurück zu
+          heute. Damit fällt der Umbruch weg, den der Heute-Knopf auf 360 px
+          kostete (Support #118, 1388): drei schmale Knöpfe links, die
+          Datums-Gruppe rechts. */}
+      <div className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center gap-1 bg-background`}>
+        <AppMenu
+          align="start"
+          trigger={
+            <button
+              type="button"
+              aria-label={t('calendar.viewSwitchCurrent', { view: viewName(view) })}
+              className="shrink-0 inline-flex items-center gap-1 min-h-[44px] focus-visible:outline-none group"
+            >
+              <span className="inline-flex items-center gap-1 min-h-[36px] ps-2.5 pe-2 rounded-lg border border-line-strong bg-surface-2 text-sm font-semibold text-fg whitespace-nowrap group-hover:border-fg-muted group-focus-visible:ring-2 group-focus-visible:ring-accent">
+                {viewName(view)}
+                <ChevronDown size={15} aria-hidden="true" />
+              </span>
+            </button>
+          }
+          actions={(["month", "days", "alltag"] as View[]).map((v) => ({
+            id: v,
+            label: viewName(v),
+            active: view === v,
+            onClick: () => setView(v),
+          }))}
         />
-
-        {/* Rechte Gruppe derselben Zeile: „Heute", dann die Datums-Steuerung.
-            Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
-            Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe.
-
-            EINE Gruppe für beides, damit `justify-between` oben die Reiter und
-            diese Gruppe auseinanderzieht — nicht „Heute" einzeln in die Mitte.
-
-            „Heute" lag von August bis 28.08.2026 im Profil-Menü und ist hierher
-            zurückgeholt: Aras hat es dort nicht gefunden und den Knopf zurück
-            verlangt (Support #118, 1388). Er kennt den Preis, und der ist der
-            Umbruch — nicht der Seitenrand:
-
-              - Der Rand bleibt bei 16 px (0.1.50). Der krumme 4-px-Rand, auf dem
-                die Leiste bis 06.08.2026 stand, kommt NICHT zurück: gestaltbarer
-                Inhalt macht nicht die Kante krumm, das ist der Prüfstein der
-                Regel. Neu ist allein, dass wir den Umbruch in Kauf nehmen statt
-                den Knopf.
-              - Die Leiste ist damit auf 360 px wieder ZWEIZEILIG — Reiter (152)
-                + „Heute" (48) + Datums-Gruppe (bis 166) + Lücken sind 372 px und
-                passen erst ab 404 px Fensterbreite in eine Zeile. Das ist
-                bewusst so: eine umbrechende Leiste ist bedienbar. Was NICHT
-                passiert, ist am Knopf zu sparen — er trägt seine 44 × 44 px wie
-                die Pfeile daneben (0.3, R5).
-
-            ZWEI Dinge bestimmen mit, wo genau die Schwelle liegt, und beide
-            stehen nicht im Code (1047):
-              - die Schrift, die wirklich zeichnet. Gemessen wird in Atkinson
-                Hyperlegible; in einer breiten Ersatz-Schrift wie DejaVu Sans
-                liegt die Schwelle höher.
-              - das DATUM. In der Referenz-Schrift läuft die Beschriftung von
-                53 px („Fr, 5. Mai") bis 74 px („Mo, 25. Sept.") — die Leiste ist
-                an manchen Tagen des Jahres 21 px breiter als an anderen, ohne
-                dass sich hier etwas ändert.
-            Die Spec dazu (im Schnitt 2870a69d gelöscht) maß deshalb in der
-            gebündelten Schrift und rechnete den breitesten Tag des Jahres mit.
-            Die Schwelle bleibt trotzdem fest: wer der Leiste noch etwas hinzufügt, schiebt sie nach oben und
-            wird rot. */}
-        <div className="flex items-center gap-0.5">
-        {/* Flache Pille, Datum in gleicher Typo wie die Pfeile daneben. Die
-            Trefferfläche ist der KNOPF (44 × 44), nicht die sichtbare Pille —
-            dieselbe Trennung wie bei den Reitern (0.3, „Die 44 px sind die
-            Trefferfläche"). Kein `aria-label`: der sichtbare Text IST der Name,
-            ein zweiter danebengestellter könnte nur auseinanderlaufen. */}
-        <button
-          type="button"
-          onClick={goToday}
-          className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        <span className="flex-1" />
+        <Button
+          variant={calSearchOpen ? "soft" : "ghost"}
+          tone="accent"
+          size="icon"
+          onClick={toggleSearch}
+          aria-label={t('common.search')}
+          aria-pressed={calSearchOpen}
+          className="rounded-xl"
         >
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
-            {t('calendar.today')}
-          </span>
-        </button>
-
-        {/* Datums-Steuerung — Pfeile + Anzeige, eigene Untergruppe. */}
-        <div className="flex items-center gap-0.5">
-        {view === "month" && (
-          <>
-            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
-              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-            </button>
-            {/* Monat UND Jahr öffnen den Jahres-Auswähler. Vorher war nur die
-                Jahreszahl anklickbar — nackte Akzent-Schrift ohne Fläche mitten
-                im Text (0.1.7), und ein Tap-Ziel von der Breite einer Zahl. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowYearPicker(!showYearPicker)}
-              aria-expanded={showYearPicker}
-              className="px-2 text-xs font-bold whitespace-nowrap"
-            >
-              {/* Kurzform aus `Intl`, nicht als deutscher Text festgeschrieben:
-                  `month: "short"` + `year: "2-digit"` — auf Deutsch „Aug. 26",
-                  in jeder anderen Sprache das, was dort üblich ist. Der volle
-                  Monatsname („August 2026") machte die Datums-Gruppe 35 px
-                  breiter als in Tage/Alltag und war der Grund, warum der Kopf
-                  ausgerechnet im Monat nicht einzeilig stand. */}
-              {selectedDate.toLocaleDateString(i18n.language, { month: 'short', year: '2-digit' })}
-            </Button>
-            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
-              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-            </button>
-          </>
-        )}
-        {view === "days" && (
-          <>
-            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}>
-              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-            </button>
-            <span className="text-xs font-bold text-fg-muted whitespace-nowrap">
-              {(() => {
-                const a = daysAnchor ?? new Date();
-                const vis = computeRollingDates(a, daysConfig.count, daysConfig.selectedDays);
-                if (vis.length === 0) return "";
-                const first = vis[0];
-                // Kurzer Monat aus `Intl` wie in Monat/Alltag — kein abgeschnittener
-                // Monatsname (in manchen Schriften wäre `slice(0, 3)` Unsinn).
-                return `${t('calendar.daysFrom')} ${first.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' })}`;
-              })()}
-            </span>
-            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
-              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-            </button>
-          </>
-        )}
-        {view === "alltag" && (
-          <>
-            <button
-              type="button"
-              className={NAV_ARROW_CLS}
-              aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}
-              onClick={() => navigate(-1)}
-            >
-              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-            </button>
-            <span className="text-xs font-bold text-fg-muted whitespace-nowrap">
-              {(() => {
-                const d = parseDate(alltagDay);
-                const weekday = d.toLocaleDateString(i18n.language, { weekday: 'short' }).replace(/\.$/, '');
-                // Kurzer Monat (z.B. „2. Jul."), damit die ganze Kopf-Leiste auch auf
-                // schmalen Handys in EINE Zeile passt (653).
-                const dayMonth = d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
-                return `${weekday}, ${dayMonth}`;
-              })()}
-            </span>
-            <button
-              type="button"
-              className={NAV_ARROW_CLS}
-              aria-label={t('common.next', { defaultValue: 'Naechster' })}
-              onClick={() => navigate(1)}
-            >
-              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-            </button>
-          </>
-        )}
-        </div>
+          <Search size={19} aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setSettingsOpen({ section: view === "days" ? "daysView" : view === "alltag" ? "dayLayout" : null })}
+          aria-label={view === "days" ? t('calendar.gearDays') : view === "alltag" ? t('calendar.gearAlltag') : t('calendar.gearModule')}
+          className="rounded-xl"
+        >
+          <Settings size={19} aria-hidden="true" />
+        </Button>
+        <span className="flex-1" />
+        <div className="flex items-center">
+          <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous')}>
+            <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
+          </button>
+          {/* Die Trefferfläche ist der Knopf (44 px hoch), nicht der Text. */}
+          <button
+            type="button"
+            onClick={showsToday ? () => setShowDatePicker(true) : goToday}
+            aria-label={showsToday ? t('calendar.todayPickDate') : t('calendar.backToToday', { date: dateLabel })}
+            aria-haspopup={showsToday ? "dialog" : undefined}
+            className={`shrink-0 min-h-[44px] px-1 text-sm font-semibold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${showsToday ? "text-accent" : "text-fg"}`}
+          >
+            {showsToday ? t('calendar.today') : dateLabel}
+          </button>
+          <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next')}>
+            <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
-      {/* Ansichts-Einstellungen der Tage-Ansicht (0.1.36): sie bleiben AN ihrer
-          Ansicht — nicht in einem Menü (dort sind Einstellungen verboten,
-          0.1.33) und nicht auf einer Einstellungs-Seite (Struktur A ist für
-          das, was dauerhaft fürs ganze Modul gilt). Der Nutzer stellt hier beim
-          Hinschauen um und sieht das Ergebnis sofort.
-          Bauform fest: Karte (0.1.29) + Aufklapp-Bereich Variante `inline`,
-          Inhalt nur aus den kanonischen Bausteinen. Zugeklappt steht der Stand
-          in der Titelzeile — vorher war überhaupt nicht zu sehen, DASS es diese
-          Einstellungen gibt (sie hingen an einem unsichtbaren Doppel-Tipp). */}
-      {view === "days" && (
-        <div className="mx-1 mb-2 bg-surface border border-line rounded-2xl px-3 py-1">
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.daysViewSettings')}
-            summary={daysConfigSummary}
-            isOpen={showDaysTabMenu}
-            onToggle={() => setShowDaysTabMenu(!showDaysTabMenu)}
-          >
-            {/* Wie viele Tage nebeneinander — genau eine Wahl aus wenigen. */}
-            <div>
-              <p id="days-count-label" className="text-xs font-semibold text-fg-muted mb-1.5">
-                {t('calendar.daysCount')}
-              </p>
-              <ChoicePills
-                ariaLabel={t('calendar.daysCount')}
-                value={String(daysConfig.count)}
-                onChange={(v) => {
-                  const cfg = { ...daysConfig, count: Number(v) };
-                  setDaysConfig(cfg);
-                  saveDaysConfig(cfg);
-                }}
-                options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))}
-              />
-            </div>
-
-            {/* Welche Wochentage — mehrere aus einer festen Menge. Mindestens
-                einer muss stehen bleiben, sonst zeigte die Ansicht nichts. */}
-            {daysConfig.count > 1 && (
-              <div>
-                <p className="text-xs font-semibold text-fg-muted mb-1.5">{t('calendar.daysWhich')}</p>
-                <MultiSelect<number>
-                  ariaLabel={t('calendar.daysWhich')}
-                  form="pills"
-                  requireOne
-                  value={daysConfig.selectedDays}
-                  onChange={(selectedDays) => {
-                    const cfg = { ...daysConfig, selectedDays: [...selectedDays].sort((a, b) => a - b) };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                  options={WEEKDAYS_FULL.map((name, i) => ({
-                    value: i,
-                    label: name,
-                    shortLabel: WEEKDAYS_SHORT[i],
-                  }))}
-                  summary={t('calendar.daysWhichSummary', {
-                    count: daysConfig.selectedDays.length,
-                    total: WEEKDAYS_FULL.length,
-                  })}
-                />
-              </div>
-            )}
-
-            {/* Sichtbares Stunden-Fenster (Aufgabe 482) */}
-            <div>
-              <p className="text-xs font-semibold text-fg-muted mb-1.5">{t('calendar.daysHours')}</p>
-              <div className="flex items-center gap-2">
-                <SelectField<number>
-                  ariaLabel={t('calendar.from')}
-                  value={daysConfig.startHour}
-                  onChange={(startHour) => {
-                    const endHour = Math.max(startHour + 1, daysConfig.endHour);
-                    const cfg = { ...daysConfig, startHour, endHour };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                  size="sm"
-                  className="flex-1 min-w-0"
-                  options={Array.from({ length: 24 }, (_, h) => ({
-                    value: h,
-                    label: `${String(h).padStart(2, "0")}:00`,
-                  }))}
-                />
-                <span className="text-xs text-fg-muted" aria-hidden="true">–</span>
-                <SelectField<number>
-                  ariaLabel={t('calendar.to')}
-                  value={daysConfig.endHour}
-                  onChange={(endHour) => {
-                    const startHour = Math.min(endHour - 1, daysConfig.startHour);
-                    const cfg = { ...daysConfig, startHour, endHour };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                  size="sm"
-                  className="flex-1 min-w-0"
-                  options={Array.from({ length: 24 }, (_, i) => i + 1).map((h) => ({
-                    value: h,
-                    label: `${String(h).padStart(2, "0")}:00`,
-                  }))}
-                />
-              </div>
-              {(daysConfig.startHour !== 0 || daysConfig.endHour !== 24) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mt-1.5 -ms-3 text-accent"
-                  onClick={() => {
-                    const cfg = { ...daysConfig, startHour: 0, endHour: 24 };
-                    setDaysConfig(cfg);
-                    saveDaysConfig(cfg);
-                  }}
-                >
-                  {t('calendar.daysHoursReset')}
-                </Button>
-              )}
-            </div>
-          </CollapsibleSection>
-        </div>
-      )}
-
-      {/* Year Picker Grid */}
-      {showYearPicker && view === "month" && (() => {
-        const currentYear = new Date().getFullYear();
-        const selectedYear = selectedDate.getFullYear();
-        const totalHeight = YEAR_PICKER_TOTAL_HEIGHT;
-        // Sichtbares Zeilenfenster aus Scroll-Position + Viewport-Höhe ableiten.
-        const viewportH = yearPickerRef.current?.clientHeight || 360;
-        const { firstRow, lastRow } = visibleYearRange(yearPickerScroll, viewportH);
-        const visibleYears = yearsForRows(firstRow, lastRow);
-        return (
-          <CenteredDialog
-            open
-            onClose={() => setShowYearPicker(false)}
-            size="sm"
-            padding="compact"
-            className="flex flex-col max-h-[60vh]"
-          >
-              <DialogTitle className="text-xs font-bold text-fg-muted uppercase mb-3 text-center shrink-0">{t('calendar.selectYear', 'Jahr wählen')}</DialogTitle>
-              <div
-                ref={yearPickerRef}
-                onScroll={(e) => setYearPickerScroll(e.currentTarget.scrollTop)}
-                className="overflow-y-auto min-h-0 flex-1"
-              >
-                {/* Platzhalter mit voller Höhe, damit die Scrollbar das gesamte Jahres-Spektrum abbildet. */}
-                <div style={{ height: totalHeight, position: "relative" }}>
-                  <div
-                    className="grid grid-cols-4 gap-1.5 absolute start-0 end-0"
-                    style={{ top: firstRow * YEAR_PICKER_ROW_H }}
-                  >
-                    {visibleYears.map((y) => (
-                      <button
-                        key={y}
-                        data-selected-year={y === selectedYear ? "true" : undefined}
-                        onClick={() => {
-                          // `setFullYear` statt `new Date(y, …)`: der Konstruktor
-                          // macht aus den Jahren 0..99 1900..1999.
-                          const newDate = new Date(2000, 0, 1);
-                          newDate.setFullYear(y, y === currentYear ? new Date().getMonth() : 0, 1);
-                          setSelectedDate(newDate);
-                          setShowYearPicker(false);
-                        }}
-                        className={`h-11 px-1 rounded-lg text-xs font-bold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          y === selectedYear
-                            ? "bg-accent text-accent-fg"
-                            : y === currentYear
-                              ? "bg-surface-2 text-accent ring-1 ring-accent"
-                              : "bg-surface-2 text-fg-muted hover:text-fg"
-                        }`}
-                      >
-                        {y}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-          </CenteredDialog>
-        );
-      })()}
+      {/* Datum wählen (3240ac) — derselbe Auswähler wie in jedem Datumsfeld
+          (0.1.37), samt Jahr-Wahl. Er gilt für die gerade gezeigte Ansicht. */}
+      <DatePickerSheet
+        open={showDatePicker}
+        onClose={() => setShowDatePicker(false)}
+        value={view === "alltag" ? alltagDay : toDateStr(view === "days" ? (daysAnchor ?? new Date()) : selectedDate)}
+        onPick={jumpToDate}
+        ariaLabel={t('calendar.pickDateTitle')}
+      />
 
       {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}
       {(conflicts.length > 0 || openAltProposals.length > 0) && (
@@ -3963,6 +3456,7 @@ export default function CalendarScreen({
           onOpenTaskConsumed={() => setPendingOpenTaskId(null)}
           openListId={pendingOpenListId}
           onOpenListConsumed={() => setPendingOpenListId(null)}
+          onOpenDaySettings={() => setSettingsOpen({ section: "dayLayout" })}
         />
         </SwipeArea>
       ) : view === "days" ? (
@@ -3991,7 +3485,7 @@ export default function CalendarScreen({
               birthdaysMap={birthdaysMap}
               timeBlocks={timeBlocks}
               onSelectEvent={openDetail}
-              onSelectBirthday={(bd) => setBirthdayManager({ defaultOpenId: bd.id })}
+              onSelectBirthday={openBirthday}
               onClickFreeSlot={(dateStr, startMin) => {
                 const hour = Math.floor(startMin / 60);
                 const roundedTime = `${String(hour).padStart(2, "0")}:00`;
@@ -4019,7 +3513,7 @@ export default function CalendarScreen({
             eventsMap={eventsMap}
             birthdaysMap={birthdaysMap}
             onSelectDate={(d) => switchToDayView(d)}
-            onSelectBirthday={(bd) => setBirthdayManager({ defaultOpenId: bd.id })}
+            onSelectBirthday={openBirthday}
           />
         </SwipeArea>
       )}
@@ -4109,6 +3603,9 @@ export default function CalendarScreen({
             samePerson={people.samePerson}
             onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
             onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
+            // Die Einkaufsliste ist eine Listen-Art (3300b) — es gibt genau eine.
+            onCreateShoppingList={listDefaultMembers ? undefined : () => { setShoppingListShown(true); setShowNewList(false); }}
+            shoppingListExists={isShoppingListShown()}
           />
         );
       })()}
@@ -4163,163 +3660,6 @@ export default function CalendarScreen({
           />
         )}
       </AnimatePresence>
-
-      {/* Birthday Manager Sheet (1148e) — merged Form + Detail */}
-      <AnimatePresence>
-        {birthdayManager && (
-          <BirthdayManagerSheet
-            birthdays={birthdays}
-            defaultOpenId={birthdayManager.defaultOpenId}
-            onSave={saveBirthdayEntry}
-            onSaveBatch={saveBirthdayBatch}
-            onDelete={deleteBirthday}
-            onClose={() => setBirthdayManager(null)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* 1080a — Slot-Request: Sender-Form */}
-      {showSlotRequestForm && (
-        <SlotRequestForm
-          presetRecipient={slotFormPreset}
-          outboxTotal={slotOutbox.length}
-          outboxPendingCount={slotOutbox.filter((o) => o.status === 'pending').length}
-          onOpenOutbox={() => {
-            setShowSlotRequestForm(false);
-            setSlotFormPreset(null);
-            setShowSlotRequestManager(true);
-          }}
-          onClose={() => { setShowSlotRequestForm(false); setSlotFormPreset(null); }}
-        />
-      )}
-
-      {/* 1080a — Slot-Request: Empfangs-Modal (Slot-Picker) */}
-      {activeSlotPicker && (
-        <SlotPickerModal
-          requestId={activeSlotPicker.requestId}
-          peerDeviceId={activeSlotPicker.peerDeviceId}
-          peerName={activeSlotPicker.peerName}
-          candidates={activeSlotPicker.candidates}
-          note={activeSlotPicker.note}
-          allowCounter={activeSlotPicker.allowCounter}
-          timeBlocks={timeBlocks}
-          allEvents={slotPickerEvents}
-          initialCounterMode={activeSlotPicker.initialCounterMode}
-          onResponded={(kind, slot) => {
-            // 172e — Status im richtigen Store persistieren. Ein eigener
-            // Gegenvorschlag setzt counterFromMe=true (warten auf Gegenseite).
-            const status = kind === "accept" ? "accepted" : kind === "decline" ? "declined" : "countered";
-            const counterFromMe = kind === "counter" ? true : undefined;
-            if (activeSlotPicker.source === "inbox") {
-              updateSlotRequestStatus(activeSlotPicker.requestId, status, slot, counterFromMe);
-            } else {
-              updateSlotOutboxStatus(activeSlotPicker.requestId, status, slot, undefined, counterFromMe);
-            }
-          }}
-          onClose={() => {
-            setActiveSlotPicker(null);
-            setSlotRequests(loadSlotRequests());
-            setSlotOutbox(loadSlotOutbox());
-          }}
-        />
-      )}
-
-      {/* 1148f — Termin-Anfragen-Manager (kombiniert Inbox + Outbox) */}
-      {showSlotRequestManager && (
-        <SlotRequestManagerSheet
-          inbox={slotRequests}
-          outbox={slotOutbox}
-          onRespondIncoming={(request, mode) => {
-            setShowSlotRequestManager(false);
-            // Bei einem offenen Gegenvorschlag der Gegenseite steht nur der eine
-            // vorgeschlagene Slot zur Wahl, sonst die ursprünglichen Kandidaten.
-            const isCounter = request.status === "countered" && request.counterFromMe === false;
-            const candidates = isCounter && request.resolvedSlot ? [request.resolvedSlot] : request.candidates;
-            setActiveSlotPicker({
-              requestId: request.requestId,
-              peerDeviceId: request.requesterDeviceId,
-              // 1187: der mitgereiste Name kann die Kennung oder leer sein.
-              peerName: pickerLabel(request.requesterDeviceId, request.requesterName),
-              candidates,
-              note: request.note,
-              allowCounter: request.allowCounter !== false,
-              initialCounterMode: mode === "counter",
-              source: "inbox",
-            });
-          }}
-          onRespondOutgoing={(entry, mode) => {
-            setShowSlotRequestManager(false);
-            // Reaktion auf einen Gegenvorschlag des Empfängers (Ping-Pong): nur
-            // der vorgeschlagene Slot steht zur Wahl.
-            const candidates = entry.responseSlot ? [entry.responseSlot] : entry.candidates;
-            setActiveSlotPicker({
-              requestId: entry.requestId,
-              peerDeviceId: entry.recipientDeviceId,
-              peerName: pickerLabel(entry.recipientDeviceId, entry.recipientName),
-              candidates,
-              note: entry.note,
-              allowCounter: entry.allowCounter !== false,
-              initialCounterMode: mode === "counter",
-              source: "outbox",
-            });
-          }}
-          onOpenNewRequest={() => {
-            setShowSlotRequestManager(false);
-            setSlotFormPreset(null);
-            setShowSlotRequestForm(true);
-          }}
-          onChanged={() => {
-            setSlotRequests(loadSlotRequests());
-            setSlotOutbox(loadSlotOutbox());
-          }}
-          onRemoveIncoming={(requestId) => {
-            removeSlotRequest(requestId);
-            setSlotRequests(loadSlotRequests());
-          }}
-          onRemoveOutgoing={(requestId) => {
-            removeSlotOutboxEntry(requestId);
-            setSlotOutbox(loadSlotOutbox());
-          }}
-          onClose={() => setShowSlotRequestManager(false)}
-        />
-      )}
-
-      {/* 5.61 — Kochbuch-Manager (Rezepte verwalten) */}
-      {showCookbook && (
-        <CookbookManager onClose={() => setShowCookbook(false)} />
-      )}
-
-      {/* 5.62 — Einkaufslisten-Manager */}
-      {showShopping && (
-        <ShoppingListManager onClose={() => setShowShopping(false)} />
-      )}
-
-      {/* 5.65 — Gesamt-Listen (842): Vollbild-Überblick über ALLE Termine /
-          Aufgaben / Listen. Antippen schließt den Überblick und führt zum
-          Eintrag (Termin-Detail bzw. Bearbeiten-Maske über den DayView-Deep-
-          Link); der Anlege-Knopf öffnet die jeweilige Erstellungs-Maske. */}
-      {overview === "events" && (
-        <EventsOverviewSheet
-          events={events}
-          onOpenEvent={(ev) => { setOverview(null); openDetail(ev); }}
-          onCreateEvent={() => { setOverview(null); openNewEventForm(); }}
-          onClose={() => setOverview(null)}
-        />
-      )}
-      {overview === "tasks" && (
-        <TasksOverviewSheet
-          onOpenTask={(task) => { setOverview(null); setView("alltag"); setPendingOpenTaskId(task.id); }}
-          onCreateTask={() => { setOverview(null); openNewTaskForm(); }}
-          onClose={() => setOverview(null)}
-        />
-      )}
-      {overview === "lists" && (
-        <ListsOverviewSheet
-          onOpenList={(list) => { setOverview(null); setView("alltag"); setPendingOpenListId(list.id); }}
-          onCreateList={() => { setOverview(null); openNewListForm(); }}
-          onClose={() => setOverview(null)}
-        />
-      )}
 
       {/* 1190 — Kind: Termin-Vorschlag-Form */}
       <AnimatePresence>
@@ -4778,6 +4118,7 @@ function DaysView({
 
   const gridRef = useRef<HTMLDivElement>(null);
   const gridHeight = useElementHeight(gridRef);
+  const now = useNowMinute();
 
   // Pro sichtbarem Tag: getimte Termine + an diesem Tag geltende Zeitblöcke.
   const perDay = useMemo(() => visibleDates.map((d) => {
@@ -4810,6 +4151,7 @@ function DaysView({
         {/* Column headers row — 648: kein Gutter-Platzhalter mehr, Spalten volle Breite
             (der Stunden-Label-Overlay liegt erst im Raster darunter). */}
         <div className="shrink-0 flex flex-row">
+          <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
           {/* Day column headers */}
           {visibleDates.map((d) => {
             const ds = toDateStr(d);
@@ -4831,6 +4173,7 @@ function DaysView({
         {/* Birthday banner row */}
         {visibleDates.some((d) => (birthdaysMap.get(toDateStr(d)) ?? []).length > 0) && (
           <div className="shrink-0 flex flex-row border-b border-icon-pink/30 bg-icon-pink-soft">
+            <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const dayBds = birthdaysMap.get(ds) ?? [];
@@ -4859,6 +4202,7 @@ function DaysView({
         {/* All-day row (if any day has all-day events) */}
         {visibleDates.some((d) => (eventsMap.get(toDateStr(d)) ?? []).some((e) => e.duration === "allday")) && (
           <div className="shrink-0 flex flex-row border-b border-line">
+            <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
             {visibleDates.map((d) => {
               const ds = toDateStr(d);
               const allDay = (eventsMap.get(ds) ?? []).filter((e) => e.duration === "allday");
@@ -4920,12 +4264,11 @@ function DaysView({
           </div>
         )}
 
-        {/* Time grid: day columns span die volle Breite; die Stunden-Labels liegen als
-            Overlay über der linken Kante (648) — links so eng am Rand wie rechts. Nur
-            die Termin-Pillen der ERSTEN Spalte werden um TIME_GUTTER_W eingerückt, damit
-            die Uhrzeiten nichts überdecken. */}
+        {/* Raster (3300d): links die Uhrzeiten in ihrer eigenen Spalte, daneben
+            die Tage; die Linie „jetzt" liegt quer über allen. */}
         <div ref={gridRef} className="relative flex-1 min-h-0 flex flex-row overflow-hidden">
-          {perDay.map(({ ds, isToday, timed, dayTbs }, colIdx) => (
+          <TimeGutter windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} />
+          {perDay.map(({ ds, isToday, timed, dayTbs }) => (
             <DroppableDayColumn
               key={ds}
               dateStr={ds}
@@ -4945,39 +4288,16 @@ function DaysView({
                 timeBlocks={dayTbs}
                 dateStr={ds}
                 dragHoverSlot={dragOverDate === ds ? dragHoverSlot ?? null : null}
-                labelInsetPx={colIdx === 0 ? TIME_GUTTER_W : 0}
               />
             </DroppableDayColumn>
           ))}
-          <TimeGutter windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} />
+          {perDay.some((day) => day.ds === now.dateStr) && (
+            <NowLine windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} nowMinute={now.minute} />
+          )}
         </div>
       </div>
     </div>
   );
-}
-
-// ── Reminder unit helpers ────────────────────────────────────────────────────
-
-type ReminderUnit = 'minutes' | 'hours' | 'days' | 'weeks';
-
-function reminderUnitKey(unit: ReminderUnit): string {
-  return `calendar.unit${unit.charAt(0).toUpperCase()}${unit.slice(1)}`;
-}
-
-function toCustomReminderMinutes(value: number, unit: ReminderUnit): number {
-  switch (unit) {
-    case 'minutes': return value;
-    case 'hours': return value * 60;
-    case 'days': return value * 60 * 24;
-    case 'weeks': return value * 60 * 24 * 7;
-  }
-}
-
-function fromCustomReminderMinutes(minutes: number): { value: number; unit: ReminderUnit } {
-  if (minutes >= 10080 && minutes % 10080 === 0) return { value: minutes / 10080, unit: 'weeks' };
-  if (minutes >= 1440 && minutes % 1440 === 0) return { value: minutes / 1440, unit: 'days' };
-  if (minutes >= 60 && minutes % 60 === 0) return { value: minutes / 60, unit: 'hours' };
-  return { value: minutes, unit: 'minutes' };
 }
 
 // ── Recurrence unit helpers ─────────────────────────────────────────────────
@@ -5042,26 +4362,6 @@ function multiReminderSummary(
   return `${reminders.length} ${t('calendar.remMultiple')}`;
 }
 
-const TB_REMINDER_LABELS: Record<string, string> = {
-  none: 'calendar.remNone', '5min': 'calendar.tbRem5min', '10min': 'calendar.rem10min',
-  '30min': 'calendar.rem30min', '1h': 'calendar.rem1h', custom: 'calendar.remCustom',
-};
-
-function tbReminderSummary(
-  reminders: TimeBlockReminder[],
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): string {
-  if (reminders.length === 0) return t('calendar.remNone');
-  if (reminders.length === 1) {
-    const r = reminders[0];
-    if (r.preset === 'custom') {
-      const { value, unit } = fromCustomReminderMinutes(r.customMinutes || 15);
-      return t('calendar.customReminderValue', { value, unit: t(reminderUnitKey(unit)) });
-    }
-    return t(TB_REMINDER_LABELS[r.preset] ?? 'calendar.remNone');
-  }
-  return `${reminders.length} ${t('calendar.remMultiple')}`;
-}
 
 // ── Recurrence label helper ─────────────────────────────────────────────────
 
@@ -6758,1985 +6058,6 @@ export function EventDetailModal({
         </ConfirmDialog>
       </motion.div>
     </motion.div>
-  );
-}
-
-// ── Time Block Editor ───────────────────────────────────────────────────────
-
-const WEEKDAY_INDICES = [0, 1, 2, 3, 4, 5, 6]; // Mon-Sun
-
-// ── Contact/List helpers for DND picker ───────────────────────────────────
-
-const DEFAULT_TABS: Tab[] = [
-  { id: "all", label: "Alle" },
-  { id: "family", label: "Familie" },
-  { id: "friends", label: "Freunde" },
-  { id: "work", label: "Arbeit" },
-  { id: "child", label: "Kinder" },
-  { id: "other", label: "Sonstige" },
-];
-
-function loadTabs(): Tab[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem('aregoland_tabs') ?? '');
-    if (Array.isArray(saved) && saved.length > 0) return saved;
-  } catch { /* ignore */ }
-  return DEFAULT_TABS;
-}
-
-interface PickerEntry {
-  id: string;
-  label: string;
-  kind: 'contact' | 'list';
-}
-
-function loadPickerEntries(): PickerEntry[] {
-  const savedCats: Record<string, string[]> = (() => { try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; } })();
-  const contacts: PickerEntry[] = loadContacts().map((c) => ({
-    id: c.deviceId,
-    label: pickerLabel(c.deviceId, c.displayName),
-    kind: 'contact' as const,
-  }));
-  const tabs = loadTabs().filter(t => t.id !== 'all' && !t.hidden);
-  const lists: PickerEntry[] = tabs.map((t) => ({
-    id: `list:${t.id}`,
-    label: t.label,
-    kind: 'list' as const,
-  }));
-  return [...lists, ...contacts];
-}
-
-// ── Do-Not-Disturb Settings Sub-Form ──────────────────────────────────────
-
-function DndSettingsForm({
-  dnd, onChange,
-}: {
-  dnd: DoNotDisturbSettings;
-  onChange: (dnd: DoNotDisturbSettings) => void;
-}) {
-  const { t } = useTranslation();
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerSearch, setPickerSearch] = useState('');
-  const entries = useMemo(() => loadPickerEntries(), []);
-
-  const modes: { value: DndNotificationMode; label: string }[] = [
-    { value: 'silent', label: t('calendar.dndSilent') },
-    { value: 'vibration', label: t('calendar.dndVibration') },
-    { value: 'normal', label: t('calendar.dndNormal') },
-  ];
-
-  const selected = dnd.allowedContacts ?? [];
-  const toggleEntry = (id: string) => {
-    const next = selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id];
-    onChange({ ...dnd, allowedContacts: next });
-  };
-  const removeEntry = (id: string) => {
-    onChange({ ...dnd, allowedContacts: selected.filter(x => x !== id) });
-  };
-
-  // 1187: Fehlt der Eintrag (Kontakt oder Liste inzwischen gelöscht), stand hier
-  // die rohe Geräte-Kennung — eine gelöschte Person bleibt ja in `allowedContacts`
-  // stehen. Die Auflösung endet bei der AL-ID bzw. „Unbekannt"; eine verwaiste
-  // Listen-Kennung (`list:…`) findet dort ohnehin nichts und bekommt denselben
-  // Platzhalter.
-  const labelFor = (id: string) => entries.find(e => e.id === id)?.label ?? resolvePeerLabel(id);
-  const kindFor = (id: string) => entries.find(e => e.id === id)?.kind ?? 'contact';
-
-  const filtered = entries.filter(e =>
-    !pickerSearch || e.label.toLowerCase().includes(pickerSearch.toLowerCase())
-  );
-
-  return (
-    <div className="space-y-3 mt-2">
-      {/* Wer darf mich erreichen? — Contact/List Picker */}
-      <div>
-        <label className="text-xs text-fg-muted mb-1 flex items-center gap-1.5">
-          <Users size={12} /> {t('calendar.dndAllowedContacts')}
-        </label>
-
-        {/* Selected tags/pills */}
-        <div
-          role="button"
-          tabIndex={0}
-          aria-expanded={pickerOpen}
-          aria-haspopup="listbox"
-          aria-label={t('calendar.dndAllowedContacts')}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
-          className={`min-h-[44px] flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${pickerOpen ? 'border-accent' : ''}`}
-          onClick={() => setPickerOpen(!pickerOpen)}
-        >
-          {selected.length === 0 && (
-            <span className="text-xs text-fg-muted px-1 py-1">{t('calendar.dndContactsPlaceholder')}</span>
-          )}
-          {/* Schildchen mit Entfernen-Kreuz (0.1.39) — 44 px statt der früheren
-              10 px, und der Name sagt, WEN das Kreuz wegnimmt. Der Ton bleibt
-              die Kennung „Liste oder Mensch", die auch die Users-Glyphe trägt.
-              Der Kasten darum öffnet beim Klick die Liste; der Baustein reicht
-              kein Ereignis an `onRemove` durch, darum fängt die Hülle den Klick
-              ab, sobald er aus einem Knopf kommt — sonst klappte die Liste beim
-              Entfernen zusätzlich auf. */}
-          {selected.map((id) => (
-            <span
-              key={id}
-              onClick={(e) => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }}
-            >
-              <Badge
-                tone={kindFor(id) === 'list' ? 'violet' : 'accent'}
-                icon={kindFor(id) === 'list' ? Users : undefined}
-                onRemove={() => removeEntry(id)}
-                removeLabel={t('calendar.dndEntryRemove', { name: labelFor(id) })}
-              >
-                {labelFor(id)}
-              </Badge>
-            </span>
-          ))}
-        </div>
-
-        {/* Dropdown picker */}
-        {pickerOpen && (
-          <div className="mt-1 rounded-lg border border-line bg-background overflow-hidden max-h-48 flex flex-col">
-            <div onClick={(e) => e.stopPropagation()}>
-              <TextField
-                form="search"
-                size="sm"
-                ariaLabel={t('calendar.dndContactsPlaceholder')}
-                value={pickerSearch}
-                onChange={setPickerSearch}
-                placeholder={t('calendar.dndContactsPlaceholder')}
-                autoFocus
-              />
-            </div>
-            {/* Randbündig (0.1.50, Stufe 0) in der Auswahl-Karte — Zeile trägt ihren Rand selbst. */}
-            <div className={`overflow-y-auto flex-1 ${FLUSH_EDGE}`}>
-              {filtered.length === 0 && (
-                <p className="text-xs text-fg-muted text-center py-3">—</p>
-              )}
-              {filtered.map((e) => {
-                const isSelected = selected.includes(e.id);
-                return (
-                  <button
-                    key={e.id}
-                    onClick={(ev) => { ev.stopPropagation(); toggleEntry(e.id); }}
-                    aria-pressed={isSelected}
-                    className={`w-full flex items-center gap-2 px-3 min-h-[44px] text-xs text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-                      isSelected ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:bg-surface'
-                    }`}
-                  >
-                    {/* Die Users-Glyphe bleibt im Modul-Ton: sie kennzeichnet
-                        „das ist eine Liste" und ist damit eine Kennung, keine
-                        Knopf-Farbe (0.1.7). */}
-                    {e.kind === 'list' && <Users size={12} className="text-icon-violet shrink-0" aria-hidden="true" />}
-                    <span className="flex-1 truncate">{e.label}</span>
-                    {isSelected && <Check size={12} className="text-accent shrink-0" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Benachrichtigungsmodus */}
-      <div>
-        <span className="text-xs text-fg-muted mb-1 block">{t('calendar.dndNotificationMode')}</span>
-        <ChoicePills<DndNotificationMode>
-          options={modes}
-          value={dnd.notificationMode}
-          onChange={(notificationMode) => onChange({ ...dnd, notificationMode })}
-          ariaLabel={t('calendar.dndNotificationMode')}
-        />
-      </div>
-    </div>
-  );
-}
-
-// ── Urlaub / Auszeit + Ersatz-Block (5.10.3) ────────────────────────────────
-
-/** Wert im „Stattdessen gilt"-Feld, der die Anlege-Form aufklappt. */
-const SUBSTITUTE_NEW = "__new__";
-
-/** Entwurf eines direkt in der Urlaubs-Box angelegten Ersatz-Blocks. */
-interface SubstituteDraft {
-  name: string;
-  color: string;
-  blockType: string;
-  isInterruptible: boolean;
-}
-
-/**
- * Die „Urlaub / Auszeit"-Box eines Zeitblocks: Datumsbereiche plus je Eintrag
- * das Feld „Stattdessen gilt" (Ersatz-Block, 5.10.3). Leer heißt wie bisher:
- * der Block fällt an diesen Tagen aus. Gefüllt heißt: der gewählte Block steht
- * im Zeitfenster des Originals.
- *
- * Bearbeiten-Form und Anlegen-Form teilen sich diese Box, damit beide Wege
- * gleich aussehen und gleich viel können.
- */
-/** A vacation range that ends before it starts matches no day — the block would not pause and nothing would say why. */
-function exceptionsValid(exceptions: TimeBlockException[]): boolean {
-  return exceptions.every((ex) => ex.endDate >= ex.startDate);
-}
-
-function VacationSection({
-  exceptions,
-  onChange,
-  selectableBlocks,
-  selfId,
-  blockTypeDefs,
-  onCreateBlock,
-}: {
-  exceptions: TimeBlockException[];
-  onChange: (next: TimeBlockException[]) => void;
-  /** Als Ersatz wählbare Blöcke — inkl. der hier gerade neu angelegten. */
-  selectableBlocks: TimeBlock[];
-  /** Eigene ID: ein Block kann nicht sein eigener Ersatz sein. */
-  selfId?: string;
-  blockTypeDefs: BlockTypeDef[];
-  /** Legt einen Ersatz-Block an und liefert dessen ID zurück. */
-  onCreateBlock: (draft: SubstituteDraft) => string;
-}) {
-  const { t } = useTranslation();
-  // Für welchen Ausnahme-Eintrag steht die Anlege-Form offen (immer höchstens einer).
-  const [newFor, setNewFor] = useState<string | null>(null);
-  const [draftName, setDraftName] = useState("");
-  const [draftType, setDraftType] = useState("leisure");
-  const [draftColor, setDraftColor] = useState("green");
-  const [draftInterruptible, setDraftInterruptible] = useState(true);
-
-  const choices = selectableBlocks.filter((b) => b.id !== selfId);
-
-  const patch = (id: string, fields: Partial<TimeBlockException>) =>
-    onChange(exceptions.map((e) => (e.id === id ? { ...e, ...fields } : e)));
-
-  const resetDraft = () => {
-    setNewFor(null);
-    setDraftName("");
-    setDraftType("leisure");
-    setDraftColor("green");
-    setDraftInterruptible(true);
-  };
-
-  const createFor = (exId: string) => {
-    const name = draftName.trim();
-    if (!name) return;
-    const id = onCreateBlock({
-      name,
-      color: draftColor,
-      blockType: draftType,
-      isInterruptible: draftInterruptible,
-    });
-    patch(exId, { substituteBlockId: id });
-    resetDraft();
-  };
-
-  return (
-    <div>
-      <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
-      {exceptions.length === 0 && (
-        <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
-      )}
-      {exceptions.map((ex) => {
-        // Zeigt der Verweis ins Leere (Block inzwischen gelöscht, z.B. vom
-        // anderen Gerät weggesynct), steht hier wieder „Nichts" — und genau das
-        // passiert an diesen Tagen dann auch: der Block fällt aus.
-        const current = choices.some((b) => b.id === ex.substituteBlockId)
-          ? (ex.substituteBlockId as string)
-          : "";
-        const labelId = `tb-sub-label-${ex.id}`;
-        return (
-          <div key={ex.id} className="rounded-xl border border-line p-2 mb-2 space-y-2">
-            {/* Die Datums-Felder behalten die volle Breite — der Entfernen-Knopf
-                sitzt in der Zeile darunter, sonst schneidet er das Datum ab. */}
-            <div className="grid grid-cols-2 gap-2">
-              <TextField
-                form="date"
-                label={t('calendar.exceptionFrom')}
-                value={ex.startDate}
-                onChange={(next) => patch(ex.id, { startDate: next, endDate: ex.endDate < next ? next : ex.endDate })}
-              />
-              <TextField
-                form="date"
-                label={t('calendar.exceptionTo')}
-                value={ex.endDate}
-                onChange={(next) => patch(ex.id, { endDate: next })}
-                error={ex.endDate < ex.startDate ? t('calendar.exceptionEndBeforeStart') : undefined}
-              />
-            </div>
-
-            {/* Stattdessen gilt: vorhandenen Block wählen oder neuen anlegen */}
-            <div className="flex items-end gap-2">
-              <div className="flex-1 min-w-0">
-                <label id={labelId} className="text-xs text-fg-muted mb-1 block">
-                  {t('calendar.substituteLabel')}
-                </label>
-                <SelectField
-                  ariaLabelledBy={labelId}
-                  value={newFor === ex.id ? SUBSTITUTE_NEW : current}
-                  onChange={(v) => {
-                    if (v === SUBSTITUTE_NEW) {
-                      setNewFor(ex.id);
-                      return;
-                    }
-                    if (newFor === ex.id) resetDraft();
-                    patch(ex.id, { substituteBlockId: v || undefined });
-                  }}
-                  options={[
-                    { value: "", label: t('calendar.substituteNone') },
-                    ...choices.map((b) => ({
-                      value: b.id,
-                      label: b.name,
-                      icon: <BlockTypeGlyph typeId={effectiveBlockType(b)} defs={blockTypeDefs} size={14} />,
-                    })),
-                    { value: SUBSTITUTE_NEW, label: t('calendar.substituteNew') },
-                  ]}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('common.delete')}
-                className="shrink-0"
-                onClick={() => {
-                  if (newFor === ex.id) resetDraft();
-                  onChange(exceptions.filter((e) => e.id !== ex.id));
-                }}
-              >
-                <X size={14} aria-hidden="true" />
-              </Button>
-            </div>
-
-            {newFor === ex.id && (
-              <div className="rounded-xl border border-line bg-surface p-2 space-y-2">
-                <TextField
-                  label={t('calendar.blockName')}
-                  value={draftName}
-                  onChange={setDraftName}
-                  placeholder={t('calendar.substituteNamePlaceholder')}
-                />
-                <div>
-                  <label className="text-xs text-fg-muted mb-1 block">{t('calendar.blockType')}</label>
-                  <SelectField
-                    ariaLabel={t('calendar.blockType')}
-                    value={draftType}
-                    onChange={(id) => {
-                      setDraftType(id);
-                      const def = blockTypeDefs.find((d) => d.id === id);
-                      if (def?.color) setDraftColor(def.color);
-                    }}
-                    options={blockTypeDefs.map((d) => ({
-                      value: d.id,
-                      label: blockTypeLabel(d, t),
-                      icon: <BlockTypeGlyph typeId={d.id} defs={blockTypeDefs} size={14} />,
-                    }))}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-                  <ColorPicker
-                    value={toPaletteTone(draftColor)}
-                    onChange={setDraftColor}
-                    ariaLabel={t('calendar.colorPickerTitle')}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
-                  <Toggle checked={draftInterruptible} onChange={setDraftInterruptible} aria-label={t('calendar.interruptible')} />
-                </div>
-                <p className="text-xs text-fg-muted">{t('calendar.substituteNewHint')}</p>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => createFor(ex.id)} disabled={!draftName.trim()} className="flex-1">
-                    {t('calendar.substituteCreate')}
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={resetDraft} className="flex-1">
-                    {t('common.cancel')}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <Button
-        onClick={() => {
-          const today = toDateStr(new Date());
-          onChange([...exceptions, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
-        }}
-        variant="ghost"
-        size="sm"
-        className="text-xs font-medium"
-      >
-        + {t('calendar.addVacation')}
-      </Button>
-    </div>
-  );
-}
-
-/** Ein in der Urlaubs-Box angelegter Ersatz-Block: gilt nur als Ersatz, hat
- *  darum keine eigenen Wochentage (siehe 5.10.3). Zeiten erbt er vom Block, in
- *  dem er angelegt wurde — sie zählen erst, wenn ihm jemand Wochentage gibt. */
-function buildSubstituteBlock(draft: SubstituteDraft, startTime: string, endTime: string): TimeBlock {
-  return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    name: draft.name,
-    daysOfWeek: [],
-    startTime,
-    endTime,
-    isInterruptible: draft.isInterruptible,
-    blockType: draft.blockType,
-    priority: 0,
-    color: draft.color,
-  };
-}
-
-// ── Sortable Block Item (Drag & Drop + Expandable Edit) ─────────────────
-
-function SortableBlockItem({
-  block, index, weekdays, weekdaysFull, weekdayIndices, onRemove, onUpdate,
-  blockTypeDefs, onManageTypes, allBlocks,
-}: {
-  block: TimeBlock; index: number; weekdays: string[]; weekdaysFull: string[]; weekdayIndices: number[];
-  onRemove: (id: string) => void;
-  /** `created`: in der Urlaubs-Box neu angelegte Ersatz-Blöcke — sie werden im
-   *  selben Zug wie die Änderung gespeichert, sonst zeigt die Ausnahme auf
-   *  einen Block, den es noch nicht gibt. */
-  onUpdate: (updated: TimeBlock, created?: TimeBlock[]) => void;
-  blockTypeDefs: BlockTypeDef[];
-  onManageTypes: () => void;
-  /** Alle Blöcke des Editors — Auswahl für „Stattdessen gilt" (5.10.3). */
-  allBlocks: TimeBlock[];
-}) {
-  const { t } = useTranslation();
-  const { setNodeRef, handleProps, transform, transition } = useSortableItem(block.id);
-  const style = { transform, transition };
-  const [expanded, setExpanded] = useState(false);
-
-  // Local edit state — initialized from block, synced on save
-  const [editName, setEditName] = useState(block.name);
-  const [editDays, setEditDays] = useState<number[]>([...block.daysOfWeek]);
-  const [editStart, setEditStart] = useState(block.startTime);
-  const [editEnd, setEditEnd] = useState(block.endTime);
-  const [editInterruptible, setEditInterruptible] = useState(block.isInterruptible);
-  const [editBufferBefore, setEditBufferBefore] = useState(block.bufferBefore?.minutes?.toString() ?? "");
-  const [editBufferBeforeName, setEditBufferBeforeName] = useState(block.bufferBefore?.name ?? "");
-  const [editBufferAfter, setEditBufferAfter] = useState(block.bufferAfter?.minutes?.toString() ?? "");
-  const [editBufferAfterName, setEditBufferAfterName] = useState(block.bufferAfter?.name ?? "");
-  const [showBuffer, setShowBuffer] = useState(!!(block.bufferBefore || block.bufferAfter));
-  const [showInterruptible, setShowInterruptible] = useState(false);
-  const [editExceptions, setEditExceptions] = useState<TimeBlockException[]>(block.exceptions ?? []);
-  const [showVacation, setShowVacation] = useState((block.exceptions?.length ?? 0) > 0);
-  // Ersatz-Blöcke, die in der Urlaubs-Box angelegt, aber noch nicht gespeichert
-  // wurden — sie reisen mit dem Speichern des Blocks mit.
-  const [pendingBlocks, setPendingBlocks] = useState<TimeBlock[]>([]);
-  const [editDnd, setEditDnd] = useState<DoNotDisturbSettings>(
-    block.doNotDisturb ?? { enabled: false, allowedContacts: [], notificationMode: 'silent' }
-  );
-  const [showDnd, setShowDnd] = useState(editDnd.enabled);
-  const [editReminders, setEditReminders] = useState<TimeBlockReminder[]>(block.reminders ?? []);
-  const [showReminders, setShowReminders] = useState(editReminders.length > 0);
-  const [editColor, setEditColor] = useState(block.color ?? "blue");
-  const [editBlockType, setEditBlockType] = useState<string>(effectiveBlockType(block));
-
-  // Beim Aufklappen frisch vom Block füllen (3192): der Block kann sich seit dem
-  // ersten Zeichnen geändert haben (anderes Gerät), und ein alter Feldstand
-  // überschriebe diese Änderung beim Speichern.
-  const seedFromBlock = () => {
-    setEditName(block.name);
-    setEditDays([...block.daysOfWeek]);
-    setEditStart(block.startTime);
-    setEditEnd(block.endTime);
-    setEditInterruptible(block.isInterruptible);
-    setEditBufferBefore(block.bufferBefore?.minutes?.toString() ?? "");
-    setEditBufferBeforeName(block.bufferBefore?.name ?? "");
-    setEditBufferAfter(block.bufferAfter?.minutes?.toString() ?? "");
-    setEditBufferAfterName(block.bufferAfter?.name ?? "");
-    setShowBuffer(!!(block.bufferBefore || block.bufferAfter));
-    setShowInterruptible(false);
-    setEditExceptions(block.exceptions ?? []);
-    setShowVacation((block.exceptions?.length ?? 0) > 0);
-    setPendingBlocks([]);
-    const dnd = block.doNotDisturb ?? { enabled: false, allowedContacts: [], notificationMode: 'silent' as const };
-    setEditDnd(dnd);
-    setShowDnd(dnd.enabled);
-    setEditReminders(block.reminders ?? []);
-    setShowReminders((block.reminders?.length ?? 0) > 0);
-    setEditColor(block.color ?? "blue");
-    setEditBlockType(effectiveBlockType(block));
-  };
-  const toggleExpanded = () => {
-    if (!expanded) seedFromBlock();
-    setExpanded(!expanded);
-  };
-
-
-  // Blöcke laufen nicht über Mitternacht: Ende <= Beginn wäre nirgends aktiv
-  // (Raster, Nicht-stören, Export) — darum gar nicht erst speicherbar.
-  const editWindowValid = isBlockWindowValid(editStart, editEnd);
-  const editExceptionsValid = exceptionsValid(editExceptions);
-
-  const saveEdit = () => {
-    // Wochentage dürfen leer sein: ein Block, der nur als Ersatz einer
-    // Unterbrechung dient (5.10.3), taucht von sich aus in keiner Woche auf.
-    if (!editName.trim() || !editWindowValid || !editExceptionsValid) return;
-    onUpdate({
-      ...block,
-      name: editName.trim(),
-      daysOfWeek: [...editDays].sort((a, b) => a - b),
-      startTime: editStart,
-      endTime: editEnd,
-      isInterruptible: editInterruptible,
-      blockType: editBlockType,
-      bufferBefore: editBufferBefore ? { minutes: parseInt(editBufferBefore), name: editBufferBeforeName.trim() || undefined } : undefined,
-      bufferAfter: editBufferAfter ? { minutes: parseInt(editBufferAfter), name: editBufferAfterName.trim() || undefined } : undefined,
-      // Off keeps the contact list: folding the section away no longer drops it.
-      doNotDisturb: editDnd.enabled || (editDnd.allowedContacts?.length ?? 0) > 0 ? editDnd : undefined,
-      reminders: editReminders.length > 0 ? editReminders : undefined,
-      exceptions: editExceptions.length > 0 ? editExceptions : undefined,
-      color: editColor,
-    }, pendingBlocks);
-    setPendingBlocks([]);
-    setExpanded(false);
-  };
-
-  const tbc = tbColor(block.color);
-
-  return (
-    <div ref={setNodeRef} style={style} className={`rounded-xl border ${tbc.bg} ${tbc.border} overflow-hidden`}>
-      {/* Collapsed header */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        aria-label={expanded ? t('common.close') : t('common.edit')}
-        className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        onClick={toggleExpanded}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            toggleExpanded();
-          }
-        }}
-      >
-        <button
-          type="button"
-          {...handleProps}
-          // Der Griff sitzt im aufklappbaren Kopf: Tasten-Ereignisse dürfen
-          // nicht weiter nach oben laufen, sonst würde die Leertaste den Block
-          // zusätzlich auf-/zuklappen.
-          onKeyDown={(e) => { e.stopPropagation(); handleProps.onKeyDown(e); }}
-          aria-label={t('dragSort.handle', { name: block.name })}
-          className="p-1 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <GripVertical size={14} aria-hidden="true" />
-        </button>
-        <div className="text-sm font-bold text-fg-muted w-5 text-center">{index + 1}.</div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium flex items-center gap-1.5">
-            <span className="text-fg-muted shrink-0" title={blockTypeLabel(blockTypeDefs.find((d) => d.id === effectiveBlockType(block)) ?? getBlockTypeDef(effectiveBlockType(block)), t)}>
-              <BlockTypeGlyph typeId={effectiveBlockType(block)} defs={blockTypeDefs} size={12} />
-            </span>
-            {/* Ohne eigene Wochentage taucht der Block von sich aus nirgends auf —
-                er dient nur als Ersatz einer Unterbrechung (5.10.3). */}
-            <span className="truncate">{block.name} | {block.daysOfWeek.length === 0 ? t('calendar.substituteOnly') : `${formatDays(block.daysOfWeek, weekdays)} ${block.startTime}–${block.endTime}`} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}</span>
-          </div>
-          {(block.bufferBefore || block.bufferAfter) && (
-            <div className="text-xs text-fg-muted mt-0.5">
-              {block.bufferBefore && <span>{t('calendar.bufferBefore')}: {block.bufferBefore.minutes} min{block.bufferBefore.name ? ` (${block.bufferBefore.name})` : ""} </span>}
-              {block.bufferAfter && <span>{t('calendar.bufferAfter')}: {block.bufferAfter.minutes} min{block.bufferAfter.name ? ` (${block.bufferAfter.name})` : ""}</span>}
-            </div>
-          )}
-          {block.exceptions && block.exceptions.length > 0 && (
-            <div className="text-xs text-icon-teal mt-0.5">{t('calendar.vacationLabel')}: {block.exceptions.length}</div>
-          )}
-          {block.doNotDisturb?.enabled && (
-            <div className="text-xs text-icon-violet mt-0.5 flex items-center gap-1"><BellOff size={10} /> {t('calendar.dndActive')}</div>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          {expanded ? <ChevronUp size={14} className="text-fg-muted" aria-hidden="true" /> : <ChevronDown size={14} className="text-fg-muted" aria-hidden="true" />}
-          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); onRemove(block.id); }}
-            onKeyDown={(e) => e.stopPropagation()}
-            aria-label={t('common.delete')} className="hover:text-danger">
-            <Trash2 size={14} aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Expanded edit form */}
-      {expanded && (
-        <div className="border-t border-line p-4 space-y-3">
-          {/* Name */}
-          <div>
-            <TextField
-              label={t('calendar.blockName')}
-              value={editName}
-              onChange={setEditName}
-              placeholder={t('calendar.blockNamePlaceholder')}
-            />
-          </div>
-
-          {/* Block-Typ */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs text-fg-muted block">{t('calendar.blockType')}</label>
-              <Button type="button" variant="ghost" size="sm" onClick={onManageTypes} className="text-xs font-medium">
-                <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
-              </Button>
-            </div>
-            <SelectField
-              ariaLabel={t('calendar.blockType')}
-              value={blockTypeDefs.some((d) => d.id === editBlockType) ? editBlockType : ""}
-              onChange={setEditBlockType}
-              options={[
-                // Unbekannter (z.B. geloeschter) Typ bleibt als gesperrter
-                // Eintrag sichtbar, damit die Zeile nicht leer wirkt.
-                ...(blockTypeDefs.some((d) => d.id === editBlockType)
-                  ? []
-                  : [{
-                      value: "",
-                      label: blockTypeLabel(getBlockTypeDef(editBlockType), t),
-                      disabled: true,
-                      icon: <BlockTypeGlyph typeId={editBlockType} defs={blockTypeDefs} size={14} />,
-                    }]),
-                ...blockTypeDefs.map((d) => ({
-                  value: d.id,
-                  label: blockTypeLabel(d, t),
-                  icon: <BlockTypeGlyph typeId={d.id} defs={blockTypeDefs} size={14} />,
-                })),
-              ]}
-            />
-          </div>
-
-          {/* Color picker */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <ColorPicker
-              value={toPaletteTone(editColor)}
-              onChange={setEditColor}
-              ariaLabel={t('calendar.colorPickerTitle')}
-            />
-          </div>
-
-          {/* Wochentage — mehrere aus einer festen Menge (0.1.38). */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.days')}</label>
-            <MultiSelect<number>
-              ariaLabel={t('calendar.days')}
-              form="pills"
-              value={editDays}
-              onChange={(next) => setEditDays([...next].sort((a, b) => a - b))}
-              options={weekdayIndices.map((i) => ({
-                value: i,
-                label: weekdaysFull[i] ?? weekdays[i],
-                shortLabel: weekdays[i],
-              }))}
-              summary={t('calendar.daysWhichSummary', { count: editDays.length, total: weekdayIndices.length })}
-            />
-          </div>
-
-          {/* Time range */}
-          <div className="grid grid-cols-2 gap-2">
-            <TextField form="time" label={t('calendar.from')} value={editStart} onChange={setEditStart} />
-            <TextField form="time" label={t('calendar.to')} value={editEnd} onChange={setEditEnd}
-              error={editWindowValid ? undefined : t('calendar.blockEndBeforeStart')} />
-          </div>
-
-          {/* Puffer — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.bufferPill')}
-            summary={editBufferBefore || editBufferAfter
-              ? [editBufferBefore && `${editBufferBefore} Min ${t('calendar.bufferBeforeShort')}`, editBufferAfter && `${editBufferAfter} Min ${t('calendar.bufferAfterShort')}`].filter(Boolean).join(", ")
-              : t('calendar.bufferNone')}
-            isOpen={showBuffer}
-            onToggle={() => setShowBuffer(!showBuffer)}
-            leading={<Timer size={14} aria-hidden="true" />}
-          >
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')}</label>
-                    <NumberField
-                      ariaLabel={t('calendar.bufferBefore')}
-                      unit="min"
-                      min={0}
-                      value={editBufferBefore === "" ? null : Number(editBufferBefore)}
-                      onChange={(raw) => setEditBufferBefore(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
-                      placeholder="0"
-                    />
-                  </div>
-                  <TextField
-                    label={t('calendar.bufferName')}
-                    value={editBufferBeforeName}
-                    onChange={setEditBufferBeforeName}
-                    placeholder={t('calendar.bufferNamePlaceholder')}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')}</label>
-                    <NumberField
-                      ariaLabel={t('calendar.bufferAfter')}
-                      unit="min"
-                      min={0}
-                      value={editBufferAfter === "" ? null : Number(editBufferAfter)}
-                      onChange={(raw) => setEditBufferAfter(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
-                      placeholder="0"
-                    />
-                  </div>
-                  <TextField
-                    label={t('calendar.bufferName')}
-                    value={editBufferAfterName}
-                    onChange={setEditBufferAfterName}
-                    placeholder={t('calendar.bufferNamePlaceholder')}
-                  />
-                </div>
-              </div>
-          </CollapsibleSection>
-
-          {/* Unterbrechbar — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.interruptiblePill')}
-            summary={editInterruptible ? t('calendar.interruptibleYesPill') : t('calendar.interruptibleNoPill')}
-            isOpen={showInterruptible}
-            onToggle={() => setShowInterruptible(!showInterruptible)}
-            leading={<Clock size={14} aria-hidden="true" />}
-          >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
-                  <Toggle checked={editInterruptible} onChange={setEditInterruptible} aria-label={t('calendar.interruptible')} />
-                </div>
-              </div>
-          </CollapsibleSection>
-
-          {/* Urlaub / Auszeit — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.vacationPill')}
-            summary={editExceptions.length > 0 ? String(editExceptions.length) : undefined}
-            isOpen={showVacation || !editExceptionsValid}
-            onToggle={() => setShowVacation(!showVacation)}
-            leading={<Palmtree size={14} aria-hidden="true" />}
-          >
-              <VacationSection
-                exceptions={editExceptions}
-                onChange={setEditExceptions}
-                selectableBlocks={[...allBlocks, ...pendingBlocks]}
-                selfId={block.id}
-                blockTypeDefs={blockTypeDefs}
-                onCreateBlock={(draft) => {
-                  const created = buildSubstituteBlock(draft, editStart, editEnd);
-                  setPendingBlocks((prev) => [...prev, created]);
-                  return created.id;
-                }}
-              />
-          </CollapsibleSection>
-
-          {/* Do Not Disturb — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.dndLabel')}
-            summary={editDnd.enabled ? t('calendar.dndActive') : t('calendar.dndOff')}
-            isOpen={showDnd}
-            onToggle={() => setShowDnd(!showDnd)}
-            leading={editDnd.enabled ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
-          >
-              <div className="flex items-center justify-between">
-                <label className="text-sm text-fg-muted">{t('calendar.dndLabel')}</label>
-                <Toggle checked={editDnd.enabled} onChange={(enabled) => setEditDnd(prev => ({ ...prev, enabled }))} aria-label={t('calendar.dndLabel')} />
-              </div>
-              {editDnd.enabled && <DndSettingsForm dnd={editDnd} onChange={setEditDnd} />}
-          </CollapsibleSection>
-
-          {/* Erinnerungen — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.reminder')}
-            summary={tbReminderSummary(editReminders, t)}
-            isOpen={showReminders}
-            onToggle={() => setShowReminders(!showReminders)}
-            leading={<Bell size={14} aria-hidden="true" />}
-          >
-              <div className="space-y-2">
-                {editReminders.map((r, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <SelectField<TimeBlockReminder['preset']>
-                      value={r.preset}
-                      onChange={(preset) => {
-                        const next = [...editReminders];
-                        next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
-                        setEditReminders(next);
-                      }}
-                      ariaLabel={t('calendar.reminder')}
-                      className="flex-1"
-                      options={[
-                        { value: '5min', label: t('calendar.tbRem5min') },
-                        { value: '10min', label: t('calendar.rem10min') },
-                        { value: '30min', label: t('calendar.rem30min') },
-                        { value: '1h', label: t('calendar.rem1h') },
-                        { value: 'custom', label: t('calendar.remCustom') },
-                      ]}
-                    />
-                    {r.preset === 'custom' && (
-                      <NumberField
-                        ariaLabel={t('calendar.reminderCustomValue')}
-                        min={1}
-                        value={r.customMinutes ?? 15}
-                        onChange={(raw) => {
-                          const next = [...editReminders];
-                          next[idx] = { ...r, customMinutes: Math.max(1, Math.round(raw ?? 15)) };
-                          setEditReminders(next);
-                        }}
-                        className="w-24 shrink-0"
-                      />
-                    )}
-                    <Button variant="ghost" size="icon"
-                      onClick={() => setEditReminders(prev => prev.filter((_, i) => i !== idx))}
-                      aria-label={t('common.delete')}
-                      className="hover:text-danger">
-                      <X size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  onClick={() => setEditReminders(prev => [...prev, { preset: '10min' }])}
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs font-medium"
-                >
-                  + {t('calendar.bdAddReminder')}
-                </Button>
-              </div>
-          </CollapsibleSection>
-
-          {/* Save button */}
-          <Button
-            size="sm"
-            onClick={saveEdit}
-            disabled={!editName.trim() || !editWindowValid || !editExceptionsValid}
-            block
-            className="font-bold"
-          >
-            <Save size={14} /> {t('common.save')}
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Time Block Editor ──────────────────────────────────────────────────────
-
-// Icon eines Block-Typs aus dem Katalog rendern (per Typ-ID). `defs` ist die
-// aufgelöste Typ-Liste; unbekannte IDs (Legacy/gelöscht) fallen über
-// getBlockTypeDef auf einen neutralen Default zurück.
-function BlockTypeGlyph({ typeId, defs, size = 12 }: { typeId: string; defs: BlockTypeDef[]; size?: number }) {
-  const def = defs.find((d) => d.id === typeId) ?? getBlockTypeDef(typeId);
-  const Icon = blockTypeIconComponent(def.icon);
-  return <Icon size={size} aria-hidden="true" />;
-}
-
-// Leitet einen Default-blockType aus dem Legacy-`isInterruptible`-Flag ab,
-// wenn `blockType` (noch) nicht gesetzt ist. Nur Read-Path — kein Persist.
-// „interruptible" ist kein eigener Typ mehr → interruptible-Blöcke ohne Typ
-// erben 'work' (gleiche Verfügbarkeits-Semantik: kontextabhängig, kein Vorrang).
-function effectiveBlockType(b: TimeBlock): string {
-  if (b.blockType) return b.blockType;
-  return b.isInterruptible ? 'work' : 'fixed_meeting';
-}
-
-// ── Block-Typ-Verwaltung (eigene Typen anlegen/bearbeiten, Icons wählen) ─────
-// Dialog über dem Zeitblock-Editor. Eingebaute Typen sind bearbeitbar (Name/
-// Icon/Farbe/Vorrang als Override), eigene Typen zusätzlich löschbar.
-function BlockTypeManager({
-  defs, onPersist, onClose,
-}: {
-  defs: BlockTypeDef[];
-  onPersist: (def: BlockTypeDef) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  // null = Liste; "__new__" = neuer Typ; sonst = ID des bearbeiteten Typs.
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [icon, setIcon] = useState("briefcase");
-  const [color, setColor] = useState("blue");
-  const [locksPriority, setLocksPriority] = useState(false);
-  // Die 32 Symbole als Menge für die Symbol-Auswahl (0.1.47) — der lesbare
-  // Name kommt vom Aufrufer, nicht vom Baustein.
-  const iconOptions = useMemo(
-    () => BLOCK_TYPE_ICON_KEYS.map((key) => ({
-      key,
-      icon: blockTypeIconComponent(key),
-      label: t(BLOCK_TYPE_ICON_NAME_KEYS[key]),
-    })),
-    [t],
-  );
-
-  const startNew = () => {
-    setEditingId("__new__"); setName(""); setIcon("briefcase"); setColor("blue"); setLocksPriority(false);
-  };
-  const startEdit = (d: BlockTypeDef) => {
-    setEditingId(d.id);
-    setName(d.name ?? (d.i18nKey ? t(d.i18nKey) : ""));
-    setIcon(d.icon);
-    setColor(d.color ?? "blue");
-    setLocksPriority(!!d.locksPriority);
-  };
-
-  const save = () => {
-    const trimmed = name.trim();
-    if (editingId === "__new__") {
-      if (!trimmed) return;
-      const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      onPersist({ id, name: trimmed, builtin: false, icon, color, locksPriority, availability: 'context' });
-    } else if (editingId) {
-      const base = defs.find((d) => d.id === editingId);
-      const isBuiltin = !!base?.builtin;
-      if (!isBuiltin && !trimmed) return;
-      const def: BlockTypeDef = {
-        id: editingId,
-        builtin: isBuiltin,
-        icon,
-        color,
-        locksPriority,
-        availability: base?.availability ?? 'context',
-        i18nKey: base?.i18nKey,
-      };
-      // Bei eingebauten Typen nur einen Namens-Override setzen, wenn der Nutzer
-      // den angezeigten Namen wirklich geändert hat (sonst bleibt die Übersetzung).
-      if (isBuiltin) {
-        if (trimmed && base?.i18nKey && trimmed !== t(base.i18nKey)) def.name = trimmed;
-      } else {
-        def.name = trimmed;
-      }
-      onPersist(def);
-    }
-    setEditingId(null);
-  };
-
-  const remove = (d: BlockTypeDef) => {
-    onPersist({ id: d.id, builtin: false, icon: d.icon, deleted: true });
-    setEditingId(null);
-  };
-
-  const CurrentIcon = blockTypeIconComponent(icon);
-
-  return (
-    <CenteredDialog open onClose={onClose} layer="stacked" size="md" ariaLabel={t('calendar.manageTypes')}>
-      <div className="flex items-center justify-between mb-4">
-        <DialogTitle className="text-lg font-bold text-fg">{t('calendar.manageTypes')}</DialogTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}>
-          <X size={18} aria-hidden="true" />
-        </Button>
-      </div>
-
-      {editingId === null ? (
-        <div className="space-y-2">
-          {defs.map((d) => {
-            const Glyph = blockTypeIconComponent(d.icon);
-            return (
-              <div key={d.id} className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2">
-                <span className="text-fg-muted shrink-0"><Glyph size={16} aria-hidden="true" /></span>
-                <span className="flex-1 min-w-0 truncate text-sm text-fg">{blockTypeLabel(d, t)}</span>
-                {d.locksPriority && (
-                  <span className="text-[10px] text-warning shrink-0" title={t('calendar.typeLocksPriorityHint')}>{t('calendar.typeLocksPriorityShort')}</span>
-                )}
-                <Button variant="ghost" size="icon" onClick={() => startEdit(d)} aria-label={t('common.edit')}>
-                  <PenLine size={14} aria-hidden="true" />
-                </Button>
-                {!d.builtin && (
-                  <Button variant="ghost" size="icon" onClick={() => remove(d)} aria-label={t('common.delete')} className="hover:text-danger focus-visible:ring-danger">
-                    <Trash2 size={14} aria-hidden="true" />
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-          <AddEntryButton className="mt-2" label={t('calendar.addType')} onClick={startNew} />
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {/* Name. Das gewählte Symbol sass vorher IM Feld (absolut positioniert
-              über einem `ps-8`-Innenabstand); das Eingabefeld (0.1.37) hat dafür
-              keinen Platz und nimmt von aussen auch keinen — es steht jetzt
-              daneben und zeigt weiterhin, welches Symbol gerade gewählt ist. */}
-          <div className="flex items-end gap-2">
-            <span className="text-fg-muted shrink-0 min-h-[44px] flex items-center">
-              <CurrentIcon size={16} aria-hidden="true" />
-            </span>
-            <TextField
-              label={t('calendar.typeName')}
-              value={name}
-              onChange={setName}
-              placeholder={t('calendar.typeNamePlaceholder')}
-              className="flex-1 min-w-0"
-            />
-          </div>
-
-          {/* Icon-Auswahl */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.typeIcon')}</label>
-            {/* Symbol-Auswahl (0.1.47). Das Raster fließt, darum keine feste
-                Spaltenzahl mehr: die frühere `grid-cols-8` drückte die Kacheln
-                auf einem schmalen Schirm unter 44 px. */}
-            <div className="max-h-40 overflow-y-auto p-1">
-              <IconPicker
-                options={iconOptions}
-                value={icon}
-                onChange={setIcon}
-                ariaLabel={t('calendar.typeIcon')}
-              />
-            </div>
-          </div>
-
-          {/* Farbe */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <ColorPicker
-              value={toPaletteTone(color)}
-              onChange={setColor}
-              ariaLabel={t('calendar.colorPickerTitle')}
-            />
-          </div>
-
-          {/* Vorrang */}
-          <div className="rounded-xl border border-line px-3 py-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <label className="text-sm text-fg-muted">{t('calendar.typeLocksPriority')}</label>
-              <Toggle checked={locksPriority} onChange={setLocksPriority} aria-label={t('calendar.typeLocksPriority')} />
-            </div>
-            <p className="text-xs text-fg-muted mt-1">{t('calendar.typeLocksPriorityHint')}</p>
-          </div>
-
-          <div className="flex gap-2 pt-1">
-            <Button variant="ghost" onClick={() => setEditingId(null)} className="flex-1">{t('common.cancel')}</Button>
-            <Button onClick={save} disabled={editingId === "__new__" && !name.trim()} className="flex-1 font-bold">{t('common.save')}</Button>
-          </div>
-        </div>
-      )}
-    </CenteredDialog>
-  );
-}
-
-export function TimeBlockEditor({
-  blocks, onSave, onClose, layer,
-}: {
-  blocks: TimeBlock[];
-  onSave: (blocks: TimeBlock[]) => void;
-  onClose: () => void;
-  /** `stacked`, wenn der Editor aus einem anderen Dialog heraus aufgeht (5.39). */
-  layer?: Layer;
-}) {
-  const { t } = useTranslation();
-  const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
-  // Vollnamen für die Sprachausgabe: auf der Pille steht „Mo", vorgelesen wird
-  // „Montag" (0.1.38 `shortLabel`).
-  const WEEKDAYS_FULL_ADD = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
-  // Keine eigene Kopie (3192): jede Änderung wird sofort gespeichert, und
-  // `blocks` folgt dem Speicher — auch dem, was ein anderes Gerät schickt.
-  // Eine beim Öffnen gezogene Kopie schriebe fremde Änderungen wieder weg.
-  const editing = blocks;
-
-  // Block-Typ-Katalog (eigene Typen + Overrides), lokal + P2P-synchronisiert.
-  const [blockTypeCatalog, setBlockTypeCatalog] = useState<BlockTypeDef[]>(loadBlockTypeCatalog);
-  const [showTypeManager, setShowTypeManager] = useState(false);
-  const blockTypeDefs = useMemo(() => resolveBlockTypes(blockTypeCatalog), [blockTypeCatalog]);
-  useEffect(() => {
-    const refresh = () => setBlockTypeCatalog(loadBlockTypeCatalog());
-    window.addEventListener('aregoland-calendar-block-types-changed', refresh);
-    return () => window.removeEventListener('aregoland-calendar-block-types-changed', refresh);
-  }, []);
-  // Einen Typ speichern (add/update/tombstone) — stempeln, lokal sichern, broadcasten.
-  const persistBlockType = useCallback((def: BlockTypeDef) => {
-    const stamped: BlockTypeDef = { ...def, updatedAt: new Date().toISOString() };
-    const next = loadBlockTypeCatalog();
-    const idx = next.findIndex((d) => d.id === stamped.id);
-    if (idx >= 0) next[idx] = stamped; else next.push(stamped);
-    saveBlockTypeCatalog(next);
-    setBlockTypeCatalog(next);
-    broadcastBlockTypeUpsert(stamped);
-  }, []);
-
-  // New block form state
-  const [addName, setAddName] = useState("");
-  const [addDays, setAddDays] = useState<number[]>([]);
-  const [addStart, setAddStart] = useState("09:00");
-  const [addEnd, setAddEnd] = useState("17:00");
-  const [addInterruptible, setAddInterruptible] = useState(false);
-  const [addBufferBefore, setAddBufferBefore] = useState("");
-  const [addBufferBeforeName, setAddBufferBeforeName] = useState("");
-  const [addBufferAfter, setAddBufferAfter] = useState("");
-  const [addBufferAfterName, setAddBufferAfterName] = useState("");
-  const [addDnd, setAddDnd] = useState<DoNotDisturbSettings>({ enabled: false, allowedContacts: [], notificationMode: 'silent' });
-  const [addShowDnd, setAddShowDnd] = useState(false);
-  const [addShowReminders, setAddShowReminders] = useState(false);
-  const [addReminders, setAddReminders] = useState<TimeBlockReminder[]>([]);
-  const [addShowBuffer, setAddShowBuffer] = useState(false);
-  const [addShowInterruptible, setAddShowInterruptible] = useState(false);
-  const [addShowVacation, setAddShowVacation] = useState(false);
-  const [addExceptions, setAddExceptions] = useState<TimeBlockException[]>([]);
-  // In der Urlaubs-Box der Anlege-Form erzeugte Ersatz-Blöcke (5.10.3) — sie
-  // werden zusammen mit dem neuen Block gespeichert.
-  const [addPendingBlocks, setAddPendingBlocks] = useState<TimeBlock[]>([]);
-  const [addColor, setAddColor] = useState("blue");
-  const [addBlockType, setAddBlockType] = useState<string>('work');
-
-  // Maus/Stift greifen nach 5 px Weg; die Tastatur-Bedienung steckt fest in
-  // `SortableList` (Griff fokussieren, Leertaste greift, Pfeile verschieben).
-  const blockDragActivation = { distance: 5 };
-
-
-  // Wie beim Bearbeiten: Ende muss nach dem Beginn liegen (kein Lauf über Mitternacht).
-  const addWindowValid = isBlockWindowValid(addStart, addEnd);
-  const addExceptionsValid = exceptionsValid(addExceptions);
-
-  const addBlock = () => {
-    if (!addName.trim() || addDays.length === 0 || !addWindowValid || !addExceptionsValid) return;
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const newBlock: TimeBlock = {
-      id,
-      name: addName.trim(),
-      daysOfWeek: [...addDays].sort((a, b) => a - b),
-      startTime: addStart,
-      endTime: addEnd,
-      isInterruptible: addInterruptible,
-      blockType: addBlockType,
-      priority: editing.length,
-      bufferBefore: addBufferBefore ? { minutes: parseInt(addBufferBefore), name: addBufferBeforeName.trim() || undefined } : undefined,
-      bufferAfter: addBufferAfter ? { minutes: parseInt(addBufferAfter), name: addBufferAfterName.trim() || undefined } : undefined,
-      doNotDisturb: addDnd.enabled ? addDnd : undefined,
-      reminders: addReminders.length > 0 ? addReminders : undefined,
-      exceptions: addExceptions.length > 0 ? addExceptions : undefined,
-      color: addColor,
-    };
-    // Die hier angelegten Ersatz-Blöcke gehen im selben Zug mit — sonst zeigt
-    // die Ausnahme auf einen Block, den es nicht gibt.
-    const next = [
-      ...editing,
-      newBlock,
-      ...addPendingBlocks.map((b, i) => ({ ...b, priority: editing.length + 1 + i })),
-    ];
-    onSave(next);
-    setAddName(""); setAddDays([]); setAddStart("09:00"); setAddEnd("17:00");
-    setAddInterruptible(false); setAddBufferBefore(""); setAddBufferBeforeName("");
-    setAddBufferAfter(""); setAddBufferAfterName("");
-    setAddDnd({ enabled: false, allowedContacts: [], notificationMode: 'silent' });
-    setAddShowDnd(false); setAddReminders([]); setAddExceptions([]); setAddShowBuffer(false);
-    setAddShowInterruptible(false); setAddShowVacation(false); setAddColor("blue"); setAddBlockType('work');
-    setAddPendingBlocks([]);
-  };
-
-  // Jede bestätigte Änderung (Block-Speichern, Hinzufügen, Entfernen, Umsortieren)
-  // wird sofort persistiert — es gibt keinen separaten „Speichern"-Knopf mehr, der
-  // nichts tut. Auch keinen Fuß-Knopf: der hervorgehobene Knopf ist die Haupt-Aktion
-  // (0.1.8), und Schließen ist keine. Verlassen wird über X, Zurück, Esc, Klick daneben.
-  const updateBlock = (updated: TimeBlock, created: TimeBlock[] = []) => {
-    const base = editing.map((b) => b.id === updated.id ? updated : b);
-    const next = [...base, ...created.map((b, i) => ({ ...b, priority: base.length + i }))];
-    onSave(next);
-  };
-
-  const removeBlock = (id: string) => {
-    // Der gelöschte Block darf nirgends mehr als Ersatz stehen (5.10.3) —
-    // sonst bliebe ein toter Verweis liegen. Die Anzeige verträgt ihn zwar
-    // (sie fällt auf „Block fällt aus" zurück), aber die Daten sollen sauber
-    // bleiben. Löscht ein ANDERES Gerät den Block, greift nur der Rückfall.
-    const next = stripSubstituteRefs(editing.filter((b) => b.id !== id), id);
-    onSave(next);
-  };
-
-  const handleReorder = (from: number, to: number) => {
-    const next = moveItem(editing, from, to);
-    onSave(next);
-  };
-
-
-  const renderAddBlockForm = (closeForm: () => void) => (
-        <SettingsCard className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-fg-muted font-bold uppercase">{t('calendar.addTimeBlock')}</p>
-            <Button variant="ghost" size="icon" onClick={closeForm} aria-label={t('common.close')}>
-              <X size={14} aria-hidden="true" />
-            </Button>
-          </div>
-
-          {/* Name */}
-          <div>
-            <TextField
-              label={t('calendar.blockName')}
-              value={addName}
-              onChange={setAddName}
-              placeholder={t('calendar.blockNamePlaceholder')}
-            />
-          </div>
-
-          {/* Block-Typ */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs text-fg-muted block">{t('calendar.blockType')}</label>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setShowTypeManager(true)} className="text-xs font-medium">
-                <Settings size={12} aria-hidden="true" /> {t('calendar.manageTypes')}
-              </Button>
-            </div>
-            <SelectField
-              ariaLabel={t('calendar.blockType')}
-              value={blockTypeDefs.some((d) => d.id === addBlockType) ? addBlockType : ""}
-              onChange={(id) => {
-                setAddBlockType(id);
-                const def = blockTypeDefs.find((d) => d.id === id);
-                if (def?.color) setAddColor(def.color);
-              }}
-              options={[
-                ...(blockTypeDefs.some((d) => d.id === addBlockType)
-                  ? []
-                  : [{
-                      value: "",
-                      label: blockTypeLabel(getBlockTypeDef(addBlockType), t),
-                      disabled: true,
-                      icon: <BlockTypeGlyph typeId={addBlockType} defs={blockTypeDefs} size={14} />,
-                    }]),
-                ...blockTypeDefs.map((d) => ({
-                  value: d.id,
-                  label: blockTypeLabel(d, t),
-                  icon: <BlockTypeGlyph typeId={d.id} defs={blockTypeDefs} size={14} />,
-                })),
-              ]}
-            />
-          </div>
-
-          {/* Color picker */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <ColorPicker
-              value={toPaletteTone(addColor)}
-              onChange={setAddColor}
-              ariaLabel={t('calendar.colorPickerTitle')}
-            />
-          </div>
-
-          {/* Wochentage — mehrere aus einer festen Menge (0.1.38). */}
-          <div>
-            <label className="text-xs text-fg-muted mb-1 block">{t('calendar.days')}</label>
-            <MultiSelect<number>
-              ariaLabel={t('calendar.days')}
-              form="pills"
-              value={addDays}
-              onChange={(next) => setAddDays([...next].sort((a, b) => a - b))}
-              options={WEEKDAY_INDICES.map((i) => ({
-                value: i,
-                label: WEEKDAYS_FULL_ADD[i] ?? WEEKDAYS_SHORT[i],
-                shortLabel: WEEKDAYS_SHORT[i],
-              }))}
-              summary={t('calendar.daysWhichSummary', { count: addDays.length, total: WEEKDAY_INDICES.length })}
-            />
-          </div>
-
-          {/* Time range */}
-          <div className="grid grid-cols-2 gap-2">
-            <TextField form="time" label={t('calendar.from')} value={addStart} onChange={setAddStart} />
-            <TextField form="time" label={t('calendar.to')} value={addEnd} onChange={setAddEnd}
-              error={addWindowValid ? undefined : t('calendar.blockEndBeforeStart')} />
-          </div>
-
-          {/* Puffer — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.bufferPill')}
-            summary={addBufferBefore || addBufferAfter
-              ? [addBufferBefore && `${addBufferBefore} Min ${t('calendar.bufferBeforeShort')}`, addBufferAfter && `${addBufferAfter} Min ${t('calendar.bufferAfterShort')}`].filter(Boolean).join(", ")
-              : t('calendar.bufferNone')}
-            isOpen={addShowBuffer}
-            onToggle={() => setAddShowBuffer(!addShowBuffer)}
-            leading={<Timer size={14} aria-hidden="true" />}
-          >
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')}</label>
-                    <NumberField
-                      ariaLabel={t('calendar.bufferBefore')}
-                      unit="min"
-                      min={0}
-                      value={addBufferBefore === "" ? null : Number(addBufferBefore)}
-                      onChange={(raw) => setAddBufferBefore(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
-                      placeholder="0"
-                    />
-                  </div>
-                  <TextField
-                    label={t('calendar.bufferName')}
-                    value={addBufferBeforeName}
-                    onChange={setAddBufferBeforeName}
-                    placeholder={t('calendar.bufferNamePlaceholder')}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')}</label>
-                    <NumberField
-                      ariaLabel={t('calendar.bufferAfter')}
-                      unit="min"
-                      min={0}
-                      value={addBufferAfter === "" ? null : Number(addBufferAfter)}
-                      onChange={(raw) => setAddBufferAfter(raw === null ? "" : String(Math.max(0, Math.round(raw))))}
-                      placeholder="0"
-                    />
-                  </div>
-                  <TextField
-                    label={t('calendar.bufferName')}
-                    value={addBufferAfterName}
-                    onChange={setAddBufferAfterName}
-                    placeholder={t('calendar.bufferNamePlaceholder')}
-                  />
-                </div>
-              </div>
-          </CollapsibleSection>
-
-          {/* Unterbrechbar — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.interruptiblePill')}
-            summary={addInterruptible ? t('calendar.interruptibleYesPill') : t('calendar.interruptibleNoPill')}
-            isOpen={addShowInterruptible}
-            onToggle={() => setAddShowInterruptible(!addShowInterruptible)}
-            leading={<Clock size={14} aria-hidden="true" />}
-          >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
-                  <Toggle checked={addInterruptible} onChange={setAddInterruptible} aria-label={t('calendar.interruptible')} />
-                </div>
-              </div>
-          </CollapsibleSection>
-
-          {/* Urlaub / Auszeit — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.vacationPill')}
-            summary={addExceptions.length > 0 ? String(addExceptions.length) : undefined}
-            isOpen={addShowVacation || !addExceptionsValid}
-            onToggle={() => setAddShowVacation(!addShowVacation)}
-            leading={<Palmtree size={14} aria-hidden="true" />}
-          >
-              <VacationSection
-                exceptions={addExceptions}
-                onChange={setAddExceptions}
-                selectableBlocks={[...editing, ...addPendingBlocks]}
-                blockTypeDefs={blockTypeDefs}
-                onCreateBlock={(draft) => {
-                  const created = buildSubstituteBlock(draft, addStart, addEnd);
-                  setAddPendingBlocks((prev) => [...prev, created]);
-                  return created.id;
-                }}
-              />
-          </CollapsibleSection>
-
-          {/* Do Not Disturb — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.dndLabel')}
-            summary={addDnd.enabled ? t('calendar.dndActive') : t('calendar.dndOff')}
-            isOpen={addShowDnd}
-            onToggle={() => setAddShowDnd(!addShowDnd)}
-            leading={addDnd.enabled ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
-          >
-              <div className="flex items-center justify-between">
-                <label className="text-sm text-fg-muted">{t('calendar.dndLabel')}</label>
-                <Toggle checked={addDnd.enabled} onChange={(enabled) => setAddDnd(prev => ({ ...prev, enabled }))} aria-label={t('calendar.dndLabel')} />
-              </div>
-              {addDnd.enabled && <DndSettingsForm dnd={addDnd} onChange={setAddDnd} />}
-          </CollapsibleSection>
-
-          {/* Erinnerungen — Aufklapper (0.1.36) */}
-          <CollapsibleSection
-            variant="inline"
-            title={t('calendar.reminder')}
-            summary={tbReminderSummary(addReminders, t)}
-            isOpen={addShowReminders}
-            onToggle={() => setAddShowReminders(!addShowReminders)}
-            leading={<Bell size={14} aria-hidden="true" />}
-          >
-              <div className="space-y-2">
-                {addReminders.map((r, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <SelectField<TimeBlockReminder['preset']>
-                      value={r.preset}
-                      onChange={(preset) => {
-                        const next = [...addReminders];
-                        next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
-                        setAddReminders(next);
-                      }}
-                      ariaLabel={t('calendar.reminder')}
-                      className="flex-1"
-                      options={[
-                        { value: '5min', label: t('calendar.tbRem5min') },
-                        { value: '10min', label: t('calendar.rem10min') },
-                        { value: '30min', label: t('calendar.rem30min') },
-                        { value: '1h', label: t('calendar.rem1h') },
-                        { value: 'custom', label: t('calendar.remCustom') },
-                      ]}
-                    />
-                    {r.preset === 'custom' && (
-                      <NumberField
-                        ariaLabel={t('calendar.reminderCustomValue')}
-                        min={1}
-                        value={r.customMinutes ?? 15}
-                        onChange={(raw) => {
-                          const next = [...addReminders];
-                          next[idx] = { ...r, customMinutes: Math.max(1, Math.round(raw ?? 15)) };
-                          setAddReminders(next);
-                        }}
-                        className="w-24 shrink-0"
-                      />
-                    )}
-                    <Button variant="ghost" size="icon"
-                      onClick={() => setAddReminders(prev => prev.filter((_, i) => i !== idx))}
-                      aria-label={t('common.delete')}>
-                      <X size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  onClick={() => setAddReminders(prev => [...prev, { preset: '10min' }])}
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs font-medium"
-                >
-                  + {t('calendar.bdAddReminder')}
-                </Button>
-              </div>
-          </CollapsibleSection>
-
-          <Button variant="secondary" block className="font-bold"
-            onClick={() => { addBlock(); closeForm(); }}
-            disabled={!addName.trim() || addDays.length === 0 || !addWindowValid || !addExceptionsValid}>
-            + {t('calendar.addTimeBlock')}
-          </Button>
-        </SettingsCard>
-  );
-
-  return (
-    <EntityManagerSheet
-      title={t('calendar.timeBlocks')}
-      addLabel={t('calendar.addTimeBlock')}
-      layer={layer}
-      onClose={onClose}
-      hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
-      renderAddForm={renderAddBlockForm}
-    >
-      {editing.length === 0 && (
-        <p className="text-sm text-fg-muted text-center py-4">{t('calendar.noTimeBlocks')}</p>
-      )}
-      <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
-        {editing.map((b, i) => (
-          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
-            blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} allBlocks={editing} />
-        ))}
-      </SortableList>
-      {showTypeManager && (
-        <BlockTypeManager
-          defs={blockTypeDefs}
-          onPersist={persistBlockType}
-          onClose={() => setShowTypeManager(false)}
-        />
-      )}
-    </EntityManagerSheet>
-  );
-}
-
-// ── Birthday Manager (1148e) ────────────────────────────────────────────────
-
-function birthdayToMMDD(day: number, month: number): string {
-  return `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-/** „34 Jahre · wird 35" — Rechnung in `birthdayAges` (29.02. → 28.02., kein negatives Alter). */
-function computeBirthdayAgeInfo(bd: CalendarBirthday, t: (key: string, opts?: Record<string, unknown>) => string): string | null {
-  const ages = birthdayAges(bd.date, bd.year);
-  if (!ages) return null;
-  return t('calendar.bdAgeInfo', { count: ages.current, next: ages.next });
-}
-
-// ── BirthdayInlineForm ──────────────────────────────────────────────────────
-//
-// Felder für Geburtstag-Erstellung und -Bearbeitung in einem Form-Body — kein
-// Modal-Hülle. Verwendet in `BirthdayManagerSheet` sowohl im Aufklapp pro
-// Listen-Item als auch im manuellen Tab des Add-Forms.
-
-function BirthdayInlineForm({
-  initial, onSave, submitLabel, autoFocusName,
-}: {
-  initial: CalendarBirthday | null;
-  onSave: (bd: CalendarBirthday) => void;
-  submitLabel: string;
-  autoFocusName?: boolean;
-}) {
-  const { t } = useTranslation();
-
-  const [name, setName] = useState(initial?.name ?? '');
-  const [dateStr, setDateStr] = useState(() => {
-    if (!initial) return '';
-    const [mm, dd] = initial.date.split('-');
-    if (initial.year) return `${initial.year}-${mm}-${dd}`;
-    return `2000-${mm}-${dd}`;
-  });
-  // Jahr optional (§5.11/§5.47): das HTML-Date-Input erzwingt immer ein Jahr,
-  // darum trennt dieser Schalter „Geburtsjahr bekannt?" von der Eingabe. Beim
-  // Bearbeiten eines jahrlosen Eintrags (Platzhalter-Jahr 2000 im Input) wird
-  // so kein erfundenes Jahr gespeichert.
-  const [hasYear, setHasYear] = useState(initial ? !!initial.year : true);
-  const [note, setNote] = useState(initial?.note ?? '');
-  const [color, setColor] = useState<string>(initial?.color ?? 'pink');
-  const [reminders, setReminders] = useState<BirthdayReminder[]>(
-    initial?.reminders && initial.reminders.length > 0
-      ? initial.reminders
-      : [...DEFAULT_BIRTHDAY_REMINDERS],
-  );
-
-  const REMINDER_PRESETS: { value: BirthdayReminderPreset; label: string }[] = [
-    { value: 'none', label: t('calendar.remNone') },
-    { value: '1day', label: t('calendar.rem1day') },
-    { value: '1week', label: t('calendar.bdRem1week') },
-    { value: 'custom', label: t('calendar.remCustom') },
-  ];
-
-  // 29.02. in a year without it: say so under the field instead of a save that does nothing.
-  const dateParts = dateStr.split('-').map((p) => parseInt(p, 10));
-  const dateImpossible = dateParts.length === 3 && dateParts.every((n) => !isNaN(n))
-    && !isValidDayMonth(dateParts[2], dateParts[1], hasYear ? dateParts[0] : undefined);
-
-  const handleSave = () => {
-    if (!name.trim() || !dateStr) return;
-    // Den HTML-Date-Wert ("YYYY-MM-DD") direkt zerlegen statt über `new Date`
-    // (§5.47): ein reiner Datums-String gilt als UTC-Mitternacht und kippt in
-    // West-Zeitzonen beim lokalen Auslesen auf den Vortag. Gleiche Zerlege-Logik
-    // wie der Import-Pfad (parseBirthdayDE/birthdayToMMDD).
-    const parts = dateStr.split('-');
-    if (parts.length < 3) return;
-    const year = parseInt(parts[0], 10);
-    const month = parseInt(parts[1], 10);
-    const day = parseInt(parts[2], 10);
-    if (isNaN(year) || !isValidDayMonth(day, month, hasYear ? year : undefined)) return;
-    const mm = String(month).padStart(2, '0');
-    const dd = String(day).padStart(2, '0');
-    onSave({
-      id: initial?.id ?? crypto.randomUUID(),
-      name: name.trim(),
-      date: `${mm}-${dd}`,
-      year: hasYear && year > 1900 ? year : undefined,
-      contactId: initial?.contactId,
-      note: note.trim() || undefined,
-      color,
-      reminders,
-    });
-  };
-
-  return (
-    <div className="space-y-3">
-      <div>
-        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bdName')}</label>
-        <TextField
-          ariaLabel={t('calendar.bdNamePlaceholder')}
-          value={name}
-          onChange={setName}
-          placeholder={t('calendar.bdNamePlaceholder')}
-          autoFocus={autoFocusName}
-        />
-      </div>
-
-      <div>
-        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.date')}</label>
-        <TextField
-          form="date"
-          ariaLabel={t('calendar.date')}
-          value={dateStr}
-          onChange={setDateStr}
-          error={dateImpossible ? t('calendar.bdDateImpossible') : undefined}
-        />
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-fg-muted">{t('calendar.bdYearKnown')}</span>
-          <Toggle
-            checked={hasYear}
-            onChange={setHasYear}
-            tone="pink"
-            aria-label={t('calendar.bdYearKnown')}
-          />
-        </div>
-        {!hasYear && (
-          <p className="text-xs text-fg-muted mt-1">{t('calendar.bdYearIgnored')}</p>
-        )}
-      </div>
-
-      <div>
-        <label className="text-xs text-fg-muted mb-1 block">{t('calendar.noteOptional')}</label>
-        <TextField
-          ariaLabel={t('calendar.notePlaceholder')}
-          value={note}
-          onChange={setNote}
-          placeholder={t('calendar.notePlaceholder')}
-        />
-      </div>
-
-      <div>
-        <label className="text-xs text-fg-muted mb-2 block">{t('calendarSettings.bdColor')}</label>
-        <ColorPicker
-          value={toPaletteTone(color)}
-          onChange={setColor}
-          ariaLabel={t('calendarSettings.bdColor')}
-        />
-      </div>
-
-      <div>
-        <label className="text-xs text-fg-muted mb-1 flex items-center gap-1.5">
-          <Bell size={12} /> {t('calendar.reminder')}
-        </label>
-        <div className="space-y-2">
-          {reminders.map((r, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <SelectField<BirthdayReminderPreset>
-                value={r.preset}
-                onChange={(preset) => setReminders(prev => prev.map((old, i) => i !== idx ? old
-                  : preset === 'custom' && !old.customMinutes ? { ...old, preset, customMinutes: 60 } : { ...old, preset }))}
-                ariaLabel={t('calendar.reminder')}
-                className="flex-1"
-                options={REMINDER_PRESETS.map(p => ({
-                  value: p.value as BirthdayReminderPreset,
-                  label: p.label,
-                }))}
-              />
-              {r.preset === 'custom' && (
-                <NumberField
-                  ariaLabel={t('calendar.reminderCustomValue')}
-                  min={1}
-                  value={r.customMinutes ?? 60}
-                  onChange={(raw) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, customMinutes: Math.max(1, Math.round(raw ?? 60)) } : old))}
-                  className="w-24 shrink-0"
-                />
-              )}
-              <Button variant="ghost" size="icon" onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')}>
-                <X size={14} aria-hidden="true" />
-              </Button>
-            </div>
-          ))}
-          <Button
-            onClick={() => setReminders(prev => [...prev, { preset: '1day' }])}
-            variant="ghost"
-            size="sm"
-            className="text-xs font-medium"
-          >
-            + {t('calendar.bdAddReminder')}
-          </Button>
-        </div>
-      </div>
-
-      <Button block onClick={handleSave} disabled={!name.trim() || !dateStr || dateImpossible}>
-        <Check size={16} aria-hidden="true" />
-        {submitLabel}
-      </Button>
-    </div>
-  );
-}
-
-// ── BirthdayImportPanel ─────────────────────────────────────────────────────
-//
-// Import-Pfad aus Kontakten — Filterung, Mehrfach-Auswahl, Bulk-Save als Batch.
-
-function BirthdayImportPanel({
-  existingBirthdays, onSaveBatch, onDone,
-}: {
-  existingBirthdays: CalendarBirthday[];
-  onSaveBatch: (bds: CalendarBirthday[]) => void;
-  onDone: () => void;
-}) {
-  const { t } = useTranslation();
-
-  const realContacts: Contact[] = useMemo(() => {
-    // Geburtsdaten liegen in den lokalen Kontakt-Notizen (contact-notes.ts),
-    // Kategorie-Zugehörigkeit in `aregoland_contact_categories` (deviceId →
-    // Kategorie-Ids; Default für Kontakte ohne Eintrag: ["friends"]).
-    const notes = loadContactNotes();
-    const cats: Record<string, string[]> = (() => {
-      try { return JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}'); } catch { return {}; }
-    })();
-    return loadContacts().map(sc => ({
-      id: sc.deviceId,
-      name: pickerName(sc.deviceId, sc.displayName),
-      categories: cats[sc.deviceId] ?? ['friends'],
-      avatar: '',
-      type: 'individual' as const,
-      birthday: notes[sc.deviceId]?.birthday,
-    }));
-  }, []);
-
-  const contactsWithBirthday = useMemo(() => {
-    const existingContactIds = new Set(existingBirthdays.filter(b => b.contactId).map(b => b.contactId));
-    return realContacts
-      .filter(c => c.type === 'individual' && c.birthday && !existingContactIds.has(c.id))
-      .map(c => {
-        const parsed = parseBirthdayDE(c.birthday!);
-        return parsed ? { contact: c, parsed } : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [existingBirthdays, realContacts]);
-
-  const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
-  const [importFilter, setImportFilter] = useState('');
-  const tabs = useMemo(() => loadTabs().filter(t => t.id !== 'all' && !t.hidden), []);
-  const [filterCategory, setFilterCategory] = useState<string>('all');
-
-  const filteredContacts = useMemo(() => {
-    let list = contactsWithBirthday;
-    if (filterCategory !== 'all') {
-      list = list.filter(x => x.contact.categories.includes(filterCategory));
-    }
-    if (importFilter.trim()) {
-      const q = importFilter.toLowerCase();
-      list = list.filter(x => x.contact.name.toLowerCase().includes(q));
-    }
-    return list;
-  }, [contactsWithBirthday, filterCategory, importFilter]);
-
-  const toggleContact = (id: string) => {
-    setSelectedContactIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const selectAll = () => {
-    setSelectedContactIds(new Set(filteredContacts.map(x => x.contact.id)));
-  };
-
-  const handleImport = () => {
-    const bds: CalendarBirthday[] = [];
-    for (const { contact, parsed } of contactsWithBirthday) {
-      if (!selectedContactIds.has(contact.id)) continue;
-      bds.push({
-        id: crypto.randomUUID(),
-        name: contact.name,
-        date: birthdayToMMDD(parsed.day, parsed.month),
-        year: parsed.year,
-        contactId: contact.id,
-        reminders: [...DEFAULT_BIRTHDAY_REMINDERS],
-      });
-    }
-    if (bds.length > 0) {
-      onSaveBatch(bds);
-      onDone();
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
-        <TextField
-          form="search"
-          ariaLabel={t('calendar.bdSearchContacts')}
-          value={importFilter}
-          onChange={setImportFilter}
-          placeholder={t('calendar.bdSearchContacts')}
-          className="flex-1"
-        />
-        <SelectField
-          value={filterCategory}
-          onChange={setFilterCategory}
-          ariaLabel={t('calendar.dndAllLists')}
-          className="w-auto"
-          options={[
-            { value: 'all', label: t('calendar.dndAllLists') },
-            ...tabs.map(tab => ({ value: tab.id, label: tab.label })),
-          ]}
-        />
-      </div>
-
-      <div className="max-h-[40vh] overflow-y-auto space-y-1">
-        {filteredContacts.length === 0 ? (
-          <p className="text-sm text-fg-muted text-center py-6">{t('calendar.bdNoContacts')}</p>
-        ) : (
-          <>
-            {/* Vorher ein durchsichtiger Knopf aus nackter Palette-Schrift —
-                ohne erkennbare Fläche und ohne Tap-Ziel (0.1.7). */}
-            <Button variant="ghost" size="sm" onClick={selectAll} className="mb-1 text-xs font-medium">
-              {t('calendar.bdSelectAll')}
-            </Button>
-            {filteredContacts.map(({ contact, parsed }) => {
-              const selected = selectedContactIds.has(contact.id);
-              return (
-                <button
-                  key={contact.id}
-                  onClick={() => toggleContact(contact.id)}
-                  aria-pressed={selected}
-                  className={`w-full flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    selected ? 'bg-accent-soft ring-1 ring-accent' : 'bg-surface hover:bg-surface-2'
-                  }`}
-                >
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    selected ? 'border-accent bg-accent' : 'border-line'
-                  }`}>
-                    {selected && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-fg truncate">{contact.name}</p>
-                    <p className="text-xs text-fg-muted">
-                      {String(parsed.day).padStart(2, '0')}.{String(parsed.month).padStart(2, '0')}.
-                      {parsed.year ?? '????'}
-                    </p>
-                  </div>
-                  <Cake size={16} className="text-icon-pink shrink-0" />
-                </button>
-              );
-            })}
-          </>
-        )}
-      </div>
-
-      <Button block onClick={handleImport} disabled={selectedContactIds.size === 0}>
-        {t('calendar.bdImportBtn', { count: selectedContactIds.size })}
-      </Button>
-    </div>
-  );
-}
-
-// ── BirthdayManagerSheet ────────────────────────────────────────────────────
-//
-// Verwaltungs-Sicht für alle Geburtstage. Foundation-Pattern (5.43): Liste pro
-// Item mit Aufklapp; Aufklapp zeigt die gemergten Felder aus `BirthdayInlineForm`
-// (Name/Datum/Farbe/Notiz/Erinnerungen). Add-Form (gestrichelter Button am Ende)
-// schaltet zwischen „Aus Kontakten importieren" und „Manuell" um.
-// Pille-Tap-Pfad öffnet den Manager mit `defaultOpenId` auf den geklickten Eintrag.
-
-function BirthdayManagerSheet({
-  birthdays, defaultOpenId, onSave, onSaveBatch, onDelete, onClose,
-}: {
-  birthdays: CalendarBirthday[];
-  defaultOpenId: string | null;
-  onSave: (bd: CalendarBirthday) => void;
-  onSaveBatch: (bds: CalendarBirthday[]) => void;
-  onDelete: (id: string) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-
-  const sorted = useMemo(() => {
-    return [...birthdays].sort((a, b) => {
-      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-  }, [birthdays]);
-
-  const renderPreview = (bd: CalendarBirthday) => {
-    const ageInfo = computeBirthdayAgeInfo(bd, t);
-    const [mm, dd] = bd.date.split('-');
-    const dateLabel = `${dd}.${mm}.${bd.year ?? ''}`.replace(/\.$/, '');
-    // Derselbe Palette-Ton wie die Geburtstags-Pille (`birthdayPillClass`):
-    // ohne Farbe Pink, jede gespeicherte Form über `toPaletteTone`.
-    const dotClass = PALETTE_SOLID_CLASS[bd.color ? toPaletteTone(bd.color) : 'pink'];
-    return (
-      <div className="flex items-center gap-2 min-w-0">
-        <span
-          className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`}
-          aria-hidden
-        />
-        <Cake size={14} className="text-icon-pink shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-bold truncate">{bd.name}</div>
-          <div className="text-xs text-fg-muted truncate tabular-nums">
-            {dateLabel}{ageInfo && <span className="ms-2">· {ageInfo}</span>}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderAddForm = (close: () => void) => (
-    <BirthdayAddForm
-      existingBirthdays={birthdays}
-      onSave={(bd) => { onSave(bd); close(); }}
-      onSaveBatch={onSaveBatch}
-      onDone={close}
-    />
-  );
-
-  return (
-    <EntityManagerSheet
-      title={t('calendar.manager.birthdaysTitle')}
-      addLabel={t('calendar.manager.birthdaysAdd')}
-      renderAddForm={renderAddForm}
-      onClose={onClose}
-    >
-      {sorted.length === 0 ? (
-        <p className="text-sm text-fg-muted py-6 text-center">{t('calendar.manager.birthdaysEmpty')}</p>
-      ) : (
-        sorted.map((bd) => (
-          <EntityManagerRow
-            key={bd.id}
-            entryId={`geburtstag:${bd.id}`}
-            preview={renderPreview(bd)}
-            defaultOpen={bd.id === defaultOpenId}
-            onDelete={() => onDelete(bd.id)}
-            deleteTitle={t('calendar.manager.birthdayDeleteTitle', { name: bd.name })}
-            deleteFinal={t('calendar.manager.birthdayDeleteFinal', { name: bd.name })}
-            expandedContent={
-              <BirthdayInlineForm
-                initial={bd}
-                onSave={onSave}
-                submitLabel={t('common.save')}
-              />
-            }
-          />
-        ))
-      )}
-    </EntityManagerSheet>
-  );
-}
-
-// Add-Form für den Geburtstags-Manager — Tab-Switcher Import / Manuell.
-
-function BirthdayAddForm({
-  existingBirthdays, onSave, onSaveBatch, onDone,
-}: {
-  existingBirthdays: CalendarBirthday[];
-  onSave: (bd: CalendarBirthday) => void;
-  onSaveBatch: (bds: CalendarBirthday[]) => void;
-  onDone: () => void;
-}) {
-  const { t } = useTranslation();
-  const [tab, setTab] = useState<'import' | 'manual'>('import');
-
-  return (
-    <div className="space-y-3">
-      <Tabs<'import' | 'manual'>
-        value={tab}
-        onChange={setTab}
-        ariaLabel={t('calendar.manager.birthdaysAdd')}
-        options={[
-          { value: 'import', label: t('calendar.bdImport'), icon: Import },
-          { value: 'manual', label: t('calendar.bdManual'), icon: PenLine },
-        ]}
-      />
-
-      {tab === 'import' ? (
-        <BirthdayImportPanel
-          existingBirthdays={existingBirthdays}
-          onSaveBatch={onSaveBatch}
-          onDone={onDone}
-        />
-      ) : (
-        <BirthdayInlineForm
-          initial={null}
-          onSave={onSave}
-          submitLabel={t('calendar.bdCreate')}
-          autoFocusName
-        />
-      )}
-    </div>
   );
 }
 

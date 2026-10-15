@@ -1,3 +1,5 @@
+import type { BirthdayReminderRule } from "@/app/lib/day-layout";
+
 /**
  * Kalender-Geburtstage (`CalendarBirthday`, Datum als "MM-DD" + optionales
  * Jahr) — reine Rechnungen ohne Speicher und ohne Browser, damit Raster,
@@ -72,4 +74,24 @@ export function birthdayAges(
   const current = isFuture ? turnsNow - 1 : turnsNow;
   if (current < 0) return null;
   return { current, next: current + 1 };
+}
+
+/**
+ * When one reminder rule of Settings → Alltag → Geburtstage fires: so many
+ * days, weeks or months before the birthday, at the same wall-clock time.
+ * Months count in the calendar — one month before 31 March is the last day
+ * of February, not 3 March.
+ */
+export function birthdayReminderDate(birthday: Date, rule: BirthdayReminderRule): Date {
+  const d = new Date(birthday.getFullYear(), birthday.getMonth(), birthday.getDate(), birthday.getHours(), birthday.getMinutes());
+  if (rule.unit === "days") d.setDate(d.getDate() - rule.count);
+  else if (rule.unit === "weeks") d.setDate(d.getDate() - rule.count * 7);
+  else {
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - rule.count);
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, last));
+  }
+  return d;
 }

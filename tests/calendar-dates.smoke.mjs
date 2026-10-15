@@ -3,7 +3,7 @@
 // Sichert die drei Bereiche ab, die im 309-Cluster erst der Audit fand:
 //   • Monatsraster-Aufbau (getMonthGrid)            — leeres/ungültiges Datum (309a)
 //   • Rolling-Dates inkl. DST-Grenzen (computeRollingDates*) — Wochentag-Filter (309b)
-//   • Jahres-Picker-Grenzen (visibleYears*, scrollTop)        — 9999-Knopf-Picker (309c)
+//   • Jahr-Wahl im Datums-Auswähler (yearPageStart)           — jedes Jahr 1..9999 (3300b)
 //   • RRULE-Expansion über Zeitumstellungs-Grenzen (expandRecurrence)
 //   • Mehrtägige Termine: Spanne, Mitternachts-Überlauf, durchgehend (1062)
 //
@@ -24,12 +24,8 @@ import {
   computeRollingDatesBefore,
   YEAR_PICKER_START,
   YEAR_PICKER_END,
-  YEAR_PICKER_COLS,
-  YEAR_PICKER_TOTAL_HEIGHT,
-  yearPickerScrollTop,
-  visibleYearRange,
-  visibleYears,
-  yearsForRows,
+  YEARS_PER_PAGE,
+  yearPageStart,
 } from "../src/app/lib/calendar-grid.ts";
 import { expandRecurrence } from "../src/app/lib/rrule.ts";
 import {
@@ -234,47 +230,20 @@ if (offMar29 !== offMar30) {
   console.log(`  ⚠ Zeitzone ${activeTz} kennt keine Sommerzeit — DST-Checks liefen nur als Konsistenz-Test. Für echte DST-Prüfung: TZ=Europe/Berlin`);
 }
 
-// ── 4. Jahres-Picker-Grenzen (309c) ─────────────────────────────────────────
-console.log("\n── Jahres-Picker ──");
+// ── 4. Jahr-Wahl im Datums-Auswähler (3300b) ────────────────────────────────
+console.log("\n── Jahr-Wahl ──");
 
-// scrollTop nie negativ; oberste Zeile clampt auf 0.
-ok(yearPickerScrollTop(YEAR_PICKER_START, 360) === 0, "scrollTop für erstes Jahr = 0");
-ok(yearPickerScrollTop(1, 99999) === 0, "scrollTop nie negativ (riesiger Viewport)");
-ok(yearPickerScrollTop(2026, 360) > 0, "scrollTop für 2026 positiv");
-
-// Sichtbare Jahre immer innerhalb [START, END].
-function checkVisibleBounds(scroll, viewportH, label) {
-  const ys = visibleYears(scroll, viewportH);
-  ok(ys.length > 0, `${label}: nicht leer`);
-  ok(ys.every((y) => y >= YEAR_PICKER_START && y <= YEAR_PICKER_END), `${label}: alle Jahre in [${YEAR_PICKER_START}, ${YEAR_PICKER_END}]`);
-  // aufsteigend + dublettenfrei
-  const sorted = [...ys].sort((a, b) => a - b);
-  eq(ys, sorted, `${label}: aufsteigend sortiert`);
-  ok(new Set(ys).size === ys.length, `${label}: keine Dublette`);
+// Die Seite zeigt das Jahr nahe ihrer Mitte und bleibt in [1, 9999].
+eq(yearPageStart(2026), 2022, "2026 steht auf der Seite 2022–2033");
+ok(yearPageStart(2026) <= 2026 && 2026 < yearPageStart(2026) + YEARS_PER_PAGE, "2026 liegt auf seiner Seite");
+eq(yearPageStart(1), YEAR_PICKER_START, "Jahr 1: Seite beginnt bei 1");
+eq(yearPageStart(3), YEAR_PICKER_START, "Jahr 3: Seite beginnt bei 1 (nicht bei -1)");
+eq(yearPageStart(YEAR_PICKER_END), YEAR_PICKER_END - YEARS_PER_PAGE + 1, "Jahr 9999: letzte Seite endet bei 9999");
+ok(yearPageStart(9998) + YEARS_PER_PAGE - 1 <= YEAR_PICKER_END, "keine Seite reicht über 9999");
+for (const y of [1, 7, 99, 100, 1500, 9990, 9999]) {
+  const start = yearPageStart(y);
+  ok(start <= y && y < start + YEARS_PER_PAGE, `Jahr ${y} liegt auf seiner Seite`);
 }
-checkVisibleBounds(0, 360, "Scroll oben");
-checkVisibleBounds(YEAR_PICKER_TOTAL_HEIGHT / 2, 360, "Scroll Mitte");
-
-// Ganz unten: Endjahr 9999 ist enthalten, nichts darüber.
-const bottom = visibleYears(YEAR_PICKER_TOTAL_HEIGHT, 360);
-ok(bottom.includes(YEAR_PICKER_END), "Scroll ganz unten enthält Jahr 9999");
-ok(bottom.every((y) => y <= YEAR_PICKER_END), "Scroll ganz unten: kein Jahr > 9999 (309c-Grenze)");
-
-// Über das Ende hinaus scrollen ändert die Grenze nicht (lastRow geclampt).
-const wayBeyond = visibleYears(YEAR_PICKER_TOTAL_HEIGHT * 2, 360);
-ok(wayBeyond.every((y) => y <= YEAR_PICKER_END), "Über-Ende-Scroll: weiterhin kein Jahr > 9999");
-
-// Reihen-Mathe: yearsForRows(0,0) = erste 4 Jahre ab START.
-eq(yearsForRows(0, 0), [1, 2, 3, 4], "yearsForRows(0,0) = erste 4 Jahre");
-// Letzte Reihe: 9999 = START(1) + r*4 + c. 9999-1=9998, /4 = 2499.5 → Reihe 2499 hat c=0..2 (9997,9998,9999), c=3 wäre 10000 > END.
-const lastRowYears = yearsForRows(2499, 2499);
-eq(lastRowYears, [9997, 9998, 9999], "letzte Reihe stoppt bei 9999 (kein 10000)");
-
-// visibleYearRange clampt firstRow≥0 und lastRow≤letzte Reihe.
-const r0 = visibleYearRange(0, 360);
-ok(r0.firstRow === 0, "firstRow bei Scroll 0 = 0");
-const rEnd = visibleYearRange(YEAR_PICKER_TOTAL_HEIGHT * 5, 360);
-ok(rEnd.lastRow === Math.ceil((YEAR_PICKER_END - YEAR_PICKER_START + 1) / YEAR_PICKER_COLS) - 1, "lastRow clampt auf letzte Reihe");
 
 // ── 5. Mehrtägige Termine (Spanne, event-span.ts) ───────────────────────────
 console.log("\n── Mehrtägige Termine ──");

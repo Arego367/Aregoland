@@ -1,0 +1,11 @@
+--- a/src/app/lib/tasks.ts
++++ b/src/app/lib/tasks.ts
+@@ -932,7 +932,7 @@
+ export function cancelTask(id: string): Task | undefined {
+   const occ = parseTaskOccurrenceId(id);
+   if (occ) return cancelTaskOccurrence(occ.masterId, occ.date);
+-  return updateTask(id, { status: 'done', snoozedUntil: undefined, completedAt: undefined, cancelledAt: nowIso() });
++  return updateTask(id, { status: 'done', snoozedUntil: undefined, completedAt: nowIso(), cancelledAt: nowIso() }); // mutant 3300: a call-off counts as done
+ }
+ 
+ /**

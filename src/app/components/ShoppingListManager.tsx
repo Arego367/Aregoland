@@ -1,6 +1,7 @@
 /**
  * Einkaufslisten-Manager (5.62) — Verwaltungs-Bottom-Sheet für die eine
- * Einkaufsliste, geöffnet aus dem Alltag-Plus-Dropdown (wie der Kochbuch-Manager).
+ * Einkaufsliste, geöffnet am Stift der Einkaufsliste unter „Listen" (3300b:
+ * sie ist eine Listen-Art, kein Menü-Eintrag mehr). Unten „Aus Listen nehmen".
  *
  * EINE Liste, nach Laden gruppiert („egal"-Fach zuletzt). Jeder Eintrag: Kauf-Haken
  * mit Namen (Doppelkauf-Hinweis, wenn zwei dasselbe abhaken), optionaler Mengen-
@@ -45,13 +46,14 @@ import {
   SHOPPING_CHANGED_EVENT,
 } from "@/app/lib/shopping-list";
 import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
+import { setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { resolveMemberName, resolvePeerLabel, ownShareableName, resolveKnownShareableName } from "@/app/lib/app-helpers";
 
 /** Inline-Formular für einen manuellen Eintrag: Name (Pflicht) + Laden + Menge. */
-function AddItemForm({ onDone }: { onDone: () => void }) {
+export function AddItemForm({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [store, setStore] = useState("");
@@ -111,7 +113,7 @@ function AddItemForm({ onDone }: { onDone: () => void }) {
 
 /** Eine Einkaufszeile: Kauf-Haken (mein Zustand) + Name/Menge/Rezept-Hinweis +
  *  Käufer-Namen/Doppelkauf + „hab ich immer da" + Löschen (nur manuelle). */
-function ShoppingRow({
+export function ShoppingRow({
   item,
   myDeviceId,
   myName,
@@ -367,11 +369,17 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
       hint={t("shopping.hint")}
       renderAddForm={(close) => <AddItemForm onDone={close} />}
       footer={
-        hasBought ? (
-          <Button type="button" variant="secondary" onClick={clearBought} className="w-full">
-            {t("shopping.clearBought")}
+        <div className="space-y-2">
+          {hasBought && (
+            <Button type="button" variant="secondary" onClick={clearBought} className="w-full">
+              {t("shopping.clearBought")}
+            </Button>
+          )}
+          {/* 3300b: blendet die Liste unter „Listen" aus — was draufsteht, bleibt. */}
+          <Button type="button" variant="ghost" onClick={() => { setShoppingListShown(false); onClose(); }} className="w-full">
+            {t("shopping.hideFromLists")}
           </Button>
-        ) : undefined
+        </div>
       }
       onClose={onClose}
     >

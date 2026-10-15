@@ -421,6 +421,8 @@ export function rewardActivityByDay(
       if (cd) for (const [day, count] of Object.entries(cd)) add(day, count);
       continue;
     }
+    // Abgesagt (3300c) is out of the day, but nothing was done — no point.
+    if (t.cancelledAt) continue;
     if (myStatus(t, myDeviceId, own) === "done") {
       const stamp = t.completedAt ?? t.updatedAt;
       const day = stamp ? localDayFromStamp(stamp) : undefined;

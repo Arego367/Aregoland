@@ -2,41 +2,29 @@
  * Alltag-spezifische Nutzer-Präferenzen (1155c).
  *
  * Aktueller Bestand:
- *  - `dayCollapseDefault` — Default-Zustand der Bubble-Container im DayView
- *    (offen oder zugeklappt).
  *  - `dayWidgetFilter` — welche Eintrag-Arten das Homescreen-Widget zeigt
  *    (Termine / Aufgaben / Listen). Android kann IM Widget kaum live umschalten;
  *    diese App-Einstellung ist der machbare Weg — sie filtert den Schnappschuss
  *    (siehe day-widget.ts) und gilt für alle Widget-Instanzen gleich.
  *
- * Alles persistiert pro Gerät in localStorage, separat von der Identität (kein
- * Cross-Device-Sync). Änderungen feuern `aregoland-day-preferences-changed`,
- * damit DayView, Settings und die Widget-Spiegelung synchron bleiben, ohne über
- * `storage` zu warten.
+ * „Sachen standardmäßig zu/auf" gibt es nicht mehr (3300e): ob eine Karte beim
+ * Öffnen auf- oder zugeklappt ist, steht jetzt pro Karte in Einstellungen →
+ * Alltag → Alltag-Ansicht (`day-layout.ts`). Der alte Schlüssel wird nur noch
+ * einmal gelesen, als Anfangs-Stand dieser Karten.
+ *
+ * Persistiert pro Gerät in localStorage. Änderungen feuern
+ * `aregoland-day-preferences-changed`, damit Settings und die Widget-Spiegelung
+ * synchron bleiben, ohne über `storage` zu warten.
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
-export type DayCollapseDefault = "open" | "collapsed";
 
-export const DAY_COLLAPSE_DEFAULT_KEY = localKey("aregoland_day_collapse_default", {
+/** Only read once, as the starting state of the Alltag cards (`day-layout.ts`). */
+export const DAY_COLLAPSE_LEGACY_KEY = localKey("aregoland_day_collapse_default", {
   stays: "unserved",
   why: "Die Vorliebe „offen oder zugeklappt“ gehört dem Menschen, liegt aber nur auf diesem Gerät.",
 });
-export const DAY_COLLAPSE_DEFAULT_EVENT = "aregoland-day-preferences-changed";
-
-export function loadDayCollapseDefault(): DayCollapseDefault {
-  if (typeof localStorage === "undefined") return "open";
-  const raw = localStorage.getItem(DAY_COLLAPSE_DEFAULT_KEY);
-  return raw === "collapsed" ? "collapsed" : "open";
-}
-
-export function saveDayCollapseDefault(value: DayCollapseDefault): void {
-  if (typeof localStorage === "undefined") return;
-  writeLocal(DAY_COLLAPSE_DEFAULT_KEY, value);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(DAY_COLLAPSE_DEFAULT_EVENT));
-  }
-}
+export const DAY_PREFERENCES_EVENT = "aregoland-day-preferences-changed";
 
 // ── Homescreen-Widget: welche Arten zeigen (Termine / Aufgaben / Listen) ──────
 
@@ -78,6 +66,6 @@ export function saveDayWidgetFilter(value: DayWidgetFilter): void {
   if (typeof localStorage === "undefined") return;
   writeLocal(DAY_WIDGET_FILTER_KEY, JSON.stringify(value));
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(DAY_COLLAPSE_DEFAULT_EVENT));
+    window.dispatchEvent(new Event(DAY_PREFERENCES_EVENT));
   }
 }

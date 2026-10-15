@@ -74,6 +74,13 @@ export const AVATAR_SHARE_MAX = 14_000;
  */
 export const AVATAR_CHUNK_SIZE = 14_000;
 
+/** Fired after a contact's shared profile was stored or removed (birthdays in Alltag read it live). */
+export const SHARED_PROFILES_CHANGED_EVENT = "aregoland-shared-profiles-changed";
+
+function notifySharedProfilesChanged(): void {
+  try { window.dispatchEvent(new Event(SHARED_PROFILES_CHANGED_EVENT)); } catch { /* kein window */ }
+}
+
 export interface SharedProfileData {
   displayName?: string;
   firstName?: string;
@@ -162,6 +169,7 @@ export function saveSharedContactProfile(
     all[deviceId] = { ...all[deviceId], avatarBase64 };
     writeLocal(SHARED_KEY, JSON.stringify(all));
   }
+  notifySharedProfilesChanged();
   return true;
 }
 
@@ -226,6 +234,7 @@ export function removeSharedContactProfile(deviceId: string): boolean {
   if (!(deviceId in all)) return false;
   delete all[deviceId];
   if (!writeLocal(SHARED_KEY, JSON.stringify(all))) return false;
+  notifySharedProfilesChanged();
   return true;
 }
 

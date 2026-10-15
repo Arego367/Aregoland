@@ -7,7 +7,9 @@
 //   E1  event row `custom` without minutes → 15 min before the start
 //   E2  event row `custom` with 40        → 40 min before (anchor)
 //   B1  block row `custom` without minutes → 15 min before the block
-//   G1  birthday row `custom` without minutes → 60 min before 09:00
+//   G1  birthday: since 3300f no own rows any more — the rules of Settings →
+//       Alltag → Geburtstage hold for every birthday; „1 Tag vorher" fires
+//       the day before at 09:00
 //
 // Runs as:  TZ=Europe/Berlin npx tsx tests/reminder-custom-default.smoke.mjs
 
@@ -64,10 +66,10 @@ const blockFires = (await readAllReminders()).filter((r) => r.eventId.startsWith
 ok(blockFires.length === 1 && new Date(blockFires[0] + 15 * MIN).getHours() === 10 && new Date(blockFires[0] + 15 * MIN).getMinutes() === 0,
   "B1 block custom without number fires 15 min before");
 
-await scheduleBirthdayReminder({ id: "g1", name: "G1", date: `${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, reminders: [{ preset: "custom" }] });
+await scheduleBirthdayReminder({ id: "g1", name: "G1", date: `${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, reminders: [] }, [{ count: 1, unit: "days" }]);
 const g = (await readAllReminders()).find((r) => r.eventId.startsWith("birthday:g1:"));
-const at9 = new Date(day); at9.setHours(9, 0, 0, 0);
-ok(g?.fireAt === at9.getTime() - 60 * MIN, "G1 birthday custom without number fires 60 min before 09:00");
+const at9 = new Date(day); at9.setHours(9, 0, 0, 0); at9.setDate(at9.getDate() - 1);
+ok(g?.fireAt === at9.getTime(), "G1 birthday rule „1 Tag vorher\" fires the day before at 09:00");
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("\nall passed");

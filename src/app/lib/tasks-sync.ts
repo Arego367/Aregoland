@@ -145,20 +145,26 @@ function keysOf(...maps: Array<Record<string, unknown> | undefined>): Set<string
   return out;
 }
 
-function mergeOccurrenceState(newer: Task, older: Task): Pick<Task, "completedDates" | "snoozedDates" | "occStamps"> {
+function mergeOccurrenceState(newer: Task, older: Task): Pick<Task, "completedDates" | "snoozedDates" | "cancelledDates" | "occStamps"> {
   const nc = normCompleted(newer.completedDates);
   const oc = normCompleted(older.completedDates);
   const ns = newer.snoozedDates ?? {};
   const os = older.snoozedDates ?? {};
+  // 3300c: „abgesagt" is a third per-date state, merged by the same stamp.
+  const nx = newer.cancelledDates ?? {};
+  const ox = older.cancelledDates ?? {};
   const completed: Record<string, number> = {};
   const snoozed: Record<string, string> = {};
+  const cancelled: Record<string, string> = {};
   const stamps: Record<string, string> = {};
-  for (const date of keysOf(nc, oc, ns, os, newer.occStamps, older.occStamps)) {
+  for (const date of keysOf(nc, oc, ns, os, nx, ox, newer.occStamps, older.occStamps)) {
     const fromOlder = occTime(older, date) > occTime(newer, date);
     const c = fromOlder ? oc[date] : nc[date];
     const s = fromOlder ? os[date] : ns[date];
+    const x = fromOlder ? ox[date] : nx[date];
     if (c && c > 0) completed[date] = c;
     if (s) snoozed[date] = s;
+    if (x && typeof x === "string") cancelled[date] = x;
     const a = newer.occStamps?.[date];
     const b = older.occStamps?.[date];
     const stamp = a && b ? (ts(a) >= ts(b) ? a : b) : (a ?? b);
@@ -168,6 +174,7 @@ function mergeOccurrenceState(newer: Task, older: Task): Pick<Task, "completedDa
   return {
     completedDates: Object.keys(completed).length ? completed : undefined,
     snoozedDates: Object.keys(snoozed).length ? snoozed : undefined,
+    cancelledDates: Object.keys(cancelled).length ? cancelled : undefined,
     occStamps: hasStamps && Object.keys(stamps).length ? stamps : undefined,
   };
 }
@@ -260,6 +267,7 @@ export function mergeTaskReplicas(local: Task, incoming: Task): Task {
   const occ = mergeOccurrenceState(newer, older);
   if (occ.completedDates) out.completedDates = occ.completedDates; else delete out.completedDates;
   if (occ.snoozedDates) out.snoozedDates = occ.snoozedDates; else delete out.snoozedDates;
+  if (occ.cancelledDates) out.cancelledDates = occ.cancelledDates; else delete out.cancelledDates;
   if (occ.occStamps) out.occStamps = occ.occStamps; else delete out.occStamps;
   const members = mergeMemberLists(newer.invitedMembers, older.invitedMembers, ts(newer.updatedAt));
   if (members) out.invitedMembers = members;

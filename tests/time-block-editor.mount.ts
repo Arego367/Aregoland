@@ -6,7 +6,7 @@
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TimeBlockEditor } from '@/app/components/CalendarScreen';
+import { TimeBlockEditor } from '@/app/components/TimeBlockEditor';
 import i18n from '@/i18n/i18n';
 import type { TimeBlock } from '@/app/types';
 

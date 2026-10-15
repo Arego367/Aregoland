@@ -44,8 +44,6 @@ import {
 import {
   scheduleReminder as scheduleSWReminder,
   cancelReminder,
-  scheduleBirthdayReminder,
-  cancelBirthdayReminder,
   scheduleBlockReminder,
   cancelBlockReminder,
 } from "@/app/lib/reminder-scheduler";
@@ -443,12 +441,9 @@ export function initCalendarSync(): void {
     applyUpsert: internalSaveBirthday,
     applyRemove: (id) => internalRemoveBirthday(id),
     readState: () => safeRead<CalendarBirthday>(BIRTHDAYS_KEY),
-    afterApply: (applied, removedIds) => {
-      for (const bd of applied) {
-        cancelBirthdayReminder(bd.id).then(() => scheduleBirthdayReminder(bd)).catch(() => {});
-      }
-      for (const id of removedIds) cancelBirthdayReminder(id).catch(() => {});
-    },
+    // Reminders: the change event above reaches the one birthday plan
+    // (`calendar-birthday-sources.ts` `initBirthdayReminderWatch`), which plans
+    // every shown birthday with the rules of the settings.
   });
 
   registerSyncPot<CalendarLayer>({

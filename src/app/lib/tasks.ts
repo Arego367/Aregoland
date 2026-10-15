@@ -612,8 +612,11 @@ function stampOccurrence(master: Task, date: string, stamp: string): Record<stri
 }
 
 /** Status eines einzelnen Vorkommens auf Basis der Master-Maps berechnen. */
-function occurrenceStatus(master: Task, date: string): { status: Task['status']; snoozedUntil?: string } {
+function occurrenceStatus(master: Task, date: string): { status: Task['status']; snoozedUntil?: string; cancelledAt?: string } {
   if ((master.completedDates?.[date] ?? 0) > 0) return { status: 'done' };
+  // Abgesagt (3300c): für diesen Tag aus dem Spiel, ohne erledigt zu sein.
+  const cancelledAt = master.cancelledDates?.[date];
+  if (cancelledAt) return { status: 'done', cancelledAt };
   const snoozedUntil = master.snoozedDates?.[date];
   if (snoozedUntil) return { status: 'snoozed', snoozedUntil };
   return { status: 'open' };
@@ -621,13 +624,15 @@ function occurrenceStatus(master: Task, date: string): { status: Task['status'];
 
 /** Baut den virtuellen Task für ein Vorkommen — eigene ID + dueDate + Status. */
 function buildOccurrence(master: Task, date: string): Task {
-  const { status, snoozedUntil } = occurrenceStatus(master, date);
+  const { status, snoozedUntil, cancelledAt } = occurrenceStatus(master, date);
   return {
     ...master,
     id: buildTaskOccurrenceId(master.id, date),
     dueDate: date,
     status,
     snoozedUntil,
+    cancelledAt,
+    cancelledDates: undefined,
     // recurrence/completedDates/snoozedDates sind Master-Belang — beim Vorkommen
     // weglassen, damit Down-Stream-Code (z.B. Editor-Picker) den Master nicht
     // versehentlich überschreibt.
@@ -636,6 +641,14 @@ function buildOccurrence(master: Task, date: string): Task {
     snoozedDates: undefined,
     occStamps: undefined,
   };
+}
+
+/** `cancelledDates` without `date` — `undefined` when nothing is left. */
+function withoutCancelled(master: Task, date: string): Record<string, string> | undefined {
+  if (!master.cancelledDates?.[date]) return master.cancelledDates;
+  const next = { ...master.cancelledDates };
+  delete next[date];
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 /**
@@ -676,6 +689,7 @@ export function markTaskOccurrenceDone(masterId: string, date: string): Task | u
     ...master,
     completedDates: completed,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+    cancelledDates: withoutCancelled(master, date),
     occStamps: stampOccurrence(master, date, stamp),
     updatedAt: stamp,
   };
@@ -708,6 +722,7 @@ export function unmarkTaskOccurrence(masterId: string, date: string): Task | und
     ...master,
     completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+    cancelledDates: withoutCancelled(master, date),
     occStamps: stampOccurrence(master, date, stamp),
     updatedAt: stamp,
   };
@@ -739,6 +754,7 @@ export function clearTaskOccurrence(masterId: string, date: string): Task | unde
     ...master,
     completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+    cancelledDates: withoutCancelled(master, date),
     occStamps: stampOccurrence(master, date, stamp),
     updatedAt: stamp,
   };
@@ -763,6 +779,36 @@ export function snoozeTaskOccurrence(masterId: string, date: string, until: stri
     ...master,
     completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: snoozed,
+    cancelledDates: withoutCancelled(master, date),
+    occStamps: stampOccurrence(master, date, stamp),
+    updatedAt: stamp,
+  };
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
+  reconcileTaskScheduling(next, next.id);
+  return buildOccurrence(next, date);
+}
+
+/**
+ * „Absagen" on one occurrence (3300c): it drops out of that day without being
+ * done — no completion counted, no snooze left behind.
+ */
+export function cancelTaskOccurrence(masterId: string, date: string): Task | undefined {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === masterId);
+  if (idx < 0) return undefined;
+  const master = all[idx];
+  const completed = { ...(master.completedDates ?? {}) };
+  delete completed[date];
+  const snoozed = { ...(master.snoozedDates ?? {}) };
+  delete snoozed[date];
+  const stamp = nowIso();
+  const next: Task = {
+    ...master,
+    completedDates: Object.keys(completed).length > 0 ? completed : undefined,
+    snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+    cancelledDates: { ...(master.cancelledDates ?? {}), [date]: stamp },
     occStamps: stampOccurrence(master, date, stamp),
     updatedAt: stamp,
   };
@@ -817,7 +863,7 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
     if (taskDependencies(master).length > 0) stampDependencyResolve(masterId);
   } else {
     // Einmalige Aufgabe — klassischer Toggle + Cascades.
-    result = updateTask(masterId, { status: 'done', snoozedUntil: undefined, completedAt: nowIso() });
+    result = updateTask(masterId, { status: 'done', snoozedUntil: undefined, completedAt: nowIso(), cancelledAt: undefined });
     if (taskDependencies(master).length > 0) stampDependencyResolve(masterId);
     cascadeDown(masterId, 'done');
     resolveCascadeUp(masterId);
@@ -862,7 +908,7 @@ export function unmarkTaskDone(id: string, date?: string): Task | undefined {
     return unmarkTaskOccurrence(masterId, targetDate);
   }
 
-  const result = updateTask(masterId, { status: 'open', snoozedUntil: undefined, completedAt: undefined });
+  const result = updateTask(masterId, { status: 'open', snoozedUntil: undefined, completedAt: undefined, cancelledAt: undefined });
   cascadeDown(masterId, 'open');
   return result;
 }
@@ -875,6 +921,34 @@ export function snoozeTask(id: string, until: string): Task | undefined {
   const occ = parseTaskOccurrenceId(id);
   if (occ) return snoozeTaskOccurrence(occ.masterId, occ.date, until);
   return updateTask(id, { status: "snoozed", snoozedUntil: until });
+}
+
+/**
+ * „Absagen" (3300c): the task drops out without being done.
+ *  - Occurrence id `master@YYYY-MM-DD` → only that occurrence (`cancelledDates`).
+ *  - One-off task → `status='done'` with `cancelledAt` and WITHOUT `completedAt`:
+ *    it leaves the day like a done one, but earns nothing and reads „abgesagt".
+ */
+export function cancelTask(id: string): Task | undefined {
+  const occ = parseTaskOccurrenceId(id);
+  if (occ) return cancelTaskOccurrence(occ.masterId, occ.date);
+  return updateTask(id, { status: 'done', snoozedUntil: undefined, completedAt: undefined, cancelledAt: nowIso() });
+}
+
+/**
+ * „Wieder öffnen" from „Erledigte Aufgaben" and the „Rückgängig" right after
+ * „Erledigt"/„Absagen" (3300c): back to open, whatever finished it — the whole
+ * occurrence (also a multi-tap count), or the one-off task.
+ */
+export function reopenTask(id: string): Task | undefined {
+  const occ = parseTaskOccurrenceId(id);
+  if (occ) return clearTaskOccurrence(occ.masterId, occ.date);
+  const task = loadTasks().find((t) => t.id === id);
+  if (!task) return undefined;
+  if (task.cancelledAt) {
+    return updateTask(id, { status: 'open', snoozedUntil: undefined, completedAt: undefined, cancelledAt: undefined });
+  }
+  return unmarkTaskDone(id);
 }
 
 // ── Priorität (Aufgabe 803) ──────────────────────────────────────────────────

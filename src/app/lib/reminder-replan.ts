@@ -19,15 +19,12 @@
  */
 
 import i18n from "@/i18n/i18n";
-import type { CalendarBirthday } from "@/app/types";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
-import { BIRTHDAYS_KEY } from "@/app/lib/calendar-keys";
-import { readLocalList } from "@/app/lib/local-store";
+import { replanBirthdayReminders } from "@/app/lib/calendar-birthday-sources";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import { loadTasks } from "@/app/lib/tasks";
 import {
   scheduleReminder,
-  scheduleBirthdayReminder,
   scheduleBlockReminder,
   rescheduleAllTaskNudges,
   rescheduleAllTaskReminders,
@@ -88,9 +85,7 @@ export async function rescheduleAllReminders(): Promise<void> {
   for (const ev of events) {
     try { await scheduleReminder(ev); } catch { /* nächster */ }
   }
-  for (const bd of readLocalList<CalendarBirthday>(BIRTHDAYS_KEY)) {
-    try { await scheduleBirthdayReminder(bd); } catch { /* nächster */ }
-  }
+  try { await replanBirthdayReminders(); } catch { /* weiter */ }
   const blocks = loadTimeBlocksRaw();
   for (const b of blocks) {
     try { await scheduleBlockReminder(b, blocks); } catch { /* nächster */ }

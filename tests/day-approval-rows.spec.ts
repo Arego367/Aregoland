@@ -38,7 +38,8 @@ async function call<T = unknown>(page: Page, name: string, ...args: unknown[]): 
 }
 
 const host = (page: Page) => page.locator('#day-approval-rows-host');
-const row = (page: Page, title: string) => host(page).getByRole('button', { name: 'Aufgabe öffnen' }).filter({ hasText: title });
+// 3300c: a task is a card; its title button is named after the task.
+const row = (page: Page, title: string) => host(page).getByRole('button', { name: `„${title}“ öffnen` });
 
 test('A reported occurrence of an approval series is taken back with a tap', async ({ page }) => {
   await page.goto('/');
@@ -68,14 +69,14 @@ test('… and open while one member is not done yet, whatever the master record 
   await expect(host(page).getByRole('button', { name: /^Aufgaben / })).toHaveAccessibleName('Aufgaben 2 offen · 2 insgesamt');
 });
 
-test('Holding the owner-only row opens no snooze menu; a plain task of mine still has one', async ({ page }) => {
+test('The owner-only card offers no „Verschieben"; a plain task of mine still has one', async ({ page }) => {
   await page.goto('/');
   await call(page, 'mountDay', 'hold');
-  await row(page, 'Blumen gießen').click({ button: 'right' });
+  // 3300c: snoozing runs through the card's „Verschieben" menu, not a hold.
+  await host(page).getByRole('button', { name: 'Blumen gießen: Verschieben' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await row(page, 'Müll rausbringen').click({ button: 'right' });
-  await page.waitForTimeout(300);
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(row(page, 'Müll rausbringen')).toBeVisible();
+  await expect(host(page).getByRole('button', { name: 'Müll rausbringen: Verschieben' })).toHaveCount(0);
 });

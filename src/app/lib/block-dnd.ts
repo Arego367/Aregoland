@@ -19,10 +19,6 @@ import { isQuietHoursActive } from "@/app/lib/quiet-hours";
 import { blocksOnDate } from "@/app/lib/block-substitute";
 import { readLocal } from "@/app/lib/local-store";
 
-// Verfügbarkeits-Semantik lebt jetzt beim Block-Typ-Katalog; hier nur re-exportiert,
-// damit bestehende Importe (SlotPickerModal) unverändert weiter funktionieren.
-export { blockTypeAvailability } from "@/app/lib/block-types";
-
 const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
 const LIST_PREFIX = "list:";

@@ -41,7 +41,7 @@ import {
 import { nativeSetDayWidgetData } from '@/app/lib/native/bridge';
 import {
   loadDayWidgetFilter,
-  DAY_COLLAPSE_DEFAULT_EVENT,
+  DAY_PREFERENCES_EVENT,
   type DayWidgetFilter,
 } from '@/app/lib/day-preferences';
 import i18n from '@/i18n/i18n';
@@ -50,8 +50,8 @@ import { loadNotifSettings } from '@/app/lib/notif-settings';
 import { isChildAccount } from '@/app/lib/child-lock';
 import { isGuardianLocked, GUARDIAN_LOCKS_EVENT } from '@/app/lib/guardian-locks';
 import { isDeviceLocked, DEVICE_LOCK_CHANGED_EVENT } from '@/app/auth/device-lock';
+import { shownBirthdays, BIRTHDAY_SOURCE_EVENTS } from '@/app/lib/calendar-birthday-sources';
 
-const BIRTHDAYS_KEY = 'aregoland_calendar_birthdays';
 const DAYS_CONFIG_KEY = 'aregoland_calendar_days_config';
 
 interface DaysConfig {
@@ -79,10 +79,10 @@ function loadDaysConfig(): DaysConfig {
   }
 }
 
+/** The birthdays Alltag shows (3300f): from contacts and entered by hand, none while switched off. */
 function readBirthdays(): CalendarBirthday[] {
   try {
-    const raw = localStorage.getItem(BIRTHDAYS_KEY);
-    return raw ? (JSON.parse(raw) as CalendarBirthday[]) : [];
+    return shownBirthdays();
   } catch {
     return [];
   }
@@ -555,10 +555,11 @@ export function setupDayWidgetSync(): () => void {
     'aregoland-calendar-events-changed',
     'aregoland:room-tasks-changed',
     'aregoland-theme-updated',
-    DAY_COLLAPSE_DEFAULT_EVENT, // Widget-Filter (Termine/Aufgaben/Listen) geändert
+    DAY_PREFERENCES_EVENT, // Widget-Filter (Termine/Aufgaben/Listen) geändert
     'storage',
-    // 2944d #14: Geburtstage vom Zweitgerät und die Tage-Anzahl.
-    'aregoland-calendar-birthdays-changed',
+    // 2944d #14: Geburtstage vom Zweitgerät und die Tage-Anzahl; seit 3300f
+    // auch Kontakt-Geburtstage und der Schalter „Geburtstage zeigen".
+    ...BIRTHDAY_SOURCE_EVENTS,
     'aregoland-calendar-days-config-changed',
     // 2944d #13: Namens-Schalter, Geräte-Sperre, Verwalter-Festlegung.
     'aregoland:notifications-changed',

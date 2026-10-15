@@ -574,22 +574,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
                 </button>
 
-                <button
-                  onClick={() => {
-                    if (isGroup) { showComingSoon(t('contactDetail.plan')); return; }
-                    window.dispatchEvent(new CustomEvent('aregoland-open-slot-request', {
-                      detail: { contact },
-                    }));
-                    onClose();
-                  }}
-                  className="flex flex-col items-center gap-2 group"
-                  title={t('contactDetail.plan')}
-                >
-                  <div className="w-12 h-12 bg-warning text-warning-fg rounded-full flex items-center justify-center shadow-lg shadow-warning/30 group-hover:scale-110 transition-transform">
-                    <Calendar size={24} aria-hidden="true" />
-                  </div>
-                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.plan')}</span>
-                </button>
               </div>
 
               {comingSoon && (

@@ -4706,6 +4706,18 @@ export default function App() {
             onEntryDeepLinkConsumed={() => setCalendarEntryLink(null)}
             circleCreatePreset={circleCreatePreset}
             onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
+            onOpenContact={(deviceId) => {
+              const stored = loadContacts().find((c) => c.deviceId === deviceId);
+              if (!stored) return;
+              setContactDetail({
+                id: deviceId,
+                name: stored.displayName,
+                avatar: "",
+                categories: [],
+                type: "individual",
+                ...(getContactNote(deviceId) ?? {}),
+              });
+            }}
             onCircleCreateDone={() => {
               // Die Maske aus dem Kreis ist zu — zurück auf ihre Gruppen-Karte.
               // Ohne gemerkte Gruppe (Alt-Zustand) bleibt der Nutzer schlicht im

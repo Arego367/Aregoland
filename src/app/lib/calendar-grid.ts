@@ -145,63 +145,16 @@ export function computeRollingDatesBefore(anchor: Date, count: number, selectedD
   return dates.reverse();
 }
 
-// ── Year picker (month view) — virtualized grid bounds (309c) ───────────────
-// The picker spans the full Gregorian range. Rendering all ~9999 buttons froze
-// the UI, so only the rows inside the scroll window are built. The math below
-// is pure so the bounds are unit-tested instead of audit-found.
+// ── Year view of the date picker (3300b) ────────────────────────────────────
+// Every year from 1 to 9999 can be chosen: the view pages in twelves (four by
+// three) and also takes a typed year. Pure, so the bounds are tested.
 
 export const YEAR_PICKER_START = 1;
 export const YEAR_PICKER_END = 9999;
-export const YEAR_PICKER_COLS = 4;
-/** Button height (44px touch target) + row gap (gap-1.5 = 6px). */
-export const YEAR_PICKER_ROW_H = 50;
-/** Extra rows rendered above/below the viewport (scroll buffer). */
-export const YEAR_PICKER_OVERSCAN = 4;
+/** Years shown at once in the year view, four by three. */
+export const YEARS_PER_PAGE = 12;
 
-/** Total number of grid rows across the full year range. */
-export const YEAR_PICKER_TOTAL_ROWS = Math.ceil(
-  (YEAR_PICKER_END - YEAR_PICKER_START + 1) / YEAR_PICKER_COLS,
-);
-/** Full scroll height of the year grid in px (spacer height). */
-export const YEAR_PICKER_TOTAL_HEIGHT = YEAR_PICKER_TOTAL_ROWS * YEAR_PICKER_ROW_H;
-
-/**
- * scrollTop that centers `year`'s row in a viewport of height `viewportH`.
- * Never negative (top of the list clamps to 0).
- */
-export function yearPickerScrollTop(year: number, viewportH: number): number {
-  const selectedRow = Math.floor((year - YEAR_PICKER_START) / YEAR_PICKER_COLS);
-  const target = selectedRow * YEAR_PICKER_ROW_H - viewportH / 2 + YEAR_PICKER_ROW_H / 2;
-  return Math.max(0, target);
-}
-
-/** First/last grid row visible for a given scroll position (incl. overscan),
- *  clamped to [0, YEAR_PICKER_TOTAL_ROWS - 1]. */
-export function visibleYearRange(scrollTop: number, viewportH: number): { firstRow: number; lastRow: number } {
-  const firstRow = Math.max(0, Math.floor(scrollTop / YEAR_PICKER_ROW_H) - YEAR_PICKER_OVERSCAN);
-  const lastRow = Math.min(
-    YEAR_PICKER_TOTAL_ROWS - 1,
-    Math.ceil((scrollTop + viewportH) / YEAR_PICKER_ROW_H) + YEAR_PICKER_OVERSCAN,
-  );
-  return { firstRow, lastRow };
-}
-
-/** The year numbers contained in rows [firstRow, lastRow], clamped to
- *  [YEAR_PICKER_START, YEAR_PICKER_END]. */
-export function yearsForRows(firstRow: number, lastRow: number): number[] {
-  const out: number[] = [];
-  for (let r = firstRow; r <= lastRow; r++) {
-    for (let c = 0; c < YEAR_PICKER_COLS; c++) {
-      const y = YEAR_PICKER_START + r * YEAR_PICKER_COLS + c;
-      if (y > YEAR_PICKER_END) break;
-      out.push(y);
-    }
-  }
-  return out;
-}
-
-/** The years to render for a given scroll position. */
-export function visibleYears(scrollTop: number, viewportH: number): number[] {
-  const { firstRow, lastRow } = visibleYearRange(scrollTop, viewportH);
-  return yearsForRows(firstRow, lastRow);
+/** First year of the page that shows `year` near its middle, kept inside 1..9999. */
+export function yearPageStart(year: number): number {
+  return Math.max(YEAR_PICKER_START, Math.min(YEAR_PICKER_END - YEARS_PER_PAGE + 1, year - 4));
 }

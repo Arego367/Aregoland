@@ -45,6 +45,8 @@ export type EntityManagerSheetProps = {
    * Höhe unter den Dialog, der ihn geöffnet hat.
    */
   layer?: Layer;
+  /** Open with the add form already showing — the „+ hinzufügen" outside the sheet led here (3300e). */
+  initialAddOpen?: boolean;
   onClose: () => void;
 };
 
@@ -57,10 +59,11 @@ export function EntityManagerSheet({
   hint,
   footer,
   layer,
+  initialAddOpen = false,
   onClose,
 }: EntityManagerSheetProps) {
   const { t } = useTranslation();
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(initialAddOpen && !!renderAddForm);
 
   const handleAddClick = () => {
     if (renderAddForm) {

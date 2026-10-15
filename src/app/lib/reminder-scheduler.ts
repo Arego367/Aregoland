@@ -14,13 +14,14 @@
  * leer (Erinnerungen feuerten nie).
  */
 
-import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, TimeBlockReminder, Task, TaskStatus } from "@/app/types";
+import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, TimeBlock, TimeBlockReminder, Task, TaskStatus } from "@/app/types";
 import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import { reminderMinuteOfDay } from "@/app/types";
 import { expandRecurrence } from "./rrule";
 import { expandEventSegments } from "./event-span";
-import { birthdayDateInYear } from "./calendar-birthdays";
+import { birthdayDateInYear, birthdayReminderDate } from "./calendar-birthdays";
+import type { BirthdayReminderRule } from "@/app/lib/day-layout";
 import { logDiag } from "@/app/lib/diagnostics";
 import { loadNotifSettings } from "@/app/lib/notif-settings";
 import { loadIdentity } from "@/app/auth/identity";
@@ -321,15 +322,6 @@ export async function notifyCancellation(info: CancellationNotification): Promis
 
 const BIRTHDAY_NOMINAL_HOUR = 9; // wall-clock time we treat the birthday as "starting"
 
-function birthdayFireAt(occ: Date, preset: BirthdayReminderPreset, customMinutes?: number): number {
-  switch (preset) {
-    case '1day': return fireAtBefore(occ, 1, 0);
-    case '1week': return fireAtBefore(occ, 7, 0);
-    case 'custom': return fireAtBefore(occ, 0, customMinutes || 60);
-    default: return occ.getTime();
-  }
-}
-
 /** Der Geburtstag im Jahr `year` um die Nominal-Stunde — der 29. Februar rückt
  *  in Nicht-Schaltjahren auf den 28. (wie im Raster, `calendar-birthdays.ts`). */
 function birthdayOccurrence(mmdd: string, year: number): Date | null {
@@ -340,11 +332,19 @@ function birthdayOccurrence(mmdd: string, year: number): Date | null {
   return d;
 }
 
-/** Schedule reminders for a birthday's next upcoming occurrence (this year or next). */
-export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<void> {
+/**
+ * Plan the reminders of one birthday's next occurrence (this year or next).
+ * The lead times are the ones of Settings → Alltag → Geburtstage — they hold
+ * for every birthday alike (3300f); a birthday no longer carries its own.
+ */
+export async function scheduleBirthdayReminder(bd: CalendarBirthday, rules: readonly BirthdayReminderRule[]): Promise<void> {
   // Ersetzt den bisherigen Satz (jedes Jahr, jeder Index) — ein gestrichener
   // oder geänderter Vorlauf klingelt nicht weiter (2944d #1, wie beim Termin).
   const prefix = `birthday:${bd.id}:`;
+  await replacePlan([], [prefix], birthdayPlan(bd, rules));
+}
+
+function birthdayPlan(bd: CalendarBirthday, rules: readonly BirthdayReminderRule[]): StoredReminder[] {
   const put: StoredReminder[] = [];
   const now = new Date();
   let occYear = now.getFullYear();
@@ -353,23 +353,33 @@ export async function scheduleBirthdayReminder(bd: CalendarBirthday): Promise<vo
     occYear += 1;
     occ = birthdayOccurrence(bd.date, occYear);
   }
-  if (occ && bd.reminders && bd.reminders.length > 0) {
-    const msg: ReminderText = {
-      k: 'birthday',
-      name: bd.name,
-      date: bd.date,
-      ...(bd.year ? { age: occYear - bd.year } : {}),
-    };
-    for (let i = 0; i < bd.reminders.length; i++) {
-      const r = bd.reminders[i];
-      if (r.preset === 'none') continue;
-      const fireAt = birthdayFireAt(occ, r.preset, r.customMinutes);
-      if (fireAt <= Date.now()) continue;
-      put.push(entry(`birthday:${bd.id}:${occYear}:r${i}`, fireAt, msg));
-    }
-    logDiag("day", "reminder scheduled", `kind=birthday count=${put.length}`);
+  if (!occ || rules.length === 0) return put;
+  const msg: ReminderText = {
+    k: 'birthday',
+    name: bd.name,
+    date: bd.date,
+    ...(bd.year ? { age: occYear - bd.year } : {}),
+  };
+  for (let i = 0; i < rules.length; i++) {
+    const fireAt = birthdayReminderDate(occ, rules[i]).getTime();
+    if (fireAt <= Date.now()) continue;
+    put.push(entry(`birthday:${bd.id}:${occYear}:r${i}`, fireAt, msg));
   }
-  await replacePlan([], [prefix], put);
+  return put;
+}
+
+/**
+ * The whole birthday plan at once: every reminder of every shown birthday,
+ * and nothing else under `birthday:` — a birthday that went (contact removed,
+ * birthdays switched off) stops reminding with it.
+ */
+export async function replanAllBirthdayReminders(
+  birthdays: readonly CalendarBirthday[],
+  rules: readonly BirthdayReminderRule[],
+): Promise<void> {
+  const put = birthdays.flatMap((bd) => birthdayPlan(bd, rules));
+  logDiag("day", "reminder scheduled", `kind=birthday count=${put.length}`);
+  await replacePlan([], ["birthday:"], put);
 }
 
 /** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */

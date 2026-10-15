@@ -619,6 +619,21 @@ export interface Task {
    */
   completedAt?: string;
   /**
+   * „Absagen" (3300c) on a one-off task: when it was called off. The task then
+   * stands as `status === 'done'` (it is out of the day like a done one) but
+   * WITHOUT `completedAt` — nothing was done, so it earns no reward point and
+   * reads „abgesagt" in „Erledigte Aufgaben". Cleared when it is opened again
+   * or really done.
+   */
+  cancelledAt?: string;
+  /**
+   * „Absagen" on one occurrence of a recurring task (3300c): occurrence date
+   * (YYYY-MM-DD) → ISO datetime it was called off. The occurrence counts as
+   * finished for that day without a completion. Merged per date with
+   * `occStamps`, like `completedDates`/`snoozedDates`.
+   */
+  cancelledDates?: Record<string, string>;
+  /**
    * Per-occurrence change stamps (2944): `occStamps[YYYY-MM-DD]` = ISO datetime
    * of the last local change of `completedDates[date]` / `snoozedDates[date]`.
    * The device sync merges those two maps per date with it instead of letting

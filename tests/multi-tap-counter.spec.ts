@@ -8,7 +8,9 @@ import { test, expect, type Page } from '@playwright/test';
  *  - both halves own 44 × 44 px, the number no less than the minus (the pill
  *    used to be one target of 27,42 × 16 px, 2151k);
  *  - every point inside each target's own box hits that target and not a
- *    neighbour painted over it (the tick box lost 7 px to the title, 2151j);
+ *    neighbour painted over it (the tick box lost 7 px to the title, 2151j;
+ *    since 3300c the task is a card without a tick box, the pill stands at
+ *    the title);
  *  - the way back is reachable without a gesture: a named button, and arrow
  *    down on the number (no keyboard path existed, 2146a);
  *  - the done row is not dimmed (`opacity-70` read every contrast through 30 %).
@@ -37,7 +39,7 @@ test('both halves are 44 × 44 and own every point of their box', async ({ page 
   const row = page.getByRole('spinbutton', { name: NAME }).locator('xpath=../..');
   const targets = row.locator(':scope > button, :scope > span > button');
   const n = await targets.count();
-  expect(n, 'tick box, number, minus, title').toBe(4);
+  expect(n, 'title, number, minus').toBe(3);
   const report = await targets.evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
@@ -53,7 +55,7 @@ test('both halves are 44 × 44 and own every point of their box', async ({ page 
       return { name: el.getAttribute('aria-label'), w: r.width, h: r.height, misses };
     }),
   );
-  for (const t of report.slice(0, 3)) {
+  for (const t of report.slice(1, 3)) {
     expect(t.w, `${t.name} width`).toBeGreaterThanOrEqual(43.5);
     expect(t.h, `${t.name} height`).toBeGreaterThanOrEqual(43.5);
   }
@@ -101,12 +103,12 @@ test('a done row is not dimmed', async ({ page }) => {
 });
 
 /**
- * 2786f — a long press or a right click on the counter is not one on the row:
- * the row's menu (snooze, hold on pointerdown after 700 ms, or contextmenu)
- * stays shut on the minus and on the number. The counter-check opens it from
- * the title, so a menu that never opens cannot make this green.
+ * 2786f — a long press or a right click on the counter opens no menu. Since
+ * 3300c the card has no hold menu at all; snoozing is its „Verschieben"
+ * button. The counter-check opens that menu, so a menu that never opens
+ * cannot make this green.
  */
-test('a long press on the minus or the number does not open the row menu', async ({ page }) => {
+test('a long press on the minus or the number opens no menu', async ({ page }) => {
   await mount(page, 3);
   const menuItem = page.getByRole('menuitem').first();
   // The handle is taken first: an open menu hides the rest of the page from
@@ -127,7 +129,6 @@ test('a long press on the minus or the number does not open the row menu', async
   await expect(menuItem, 'long press on the number opened the row menu').toHaveCount(0);
   await expect(page.getByRole('spinbutton', { name: NAME })).toHaveAttribute('aria-valuenow', '3');
 
-  const title = page.getByText('Ein Glas Wasser, jedes Mal wenn ich aufstehe');
-  await title.click({ button: 'right' });
-  await expect(menuItem, 'counter-check: the title opens the row menu').toBeVisible();
+  await page.getByRole('button', { name: 'Ein Glas Wasser, jedes Mal wenn ich aufstehe: Verschieben' }).click();
+  await expect(menuItem, 'counter-check: „Verschieben" opens the snooze menu').toBeVisible();
 });

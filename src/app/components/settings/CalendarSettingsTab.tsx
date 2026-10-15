@@ -1,16 +1,17 @@
 /**
  * CalendarSettingsTab — Sub-Seite „Alltag" in den Einstellungen.
  *
- * Akkordeon-Sektionen rund um Verwaltung des Alltag-Kalenders:
- *   1. Kalender-Prioritäten — Inline Drag-Sort-Liste
- *   2. Räume-Termine im Alltag (1174) — Per-Layer-Sichtbar-Toggles + Farb-Override + Abo-Verwaltung
- *   3. Sachen standardmäßig zu/auf — Container-Default für DayView
- *   4. Aus Datei importieren (.ics) — Eingang zum Import-Flow
- *   5. In Datei exportieren (.ics) — Eingang zum Export-Flow (1118c)
+ * Akkordeon-Sektionen rund um den Alltag (0.1.61: alle zu, immer nur eine
+ * offen, jede sagt im Kopf, was eingestellt ist):
+ *   Belohnung, eigene Dauer-Vorschläge, Kalender-Prioritäten, Haus-Termine im
+ *   Alltag, Alltag-Ansicht, Tage-Ansicht (mit den Zeitblöcken), Geburtstage,
+ *   Woche planen, Homescreen-Widget, .ics importieren, .ics exportieren.
  *
- * 1143a: Geburtstage und Zeitblöcke wurden zurück ins Plus-Dropdown des
- * Alltag-Headers verschoben (siehe `5 Alltag.md` 5.28). Hier bleiben nur
- * noch echte Einstellungen.
+ * 3300e: „Alltag-Ansicht", „Tage-Ansicht", „Geburtstage" und „Woche planen"
+ * kamen mit dem Alltag-Umbau dazu (`DaySettingsSections.tsx`); „Sachen
+ * standardmäßig zu/auf" ist weg — das steht jetzt pro Karte in
+ * „Alltag-Ansicht". Das Zahnrad in der Alltag-Leiste öffnet diese Seite mit
+ * dem Abschnitt seiner Ansicht schon offen (`initialSection`).
  *
  * 1174: Layer-Picker-Panel aus dem Alltag-Header (Stack-Icon zwischen Plus und
  * Heute) ist mit dieser Aufgabe in Sektion 2 umgezogen — Reduktion Header-Lärm.
@@ -21,7 +22,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award, Timer, Plus } from "lucide-react";
+import { ListOrdered, Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -54,15 +55,21 @@ import {
   type RewardPreset,
 } from "@/app/lib/task-rewards";
 import {
-  DAY_COLLAPSE_DEFAULT_KEY,
-  DAY_COLLAPSE_DEFAULT_EVENT,
-  loadDayCollapseDefault,
-  saveDayCollapseDefault,
+  DAY_PREFERENCES_EVENT,
   loadDayWidgetFilter,
   saveDayWidgetFilter,
-  type DayCollapseDefault,
   type DayWidgetFilter,
 } from "@/app/lib/day-preferences";
+import {
+  BirthdaysSection,
+  DayLayoutSection,
+  DaysViewSection,
+  WeekPlanSection,
+  useBirthdaysSummary,
+  useDayLayoutSummary,
+  useDaysViewSummary,
+  useWeekPlanSummary,
+} from "./DaySettingsSections";
 import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesList";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
@@ -82,7 +89,6 @@ import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-sched
 import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
-import { writeLocal } from "@/app/lib/local-store";
 import LiveRegion from "@/app/components/LiveRegion";
 import { loadCalendarEventsStrict, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { mergeReimportedEvent } from "@/app/lib/ics-import";
@@ -94,7 +100,10 @@ function loadLayersLocal(): CalendarLayer[] {
 }
 
 
-type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "dayDefault" | "widget" | "rewards" | "durationPresets" | null;
+/** The sections a gear in the Alltag bar (or a birthday) can open directly. */
+export type CalendarSettingsSection = "dayLayout" | "daysView" | "birthdays";
+
+type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | null;
 
 interface Props {
   onBack: () => void;
@@ -102,12 +111,24 @@ interface Props {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
-  onOpenSearch: () => void;
+  /** Passed along by the settings sub-pages; this page has no search of its own. */
+  onOpenSearch?: () => void;
+  /** Opened from the Alltag bar: this section stands open already (0.1.61). */
+  initialSection?: CalendarSettingsSection | null;
 }
 
-export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: Props) {
+export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection = null }: Props) {
   const { t } = useTranslation();
-  const [openSection, setOpenSection] = useState<SectionKey>(null);
+  const [openSection, setOpenSection] = useState<SectionKey>(initialSection);
+  // Die geöffnete Sektion ins Bild holen, wenn das Zahnrad hierher führte.
+  useEffect(() => {
+    if (!initialSection) return;
+    document.getElementById(`calendar-settings-${initialSection}`)?.scrollIntoView({ block: "start" });
+  }, [initialSection]);
+  const dayLayoutSummary = useDayLayoutSummary();
+  const daysViewSummary = useDaysViewSummary();
+  const birthdaysSummary = useBirthdaysSummary();
+  const weekPlanSummary = useWeekPlanSummary();
   const toggleSection = (key: Exclude<SectionKey, null>) =>
     setOpenSection(prev => (prev === key ? null : key));
 
@@ -126,7 +147,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const calendarBitten = useGuardianBitten("calendar");
   const [bitteWithdrawFailed, setBitteWithdrawFailed] = useState<string | null>(null);
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
-  const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
   // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
   const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
@@ -191,11 +211,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
     (base.includes(current) ? base : [...base, current].sort((a, b) => a - b))
       .map((n) => ({ value: String(n), label: label(n) }));
 
-  const setDayCollapse = (value: DayCollapseDefault) => {
-    saveDayCollapseDefault(value);
-    setDayCollapseDefault(value);
-  };
-
   const setWidgetKind = (key: keyof DayWidgetFilter, next: boolean) => {
     const updated = { ...widgetFilter, [key]: next };
     saveDayWidgetFilter(updated);
@@ -203,21 +218,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   };
 
   useEffect(() => {
-    const sync = () => {
-      setDayCollapseDefault(loadDayCollapseDefault());
-      setWidgetFilter(loadDayWidgetFilter());
-    };
+    const sync = () => setWidgetFilter(loadDayWidgetFilter());
     const syncReward = () => setRewardConfig(loadRewardConfig());
-    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+    window.addEventListener(DAY_PREFERENCES_EVENT, sync);
     window.addEventListener(REWARD_EVENT, syncReward);
-    const onStorage = (ev: StorageEvent) => {
-      if (ev.key === DAY_COLLAPSE_DEFAULT_KEY) sync();
-    };
-    window.addEventListener("storage", onStorage);
     return () => {
-      window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
+      window.removeEventListener(DAY_PREFERENCES_EVENT, sync);
       window.removeEventListener(REWARD_EVENT, syncReward);
-      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
@@ -601,27 +608,51 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             </div>
           </AccordionSection>
 
-          {/* 3. Sachen standardmäßig zu/auf (1155c) */}
+          {/* Alltag-Ansicht (3300e): jede Karte Aus · Zu · Offen, Reihenfolge per Ziehen. */}
           <AccordionSection
-            icon={<SectionTile icon={ChevronsUpDown} tone="cyan" />}
-            title={t('calendarSettings.dayCollapseDefaultTitle')}
-            isOpen={openSection === 'dayDefault'}
-            onToggle={() => toggleSection('dayDefault')}
+            id="calendar-settings-dayLayout"
+            icon={<SectionTile icon={LayoutList} tone="cyan" />}
+            title={t('daySettings.layoutTitle')}
+            summary={dayLayoutSummary}
+            isOpen={openSection === 'dayLayout'}
+            onToggle={() => toggleSection('dayLayout')}
           >
-            <div className="p-3 space-y-2">
-              <p className="text-xs text-fg-muted leading-relaxed">
-                {t('calendarSettings.dayCollapseDefaultDesc')}
-              </p>
-              <RadioCardGroup<DayCollapseDefault>
-                ariaLabel={t('calendarSettings.dayCollapseDefaultTitle')}
-                value={dayCollapseDefault}
-                onChange={setDayCollapse}
-                options={[
-                  { value: "open", label: t('calendarSettings.dayCollapseDefaultOpen'), description: t('calendarSettings.dayCollapseDefaultOpenHint') },
-                  { value: "collapsed", label: t('calendarSettings.dayCollapseDefaultClosed'), description: t('calendarSettings.dayCollapseDefaultClosedHint') },
-                ]}
-              />
-            </div>
+            <DayLayoutSection />
+          </AccordionSection>
+
+          {/* Tage-Ansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke. */}
+          <AccordionSection
+            id="calendar-settings-daysView"
+            icon={<SectionTile icon={CalendarDays} tone="violet" />}
+            title={t('daySettings.daysTitle')}
+            summary={daysViewSummary}
+            isOpen={openSection === 'daysView'}
+            onToggle={() => toggleSection('daysView')}
+          >
+            <DaysViewSection />
+          </AccordionSection>
+
+          {/* Geburtstage (3300f): zeigen, Erinnerungen, selbst eingetragen. */}
+          <AccordionSection
+            id="calendar-settings-birthdays"
+            icon={<SectionTile icon={Cake} tone="pink" />}
+            title={t('daySettings.birthdaysTitle')}
+            summary={birthdaysSummary}
+            isOpen={openSection === 'birthdays'}
+            onToggle={() => toggleSection('birthdays')}
+          >
+            <BirthdaysSection />
+          </AccordionSection>
+
+          {/* Woche planen (3300e): der Impuls „Neue Woche – kurz planen?" an/aus. */}
+          <AccordionSection
+            icon={<SectionTile icon={CalendarRange} tone="blue" />}
+            title={t('daySettings.weekPlanSection')}
+            summary={weekPlanSummary}
+            isOpen={openSection === 'weekPlan'}
+            onToggle={() => toggleSection('weekPlan')}
+          >
+            <WeekPlanSection />
           </AccordionSection>
 
           {/* 4. Homescreen-Widget — was das „Heute"-Widget zeigt (Forgejo #58) */}
@@ -723,25 +754,30 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 }
 
 // Aufgabe 1338: nutzt jetzt CollapsibleSection (variant="card").
-// 434d (Struktur A): kein Untertitel im zugeklappten Zustand mehr.
+// 0.1.61 (3240u): der Kopf darf sagen, was eingestellt ist (`summary`).
 function AccordionSection({
-  icon, title, isOpen, onToggle, children,
+  id, icon, title, summary, isOpen, onToggle, children,
 }: {
+  id?: string;
   icon: React.ReactNode;
   title: string;
+  summary?: string;
   isOpen: boolean;
   onToggle: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <CollapsibleSection
-      variant="card"
-      title={title}
-      leading={icon}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      {children}
-    </CollapsibleSection>
+    <div id={id} className="scroll-mt-4">
+      <CollapsibleSection
+        variant="card"
+        title={title}
+        subtitle={summary}
+        leading={icon}
+        isOpen={isOpen}
+        onToggle={onToggle}
+      >
+        {children}
+      </CollapsibleSection>
+    </div>
   );
 }

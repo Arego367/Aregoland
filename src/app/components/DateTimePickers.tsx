@@ -4,7 +4,8 @@ import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 import Button from "./Button";
 import { cn } from "./ui/utils";
-import { getMonthGrid, pickerStart, toDateStr } from "@/app/lib/calendar-grid";
+import { getMonthGrid, localDate, pickerStart, toDateStr, YEAR_PICKER_START, YEAR_PICKER_END, YEARS_PER_PAGE, yearPageStart } from "@/app/lib/calendar-grid";
+import NumberField from "./NumberField";
 
 // Die beiden eigenen Auswähler des Eingabefelds (`0 App Module.md` 0.1.37).
 // Sie ersetzen die Auswähler, die `<input type="date">`/`type="time"` vom
@@ -46,19 +47,26 @@ function fullDateLabel(locale: string, d: Date): string {
 
 /** Tag verschieben, ohne den Monat von Hand zu rechnen (DST-sicher). */
 function shiftDays(d: Date, days: number): Date {
-  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  next.setDate(next.getDate() + days);
-  return next;
+  // `localDate`, not `new Date(y, …)`: the constructor turns the years 0..99 into 1900..1999.
+  return localDate(d.getFullYear(), d.getMonth(), d.getDate() + days);
 }
 
 function shiftMonths(d: Date, months: number): Date {
-  const next = new Date(d.getFullYear(), d.getMonth(), 1);
-  next.setMonth(next.getMonth() + months);
+  const first = localDate(d.getFullYear(), d.getMonth() + months, 1);
   // Den Tag im neuen Monat halten, ohne über sein Ende zu laufen (31. → 28.).
-  const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
-  next.setDate(Math.min(d.getDate(), lastDay));
-  return next;
+  const lastDay = localDate(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return localDate(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), lastDay));
 }
+
+/** The same day in another year (29 February → 28 February where there is none). */
+function withYear(d: Date, year: number): Date {
+  const lastDay = localDate(year, d.getMonth() + 1, 0).getDate();
+  return localDate(year, d.getMonth(), Math.min(d.getDate(), lastDay));
+}
+
+/** Prev/next/close in the sheet head: 44 px targets, quiet until hovered. */
+const NAV_BUTTON_CLASS =
+  "shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 interface DatePickerSheetProps {
   open: boolean;
@@ -85,6 +93,12 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
   // tabbar, alle anderen Zellen liegen auf -1.
   const [cursor, setCursor] = useState<Date>(() => pickerStart(value, today));
   const gridRef = useRef<HTMLDivElement>(null);
+  // Year view (3300b): a tap on the month title chooses the year — paged in
+  // twelves, or typed, for every year from 1 to 9999.
+  const [mode, setMode] = useState<"days" | "years">("days");
+  const [yearBase, setYearBase] = useState(() => yearPageStart(cursor.getFullYear()));
+  const [typedYear, setTypedYear] = useState<number | null>(null);
+  const [typedYearError, setTypedYearError] = useState(false);
   // Erst nach einer Tastatur-Bewegung den Fokus nachziehen — sonst risse das
   // Öffnen den Fokus aus dem Blatt-Kopf.
   const moved = useRef(false);
@@ -93,6 +107,9 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
     if (open) {
       setCursor(pickerStart(value, new Date()));
       moved.current = false;
+      setMode("days");
+      setTypedYear(null);
+      setTypedYearError(false);
     }
   }, [open, value]);
 
@@ -138,14 +155,36 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
     onClose();
   };
 
+  const openYears = () => {
+    setYearBase(yearPageStart(cursor.getFullYear()));
+    setTypedYear(null);
+    setTypedYearError(false);
+    setMode("years");
+  };
+  const chooseYear = (year: number) => {
+    setCursor(withYear(cursor, year));
+    setMode("days");
+  };
+  const submitTypedYear = () => {
+    if (typedYear === null || !Number.isInteger(typedYear) || typedYear < YEAR_PICKER_START || typedYear > YEAR_PICKER_END) {
+      setTypedYearError(true);
+      return;
+    }
+    chooseYear(typedYear);
+  };
+  const currentYear = today.getFullYear();
+
+  const navCls = NAV_BUTTON_CLASS;
+
   return (
     <AdaptiveSheet open={open} onClose={onClose} size="sm" padding="compact" ariaLabel={ariaLabel}>
       <div className="flex items-center gap-1 mb-3">
         <button
           type="button"
-          onClick={() => move(shiftMonths(cursor, -1))}
-          aria-label={t("common.previousMonth")}
-          className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          onClick={() => (mode === "days" ? move(shiftMonths(cursor, -1)) : setYearBase((b) => Math.max(YEAR_PICKER_START, b - YEARS_PER_PAGE)))}
+          disabled={mode === "years" && yearBase <= YEAR_PICKER_START}
+          aria-label={mode === "days" ? t("common.previousMonth") : t("common.previousYears")}
+          className={cn(navCls, "disabled:cursor-not-allowed disabled:hover:bg-transparent")}
         >
           <ChevronLeft size={20} aria-hidden="true" className="rtl-mirror" />
         </button>
@@ -153,17 +192,28 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
             — sonst hieße derselbe Dialog jeden Monat anders. Der Monat steht
             sichtbar daneben und wird beim Blättern angesagt (`aria-live`). */}
         <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>
-        <div
-          aria-live="polite"
-          className="flex-1 min-w-0 text-center text-base font-semibold text-fg truncate"
-        >
-          {monthTitle(locale, cursor)}
-        </div>
+        {mode === "days" ? (
+          // The month title is the door to the year view (3300b) — a real
+          // button, so the year is reachable without paging month by month.
+          <button
+            type="button"
+            onClick={openYears}
+            aria-label={t("common.pickYearOf", { month: monthTitle(locale, cursor) })}
+            className="flex-1 min-w-0 min-h-[44px] rounded-lg text-center text-base font-semibold text-fg truncate hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <span aria-live="polite">{monthTitle(locale, cursor)}</span>
+          </button>
+        ) : (
+          <div aria-live="polite" className="flex-1 min-w-0 text-center text-base font-semibold text-fg truncate">
+            {yearBase} – {Math.min(YEAR_PICKER_END, yearBase + YEARS_PER_PAGE - 1)}
+          </div>
+        )}
         <button
           type="button"
-          onClick={() => move(shiftMonths(cursor, 1))}
-          aria-label={t("common.nextMonth")}
-          className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          onClick={() => (mode === "days" ? move(shiftMonths(cursor, 1)) : setYearBase((b) => Math.min(YEAR_PICKER_END - YEARS_PER_PAGE + 1, b + YEARS_PER_PAGE)))}
+          disabled={mode === "years" && yearBase + YEARS_PER_PAGE > YEAR_PICKER_END}
+          aria-label={mode === "days" ? t("common.nextMonth") : t("common.nextYears")}
+          className={cn(navCls, "disabled:cursor-not-allowed disabled:hover:bg-transparent")}
         >
           <ChevronRight size={20} aria-hidden="true" className="rtl-mirror" />
         </button>
@@ -171,13 +221,67 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
           <button
             type="button"
             aria-label={t("common.close")}
-            className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={navCls}
           >
             <X size={20} aria-hidden="true" />
           </button>
         </DialogClose>
       </div>
 
+      {mode === "years" ? (
+        <div>
+          <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={t("common.pickYear")}>
+            {Array.from({ length: YEARS_PER_PAGE }, (_, i) => yearBase + i)
+              .filter((y) => y <= YEAR_PICKER_END)
+              .map((y) => {
+                const selected = y === cursor.getFullYear();
+                const isThisYear = y === currentYear;
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => chooseYear(y)}
+                    aria-pressed={selected}
+                    aria-current={isThisYear ? "date" : undefined}
+                    className={cn(
+                      "min-h-[44px] rounded-lg text-sm transition-colors",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      selected
+                        ? "bg-accent text-accent-fg font-semibold"
+                        : isThisYear
+                          ? "bg-accent-soft text-accent font-semibold ring-1 ring-accent"
+                          : "bg-surface-2 text-fg hover:bg-fg/10",
+                    )}
+                  >
+                    {y}
+                  </button>
+                );
+              })}
+          </div>
+          <p className="mt-3 mb-1.5 text-xs font-semibold text-fg-muted">{t("common.typeYear")}</p>
+          <div className="flex items-start gap-2">
+            <NumberField
+              value={typedYear}
+              onChange={(v) => { setTypedYear(v); setTypedYearError(false); }}
+              ariaLabel={t("common.typeYear")}
+              placeholder={t("common.typeYearPlaceholder")}
+              min={YEAR_PICKER_START}
+              max={YEAR_PICKER_END}
+              maxLength={4}
+              className="flex-1 min-w-0"
+            />
+            <Button size="md" onClick={submitTypedYear}>
+              {t("common.typeYearGo")}
+            </Button>
+          </div>
+          {typedYearError && (
+            <p role="alert" className="mt-1.5 text-xs text-danger">
+              {t("common.typeYearError", { min: YEAR_PICKER_START, max: YEAR_PICKER_END })}
+            </p>
+          )}
+        </div>
+      ) : (
+      <>
       <div className="grid grid-cols-7 mb-1" aria-hidden="true">
         {weekdays.map((wd) => (
           <div key={wd} className="text-center text-xs font-semibold text-fg-muted py-1">
@@ -185,7 +289,6 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
           </div>
         ))}
       </div>
-
       <div ref={gridRef} role="grid" aria-label={monthTitle(locale, cursor)} onKeyDown={onKeyDown}>
         {grid.map((row, ri) => (
           <div key={ri} role="row" className="grid grid-cols-7">
@@ -228,6 +331,8 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
           {t("common.today")}
         </Button>
       </div>
+      </>
+      )}
     </AdaptiveSheet>
   );
 }

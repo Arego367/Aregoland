@@ -20,14 +20,12 @@
  */
 
 import { appLocale, clockStamp } from "@/app/lib/clock-format";
-import { readLocal } from "@/app/lib/local-store";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
-import { BIRTHDAYS_KEY } from "@/app/lib/calendar-keys";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { useTranslation } from "@/i18n/react";
-import { AnimatePresence, motion } from "@/app/components/ui/motion";
+import { AnimatePresence } from "@/app/components/ui/motion";
 import {
   Plus,
   Minus,
@@ -38,7 +36,6 @@ import {
   CheckSquare,
   ListChecks,
   AlarmClock,
-  ChevronDown,
   Pencil,
   Eye,
   CornerDownRight,
@@ -50,6 +47,7 @@ import {
   Clock3,
   Utensils,
   Trash2,
+  Undo2,
   AlertTriangle,
 } from "lucide-react";
 import type {
@@ -60,7 +58,6 @@ import type {
   TaskInvitedMember,
   TaskListInvitedMember,
   TaskStatus,
-  RoomTask,
   RoomTaskStatus,
   TimeBlock,
   BlockTypeDef,
@@ -77,6 +74,8 @@ import {
   unmarkTaskDone,
   clearTaskOccurrence,
   snoozeTask,
+  cancelTask,
+  reopenTask,
   loadTaskLists,
   updateTaskList,
   removeTaskList,
@@ -102,9 +101,12 @@ import {
   decideLocalApproval,
 } from "@/app/lib/tasks";
 import {
-  DAY_COLLAPSE_DEFAULT_EVENT,
-  loadDayCollapseDefault,
-} from "@/app/lib/day-preferences";
+  DAY_LAYOUT_EVENT,
+  loadDayLayout,
+  type DayCardKey,
+  type DayLayout,
+} from "@/app/lib/day-layout";
+import { shownBirthdays, subscribeBirthdaySources } from "@/app/lib/calendar-birthday-sources";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import {
   getBlockTypeDef,
@@ -127,10 +129,13 @@ import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
-import { PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { PALETTE_BORDER_CLASS, PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import { spaceTextClass } from "@/app/lib/space-text-color";
 import SelectField from "./SelectField";
-import { AppContextMenu, type AppMenuAction } from "./AppMenu";
+import AppMenu, { AppContextMenu, type AppMenuAction } from "./AppMenu";
+import ShoppingListBlock from "./ShoppingListBlock";
+import { isShoppingListShown } from "@/app/lib/shopping-list-place";
+import { SHOPPING_CHANGED_EVENT } from "@/app/lib/shopping-list";
 import NoticeBox from "./NoticeBox";
 import StatusCard from "./StatusCard";
 import {
@@ -196,15 +201,6 @@ import {
 // The shared, shelf-aware event loader (2944b #8) — no own copy of it here.
 const readEvents: () => CalendarEvent[] = loadCalendarEvents;
 
-function readBirthdays(): CalendarBirthday[] {
-  try {
-    const raw = readLocal(BIRTHDAYS_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as CalendarBirthday[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 function toIsoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -267,6 +263,39 @@ function getBirthdaysForDay(birthdays: CalendarBirthday[], day: string): Calenda
     if (b.year && year < b.year) return false;
     return birthdayDateInYear(b.date, year) === day;
   });
+}
+
+/**
+ * Open or closed, per card (3300e): the starting state comes from Settings →
+ * Alltag → Alltag-Ansicht („Zu"/„Offen"). A tap on the card changes it for
+ * this view only; until the person taps, a changed setting is followed.
+ * Returns `[open, toggle, setOpen]`.
+ */
+function useCardOpen(defaultOpen: boolean): [boolean, () => void, (open: boolean) => void] {
+  const [open, setOpen] = useState(defaultOpen);
+  const touched = useRef(false);
+  const last = useRef(defaultOpen);
+  useEffect(() => {
+    if (defaultOpen === last.current) return;
+    last.current = defaultOpen;
+    if (!touched.current) setOpen(defaultOpen);
+  }, [defaultOpen]);
+  const toggle = useCallback(() => {
+    touched.current = true;
+    setOpen((v) => !v);
+  }, []);
+  return [open, toggle, setOpen];
+}
+
+/** The stored Alltag layout, following every change (also from the other devices). */
+function useDayLayoutState(): DayLayout {
+  const [layout, setLayout] = useState<DayLayout>(loadDayLayout);
+  useEffect(() => {
+    const refresh = () => setLayout(loadDayLayout());
+    window.addEventListener(DAY_LAYOUT_EVENT, refresh);
+    return () => window.removeEventListener(DAY_LAYOUT_EVENT, refresh);
+  }, []);
+  return layout;
 }
 
 interface DayViewProps {
@@ -343,6 +372,8 @@ interface DayViewProps {
    * nicht (5.68, 2944b #14) — wie bei seinen eigenen Dialogen.
    */
   onDialogOpenChange?: (open: boolean) => void;
+  /** Settings → Alltag → Alltag-Ansicht — the way back when every card is off (3300e). */
+  onOpenDaySettings?: () => void;
 }
 
 export default function DayView({
@@ -362,11 +393,25 @@ export default function DayView({
   openListId = null,
   onOpenListConsumed,
   onDialogOpenChange,
+  onOpenDaySettings,
 }: DayViewProps) {
   const { t } = useTranslation();
 
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
-  const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(readBirthdays);
+  // Geburtstage (3300f): aus den Kontakten und selbst eingetragen, aus wenn abgeschaltet.
+  const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(shownBirthdays);
+  useEffect(() => subscribeBirthdaySources(() => setBirthdays(shownBirthdays())), []);
+  const layout = useDayLayoutState();
+  const [shoppingShown, setShoppingShown] = useState(isShoppingListShown);
+  useEffect(() => {
+    const refresh = () => setShoppingShown(isShoppingListShown());
+    window.addEventListener(DAY_LAYOUT_EVENT, refresh);
+    window.addEventListener(SHOPPING_CHANGED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(DAY_LAYOUT_EVENT, refresh);
+      window.removeEventListener(SHOPPING_CHANGED_EVENT, refresh);
+    };
+  }, []);
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
   const [taskLists, setTaskLists] = useState<TaskList[]>(loadTaskLists);
   // Belohnung (5.60): die Einstellung (welches Beispiel) reagiert auf lokale
@@ -472,7 +517,6 @@ export default function DayView({
   useEffect(() => {
     const refresh = () => {
       setEvents(readEvents());
-      setBirthdays(readBirthdays());
       setTasks(loadTasks());
       setTaskLists(loadTaskLists());
     };
@@ -1277,6 +1321,30 @@ export default function DayView({
     refreshTasksAndLists();
   };
 
+  /** „Absagen" (3300c) — only own tasks; a shared one offers no „Absagen". */
+  const handleCancelItem = (taskId: string) => {
+    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master || isInvitedTask(master)) return;
+    cancelTask(taskId);
+    refreshTasksAndLists();
+  };
+
+  /** „Wieder öffnen" / „Rückgängig" (3300c): back to open, whatever finished it. */
+  const handleReopenItem = (taskId: string) => {
+    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    if (isInvitedTask(master)) {
+      // Geteilt: der eigene Mitglieds-Stand geht zurück auf offen — derselbe
+      // Weg wie das frühere Abwählen des Häkchens.
+      handleToggleItem(taskId);
+      return;
+    }
+    reopenTask(taskId);
+    refreshTasksAndLists();
+  };
+
   const handleAddListItem = (listId: string, title: string) => {
     const list = taskLists.find((l) => l.id === listId);
     const inheritedIds = list?.invitedMembers
@@ -1399,7 +1467,7 @@ export default function DayView({
         {/* Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, oben
             angesetzt. Öffnet den geführten Dialog oder legt sich bis nächste
             Woche weg. */}
-        {showWeekImpulse && (
+        {showWeekImpulse && layout.weekPlan && (
           <WeekPlanImpulse onStart={handleWeekPlanStart} onLater={handleWeekPlanLater} />
         )}
         {/* Belohnung (5.60): laufender Gesamtstand (Punkte + Wochen-Serie) —
@@ -1417,134 +1485,166 @@ export default function DayView({
             „+ hinzufügen"-Knopf. Er sitzt IN der zuklappbaren Sektion, damit er
             beim Zuklappen mit deren Inhalt verschwindet (Support #67). Der Stift
             bleibt reserviert fürs Bearbeiten (Forgejo #53). */}
-        <EventsSection
-          events={dayEvents}
-          withdrawn={withdrawnEvents}
-          birthdays={dayBirthdays}
-          day={day}
-          onOpenEvent={onOpenEvent}
-          onCreateEvent={onCreateEvent}
-        />
-
-        {/* 5.61 — Essensplan: Essen dieses Tages („Mittwoch Spaghetti"). Anlegen
-            läuft inline in der Sektion; Rezepte kommen aus dem Kochbuch. */}
-        <MealsSection
-          day={day}
-          meals={dayMeals}
-          recipes={recipes}
-          mealBlocks={mealBlocks}
-          timeBlockById={timeBlockById}
-        />
-
-        <FromSpacesSection
-          items={fromSpacesTasks}
-          myDeviceId={myDeviceId}
-          onOpenSpaceTasks={onOpenSpaceTasks}
-          onStatusChange={handleRoomTaskStatusChange}
-        />
-
-        {/* 1158f — Eltern-Sicht: Aufgaben pro verknüpftem Kind, read-only.
-            Eltern können den Status nicht ändern (das macht das Kind); Tap
-            springt in den Aufgaben-Tab des Raums, wo kommentiert werden kann. */}
-        {childrenTaskBundles.map((bundle) => (
-          <ChildFromSpacesSection
-            key={bundle.child.childId}
-            bundle={bundle}
-            onOpenSpaceTasks={onOpenSpaceTasks}
-          />
-        ))}
-
-        <ContainerBubble
-          kind="freestanding"
-          title={t('day.freestandingTasksTitle')}
-          icon={<CheckSquare size={18} className="text-accent" />}
-          items={dayTaskItems}
-          withdrawnTasks={withdrawnFreeTasks}
-          // 803: höchstens 3 offene Aufgaben zeigen — sortiert nach Priorität
-          // (dayTaskItems), der Rest steht in der „+N weitere"-Zeile. Sind
-          // weniger da, werden alle gezeigt.
-          maxOpenItems={3}
-          allTasks={tasks}
-          calendarEvents={events}
-          subsByParentId={subsByParentId}
-          timeBlockById={timeBlockById}
-          blockTypeCatalog={blockTypeCatalog}
-          myDeviceId={myDeviceId}
-          myName={myName}
-          day={day}
-          todayIso={todayIsoStr}
-          onToggleItem={handleToggleItem}
-          onIncrementCounter={handleIncrementCounter}
-          onDecrementCounter={handleDecrementCounter}
-          onSnoozeItem={handleSnoozeItem}
-          onOpenItem={handleOpenItemEditor}
-          onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
-          onKeepRevokedTask={handleKeepRevokedTask}
-          onDeleteRevokedTask={handleDeleteRevokedTask}
-          onCreateEntry={onCreateTask}
-          createEntryLabel={t('day.taskNew')}
-        />
-
-        {/* Support #68 — EINE zuklappbare „Listen"-Sektion (wie Termine): darin
-            alle Listen untereinander (je Liste Name + Punkte) und EIN „+ Neue
-            Liste"-Knopf. Kein Bubble-pro-Liste mehr, kein zweiter Anlege-Knopf. */}
-        <ListsSection count={taskLists.length} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList}>
-          {taskLists.map((list) => (
-          <ContainerBubble
-            key={list.id}
-            nested
-            kind="list"
-            list={list}
-            title={list.title}
-            icon={<ListChecks size={18} className="text-warning" />}
-            items={[
-              // Nicht-wiederkehrende Listen-Items zeigen wir tag-unabhängig (eine
-              // Liste ist eine persistente Sammlung). Wiederkehrende werden — wie
-              // im freistehenden Topf — zu Vorkommen für `day` expandiert, sonst
-              // erscheint der Serien-Master roh und ein Tap läuft an Nicht-Serien-
-              // tagen in den markTaskDone-Guard (Häkchen reagiert nicht, 174c).
-              ...tasks.filter(
-                (t) => t.listId === list.id && !t.parentTaskId && !t.recurrence,
-              ),
-              ...expandTaskOccurrences(
-                tasks.filter((t) => t.listId === list.id && !t.parentTaskId),
-                day,
-                day,
-              ),
-            ]}
-            allTasks={tasks}
-            calendarEvents={events}
-            subsByParentId={subsByParentId}
-            timeBlockById={timeBlockById}
-            blockTypeCatalog={blockTypeCatalog}
-            myDeviceId={myDeviceId}
-            myName={myName}
-            day={day}
-            todayIso={todayIsoStr}
-            onToggleItem={handleToggleItem}
-            onIncrementCounter={handleIncrementCounter}
-            onDecrementCounter={handleDecrementCounter}
-            onSnoozeItem={handleSnoozeItem}
-            onOpenItem={handleOpenItemEditor}
-            onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
-            // Withdrawn (removed me / deleted): its members are still on it until
-            // „Behalten"/„Löschen", so a new entry would reach them as a fresh
-            // share question — no add row, no editor there (P8-6).
-            onAddItem={list.revoked ? undefined : (title) => handleAddListItem(list.id, title)}
-            withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
-            onOpenEditContainer={list.revoked ? undefined : () => setEditingList(list)}
-            onKeepRevoked={() => handleKeepRevokedList(list.id)}
-            onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
-            onKeepRevokedTask={handleKeepRevokedTask}
-            onDeleteRevokedTask={handleDeleteRevokedTask}
-            miniChatDeepLink={miniChatDeepLink}
-            onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
-            onOpenContainerChat={onOpenContainerChat}
-            contacts={contactPicker}
-          />
-          ))}
-          {withdrawnLists.map((echo) => <WithdrawnListHead key={`withdrawn-list-${echo.id}`} echo={echo} />)}
-        </ListsSection>
+        {/* Die Karten in der Reihenfolge und im Zustand aus Einstellungen →
+            Alltag → Alltag-Ansicht (3300e): „Aus" fehlt, „Zu"/„Offen" ist der
+            Anfangs-Zustand. */}
+        {(() => {
+          const cards: Record<DayCardKey, React.ReactNode> = {
+            events: (
+                <EventsSection
+                  events={dayEvents}
+                  withdrawn={withdrawnEvents}
+                  birthdays={dayBirthdays}
+                  day={day}
+                  onOpenEvent={onOpenEvent}
+                  onCreateEvent={onCreateEvent}
+                  defaultOpen={layout.cards.events === "open"}
+                />
+            ),
+            meals: (
+                <MealsSection
+                  day={day}
+                  meals={dayMeals}
+                  recipes={recipes}
+                  mealBlocks={mealBlocks}
+                  timeBlockById={timeBlockById}
+                  defaultOpen={layout.cards.meals === "open"}
+                />
+            ),
+            fromSpaces: (
+                <FromSpacesSection
+                  items={fromSpacesTasks}
+                  myDeviceId={myDeviceId}
+                  onOpenSpaceTasks={onOpenSpaceTasks}
+                  onStatusChange={handleRoomTaskStatusChange}
+                  defaultOpen={layout.cards.fromSpaces === "open"}
+                />
+            ),
+            children: childrenTaskBundles.length > 0 ? (
+              <>
+                {childrenTaskBundles.map((bundle) => (
+                  <ChildFromSpacesSection
+                    key={bundle.child.childId}
+                    bundle={bundle}
+                    onOpenSpaceTasks={onOpenSpaceTasks}
+                    defaultOpen={layout.cards.children === "open"}
+                  />
+                ))}
+              </>
+            ) : null,
+            tasks: (
+                <ContainerBubble
+                  kind="freestanding"
+                  title={t('day.freestandingTasksTitle')}
+                  icon={<CheckSquare size={18} className="text-accent" />}
+                  items={dayTaskItems}
+                  withdrawnTasks={withdrawnFreeTasks}
+                  // 803: höchstens 3 offene Aufgaben zeigen — sortiert nach Priorität
+                  // (dayTaskItems), der Rest steht in der „+N weitere"-Zeile. Sind
+                  // weniger da, werden alle gezeigt.
+                  maxOpenItems={3}
+                  allTasks={tasks}
+                  calendarEvents={events}
+                  subsByParentId={subsByParentId}
+                  timeBlockById={timeBlockById}
+                  blockTypeCatalog={blockTypeCatalog}
+                  myDeviceId={myDeviceId}
+                  myName={myName}
+                  day={day}
+                  todayIso={todayIsoStr}
+                  onToggleItem={handleToggleItem}
+                  onIncrementCounter={handleIncrementCounter}
+                  onDecrementCounter={handleDecrementCounter}
+                  onSnoozeItem={handleSnoozeItem}
+                  onOpenItem={handleOpenItemEditor}
+                  onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
+                  onKeepRevokedTask={handleKeepRevokedTask}
+                  onDeleteRevokedTask={handleDeleteRevokedTask}
+                  onCreateEntry={onCreateTask}
+                  createEntryLabel={t('day.taskNew')}
+                  defaultOpen={layout.cards.tasks === "open"}
+                  cardMode
+                  onReopenItem={handleReopenItem}
+                  onCancelItem={handleCancelItem}
+                />
+            ),
+            lists: (
+                <ListsSection count={taskLists.length + (shoppingShown ? 1 : 0)} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList} defaultOpen={layout.cards.lists === "open"}>
+                  {/* Die Einkaufsliste ist eine Listen-Art (3240u, 3300b). */}
+                  {shoppingShown && <ShoppingListBlock myDeviceId={myDeviceId} />}
+                  {taskLists.map((list) => (
+                  <ContainerBubble
+                    key={list.id}
+                    nested
+                    kind="list"
+                    list={list}
+                    title={list.title}
+                    icon={<ListChecks size={18} className="text-warning" />}
+                    items={[
+                      // Nicht-wiederkehrende Listen-Items zeigen wir tag-unabhängig (eine
+                      // Liste ist eine persistente Sammlung). Wiederkehrende werden — wie
+                      // im freistehenden Topf — zu Vorkommen für `day` expandiert, sonst
+                      // erscheint der Serien-Master roh und ein Tap läuft an Nicht-Serien-
+                      // tagen in den markTaskDone-Guard (Häkchen reagiert nicht, 174c).
+                      ...tasks.filter(
+                        (t) => t.listId === list.id && !t.parentTaskId && !t.recurrence,
+                      ),
+                      ...expandTaskOccurrences(
+                        tasks.filter((t) => t.listId === list.id && !t.parentTaskId),
+                        day,
+                        day,
+                      ),
+                    ]}
+                    allTasks={tasks}
+                    calendarEvents={events}
+                    subsByParentId={subsByParentId}
+                    timeBlockById={timeBlockById}
+                    blockTypeCatalog={blockTypeCatalog}
+                    myDeviceId={myDeviceId}
+                    myName={myName}
+                    day={day}
+                    todayIso={todayIsoStr}
+                    onToggleItem={handleToggleItem}
+                    onIncrementCounter={handleIncrementCounter}
+                    onDecrementCounter={handleDecrementCounter}
+                    onSnoozeItem={handleSnoozeItem}
+                    onOpenItem={handleOpenItemEditor}
+                    onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
+                    // Withdrawn (removed me / deleted): its members are still on it until
+                    // „Behalten"/„Löschen", so a new entry would reach them as a fresh
+                    // share question — no add row, no editor there (P8-6).
+                    onAddItem={list.revoked ? undefined : (title) => handleAddListItem(list.id, title)}
+                    withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
+                    onOpenEditContainer={list.revoked ? undefined : () => setEditingList(list)}
+                    onKeepRevoked={() => handleKeepRevokedList(list.id)}
+                    onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
+                    onKeepRevokedTask={handleKeepRevokedTask}
+                    onDeleteRevokedTask={handleDeleteRevokedTask}
+                    miniChatDeepLink={miniChatDeepLink}
+                    onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
+                    onOpenContainerChat={onOpenContainerChat}
+                    contacts={contactPicker}
+                  />
+                  ))}
+                  {withdrawnLists.map((echo) => <WithdrawnListHead key={`withdrawn-list-${echo.id}`} echo={echo} />)}
+                </ListsSection>
+            ),
+          };
+          const shown = layout.order.filter((key) => layout.cards[key] !== "off");
+          if (shown.length === 0) {
+            return (
+              <NoticeBox tone="info">
+                <p>{t("day.allCardsOff")}</p>
+                {onOpenDaySettings && (
+                  <Button variant="secondary" size="sm" className="mt-2" onClick={onOpenDaySettings}>
+                    {t("day.allCardsOffOpen")}
+                  </Button>
+                )}
+              </NoticeBox>
+            );
+          }
+          return shown.map((key) => <Fragment key={key}>{cards[key]}</Fragment>);
+        })()}
       </div>
 
       {/* Wochenplan-Hilfe (5.63): der geführte Dialog — über `open` gesteuert
@@ -1626,28 +1726,6 @@ export default function DayView({
   );
 }
 
-function SectionHeader({
-  icon,
-  title,
-  action,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        {icon}
-        <h2 className="text-sm font-semibold text-fg-muted uppercase tracking-wider">
-          {title}
-        </h2>
-      </div>
-      {action}
-    </div>
-  );
-}
-
 /**
  * Termine-Sektion als Akkordeon-Bubble — gleiche Container-Darstellung wie die
  * Aufgaben- und Listen-Bubbles (5.50), damit alle drei Sektionen im Alltag-Tab
@@ -1663,7 +1741,10 @@ function EventsSection({
   birthdays,
   onOpenEvent,
   onCreateEvent,
+  defaultOpen,
 }: {
+  /** Settings → Alltag → Alltag-Ansicht: „Offen" or „Zu" (3300e). */
+  defaultOpen: boolean;
   /** Der angezeigte Tag (YYYY-MM-DD) — für das Alter am Geburtstag. */
   day: string;
   events: DayEventInstance[];
@@ -1677,31 +1758,7 @@ function EventsSection({
   const empty = events.length === 0 && birthdays.length === 0 && withdrawn.length === 0;
   const count = events.length + birthdays.length;
 
-  const [expanded, setExpanded] = useState<boolean>(
-    () => loadDayCollapseDefault() !== "collapsed",
-  );
-  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
-  const userToggledRef = useRef(false);
-
-  // Setting-Änderung in Mein Konto zieht alle noch nicht manuell umgestellten
-  // Bubbles nach — identisch zu ContainerBubble (5.50).
-  useEffect(() => {
-    const sync = () => {
-      const next = loadDayCollapseDefault();
-      if (next === defaultRef.current) return;
-      defaultRef.current = next;
-      if (!userToggledRef.current) {
-        setExpanded(next !== "collapsed");
-      }
-    };
-    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-  }, []);
-
-  const handleAccordionToggle = () => {
-    userToggledRef.current = true;
-    setExpanded((v) => !v);
-  };
+  const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen);
 
   return (
     <CollapsibleSection
@@ -1807,7 +1864,9 @@ function MealsSection({
   recipes,
   mealBlocks,
   timeBlockById,
+  defaultOpen,
 }: {
+  defaultOpen: boolean;
   day: string;
   meals: MealPlanEntry[];
   recipes: Recipe[];
@@ -1817,25 +1876,7 @@ function MealsSection({
   const { t } = useTranslation();
   const count = meals.length;
 
-  const [expanded, setExpanded] = useState<boolean>(
-    () => loadDayCollapseDefault() !== "collapsed",
-  );
-  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
-  const userToggledRef = useRef(false);
-  useEffect(() => {
-    const sync = () => {
-      const next = loadDayCollapseDefault();
-      if (next === defaultRef.current) return;
-      defaultRef.current = next;
-      if (!userToggledRef.current) setExpanded(next !== "collapsed");
-    };
-    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-  }, []);
-  const handleAccordionToggle = () => {
-    userToggledRef.current = true;
-    setExpanded((v) => !v);
-  };
+  const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen);
 
   // Anlege-Form-State (inline). `slotId` nur relevant, wenn Mahlzeit-Blöcke da sind.
   const [name, setName] = useState("");
@@ -2002,7 +2043,9 @@ function ListsSection({
   withdrawnCount = 0,
   onCreateList,
   children,
+  defaultOpen,
 }: {
+  defaultOpen: boolean;
   count: number;
   /**
    * 2076s: withdrawn lists standing as Nachklang. They are no lists any more,
@@ -2015,29 +2058,7 @@ function ListsSection({
 }) {
   const { t } = useTranslation();
 
-  const [expanded, setExpanded] = useState<boolean>(
-    () => loadDayCollapseDefault() !== "collapsed",
-  );
-  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
-  const userToggledRef = useRef(false);
-
-  useEffect(() => {
-    const sync = () => {
-      const next = loadDayCollapseDefault();
-      if (next === defaultRef.current) return;
-      defaultRef.current = next;
-      if (!userToggledRef.current) {
-        setExpanded(next !== "collapsed");
-      }
-    };
-    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-  }, []);
-
-  const handleAccordionToggle = () => {
-    userToggledRef.current = true;
-    setExpanded((v) => !v);
-  };
+  const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen);
 
   return (
     <CollapsibleSection
@@ -2082,7 +2103,10 @@ function FromSpacesSection({
   myDeviceId,
   onOpenSpaceTasks,
   onStatusChange,
+  defaultOpen,
 }: {
+  /** Settings → Alltag → Alltag-Ansicht (3300e). */
+  defaultOpen: boolean;
   items: AggregatedRoomTask[];
   myDeviceId: string;
   onOpenSpaceTasks?: (spaceId: string) => void;
@@ -2096,20 +2120,29 @@ function FromSpacesSection({
   const { t, i18n } = useTranslation();
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [expanded, toggleExpanded] = useCardOpen(defaultOpen);
 
   if (items.length === 0) return null;
+  const openCount = items.filter((e) => e.task.status === "open" || e.task.status === "in_progress").length;
 
+  // 3240i: eine zuklappbare Karte wie die anderen; eine erledigte Haus-Aufgabe
+  // steht blass und durchgestrichen da (Text in der leisen Rolle, keine
+  // Deckkraft — 0.1.2).
   return (
-    <section>
-      <SectionHeader
-        icon={<Building2 size={18} className="text-icon-teal" />}
-        title={t("day.fromSpacesTitle")}
-      />
-      <div className="mt-3 space-y-2">
+    <CollapsibleSection
+      variant="card"
+      title={t("day.fromSpacesTitle")}
+      subtitle={t("day.bubbleCount", { open: openCount, total: items.length })}
+      leading={<Building2 size={18} className="text-icon-teal" aria-hidden="true" />}
+      isOpen={expanded}
+      onToggle={toggleExpanded}
+    >
+      <div className="px-2 py-2 space-y-2">
         {items.map((entry) => {
           const { task, space } = entry;
           const isAssignee = task.assignedTo.includes(myDeviceId);
           const inReject = rejectingId === task.id;
+          const finished = task.status === "done";
           return (
             <div
               key={`${space.id}:${task.id}`}
@@ -2123,7 +2156,7 @@ function FromSpacesSection({
               >
                 <SpaceMarker space={space} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-fg truncate flex items-center gap-1.5">
+                  <div className={`text-sm font-semibold truncate flex items-center gap-1.5 ${finished ? "text-fg-muted line-through" : "text-fg"}`}>
                     <span className="truncate">{task.title}</span>
                     {task.recurrence && (
                       <Repeat
@@ -2234,7 +2267,7 @@ function FromSpacesSection({
           );
         })}
       </div>
-    </section>
+    </CollapsibleSection>
   );
 }
 
@@ -2248,24 +2281,32 @@ function FromSpacesSection({
 function ChildFromSpacesSection({
   bundle,
   onOpenSpaceTasks,
+  defaultOpen,
 }: {
   bundle: ChildRoomTasksBundle;
   onOpenSpaceTasks?: (spaceId: string) => void;
+  /** Settings → Alltag → Alltag-Ansicht (3300e). */
+  defaultOpen: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const [expanded, toggleExpanded] = useCardOpen(defaultOpen);
   if (bundle.items.length === 0) return null;
   // 1172c: Bilanz pro Kind über alle Räume, in denen das Kind Aufgaben hat.
   const spaceIds = Array.from(new Set(bundle.items.map((it) => it.space.id)));
   const childBalance = aggregateRewardBalanceForChild(bundle.child.childId, spaceIds);
   const hasRewardActivity = childBalance.points > 0 || childBalance.streak > 0;
   return (
-    <section>
-      <SectionHeader
-        icon={<Building2 size={18} className="text-icon-violet" />}
-        title={t("day.fromSpacesChildTitle", { name: bundle.child.displayName })}
-      />
+    <CollapsibleSection
+      variant="card"
+      title={t("day.fromSpacesChildTitle", { name: bundle.child.displayName })}
+      subtitle={t("day.fromSpacesChildCount", { count: bundle.items.length })}
+      leading={<Building2 size={18} className="text-icon-violet" aria-hidden="true" />}
+      isOpen={expanded}
+      onToggle={toggleExpanded}
+    >
+      <div className="px-2 py-2">
       {hasRewardActivity && (
-        <div className="mt-2 flex items-center gap-3 px-4 py-2 bg-warning-soft border border-warning/30 rounded-2xl text-xs">
+        <div className="flex items-center gap-3 px-4 py-2 bg-warning-soft border border-warning/30 rounded-2xl text-xs">
           <span className="text-warning font-semibold flex items-center gap-1" aria-hidden="true">
             ⭐ {childBalance.stars}
           </span>
@@ -2279,7 +2320,7 @@ function ChildFromSpacesSection({
           )}
         </div>
       )}
-      <div className="mt-3 space-y-2">
+      <div className={`${hasRewardActivity ? "mt-2 " : ""}space-y-2`}>
         {bundle.items.map((entry) => {
           const { task, space } = entry;
           return (
@@ -2321,7 +2362,8 @@ function ChildFromSpacesSection({
           );
         })}
       </div>
-    </section>
+      </div>
+    </CollapsibleSection>
   );
 }
 
@@ -2355,20 +2397,25 @@ function SpaceMarker({
 
 function StatusBadge({ status }: { status: RoomTaskStatus }) {
   const { t } = useTranslation();
-  const map: Record<RoomTaskStatus, { label: string; color: string }> = {
-    open: { label: t("spaces.roomTasks.statusOpen"), color: "bg-surface-2 text-fg-muted" },
+  // 3240i: „In Arbeit" blau mit Uhr, „Erledigt" grau mit Haken (Umriss),
+  // „Offen" neutral, „Abgelehnt" in der Gefahr-Rolle.
+  const map: Record<RoomTaskStatus, { label: string; color: string; icon?: typeof Clock }> = {
+    open: { label: t("spaces.roomTasks.statusOpen"), color: "bg-surface-2 text-fg-muted border-transparent" },
     in_progress: {
       label: t("spaces.roomTasks.statusInProgress"),
-      color: "bg-accent-soft text-accent",
+      color: "bg-accent-soft text-accent border-transparent",
+      icon: Clock,
     },
-    done: { label: t("spaces.roomTasks.statusDone"), color: "bg-accent-soft text-accent" },
-    rejected: { label: t("spaces.roomTasks.statusRejected"), color: "bg-danger-soft text-danger" },
+    done: { label: t("spaces.roomTasks.statusDone"), color: "bg-transparent text-fg-muted border-line-strong", icon: Check },
+    rejected: { label: t("spaces.roomTasks.statusRejected"), color: "bg-danger-soft text-danger border-transparent" },
   };
   const entry = map[status];
+  const Icon = entry.icon;
   return (
     <span
-      className={`text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded ${entry.color}`}
+      className={`inline-flex items-center gap-0.5 text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded border ${entry.color}`}
     >
+      {Icon && <Icon size={10} aria-hidden="true" />}
       {entry.label}
     </span>
   );
@@ -2426,9 +2473,9 @@ function daysUntilWeekend(iso: string): number {
  * eingerückt darunter, plus optional die ausgeblendeten (Trigger-blockierten)
  * Items in einem ausgegrauten Abschnitt.
  *
- *  Default-Zustand kommt aus `loadDayCollapseDefault()` (Setting in Mein Konto →
- *  Alltag, siehe CalendarSettingsTab). Der Toggle wechselt nur den Container
- *  lokal — andere Container und die globale Voreinstellung bleiben unberührt.
+ *  Default-Zustand kommt aus `defaultOpen` (Einstellungen → Alltag →
+ *  Alltag-Ansicht, `day-layout.ts`). Der Toggle wechselt nur den Container
+ *  lokal — andere Container und die Einstellung bleiben unberührt.
  */
 function ContainerBubble({
   kind,
@@ -2468,7 +2515,24 @@ function ContainerBubble({
   onOpenContainerChat,
   contacts,
   withdrawnTasks = [],
+  defaultOpen = true,
+  cardMode = false,
+  onReopenItem,
+  onCancelItem,
 }: {
+  /** Settings → Alltag → Alltag-Ansicht: „Offen" or „Zu" (3300e). Nested lists follow their section. */
+  defaultOpen?: boolean;
+  /**
+   * The task cards (3300c): every task a card with „Erledigt · Verschieben ·
+   * Absagen" instead of a tick row; what is finished leaves the list (with
+   * „Rückgängig" at its place) for „Erledigte Aufgaben" under „Blockierte
+   * Aufgaben". Lists keep their tick rows.
+   */
+  cardMode?: boolean;
+  /** „Wieder öffnen" / „Rückgängig" on a finished task (3300c). */
+  onReopenItem?: (id: string) => void;
+  /** „Absagen" (3300c). */
+  onCancelItem?: (id: string) => void;
   /** 2076: withdrawn tasks of this bubble whose withdrawal is on its way (Nachklang). */
   withdrawnTasks?: ShownEcho<TaskEcho>[];
   kind: "freestanding" | "list";
@@ -2589,14 +2653,10 @@ function ContainerBubble({
       ? miniChatDeepLink
       : null;
 
-  const [expanded, setExpanded] = useState<boolean>(
-    () => loadDayCollapseDefault() !== "collapsed",
-  );
+  const [expanded, handleAccordionToggle, setExpanded] = useCardOpen(defaultOpen);
   const [showBlocked, setShowBlocked] = useState(false);
   const [adding, setAdding] = useState(false);
   const [itemDraft, setItemDraft] = useState("");
-  const defaultRef = useRef<"open" | "collapsed">(loadDayCollapseDefault());
-  const userToggledRef = useRef(false);
 
   // Deep-Link aus dem Hauptchat: Bubble auf jeden Fall aufklappen.
   useEffect(() => {
@@ -2607,20 +2667,6 @@ function ContainerBubble({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deepLinkForThisBubble?.messageId]);
 
-  // Setting-Änderung in Mein Konto soll alle noch nicht manuell verändert
-  // umgestellten Bubbles nachziehen.
-  useEffect(() => {
-    const sync = () => {
-      const next = loadDayCollapseDefault();
-      if (next === defaultRef.current) return;
-      defaultRef.current = next;
-      if (!userToggledRef.current) {
-        setExpanded(next !== "collapsed");
-      }
-    };
-    window.addEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-    return () => window.removeEventListener(DAY_COLLAPSE_DEFAULT_EVENT, sync);
-  }, []);
 
   // Trigger-Filter: blockierte Items werden über `dependsOn` ausgewertet (1155a).
   const { visibleItems, blockedItems } = useMemo(() => {
@@ -2654,29 +2700,83 @@ function ContainerBubble({
   // damit der Hinweis direkt an den offenen hängt. Der Kopf-Zähler zählt weiter
   // den echten Stand. Ohne Deckel (Listen) bleibt alles eine Gruppe in
   // Original-Reihenfolge.
+  // Task cards (3300c): what is finished today leaves the list for
+  // „Erledigte Aufgaben"; a multi-tap habit stays and counts on.
+  const finishedItems = useMemo(
+    () => (cardMode ? visibleItems.filter((item) => isFinishedForCard(item, allTasks, myDeviceId, ownIds)) : []),
+    [cardMode, visibleItems, allTasks, myDeviceId, ownIds],
+  );
+  const activeItems = useMemo(() => {
+    if (!cardMode) return visibleItems;
+    const finished = new Set(finishedItems.map((i) => i.id));
+    return visibleItems.filter((item) => !finished.has(item.id));
+  }, [cardMode, visibleItems, finishedItems]);
+  // Finished by a tap in this view: their „Rückgängig" line stands at their
+  // place until the view is left (a new day starts without).
+  const [finishedHere, setFinishedHere] = useState<{ day: string; ids: string[] }>({ day, ids: [] });
+  const justFinished = finishedHere.day === day ? finishedHere.ids : [];
+  const setJustFinished = (change: (ids: string[]) => string[]) =>
+    setFinishedHere((prev) => ({ day, ids: change(prev.day === day ? prev.ids : []) }));
+  const undoRows = justFinished
+    .map((id) => finishedItems.find((i) => i.id === id))
+    .filter((i): i is Task => !!i);
+
   const { displayItems, displayTrailingDone, cappedOpenCount } = useMemo(() => {
     if (maxOpenItems == null || maxOpenItems < 0) {
-      return { displayItems: visibleItems, displayTrailingDone: [] as Task[], cappedOpenCount: 0 };
+      return { displayItems: activeItems, displayTrailingDone: [] as Task[], cappedOpenCount: 0 };
     }
-    const open = visibleItems.filter((item) => effectiveStatus(item, myDeviceId, ownIds) !== 'done');
-    const done = visibleItems.filter((item) => effectiveStatus(item, myDeviceId, ownIds) === 'done');
+    const open = activeItems.filter((item) => cardMode || effectiveStatus(item, myDeviceId, ownIds) !== 'done');
+    const done = cardMode ? [] : activeItems.filter((item) => effectiveStatus(item, myDeviceId, ownIds) === 'done');
     return {
       displayItems: open.slice(0, maxOpenItems),
       displayTrailingDone: done,
       cappedOpenCount: Math.max(0, open.length - maxOpenItems),
     };
-  }, [visibleItems, maxOpenItems, myDeviceId, ownIds]);
+  }, [activeItems, maxOpenItems, myDeviceId, ownIds, cardMode]);
+
+  const renderTaskCard = (item: Task) => {
+    const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
+    const master = allTasks.find((tk) => tk.id === masterId) ?? item;
+    const multiTap = !!master.recurrence && master.allowMultiTap === true && !isInvitedTask(master);
+    return (
+      <TaskCard
+        key={item.id}
+        item={item}
+        allTasks={allTasks}
+        calendarEvents={calendarEvents}
+        subs={subsByParentId.get(masterId) ?? []}
+        timeBlockById={timeBlockById}
+        blockTypeCatalog={blockTypeCatalog}
+        myDeviceId={myDeviceId}
+        day={day}
+        todayIso={todayIso}
+        onDone={(id) => {
+          if (multiTap) { onIncrementCounter(id); return; }
+          onToggleItem(id);
+          setJustFinished((prev) => [...prev.filter((x) => x !== id), id]);
+        }}
+        onIncrement={onIncrementCounter}
+        onDecrement={onDecrementCounter}
+        onSnooze={onSnoozeItem}
+        onCancel={onCancelItem ? (id) => {
+          onCancelItem(id);
+          setJustFinished((prev) => [...prev.filter((x) => x !== id), id]);
+        } : undefined}
+        onWithdrawReport={onToggleItem}
+        onOpenItem={onOpenItem}
+        onOpenApproval={onOpenApproval}
+        onKeepRevoked={onKeepRevokedTask}
+        onDeleteRevoked={onDeleteRevokedTask}
+        onSubDone={onToggleItem}
+      />
+    );
+  };
 
   const submitNewItem = () => {
     const trimmed = itemDraft.trim();
     if (trimmed && onAddItem) onAddItem(trimmed);
     setItemDraft("");
     setAdding(false);
-  };
-
-  const handleAccordionToggle = () => {
-    userToggledRef.current = true;
-    setExpanded((v) => !v);
   };
 
   const listMembers = kind === "list" ? list?.invitedMembers ?? [] : [];
@@ -2727,13 +2827,24 @@ function ContainerBubble({
               </div>
             )}
 
-            <div className="px-2 py-2 space-y-1">
-              {visibleItems.length === 0 && blockedItems.length === 0 && withdrawnTasks.length === 0 && (
+            <div className={`px-2 py-2 ${cardMode ? "space-y-2" : "space-y-1"}`}>
+              {activeItems.length === 0 && blockedItems.length === 0 && withdrawnTasks.length === 0 && undoRows.length === 0 && (
                 <div className="text-sm text-fg-muted italic px-2 py-2">
-                  {emptyLabel ?? t("day.bubbleEmpty")}
+                  {cardMode && finishedItems.length > 0 ? t("day.allDoneToday") : (emptyLabel ?? t("day.bubbleEmpty"))}
                 </div>
               )}
-              {displayItems.map(renderItemRow)}
+              {displayItems.map(cardMode ? renderTaskCard : renderItemRow)}
+
+              {undoRows.map((item) => (
+                <FinishedUndoRow
+                  key={`undo-${item.id}`}
+                  item={item}
+                  onUndo={() => {
+                    onReopenItem?.(item.id);
+                    setJustFinished((prev) => prev.filter((x) => x !== item.id));
+                  }}
+                />
+              ))}
 
               {cappedOpenCount > 0 && (
                 <div className="text-xs text-fg-muted italic px-2 py-1.5">
@@ -2818,6 +2929,10 @@ function ContainerBubble({
                   </div>
                 </CollapsibleSection>
               </div>
+            )}
+
+            {cardMode && onReopenItem && (
+              <FinishedTasksFold items={finishedItems} allTasks={allTasks} onReopen={onReopenItem} />
             )}
 
             {miniChatMode !== "none" && (
@@ -3139,14 +3254,6 @@ function ItemRow({
   const ownPendingApproval = !isApprovalTask
     ? undefined
     : (master.recurrence ? ownMember?.pendingApprovals?.[day] : ownMember?.pendingApproval);
-  // Konto-weit (2944 e5): auch am Zweitgerät des Urhebers wird geprüft.
-  const reportedMembers = isApprovalTask && isMineId(master.invitedBy, myDeviceId, ownIds)
-    ? (master.invitedMembers ?? []).filter(
-        (m) => !isMineId(m.deviceId, myDeviceId, ownIds) &&
-          (master.recurrence ? !!m.pendingApprovals?.[day] : !!m.pendingApproval),
-      )
-    : [];
-
   return (
     <div className={`relative ${nested ? "ps-6" : ""}`}>
       <AppContextMenu actions={ownerAssignedOnly ? [] : snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
@@ -3279,12 +3386,89 @@ function ItemRow({
         </button>
       </div>
       </AppContextMenu>
+      {!nested && (
+        <TaskRowExtras
+          master={master}
+          myDeviceId={myDeviceId}
+          day={day}
+          indentClass="ms-8"
+          onOpenApproval={onOpenApproval}
+          onKeepRevoked={onKeepRevoked}
+          onDeleteRevoked={onDeleteRevoked}
+        />
+      )}
+      {subs.length > 0 && (
+        <div className="space-y-1">
+          {subs.map((sub) => (
+            <ItemRow
+              key={sub.id}
+              item={sub}
+              allTasks={allTasks}
+              calendarEvents={calendarEvents}
+              subs={[]}
+              timeBlockById={timeBlockById}
+              blockTypeCatalog={blockTypeCatalog}
+              myDeviceId={myDeviceId}
+              day={day}
+              todayIso={todayIso}
+              onToggle={onToggle}
+              onIncrement={onIncrement}
+              onDecrement={onDecrement}
+              onSnooze={onSnooze}
+              onOpenItem={onOpenItem}
+              onOpenApproval={onOpenApproval}
+              onKeepRevoked={onKeepRevoked}
+              onDeleteRevoked={onDeleteRevoked}
+              nested
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What stands under a task row or card (3300c: shared by both): the X of its
+ * own invitation (0.1.68), the notice when the creator withdrew it (817g), and
+ * — for the creator — one „prüfen" button per reported member (5.60).
+ */
+function TaskRowExtras({
+  master,
+  myDeviceId,
+  day,
+  indentClass = "",
+  onOpenApproval,
+  onKeepRevoked,
+  onDeleteRevoked,
+}: {
+  master: Task;
+  myDeviceId: string;
+  day: string;
+  indentClass?: string;
+  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
+  onKeepRevoked?: (id: string) => void;
+  onDeleteRevoked?: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const ownIds = useOwnIds(myDeviceId);
+  const isInvited = (master.invitedMembers?.length ?? 0) > 0;
+  const isApprovalTask = !!master.requiresApproval && isInvited;
+  // Konto-weit (2944 e5): auch am Zweitgerät des Urhebers wird geprüft.
+  const reportedMembers = isApprovalTask && isMineId(master.invitedBy, myDeviceId, ownIds)
+    ? (master.invitedMembers ?? []).filter(
+        (m) => !isMineId(m.deviceId, myDeviceId, ownIds) &&
+          (master.recurrence ? !!m.pendingApprovals?.[day] : !!m.pendingApproval),
+      )
+    : [];
+  return (
+    <>
       {/* 2754 (0.1.68): the task row carries the X of its own invitation —
           level 2, danger role, with „Erneut senden" beside it: the row stands
           for exactly one task and so for exactly one invitation. Only the
           owner's, and outside the title button (no button in a button). */}
-      {isInvited && !nested && !master.revoked && !isContentLockedFor(master, myDeviceId) && (
-        <div className="ms-8 mb-1">
+      {isInvited && !master.revoked && !isContentLockedFor(master, myDeviceId) && (
+        <div className={`${indentClass} mb-1`}>
           <TaskRowSendingState
             object="task"
             id={master.id}
@@ -3299,7 +3483,7 @@ function ItemRow({
           Außerhalb des Titel-Buttons (kein Button im Button), eingerückt wie der
           Prüf-Streifen. */}
       {master.revoked && (
-        <div className="ms-8 mb-1">
+        <div className={`${indentClass} mb-1`}>
           <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
             <p className="font-semibold">
               {master.revoked.origin === "removed"
@@ -3342,37 +3526,329 @@ function ItemRow({
           tone="warning"
           size="sm"
           onClick={() => onOpenApproval(master, m, master.recurrence ? day : undefined)}
-          className="ms-8 mb-1 text-xs"
+          className={`${indentClass} mb-1 text-xs`}
         >
           <Clock3 size={12} aria-hidden="true" />
           {t("day.approvalReviewButton", { name: m.name })}
         </Button>
       ))}
-      {subs.length > 0 && (
-        <div className="space-y-1">
-          {subs.map((sub) => (
-            <ItemRow
-              key={sub.id}
-              item={sub}
-              allTasks={allTasks}
-              calendarEvents={calendarEvents}
-              subs={[]}
-              timeBlockById={timeBlockById}
-              blockTypeCatalog={blockTypeCatalog}
+    </>
+  );
+}
+
+/**
+ * Is this task out of today's list (3300c)? Done or called off — except a
+ * multi-tap habit: that one stays and counts on with its pill („2× | −1")
+ * until it is called off.
+ */
+function isFinishedForCard(item: Task, allTasks: Task[], myDeviceId: string, own: Set<string>): boolean {
+  if (item.cancelledAt) return true;
+  const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
+  const master = allTasks.find((t) => t.id === masterId) ?? item;
+  const multiTap = !!master.recurrence && master.allowMultiTap === true && !isInvitedTask(master);
+  if (multiTap) return false;
+  return effectiveStatus(item, myDeviceId, own) === "done";
+}
+
+/** When a finished task was finished — completion, call-off, or the occurrence's own stamp. */
+function finishedStamp(item: Task, allTasks: Task[]): string | undefined {
+  const occ = parseTaskOccurrenceId(item.id);
+  if (occ) {
+    const master = allTasks.find((t) => t.id === occ.masterId);
+    return item.cancelledAt ?? master?.occStamps?.[occ.date];
+  }
+  return item.cancelledAt ?? item.completedAt;
+}
+
+/**
+ * „Erledigte Aufgaben" (3300c): a fold under „Blockierte Aufgaben" with
+ * what was done or called off today — each with „Wieder öffnen".
+ */
+function FinishedTasksFold({
+  items,
+  allTasks,
+  onReopen,
+}: {
+  items: Task[];
+  allTasks: Task[];
+  onReopen: (id: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const timeOf = (item: Task): string | null => {
+    const stamp = finishedStamp(item, allTasks);
+    if (!stamp) return null;
+    const d = new Date(stamp);
+    return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  };
+  return (
+    <div className="border-t border-line px-2 py-2 bg-background">
+      <CollapsibleSection
+        variant="inline"
+        title={t("day.finishedTitle")}
+        summary={items.length > 0 ? t("day.finishedCount", { count: items.length }) : t("day.finishedNone")}
+        isOpen={open}
+        onToggle={() => setOpen((v) => !v)}
+        leading={<Check size={12} aria-hidden="true" />}
+      >
+        <ul className="space-y-1" aria-label={t("day.finishedTitle")}>
+          {items.length === 0 && (
+            <li className="text-sm text-fg-muted italic px-2 py-1.5">{t("day.finishedEmpty")}</li>
+          )}
+          {items.map((item) => {
+            const time = timeOf(item);
+            const cancelled = !!item.cancelledAt;
+            return (
+              <li key={item.id} className="flex items-center gap-2 ps-2 rounded-xl bg-surface border border-line">
+                <span className="flex-1 min-w-0 py-1.5">
+                  <span className="block text-sm text-fg truncate">{item.title}</span>
+                  <span className="block text-xs text-fg-muted">
+                    {cancelled
+                      ? (time ? t("day.finishedCancelledAt", { time }) : t("day.finishedCancelled"))
+                      : (time ? t("day.finishedDoneAt", { time }) : t("day.finishedDone"))}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onReopen(item.id)}
+                  aria-label={t("day.reopenAria", { title: item.title })}
+                >
+                  {t("day.reopen")}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </CollapsibleSection>
+    </div>
+  );
+}
+
+/**
+ * The line a task leaves behind for a moment after „Erledigt" or „Absagen"
+ * (3300c): at its place, saying what happened, with „Rückgängig". The answer
+ * to one's own tap stands where the tap was (0.1.20/0.1.56 — not a toast).
+ * It stays until the view is left; the task itself is in „Erledigte Aufgaben".
+ */
+function FinishedUndoRow({ item, onUndo }: { item: Task; onUndo: () => void }) {
+  const { t } = useTranslation();
+  const cancelled = !!item.cancelledAt;
+  return (
+    <div className="flex items-center gap-2 ps-3 pe-1 rounded-2xl border border-dashed border-line-strong text-sm">
+      <Check size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
+      <span className="flex-1 min-w-0 truncate text-fg-muted">
+        {cancelled ? t("day.undoCancelled", { title: item.title }) : t("day.undoDone", { title: item.title })}
+      </span>
+      <Button variant="ghost" size="sm" onClick={onUndo} aria-label={t("day.undoAria", { title: item.title })}>
+        <Undo2 size={14} aria-hidden="true" />
+        {t("day.undo")}
+      </Button>
+    </div>
+  );
+}
+
+/** The three card buttons in the template's size (12 px, narrow padding) — one row at 360 px. */
+const CARD_BUTTON = "px-2.5 text-xs";
+
+/**
+ * A task as a card (3300c, 3240o): no tick box any more. The title opens the
+ * editor; below stand „Erledigt · Verschieben · Absagen". A habit counted
+ * several times a day carries its pill at the title („2× | −1", 0.1.83).
+ * A shared task offers no „Absagen": called off on one side only, it would
+ * read as „not done" to the others — leaving it runs through the editor.
+ */
+function TaskCard({
+  item,
+  allTasks,
+  subs,
+  timeBlockById,
+  blockTypeCatalog,
+  myDeviceId,
+  day,
+  todayIso,
+  calendarEvents,
+  onDone,
+  onIncrement,
+  onDecrement,
+  onSnooze,
+  onCancel,
+  onWithdrawReport,
+  onOpenItem,
+  onOpenApproval,
+  onKeepRevoked,
+  onDeleteRevoked,
+  onSubDone,
+}: {
+  item: Task;
+  allTasks: Task[];
+  subs: Task[];
+  timeBlockById: Map<string, TimeBlock>;
+  blockTypeCatalog: BlockTypeDef[];
+  myDeviceId: string;
+  day: string;
+  todayIso: string;
+  calendarEvents: CalendarEvent[];
+  onDone: (id: string) => void;
+  onIncrement: (id: string) => void;
+  onDecrement: (id: string) => void;
+  onSnooze: (id: string, until: string) => void;
+  onCancel?: (id: string) => void;
+  /** Own report of a confirmation task still waiting — take it back. */
+  onWithdrawReport: (id: string) => void;
+  onOpenItem: (task: Task) => void;
+  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
+  onKeepRevoked?: (id: string) => void;
+  onDeleteRevoked?: (id: string) => void;
+  onSubDone: (id: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const occ = parseTaskOccurrenceId(item.id);
+  const masterId = occ ? occ.masterId : item.id;
+  const master = allTasks.find((tk) => tk.id === masterId) ?? item;
+  const ownIds = useOwnIds(myDeviceId);
+  const ownMember = ownEntryOf(master, myDeviceId, ownIds);
+  const isInvited = (master.invitedMembers?.length ?? 0) > 0;
+  const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds);
+  const occDate = occ?.date;
+  const allowMultiTap = !!master.recurrence && master.allowMultiTap === true && !isInvited;
+  const completedCount = master.completedDates?.[day] ?? 0;
+  const isApprovalTask = !!master.requiresApproval && isInvited;
+  const ownPendingApproval = !isApprovalTask
+    ? undefined
+    : (master.recurrence ? ownMember?.pendingApprovals?.[day] : ownMember?.pendingApproval);
+  const becameVisibleDate = getTaskBecameVisibleDate(master, allTasks, calendarEvents);
+  const isNew = taskDependencies(master).length > 0 && becameVisibleDate === todayIso && day === todayIso;
+  const assignedBlock = master.timeBlockId ? timeBlockById.get(master.timeBlockId) : undefined;
+  const openSubs = subs.filter((sub) => sub.status !== "done");
+  const doneSubs = subs.length - openSubs.length;
+  const dueLabel = !occ && master.dueDate
+    ? parseIsoDate(master.dueDate).toLocaleDateString(i18n.language, { day: "numeric", month: "short" })
+    : null;
+
+  return (
+    <div
+      className={`rounded-2xl border border-line bg-surface px-3 py-2 ${master.color ? `border-s-4 ${PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
+    >
+      <div className="flex items-start gap-1">
+        <button
+          type="button"
+          onClick={() => onOpenItem(item)}
+          aria-label={t("day.taskOpenEditorNamed", { title: item.title })}
+          // No rounding: a rounded corner is no hit area, and the pill beside it
+          // must not lose those points to the row (multi-tap-counter.spec).
+          className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <span className="text-sm font-semibold text-fg flex items-center gap-1.5 flex-wrap">
+            <span className="truncate">{item.title}</span>
+            {occ && (
+              <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")}>↻</span>
+            )}
+            {!!master.reminder && (
+              <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
+            )}
+          </span>
+          <span className="text-xs text-fg-muted flex items-center gap-1.5 flex-wrap mt-0.5">
+            {dueLabel && (
+              <span className="inline-flex items-center gap-1">
+                <Clock size={11} aria-hidden="true" />
+                {t("day.taskDueBy", { date: dueLabel })}
+              </span>
+            )}
+            {assignedBlock && <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />}
+            {isInvited && (
+              <InlineMemberStatus members={master.invitedMembers ?? []} myDeviceId={myDeviceId} ownIds={ownIds} date={occDate} />
+            )}
+            {ownPendingApproval && (
+              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-warning-soft border border-warning/30 text-warning shrink-0">
+                <Clock3 size={9} aria-hidden="true" />
+                {t("day.approvalPendingPill")}
+              </span>
+            )}
+            {isNew && (
+              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-icon-cyan-soft border border-icon-cyan/30 text-icon-cyan shrink-0">
+                <Sparkles size={9} aria-hidden="true" />
+                {t("day.newForYou")}
+              </span>
+            )}
+            {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
+          </span>
+          {isInvited && (
+            <MemberRow
+              members={master.invitedMembers ?? []}
               myDeviceId={myDeviceId}
-              day={day}
-              todayIso={todayIso}
-              onToggle={onToggle}
-              onIncrement={onIncrement}
-              onDecrement={onDecrement}
-              onSnooze={onSnooze}
-              onOpenItem={onOpenItem}
-              onOpenApproval={onOpenApproval}
-              onKeepRevoked={onKeepRevoked}
-              onDeleteRevoked={onDeleteRevoked}
-              nested
+              ownIds={ownIds}
+              invitedBy={master.invitedBy}
+              date={occDate}
             />
-          ))}
+          )}
+        </button>
+        {allowMultiTap && completedCount > 0 && (
+          <MultiTapCounter
+            count={completedCount}
+            onIncrement={() => onIncrement(item.id)}
+            onDecrement={() => onDecrement(item.id)}
+          />
+        )}
+      </div>
+
+      <TaskRowExtras
+        master={master}
+        myDeviceId={myDeviceId}
+        day={day}
+        onOpenApproval={onOpenApproval}
+        onKeepRevoked={onKeepRevoked}
+        onDeleteRevoked={onDeleteRevoked}
+      />
+
+      {/* Unteraufgaben (3240o): die offenen mit eigenem „Erledigt", darunter
+          wie viele schon erledigt sind. */}
+      {openSubs.map((sub) => (
+        <div key={sub.id} className="flex items-center gap-2 ps-1">
+          <CornerDownRight size={12} className="text-fg-muted shrink-0" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => onOpenItem(sub)}
+            className="flex-1 min-w-0 min-h-[44px] text-start text-sm text-fg-muted truncate rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {sub.title}
+          </button>
+          <Button variant="secondary" size="sm" onClick={() => onSubDone(sub.id)} aria-label={t("day.cardDoneAria", { title: sub.title })}>
+            {t("day.cardDone")}
+          </Button>
+        </div>
+      ))}
+      {doneSubs > 0 && (
+        <p className="text-xs text-fg-muted mt-1">{t("day.subsDone", { done: doneSubs, total: subs.length })}</p>
+      )}
+
+      {!ownerAssignedOnly && !master.revoked && (
+        <div className="flex flex-wrap gap-1.5 mt-1.5">
+          {ownPendingApproval ? (
+            <Button variant="secondary" size="sm" onClick={() => onWithdrawReport(item.id)}>
+              {t("day.approvalWithdraw")}
+            </Button>
+          ) : (
+            <>
+              <Button size="sm" className={CARD_BUTTON} onClick={() => onDone(item.id)} aria-label={t("day.cardDoneAria", { title: item.title })}>
+                {t("day.cardDone")}
+              </Button>
+              <AppMenu
+                align="start"
+                trigger={
+                  <Button variant="secondary" size="sm" className={CARD_BUTTON} aria-label={t("day.cardSnoozeAria", { title: item.title })}>
+                    {t("day.cardSnooze")}
+                  </Button>
+                }
+                actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}
+              />
+              {onCancel && !isInvited && (
+                <Button variant="soft" tone="danger" size="sm" className={CARD_BUTTON} onClick={() => onCancel(item.id)} aria-label={t("day.cardCancelAria", { title: item.title })}>
+                  {t("day.cardCancel")}
+                </Button>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

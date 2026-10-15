@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
 import { BottomSheet, ConfirmDialog, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
+import ChoicePills from "./ChoicePills";
 import Badge from "./Badge";
 import MultiSelect from "./MultiSelect";
 import { ToggleTrack } from "./Toggle";
@@ -85,6 +86,14 @@ interface Props {
   onSave: (input: TaskListEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
+  /**
+   * New list only (3300b): the shopping list is a kind of list. Given → the
+   * sheet asks „Art: Normale Liste · Einkaufsliste"; choosing the second puts
+   * the one shopping list under „Listen" instead of creating a list.
+   */
+  onCreateShoppingList?: () => void;
+  /** The shopping list already stands under „Listen" — there is only one. */
+  shoppingListExists?: boolean;
 }
 
 const TaskListEditorModal: FC<Props> = ({
@@ -99,9 +108,14 @@ const TaskListEditorModal: FC<Props> = ({
   onSave,
   onDelete,
   onClose,
+  onCreateShoppingList,
+  shoppingListExists = false,
 }) => {
   const { t } = useTranslation();
   const [title, setTitle] = useState(initial?.title ?? "");
+  const [kind, setKind] = useState<"list" | "shop">("list");
+  const asksKind = !initial && !!onCreateShoppingList;
+  const shop = asksKind && kind === "shop";
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Initial aus invitedMembers (ohne mich); beim Neu-Anlegen greift die
@@ -163,6 +177,10 @@ const TaskListEditorModal: FC<Props> = ({
     // und Mitglieder (1108d, 5.41). Guard verhindert fremdes Überschreiben per
     // LWW-Broadcast (163b). Eigenen Item-Status pflegt der Empfänger separat.
     if (readOnly) return;
+    if (shop) {
+      if (!shoppingListExists) onCreateShoppingList?.();
+      return;
+    }
     const trimmed = title.trim();
     if (!trimmed) return;
     onSave({
@@ -208,6 +226,26 @@ const TaskListEditorModal: FC<Props> = ({
             <span>{t("day.editorListReadOnlyHint")}</span>
           </div>
         )}
+        {asksKind && (
+          <div className="mb-4">
+            <p className="text-xs text-fg-muted font-bold mb-1.5">{t("day.listKind")}</p>
+            <ChoicePills<"list" | "shop">
+              ariaLabel={t("day.listKind")}
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "list", label: t("day.listKindList") },
+                { value: "shop", label: t("day.listKindShop") },
+              ]}
+            />
+            {shop && (
+              <p className="text-xs text-fg-muted mt-2">
+                {shoppingListExists ? t("day.listKindShopExists") : t("day.listKindShopHint")}
+              </p>
+            )}
+          </div>
+        )}
+        {!shop && (
         <TextField
           label={t("day.editorTitle")}
           value={title}
@@ -216,9 +254,10 @@ const TaskListEditorModal: FC<Props> = ({
           autoFocus
           disabled={readOnly}
         />
+        )}
 
         {/* Listen-Mitglieder-Picker (Sub d, 1108d) */}
-        {availableContacts.length > 0 && (
+        {availableContacts.length > 0 && !shop && (
           <div className="mt-4">
             <span className="text-xs text-fg-muted font-bold mb-1 block">
               {t("day.editorListMembers")}
@@ -379,8 +418,8 @@ const TaskListEditorModal: FC<Props> = ({
             <Button variant="secondary" onClick={onClose} className="text-fg-muted">
               {t("day.editorCancel")}
             </Button>
-            <Button onClick={handleSave} disabled={!title.trim()}>
-              {t("day.editorSave")}
+            <Button onClick={handleSave} disabled={shop ? shoppingListExists : !title.trim()}>
+              {shop ? t("day.listKindShopCreate") : t("day.editorSave")}
             </Button>
           </div>
         </div>
