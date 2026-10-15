@@ -22,7 +22,7 @@ import {
   applyIncomingRoomTaskComment,
   isRoomMember,
 } from '@/app/lib/room-tasks';
-import { loadIdentity } from '@/app/auth/identity';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
@@ -186,7 +186,7 @@ export function flushRoomTaskPendingQueue(manager: RoomTaskSender, roomId: strin
  * Mitgliedschaft zu prüfen, und Nicht-Wissen ist ein Nein (S10).
  */
 function acceptedForSpace(spaceId: string, senderDeviceId: string | null | undefined): boolean {
-  const me = loadIdentity();
+  const me = hausIdentity(spaceId); // 3301 (H5c): my device in this Haus
   if (!me) return false;
   if (!isRoomMember(spaceId, me.deviceId)) return false;
   if (!senderDeviceId) return false;

@@ -25,6 +25,9 @@ import type {
   RoomTaskAward,
 } from '@/app/types';
 import { isChildAccount } from '@/app/lib/child-lock';
+import { bindingFor } from '@/app/lib/identities/registry';
+import { readIdentityKeys } from '@/app/lib/identities/keys';
+import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { sanitizeIncomingRoomTaskAttachment } from '@/app/lib/room-task-attachments';
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
@@ -53,6 +56,20 @@ const IDENTITY_KEY = 'aregoland_identity';
  * bräche der Import. Aus demselben Grund ist oben schon `SPACES_KEY` dupliziert
  * statt importiert: diese Datei bleibt absichtlich leichtgewichtig.
  */
+/**
+ * 3301 (H5c): my device id in a Haus — the device of the identity the Haus is
+ * bound to (a profile's), else this device's own. Same resolution as
+ * `hausIdentity`, read from the two light stores (no identity module).
+ */
+function loadMyDeviceIdIn(spaceId: string): string | null {
+  const bound = bindingFor('haus', spaceId);
+  if (bound && bound.identityId !== activeSignalIdentityId()) {
+    const dev = readIdentityKeys(bound.identityId)?.deviceId;
+    if (dev) return dev;
+  }
+  return loadMyDeviceId();
+}
+
 function loadMyDeviceId(): string | null {
   try {
     const parsed = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? 'null') as { deviceId?: string } | null;
@@ -1000,7 +1017,8 @@ export function awardRoomTaskCompletion(
   if (!assigneeIds.length) return [];
   if (!occurrenceId) return [];
   if (!isRewardActiveForSpace(spaceId)) return [];
-  const myDeviceId = loadMyDeviceId();
+  // 3301 (H5c): my device in THIS Haus — a profile's Haus knows the profile.
+  const myDeviceId = loadMyDeviceIdIn(spaceId);
   if (!myDeviceId) return [];
 
   let raw: unknown;

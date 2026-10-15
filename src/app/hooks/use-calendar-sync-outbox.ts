@@ -2,7 +2,7 @@ import { listenEarly } from "@/app/lib/early-events";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
-import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
+import { hausIdentity, ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { itemSpeaker } from "@/app/lib/identities/item-identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
@@ -194,6 +194,12 @@ export function useCalendarSyncOutbox(opts: {
       const who = ownIdentityForDevice(deviceId);
       if (who) return sideOf(who);
       return itemSpeaker([deviceId], identity.deviceId) === '' ? null : sideOf(identity);
+    };
+    // 3301 (H5c): a Haus's booking, absence and room tasks go as the identity
+    // that Haus knows (H1) — its device, rooms and wake key.
+    const hausSide = (spaceId: string | null | undefined) => {
+      const who = hausIdentity(spaceId);
+      return who ? sideOf(who) : null;
     };
     /** The actor a task/list packet names (its sender, else the member it speaks for). */
     const actorOf = (msg: { senderDeviceId?: string; deviceId?: string }) => msg.senderDeviceId ?? msg.deviceId;
@@ -850,6 +856,9 @@ export function useCalendarSyncOutbox(opts: {
         recipientDeviceIds: string[];
       }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -884,6 +893,9 @@ export function useCalendarSyncOutbox(opts: {
         recipientDeviceIds: string[];
       }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -915,6 +927,9 @@ export function useCalendarSyncOutbox(opts: {
         recipientDeviceIds: string[];
       }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -1015,6 +1030,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendBookingRelay = async (e: Event) => {
       const detail = (e as CustomEvent<{ targetUserId: string; message: BookingRelayMessage }>).detail;
       if (!detail?.targetUserId || !detail?.message) return;
+      const side = hausSide(detail.message.spaceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       if (detail.targetUserId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
       manager.connect(roomId);
@@ -1040,6 +1058,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendAbsenceRelay = async (e: Event) => {
       const detail = (e as CustomEvent<{ targetUserId: string; message: AbsenceRelayMessage }>).detail;
       if (!detail?.targetUserId || !detail?.message) return;
+      const side = hausSide(detail.message.spaceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       if (detail.targetUserId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
       manager.connect(roomId);

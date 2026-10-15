@@ -17,6 +17,9 @@ import { loadRoomTasks } from '@/app/lib/room-tasks';
 import { loadLinkedChildren, type CachedLinkedChild } from '@/app/lib/guardian-children';
 import { loadSpaceTextColor } from '@/app/lib/spaces-domain';
 import { readLocal } from '@/app/lib/local-store';
+import { bindingFor } from '@/app/lib/identities/registry';
+import { readIdentityKeys } from '@/app/lib/identities/keys';
+import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import type { SpaceTextColor } from '@/app/lib/space-text-color';
 
 const SPACES_KEY = 'aregoland_spaces';
@@ -77,16 +80,25 @@ function isMemberOf(space: SpaceRaw, myId: string): boolean {
  * sichtbar, im Alltag aber nicht. Sortiert nach `dueDate` aufsteigend
  * (Tasks ohne Fälligkeit ans Ende), zweitrangig nach `createdAt`.
  */
+/** 3301 (H5c): my device id in a Haus — the bound identity's (a profile's), else `pageId`. */
+function myIdIn(spaceId: string, pageId: string): string {
+  const bound = bindingFor('haus', spaceId);
+  if (!bound || bound.identityId === activeSignalIdentityId()) return pageId;
+  return readIdentityKeys(bound.identityId)?.deviceId ?? pageId;
+}
+
 export function loadMyAssignedRoomTasks(myId: string): AggregatedRoomTask[] {
   if (!myId) return [];
   const spaces = loadSpaceList();
   const out: AggregatedRoomTask[] = [];
   for (const s of spaces) {
-    if (!s?.id || !isMemberOf(s, myId)) continue;
+    // 3301 (H5c): in a profile's Haus I am the profile's device.
+    const me = s?.id ? myIdIn(s.id, myId) : myId;
+    if (!s?.id || !isMemberOf(s, me)) continue;
     const tasks = loadRoomTasks(s.id);
     for (const t of tasks) {
       if (t.status === 'done') continue;
-      if (!t.assignedTo?.includes(myId)) continue;
+      if (!t.assignedTo?.includes(me)) continue;
       out.push({
         task: t,
         space: {

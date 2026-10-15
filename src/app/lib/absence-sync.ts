@@ -36,7 +36,7 @@ import type { MemberAbsenceStatus, AbsenceRelayMessage, AbsenceStatusType } from
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { memberHasDevice } from "@/app/lib/spaces-domain";
 import type { Space, SpaceMember } from "@/app/lib/spaces-domain";
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { memberRoleList } from "@/app/lib/spaces-domain";
 import {
   loadAbsenceStatuses,
@@ -116,7 +116,7 @@ function viewForMember(space: Space, all: MemberAbsenceStatus[], memberId: strin
 // ── Verteilung (Gründer → alle Mitglieder, inkl. eigener weiterer Geräte) ──
 export async function distributeAbsenceState(spaceId: string): Promise<void> {
   const space = loadSpace(spaceId);
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId); // 3301 (H5c): as the identity this Haus knows
   if (!space || !identity) return;
   // Nur der Gründer ist autoritativ und verteilt.
   if (space.founderId !== identity.deviceId) return;
@@ -165,7 +165,7 @@ export async function reportAbsence(
   // Lokal optimistisch speichern (sofortige eigene Sicht).
   upsertAbsenceStatus(full);
   const space = loadSpace(record.spaceId);
-  const identity = loadIdentity();
+  const identity = hausIdentity(record.spaceId); // 3301 (H5c)
   if (!space || !identity) return full;
   if (space.founderId === identity.deviceId) {
     await distributeAbsenceState(record.spaceId);
@@ -179,7 +179,7 @@ export async function withdrawAbsence(spaceId: string, absenceId: string): Promi
   const existing = loadAbsenceStatuses().find((a) => a.id === absenceId);
   removeAbsenceStatus(absenceId);
   const space = loadSpace(spaceId);
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId); // 3301 (H5c)
   if (!space || !identity) return;
   if (space.founderId === identity.deviceId) {
     await distributeAbsenceState(spaceId);
@@ -233,7 +233,7 @@ export function absenceRelayFromPeer(msg: AbsenceRelayMessage, peerId: string | 
 // ── Eingehende Abwesenheits-Nachricht verarbeiten (P2P-Handler, 379d) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onAbsenceRelay) gerufen.
 export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
   if (!identity) return;
   const myId = identity.deviceId;
 

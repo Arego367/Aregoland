@@ -16,7 +16,7 @@
  */
 
 import type { BookingTemplate, BookingRequest, BookingSlot, BookingRelayMessage } from "@/app/types";
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import {
   loadTemplates,
   saveTemplates,
@@ -278,7 +278,7 @@ export function bookingRelayFromPeer(msg: BookingRelayMessage, peerId: string | 
 // ── Eingehende Buchungs-Nachricht verarbeiten (P2P-Handler, 379c) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onBookingRelay) gerufen.
 export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
   if (!identity) return;
   const myId = identity.deviceId;
 

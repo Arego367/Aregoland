@@ -35,7 +35,8 @@
 import type { RoomTaskAttachment } from '@/app/types';
 import { signData } from '@/app/auth/crypto';
 import { getSessionToken } from '@/app/auth/session-token';
-import { loadIdentity, getSigningKey } from '@/app/auth/identity';
+import { getSigningKey } from '@/app/auth/identity';
+import { ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 import {
   attachmentStorageKey,
   uploadAttachmentDirect,
@@ -174,7 +175,7 @@ async function signAttachmentCall(
   subject: string,
 ): Promise<Record<string, unknown> | null> {
   try {
-    const identity = loadIdentity();
+    const identity = ownIdentityForDevice(deviceId); // 3301 (H5c): the own identity the call is made as
     if (!identity || identity.deviceId !== deviceId) return null;
     const timestamp = Date.now();
     const signature = await signData(

@@ -20,6 +20,7 @@
  */
 
 import { itemSpeaker, idsOfItem } from "@/app/lib/identities/item-identity";
+import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import { appLocale, clockStamp } from "@/app/lib/clock-format";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
@@ -1488,7 +1489,7 @@ export default function DayView({
       if (reason && reason.trim().length > 0 && myDeviceId) {
         const comment = addRoomTaskComment(spaceId, {
           roomTaskId: taskId,
-          authorId: myDeviceId,
+          authorId: hausDeviceId(spaceId) ?? myDeviceId, // 3301 (H5c): as the identity this Haus knows
           text: reason.trim(),
         });
         window.dispatchEvent(
