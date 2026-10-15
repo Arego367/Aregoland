@@ -1203,6 +1203,15 @@ export interface TaskStatusUpdateMessage extends AckablePacket {
   date?: string;
   /** With `status: 'snoozed'` on an occurrence: until when (YYYY-MM-DD). */
   snoozedUntil?: string;
+  /**
+   * 3300n: „Absagen" on a shared task ends it for everyone — `set` calls it
+   * (or, with `date`, that occurrence) off, `lift` takes that back. `cancelAt`
+   * is the stamp the call-off is ordered by. With `cancel` the `status` is the
+   * sender's unchanged own state: an older receiver ignores the field and
+   * changes nothing, a newer one applies only the call-off.
+   */
+  cancel?: 'set' | 'lift';
+  cancelAt?: string;
 }
 
 /**

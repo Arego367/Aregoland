@@ -2990,6 +2990,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         );
       }
       if (me.deviceId === msg.deviceId) return FILED;
+      // 3300n: a call-off carries the sender's unchanged status — no „fertig"
+      // push for it; the task stands under „Erledigte Aufgaben" as called off.
+      if (msg.cancel) return FILED;
       const task = loadTasks().find((t) => t.id === msg.taskId);
       const title = task?.title ?? i18n.t('settings.pushTriggerFallbackTask');
       const statusSender = getPeerIdFromRoomId(roomId, me.deviceId);

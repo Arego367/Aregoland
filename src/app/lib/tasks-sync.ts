@@ -20,9 +20,11 @@ import type {
   TaskApprovalReport,
   TaskInvitedMember,
   TaskOccurrenceMark,
+  TaskCancelMark,
 } from "@/app/types";
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
+import { withCancelMarkApplied } from "@/app/lib/task-cancel";
 import {
   scheduleTaskNudge,
   cancelTaskNudge,
@@ -271,7 +273,33 @@ export function mergeTaskReplicas(local: Task, incoming: Task): Task {
   if (occ.occStamps) out.occStamps = occ.occStamps; else delete out.occStamps;
   const members = mergeMemberLists(newer.invitedMembers, older.invitedMembers, ts(newer.updatedAt));
   if (members) out.invitedMembers = members;
+  // 3300n: who called a shared task off — per key, the later mark wins, and
+  // the fields follow the marks (a lift taken back on one device stays lifted).
+  const marks = mergeCancelMarks(newer.cancelMarks, older.cancelMarks);
+  if (marks) {
+    out.cancelMarks = marks;
+    let derived: Task = out;
+    for (const [key, mark] of Object.entries(marks)) derived = withCancelMarkApplied(derived, key, mark);
+    return derived;
+  }
   return out;
+}
+
+/** Per-key LWW of two cancel-mark maps (3300n); a mark without a readable `at` never wins. */
+function mergeCancelMarks(
+  a?: Record<string, TaskCancelMark>,
+  b?: Record<string, TaskCancelMark>,
+): Record<string, TaskCancelMark> | undefined {
+  if (!a && !b) return undefined;
+  const out: Record<string, TaskCancelMark> = {};
+  for (const src of [a, b]) {
+    for (const [k, v] of Object.entries(src ?? {})) {
+      if (!v || typeof v !== "object" || !Number.isFinite(Date.parse(v.at))) continue;
+      const prev = out[k];
+      if (!prev || Date.parse(v.at) > Date.parse(prev.at)) out[k] = v;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Order-independent comparison of two JSON values (stored task vs. merge). */

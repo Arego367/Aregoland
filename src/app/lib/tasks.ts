@@ -41,6 +41,9 @@
  */
 
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import type { TaskCancelMark } from "@/app/types";
+import { CANCEL_MARK_ONE_OFF, withCancelMarkApplied } from "@/app/lib/task-cancel";
+export { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import type {
   Task,
   TaskDependency,
@@ -613,10 +616,12 @@ function stampOccurrence(master: Task, date: string, stamp: string): Record<stri
 
 /** Status eines einzelnen Vorkommens auf Basis der Master-Maps berechnen. */
 function occurrenceStatus(master: Task, date: string): { status: Task['status']; snoozedUntil?: string; cancelledAt?: string } {
-  if ((master.completedDates?.[date] ?? 0) > 0) return { status: 'done' };
-  // Abgesagt (3300c): für diesen Tag aus dem Spiel, ohne erledigt zu sein.
+  // Abgesagt (3300c): für diesen Tag aus dem Spiel, ohne erledigt zu sein. Vor
+  // dem Haken geprüft: eine geteilte Aufgabe, die jemand abgesagt hat, ist für
+  // alle abgesagt, auch wenn vorher schon gezählt war (3300n).
   const cancelledAt = master.cancelledDates?.[date];
   if (cancelledAt) return { status: 'done', cancelledAt };
+  if ((master.completedDates?.[date] ?? 0) > 0) return { status: 'done' };
   const snoozedUntil = master.snoozedDates?.[date];
   if (snoozedUntil) return { status: 'snoozed', snoozedUntil };
   return { status: 'open' };
@@ -933,6 +938,38 @@ export function cancelTask(id: string): Task | undefined {
   const occ = parseTaskOccurrenceId(id);
   if (occ) return cancelTaskOccurrence(occ.masterId, occ.date);
   return updateTask(id, { status: 'done', snoozedUntil: undefined, completedAt: undefined, cancelledAt: nowIso() });
+}
+
+/**
+ * „Absagen" / „Rückgängig" on a SHARED task (Aras 3300m, built 3300n): the
+ * call-off ends it for every member, not just for oneself. Applied locally by
+ * the member who taps it and on every other member's device when their
+ * `task_status_update` carries `cancel` (`handleTaskStatusUpdate`). Last write
+ * wins per key (`at`); an older mark changes nothing. Returns the stored task
+ * when it changed.
+ */
+export function applyTaskCancelMark(taskId: string, key: string, mark: TaskCancelMark): Task | undefined {
+  const all = loadTasks();
+  const idx = all.findIndex((t) => t.id === taskId);
+  if (idx < 0) return undefined;
+  const master = all[idx];
+  const oneOff = key === CANCEL_MARK_ONE_OFF;
+  if (oneOff ? !!master.recurrence : !(master.recurrence && /^\d{4}-\d{2}-\d{2}$/.test(key))) return undefined;
+  if (!Number.isFinite(Date.parse(mark.at))) return undefined;
+  const prev = master.cancelMarks?.[key];
+  if (prev && Date.parse(prev.at) >= Date.parse(mark.at)) return undefined;
+  const next = withCancelMarkApplied(
+    { ...master, cancelMarks: { ...(master.cancelMarks ?? {}), [key]: mark } },
+    key,
+    mark,
+  );
+  // Wie bei fremden Mitglieds-Ständen: der eigene Master-Stempel bleibt — die
+  // Marke reist auf die eigenen Geräte über ihren eigenen Merge (`tasks-sync`).
+  all[idx] = next;
+  saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
+  reconcileTaskScheduling(next, next.id);
+  return next;
 }
 
 /**

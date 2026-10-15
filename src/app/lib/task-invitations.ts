@@ -14,6 +14,7 @@
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
+import type { Task } from "@/app/types";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import type {
   P2PManager,
@@ -41,7 +42,9 @@ import {
   getTaskListOwner,
   loadTasks,
   loadTaskLists,
+  applyTaskCancelMark,
 } from "@/app/lib/tasks";
+import { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownShareableName } from "@/app/lib/app-helpers";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
@@ -634,6 +637,11 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
     const key = packetKey(roomId, "task_status_update", domKey);
     if (wasRecentlySent(key)) return "sent";
+    // 3300n: my latest call-off (or lift) of this task travels along, so a
+    // member who missed it still gets it.
+    const myMark = Object.entries(task.cancelMarks ?? {})
+      .filter(([, m]) => m.by === me.deviceId)
+      .sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at))[0];
     const ok = await manager.sendTaskStatusUpdate(roomId, {
       _t: "task_status_update",
       taskId: task.id,
@@ -641,6 +649,11 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       name: ownShareableName(),
       status: mine.status,
       updatedAt: mine.updatedAt,
+      ...(myMark ? {
+        cancel: myMark[1].lifted ? "lift" as const : "set" as const,
+        cancelAt: myMark[1].at,
+        ...(myMark[0] !== CANCEL_MARK_ONE_OFF ? { date: myMark[0] } : {}),
+      } : {}),
     });
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
@@ -1077,6 +1090,25 @@ export function handleTaskStatusUpdate(
   transportPeerId: string | null,
 ): boolean {
   if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
+  // 3300n: a call-off (or its lift) of a shared task — for everyone. Only a
+  // member or the owner of THIS task may do it; the member status in the
+  // packet is the sender's unchanged own state and is not applied again.
+  if (msg.cancel === 'set' || msg.cancel === 'lift') {
+    const task = loadTasks().find((t) => t.id === msg.taskId);
+    if (!task) return true;
+    if (!mayCancelTask(task, msg.deviceId, transportPeerId)) return false;
+    const at = typeof msg.cancelAt === 'string' && Number.isFinite(Date.parse(msg.cancelAt)) ? msg.cancelAt : null;
+    if (!at) return true;
+    const key = task.recurrence ? msg.date : CANCEL_MARK_ONE_OFF;
+    if (!key) return true;
+    applyTaskCancelMark(task.id, key, {
+      by: msg.deviceId,
+      name: msg.name,
+      at,
+      ...(msg.cancel === 'lift' ? { lifted: true as const } : {}),
+    });
+    return true;
+  }
   if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,
@@ -1085,6 +1117,12 @@ export function handleTaskStatusUpdate(
     updatedAt: msg.updatedAt,
   }, transportPeerId, msg.date, msg.snoozedUntil); // 2944 e6: per occurrence when dated
   return true;
+}
+
+/** May this sender call the task off for everyone (3300n)? A member or the owner, bound to the line. */
+function mayCancelTask(task: Task, claimedId: string, transportPeerId: string | null): boolean {
+  const ids = [...(task.invitedMembers ?? []).map((m) => m.deviceId), ...(task.invitedBy ? [task.invitedBy] : [])];
+  return ids.some((id) => id === claimedId || isSenderAccountProven(id, transportPeerId));
 }
 
 /**

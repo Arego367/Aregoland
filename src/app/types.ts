@@ -559,6 +559,17 @@ export interface TaskListInvitedMember {
   role: 'editor';
 }
 
+/** Who called a shared task (or one occurrence of it) off, and when (3300n). */
+export interface TaskCancelMark {
+  /** Device id of the member who called it off (or lifted it). */
+  by: string;
+  name: ShareableName;
+  /** ISO datetime of this call-off or lift. */
+  at: string;
+  /** „Rückgängig": the call-off is taken back for everyone. */
+  lifted?: true;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -633,6 +644,14 @@ export interface Task {
    * `occStamps`, like `completedDates`/`snoozedDates`.
    */
   cancelledDates?: Record<string, string>;
+  /**
+   * „Absagen" on a SHARED task ends it for everyone (Aras 3300m, built 3300n):
+   * who called it off and when — key = occurrence date (YYYY-MM-DD), or `"*"`
+   * for a one-off task. A mark with `lifted` is the „Rückgängig", kept so an
+   * older call-off cannot come back. Last write wins per key on `at`; the
+   * mark sets or clears `cancelledAt`/`cancelledDates` on every device.
+   */
+  cancelMarks?: Record<string, TaskCancelMark>;
   /**
    * Per-occurrence change stamps (2944): `occStamps[YYYY-MM-DD]` = ISO datetime
    * of the last local change of `completedDates[date]` / `snoozedDates[date]`.

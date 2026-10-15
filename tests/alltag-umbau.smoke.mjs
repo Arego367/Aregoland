@@ -13,6 +13,11 @@
 //      brings both back to open; a done one-off reopens as before.
 //   M  mergeTaskReplicas keeps an occurrence's „abgesagt" from the older
 //      replica when its stamp is newer (per date, like the ticks).
+//   S  „Absagen" on a SHARED task (3300n) ends it for everyone: a member's
+//      call-off arrives with `cancel: "set"` and sets the task's mark; a
+//      stranger's is refused; an older mark changes nothing, a newer lift
+//      takes it back; on a series the call-off beats a tick of that day; the
+//      own-device merge keeps the later mark and its fields.
 //   B  shownBirthdays: a contact's own note gives the date, an old imported
 //      copy of that contact stands back, a hand-entered one stays; switched
 //      off → none.
@@ -118,6 +123,40 @@ ok(merged.cancelledDates?.["2026-10-12"] && merged.completedDates?.["2026-10-11"
 const newer2 = { ...base, updatedAt: "2026-10-13T10:00:00.000Z", completedDates: { "2026-10-12": 1 }, occStamps: { "2026-10-12": "2026-10-12T09:00:00.000Z" } };
 const merged2 = mergeTaskReplicas(newer2, older);
 ok(!merged2.cancelledDates?.["2026-10-12"] && merged2.completedDates?.["2026-10-12"] === 1, "M same day: the newer stamp (done) wins over the call-off");
+
+// ── S ──
+console.log("── Geteilt absagen ──");
+{
+  const { applyTaskCancelMark, saveTasks } = await import("../src/app/lib/tasks.ts");
+  const { handleTaskStatusUpdate } = await import("../src/app/lib/task-invitations.ts");
+  const shared = { id: "sh1", title: "Rasen mähen", status: "open", createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
+    invitedBy: "dev-me", invitedMembers: [
+      { deviceId: "dev-me", name: "Ich", status: "open", updatedAt: "2026-10-01T00:00:00.000Z" },
+      { deviceId: "dev-karin", name: "Karin", status: "open", updatedAt: "2026-10-01T00:00:00.000Z" },
+    ] };
+  const series = { ...shared, id: "sh2", recurrence: "FREQ=DAILY", dueDate: "2026-10-01", completedDates: { "2026-10-12": 1 } };
+  saveTasks([...loadTasks().filter((t) => t.id !== "sh1" && t.id !== "sh2"), shared, series]);
+  const msg = (over) => ({ _t: "task_status_update", taskId: "sh1", deviceId: "dev-karin", name: "Karin", status: "open", updatedAt: "2026-10-01T00:00:00.000Z", cancel: "set", cancelAt: "2026-10-12T09:00:00.000Z", ...over });
+  ok(handleTaskStatusUpdate(msg({}), "dev-karin") === true, "S a member's call-off is taken");
+  let t = loadTasks().find((x) => x.id === "sh1");
+  ok(t.cancelledAt === "2026-10-12T09:00:00.000Z" && t.cancelMarks["*"].by === "dev-karin" && t.cancelMarks["*"].name === "Karin", "S …the task is called off for me too, with who did it");
+  ok(t.invitedMembers.find((m) => m.deviceId === "dev-karin").status === "open", "S …and Karin's own status is not touched");
+  ok(handleTaskStatusUpdate(msg({ deviceId: "dev-mallory", name: "M", cancel: "lift", cancelAt: "2026-10-12T10:00:00.000Z" }), "dev-mallory") === false, "S a stranger's lift is refused");
+  ok(!!loadTasks().find((x) => x.id === "sh1").cancelledAt, "S …the call-off stays");
+  applyTaskCancelMark("sh1", "*", { by: "dev-me", name: "Ich", at: "2026-10-12T08:00:00.000Z", lifted: true });
+  ok(!!loadTasks().find((x) => x.id === "sh1").cancelledAt, "S an OLDER lift changes nothing");
+  handleTaskStatusUpdate(msg({ cancel: "lift", cancelAt: "2026-10-12T11:00:00.000Z" }), "dev-karin");
+  t = loadTasks().find((x) => x.id === "sh1");
+  ok(!t.cancelledAt && t.cancelMarks["*"].lifted === true, "S a newer lift takes it back for everyone");
+  handleTaskStatusUpdate(msg({ taskId: "sh2", date: "2026-10-12", cancelAt: "2026-10-12T12:00:00.000Z" }), "dev-karin");
+  const occ = expandTaskOccurrences(loadTasks(), "2026-10-12", "2026-10-12").find((x) => x.id === "sh2@2026-10-12");
+  ok(occ.status === "done" && !!occ.cancelledAt, "S on a series the call-off of a day beats its tick");
+  ok(expandTaskOccurrences(loadTasks(), "2026-10-13", "2026-10-13").find((x) => x.id === "sh2@2026-10-13").status === "open", "S …the next day stays open");
+  const a = { ...shared, cancelMarks: { "*": { by: "dev-karin", name: "Karin", at: "2026-10-12T09:00:00.000Z" } }, cancelledAt: "2026-10-12T09:00:00.000Z", updatedAt: "2026-10-12T13:00:00.000Z" };
+  const b = { ...shared, cancelMarks: { "*": { by: "dev-me", name: "Ich", at: "2026-10-12T11:00:00.000Z", lifted: true } }, updatedAt: "2026-10-12T05:00:00.000Z" };
+  const m = mergeTaskReplicas(a, b);
+  ok(m.cancelMarks["*"].lifted === true && !m.cancelledAt, "S own-device merge: the later lift wins over a newer replica's older call-off");
+}
 
 // ── B ──
 console.log("── Geburtstage ──");

@@ -76,6 +76,8 @@ import {
   snoozeTask,
   cancelTask,
   reopenTask,
+  applyTaskCancelMark,
+  CANCEL_MARK_ONE_OFF,
   loadTaskLists,
   updateTaskList,
   removeTaskList,
@@ -123,7 +125,7 @@ import {
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { contactPersonRows } from "@/app/lib/person-picker";
-import { resolveMemberName, resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -651,7 +653,13 @@ export default function DayView({
 
   /** Broadcastet eigenen Status-Wechsel an alle Eingeladenen + Sender (1108d). */
   const dispatchTaskStatusUpdate = useCallback(
-    (task: Task, status: TaskStatus, occDate?: string, snoozedUntil?: string) => {
+    (
+      task: Task,
+      status: TaskStatus,
+      occDate?: string,
+      snoozedUntil?: string,
+      cancel?: { cancel: 'set' | 'lift'; cancelAt: string },
+    ) => {
       if (!myDeviceId || !task.invitedMembers) return;
       // Meine anderen Geräte bekommen den Stand über den Geräte-Abgleich, nicht
       // als „Mitglied" (2944 e5).
@@ -677,6 +685,8 @@ export default function DayView({
         // `date` (ältere Version) gilt er für die ganze Aufgabe.
         ...(occDate && task.recurrence ? { date: occDate } : {}),
         ...(status === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
+        // 3300n: „Absagen"/„Rückgängig" on a shared task, for everyone.
+        ...(cancel ?? {}),
       };
       window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', {
         detail: { msg, recipientDeviceIds: Array.from(recipients) },
@@ -1321,12 +1331,44 @@ export default function DayView({
     refreshTasksAndLists();
   };
 
-  /** „Absagen" (3300c) — only own tasks; a shared one offers no „Absagen". */
+  /** „Absagen" (3300c) — an own task only for me; a shared one for everyone (3300n). */
   const handleCancelItem = (taskId: string) => {
-    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ?.masterId ?? taskId;
     const master = tasks.find((t) => t.id === masterId);
-    if (!master || isInvitedTask(master)) return;
+    if (!master) return;
+    if (isInvitedTask(master)) {
+      // Geteilt (Aras 3300m): abgesagt ist sie für ALLE — die Marke hier, und
+      // dieselbe geht an jedes Mitglied und den Urheber.
+      sendSharedCancel(master, occ?.date, false);
+      return;
+    }
     cancelTask(taskId);
+    refreshTasksAndLists();
+  };
+
+  /** Call a shared task (or one occurrence) off for everyone, or lift that (3300n). */
+  const sendSharedCancel = (master: Task, occDate: string | undefined, lift: boolean) => {
+    if (!myDeviceId) return;
+    const key = master.recurrence ? occDate : CANCEL_MARK_ONE_OFF;
+    if (!key) return;
+    const at = new Date().toISOString();
+    const updated = applyTaskCancelMark(master.id, key, {
+      by: myDeviceId,
+      name: myName,
+      at,
+      ...(lift ? { lifted: true as const } : {}),
+    });
+    if (updated) {
+      // Der eigene Stand bleibt, wie er ist — mitgeschickt wird er nur, weil das
+      // Paket ihn trägt (eine ältere Gegenseite ändert dann nichts).
+      const own = ownEntryOf(updated, myDeviceId, ownIds);
+      const ownStatus: TaskStatus = own ? memberStatusOn(own, master.recurrence ? occDate : undefined) : 'open';
+      dispatchTaskStatusUpdate(updated, ownStatus, master.recurrence ? occDate : undefined, undefined, {
+        cancel: lift ? 'lift' : 'set',
+        cancelAt: at,
+      });
+    }
     refreshTasksAndLists();
   };
 
@@ -1336,7 +1378,14 @@ export default function DayView({
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
     if (isInvitedTask(master)) {
-      // Geteilt: der eigene Mitglieds-Stand geht zurück auf offen — derselbe
+      const occ = parseTaskOccurrenceId(taskId);
+      const cancelled = occ ? !!master.cancelledDates?.[occ.date] : !!master.cancelledAt;
+      // Abgesagt: „Rückgängig"/„Wieder öffnen" holt sie für ALLE zurück (3300n).
+      if (cancelled) {
+        sendSharedCancel(master, occ?.date, true);
+        return;
+      }
+      // Erledigt: der eigene Mitglieds-Stand geht zurück auf offen — derselbe
       // Weg wie das frühere Abwählen des Häkchens.
       handleToggleItem(taskId);
       return;
@@ -2687,7 +2736,8 @@ function ContainerBubble({
     let n = 0;
     for (const item of visibleItems) {
       const ownStatus = effectiveStatus(item, myDeviceId, ownIds);
-      if (ownStatus !== 'done') n += 1;
+      // A called-off task (3300c/n) is not open, whatever its member state says.
+      if (ownStatus !== 'done' && !item.cancelledAt) n += 1;
     }
     return n;
   }, [visibleItems, myDeviceId, ownIds]);
@@ -2950,7 +3000,7 @@ function ContainerBubble({
             )}
 
             {cardMode && onReopenItem && (
-              <FinishedTasksFold items={finishedItems} allTasks={allTasks} onReopen={onReopenItem} />
+              <FinishedTasksFold items={finishedItems} allTasks={allTasks} myDeviceId={myDeviceId} onReopen={onReopenItem} />
             )}
 
             {miniChatMode !== "none" && (
@@ -3585,13 +3635,26 @@ function finishedStamp(item: Task, allTasks: Task[]): string | undefined {
 function FinishedTasksFold({
   items,
   allTasks,
+  myDeviceId,
   onReopen,
 }: {
   items: Task[];
   allTasks: Task[];
+  myDeviceId: string;
   onReopen: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ownIds = useOwnIds(myDeviceId);
+  /** Somebody else called this shared task off (3300n) — their name, else null. */
+  const cancelledByOther = (item: Task): string | null => {
+    const occ = parseTaskOccurrenceId(item.id);
+    const master = occ ? allTasks.find((tk) => tk.id === occ.masterId) : item;
+    const mark = master?.cancelMarks?.[occ ? occ.date : CANCEL_MARK_ONE_OFF];
+    if (!mark || mark.lifted || isMineId(mark.by, myDeviceId, ownIds)) return null;
+    // Name cascade (0.1.60): what this device knows of the member, else the
+    // name the call-off brought along, else „Unbekannt".
+    return resolveKnownMemberName(mark.by, myDeviceId) ?? (mark.name || resolveMemberName(mark.by, myDeviceId));
+  };
   const [open, setOpen] = useState(false);
   const timeOf = (item: Task): string | null => {
     const stamp = finishedStamp(item, allTasks);
@@ -3616,12 +3679,15 @@ function FinishedTasksFold({
           {items.map((item) => {
             const time = timeOf(item);
             const cancelled = !!item.cancelledAt;
+            const by = cancelled ? cancelledByOther(item) : null;
             return (
               <li key={item.id} className="flex items-center gap-2 ps-2 rounded-xl bg-surface border border-line">
                 <span className="flex-1 min-w-0 py-1.5">
                   <span className="block text-sm text-fg truncate">{item.title}</span>
                   <span className="block text-xs text-fg-muted">
-                    {cancelled
+                    {by
+                      ? t("day.finishedCancelledBy", { name: by })
+                      : cancelled
                       ? (time ? t("day.finishedCancelledAt", { time }) : t("day.finishedCancelled"))
                       : (time ? t("day.finishedDoneAt", { time }) : t("day.finishedDone"))}
                   </span>
@@ -3677,8 +3743,8 @@ const CARD_BUTTON = "px-2.5 text-xs";
  * A task as a card (3300c, 3240o): no tick box any more. The title opens the
  * editor; below stand „Erledigt · Verschieben · Absagen". A habit counted
  * several times a day carries its pill at the title („2× | −1", 0.1.83).
- * A shared task offers no „Absagen": called off on one side only, it would
- * read as „not done" to the others — leaving it runs through the editor.
+ * A shared task has „Absagen" too, and it ends the task for everyone (Aras
+ * 3300m): the others find it under „Erledigte Aufgaben" as „Abgesagt von …".
  */
 function TaskCard({
   item,
@@ -3867,7 +3933,7 @@ function TaskCard({
                 }
                 actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}
               />
-              {onCancel && !isInvited && (
+              {onCancel && (
                 <Button variant="soft" tone="danger" size="sm" className={CARD_BUTTON} onClick={() => onCancel(item.id, cardRef.current?.offsetHeight)} aria-label={t("day.cardCancelAria", { title: item.title })}>
                   {t("day.cardCancel")}
                 </Button>

@@ -7361,7 +7361,8 @@
     "listKindShop": "Einkaufsliste",
     "listKindShopHint": "Eine Einkaufsliste sortiert nach Laden, nimmt Zutaten aus dem Essensplan auf und zeigt, wer schon gekauft hat. Teilen und den Vorrat stellst du am Stift der Liste ein.",
     "listKindShopExists": "Du hast schon eine Einkaufsliste — sie steht unter „Listen“.",
-    "listKindShopCreate": "Einkaufsliste anlegen"
+    "listKindShopCreate": "Einkaufsliste anlegen",
+    "finishedCancelledBy": "Abgesagt von {{name}}"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",
