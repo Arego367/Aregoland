@@ -476,7 +476,7 @@ export interface ActiveChatData {
 type ScreenName =
   | "dashboard" | "profile" | "qrcode" | "settings" | "help"
   | "family" | "menschen" | "spaces" | "discover" | "chatConversation"
-  | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "kreis" | "diary" | "money";
+  | "groupProfile" | "cloud" | "calendar" | "weather" | "world" | "kreis" | "diary" | "money" | "passwords";
 
 export interface UseP2PHandlersArgs {
   manager: P2PManager;

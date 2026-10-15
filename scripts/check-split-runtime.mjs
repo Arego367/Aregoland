@@ -100,7 +100,7 @@ if (!text.trim()) fatal.push('Erster Bildschirm ist leer (#root ohne Text)');
 // ersetzt die Trennung den Speicher durch einen leeren im Arbeitsspeicher
 // (`installDemoIsolation`); der Ort wird darum in genau diesen gelegt, im
 // Augenblick, in dem er eingesetzt wird.
-const screens = ['menschen', 'calendar', 'spaces', 'cloud', 'kreis', 'world', 'discover', 'diary', 'weather', 'money', 'settings', 'help', 'profile'];
+const screens = ['menschen', 'calendar', 'spaces', 'cloud', 'kreis', 'world', 'discover', 'diary', 'passwords', 'weather', 'money', 'settings', 'help', 'profile'];
 let ok = 0;
 for (const screen of screens) {
   const p = await ctx.newPage();

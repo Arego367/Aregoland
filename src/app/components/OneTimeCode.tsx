@@ -105,25 +105,40 @@ export default function OneTimeCode({ secretRef, size, label, className }: OneTi
   const warn = !!running && running.left <= WARN_SECONDS;
 
   if (size === "row") {
+    // Aras, F2 in 597l: der Code läuft in der Liste, ein Tipp darauf kopiert —
+    // und daneben steht ein Knopf „Kopieren", damit es für alle klar ist. Die
+    // Zeile des Tresors stellt beides in eine zweite Reihe unter den Namen.
     return (
-      <button
-        type="button"
-        onClick={copy}
-        disabled={!running}
-        aria-label={
-          running
-            ? t("passwords.codeRowAria", { name: label, code: spoken, seconds: running.left })
-            : t("passwords.codeUnavailable", { name: label })
-        }
-        className={cn(
-          "min-h-[44px] flex items-center gap-2 rounded-lg px-2 font-mono font-semibold text-fg tabular-nums",
-          "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-          className,
-        )}
-      >
-        <span aria-hidden="true" className="whitespace-nowrap">{shown}</span>
-        {running && <Ring left={running.left} period={running.period} size={22} />}
-      </button>
+      <span className={cn("flex items-center gap-1", className)}>
+        <button
+          type="button"
+          onClick={copy}
+          disabled={!running}
+          aria-label={
+            running
+              ? t("passwords.codeRowAria", { name: label, code: spoken, seconds: running.left })
+              : t("passwords.codeUnavailable", { name: label })
+          }
+          className={cn(
+            "min-h-[44px] flex items-center gap-2 rounded-lg px-2 font-mono font-semibold text-fg tabular-nums",
+            "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+          )}
+        >
+          <span aria-hidden="true" className="whitespace-nowrap">{shown}</span>
+          {running && <Ring left={running.left} period={running.period} size={22} />}
+        </button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={copy}
+          disabled={!running}
+          aria-label={t("passwords.copyCodeFor", { name: label })}
+        >
+          <Copy size={15} aria-hidden="true" />
+          {t("common.copy")}
+        </Button>
+      </span>
     );
   }
 

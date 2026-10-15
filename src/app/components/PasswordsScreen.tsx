@@ -98,8 +98,8 @@ function EntryView({ entry, onEdit, onClose }: { entry: PasswordEntry; onEdit: (
       <div className="space-y-4 max-w-2xl mx-auto">
         <div className="flex flex-col items-center gap-1.5 py-1">
           <LetterTile name={entry.name} tone={entry.tone} size={64} />
+          {/* Only the name up here (597x); the address stands in the card below. */}
           <p className="text-lg font-bold text-fg">{entry.name}</p>
-          {entry.url && <p className="text-xs text-fg-muted">{entry.url}</p>}
         </div>
 
         {(entry.username || entry.password || entry.url) && (
@@ -206,25 +206,41 @@ function EntryView({ entry, onEdit, onClose }: { entry: PasswordEntry; onEdit: (
   );
 }
 
-function EntryRow({ entry, onOpen }: { entry: PasswordEntry; onOpen: () => void }) {
+/**
+ * A row: the name only (Aras, 597x) — the account stands under it only when
+ * another entry has the same name, otherwise the two could not be told apart.
+ * A running code sits in a second line under the name, with its own
+ * „Kopieren" button (F2, 597l), so the name is never cut off.
+ */
+function EntryRow({ entry, showAccount, onOpen }: { entry: PasswordEntry; showAccount: boolean; onOpen: () => void }) {
   const otpRef = useCallback(() => getPasswordEntry(entry.id)?.otp, [entry.id]);
-  const sub = entry.username || entry.otp?.account || "";
+  const account = showAccount ? entry.username || entry.otp?.account || "" : "";
   return (
-    <li className="flex items-center gap-1 rounded-2xl border border-line bg-surface pe-1">
+    <li className="rounded-2xl border border-line bg-surface">
       <button
         type="button"
         onClick={onOpen}
-        className="flex-1 min-w-0 min-h-[56px] flex items-center gap-3 p-2 text-start rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="w-full min-h-[56px] flex items-center gap-3 p-2 text-start rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <LetterTile name={entry.name} tone={entry.tone} />
         <span className="min-w-0">
           <span className="block text-sm font-medium text-fg truncate">{entry.name}</span>
-          {sub && <span className="block text-xs text-fg-muted truncate">{sub}</span>}
+          {account && <span className="block text-xs text-fg-muted truncate">{account}</span>}
         </span>
       </button>
-      {entry.otp && <OneTimeCode size="row" secretRef={otpRef} label={entry.name} />}
+      {entry.otp && <OneTimeCode size="row" secretRef={otpRef} label={entry.name} className="ps-[3.25rem] pe-2 pb-2 -mt-1" />}
     </li>
   );
+}
+
+/** Names that stand more than once (case-insensitive) — those rows show their account. */
+function duplicateNames(entries: PasswordEntry[], locale: string): Set<string> {
+  const seen = new Map<string, number>();
+  for (const e of entries) {
+    const k = e.name.trim().toLocaleLowerCase(locale);
+    seen.set(k, (seen.get(k) ?? 0) + 1);
+  }
+  return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
 }
 
 export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: PasswordsScreenProps) {
@@ -248,6 +264,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     [entries, filter, query, i18n.language],
   );
   const viewing = viewingId ? entries.find((e) => e.id === viewingId) ?? null : null;
+  const duplicates = useMemo(() => duplicateNames(entries, i18n.language), [entries, i18n.language]);
 
   const refuseStore = () => showAppToast({ type: "danger", text: t("passwords.storeFailed") });
 
@@ -323,7 +340,12 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           ) : (
             <ul className="space-y-2" aria-label={t("passwords.title")}>
               {visible.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} onOpen={() => setViewingId(entry.id)} />
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  showAccount={duplicates.has(entry.name.trim().toLocaleLowerCase(i18n.language))}
+                  onOpen={() => setViewingId(entry.id)}
+                />
               ))}
             </ul>
           )}

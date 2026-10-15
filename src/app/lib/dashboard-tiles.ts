@@ -2,7 +2,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { isIconTone, isTileIconKey, pruneTileImages, type IconTone, type TileIconKey } from "./tile-personalization";
 import { readLocal, writeLocal, dropLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
-export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud";
+export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud" | "passwords";
 
 export interface DashboardTilePref {
   id: DashboardTileId;
@@ -31,6 +31,9 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
   // selbst nach vorn verschieben (Startbildschirm-Einstellung). Nur die Default-
   // Position; ein bereits gespeicherter Nutzer-Verlauf bleibt unberührt.
   "diary",
+  // 597: Tresor — die zehnte Kachel (Aras, F1 in 597l: eigene Kachel, weil
+  // man 2FA-Codes mehrmals am Tag braucht). Hinten angehängt wie das Tagebuch.
+  "passwords",
 ];
 
 const ALL_IDS = new Set<DashboardTileId>(DASHBOARD_TILE_DEFAULT_ORDER);

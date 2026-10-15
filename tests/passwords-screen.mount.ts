@@ -15,7 +15,7 @@ export const HOST_ID = 'passwords-host';
 /** „12345678901234567890" in base32 — the RFC 6238 SHA-1 test key. */
 export const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
-export async function mountPasswords(): Promise<void> {
+export async function mountPasswords(opts: { secondGithub?: boolean } = {}): Promise<void> {
   localStorage.removeItem('aregoland_passwords');
   initPasswordsSync();
   addPasswordEntry({
@@ -25,6 +25,7 @@ export async function mountPasswords(): Promise<void> {
     url: 'github.com',
     otp: { secret: RFC_SECRET, account: 'aras@example.com', issuer: 'GitHub', algorithm: 'SHA1', digits: 6, period: 30 },
   });
+  if (opts.secondGithub) addPasswordEntry({ name: 'github', username: 'work-account', password: 'x' });
   addPasswordEntry({ name: 'Sparkasse', username: 'aras.w', password: 'Hb4!kR8zWq2#', url: 'sparkasse.de', note: 'Online-Banking' });
   await i18n.changeLanguage('de');
 

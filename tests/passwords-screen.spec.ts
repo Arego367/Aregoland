@@ -15,12 +15,12 @@ import { test, expect, type Page } from '@playwright/test';
 
 const MODUL = '/tests/passwords-screen.mount.ts';
 
-async function mount(page: Page): Promise<void> {
+async function mount(page: Page, opts: { secondGithub?: boolean } = {}): Promise<void> {
   await page.goto('/');
-  await page.evaluate(async (m) => {
+  await page.evaluate(async ([m, o]) => {
     const mod = await import(m);
-    await mod.mountPasswords();
-  }, MODUL);
+    await mod.mountPasswords(o);
+  }, [MODUL, opts] as const);
 }
 
 const host = (page: Page) => page.locator('#passwords-host');
@@ -41,6 +41,22 @@ test.describe('Tresor', () => {
     await expect(host(page).getByText('Nichts gefunden für „gibtsnicht“.')).toBeVisible();
     await host(page).getByRole('searchbox').fill('');
     await expect(host(page).getByRole('button', { name: /^Code für GitHub kopieren: / })).toBeVisible();
+    // F2 (Aras, 597l): neben dem laufenden Code steht ein eigener Knopf „Kopieren".
+    await expect(host(page).getByRole('button', { name: 'Code für GitHub kopieren', exact: true })).toContainText('Kopieren');
+    // Die Code-Reihe steht unter dem Namen, nicht daneben.
+    const nameBox = await host(page).locator('li', { hasText: 'GitHub' }).getByText('GitHub', { exact: true }).boundingBox();
+    const copyBox = await host(page).getByRole('button', { name: 'Code für GitHub kopieren', exact: true }).boundingBox();
+    expect(copyBox!.y).toBeGreaterThan(nameBox!.y + nameBox!.height - 1);
+  });
+
+  test('Zeile: nur der Name, das Konto nur bei gleichem Namen (597x)', async ({ page }) => {
+    await mount(page);
+    await expect(host(page).locator('li', { hasText: 'Sparkasse' })).not.toContainText('aras.w');
+    await expect(host(page).locator('li', { hasText: 'GitHub' })).not.toContainText('aras-wilkat');
+    await mount(page, { secondGithub: true });
+    await expect(host(page).locator('li', { hasText: 'work-account' })).toHaveCount(1);
+    await expect(host(page).locator('li', { hasText: 'aras-wilkat' })).toHaveCount(1);
+    await expect(host(page).locator('li', { hasText: 'Sparkasse' })).not.toContainText('aras.w');
   });
 
   test('Eintrag: Passwort verborgen, Code stimmt mit RFC 6238', async ({ page }) => {
@@ -102,5 +118,25 @@ test.describe('Tresor', () => {
     expect(names1).toEqual(['GitHub', 'Sparkasse']);
     await page.getByRole('alertdialog').getByRole('button', { name: /löschen/i }).last().click();
     await expect.poll(async () => page.evaluate(async (m) => (await import(m)).names(), MODUL)).toEqual(['GitHub']);
+  });
+
+  test('Die Kachel „Tresor“ führt in den Tresor (F1, 597l)', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(
+      () => !!localStorage.getItem('aregoland_identity') && !!localStorage.getItem('aregoland_fsk'),
+      null,
+      { timeout: 20_000 },
+    );
+    await page.evaluate(() => {
+      localStorage.setItem('aregoland_fsk', JSON.stringify({
+        level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi', eudiHash: 'tresor-test',
+      }));
+    });
+    await page.reload();
+    const tile = page.getByTestId('dashboard-tile-passwords');
+    await expect(tile).toContainText('Tresor');
+    await tile.click();
+    await expect(page.getByRole('heading', { name: 'Tresor' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Hinzufügen' })).toBeVisible();
   });
 });

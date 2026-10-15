@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion } from "@/app/components/ui/motion";
-import { BookHeart, Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
+import { BookHeart, Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, Vault, type LucideIcon } from "lucide-react";
 import CircleOfPeople from "./icons/CircleOfPeople";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -53,7 +53,7 @@ function formatHeaderHour(iso: string): string {
 }
 
 interface DashboardScreenProps {
-  onNavigate: (screen: "menschen" | "calendar" | "kreis" | "diary" | "community" | "discover" | "world" | "cloud" | "money") => void;
+  onNavigate: (screen: "menschen" | "calendar" | "kreis" | "diary" | "community" | "discover" | "world" | "cloud" | "money" | "passwords") => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -184,6 +184,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     discover:  { label: t('dashboard.discover'),     icon: HeartHandshake, color: MODULE_COLORS.discover.bg,  ring: MODULE_COLORS.discover.ring },
     money:     { label: t('dashboard.pay'),          icon: Euro,           color: MODULE_COLORS.money.bg,     ring: MODULE_COLORS.money.ring },
     cloud:     { label: t('dashboard.cloud'),        icon: Cloud,          color: MODULE_COLORS.cloud.bg,     ring: MODULE_COLORS.cloud.ring },
+    passwords: { label: t('dashboard.passwords'),    icon: Vault,          color: MODULE_COLORS.passwords.bg, ring: MODULE_COLORS.passwords.ring },
   };
 
   // 438: Stunden-Vorschau für den Kopf. Nur wenn ein Snapshot da ist und der

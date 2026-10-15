@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
+  Vault,
   X,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
@@ -107,6 +108,7 @@ const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> =
   discover: { icon: HeartHandshake, labelKey: "dashboard.discover" },
   money: { icon: Euro, labelKey: "dashboard.pay" },
   cloud: { icon: Cloud, labelKey: "dashboard.cloud" },
+  passwords: { icon: Vault, labelKey: "dashboard.passwords" },
 };
 
 function iconBadgeBlue(Icon: IconType) {

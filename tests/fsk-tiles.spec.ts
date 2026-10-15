@@ -13,7 +13,7 @@
  * Geprüft wird darum beides, sonst wäre der Test auch mit einer kaputten
  * Startseite grün:
  *   1. FSK 6  → Entdecken FEHLT, die anderen acht sind da (Geld darunter).
- *   2. FSK 18 → alle neun sind da.
+ *   2. FSK 18 → alle zehn sind da.
  *   3. Unter 6 steht auch kein Ersatz-Text („Demnächst", „ab 18", Schloss).
  *   4. Die Startseiten-EINSTELLUNG blendet sie ebenso aus — stünden sie dort,
  *      wäre der Name weiterhin sichtbar und das Ausblenden nur halb.
@@ -147,7 +147,7 @@ test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
     }
   });
 
-  test('FSK 18: alle neun Kacheln sind da', async ({ page }) => {
+  test('FSK 18: alle zehn Kacheln sind da', async ({ page }) => {
     await openAppWithFsk(page, 18);
     const { shown, hidden } = await catalogueTiles(page, 18);
     expect(hidden, 'no tile lies above 18').toEqual([]);
@@ -201,7 +201,7 @@ test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
     expect(text, 'Entdecken darf unter der Stufe nicht in der Liste stehen').not.toContain('entdecken');
   });
 
-  test('FSK 18: die Startseiten-Einstellung zeigt alle neun', async ({ page }) => {
+  test('FSK 18: die Startseiten-Einstellung zeigt alle zehn', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(async (lvl) => {
       const m = await import('/tests/fsk-tiles.mount.ts');

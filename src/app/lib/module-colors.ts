@@ -40,6 +40,9 @@ export const MODULE_COLORS: Record<DashboardTileId, ModuleColor> = {
   discover:  { bg: "bg-icon-indigo-solid", bgSoft: "bg-icon-indigo-soft", text: "text-icon-indigo", ring: "ring-icon-indigo" },
   money:     { bg: "bg-icon-green-solid",  bgSoft: "bg-icon-green-soft",  text: "text-icon-green",  ring: "ring-icon-green" },
   cloud:     { bg: "bg-icon-cyan-solid",   bgSoft: "bg-icon-cyan-soft",   text: "text-icon-cyan",   ring: "ring-icon-cyan" },
+  // 597: Der Tresor teilt indigo mit Entdecken (Entwurf Tresor-597.html), wie
+  // Tagebuch und Menschen sich pink teilen.
+  passwords: { bg: "bg-icon-indigo-solid", bgSoft: "bg-icon-indigo-soft", text: "text-icon-indigo", ring: "ring-icon-indigo" },
 };
 
 export function moduleColor(id: DashboardTileId): ModuleColor {
