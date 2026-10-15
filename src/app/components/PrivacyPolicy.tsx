@@ -188,12 +188,14 @@ export default function PrivacyPolicy() {
     {
       // 2729bg — the support window (Aras 2729av/2729bj): what is kept, with
       // the AL-ID and the attachments, and when it is finally gone. No
-      // provider or place is named, only that it stays in the EU.
+      // provider or place is named, only that it stays in the EU. 3295x — P4b:
+      // a rough line on the diagnostics switch, the follow-up and „Hast du
+      // gefunden" (Aras: in now, made precise at the rewrite).
       icon: <LifeBuoy size={14} className="text-icon-teal" aria-hidden="true" />,
       title: t("spaces.officialPrivacyS11Title"),
       body: (
         <>
-          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4"] as const).map((key) => (
+          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4", "officialPrivacyS11P4b"] as const).map((key) => (
             <p key={key} className="text-sm text-fg-muted leading-relaxed mb-2">
               {t(`spaces.${key}`)}
             </p>
