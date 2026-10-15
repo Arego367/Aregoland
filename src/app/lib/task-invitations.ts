@@ -46,7 +46,8 @@ import {
 } from "@/app/lib/tasks";
 import { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import { loadIdentity } from "@/app/auth/identity";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { isProvenKinship } from "@/app/lib/group-actor-proof";
@@ -607,7 +608,8 @@ export function peerStillInvolved(
  */
 export function registerTaskContactRebuilders(manager: P2PManager): void {
   registerContactRebuilder("task_invite", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
-    const me = loadIdentity();
+    // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
+    const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
     const task = loadTasks().find((t) => t.id === domKey);
     if (!task) return "gone";
@@ -619,7 +621,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_invite",
       taskId: task.id,
       senderDeviceId: me.deviceId,
-      senderName: ownShareableName(),
+      senderName: ownShareableNameAs(me.deviceId),
       task,
       members: task.invitedMembers ?? [],
     }));
@@ -628,7 +630,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
   });
 
   registerContactRebuilder("task_status_update", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
-    const me = loadIdentity();
+    // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
+    const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
     const task = loadTasks().find((t) => t.id === domKey);
     if (!task) return "gone";
@@ -646,7 +649,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_status_update",
       taskId: task.id,
       deviceId: me.deviceId,
-      name: ownShareableName(),
+      name: ownShareableNameAs(me.deviceId),
       status: mine.status,
       updatedAt: mine.updatedAt,
       ...(myMark ? {
@@ -660,7 +663,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
   });
 
   registerContactRebuilder("task_list_invite", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
-    const me = loadIdentity();
+    // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
+    const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
     const list = loadTaskLists().find((l) => l.id === domKey);
     if (!list) return "gone";
@@ -672,7 +676,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_list_invite",
       listId: list.id,
       senderDeviceId: me.deviceId,
-      senderName: ownShareableName(),
+      senderName: ownShareableNameAs(me.deviceId),
       list,
     }));
     if (ok) markPacketSent(key);
@@ -680,7 +684,8 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
   });
 
   registerContactRebuilder("task_list_item_status", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
-    const me = loadIdentity();
+    // 3301 (H5c): answered as the own identity of this pair room (a profile's room: the profile).
+    const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
     const sep = domKey.indexOf(":");
     if (sep < 0) return "gone";
@@ -698,7 +703,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       listId,
       taskId,
       deviceId: me.deviceId,
-      name: ownShareableName(),
+      name: ownShareableNameAs(me.deviceId),
       status: mine.status,
       updatedAt: mine.updatedAt,
     });

@@ -1,3 +1,4 @@
+import { itemSpeaker, idsOfItem } from "@/app/lib/identities/item-identity";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import SelectField from "./SelectField";
@@ -132,7 +133,7 @@ import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-li
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
 import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
-import { resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
+import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -1296,6 +1297,12 @@ interface CalendarScreenProps {
   onOpenContact?: (deviceId: string) => void;
 }
 
+/** 3301 (H5c): who makes an entry in a list — the list's own identity (a profile's list), else `pageId`. */
+function listSpeaker(listId: string | undefined, pageId: string): string {
+  const list = listId ? loadTaskLists().find((l) => l.id === listId) : undefined;
+  return list ? itemSpeaker(idsOfItem(list), pageId) : pageId;
+}
+
 export default function CalendarScreen({
   onBack,
   onOpenProfile,
@@ -2127,10 +2134,11 @@ export default function CalendarScreen({
   // Mitglieder-/Invite-Pfad wie DayViews Update-Handler, 1108d).
   const handleCreateTask = (patch: TaskEditorPatch) => {
     const identity = loadIdentity();
-    const myDeviceId = identity?.deviceId ?? "";
+    // 3301 (H5c): an entry in a profile's shared list is made as that profile.
+    const myDeviceId = listSpeaker(patch.listId, identity?.deviceId ?? "");
     // Der eigene Name reist mit (Einladung, Mitglieder-Liste): eigener Name,
     // sonst AL-ID, nie der rohe Blob-Wert und nie „Unbekannt" (0.1.60).
-    const myName = ownShareableName();
+    const myName = ownShareableNameAs(myDeviceId);
     if (!myDeviceId) return;
     const contacts = loadContacts();
     const lists = loadTaskLists();
@@ -2215,10 +2223,11 @@ export default function CalendarScreen({
   // verknüpft ihn dann als Blocker der gerade angelegten Aufgabe.
   const handleCreateBlockerTask = (draft: { title: string; listId?: string }) => {
     const identity = loadIdentity();
-    const myDeviceId = identity?.deviceId ?? "";
+    // 3301 (H5c): an entry in a profile's shared list is made as that profile.
+    const myDeviceId = listSpeaker(draft.listId, identity?.deviceId ?? "");
     // Der eigene Name reist mit (Einladung, Mitglieder-Liste): eigener Name,
     // sonst AL-ID, nie der rohe Blob-Wert und nie „Unbekannt" (0.1.60).
-    const myName = ownShareableName();
+    const myName = ownShareableNameAs(myDeviceId);
     // Gleicher Guard wie handleCreateTask: ohne Identity entsteht auch die
     // Hauptaufgabe nie — sonst blieben verwaiste Draft-Einträge zurück.
     if (!myDeviceId) return undefined;

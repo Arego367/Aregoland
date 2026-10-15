@@ -2,8 +2,10 @@ import { listenEarly } from "@/app/lib/early-events";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
+import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
+import { itemSpeaker } from "@/app/lib/identities/item-identity";
 import { getSigningKey } from "@/app/auth/identity";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, removeMomentPending, inlineMomentMedia, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, removePocketMoneyPending, type PocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
@@ -46,6 +48,7 @@ import {
   flushCalendarPendingQueue,
   listPendingRooms,
   type PendingCalendarItem,
+  invitationReceiverOf,
 } from "@/app/lib/calendar-invitations";
 import {
   addTaskPending,
@@ -162,23 +165,19 @@ export function useCalendarSyncOutbox(opts: {
       if (peerId === myDeviceId) return;
       void sendWakeup(myDeviceId, signingKey, peerId, identity.publicKeyJwk, kind);
     };
-    // 1661 (Schritt C): dasselbe Wecken, aber für die Sorten, die durch die
-    // Zustell-Tür gehen — WEN und WOMIT sagt dort die Zeile, hier steht nur
-    // noch, mit welchem Gerät und welchem Schlüssel geweckt wird.
-    const waker: DeliveryWaker = {
-      deviceId: myDeviceId,
-      publicKeyJwk: identity.publicKeyJwk,
-      signingKey,
-    };
 
     // 3301 (H5c, rule A): what belongs to a Kreis group goes out as the own
     // identity that group knows — its device (the rooms), its key (the wake),
     // never the page's. `null` = nobody of this device may speak there (a
     // profile's group whose keys are not here): nothing goes.
+    // 1661 (Schritt C): `waker` is the same waking for the kinds that go through
+    // the delivery door — WHOM and WITH WHAT the row says there, here stands
+    // only with which device and which key it wakes.
     const sideOf = (who: UserIdentity) => {
       const key = getSigningKey(who);
       return {
         myDeviceId: who.deviceId,
+        myName: who.deviceId === identity.deviceId ? myName : ownShareableNameAs(who.deviceId),
         waker: { deviceId: who.deviceId, publicKeyJwk: who.publicKeyJwk, signingKey: key } as DeliveryWaker,
         wakePeer: (peerId: string, kind: WakeupKind) => {
           if (peerId === who.deviceId) return;
@@ -186,6 +185,18 @@ export function useCalendarSyncOutbox(opts: {
         },
       };
     };
+    // 3301 (H5c): what is shared with contacts goes as the own identity the item
+    // names (its organizer, my member entry, the identity it came to): an own
+    // device id → that identity's side; a profile's device whose keys are not
+    // here → `null`, nothing goes; anything else → the page.
+    const selfSide = (deviceId: string | null | undefined) => {
+      if (!deviceId || deviceId === identity.deviceId) return sideOf(identity);
+      const who = ownIdentityForDevice(deviceId);
+      if (who) return sideOf(who);
+      return itemSpeaker([deviceId], identity.deviceId) === '' ? null : sideOf(identity);
+    };
+    /** The actor a task/list packet names (its sender, else the member it speaks for). */
+    const actorOf = (msg: { senderDeviceId?: string; deviceId?: string }) => msg.senderDeviceId ?? msg.deviceId;
     const groupSide = (groupId: string | null | undefined) => {
       if (!groupId) return sideOf(identity);
       const who = kreisIdentity(groupId);
@@ -210,6 +221,9 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
       if (!detail?.event || !detail?.inviteeDeviceIds) return;
       const ev = detail.event;
+      const side = selfSide(ev.organizerDeviceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker, myName } = side;
       // Was beim Eingeladenen ankommt, entscheidet `buildCalendarInviteMessage`
       // — samt Privacy-Shield (1179). Die Form steht bei der Warteschlange und
       // nicht hier, weil der Delta-Nachlieferer dieselbe braucht (1645a).
@@ -264,6 +278,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendInviteCancel = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[]; origin?: 'deleted' | 'removed'; senderDeviceId?: string; deletedAt?: string }>).detail;
       if (!detail?.eventId || !detail?.inviteeDeviceIds) return;
+      const side = selfSide(detail.senderDeviceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
       // 817h: origin (deleted/removed) + Organizer-Absender mitgeben, damit der
       // Empfänger den Behalten/Löschen-Banner konto-gebunden zeigen kann.
       const cancel = {
@@ -305,6 +322,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendRsvp = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; organizerDeviceId: string; status: 'accepted' | 'declined' | 'maybe' }>).detail;
       if (!detail?.eventId || !detail?.organizerDeviceId) return;
+      const side = selfSide(invitationReceiverOf(detail.eventId)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer, myName } = side;
       if (detail.organizerDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.organizerDeviceId);
       // 1740: mit Quittungs-Kennung — dieselbe Form wie der Aufgaben-Austritt
@@ -405,6 +425,9 @@ export function useCalendarSyncOutbox(opts: {
         note?: string;
       }>).detail;
       if (!detail?.targetDeviceId || !detail?.eventId || !detail?.proposalId) return;
+      const side = selfSide(invitationReceiverOf(detail.eventId)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer, myName } = side;
       if (detail.targetDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.targetDeviceId);
       // 1975: mit Quittungs-Kennung. Der Absender legt von seinem Gegenvorschlag
@@ -438,6 +461,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
       // 1661 (Schritt C): durch die Zustell-Tür, Zeile `task`.
       //
       // 802 (4.77): Outbox-first — VOR dem Senden mit Ack-ID (`_ob`) einreihen;
@@ -562,6 +588,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskStatusUpdate = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskStatusUpdateMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -585,6 +614,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInviteRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
       // 1661 (Schritt M): durch die Zustell-Tür, Zeile `task-revoke` — eine
       // EIGENE Zeile und kein `revoke: true` an der Einladung. Er weicht von ihr
       // in zwei HALTBARKEITS-Feldern ab (keine Sende-Historie, kein
@@ -624,6 +656,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskListInviteRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
       // 1661 (Schritt M): durch die Zustell-Tür, Zeile `task-list-revoke`.
       //
       // 1645d: die Zeile trägt jetzt die Haltbarkeit des Aufgaben-Rückzugs —
@@ -662,6 +697,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInviteDecline = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteDeclineMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -679,6 +717,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskApprovalReport = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskApprovalReportMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -703,6 +744,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskApprovalDecision = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskApprovalDecisionMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -732,6 +776,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskListInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListInviteMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
       // 1661 (Schritt C): durch die Zustell-Tür, Zeile `task-list`. Mechanisch
       // die Aufgabe, aber mit eigener Weck-Sorte (`list` → „Neuer
       // Listen-Eintrag") und eigenem Topf — genau darum ist es eine eigene Zeile
@@ -755,6 +802,9 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskListItemStatus = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListItemStatusMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -901,8 +951,13 @@ export function useCalendarSyncOutbox(opts: {
         text: string;
         relatedTaskId: string;
         relatedTaskTitle: string;
+        /** 3301 (H5c): the own identity the task belongs to (default the page). */
+        fromDeviceId?: string;
       }>).detail;
       if (!detail?.peerDeviceId || !detail?.msgId || !detail?.text) return;
+      const side = selfSide(detail.fromDeviceId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId } = side;
       if (detail.peerDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.peerDeviceId);
       manager.connect(roomId);

@@ -253,7 +253,10 @@ console.log("\n── Z8 ──");
     addCalendarPending: spy("addCalendarPending", () => {}, log),
     manager: { sendCalendarRsvp: spy("manager.sendCalendarRsvp", async () => sendResult, log) },
     wakePeer: spy("wakePeer", () => {}, log),
+    // 3301 (H5c): the answer goes as the identity the invitation came to — here the page.
+    invitationReceiverOf: () => null,
   };
+  scope.selfSide = () => ({ myDeviceId: scope.myDeviceId, myName: scope.myName, wakePeer: scope.wakePeer });
   const run = sender.node ? drive(sender.text, scope, { log, name: OUTBOX }) : null;
   const fire = async (detail) => { run.reset(); await run.value({ detail }); await settle(); };
   const calls = (n) => log.filter((e) => e.call && e.name === n);
@@ -269,7 +272,7 @@ console.log("\n── Z8 ──");
      "…and its pending entry, for the same room, carries the same one");
   ok(log.findIndex((e) => e.name === "addCalendarPending" && e.call) < log.findIndex((e) => e.name === "manager.sendCalendarRsvp" && e.call),
      "…parked BEFORE it is sent");
-  const allowed = new Set(["deriveRoomId", "makeAckId", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer"]);
+  const allowed = new Set(["deriveRoomId", "makeAckId", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf"]);
   const extra = run ? run.touched().filter((n) => !allowed.has(n)) : ["no run"];
   ok(extra.length === 0, `the own send success clears nothing (touched besides park/send: ${extra.join(", ") || "none"})`);
   sendResult = false;

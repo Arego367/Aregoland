@@ -16,13 +16,13 @@ import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-event
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, roomsWithOrdersOf,
   setOrderDeadlines, targetOfRoom,
 } from "@/app/lib/delivery-queue";
-import { loadIdentity } from "@/app/auth/identity";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import {
   forgetContactSend,
@@ -95,6 +95,16 @@ export interface ReceivedInvitation {
    * form) — counted per series by {@link seriesInvitationOf}.
    */
   splitFrom?: string;
+  /**
+   * 3301 (H5c): the own device it came to when that is a further identity (a
+   * profile) — RSVP and counter-proposal go back as that identity.
+   */
+  toDeviceId?: string;
+}
+
+/** 3301 (H5c): the own device an invitation came to (a profile's), or null for the page's. */
+export function invitationReceiverOf(eventId: string): string | null {
+  return loadInvitations().find((i) => i.eventId === eventId)?.toDeviceId ?? null;
 }
 
 export function loadInvitations(): ReceivedInvitation[] {
@@ -1142,7 +1152,8 @@ async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string
  */
 export function registerCalendarContactRebuilders(manager: P2PManager): void {
   registerContactRebuilder("calendar_invite", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
-    const me = loadIdentity();
+    // 3301 (H5c): as the own identity of this pair room (a profile's room: the profile).
+    const me = ownIdentityForRoom(roomId);
     if (!me) return "failed";
     const ev = loadCalendarEvents().find((e) => e.id === domKey);
     if (!ev) return "gone";
@@ -1157,7 +1168,7 @@ export function registerCalendarContactRebuilders(manager: P2PManager): void {
     const ok = await resendFromQueue({ kind: "calendar", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendCalendarInvite(
       raum,
       // 1187: derselbe Name wie im Sende-Weg — eigener Name, sonst AL-ID.
-      buildCalendarInviteMessage(ev, peerDeviceId, ownShareableName(), me.deviceId),
+      buildCalendarInviteMessage(ev, peerDeviceId, ownShareableNameAs(me.deviceId), me.deviceId),
     ));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";

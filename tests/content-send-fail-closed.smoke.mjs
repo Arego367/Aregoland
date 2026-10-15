@@ -293,6 +293,8 @@ const onSendTaskDiscussion = drive(sendCut.text, {
   ...senderImports,
   beforeDoorIssuer: drive(issuerCut.text, senderImports, { strict: true, name: SENDER }).value,
   myDeviceId: ME,
+  // 3301 (H5c): the side of the identity the task belongs to — here the page.
+  selfSide: () => ({ myDeviceId: ME }),
   manager,
 }, { strict: true, name: SENDER }).value;
 const sendComment = (msgId, text, relatedTaskId, relatedTaskTitle) =>

@@ -168,7 +168,7 @@ import {
   GROUP_WAITS_FOR_GUARDIAN_WHY,
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
-import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
@@ -402,10 +402,11 @@ registerShareHandler("task", {
       || (!!m.task.listId && isListPeer(loadTaskLists().find((l) => l.id === m.task.listId), d.peerId));
   },
   apply: (p) => {
-    const me = loadIdentity();
+    const d = p as { msg: Parameters<typeof handleTaskInvite>[0]; peerId: string | null; asDeviceId?: string };
+    // 3301 (H5c): taken in as the own identity it came to (a profile's: the profile).
+    const me = d.asDeviceId ? ownIdentityForDevice(d.asDeviceId) : loadIdentity();
     if (!me) return;
-    const d = p as { msg: Parameters<typeof handleTaskInvite>[0]; peerId: string | null };
-    handleTaskInvite(d.msg, me.deviceId, ownShareableName(), d.peerId);
+    handleTaskInvite(d.msg, me.deviceId, ownShareableNameAs(me.deviceId), d.peerId);
   },
 });
 registerShareHandler("task_list", {
@@ -416,10 +417,11 @@ registerShareHandler("task_list", {
     return isListPeer(loadTaskLists().find((l) => l.id === d.msg.listId), d.peerId);
   },
   apply: (p) => {
-    const me = loadIdentity();
+    const d = p as { msg: Parameters<typeof handleTaskListInvite>[0]; peerId: string | null; asDeviceId?: string };
+    // 3301 (H5c): taken in as the own identity it came to (a profile's: the profile).
+    const me = d.asDeviceId ? ownIdentityForDevice(d.asDeviceId) : loadIdentity();
     if (!me) return;
-    const d = p as { msg: Parameters<typeof handleTaskListInvite>[0]; peerId: string | null };
-    handleTaskListInvite(d.msg, me.deviceId, ownShareableName(), d.peerId);
+    handleTaskListInvite(d.msg, me.deviceId, ownShareableNameAs(me.deviceId), d.peerId);
   },
 });
 /**
@@ -2207,6 +2209,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ...(invite.spanMode ? { spanMode: invite.spanMode } : {}),
         ...(invite.customDurationMinutes ? { customDurationMinutes: invite.customDurationMinutes } : {}),
         ...(invite.splitFrom ? { splitFrom: invite.splitFrom } : {}),
+        // 3301 (H5c): which own identity it came to — the answer goes as that one.
+        ...(me && me.deviceId !== loadIdentity()?.deviceId ? { toDeviceId: me.deviceId } : {}),
       };
       // Zustimmung beim Teilen (864, CEO-Entscheidung 864d): eine Termin-Einladung eines
       // Nicht-Verwalters erscheint NICHT im Kalender, bevor sie angenommen ist — gleicher
@@ -2502,12 +2506,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2944e #1: Hülle und Aufgabe müssen dieselbe Kennung nennen — sonst
       // prüften Zustimmung und Urheber eine andere Aufgabe als die übernommene.
       if (!isTaskInviteConsistent(msg)) return neverFiled(DAY_MALFORMED_WHY);
-      const gate = gateIncomingShare({ kind: 'task', objectId: msg.task.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } });
+      const gate = gateIncomingShare({ kind: 'task', objectId: msg.task.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId, asDeviceId: me.deviceId } });
       if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
       if (gate === 'dropped') return neverFiled(
         'Diese Aufgabe ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
       );
-      handleTaskInvite(msg, me.deviceId, ownShareableName(), peerId);
+      handleTaskInvite(msg, me.deviceId, ownShareableNameAs(me.deviceId), peerId);
       // 873n/G4+G9: Ein Listen-Eintrag reist als task_invite mit gesetzter listId.
       // Er meldet sich als „Neuer Listen-Eintrag" über den 'list'-Schalter, nicht
       // als „Neue Aufgabe" über 'task' (der tote list_item_member_added-Trigger
@@ -3140,12 +3144,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Zustimmung beim Teilen (864): eine neue geteilte Liste eines Nicht-Verwalters
       // erst nach Annehmen (die mitreisenden Items kommen mit der Liste als ein Paket).
       if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
-      const gate = gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId } });
+      const gate = gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId, asDeviceId: me.deviceId } });
       if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
       if (gate === 'dropped') return neverFiled(
         'Diese Liste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
       );
-      handleTaskListInvite(msg, me.deviceId, ownShareableName(), peerId);
+      handleTaskListInvite(msg, me.deviceId, ownShareableNameAs(me.deviceId), peerId);
       if (listWasAbsent && loadTaskLists().some((l) => l.id === msg.listId)
           && decideNotif('list', { senderDeviceId: peerId }).show) {
         setToast({

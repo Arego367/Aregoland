@@ -78,8 +78,9 @@ import {
   markTombstone,
 } from "@/app/lib/device-sync-tombstones";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { listIdentities } from "@/app/lib/identities/registry";
 import { loadIdentity } from "@/app/auth/identity";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type {
   TaskInviteRevokeMessage,
   TaskListInviteRevokeMessage,
@@ -385,7 +386,7 @@ function dispatchInviteRemovalMessages(task: Task): void {
   // gemeldete Identität müssen deshalb KONTO-weit gedacht sein, nicht pro Gerät:
   // Lösche ich auf dem Zweitgerät, ist `invitedBy` bzw. mein Mitglieder-Eintrag
   // die deviceId des Erstgeräts, nicht meine eigene.
-  const myIds = new Set<string>([me.deviceId, ...loadOwnLinkedDeviceIds()]);
+  const myIds = new Set<string>([me.deviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
   const others = members
     .map((m) => m.deviceId)
     .filter((d) => d && !myIds.has(d));
@@ -398,7 +399,7 @@ function dispatchInviteRemovalMessages(task: Task): void {
       _t: "task_invite_decline",
       taskId: task.id,
       deviceId: myEntry?.deviceId ?? me.deviceId,
-      name: myEntry?.name ?? ownShareableName(),
+      name: myEntry?.name ?? ownShareableNameAs(myEntry?.deviceId),
       updatedAt: nowIso(),
     };
     const recipients = Array.from(new Set([task.invitedBy, ...others]));
@@ -455,7 +456,7 @@ function dispatchListRevokeMessages(
   if (typeof window === "undefined") return;
   const me = loadIdentity();
   if (!me) return;
-  const myIds = new Set<string>([me.deviceId, ...loadOwnLinkedDeviceIds()]);
+  const myIds = new Set<string>([me.deviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
   // Nur der Ersteller darf zurückziehen. Eine selbst angelegte Liste trägt kein
   // `invitedBy`; eine eingeladene trägt das fremde Ersteller-Konto → dann bin ich
   // nur Empfänger und schicke nichts.
@@ -1401,6 +1402,9 @@ export function isContentLockedFor(
 export function ownDeviceIds(): Set<string> {
   const me = loadIdentity();
   const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  // 3301 (H5c): the person's further identities (profiles) are me too — a task
+  // shared under a profile is the person's own, answered as that profile.
+  for (const r of listIdentities()) for (const d of r.deviceIds) own.add(d);
   own.delete("");
   return own;
 }
@@ -2193,7 +2197,7 @@ export function applyReceivedInvite(
   // Rückzug (`applyRemoteInviteRevoke` setzt dieselbe Notiz).
   const deletedAtMs = tombstonedAt(POT_TASK, incoming.id);
   if (deletedAtMs > 0) {
-    const ownIds = new Set<string>([myDeviceId, ...loadOwnLinkedDeviceIds()]);
+    const ownIds = new Set<string>([myDeviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
     const myEntry = (incoming.invitedMembers ?? []).find((m) => ownIds.has(m.deviceId));
     const myEntryTs = myEntry?.updatedAt ? Date.parse(myEntry.updatedAt) || 0 : 0;
     if (myEntryTs <= deletedAtMs) return undefined;
@@ -2285,7 +2289,7 @@ export function applyReceivedInvite(
   // went on receiving every status of mine. Only the established owner's
   // account removes; my own entry is never removed here (my leave/removal runs
   // over decline/revoke).
-  const myIds = new Set<string>([myDeviceId, ...loadOwnLinkedDeviceIds()]);
+  const myIds = new Set<string>([myDeviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
   if (existing && senderIsOwner && Array.isArray(incoming.invitedMembers)) {
     const carried = new Set(incoming.invitedMembers.map((m) => m.deviceId));
     const incomingStamp = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
@@ -2516,7 +2520,7 @@ export function applyRemoteInviteDecline(
   // dazu) → Aufgabe ist nicht mehr geteilt.
   const myIds = new Set<string>([
     loadIdentity()?.deviceId ?? "",
-    ...loadOwnLinkedDeviceIds(),
+    ...ownDeviceIds(), // 3301 (H5c): profiles too
   ]);
   const stillShared = remaining.some((m) => !myIds.has(m.deviceId));
   const next: Task = {
@@ -2658,7 +2662,7 @@ export function setListMembers(
   // erscheint der Behalten/Löschen-Banner. Eigene Geräte zählen nicht als
   // rausgeworfen (Konto-Sync). Nur der Ersteller wirft raus (Guard im Dispatch).
   const me = loadIdentity();
-  const myIds = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  const myIds = new Set<string>([me?.deviceId ?? "", ...ownDeviceIds()]); // 3301 (H5c): profiles too
   const newIds = new Set(members.map((m) => m.deviceId));
   const removed = prevMembers
     .map((m) => m.deviceId)
