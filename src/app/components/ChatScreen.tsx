@@ -1205,9 +1205,9 @@ export default function ChatScreen({
 
   // Arego-IDs fuer Glare-Resolution setzen
   useEffect(() => {
-    const identity = loadIdentity();
+    const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
     if (identity) cm.setDeviceIds(identity.deviceId, chatId);
-  }, [cm, chatId]);
+  }, [cm, chatId, roomId]);
 
 
   // CallManager Callbacks registrieren
@@ -1266,7 +1266,7 @@ export default function ChatScreen({
   // Orchestrator fächert ab Start ohnehin über alle Ziele auf (first-answer-wins).
   const pickReadyTargetRoom = useCallback((): string | null => {
     if (isGroup) return roomStatus(roomId) === 'connected' ? roomId : null;
-    const identity = loadIdentity();
+    const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
     if (!identity) return null;
     // 1661: dieselbe Ziel-Menge wie das Klingeln und der Orchestrator — aus der
     // Zeile `call`. Sie hier getrennt aufzulösen hieße, dass drei Stellen über
@@ -1300,11 +1300,11 @@ export default function ChatScreen({
    */
   const allCallTargetsRefused = useCallback((): boolean => {
     if (isGroup || !isPairRefused) return false;
-    const identity = loadIdentity();
+    const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
     if (!identity) return false;
     const targets = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
     return targets.length > 0 && targets.every((tgt) => isPairRefused(tgt.roomId));
-  }, [isGroup, chatId, isPairRefused]);
+  }, [isGroup, chatId, isPairRefused, roomId]);
 
   const startCall = useCallback(async (type: CallType) => {
     setCallError(null);
@@ -1368,11 +1368,11 @@ export default function ChatScreen({
     // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
     // Geräten Bescheid geben → ihr paralleler Ring (Fan-out) endet sofort.
     if (cm.getState() === 'incoming') {
-      const callerId = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', loadIdentity()?.deviceId);
+      const callerId = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', ownIdentityForRoom(cm.getPrimaryRoom() ?? roomId)?.deviceId);
       if (callerId) notifyCallHandledElsewhere(callerId);
     }
     await cm.acceptCall();
-  }, [cm, t]);
+  }, [cm, t, roomId]);
 
   // 426: Anruf direkt aus dem Toast/Banner annehmen. App.tsx feuert dieses Event,
   // wenn der Nutzer dort schon „Annehmen" getippt hat. Wir merken das vor und
@@ -1430,7 +1430,7 @@ export default function ChatScreen({
 
   const rejectCall = useCallback(() => {
     // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort.
-    const callerId = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', loadIdentity()?.deviceId);
+    const callerId = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', ownIdentityForRoom(cm.getPrimaryRoom() ?? roomId)?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
     cm.reject();
     // 440an: Ablehnen zusätzlich per Server-Push an den Anrufer zustellen — der
@@ -1438,7 +1438,7 @@ export default function ChatScreen({
     // schließt die Lücke, falls die Verbindung gerade nicht trägt: der Anrufer
     // verstummt sofort und sieht „Anruf abgelehnt", ohne „versuch nochmal"-Toast.
     if (!isGroup) {
-      const identity = loadIdentity();
+      const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
       if (identity) {
         void sendCallRejectPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
       }
@@ -1451,12 +1451,12 @@ export default function ChatScreen({
     const onHandledElsewhere = (e: Event) => {
       const callerDeviceId = (e as CustomEvent<CallHandledElsewhereDetail>).detail?.callerDeviceId;
       if (!callerDeviceId || cm.getState() !== 'incoming') return;
-      const myCaller = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', loadIdentity()?.deviceId);
+      const myCaller = getPeerIdFromRoomId(cm.getPrimaryRoom() ?? '', ownIdentityForRoom(cm.getPrimaryRoom() ?? roomId)?.deviceId);
       if (myCaller && myCaller === callerDeviceId) cm.reject();
     };
     window.addEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
     return () => window.removeEventListener(CALL_HANDLED_ELSEWHERE_EVENT, onHandledElsewhere);
-  }, [cm]);
+  }, [cm, roomId]);
 
   // 454cn — Keine sichtbare Verschlüsselungs-/Verifikations-Anzeige mehr (Chat
   // UND Anruf, alle Konten). Die geprüfte Signal-Linie ist durch die ID-Bindung
@@ -1589,7 +1589,7 @@ export default function ChatScreen({
       if (outgoingWakeRef.current) {
         outgoingWakeRef.current = false;
         if (!isGroup) {
-          const identity = loadIdentity();
+          const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
           if (identity) {
             // 538o: Abbruch-Push an ALLE geweckten Geräte (Fan-out), nicht nur das bekannte.
             const key = getSigningKey(identity);
@@ -1702,7 +1702,7 @@ export default function ChatScreen({
     if (cancelWake && outgoingWakeRef.current) {
       outgoingWakeRef.current = false;
       if (!isGroup) {
-        const identity = loadIdentity();
+        const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
         if (identity) {
           // 538o: Abbruch-Push an ALLE geweckten Geräte (Fan-out), nicht nur das bekannte.
           const key = getSigningKey(identity);
@@ -1791,7 +1791,7 @@ export default function ChatScreen({
     setCallType(type);
     setOutgoingDialing(true);
     if (!isGroup) {
-      const identity = loadIdentity();
+      const identity = ownIdentityForRoom(roomId); // 3301 (H4e): the identity of this conversation
       if (identity) {
         const signingKey = getSigningKey(identity);
         // 538o: Den Weck-Push an ALLE Geräte der Person fan-outen, nicht nur an das
@@ -1882,7 +1882,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [lockLine, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, allCallTargetsRefused, t]);
+  }, [lockLine, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, allCallTargetsRefused, t, roomId]);
 
   useEffect(() => {
     const handler = (e: Event) => {

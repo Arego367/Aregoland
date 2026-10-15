@@ -438,6 +438,8 @@ function resolveCallerNameForRoom(roomId: string): string {
 export interface IncomingCallInfo {
   roomId: string;
   chatId: string;
+  /** 3301 (H4e): the call is to this further own identity (a profile's conversation). */
+  identityId?: string;
   chatName: string;
   chatAvatar: string;
   callType: 'audio' | 'video';
@@ -2065,7 +2067,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Notlösung. Gleiche Quelle wie der Verwalter-Posteingang (320a).
           const me = ownIdentityForRoom(roomId);
           const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
-          const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
+          // 3301 (H4e): a call to a profile is named by the profile's contact
+          // (its row), never by what the page knows of that person.
+          const resolved = senderId && !chat.identityId ? resolveSenderDisplayName(senderId) : null;
           let chatName =
             resolved && resolved !== senderId ? resolved : chat.name;
           // 429: Letztes Sicherheitsnetz — kennt der Anrufer nirgends lokal einen
@@ -2084,6 +2088,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           setIncomingCall({
             roomId, chatId: chat.id, chatName,
             chatAvatar: chat.avatarUrl, callType: signal.callType,
+            // 3301 (H4e): the call is to this own identity („als … · über Haus X", U4).
+            ...(chat.identityId ? { identityId: chat.identityId } : {}),
             soundEnabled: decision.dnd === 'normal',
             vibrationEnabled: decision.dnd !== 'silent',
           });
@@ -2121,7 +2127,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             const ct = pendingCallOfferRef.current.callType;
             const me = ownIdentityForRoom(roomId);
             const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
-            const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
+            const resolved = senderId && !chat.identityId ? resolveSenderDisplayName(senderId) : null; // 3301 (H4e)
             const nm = resolved && resolved !== senderId ? resolved : chat.name;
             const ts = Date.now();
             const callMsg = buildCallChatMessage({ callType: ct, direction: 'missed', durationSeconds: null, timestamp: ts });

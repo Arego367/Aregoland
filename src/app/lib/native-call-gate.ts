@@ -60,6 +60,8 @@ import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { strangerCallsAllowed } from "@/app/lib/menschen-unknown";
 import { nativeSetCallContacts } from "@/app/lib/native/bridge";
+import { IDENTITY_CONTACTS_CHANGED_EVENT, listIdentityContacts } from "@/app/lib/identities/identity-contacts";
+import { readIdentityKeys } from "@/app/lib/identities/keys";
 
 /**
  * Die erlaubten Anruf-Pair-Rooms dieses Geräts.
@@ -86,6 +88,14 @@ export function allowedCallRooms(): string[] {
     // Erlaubnis-Satz. `resolveCallTargets` nimmt den Anker unverändert mit und
     // dazu nur belegte Geschwister-Geräte (**S13**, gemessen 1650e/1652c).
     for (const t of resolveCallTargets(me, c.deviceId)) rooms.add(t.roomId);
+  }
+  // 3301 (H4e): a contact of a further own identity (a profile's 1:1) rings in
+  // that identity's room — from its own device id there.
+  for (const c of listIdentityContacts()) {
+    if (!c.deviceId || isBlocked(c.deviceId)) continue;
+    const own = readIdentityKeys(c.identityId)?.deviceId;
+    if (!own) continue;
+    for (const t of resolveCallTargets(own, c.deviceId)) rooms.add(t.roomId);
   }
   return [...rooms];
 }
@@ -157,6 +167,7 @@ export function setupNativeCallContactsSync(): () => void {
     "aregoland-contacts-changed",
     "aregoland-fsk-updated",
     "aregoland-contact-request-policy-changed",
+    IDENTITY_CONTACTS_CHANGED_EVENT, // 3301 (H4e): a profile's contacts ring too
   ];
   for (const e of events) window.addEventListener(e, sync);
   return () => {

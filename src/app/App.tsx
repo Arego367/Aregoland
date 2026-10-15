@@ -303,7 +303,7 @@ function groupCallRefusal(): string | null {
 }
 
 function buildConnectingCall(room: string, callType: 'audio' | 'video'): IncomingCallInfo | null {
-  const identity = loadIdentity();
+  const identity = ownIdentityForRoom(room); // 3301 (H4e)
   const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
   if (!callerId) return null;
   const chatEntry = loadPersistedChats().find((c) => c.id === callerId || c.roomId === room);
@@ -3403,7 +3403,8 @@ export default function App() {
     const { chatId, roomId, chatName, chatAvatar } = incomingCall;
     // 506: Den eigenen Geräten melden, dass dieses Gerät den Anruf übernimmt —
     // sie beenden sofort ihren parallelen Ring (Fan-out auf alle eigenen Geräte).
-    const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
+    // 3301 (H4e): the caller read from the own identity on this side of the room.
+    const callerId = getPeerIdFromRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
     setIncomingCall(null);
     // 955: Das Anruf-Fenster bleibt stehen, bis der Chat seinen eigenen
@@ -3419,7 +3420,12 @@ export default function App() {
     // gave this callback — and the native call-listener effect that depends on
     // it — a new identity on every render too (2077). The ref always holds the
     // current `openChat`.
-    openChatRef.current?.(chatId, { id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId });
+    // 3301 (H4e): a call to a profile opens the profile's conversation.
+    const callRow = incomingCall.identityId ? loadPersistedChats().find((c) => c.roomId === roomId) : undefined;
+    openChatRef.current?.(chatId, {
+      id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId,
+      ...(callRow?.identityId ? { identityId: callRow.identityId, peerId: callRow.peerId } : {}),
+    });
 
     // Gepufferte Signale an ChatScreen weiterleiten sobald Handler registriert ist
     // 955: Mit Abbruch-Marke und Deckel. Legt der Nutzer im Aufbau-Fenster auf,
@@ -3474,18 +3480,18 @@ export default function App() {
     setAcceptedCall((c) => (c?.roomId === roomId ? null : c));
     // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort
     // (der Anrufer kennt beim Ablehnen den „ganzen Menschen lehnt ab"-Fall nicht).
-    const callerId = getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
+    // 3301 (H4e): as the own identity on this side of the room — a call to a
+    // profile is declined by the profile, to its caller.
+    const self = ownIdentityForRoom(roomId);
+    const callerId = getPeerIdFromRoomId(roomId, self?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
     manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
     // 440an: Ablehnen zuverlässig + sofort beim Anrufer ankommen lassen — auch wenn
     // der P2P-Kanal (oben) noch nicht stand. Der Server-Push verstummt den
     // Wähl-/Klingel-Bildschirm des Anrufers und zeigt „Anruf abgelehnt", ohne
     // „versuch nochmal"-Toast. chatId ist die Arego-ID des Anrufers.
-    {
-      const identity = loadIdentity();
-      if (identity) {
-        void sendCallRejectPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
-      }
+    if (self) {
+      void sendCallRejectPush(self.deviceId, getSigningKey(self), callerId ?? chatId, roomId, self.publicKeyJwk);
     }
     pendingCallOfferRef.current = null;
     pendingCallIceRef.current = [];
@@ -3543,12 +3549,13 @@ export default function App() {
     suppressSystemIncomingCallUi();
 
     // 3) Absage an den Anrufer + an die eigenen Geräte.
-    const identity = loadIdentity();
+    // 3301 (H4e): as the own identity on this side of the room.
+    const identity = ownIdentityForRoom(roomId);
     const callerId = getPeerIdFromRoomId(roomId, identity?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
     manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
     if (identity) {
-      void sendCallRejectPush(identity.deviceId, getSigningKey(identity), chatId, roomId, identity.publicKeyJwk);
+      void sendCallRejectPush(identity.deviceId, getSigningKey(identity), callerId ?? chatId, roomId, identity.publicKeyJwk);
     }
 
     // 4) Im Verlauf sichtbar machen — sonst verschwindet der Anruf spurlos.
@@ -3575,8 +3582,11 @@ export default function App() {
     rejectIncomingCall();
     const trimmed = text.trim();
     if (!trimmed || !roomId.includes(':')) return;
-    const me = identity ?? loadIdentity();
+    // 3301 (H4e): written as the own identity on this side of the room, into its row.
+    const me = ownIdentityForRoom(roomId) ?? identity ?? loadIdentity();
     if (!me) return;
+    const callRow = loadPersistedChats().find((c) => c.roomId === roomId);
+    const peerId = getPeerIdFromRoomId(roomId, me.deviceId) ?? chatId;
     const msgId = `rej-${Date.now()}`;
     const history = loadHistory(roomId);
     history.push({
@@ -3588,7 +3598,7 @@ export default function App() {
       type: 'text',
     });
     saveHistory(roomId, history);
-    updateChatLastMessage(chatId, trimmed);
+    updateChatLastMessage(callRow?.id ?? chatId, trimmed);
     setChatListVersion((v) => v + 1);
     // 506 Multi-Device Phase 4b: auch die Ablehn-Nachricht an ALLE Geräte des Anrufers
     // fächern (Fast-Path bei einem Gerät = heutiger Einzel-send). Nicht erreichte Geräte
@@ -3597,7 +3607,7 @@ export default function App() {
     // Zustellung (Kanal kann eingefroren sein). Die Nachricht liegt seit Outbox-first
     // in der Queue; der Status wechselt erst mit der Empfangs-Quittung (onDeliveryAck).
     // 1661: Wecken macht die Tür aus der Zeile `message`.
-    await fanOutText(manager, me.deviceId, chatId, trimmed, msgId, {
+    await fanOutText(manager, me.deviceId, peerId, trimmed, msgId, {
       deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
     });
   }, [incomingCall, rejectIncomingCall, manager, identity]);

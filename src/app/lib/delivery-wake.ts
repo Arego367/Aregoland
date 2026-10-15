@@ -46,6 +46,7 @@
  * verschlüsselten P2P-Weg.
  */
 
+import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { isBlocked } from '@/app/auth/contacts';
 import { getSigningKey, loadIdentity } from '@/app/auth/identity';
 import { getPeerIdFromRoomId } from '@/app/lib/app-helpers';
@@ -128,7 +129,9 @@ function candidateRooms(myDeviceId: string): string[] {
   const rooms = new Set<string>();
   const add = (roomId: string | undefined) => {
     if (!roomId || !roomId.includes(':')) return;
-    const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
+    // 3301 (H4e): the peer from the own identity on this side of the room —
+    // a profile's room counts with the profile's id, not the page's.
+    const peerId = getPeerIdFromRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId ?? myDeviceId);
     if (peerId && isBlocked(peerId)) return;
     rooms.add(roomId);
   };

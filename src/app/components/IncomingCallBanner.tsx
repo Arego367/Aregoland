@@ -12,6 +12,8 @@ import { showCallerName } from "@/app/lib/notif-content";
 export interface IncomingCallInfo {
   roomId: string;
   chatId: string;
+  /** 3301 (H4e): the call is to this further own identity (a profile's conversation; shown by U4). */
+  identityId?: string;
   chatName: string;
   chatAvatar: string;
   callType: 'audio' | 'video';
