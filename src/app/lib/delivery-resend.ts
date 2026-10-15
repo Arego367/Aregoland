@@ -55,10 +55,11 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  *
  * **SEIT 1874 IST „ohne Ausweis" NICHT MEHR DASSELBE WIE „ohne Zeile".** Zwölf
  * Sorten haben eine Zeile bekommen, damit ihre Warteschlangen-Einträge eine
- * Frist tragen; ihr Transport ist dabei geblieben, wo er war. Ihre zwölf
- * Sende-Wege stehen darum weiter in dieser Liste: `sendCalendarRsvp`,
- * `sendCalendarProposal`, `sendCalendarProposalResponse`, `sendSlotRequest`,
- * `sendSlotResponse`, `sendEventAlternativeProposal`, `sendFamilyReward`,
+ * Frist tragen; ihr Transport ist dabei geblieben, wo er war. Ihre Sende-Wege
+ * stehen darum weiter in dieser Liste (die beiden der Terminanfrage gingen mit
+ * ihr, 3300g): `sendCalendarRsvp`,
+ * `sendCalendarProposal`, `sendCalendarProposalResponse`,
+ * `sendEventAlternativeProposal`, `sendFamilyReward`,
  * `sendTaskStatusUpdate`, `sendTaskListItemStatus`, `sendTaskInviteDecline`,
  * `sendTaskApprovalReport`, `sendTaskApprovalDecision`. Was das kostet, steht
  * hier und nicht in einer Fußnote: ihr Nachsenden meldet der Sonde nichts — es
@@ -103,9 +104,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendRoomTaskRemove",
   "sendRoomTaskUpsert",
   "sendShoppingList",
-  "sendSlotRequest",
-  "sendSlotResponse",
-  "sendSlotWithdraw",
   "sendTaskApprovalDecision",
   "sendTaskApprovalReport",
   "sendTaskInviteDecline",

@@ -1074,7 +1074,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     sendTaskApprovalReport: ja, sendTaskApprovalDecision: ja, sendFamilyReward: ja,
     sendCalendarInvite: mitAusweis("sendCalendarInvite"), sendCalendarInviteCancel: mitAusweis("sendCalendarInviteCancel"),
     sendCalendarRsvp: ja, sendCalendarProposal: ja,
-    sendCalendarProposalResponse: ja, sendSlotRequest: ja, sendSlotResponse: ja, sendEventAlternativeProposal: ja,
+    sendCalendarProposalResponse: ja, sendEventAlternativeProposal: ja,
   };
   addTaskPending(raum, { kind: "task_invite", taskId: "T1", ackId: "ob-t1", attempts: 1, msg: { _t: "task_invite", taskId: "T1" } });
   addTaskPending(raum, { kind: "task_status_update", taskId: "T1", msg: { _t: "task_status_update", taskId: "T1" } });

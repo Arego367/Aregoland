@@ -149,8 +149,8 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     sendFamilyReward: ja("sendFamilyReward"),
     sendCalendarInvite: mitAusweis("sendCalendarInvite"), sendCalendarInviteCancel: mitAusweis("sendCalendarInviteCancel"),
     sendCalendarRsvp: ja("sendCalendarRsvp"), sendCalendarProposal: ja("sendCalendarProposal"),
-    sendCalendarProposalResponse: ja("sendCalendarProposalResponse"), sendSlotRequest: ja("sendSlotRequest"),
-    sendSlotResponse: ja("sendSlotResponse"), sendEventAlternativeProposal: ja("sendEventAlternativeProposal"),
+    sendCalendarProposalResponse: ja("sendCalendarProposalResponse"),
+    sendEventAlternativeProposal: ja("sendEventAlternativeProposal"),
   };
   // Through the door (Ausweis) and past it (one of the twelve), each waiting
   // for a receipt; plus one old entry without a receipt id, which its own send

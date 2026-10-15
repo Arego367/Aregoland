@@ -50,7 +50,10 @@ import {
   shouldAnswerHaveRequest,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
-import { receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { neverFiled, receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+
+/** Why a slot packet of an older client is receipted without being kept (3300g). */
+const SLOT_REQUEST_GONE_WHY = 'Terminanfragen gibt es nicht mehr (3300g) — ein Nachsenden änderte nichts.';
 import { findContactByDevice } from '@/app/lib/contact-device-rosters';
 import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
@@ -224,10 +227,6 @@ export interface P2PIdentityInfo {
    *  blanke Kennungs-Liste — er würde eine andere Gestalt still verwerfen und
    *  danach seinen Warteschlangen-Eintrag nie räumen (**P16**). */
   spreadAckCapable?: boolean;
-  /** 2944ab: Die Gegenseite kennt den Rückzug einer Terminanfrage
-   *  (`slot_withdraw`). Eine ältere Fassung hat für ihn keinen Zweig und zeigte
-   *  ihn als Chat-Text — bei jedem Nachsenden erneut. */
-  slotWithdrawCapable?: boolean;
   /** 2950q: Die Gegenseite quittiert einen Kreis-Anhang (`_ob` am
    *  `attachment_start`), sobald seine Bytes in ihrem Speicher liegen. Ein
    *  EIGENES Merkmal und nicht {@link groupAreaAckCapable}: eine Fassung davor
@@ -970,11 +969,6 @@ interface Conn {
    *  {@link peerHaveCapable}. Ohne Ansage geht die blanke Kennungs-Liste hinaus,
    *  und ohne Aussage hält dieser Absender nichts zurück. */
   peerSpreadAckCapable?: boolean;
-  /** 2944ab: Die Gegenseite nimmt den Rückzug einer Terminanfrage
-   *  (`slotWithdrawCapable`) — gesetzt und vergessen an derselben Stelle wie
-   *  {@link peerHaveCapable}. Ohne Ansage geht KEIN `slot_withdraw` hinaus:
-   *  der Rückzug bleibt dann lokal, wie vor 2944. */
-  peerSlotWithdrawCapable?: boolean;
   /** 2950q: Die Gegenseite quittiert Kreis-Anhänge (`attachmentAckCapable`) —
    *  gesetzt und vergessen an derselben Stelle wie {@link peerGroupAreaAckCapable}.
    *  Ohne Ansage räumt der eigene Sende-Erfolg den Eintrag, wie vor 2950q. */
@@ -1146,58 +1140,6 @@ export interface CalendarProposalResponseMessage extends AckablePacket {
    * Änderungen oder Absagen des Verwalters trafen beim Kind nichts.
    */
   eventId?: string;
-}
-
-// ── Slot-Request Messages (Welle D / 1080a — Persönliche Terminanfragen) ─────
-
-export interface SlotCandidate {
-  date: string;       // YYYY-MM-DD
-  start: string;      // HH:mm
-  end: string;        // HH:mm
-}
-
-export interface SlotRequestMessage extends AckablePacket {
-  _t: 'slot_request';
-  requestId: string;
-  requesterDeviceId: string;
-  requesterName: ShareableName;
-  candidates: SlotCandidate[];
-  note?: string;
-  /**
-   * Ob der Empfänger einen Gegenvorschlag schicken darf (Ping-Pong, 172e).
-   * `undefined`/`true` = erlaubt, `false` = gesperrt (nur Annehmen/Ablehnen).
-   */
-  allowCounter?: boolean;
-}
-
-export interface SlotResponseMessage extends AckablePacket {
-  _t: 'slot_response';
-  requestId: string;
-  responderDeviceId: string;
-  responderName: ShareableName;
-  kind: 'accept' | 'decline' | 'counter';
-  chosenSlot?: SlotCandidate;
-  counterSlot?: SlotCandidate;
-  note?: string;
-  /**
-   * 2944c #8: bei `accept` die Kennung des Termins, den die zusagende Seite
-   * angelegt hat. Die Gegenseite legt ihn darunter als Einladung ab — ein
-   * Termin auf beiden Seiten, eine Kennung. Fehlt sie (Absender von vor 2944),
-   * entsteht wie bisher kein Termin.
-   */
-  eventId?: string;
-}
-
-/**
- * 2944c #7: der Steller zieht seine Terminanfrage zurück. Vorher blieb der
- * Rückzug lokal — die geparkte Anfrage ging trotzdem hinaus, der Empfänger
- * konnte zusagen, und seine Zusage verschluckte der `withdrawn`-Riegel beim
- * Steller. Der Empfänger setzt die Anfrage auf `withdrawn`.
- */
-export interface SlotWithdrawMessage extends AckablePacket {
-  _t: 'slot_withdraw';
-  requestId: string;
-  requesterDeviceId: string;
 }
 
 // ── Konflikt-Management (Welle D / 1080b) ───────────────────────────────────
@@ -2318,9 +2260,6 @@ export class P2PManager {
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) | null = null;
   private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => ReceiptResult) | null = null;
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) | null = null;
-  private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => ReceiptResult) | null = null;
-  private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => ReceiptResult) | null = null;
-  private slotWithdrawCb: ((roomId: string, msg: SlotWithdrawMessage) => ReceiptResult) | null = null;
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) | null = null;
   private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
   private absenceRelayCb: ((roomId: string, msg: AbsenceRelayP2PMessage) => void) | null = null;
@@ -2671,27 +2610,11 @@ export class P2PManager {
       this.haveCapWaiters.set(roomId, list);
     });
   }
-  /**
-   * 2944ab: Nimmt die Gegenseite den Rückzug einer Terminanfrage? Wartet wie
-   * {@link awaitHaveCapability} auf ihre Vorstellung. `true`/`false` steht fest;
-   * `null` heisst „weiss man noch nicht" (keine Leitung, Vorstellung nicht
-   * gekommen) — dann bleibt der Eintrag liegen und wird beim nächsten Lauf
-   * neu gefragt.
-   */
-  async slotWithdrawSupport(roomId: string): Promise<boolean | null> {
-    await this.awaitHaveCapability(roomId);
-    const c = this.conns.get(roomId);
-    if (!c || c.peerHaveCapable === undefined) return null;
-    return c.peerSlotWithdrawCapable === true;
-  }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => ReceiptResult) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) { this.calendarRsvpCb = cb; }
   onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => ReceiptResult) { this.calendarProposalCb = cb; }
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) { this.calendarProposalResponseCb = cb; }
-  onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => ReceiptResult) { this.slotRequestCb = cb; }
-  onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => ReceiptResult) { this.slotResponseCb = cb; }
-  onSlotWithdraw(cb: (roomId: string, msg: SlotWithdrawMessage) => ReceiptResult) { this.slotWithdrawCb = cb; }
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) { this.eventAlternativeProposalCb = cb; }
   onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
   onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayP2PMessage) => void) { this.absenceRelayCb = cb; }
@@ -3713,45 +3636,6 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'calendar_proposal_response');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** Sendet eine persönliche Terminanfrage (1080a) */
-  async sendSlotRequest(roomId: string, request: SlotRequestMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(request), 'slot_request');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** Sendet die Antwort auf eine persönliche Terminanfrage (1080a) */
-  async sendSlotResponse(roomId: string, response: SlotResponseMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'slot_response');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** 2944c #7: Rückzug einer eigenen Terminanfrage an den Empfänger. */
-  async sendSlotWithdraw(roomId: string, msg: SlotWithdrawMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    // 2944ab: nie an eine Gegenseite, die ihn nicht angesagt hat — dort stünde
-    // er als Chat-Text. Die Aufrufer fragen vorher `slotWithdrawSupport`.
-    if (c.peerSlotWithdrawCapable !== true) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'slot_withdraw');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -5505,7 +5389,6 @@ export class P2PManager {
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
       payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
-      payload.slotWithdrawCapable = true; // 2944ab: Rückzug einer Terminanfrage verstanden
       payload.attachmentAckCapable = true; // 2950q: Kreis-Anhänge werden quittiert, wenn sie liegen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 2943 (K MED 2 / Aras 2943t): the name travels per recipient, by the same
@@ -5628,7 +5511,6 @@ export class P2PManager {
           c.peerGroupTimelineAckCapable = info.groupTimelineAckCapable === true; // 1758m
           c.peerPlanAckCapable = info.planAckCapable === true; // 1975
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
-          c.peerSlotWithdrawCapable = info.slotWithdrawCapable === true; // 2944ab
           c.peerAttachmentAckCapable = info.attachmentAckCapable === true; // 2950q
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
@@ -6221,30 +6103,15 @@ export class P2PManager {
               if (response._ob) this.ackWhenFiled(c.roomId, [response._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
-        } else if (msg.t === 'slot_request') {
+        } else if (msg.t === 'slot_request' || msg.t === 'slot_response' || msg.t === 'slot_withdraw') {
+          // 3300g: „Termin anfragen" is gone (5.33). An older client may still
+          // send these packets; they are dropped here — never shown as chat
+          // text — and receipted as „never filed", so the sender's outbox
+          // stops retrying instead of sending them for a week.
           try {
-            const request = JSON.parse(text) as SlotRequestMessage;
-            if (request._t === 'slot_request') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.slotRequestCb?.(c.roomId, request);
-              if (request._ob) this.ackWhenFiled(c.roomId, [request._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'slot_response') {
-          try {
-            const response = JSON.parse(text) as SlotResponseMessage;
-            if (response._t === 'slot_response') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.slotResponseCb?.(c.roomId, response);
-              if (response._ob) this.ackWhenFiled(c.roomId, [response._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'slot_withdraw') {
-          try {
-            const withdraw = JSON.parse(text) as SlotWithdrawMessage;
-            if (withdraw._t === 'slot_withdraw') {
-              const filed = this.slotWithdrawCb?.(c.roomId, withdraw);
-              if (withdraw._ob) this.ackWhenFiled(c.roomId, [withdraw._ob], filed, 'door-ack');
+            const packet = JSON.parse(text) as { _ob?: unknown };
+            if (typeof packet._ob === 'string') {
+              this.ackWhenFiled(c.roomId, [packet._ob], neverFiled(SLOT_REQUEST_GONE_WHY), 'door-ack');
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'event_alternative_proposal') {
@@ -6833,7 +6700,6 @@ export class P2PManager {
     c.peerGroupAreaAckCapable = undefined; // 1758l
     c.peerGroupTimelineAckCapable = undefined; // 1758m
     c.peerSpreadAckCapable = undefined; // 1818
-    c.peerSlotWithdrawCapable = undefined; // 2944ab
     c.peerAttachmentAckCapable = undefined; // 2950q
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.

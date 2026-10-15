@@ -40,9 +40,6 @@ import type {
   CalendarRsvpMessage,
   CalendarProposalMessage,
   CalendarProposalResponseMessage,
-  SlotRequestMessage,
-  SlotResponseMessage,
-  SlotWithdrawMessage,
   EventAlternativeProposalMessage,
 } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
@@ -464,24 +461,12 @@ export interface PendingProposalResponse {
   response: CalendarProposalResponseMessage;
 }
 
-export interface PendingSlotRequest {
-  kind: "slot_request";
-  requestId: string;
-  request: SlotRequestMessage;
-}
-
-export interface PendingSlotResponse {
-  kind: "slot_response";
-  requestId: string;
-  response: SlotResponseMessage;
-}
-
-/** 2944c #7: Rückzug einer eigenen Terminanfrage. */
-export interface PendingSlotWithdraw {
-  kind: "slot_withdraw";
-  requestId: string;
-  withdraw: SlotWithdrawMessage;
-}
+/**
+ * The kinds the appointment requests parked here until 3300g (5.33). None is
+ * written any more; an entry an older version left in the queue is cleared by
+ * the flush, never sent.
+ */
+const FORMER_SLOT_KINDS: ReadonlySet<string> = new Set(["slot_request", "slot_response", "slot_withdraw"]);
 
 // Welle D / 1080b — Konflikt-Gegenvorschlag
 export interface PendingEventAlternativeProposal {
@@ -520,17 +505,13 @@ export type PendingCalendarItem = (
   | PendingRsvp
   | PendingProposal
   | PendingProposalResponse
-  | PendingSlotRequest
-  | PendingSlotResponse
-  | PendingSlotWithdraw
   | PendingEventAlternativeProposal
 ) & PendingCalendarMeta;
 
 function pendingItemKey(item: PendingCalendarItem): string {
   if (item.kind === "invite" || item.kind === "rsvp" || item.kind === "invite_cancel") return item.eventId;
   if (item.kind === "proposal" || item.kind === "proposal_response") return item.proposalId;
-  if (item.kind === "event_alternative_proposal") return item.proposalId;
-  return item.requestId;
+  return item.proposalId;
 }
 
 /**
@@ -539,7 +520,7 @@ function pendingItemKey(item: PendingCalendarItem): string {
  *
  * Die Funktionen behalten ihre Form und uebersetzen nur noch: der Aufrufer denkt
  * in Paar-RAEUMEN, der Topf fuehrt je ZIEL-GERAET. Der ganze Speicher zieht um,
- * nicht der Teil, der reisen darf — von den acht Arten haben zwei eine Zeile in
+ * nicht der Teil, der reisen darf — von den Arten haben zwei eine Zeile in
  * der Zustell-Tabelle, die uebrigen liegen mit im Topf und gehen nie an ein
  * Schwestergeraet.
  */
@@ -582,11 +563,7 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
     // resending the invitation from its stored payload — and the appointment
     // would show „nicht zugestellt" because of somebody who is no longer
     // invited (a false No, **P16**).
-    if (item.kind === "invite_cancel" && q?.kind === "invite" && q.eventId === item.eventId) return true;
-    // 2944c #7: the same for a withdrawn slot request — the still parked
-    // request must not go out after its withdrawal (the recipient could accept
-    // it, and the answer would hit the `withdrawn` latch here).
-    return item.kind === "slot_withdraw" && q?.kind === "slot_request" && q.requestId === item.requestId;
+    return item.kind === "invite_cancel" && q?.kind === "invite" && q.eventId === item.eventId;
   });
   if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
   const { attempts: schon, triesUntil: _t, ...auftrag } = item;
@@ -670,6 +647,15 @@ export function endCalendarPendingTrying(
     const q = o.order as unknown as PendingCalendarItem;
     if (q?.kind === kind && pendingItemKey(q) === key) setOrderDeadlines(target, until, o.receipt);
   }
+}
+
+/** Clear the queue entries of kinds that no longer exist (3300g) for this room's target. */
+function dropFormerSlotEntries(roomId: string): void {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  const weg = calendarOrders(target).filter((o) =>
+    FORMER_SLOT_KINDS.has(String((o.order as unknown as { kind?: unknown })?.kind)));
+  if (weg.length) removeOrders(target, weg.map((o) => o.receipt));
 }
 
 export function removeCalendarPending(
@@ -814,12 +800,6 @@ export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"])
       return "calendar-proposal";
     case "proposal_response":
       return "calendar-proposal-response";
-    case "slot_request":
-      return "slot-request";
-    case "slot_response":
-      return "slot-response";
-    case "slot_withdraw":
-      return "slot-withdraw";
     case "event_alternative_proposal":
       return "calendar-counter";
   }
@@ -999,7 +979,7 @@ export function buildCalendarInviteMessage(
  * Mount-Durchgang (`use-calendar-sync-outbox`).
  *
  * ES WAREN ZWEI KETTEN, UND SIE WAREN VERSCHIEDEN: der Mount-Durchgang kannte
- * `slot_request`/`slot_response`, der Reconnect-Flush nicht. Ein solcher Eintrag
+ * `slot_request`/`slot_response` (Terminanfragen, seit 3300g fort), der Reconnect-Flush nicht. Ein solcher Eintrag
  * am Anfang der Warteschlange blieb dort auf `ok = false` stehen und blockierte
  * beim Wiederverbinden den ganzen Room — dieselbe Divergenz, die bei den
  * Aufgaben schon einmal aufgeräumt wurde (**A13**). Der `never`-Wächter unten
@@ -1041,6 +1021,12 @@ async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string
   setCalendarPendingDeadlines(roomId);
   const items = loadCalendarPending(roomId);
   for (const item of items) {
+    // 3300g: an appointment request an older version parked goes without a
+    // send — the feature is gone, and a stuck first entry would block the room.
+    if (FORMER_SLOT_KINDS.has((item as { kind: string }).kind)) {
+      dropFormerSlotEntries(roomId);
+      continue;
+    }
     // 1831: Ist das Versuchen vorbei, wird nicht mehr gesendet — und der
     // Eintrag bleibt trotzdem liegen: er steht beim Absender als „nicht
     // zugestellt" und kann erneut gesendet werden (**P16**). `continue` statt
@@ -1087,23 +1073,6 @@ async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string
     } else if (item.kind === "proposal_response") {
       ok = await manager.sendCalendarProposalResponse(roomId, item.response);
       key = item.proposalId;
-    } else if (item.kind === "slot_request") {
-      ok = await manager.sendSlotRequest(roomId, item.request);
-      key = item.requestId;
-    } else if (item.kind === "slot_response") {
-      ok = await manager.sendSlotResponse(roomId, item.response);
-      key = item.requestId;
-    } else if (item.kind === "slot_withdraw") {
-      // 2944ab: eine Gegenseite ohne Ansage kennt den Rückzug nicht und zeigte
-      // ihn als Chat-Text. Dann bleibt er lokal, wie vor 2944: Eintrag räumen.
-      const support = await manager.slotWithdrawSupport(roomId);
-      if (support === false) {
-        removeCalendarPending(roomId, "slot_withdraw", item.requestId);
-        continue;
-      }
-      // Unbekannt (Vorstellung nicht gekommen): wie ein Fehlschlag, liegen lassen.
-      ok = support === true ? await manager.sendSlotWithdraw(roomId, item.withdraw) : false;
-      key = item.requestId;
     } else if (item.kind === "event_alternative_proposal") {
       ok = await manager.sendEventAlternativeProposal(roomId, item.message);
       key = item.proposalId;

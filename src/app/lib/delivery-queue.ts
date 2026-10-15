@@ -968,9 +968,6 @@ export function mayIDeliver(
   "family-reward",
   "calendar-proposal",
   "calendar-proposal-response",
-  "slot-request",
-  "slot-response",
-  "slot-withdraw",
   "calendar-counter",
 ]);
 

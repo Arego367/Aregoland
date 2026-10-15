@@ -96,7 +96,7 @@ import {
 } from "@/app/lib/calendar-invitations";
 import { chatSending, noteSendingReached } from "@/app/lib/sending-ledger";
 import { SENDING_RESEND_EVENT, type SendingResendDetail } from "@/app/lib/sending-resend";
-import { applyAcceptedSlotEvent, applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
+import { applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
   loadRestoreAsk,
   markRestoreAskSent,
@@ -118,12 +118,8 @@ import {
 } from "@/app/lib/calendar-resync";
 import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
 import {
-  isSlotAnswerFromCounterpart, receiveSlotRequest, receiveSlotWithdraw, updateSlotOutboxStatus, updateSlotRequestStatus,
-  SLOT_FOREIGN_WHY, SLOT_WITHDRAW_NO_ENTRY_WHY,
-} from "@/app/lib/slot-requests";
-import {
   DAY_MALFORMED_WHY, parseCalendarInvite, parseCalendarProposal, parseCalendarProposalResponse,
-  parseEventAlternativeProposal, parseSlotRequest, parseSlotResponse, parseSlotWithdraw,
+  parseEventAlternativeProposal,
 } from "@/app/lib/day-wire-guard";
 import { addEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
 import {
@@ -214,7 +210,7 @@ import {
   CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
   TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
-  SLOT_NO_ENTRY_WHY, REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
+  REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -2411,94 +2407,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
-    // 1975: die Anfrage liegt danach in der Inbox — das ist das Urteil.
-    // 2944c #2/#19, 2944e #10: geprüfte Form, Steller an der Leitung belegt,
-    // eine liegende Anfrage wird nicht überschrieben (`receiveSlotRequest`).
-    manager.onSlotRequest((roomId, rawRequest) => {
-      const request = parseSlotRequest(rawRequest);
-      if (!request) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
-      if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      const result = receiveSlotRequest({
-        requestId: request.requestId,
-        requesterDeviceId: request.requesterDeviceId,
-        requesterName: request.requesterName,
-        candidates: request.candidates,
-        note: request.note,
-        allowCounter: request.allowCounter,
-      }, getPeerIdFromRoomId(roomId, me.deviceId));
-      if (result === 'unproven') return notYetFiled(SENDER_UNPROVEN_WHY);
-      if (result === 'foreign') return neverFiled(SLOT_FOREIGN_WHY);
-      return FILED;
-    });
-
-    // 2944c #7: der Steller zieht seine Anfrage zurück.
-    manager.onSlotWithdraw((roomId, rawWithdraw) => {
-      const withdraw = parseSlotWithdraw(rawWithdraw);
-      if (!withdraw) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
-      if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      const result = receiveSlotWithdraw(withdraw, getPeerIdFromRoomId(roomId, me.deviceId));
-      if (result === 'unproven') return notYetFiled(SENDER_UNPROVEN_WHY);
-      if (result === 'foreign') return neverFiled(SLOT_FOREIGN_WHY);
-      if (result === 'none') return neverFiled(SLOT_WITHDRAW_NO_ENTRY_WHY);
-      return FILED;
-    });
-
-    manager.onSlotResponse((roomId, rawResponse) => {
-      const response = parseSlotResponse(rawResponse);
-      if (!response) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
-      if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      // 2944c #19, 2944e #10: die Antwort gilt nur von der Gegenseite des
-      // Eintrags, den sie trifft — an der Leitung belegt, nicht am Paket.
-      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!isSenderAccountProven(response.responderDeviceId, peerId)
-          || !isSlotAnswerFromCounterpart(response.requestId, peerId)) {
-        return notYetFiled(SENDER_UNPROVEN_WHY);
-      }
-      const status = response.kind === 'accept' ? 'accepted'
-        : response.kind === 'decline' ? 'declined'
-        : 'countered';
-      const slot = response.chosenSlot ?? response.counterSlot;
-      // Ping-Pong (172e): ein eingehender Gegenvorschlag stammt von der
-      // Gegenseite → counterFromMe=false (ich bin am Zug). Die Antwort kann
-      // sowohl meinen Outbox-Eintrag (ich war der Steller) als auch meinen
-      // Inbox-Eintrag (ich hatte selbst gekontert) betreffen — wer die ID
-      // führt, wird aktualisiert. Outbox zuerst (deckt withdrawn-Guard ab).
-      const counterFromMe = response.kind === 'counter' ? false : undefined;
-      const inOutbox = updateSlotOutboxStatus(response.requestId, status, slot, response.note, counterFromMe);
-      // 1975: quittiert wird, was WIRKLICH getroffen wurde. Liegt zu dieser
-      // Antwort hier weder ein gestellter noch ein bekommener Eintrag, kommt
-      // sie nie an: beide Listen reisen nicht (`stays: "unserved"`), und
-      // geantwortet wird an genau das Gerät, das gefragt hat. Also `never` und
-      // trotzdem quittiert — das Schweigen wäre sonst die Auskunft „hier hat
-      // jemand seine Anfrage gelöscht" (**P9**).
-      const inInbox = inOutbox || updateSlotRequestStatus(response.requestId, status, slot, counterFromMe);
-      // 2944c #8: die Zusage bringt den Termin der Gegenseite mit — hier unter
-      // derselben Kennung als ihre Einladung (nur, wenn die Zusage gegolten hat).
-      if (response.kind === 'accept' && response.eventId && response.chosenSlot) {
-        applyAcceptedSlotEvent({
-          requestId: response.requestId,
-          eventId: response.eventId,
-          slot: response.chosenSlot,
-          organizerDeviceId: response.responderDeviceId,
-          organizerName: response.responderName,
-        });
-      }
-      window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
-        detail: {
-          requestId: response.requestId,
-          responderDeviceId: response.responderDeviceId,
-          responderName: response.responderName,
-          kind: response.kind,
-          chosenSlot: response.chosenSlot,
-          counterSlot: response.counterSlot,
-          note: response.note,
-        },
-      }));
-      return inInbox ? FILED : neverFiled(SLOT_NO_ENTRY_WHY);
-    });
+    // 3300g: „Termin anfragen" is gone — `slot_request`/`slot_response`/
+    // `slot_withdraw` of an older client are dropped and receipted in the
+    // manager itself (`p2p-manager.ts`), no handler here.
 
     // 1975: der Gegenvorschlag liegt danach in der Konflikt-Liste — das Urteil.
     manager.onEventAlternativeProposal((roomId, rawAlt) => {

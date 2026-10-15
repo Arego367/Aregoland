@@ -16,6 +16,8 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'device_roster', 'profile_share',
   'calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp',
   'calendar_proposal', 'calendar_proposal_response',
+  // 3300g: the appointment request is gone, but an older client may still
+  // send its three packets — they stay here so they never render as chat text.
   'slot_request', 'slot_response', 'slot_withdraw', 'event_alternative_proposal',
   // 2944e #23: die Rückholung (901/901b/901c) — fiel ihr Umschlag-Typ weg,
   // stand das Paket als rohes JSON im Chat.

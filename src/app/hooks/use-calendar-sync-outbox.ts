@@ -369,75 +369,6 @@ export function useCalendarSyncOutbox(opts: {
       if (!sent) wakePeer(detail.childDeviceId, 'calendar');
     };
 
-    // Aufgabe 1080a: Persönliche Terminanfrage senden
-    const onSendSlotRequest = async (e: Event) => {
-      const detail = (e as CustomEvent<{ request: import('@/app/lib/p2p-manager').SlotRequestMessage; recipientDeviceId: string }>).detail;
-      if (!detail?.request || !detail?.recipientDeviceId) return;
-      if (detail.recipientDeviceId === myDeviceId) return;
-      const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
-      // 1975: mit Quittungs-Kennung — eine Terminanfrage, die drüben auf nichts
-      // passte, war bis hierher still weg.
-      const ackId = makeAckId();
-      const request = { ...detail.request, _ob: ackId };
-      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
-      addCalendarPending(roomId, { kind: 'slot_request', requestId: request.requestId, request, ackId });
-      const sent = await manager.sendSlotRequest(roomId, request);
-      if (sent && !wartetAufQuittung('slot-request', roomId, ackId)) {
-        removeCalendarPending(roomId, 'slot_request', request.requestId);
-      }
-      if (!sent) wakePeer(detail.recipientDeviceId, 'calendar');
-    };
-
-    // Aufgabe 1080a: Antwort auf Terminanfrage senden
-    const onSendSlotResponse = async (e: Event) => {
-      const detail = (e as CustomEvent<{ response: import('@/app/lib/p2p-manager').SlotResponseMessage; recipientDeviceId: string }>).detail;
-      if (!detail?.response || !detail?.recipientDeviceId) return;
-      if (detail.recipientDeviceId === myDeviceId) return;
-      const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
-      // 1975: mit Quittungs-Kennung (wie die Anfrage darüber).
-      const ackId = makeAckId();
-      const response = { ...detail.response, _ob: ackId };
-      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
-      addCalendarPending(roomId, { kind: 'slot_response', requestId: response.requestId, response, ackId });
-      const sent = await manager.sendSlotResponse(roomId, response);
-      if (sent && !wartetAufQuittung('slot-response', roomId, ackId)) {
-        removeCalendarPending(roomId, 'slot_response', response.requestId);
-      }
-      if (!sent) wakePeer(detail.recipientDeviceId, 'calendar');
-    };
-
-    // 2944c #7: Rückzug einer eigenen Terminanfrage. Das Vormerken räumt
-    // eine noch wartende Anfrage derselben Kennung (`addCalendarPending`) —
-    // kam sie nie hinaus, findet der Empfänger zum Rückzug nichts und
-    // quittiert ihn trotzdem (`never`).
-    const onSendSlotWithdraw = async (e: Event) => {
-      const detail = (e as CustomEvent<{ requestId: string; recipientDeviceId: string }>).detail;
-      if (!detail?.requestId || !detail?.recipientDeviceId) return;
-      if (detail.recipientDeviceId === myDeviceId) return;
-      const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
-      const ackId = makeAckId();
-      const withdraw = {
-        _t: 'slot_withdraw' as const,
-        requestId: detail.requestId,
-        requesterDeviceId: myDeviceId,
-        _ob: ackId,
-      };
-      addCalendarPending(roomId, { kind: 'slot_withdraw', requestId: detail.requestId, withdraw, ackId });
-      // 2944ab: eine Gegenseite ohne Ansage bekommt nichts — dort stünde er als
-      // Chat-Text. Der Rückzug bleibt dann lokal (wie vor 2944), der Eintrag geht.
-      // Unbekannt (keine Leitung) → liegen lassen, der Nachsende-Lauf fragt neu.
-      const support = await manager.slotWithdrawSupport(roomId);
-      if (support === false) {
-        removeCalendarPending(roomId, 'slot_withdraw', detail.requestId);
-        return;
-      }
-      const sent = await manager.sendSlotWithdraw(roomId, withdraw);
-      if (sent && !wartetAufQuittung('slot-withdraw', roomId, ackId)) {
-        removeCalendarPending(roomId, 'slot_withdraw', detail.requestId);
-      }
-      if (!sent) wakePeer(detail.recipientDeviceId, 'revoke');
-    };
-
     // Welle D / 1080b: Konflikt-Gegenvorschlag senden
     const onSendEventAlt = async (e: Event) => {
       const detail = (e as CustomEvent<{
@@ -1066,9 +997,6 @@ export function useCalendarSyncOutbox(opts: {
     listenEarly(window, 'aregoland-send-calendar-rsvp', onSendRsvp, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-calendar-proposal', onSendProposal, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-calendar-proposal-response', onSendProposalResponse, 'use-calendar-sync-outbox');
-    listenEarly(window, 'aregoland-send-slot-request', onSendSlotRequest, 'use-calendar-sync-outbox');
-    listenEarly(window, 'aregoland-send-slot-response', onSendSlotResponse, 'use-calendar-sync-outbox');
-    listenEarly(window, 'aregoland-send-slot-withdraw', onSendSlotWithdraw, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-event-alternative-proposal', onSendEventAlt, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-task-invite', onSendTaskInvite, 'use-calendar-sync-outbox');
     // Buchungen (Ausgabe/Quittung) und Wünsche/Anfragen — gleicher Fanout.
@@ -1430,10 +1358,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
       window.removeEventListener('aregoland-send-calendar-proposal', onSendProposal);
       window.removeEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
-      window.removeEventListener('aregoland-send-slot-request', onSendSlotRequest);
       window.removeEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
-      window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
-      window.removeEventListener('aregoland-send-slot-withdraw', onSendSlotWithdraw);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
       window.removeEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
       window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);

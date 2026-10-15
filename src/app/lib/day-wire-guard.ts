@@ -1,16 +1,16 @@
 /**
  * Eingangs-Prüfung der Tag-Pakete (2944c #2/#21, 2944e #2).
  *
- * Termin-Einladung, Kind-Wunsch, Verwalter-Antwort, Terminanfrage, Antwort,
- * Rückzug, Gegenvorschlag und die Termine einer Rückholung kamen als
- * `JSON.parse(…) as …` herein und wurden so abgelegt. Ein Paket ohne
- * `startTime` brachte `a.startTime.localeCompare` zum Absturz, eine Anfrage
- * ohne `candidates` `request.candidates.length`, ein Name als Objekt `.trim()`.
+ * Termin-Einladung, Kind-Wunsch, Verwalter-Antwort, Gegenvorschlag und die
+ * Termine einer Rückholung kamen als `JSON.parse(…) as …` herein und wurden so
+ * abgelegt. Ein Paket ohne `startTime` brachte `a.startTime.localeCompare` zum
+ * Absturz, ein Name als Objekt `.trim()`. (Die Terminanfrage gibt es seit 3300g
+ * nicht mehr — ihre Pakete verwirft der Empfang ungeprüft, `p2p-manager.ts`.)
  * Der kaputte Eintrag lag danach im Speicher, reiste per Geräte-Sync auf die
  * eigenen anderen Geräte, und der Kalender stürzte dort genauso ab.
  *
  * Darum prüft jede Sorte hier VOR dem Ablegen: Typen, Datums- und Uhrzeit-Form,
- * Dauer, Spannen-Länge, Längen, höchstens {@link SLOT_CANDIDATES_MAX} Fenster. Zurück kommt
+ * Dauer, Spannen-Länge, Längen. Zurück kommt
  * ein frisches Objekt mit genau den bekannten Feldern, oder `null`.
  *
  * Was abgewiesen und was gekürzt wird:
@@ -32,10 +32,6 @@ import type {
   CalendarProposalMessage,
   CalendarProposalResponseMessage,
   EventAlternativeProposalMessage,
-  SlotCandidate,
-  SlotRequestMessage,
-  SlotResponseMessage,
-  SlotWithdrawMessage,
 } from "@/app/lib/p2p-manager";
 
 /**
@@ -45,8 +41,6 @@ import type {
 export const DAY_MALFORMED_WHY =
   "Das Paket hat nicht die Form seiner Sorte (Kennung, Datum, Uhrzeit, Dauer oder Zeit-Fenster fehlen oder sind unbrauchbar; `day-wire-guard.ts`). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
 
-/** Höchstzahl Zeit-Fenster einer Terminanfrage. */
-export const SLOT_CANDIDATES_MAX = 20;
 export const WIRE_ID_MAX = 200;
 export const TITLE_MAX = 300;
 export const NOTE_MAX = 2000;
@@ -263,70 +257,6 @@ export function parseCalendarProposalResponse(raw: unknown): CalendarProposalRes
     ...(text(o.declineNote, NOTE_MAX) ? { declineNote: text(o.declineNote, NOTE_MAX) } : {}),
     ...(isWireId(o.eventId) ? { eventId: o.eventId } : {}),
   };
-}
-
-// ── Terminanfrage (1080a) ────────────────────────────────────────────────────
-
-export function parseSlotCandidate(raw: unknown): SlotCandidate | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isYmd(o.date) || !isHm(o.start) || !isHm(o.end) || o.start >= o.end) return null;
-  return { date: o.date, start: o.start, end: o.end };
-}
-
-export function parseSlotRequest(raw: unknown): SlotRequestMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.requestId) || !isWireId(o.requesterDeviceId)) return null;
-  if (!Array.isArray(o.candidates) || o.candidates.length === 0 || o.candidates.length > SLOT_CANDIDATES_MAX) return null;
-  const candidates: SlotCandidate[] = [];
-  for (const c of o.candidates) {
-    const parsed = parseSlotCandidate(c);
-    if (!parsed) return null;
-    candidates.push(parsed);
-  }
-  if (o.allowCounter !== undefined && typeof o.allowCounter !== "boolean") return null;
-  return {
-    _t: "slot_request",
-    requestId: o.requestId,
-    requesterDeviceId: o.requesterDeviceId,
-    requesterName: wireNameCapped(o.requesterName),
-    candidates,
-    ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
-    ...(typeof o.allowCounter === "boolean" ? { allowCounter: o.allowCounter } : {}),
-  };
-}
-
-export function parseSlotResponse(raw: unknown): SlotResponseMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.requestId) || !isWireId(o.responderDeviceId)) return null;
-  if (o.kind !== "accept" && o.kind !== "decline" && o.kind !== "counter") return null;
-  const chosen = o.chosenSlot === undefined || o.chosenSlot === null ? undefined : parseSlotCandidate(o.chosenSlot);
-  const counter = o.counterSlot === undefined || o.counterSlot === null ? undefined : parseSlotCandidate(o.counterSlot);
-  if (chosen === null || counter === null) return null;
-  // Eine Zusage ohne Fenster und ein Gegenvorschlag ohne Fenster sagen nichts.
-  if (o.kind === "accept" && !chosen) return null;
-  if (o.kind === "counter" && !counter) return null;
-  if (o.eventId !== undefined && o.eventId !== null && !isWireId(o.eventId)) return null;
-  return {
-    _t: "slot_response",
-    requestId: o.requestId,
-    responderDeviceId: o.responderDeviceId,
-    responderName: wireNameCapped(o.responderName),
-    kind: o.kind,
-    ...(chosen ? { chosenSlot: chosen } : {}),
-    ...(counter ? { counterSlot: counter } : {}),
-    ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
-    ...(o.kind === "accept" && isWireId(o.eventId) ? { eventId: o.eventId } : {}),
-  };
-}
-
-export function parseSlotWithdraw(raw: unknown): SlotWithdrawMessage | null {
-  const o = obj(raw);
-  if (!o) return null;
-  if (!isWireId(o.requestId) || !isWireId(o.requesterDeviceId)) return null;
-  return { _t: "slot_withdraw", requestId: o.requestId, requesterDeviceId: o.requesterDeviceId };
 }
 
 // ── Konflikt-Gegenvorschlag (1080b) ──────────────────────────────────────────

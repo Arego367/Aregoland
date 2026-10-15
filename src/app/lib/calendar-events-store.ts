@@ -20,10 +20,6 @@ import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { scheduleReminder } from "@/app/lib/reminder-scheduler";
 import { generateId } from "@/app/lib/random-id";
 import { addInvitation, loadInvitations, updateRsvp } from "@/app/lib/calendar-invitations";
-import type { SlotCandidate } from "@/app/lib/p2p-manager";
-import { loadSlotOutbox, loadSlotRequests } from "@/app/lib/slot-requests";
-import { durationFromMinutes } from "@/app/lib/event-span";
-import i18n from "@/i18n/i18n";
 
 export const CALENDAR_EVENTS_KEY = CAL_EVENTS_KEY;
 
@@ -260,90 +256,3 @@ export function applyReceivedProposalResponse(res: {
 const PROPOSAL_NO_OUTBOX_WHY =
   "Zu dieser Antwort liegt auf diesem Gerät kein Wunsch: Die Outbox der Kind-Vorschläge reist nicht (`stays: \"unserved\"`), und geantwortet wird an genau das Gerät, das gefragt hat — ein zweiter Anlauf fände dieselbe leere Stelle. Der Wunsch ist hier gelöscht worden, und das ist eine Entscheidung dieses Geräts.";
 
-// ── Zugesagte Terminanfrage → ein Termin auf BEIDEN Seiten (2944c #8) ───────
-//
-// Aras-Entscheidung: eine angenommene Terminanfrage wird auf beiden Seiten ein
-// echter Termin mit EINER Kennung. Wer zusagt, legt den Termin an (er ist
-// Organisator, die Gegenseite zugesagter Eingeladener) und schickt die Kennung
-// in der `slot_response` mit; die Gegenseite legt ihn darunter als seine
-// Einladung ab — wie beim Kind-Wunsch (#6). Vorher entstand auf keiner Seite ein
-// Termin, und das vereinbarte Fenster lebte nur in der Anfragen-Liste.
-
-function slotMinutes(slot: SlotCandidate): number {
-  const [sh, sm] = slot.start.split(":").map(Number);
-  const [eh, em] = slot.end.split(":").map(Number);
-  return Math.max(15, eh * 60 + em - (sh * 60 + sm));
-}
-
-/** Titel des vereinbarten Termins — lokal gebildet, mit dem Namen der Gegenseite. */
-function slotEventTitle(peerName: string): string {
-  return i18n.t("calendar.slotEvent.title", { name: peerName, interpolation: { escapeValue: false } });
-}
-
-/**
- * Die zusagende Seite: den Termin anlegen und seine Kennung zurückgeben — sie
- * reist in der `slot_response` zur Gegenseite.
- */
-export function addAcceptedSlotEvent(args: {
-  slot: SlotCandidate;
-  myDeviceId: string;
-  peerDeviceId: string;
-  peerName: string;
-  note?: string;
-}): string {
-  const ev = stampUpdatedAt<CalendarEvent>({
-    id: generateId(),
-    title: slotEventTitle(args.peerName),
-    date: args.slot.date,
-    startTime: args.slot.start,
-    ...durationFromMinutes(slotMinutes(args.slot)),
-    reminder: "none",
-    reminders: [],
-    color: "blue",
-    ...(args.note ? { note: args.note } : {}),
-    organizerDeviceId: args.myDeviceId,
-    invitees: [{ deviceId: args.peerDeviceId, displayName: wireName(args.peerName), status: "accepted" }],
-  });
-  saveCalendarEvents([...loadCalendarEvents(), ev]);
-  notifyChange();
-  void scheduleReminder(ev).catch(() => undefined);
-  broadcastEventUpsert(ev, "add");
-  return ev.id;
-}
-
-/**
- * Die Seite, deren Anfrage (oder Gegenvorschlag) angenommen wurde: den Termin
- * der Gegenseite unter DEREN Kennung als Einladung ablegen, schon zugesagt.
- * Nur wenn die Zusage hier auch gegolten hat — ein zurückgezogener Eintrag
- * (`withdrawn`, terminal) bekommt keinen Termin. `organizerDeviceId` ist der an
- * der Leitung belegte Absender der Antwort.
- */
-export function applyAcceptedSlotEvent(args: {
-  requestId: string;
-  eventId: string;
-  slot: SlotCandidate;
-  organizerDeviceId: string;
-  organizerName: string;
-}): boolean {
-  const out = loadSlotOutbox().find((o) => o.requestId === args.requestId);
-  const inbox = out ? undefined : loadSlotRequests().find((i) => i.requestId === args.requestId);
-  const entry = out ?? inbox;
-  if (!entry || entry.status !== "accepted") return false;
-  if (loadInvitations().some((i) => i.eventId === args.eventId)) return true;
-  if (loadCalendarEvents().some((e) => e.id === args.eventId)) return true;
-  const dur = durationFromMinutes(slotMinutes(args.slot));
-  addInvitation({
-    eventId: args.eventId,
-    title: slotEventTitle(args.organizerName),
-    date: args.slot.date,
-    startTime: args.slot.start,
-    duration: dur.duration,
-    ...(dur.customDurationMinutes ? { customDurationMinutes: dur.customDurationMinutes } : {}),
-    organizerDeviceId: args.organizerDeviceId,
-    organizerName: wireName(args.organizerName),
-    note: entry.note,
-  });
-  // Zugesagt ist er mit der Antwort schon — nur ablegen, keine RSVP hinterher.
-  updateRsvp(args.eventId, "accepted");
-  return true;
-}

@@ -183,9 +183,6 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "calendar-rsvp": "Termin-Antwort",
   "calendar-proposal": "Termin-Wunsch",
   "calendar-proposal-response": "Antwort auf den Termin-Wunsch",
-  "slot-request": "Terminanfrage",
-  "slot-response": "Antwort auf die Terminanfrage",
-  "slot-withdraw": "Rückzug der Terminanfrage",
   "calendar-counter": "Termin-Gegenvorschlag",
 };
 

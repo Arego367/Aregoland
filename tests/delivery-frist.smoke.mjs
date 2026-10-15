@@ -687,8 +687,6 @@ const TAG = 24 * 60 * 60 * 1000;
     { kind: "rsvp", eventId: "e3", rsvp: { _t: "calendar_rsvp", eventId: "e3" } },
     { kind: "proposal", proposalId: "p1", proposal: { _t: "calendar_proposal", proposalId: "p1" } },
     { kind: "proposal_response", proposalId: "p2", response: { _t: "calendar_proposal_response", proposalId: "p2" } },
-    { kind: "slot_request", requestId: "s1", request: { _t: "slot_request", requestId: "s1" } },
-    { kind: "slot_response", requestId: "s2", response: { _t: "slot_response", requestId: "s2" } },
     { kind: "event_alternative_proposal", proposalId: "g1", message: { _t: "event_alternative_proposal", proposalId: "g1" } },
   ];
   for (const item of terminArten) kalender.addCalendarPending(RAUM, item);

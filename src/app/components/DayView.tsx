@@ -2713,13 +2713,16 @@ function ContainerBubble({
   }, [cardMode, visibleItems, finishedItems]);
   // Finished by a tap in this view: their „Rückgängig" line stands at their
   // place until the view is left (a new day starts without).
-  const [finishedHere, setFinishedHere] = useState<{ day: string; ids: string[] }>({ day, ids: [] });
-  const justFinished = finishedHere.day === day ? finishedHere.ids : [];
-  const setJustFinished = (change: (ids: string[]) => string[]) =>
-    setFinishedHere((prev) => ({ day, ids: change(prev.day === day ? prev.ids : []) }));
+  // Each keeps where its card stood and how tall it was (3300j): the line takes
+  // the card's place and height, so nothing below it moves.
+  type FinishedMark = { id: string; at: number; height?: number };
+  const [finishedHere, setFinishedHere] = useState<{ day: string; marks: FinishedMark[] }>({ day, marks: [] });
+  const justFinished = finishedHere.day === day ? finishedHere.marks : [];
+  const setJustFinished = (change: (marks: FinishedMark[]) => FinishedMark[]) =>
+    setFinishedHere((prev) => ({ day, marks: change(prev.day === day ? prev.marks : []) }));
   const undoRows = justFinished
-    .map((id) => finishedItems.find((i) => i.id === id))
-    .filter((i): i is Task => !!i);
+    .map((mark) => ({ mark, item: finishedItems.find((i) => i.id === mark.id) }))
+    .filter((r): r is { mark: FinishedMark; item: Task } => !!r.item);
 
   const { displayItems, displayTrailingDone, cappedOpenCount } = useMemo(() => {
     if (maxOpenItems == null || maxOpenItems < 0) {
@@ -2733,6 +2736,32 @@ function ContainerBubble({
       cappedOpenCount: Math.max(0, open.length - maxOpenItems),
     };
   }, [activeItems, maxOpenItems, myDeviceId, ownIds, cardMode]);
+
+  /** Remember a card finished by a tap: its place among the shown cards and its height. */
+  const markFinished = (id: string, height?: number) => {
+    const at = displayItems.findIndex((i) => i.id === id);
+    setJustFinished((prev) => [...prev.filter((m) => m.id !== id), { id, at: at < 0 ? displayItems.length : at, height }]);
+  };
+
+  /** The shown cards with the undo lines at the places their cards stood. */
+  const cardsWithUndo = (): React.ReactNode[] => {
+    const out: React.ReactNode[] = displayItems.map(renderTaskCard);
+    const rows = [...undoRows].sort((a, b) => a.mark.at - b.mark.at);
+    for (const { mark, item } of rows) {
+      out.splice(Math.min(mark.at, out.length), 0, (
+        <FinishedUndoRow
+          key={`undo-${item.id}`}
+          item={item}
+          height={mark.height}
+          onUndo={() => {
+            onReopenItem?.(item.id);
+            setJustFinished((prev) => prev.filter((m) => m.id !== item.id));
+          }}
+        />
+      ));
+    }
+    return out;
+  };
 
   const renderTaskCard = (item: Task) => {
     const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
@@ -2750,17 +2779,17 @@ function ContainerBubble({
         myDeviceId={myDeviceId}
         day={day}
         todayIso={todayIso}
-        onDone={(id) => {
+        onDone={(id, height) => {
           if (multiTap) { onIncrementCounter(id); return; }
           onToggleItem(id);
-          setJustFinished((prev) => [...prev.filter((x) => x !== id), id]);
+          markFinished(id, height);
         }}
         onIncrement={onIncrementCounter}
         onDecrement={onDecrementCounter}
         onSnooze={onSnoozeItem}
-        onCancel={onCancelItem ? (id) => {
+        onCancel={onCancelItem ? (id, height) => {
           onCancelItem(id);
-          setJustFinished((prev) => [...prev.filter((x) => x !== id), id]);
+          markFinished(id, height);
         } : undefined}
         onWithdrawReport={onToggleItem}
         onOpenItem={onOpenItem}
@@ -2833,18 +2862,7 @@ function ContainerBubble({
                   {cardMode && finishedItems.length > 0 ? t("day.allDoneToday") : (emptyLabel ?? t("day.bubbleEmpty"))}
                 </div>
               )}
-              {displayItems.map(cardMode ? renderTaskCard : renderItemRow)}
-
-              {undoRows.map((item) => (
-                <FinishedUndoRow
-                  key={`undo-${item.id}`}
-                  item={item}
-                  onUndo={() => {
-                    onReopenItem?.(item.id);
-                    setJustFinished((prev) => prev.filter((x) => x !== item.id));
-                  }}
-                />
-              ))}
+              {cardMode ? cardsWithUndo() : displayItems.map(renderItemRow)}
 
               {cappedOpenCount > 0 && (
                 <div className="text-xs text-fg-muted italic px-2 py-1.5">
@@ -3631,11 +3649,15 @@ function FinishedTasksFold({
  * to one's own tap stands where the tap was (0.1.20/0.1.56 — not a toast).
  * It stays until the view is left; the task itself is in „Erledigte Aufgaben".
  */
-function FinishedUndoRow({ item, onUndo }: { item: Task; onUndo: () => void }) {
+function FinishedUndoRow({ item, onUndo, height }: { item: Task; onUndo: () => void; height?: number }) {
   const { t } = useTranslation();
   const cancelled = !!item.cancelledAt;
+  // At the card's height (3300j): the list below does not jump when the card goes.
   return (
-    <div className="flex items-center gap-2 ps-3 pe-1 rounded-2xl border border-dashed border-line-strong text-sm">
+    <div
+      className="flex items-center gap-2 ps-3 pe-1 rounded-2xl border border-dashed border-line-strong text-sm"
+      style={height ? { minHeight: height } : undefined}
+    >
       <Check size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
       <span className="flex-1 min-w-0 truncate text-fg-muted">
         {cancelled ? t("day.undoCancelled", { title: item.title }) : t("day.undoDone", { title: item.title })}
@@ -3689,11 +3711,12 @@ function TaskCard({
   day: string;
   todayIso: string;
   calendarEvents: CalendarEvent[];
-  onDone: (id: string) => void;
+  /** `height`: the card's height at the tap, for the undo line at its place (3300j). */
+  onDone: (id: string, height?: number) => void;
   onIncrement: (id: string) => void;
   onDecrement: (id: string) => void;
   onSnooze: (id: string, until: string) => void;
-  onCancel?: (id: string) => void;
+  onCancel?: (id: string, height?: number) => void;
   /** Own report of a confirmation task still waiting — take it back. */
   onWithdrawReport: (id: string) => void;
   onOpenItem: (task: Task) => void;
@@ -3703,6 +3726,7 @@ function TaskCard({
   onSubDone: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const cardRef = useRef<HTMLDivElement>(null);
   const occ = parseTaskOccurrenceId(item.id);
   const masterId = occ ? occ.masterId : item.id;
   const master = allTasks.find((tk) => tk.id === masterId) ?? item;
@@ -3728,6 +3752,7 @@ function TaskCard({
 
   return (
     <div
+      ref={cardRef}
       className={`rounded-2xl border border-line bg-surface px-3 py-2 ${master.color ? `border-s-4 ${PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
     >
       <div className="flex items-start gap-1">
@@ -3830,7 +3855,7 @@ function TaskCard({
             </Button>
           ) : (
             <>
-              <Button size="sm" className={CARD_BUTTON} onClick={() => onDone(item.id)} aria-label={t("day.cardDoneAria", { title: item.title })}>
+              <Button size="sm" className={CARD_BUTTON} onClick={() => onDone(item.id, cardRef.current?.offsetHeight)} aria-label={t("day.cardDoneAria", { title: item.title })}>
                 {t("day.cardDone")}
               </Button>
               <AppMenu
@@ -3843,7 +3868,7 @@ function TaskCard({
                 actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}
               />
               {onCancel && !isInvited && (
-                <Button variant="soft" tone="danger" size="sm" className={CARD_BUTTON} onClick={() => onCancel(item.id)} aria-label={t("day.cardCancelAria", { title: item.title })}>
+                <Button variant="soft" tone="danger" size="sm" className={CARD_BUTTON} onClick={() => onCancel(item.id, cardRef.current?.offsetHeight)} aria-label={t("day.cardCancelAria", { title: item.title })}>
                   {t("day.cardCancel")}
                 </Button>
               )}

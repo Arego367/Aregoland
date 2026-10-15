@@ -275,9 +275,6 @@ export type DeliveryKind =
   | "calendar-rsvp"
   | "calendar-proposal"
   | "calendar-proposal-response"
-  | "slot-request"
-  | "slot-response"
-  | "slot-withdraw"
   | "calendar-counter"
   | "call"
   | "group-call"
@@ -940,12 +937,12 @@ const PLAN_ACK_WHY =
 /**
  * Warum der eigene Spiegel bei den Termin-Nebensorten fehlt — einmal für vier
  * Zeilen. Der Satz steht so schon an den Schlüsseln selbst
- * (`calendar-proposals.ts`, `slot-requests.ts`, beide `stays: "unserved"`); hier
+ * (`calendar-proposals.ts`, `stays: "unserved"`); hier
  * steht er als Spalten-Wert, damit die Zeile nicht schweigt, wo der Schlüssel
  * redet.
  */
 const UNSERVED_MIRROR_WHY =
-  "Kein Spiegel: Vorschläge und Terminanfragen liegen unter einem Schlüssel, der ausdrücklich nicht reist (`stays: \"unserved\"`). Der Vorschlag geht an EIN Gerät des Verwalters, die Anfrage an EIN Gerät des Gefragten; auf den eigenen weiteren Geräten steht weder die Sendung noch ihr Stand. Das ist ein bekannter Defekt und keine Absicht dieser Zeile — er hängt an den Schlüsseln, nicht an der Zustellung.";
+  "Kein Spiegel: Vorschläge liegen unter einem Schlüssel, der ausdrücklich nicht reist (`stays: \"unserved\"`). Der Vorschlag geht an EIN Gerät des Verwalters; auf den eigenen weiteren Geräten steht weder die Sendung noch ihr Stand. Das ist ein bekannter Defekt und keine Absicht dieser Zeile — er hängt an den Schlüsseln, nicht an der Zustellung.";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Tabelle — der Ist-Zustand, Zeile für Zeile
@@ -1401,65 +1398,6 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "calendar-proposal-response": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
-      why: PLAN_ACK_WHY,
-    },
-    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
-  },
-
-  /** Die persönliche Terminanfrage: „passt dir eines dieser Fenster?" (1080a). */
-  "slot-request": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
-      why: PLAN_ACK_WHY,
-    },
-    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
-  },
-
-  /** Die Antwort darauf — Zusage, Absage oder ein Gegen-Fenster (1080a). */
-  "slot-response": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
-      why: PLAN_ACK_WHY,
-    },
-    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
-  },
-
-  /**
-   * 2944c #7: der Rückzug einer eigenen Terminanfrage. Dieselbe Form wie die
-   * Anfrage: vorgemerkt vor dem Senden, geräumt von der Quittung — ein
-   * verlorener Rückzug liesse den Empfänger einer Anfrage zusagen, die nicht
-   * mehr gilt.
-   */
-  "slot-withdraw": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "before-send",
       clearedBy: "ack-if-acknowledged",

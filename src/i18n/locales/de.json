@@ -3424,9 +3424,6 @@
       "declineConfirm": "Ablehnen senden",
       "noGuardian": "Noch kein Elternteil verknüpft – der Vorschlag kann nicht gesendet werden."
     },
-    "slotEvent": {
-      "title": "Termin mit {{name}}"
-    },
     "priorities": {
       "title": "Kalender-Prioritäten",
       "ownCalendar": "Eigener Kalender",

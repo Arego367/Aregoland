@@ -277,19 +277,6 @@ export const TIMELINE_OWNER_PROTECTED_WHY =
   "The founder cannot be removed by anyone. That does not change on a second try.";
 /* 1975: the eight rows of the appointment, approval and family replies. */
 
-/**
- * Eine Antwort auf eine persönliche Terminanfrage, zu der hier weder ein
- * gestellter noch ein bekommener Eintrag liegt.
- *
- * `never`, im Unterschied zu {@link REVOKE_NO_TARGET_WHY} nebenan: beide Listen
- * der Terminanfrage liegen unter einem Schlüssel, der ausdrücklich nicht reist
- * (`stays: "unserved"`), und geantwortet wird an genau das Gerät, das gefragt
- * hat. Es gibt also keine Warteschlange, aus der der Eintrag noch entstehen
- * könnte — ein zweiter Anlauf fände dieselbe leere Stelle.
- */
-export const SLOT_NO_ENTRY_WHY =
-  "Zu dieser Antwort liegt auf diesem Gerät weder eine gestellte noch eine bekommene Terminanfrage. Beide Listen reisen nicht (`stays: \"unserved\"`), und geantwortet wird an genau das Gerät, das gefragt hat — die Anfrage ist hier gelöscht worden, und das ist eine Entscheidung dieses Geräts.";
-
 /** Ein Familien-Punkt, dessen Felder die Empfangs-Härtung nicht passieren. */
 export const REWARD_MALFORMED_WHY =
   "Der Familien-Punkt kommt durch die Empfangs-Härtung nicht durch (`sanitizeFamilyAward`: Kennung, Kind, Präger, Tag oder Punktzahl fehlen bzw. sind unbrauchbar). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";

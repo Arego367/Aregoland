@@ -13,7 +13,7 @@ import { useTranslation } from "@/i18n/react";
 import { GripVertical } from "lucide-react";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
-import { loadCalendarPriorities, saveCalendarPriorities } from "@/app/lib/slot-requests";
+import { loadCalendarPriorities, saveCalendarPriorities } from "@/app/lib/calendar-priorities";
 import type { CalendarLayer } from "@/app/types";
 import type { CalendarSubscription } from "@/app/lib/calendar-subscriptions";
 

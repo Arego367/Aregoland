@@ -226,10 +226,6 @@ const STAYS = {
     "Eingabe der Anzeige-Kaskade.",
   "src/app/lib/app-helpers.ts|resolveKnownContactRequestName.displayName":
     "Eingabe der Anzeige-Kaskade.",
-  "src/app/lib/calendar-events-store.ts|addAcceptedSlotEvent.peerName":
-    "Name der Gegenseite für den EIGENEN Termin-Titel (2944); ins Gäste-Feld geht er durch `wireName`, zur Gegenseite reist nur die Kennung.",
-  "src/app/lib/calendar-events-store.ts|applyAcceptedSlotEvent.organizerName":
-    "Eingang von der Leitung (`slot_response.responderName`) in die eigene Einladung; reist nur auf die eigenen Geräte.",
   "src/app/lib/calls.ts|CallLogEntry.contactName":
     "Anrufliste, bleibt auf dem Gerät (`aregoland_call_log`, `stays: unserved`). Reist sie je, gehört das Feld auf die Marke.",
   "src/app/lib/contact-grants.ts|CallGrant.contactDisplayName":
