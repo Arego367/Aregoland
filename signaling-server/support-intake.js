@@ -35,6 +35,13 @@
 //
 // THE TITLE IS FIXED. A title is what the board shows in every overview; a
 // user-chosen one would put user text in front of every seat that lists tasks.
+//
+// THE DAILY DIAGNOSTICS (2166, development phase only): `POST
+// /support/diagnostics` lays the device's recording as `diagnose.txt` on an
+// issue of its own fixed title, SUPPORT_DIAG_AUTO_TITLE — no text of a person,
+// no ticket, no AL-ID; the device is named by a short pseudonym only, so two
+// days of the same device can be read together. CC's intake leaves these
+// issues out of the support agent's way. Card 2.3.6.
 
 import { ANHANG_ANZAHL_MAX, ANHANG_DATEI_MAX, ANHANG_SUMME_MAX, anhangPruefen } from './support-attachment.js';
 
@@ -43,6 +50,19 @@ export const SUPPORT_TEXT_MAX = 4000;
 export const SUPPORT_DIAG_MAX = 500_000;
 export const SUPPORT_DIAG_NAME = 'diagnose.txt';
 export const SUPPORT_ISSUE_TITLE = 'Support-Anliegen';
+/** 2166 — the daily diagnostics' issue title; CC's intake knows it (server/supportIntake.ts). */
+export const SUPPORT_DIAG_AUTO_TITLE = 'Diagnose (automatisch)';
+/** 2166 — a recording (≤ 500 000 characters, ≤ 2 MB as JSON) and three short fields. */
+export const SUPPORT_DIAG_AUTO_BODY_MAX_BYTES = 3 * 1024 * 1024;
+/**
+ * 2166 — the daily send's brakes: one per device in 20 hours (the app asks
+ * after 24), per address and over all a ceiling per hour against a flood.
+ */
+export const SUPPORT_DIAG_AUTO_LIMITS = Object.freeze({
+  perDevice: { max: 1, windowMs: 20 * 60 * 60_000 },
+  perIp: { max: 30, windowMs: 60 * 60_000 },
+  global: { max: 600, windowMs: 60 * 60_000 },
+});
 /**
  * The body a POST may carry — the text, three short fields and since 2729bc
  * the attachments as base64 (25 MB → ≈ 33.4 MiB), since 3295 a diagnostics
@@ -162,6 +182,45 @@ function readDiagnostics(raw) {
   return { ok: true, value };
 }
 
+/**
+ * 2166 — the daily send's body: the recording (required) and the three short
+ * fields. Returns `{ ok: true, value }` or `{ ok: false, error }`.
+ */
+export function readDiagnosticsReport(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  const diag = readDiagnostics(payload.diagnostics);
+  if (!diag.ok) return diag;
+  if (!diag.value) return { ok: false, error: 'diagnostics_empty' };
+  return {
+    ok: true,
+    value: {
+      diagnostics: diag.value,
+      version: shortField(payload.version),
+      platform: shortField(payload.platform),
+      locale: shortField(payload.locale),
+    },
+  };
+}
+
+/**
+ * 2166 — the device's pseudonym on a daily report: the same device gives the
+ * same eight characters, nobody gets the device id back from them.
+ */
+export function diagnosticsDeviceTag(createHash, deviceId) {
+  return createHash('sha256').update(`diagnose-auto\0${deviceId}`).digest('hex').slice(0, 8);
+}
+
+/** 2166 — the daily report's issue body; the recording itself is the attachment. */
+export function diagnosticsReportBody({ version, platform, locale, device }) {
+  const meta = [
+    `App: ${version || '?'}`,
+    `Plattform: ${platform || '?'}`,
+    `Sprache: ${locale || '?'}`,
+  ].join(' · ');
+  return 'Automatischer Diagnose-Bericht der Entwicklungsphase (2166) — nur technische Zustände, kein Inhalt.\n\n'
+    + `${meta}\nGerät: ${/^[0-9a-f]{8}$/.test(device ?? '') ? device : '?'}\nAnhänge: 1 (${SUPPORT_DIAG_NAME})\n`;
+}
+
 /** A fence no line of the text can close early. */
 export function fenceFor(text) {
   const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map(m => m.length));
@@ -257,9 +316,12 @@ export function bearerMatches(header, token, timingSafeEqual) {
 
 /**
  * Creates the issue. `fetchFn` is injected so a check run needs no Forgejo.
- * Returns `{ ok: true, number }` or `{ ok: false, error }`.
+ * A support message passes its `fields`; the daily diagnostics (2166) pass
+ * their own `title` and `body`. Returns `{ ok: true, number }` or `{ ok: false, error }`.
  */
-export async function createSupportIssue({ base, repo, token, fields, fetchFn = fetch, timeoutMs = 15_000 }) {
+export async function createSupportIssue({
+  base, repo, token, fields, title = SUPPORT_ISSUE_TITLE, body = undefined, fetchFn = fetch, timeoutMs = 15_000,
+}) {
   if (!token || !repo) return { ok: false, error: 'support_not_configured' };
   let res;
   try {
@@ -270,7 +332,7 @@ export async function createSupportIssue({ base, repo, token, fields, fetchFn = 
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ title: SUPPORT_ISSUE_TITLE, body: supportIssueBody(fields) }),
+      body: JSON.stringify({ title, body: body ?? supportIssueBody(fields) }),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {

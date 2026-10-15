@@ -17,6 +17,7 @@
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes, logDiag } from "./app/lib/diagnostics";
+  import { startDiagnosticsAutoSend } from "./app/lib/diagnostics-auto-send";
   import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
   import { initOutdatedNotificationTargetNotice } from "./app/lib/notification-outdated-notice";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
@@ -87,6 +88,8 @@
   // kam. Sonden anhängen braucht kein Shell, ist reines `addEventListener`.
   initCallDiagnostics();
   initDiagnosticsProbes();
+  // 2166: das tägliche Senden der Mitschnitte — nur in der Entwicklungsphase.
+  startDiagnosticsAutoSend();
 
   // 1043a: Bildschirm-Tastatur mitmessen (`--kb-inset`). Muss VOR dem ersten
   // Render stehen, sonst könnte ein sofort offenes Blatt (Deep-Link in ein

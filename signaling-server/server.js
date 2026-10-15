@@ -39,6 +39,7 @@
  *
  *  POST /support/message       → das Support-Fenster (2729): ein Issue im privaten Support-Repo, Ticket zurück
  *  GET  /support/answers, POST /support/answers/ack → die Antworten der eigenen AL-ID (2729x)
+ *  POST /support/diagnostics   → der tägliche Diagnose-Bericht der Entwicklungsphase (2166): ein Issue „Diagnose (automatisch)"
  *  POST /admin/support-reply   → CC übergibt eine freigegebene Antwort (2729x, SUPPORT_REPLY_TOKEN)
  *  GET  /admin/support-stats   → Zahlen für die Support-Routine, ohne AL-ID (2729aa, SUPPORT_REPLY_TOKEN)
  *
@@ -158,8 +159,9 @@ import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_
 import {
   SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_LIMITS, SUPPORT_TICKET_RETENTION_MS,
   SUPPORT_UPLOAD_BUDGET_MS,
+  SUPPORT_DIAG_AUTO_BODY_MAX_BYTES, SUPPORT_DIAG_AUTO_LIMITS, SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_NAME,
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
-  ticketIdForRequest,
+  ticketIdForRequest, readDiagnosticsReport, diagnosticsReportBody, diagnosticsDeviceTag,
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
@@ -7587,6 +7589,11 @@ const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
 const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
+// 2166 — the daily diagnostics' own brakes (SUPPORT_DIAG_AUTO_LIMITS): a
+// support message and a daily report never use up each other's slots.
+const diagAutoDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
+const diagAutoIpRateLimit = new Map(); // ip → [timestamp, ...]
+const diagAutoGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
 
 // 2912c: brakes on the unauthenticated short-code and nonce routes. A short
 // code is 6 of 32 letters — without a brake it can be guessed; the two
@@ -9267,6 +9274,9 @@ setInterval(() => {
   pruneStampMap(supportDeviceRateLimit, SUPPORT_LIMITS.perDevice.windowMs, now);
   pruneStampMap(supportDeviceDayRateLimit, SUPPORT_LIMITS.perDeviceDay.windowMs, now);
   pruneStampMap(supportGlobalRateLimit, SUPPORT_LIMITS.global.windowMs, now);
+  pruneStampMap(diagAutoDeviceRateLimit, SUPPORT_DIAG_AUTO_LIMITS.perDevice.windowMs, now);
+  pruneStampMap(diagAutoIpRateLimit, SUPPORT_DIAG_AUTO_LIMITS.perIp.windowMs, now);
+  pruneStampMap(diagAutoGlobalRateLimit, SUPPORT_DIAG_AUTO_LIMITS.global.windowMs, now);
   pruneStampMap(shortCodeLookupIpRateLimit, 60_000, now);
   pruneStampMap(shortCodeCreateIpRateLimit, 60_000, now);
   pruneStampMap(attestationChallengeIpRateLimit, 60_000, now);
@@ -22537,6 +22547,74 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (key) supportInFlight.delete(key);
     }
     return reply(result.status, result.body);
+  }
+
+  // ── POST /support/diagnostics — the daily report of the development phase (2166)
+  // The app sends its diagnostics recording once a day while „Automatisch
+  // senden" is on (diagnostics-auto-send.ts; card 2.3.6). One issue titled
+  // SUPPORT_DIAG_AUTO_TITLE in the private support repo, the recording as its
+  // `diagnose.txt`. No ticket, no AL-ID, no row: the device is named only by
+  // its pseudonym (diagnosticsDeviceTag). CC gives these issues no support sheet.
+  //
+  // WHO MAY SEND: an app with a proven session; one report per device in 20
+  // hours (`daily_done` — the app takes it as sent), brakes per address and
+  // over all. Every brake bites before the body is read.
+  if (req.method === 'POST' && req.url === '/support/diagnostics') {
+    const reply = (status, body) => {
+      if (!req.complete) req.resume();
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    const slots = [];
+    for (const [map, key, lim, error] of [
+      [diagAutoDeviceRateLimit, deviceId, SUPPORT_DIAG_AUTO_LIMITS.perDevice, 'daily_done'],
+      [diagAutoIpRateLimit, callerIp(req), SUPPORT_DIAG_AUTO_LIMITS.perIp, 'rate_limited'],
+      [diagAutoGlobalRateLimit, 'all', SUPPORT_DIAG_AUTO_LIMITS.global, 'rate_limited'],
+    ]) {
+      const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
+      if (!slot) {
+        for (const s of slots) s.release();
+        return reply(429, { error });
+      }
+      slots.push(slot);
+    }
+    // The address and global slots stay taken once the body was read; the
+    // device's is given back whenever no report came about, so it may try again.
+    const refuse = (status, body) => { slots[0].release(); return reply(status, body); };
+    let payload;
+    try {
+      payload = JSON.parse(await readBody(req, SUPPORT_DIAG_AUTO_BODY_MAX_BYTES));
+    } catch (e) {
+      return refuse(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'diagnostics_too_large' : 'invalid_json' });
+    }
+    const read = readDiagnosticsReport(payload);
+    if (!read.ok) return refuse(400, { error: read.error });
+    const { diagnostics, version, platform, locale } = read.value;
+    const made = await createSupportIssue({
+      base: FORGEJO_BASE,
+      repo: SUPPORT_INTAKE_REPO,
+      token: SUPPORT_INTAKE_TOKEN,
+      title: SUPPORT_DIAG_AUTO_TITLE,
+      body: diagnosticsReportBody({ version, platform, locale, device: diagnosticsDeviceTag(nodeCreateHash, deviceId) }),
+      timeoutMs: 30_000,
+    });
+    if (!made.ok) {
+      console.warn(`[diagnose-auto] issue not created: ${made.error}`);
+      return refuse(502, { error: made.error });
+    }
+    const up = made.number === null ? { ok: false } : await anhangHochladen({
+      base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
+      issue: made.number, buf: Buffer.from(diagnostics, 'utf8'), mime: 'text/plain', name: SUPPORT_DIAG_NAME,
+      timeoutMs: ANHANG_UPLOAD_TIMEOUT_MS,
+    });
+    // The issue stands either way; without its file it says so in the log, and
+    // the device's next report comes tomorrow as usual.
+    if (!up.ok) console.warn(`[diagnose-auto] issue #${made.number ?? '?'}: ${SUPPORT_DIAG_NAME} not stored`);
+    else console.log(`[diagnose-auto] issue #${made.number} created`);
+    return reply(200, { ok: true });
   }
 
   // ── POST /admin/support-reply — CC hands over a released reply (2729x) ───

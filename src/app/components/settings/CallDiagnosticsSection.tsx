@@ -14,6 +14,7 @@ import {
   setCallDiagnosticsEnabled,
 } from "@/app/lib/call-diagnostics";
 import ReadoutField from "../ReadoutField";
+import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 
 /**
  * 558k — Anruf-Diagnose-Karte (Struktur A). Zeigt den geräte-lokalen Mitschnitt
@@ -109,10 +110,10 @@ export default function CallDiagnosticsSection({
         <p className="text-xs text-fg-muted">{t("settings.callDiagnostics.intro")}</p>
 
         <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-          {t("settings.callDiagnostics.privacyHint")}
+          {t(DEVELOPMENT_PHASE ? "settings.callDiagnostics.privacyHintDevPhase" : "settings.callDiagnostics.privacyHint")}
         </NoticeBox>
 
-        {/* 564a: Opt-in-Schalter — standardmäßig AUS. 569a: jeder schaltet selbst. */}
+        {/* 564a: Opt-in-Schalter — standardmäßig AUS (2166: in der Entwicklungsphase AN). 569a: jeder schaltet selbst. */}
         <SettingRow
           title={t("settings.callDiagnostics.enableTitle")}
           description={

@@ -54,6 +54,11 @@
  *     Kind-Konten — die Sonden enthalten keinerlei Info über das Kind.
  *   • MANUELLES TEILEN: auf der Diagnose-Seite liest der Nutzer den Text und
  *     kopiert/teilt ihn SELBST (kein Auto-Upload).
+ *   • AUSNAHME NUR IN DER ENTWICKLUNGSPHASE (2166, Aras): solange
+ *     `DEVELOPMENT_PHASE` steht, ist jede Sonde AN, wo der Nutzer nie gewählt
+ *     hat, und „Automatisch senden" schickt die Mitschnitte einmal am Tag an die
+ *     Entwickler (diagnostics-auto-send.ts). Ein bewusstes „aus" bleibt aus. Die
+ *     Seite sagt das offen; was nach der Phase zurück muss: Card 2.3.6.
  *   • KEIN INHALT: nur technische Phasen/Zustände, niemals Gesprächsinhalte;
  *     Raum-/Geräte-IDs sind opak und werden gekürzt ({@link shortId}).
  *   • KEINE SCHNAPPSCHÜSSE: die App macht unter keinen Umständen ein Bild.
@@ -74,6 +79,7 @@ import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { NOTIFICATION_TAP_PROBE_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import { writeLocal, readLocal, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -129,8 +135,9 @@ const MAX_ENTRIES = 240;
 // beide auf diesem Gerät.
 const diagKey = localKeyFamily("aregoland_diag_", {
   stays: "diagnostics",
-  why: "Mitschnitte der Diagnose-Sonden dieses Geräts samt Schaltern.",
+  why: "Mitschnitte der Diagnose-Sonden dieses Geräts samt Schaltern und dem Stand von „Automatisch senden“.",
 });
+export { diagKey };
 const storageKey = (id: ProbeId) => diagKey(id);
 const enabledKey = (id: ProbeId) => diagKey(`${id}_enabled`);
 // Pro Sonde: in-Memory-Puffer (lazy aus localStorage geladen) + gebündelter Write.
@@ -168,11 +175,13 @@ function scheduleWrite(id: ProbeId): void {
 }
 
 /**
- * Ist die Sonde eingeschaltet? Standard: AUS. Ohne „true" schreibt {@link logDiag}
- * nichts mit.
+ * Ist die Sonde eingeschaltet? Standard: AUS — in der Entwicklungsphase AN
+ * (2166, {@link DEVELOPMENT_PHASE}); ein gespeichertes „false" gilt immer.
+ * Ist sie aus, schreibt {@link logDiag} nichts mit.
  */
 export function isProbeEnabled(id: ProbeId): boolean {
-  return readLocal(enabledKey(id)) === "true";
+  const stored = readLocal(enabledKey(id));
+  return stored === null ? DEVELOPMENT_PHASE : stored === "true";
 }
 
 /**
@@ -241,9 +250,13 @@ export function clearProbe(id: ProbeId): void {
   dropLocal(storageKey(id));
 }
 
-/** Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"). */
-export function probeCount(id: ProbeId): number {
-  return getBuffer(id).length;
+/**
+ * Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"); mit
+ * `since` nur die danach entstandenen (2166, das tägliche Senden).
+ */
+export function probeCount(id: ProbeId, since = 0): number {
+  const b = getBuffer(id);
+  return since > 0 ? b.filter((e) => e.t > since).length : b.length;
 }
 
 function two(n: number): string {
@@ -262,8 +275,8 @@ function clockTime(ms: number): string {
  * Kopf, damit wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät
  * fährt. Wortgleicher Aufbau wie die Anruf-Diagnose, nur mit Sonden-Titel.
  */
-export function getProbeText(id: ProbeId, title: string): string {
-  const entries = getBuffer(id);
+export function getProbeText(id: ProbeId, title: string, since = 0): string {
+  const entries = since > 0 ? getBuffer(id).filter((e) => e.t > since) : getBuffer(id);
   const info = getShellInfo();
   const platform = info
     ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`

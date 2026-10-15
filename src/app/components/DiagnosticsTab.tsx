@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
+import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, TriangleAlert } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
@@ -9,6 +9,9 @@ import SettingRow from "./SettingRow";
 import CallDiagnosticsSection from "./settings/CallDiagnosticsSection";
 import ProbeSection from "./settings/ProbeSection";
 import { snapshotPushState, diagnosticsEnabledSummary, setAllDiagnosticsEnabled } from "@/app/lib/diagnostics";
+import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
+import { isDiagnosticsAutoSendOn, setDiagnosticsAutoSend, lastDiagnosticsAutoSend } from "@/app/lib/diagnostics-auto-send";
+import { formatDateTime } from "@/app/lib/clock-format";
 
 /**
  * 564b — Diagnose-Bereich beim Support (Hilfe → Diagnose). Bündelt alle geräte-
@@ -26,6 +29,12 @@ import { snapshotPushState, diagnosticsEnabledSummary, setAllDiagnosticsEnabled 
  * AUS, manuelles Teilen, kein Inhalt, kein Auto-Upload, keine Schnappschüsse. 569a:
  * Kein Verwalter-Zwang mehr — auch Kind-Konten schalten die Diagnose selbst; sie
  * enthält keinerlei Info über das Kind, nur technische Geräte-/Verbindungs-Schritte.
+ *
+ * 2166 — ENTWICKLUNGSPHASE: solange `DEVELOPMENT_PHASE` steht, sind alle Sonden
+ * an, wo niemand gewählt hat, und ganz oben steht „Automatisch senden" (einmal am
+ * Tag an die Entwickler, diagnostics-auto-send.ts) mit dem ehrlichen Hinweis
+ * direkt darunter — jeder Tester sieht ihn, bevor er eine Sonde öffnet. Nach der
+ * Phase verschwinden Schalter und Hinweis (Card 2.3.6).
  *
  * Struktur A: eine Kartenliste aus CollapsibleSection(variant="card"); je Sonde
  * eine Karte, immer nur eine offen (gemeinsamer Akkordeon-Zustand).
@@ -64,6 +73,19 @@ export default function DiagnosticsTab({
     : someOn
       ? t("settings.diagnostics.master.partial", { on: summary.on, total: summary.total })
       : t("settings.diagnostics.master.allOff");
+  // 2166 — „Automatisch senden", nur in der Entwicklungsphase.
+  const [autoSend, setAutoSend] = useState(() => isDiagnosticsAutoSendOn());
+  const lastSent = DEVELOPMENT_PHASE ? lastDiagnosticsAutoSend() : null;
+  const autoSendDesc = autoSend
+    ? lastSent
+      ? t("settings.diagnostics.autoSend.onLast", { when: formatDateTime(lastSent, { dateStyle: "medium", timeStyle: "short" }) })
+      : t("settings.diagnostics.autoSend.on")
+    : t("settings.diagnostics.autoSend.off");
+  const handleAutoSend = useCallback(() => {
+    setDiagnosticsAutoSend(!autoSend);
+    setAutoSend(!autoSend);
+  }, [autoSend]);
+
   const handleMaster = useCallback(() => {
     setAllDiagnosticsEnabled(summary.on < summary.total);
     bump();
@@ -85,8 +107,29 @@ export default function DiagnosticsTab({
           <p className="text-sm text-fg-muted">{t("settings.diagnostics.intro")}</p>
 
           <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
-            {t("settings.diagnostics.areaHint")}
+            {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhase" : "settings.diagnostics.areaHint")}
           </NoticeBox>
+
+          {/* 2166 — Automatisch senden + der ehrliche Hinweis, nur in der Entwicklungsphase. */}
+          {DEVELOPMENT_PHASE && (
+            <>
+              <SettingsCard>
+                <div className="flex items-center gap-3">
+                  <SectionTile icon={UploadCloud} tone="amber" />
+                  <SettingRow
+                    className="flex-1"
+                    title={t("settings.diagnostics.autoSend.title")}
+                    description={autoSendDesc}
+                    checked={autoSend}
+                    onChange={handleAutoSend}
+                  />
+                </div>
+              </SettingsCard>
+              <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                {t("settings.diagnostics.devPhaseNotice")}
+              </NoticeBox>
+            </>
+          )}
 
           {/* 637 — Master-Schalter: alle Diagnosen auf einen Schlag ein/aus. */}
           <SettingsCard>

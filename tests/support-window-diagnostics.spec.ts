@@ -16,10 +16,24 @@ import { test, expect, type Page } from '@playwright/test';
 test.use({ viewport: { width: 390, height: 760 } });
 
 const SWITCH = /Diagnose mitsenden/;
+/** DIAG_PROBES (src/app/lib/diagnostics.ts). */
+const PROBES = ['connection', 'delivery', 'push', 'sync', 'day', 'guardian', 'chat', 'cloud', 'discover', 'network', 'sensors'];
 
 async function openSupport(page: Page, seed: Record<string, string>): Promise<void> {
   await page.goto('/');
   await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 60_000 });
+  // 2166: in der Entwicklungsphase schreibt jede Sonde von Anfang an mit — hier
+  // beginnt jeder Fall bei „alles aus, nichts aufgezeichnet": erst aus, dann
+  // (nach dem gebündelten Schreiben der Sonden, 250 ms) die Mitschnitte weg.
+  await page.evaluate((ids) => {
+    for (const id of ids) localStorage.setItem(`aregoland_diag_${id}_enabled`, 'false');
+    localStorage.setItem('aregoland_call_diag_enabled', 'false');
+  }, PROBES);
+  await page.waitForTimeout(600);
+  await page.evaluate((ids) => {
+    for (const id of ids) localStorage.removeItem(`aregoland_diag_${id}`);
+    localStorage.removeItem('aregoland_call_diag');
+  }, PROBES);
   await page.evaluate((entries) => {
     localStorage.setItem('aregoland_fsk', JSON.stringify({
       level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi', eudiHash: 'support-diag-test',

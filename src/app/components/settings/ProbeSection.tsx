@@ -16,6 +16,7 @@ import {
   getProbeText,
 } from "@/app/lib/diagnostics";
 import ReadoutField from "../ReadoutField";
+import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 
 /**
  * 564b — Generische Diagnose-Sonden-Karte (Struktur A). Eine Karte je Sonde:
@@ -127,10 +128,10 @@ export default function ProbeSection({
         <p className="text-xs text-fg-muted">{t(`${base}.intro`)}</p>
 
         <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-          {t("settings.diagnostics.common.privacyHint")}
+          {t(DEVELOPMENT_PHASE ? "settings.diagnostics.common.privacyHintDevPhase" : "settings.diagnostics.common.privacyHint")}
         </NoticeBox>
 
-        {/* Opt-in-Schalter — standardmäßig AUS. 569a: jeder schaltet selbst. */}
+        {/* Opt-in-Schalter — standardmäßig AUS (2166: in der Entwicklungsphase AN). 569a: jeder schaltet selbst. */}
         <SettingRow
           title={t("settings.diagnostics.common.enableTitle")}
           description={

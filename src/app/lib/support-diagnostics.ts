@@ -7,9 +7,10 @@
  * call diagnostics first, then each probe in `DIAG_PROBES` order — the same
  * text the diagnostics page shows and shares (`getCallDiagnosticsText`,
  * `getProbeText`). Nothing is gathered here that is not already in that
- * recording, and nothing goes without the switch: the iron line of the
- * diagnostics (card 2.3.6 — off by default, nothing leaves by itself) holds,
- * the switch IS the manual sharing, for this one message only.
+ * recording, and nothing goes without the switch: the switch IS the manual
+ * sharing, for this one message only. The one other way out is the daily send
+ * of the development phase (2166, diagnostics-auto-send.ts), which builds its
+ * text here too — card 2.3.6.
  *
  * The text goes to our server with the message (support-message.ts) and lands
  * as `diagnose.txt` on the same Forgejo issue — for Aras, never for the model.
@@ -23,21 +24,22 @@ import { callDiagnosticsCount, getCallDiagnosticsText } from "@/app/lib/call-dia
  */
 export const SUPPORT_DIAG_MAX = 500_000;
 
-/** How many entries all recordings on this device hold together. */
-export function supportDiagnosticsCount(): number {
-  return callDiagnosticsCount() + DIAG_PROBES.reduce((sum, id) => sum + probeCount(id), 0);
+/** How many entries all recordings on this device hold together — with `since`, those after it. */
+export function supportDiagnosticsCount(since = 0): number {
+  return callDiagnosticsCount(since) + DIAG_PROBES.reduce((sum, id) => sum + probeCount(id, since), 0);
 }
 
 /**
  * Every recording with entries, one after the other, or "" when there is none.
- * `titleOf` gives a probe's heading (the page's i18n title). Over the limit
- * the oldest part is cut, and the text says so in its first line.
+ * `titleOf` gives a probe's heading (the page's i18n title). With `since`
+ * (2166, the daily send) only the entries after it. Over the limit the oldest
+ * part is cut, and the text says so in its first line.
  */
-export function buildSupportDiagnostics(titleOf: (id: (typeof DIAG_PROBES)[number]) => string): string {
+export function buildSupportDiagnostics(titleOf: (id: (typeof DIAG_PROBES)[number]) => string, since = 0): string {
   const parts: string[] = [];
-  if (callDiagnosticsCount() > 0) parts.push(getCallDiagnosticsText());
+  if (callDiagnosticsCount(since) > 0) parts.push(getCallDiagnosticsText(since));
   for (const id of DIAG_PROBES) {
-    if (probeCount(id) > 0) parts.push(getProbeText(id, titleOf(id)));
+    if (probeCount(id, since) > 0) parts.push(getProbeText(id, titleOf(id), since));
   }
   const text = parts.join("\n\n");
   if (text.length <= SUPPORT_DIAG_MAX) return text;

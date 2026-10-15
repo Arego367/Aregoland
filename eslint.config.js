@@ -729,6 +729,7 @@ export default tseslint.config(
       // Support.
       "src/app/lib/support-message.ts", // `/support/message` — the support window (2729)
       "src/app/lib/support-tickets.ts", // `/support/answers` and its receipt (2729x)
+      "src/app/lib/diagnostics-auto-send.ts", // `/support/diagnostics` — the daily diagnostics, development phase only (2166)
       // Outside our server, read only.
       "src/app/lib/link-safety-lists.ts", // public phishing and malware domain lists
       "src/app/lib/weather.ts", // Open-Meteo weather, air quality, marine, climate

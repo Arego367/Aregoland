@@ -30,13 +30,14 @@ import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { appStateLabel } from "@/app/lib/app-state";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
 
 const STORAGE_KEY = localKey("aregoland_call_diag", {
   stays: "diagnostics",
-  why: "Ringpuffer des Anruf-Ablaufs dieses Geräts; geht nur per manuellem Teilen hinaus.",
+  why: "Ringpuffer des Anruf-Ablaufs dieses Geräts; geht per Teilen hinaus, in der Entwicklungsphase auch täglich automatisch (2166).",
 });
 // 558m: Zeitpunkt des letzten „Diagnose leeren". Die nativen Breadcrumbs liegen in
 // einem eigenen Ringpuffer der Hülle (überlebt tote WebView) und werden bei jedem
@@ -47,7 +48,8 @@ const CLEARED_AT_KEY = localKey("aregoland_call_diag_cleared_at", {
   stays: "diagnostics",
   why: "Lösch-Zeitpunkt der Anruf-Diagnose dieses Geräts.",
 });
-// 564a: Opt-in-Schalter. Die Diagnose ist standardmäßig AUS — erst wenn der Nutzer
+// 564a: Opt-in-Schalter (2166: in der Entwicklungsphase standardmäßig AN, siehe
+// isCallDiagnosticsEnabled). Die Diagnose ist standardmäßig AUS — erst wenn der Nutzer
 // sie bewusst einschaltet, wird überhaupt etwas mitgeschrieben (569a: jeder Nutzer
 // schaltet selbst, auch Kind-Konten). Aras' Linie für JEDE Diagnose-Sonde: lokal,
 // standardmäßig aus, manuelles Teilen.
@@ -101,7 +103,9 @@ function scheduleWrite(): void {
  * Mitschnitt übernommen.
  */
 export function isCallDiagnosticsEnabled(): boolean {
-  return readLocal(ENABLED_KEY) === "true";
+  // 2166: in der Entwicklungsphase AN, wo der Nutzer nie gewählt hat.
+  const stored = readLocal(ENABLED_KEY);
+  return stored === null ? DEVELOPMENT_PHASE : stored === "true";
 }
 
 /**
@@ -205,8 +209,8 @@ function ingestNativeCallDiag(raw: unknown): void {
 }
 
 /** Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"). */
-export function callDiagnosticsCount(): number {
-  return buffer.length;
+export function callDiagnosticsCount(since = 0): number {
+  return since > 0 ? buffer.filter((e) => e.t > since).length : buffer.length;
 }
 
 function two(n: number): string { return n < 10 ? `0${n}` : String(n); }
@@ -221,8 +225,8 @@ function clockTime(ms: number): string {
  * Den Mitschnitt als teilbaren Text bauen — mit Versions-/Plattform-Kopf, damit
  * wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät fährt.
  */
-export function getCallDiagnosticsText(): string {
-  const entries = buffer;
+export function getCallDiagnosticsText(since = 0): string {
+  const entries = since > 0 ? buffer.filter((e) => e.t > since) : buffer;
   const info = getShellInfo();
   const platform = info
     ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
