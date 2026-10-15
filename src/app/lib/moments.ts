@@ -14,6 +14,8 @@ import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
+import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
+import { listIdentities } from "@/app/lib/identities/registry";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadGroupMembers, isVouchedGroupCoMember, handedOverOwnerIds } from "@/app/lib/menschen-group-members";
 import { isUnknownSender } from "@/app/lib/menschen-unknown";
@@ -1123,7 +1125,7 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   // Group word only from a roster an owner I know vouches for (2950e), as at the wall.
   const myId = loadIdentity()?.deviceId ?? "";
   if (!vetted.groupIdVetted && isUnknownSender(vetted.authorDeviceId)
-    && !isVouchedGroupCoMember(vetted.authorDeviceId, { isMine: (id) => id === myId, isKnown: (id) => !isUnknownSender(id) })) {
+    && !isVouchedGroupCoMember(vetted.authorDeviceId, { isMine: (id) => id === myId || !!ownIdentityForDevice(id), isKnown: (id) => !isUnknownSender(id) })) {
     return false;
   }
   // Die Moderations-Liste ist die Aussage des AUTORS über seinen eigenen Beitrag
@@ -1880,6 +1882,9 @@ function isOwnAccountDevice(deviceId: string | null | undefined): boolean {
   const me = loadIdentity();
   if (!deviceId || !me?.deviceId) return false;
   if (deviceId === me.deviceId) return true;
+  // 3301 (H5c): a device of one of my further identities (a profile's group
+  // addresses the profile) — this device's own key, or one of its devices.
+  if (ownIdentityForDevice(deviceId) || listIdentities().some((r) => r.deviceIds.includes(deviceId))) return true;
   return isSenderAccountProven(deviceId, me.deviceId);
 }
 

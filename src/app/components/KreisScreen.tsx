@@ -203,7 +203,9 @@ import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { getVerwalter, loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { resolveGroupSenderName, resolveSenderDisplayName, ownDisplayName, ownShareableName, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolveGroupSenderName, resolveSenderDisplayName, ownDisplayName, ownShareableNameAs, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
+import { getIdentity } from "@/app/lib/identities/registry";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
@@ -886,7 +888,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   useEffect(() => {
     if (!identity) return;
     for (const c of listAllBudgetConfigs()) {
-      if (c.memberDeviceId !== identity.deviceId) continue;
+      // 3301 (H5c): my own budget is the one under the identity the group knows.
+      if (c.memberDeviceId !== (kreisDeviceId(c.groupId) ?? identity.deviceId)) continue;
       const migrated = migrateBudgetConfig(c.groupId, c.memberDeviceId);
       if (migrated) announceBudgetForGroup(migrated.groupId, "config", migrated, true);
     }
@@ -931,6 +934,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (identity) ids.add(identity.deviceId);
     return ids;
   }, [identity, rosterRev]);
+  /** 3301 (H5c): my device id in a group — the profile's in a profile's group. */
+  const meInGroup = useCallback(
+    (groupId: string | null | undefined): string => (groupId ? kreisDeviceId(groupId) : null) ?? identity?.deviceId ?? "",
+    [identity],
+  );
+  /** 3301 (H5c): „my devices" in a group — the profile's devices in a profile's group. */
+  const ownDeviceIdsIn = useCallback((groupId: string): Set<string> => {
+    const further = kreisIdentityId(groupId);
+    if (!further) return ownDeviceIds;
+    const ids = new Set(getIdentity(further)?.deviceIds ?? []);
+    const here = kreisDeviceId(groupId);
+    if (here) ids.add(here);
+    return ids;
+  }, [ownDeviceIds]);
 
   // Momente einer Gruppe: der Moment trägt seine Gruppen-Kennung selbst (1076) —
   // wie Pinnwand (11.18), Abstimmung (11.21) und Anhang (11.20). Er bleibt damit
@@ -1201,10 +1218,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       for (const r of moment.recipients ?? []) {
         for (const d of recipientDevicesOf(r.deviceId)) ids.add(d);
       }
-      for (const id of ownDeviceIds) ids.delete(id);
+      for (const id of ownDeviceIdsIn(moment.groupId ?? "")) ids.delete(id);
       return Array.from(ids);
     },
-    [recipientDevicesOf, ownDeviceIds],
+    [recipientDevicesOf, ownDeviceIdsIn],
   );
 
   /** Eigenes Herz setzen/zurücknehmen + an Autor und Empfänger fächern. */
@@ -1212,7 +1229,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (moment: Moment, on: boolean) => {
       if (!identity) return;
       setMomentError(null);
-      const result = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: ownShareableName() }, on);
+      const me = meInGroup(moment.groupId); // 3301 (H5c)
+      const result = setOwnMomentHeart(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, on);
       // Nichts gespeichert heißt: nichts gesendet. Ein Herz, das nur bei den
       // anderen ankäme, stünde hier beim nächsten Blick nicht da (1381).
       if ("blocked" in result) {
@@ -1225,7 +1243,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         }),
       );
     },
-    [identity, momentFanoutTargets, momentBlockedText],
+    [identity, meInGroup, momentFanoutTargets, momentBlockedText],
   );
 
   /** Eigenen Kommentar anlegen + an Autor und Empfänger fächern. */
@@ -1233,7 +1251,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (moment: Moment, text: string) => {
       if (!identity) return false;
       setMomentError(null);
-      const result = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: ownShareableName() }, text);
+      const me = meInGroup(moment.groupId); // 3301 (H5c)
+      const result = addOwnMomentComment(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, text);
       if ("blocked" in result) {
         // `empty` ist kein Fehler — da war schlicht nichts zu senden.
         if (result.blocked !== "empty") {
@@ -1248,7 +1267,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       );
       return true;
     },
-    [identity, momentFanoutTargets, momentBlockedText],
+    [identity, meInGroup, momentFanoutTargets, momentBlockedText],
   );
 
   /** Eigenen Moment zurückziehen: Fern-Rückzug an alle Ziel-Geräte + lokal löschen. */
@@ -1311,7 +1330,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         momentId: moment.id,
         authorDeviceId: moment.authorDeviceId,
         deletedAt: new Date().toISOString(),
-        removedBy: { name: ownShareableName() },
+        removedBy: { name: ownShareableNameAs(meInGroup(moment.groupId)) },
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-revoke", {
@@ -1320,7 +1339,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       );
       return true;
     },
-    [identity, momentFanoutTargets, momentBlockedText],
+    [identity, meInGroup, momentFanoutTargets, momentBlockedText],
   );
 
   /**
@@ -1334,13 +1353,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const canModerateMoment = useCallback(
     (moment: Moment) =>
       !!identity
-      && !ownDeviceIds.has(moment.authorDeviceId)
-      && mayModerateMoment(moment, identity.deviceId),
+      && !ownDeviceIdsIn(moment.groupId ?? "").has(moment.authorDeviceId)
+      && mayModerateMoment(moment, meInGroup(moment.groupId)),
     // `founderPrimed` (1673): der Gründer-Beleg entsteht asynchron, die Regel
     // liest ihn synchron — ohne die Abhängigkeit bliebe der Knopf nach dem
     // Beleg aus, bis irgendetwas anderes neu zeichnet.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [identity, ownDeviceIds, founderPrimed],
+    [identity, ownDeviceIdsIn, meInGroup, founderPrimed],
   );
 
   /**
@@ -1425,6 +1444,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const askGuardianName = snapshot.groupAdmission === "guardian" ? guardianName(null, getVerwalter()) : null;
 
   const renderGroupWindow = (chat: PersistedChat): ReactNode => {
+    // 3301 (H5c): in this group I am the identity it knows — its id marks what
+    // is mine, its name goes with what I add, its devices are „my devices".
+    const gMyId = kreisDeviceId(chat.id) ?? "";
+    const gName = ownShareableNameAs(gMyId);
+    const gOwn = ownDeviceIdsIn(chat.id);
     const gMoments = groupMomentsById[chat.id] ?? [];
     const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
     // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
@@ -1453,7 +1477,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // 0.1.78: what leaves the device is gone, what only concerns
     // this device stays. Gone, not greyed — the sentence above the
     // list explains their absence once.
-    const ended = endedGroupIds.has(chat.id);
+    // 3301 (H5c): a profile's group whose keys are not on this device is read
+    // only here — nothing may be added to it under any other identity.
+    const ended = endedGroupIds.has(chat.id) || !gMyId;
     const contribute = canContribute && !ended;
     const sections: ReactNode[] = [];
     for (const area of visible) {
@@ -1490,29 +1516,29 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         );
       } else if (area === "pinboard") {
         sections.push(
-          <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
-            ownDeviceIds={ownDeviceIds}
+          <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={gMyId}
+            ownDeviceIds={gOwn}
             canAdd={contribute} onAdd={() => setComposePinboard(chat)} onRemove={ended ? undefined : removePinboard}
             onHide={() => hideArea("pinboard")} groupName={chat.name} />,
         );
       } else if (area === "bring") {
         sections.push(
           <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
-            myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
+            myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
             onHide={() => hideArea("bring")} groupName={chat.name} />,
         );
       } else if (area === "polls") {
         sections.push(
           <GroupPollSection key="polls" polls={loadPolls(chat.id)}
-            myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
+            myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
             onHide={() => hideArea("polls")} groupName={chat.name} />,
         );
       } else if (area === "timetable") {
         sections.push(
           <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
-            myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds} memberDeviceIds={memberDevicesWithMe}
+            myDeviceId={gMyId} ownDeviceIds={gOwn} memberDeviceIds={memberDevicesWithMe}
             plans={loadTimetablePlans(chat.id)}
             canEdit={contribute} onAnnounce={announceTimetableTo}
             onHide={() => hideArea("timetable")} />,
@@ -1520,17 +1546,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       } else if (area === "budget") {
         sections.push(
           <GroupBudgetSection key="budget" groupId={chat.id}
-            myDeviceId={identity?.deviceId ?? ""} readOnly={ended}
+            myDeviceId={gMyId} readOnly={ended}
             onConfigure={() => setBudgetConfigTarget({ groupId: chat.id, groupName: chat.name })}
             onSpend={() => setBudgetSpendTarget({ groupId: chat.id, groupName: chat.name })}
             onOpenLedger={() => setBudgetLedgerTarget({ groupId: chat.id, groupName: chat.name })}
-            onRemove={(entry) => announceBudgetForGroup(entry.groupId, "entry", removeBudgetExpense(entry.id, identity?.deviceId ?? ""))}
+            onRemove={(entry) => announceBudgetForGroup(entry.groupId, "entry", removeBudgetExpense(entry.id, gMyId))}
             onHide={() => hideArea("budget")} groupName={chat.name} />,
         );
       } else if (area === "costs") {
         sections.push(
           <GroupCostSection key="costs" groupId={chat.id}
-            myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds}
+            myDeviceId={gMyId} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
             onHide={() => hideArea("costs")} groupName={chat.name} />,
         );
@@ -2247,7 +2273,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         {momentView && (() => {
           // Live-Stand aus dem Snapshot — Herzen/Kommentare aktualisieren im offenen Sheet.
           const live = snapshot.moments.find((m) => m.id === momentView.id) ?? momentView;
-          const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === identity.deviceId) : false;
+          const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === meInGroup(live.groupId)) : false;
           // 0.1.78: a moment of a group I was taken out of reads; heart,
           // comment, revoking and moderating would all go out — they are gone.
           const momentGroupEnded = !!live.groupId && endedGroupIds.has(live.groupId);
@@ -2479,9 +2505,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
             // alle reist, nimmt die Sende-Fassung (0.1.60).
             const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
+            // 3301 (H5c): posted as the identity this group knows.
+            const author = meInGroup(composeGroup.id);
             const result = await addOwnMoment({
-              authorDeviceId: identity.deviceId,
-              authorName: ownShareableName(),
+              authorDeviceId: author,
+              authorName: ownShareableNameAs(author),
               text,
               photo,
               video,
@@ -2505,7 +2533,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             // Feed und ließe sich nie zurückziehen.
             if ("blocked" in result) return momentBlockedText(result.blocked);
             const targets = new Set(groupRecipientDevicesById[composeGroup.id] ?? []);
-            targets.delete(identity.deviceId);
+            targets.delete(author);
             window.dispatchEvent(
               new CustomEvent("aregoland-send-moment", {
                 detail: { moment: result.done, recipientDeviceIds: Array.from(targets) },
@@ -2578,13 +2606,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       )}
       {identity && (
         <>
-          <BudgetConfigSheet target={budgetConfigTarget} myDeviceId={identity.deviceId}
+          <BudgetConfigSheet target={budgetConfigTarget} myDeviceId={meInGroup(budgetConfigTarget?.groupId)}
             onClose={() => setBudgetConfigTarget(null)}
             onSaved={(config) => announceBudgetForGroup(config.groupId, "config", config)} />
-          <BudgetSpendSheet target={budgetSpendTarget} myDeviceId={identity.deviceId}
+          <BudgetSpendSheet target={budgetSpendTarget} myDeviceId={meInGroup(budgetSpendTarget?.groupId)}
             onClose={() => setBudgetSpendTarget(null)}
             onSaved={(entry) => announceBudgetForGroup(entry.groupId, "entry", entry)} />
-          <BudgetLedgerSheet target={budgetLedgerTarget} myDeviceId={identity.deviceId}
+          <BudgetLedgerSheet target={budgetLedgerTarget} myDeviceId={meInGroup(budgetLedgerTarget?.groupId)}
             onClose={() => setBudgetLedgerTarget(null)} />
         </>
       )}
@@ -3382,12 +3410,14 @@ function GroupPinboardSection({ entries, myDeviceId, ownDeviceIds, canAdd, onAdd
 }
 
 /** Compose-Sheet für einen Pinnwand-Eintrag (Text + Link; Foto folgt). */
-function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
+function PinboardComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   memberDeviceIds: string[];
   onClose: () => void;
 }) {
+  // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
+  const identity = kreisIdentity(group.id) ?? pageIdentity; // null only where `contribute` is off (renderGroupWindow)
   const { t } = useTranslation();
   // Support #91: angefangener Pinnwand-Eintrag überlebt das Schließen des
   // Blattes und einen Neuaufbau der Oberfläche — je Kreis ein eigener Entwurf.
@@ -3427,7 +3457,7 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
       // picture this device cannot show); sheet, draft and photo stay.
       if (!(await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }))) { setSaveFailed(true); return; }
     }
-    const entry = addOwnPinboardEntry(group.id, { text, link: checkedLink, photoId, photoMime }, { deviceId: identity.deviceId, name: ownShareableName() });
+    const entry = addOwnPinboardEntry(group.id, { text, link: checkedLink, photoId, photoMime }, { deviceId: identity.deviceId, name: ownShareableNameAs(identity.deviceId) });
     // NIRGENDS abgelegt ⇒ nichts verschickt (auch das Foto nicht), Blatt und
     // Entwurf bleiben, die Absage steht unter dem Knopf.
     if (!entry) { setSaveFailed(true); return; }
@@ -3662,12 +3692,14 @@ function GroupBringSection({ lists, myDeviceId, ownDeviceIds, myName, canAdd, re
 }
 
 /** Compose-Sheet für eine neue „Wer bringt was"-Liste (Titel + Posten). */
-function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
+function BringComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   memberDeviceIds: string[];
   onClose: () => void;
 }) {
+  // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
+  const identity = kreisIdentity(group.id) ?? pageIdentity; // null only where `contribute` is off (renderGroupWindow)
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [items, setItems] = useState<string[]>(["", "", ""]);
@@ -3876,12 +3908,14 @@ function GroupPollSection({ polls, myDeviceId, ownDeviceIds, myName, canAdd, rea
 }
 
 /** Compose-Sheet für eine neue Abstimmung (Frage, Optionen, Einzel-/Mehrfachwahl, Frist). */
-function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
+function PollComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   memberDeviceIds: string[];
   onClose: () => void;
 }) {
+  // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
+  const identity = kreisIdentity(group.id) ?? pageIdentity; // null only where `contribute` is off (renderGroupWindow)
   const { t } = useTranslation();
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState<string[]>(["", ""]);
@@ -4026,7 +4060,7 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
   const claim = (toDeviceId: string, amount: number) =>
     act("settlement", claimSettlement(
       groupId,
-      { deviceId: myDeviceId, name: ownShareableName() },
+      { deviceId: myDeviceId, name: ownShareableNameAs(myDeviceId) }, // 3301 (H5c)
       { deviceId: toDeviceId, name: resolveKnownShareableName(toDeviceId) ?? costStoredName(groupId, toDeviceId) ?? NO_NAME },
       amount,
       { deviceId: myDeviceId },
@@ -4554,13 +4588,15 @@ function BudgetLedgerSheet({ target, myDeviceId, onClose }: {
 }
 
 /** Compose-Sheet für eine neue Ausgabe (Betrag, Zahler, Teilnehmer, Aufteilung, Beleg). */
-function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClose }: {
+function ExpenseComposeSheet({ group, identity: pageIdentity, members, memberDeviceIds, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   members: AvatarPerson[];
   memberDeviceIds: string[];
   onClose: () => void;
 }) {
+  // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
+  const identity = kreisIdentity(group.id) ?? pageIdentity; // null only where `contribute` is off (renderGroupWindow)
   const { t } = useTranslation();
   const allMembers: AvatarPerson[] = [{ id: identity.deviceId, name: ownDisplayName() }, ...members];
   const [note, setNote] = useState("");
@@ -4600,7 +4636,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
     // `allMembers` ist die ANZEIGE (mein Spitzname vorn). Die Ausgabe reist an
     // alle Mitglieder — ihre Namen kommen aus der Sende-Fassung (0.1.60).
     const sendName = (id: string): ShareableName =>
-      id === identity.deviceId ? ownShareableName() : resolveKnownShareableName(id) ?? NO_NAME;
+      id === identity.deviceId ? ownShareableNameAs(identity.deviceId) : resolveKnownShareableName(id) ?? NO_NAME;
     const chosen: CostParticipant[] = allMembers
       .filter((m) => participants.has(m.id))
       .map((m) => ({ deviceId: m.id, name: sendName(m.id), shares: splitMode === "shares" ? Math.min(MAX_COST_SHARES, Math.max(1, Math.round(shares[m.id] ?? 1) || 1)) : undefined }));
@@ -4755,7 +4791,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
  * nur mit einem Griff davor. Die Reihenfolge gilt sofort für die Bereiche der
  * Gruppen-Karte (`visibleGroupAreas`) und nur für mich.
  */
-function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup, onMetaUpdated, membershipEnded }: {
+function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup, onMetaUpdated, membershipEnded }: {
   group: PersistedChat;
   identity: UserIdentity;
   /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
@@ -4774,6 +4810,8 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
    */
   membershipEnded?: boolean;
 }) {
+  // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
+  const identity = kreisIdentity(group.id) ?? pageIdentity; // null only where `contribute` is off (renderGroupWindow)
   const { t } = useTranslation();
   const [rev, setRev] = useState(0);
   const [removeConfirm, setRemoveConfirm] = useState(false);
@@ -4789,7 +4827,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
   // 2950f: people, not device rows — the same count as the group profile.
   const memberCount = countPersons(
     loadGroupMembers(group.id).map((m) => m.deviceId),
-    new Set([identity.deviceId, ...getAccountRoster().map((d) => d.deviceId)]),
+    new Set([identity.deviceId, ...(kreisIdentityId(group.id) ? [] : getAccountRoster().map((d) => d.deviceId))]),
     buildPersonIndex({ provenOnly: false, claimsOk: "Verwalten-Blatt: reine Anzeige der Mitglieder-Zahl — eine falsche Faltung ist ärgerlich, nicht gefährlich" }),
   );
   const enabled = new Set(enabledGroupAreas(group.id));

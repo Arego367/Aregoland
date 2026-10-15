@@ -1,6 +1,7 @@
 import { listenEarly } from "@/app/lib/early-events";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
+import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownShareableName } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
@@ -168,6 +169,27 @@ export function useCalendarSyncOutbox(opts: {
       deviceId: myDeviceId,
       publicKeyJwk: identity.publicKeyJwk,
       signingKey,
+    };
+
+    // 3301 (H5c, rule A): what belongs to a Kreis group goes out as the own
+    // identity that group knows — its device (the rooms), its key (the wake),
+    // never the page's. `null` = nobody of this device may speak there (a
+    // profile's group whose keys are not here): nothing goes.
+    const sideOf = (who: UserIdentity) => {
+      const key = getSigningKey(who);
+      return {
+        myDeviceId: who.deviceId,
+        waker: { deviceId: who.deviceId, publicKeyJwk: who.publicKeyJwk, signingKey: key } as DeliveryWaker,
+        wakePeer: (peerId: string, kind: WakeupKind) => {
+          if (peerId === who.deviceId) return;
+          void sendWakeup(who.deviceId, key, peerId, who.publicKeyJwk, kind);
+        },
+      };
+    };
+    const groupSide = (groupId: string | null | undefined) => {
+      if (!groupId) return sideOf(identity);
+      const who = kreisIdentity(groupId);
+      return who ? sideOf(who) : null;
     };
 
     /**
@@ -448,7 +470,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendMoment = async (e: Event) => {
       const detail = (e as CustomEvent<{ moment: Moment; recipientDeviceIds: string[] }>).detail;
       if (!detail?.moment || !detail?.recipientDeviceIds) return;
-      // Die Bytes liegen seit 1461 im Medien-Speicher (`11 Circle Module.md` 11.37);
+
+      const side = groupSide(sendingGroupIdOfMoment(detail.moment.id)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     // Die Bytes liegen seit 1461 im Medien-Speicher (`11 Circle Module.md` 11.37);
       // für die Leitung werden sie
       // wieder angehängt — EINMAL für alle Empfänger, nicht je Leitung. `null`
       // heißt: der Moment trägt einen Verweis, aber die Bytes liegen nicht (mehr)
@@ -486,7 +512,11 @@ export function useCalendarSyncOutbox(opts: {
       // der Moment ist hier schon weg (erst hier weg, dann hinaus, 1381), und
       // ohne Kennung ginge das Paket ohne jeden Beleg hinaus.
       const groupId = detail.groupId ?? sendingGroupIdOfMoment(detail.msg.momentId);
-      // 1661 (Schritt D): dieselbe Zeile `group-moment`, nur mit `revoke: true` —
+
+      const side = groupSide(groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     // 1661 (Schritt D): dieselbe Zeile `group-moment`, nur mit `revoke: true` —
       // daraus wählt die Tür die STILLE Weck-Sorte. Der Satz darüber stand
       // vorher als getippte Zeichenkette `'revoke'` daneben.
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
@@ -500,7 +530,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendMomentReact = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentReactMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+
+      const side = groupSide(sendingGroupIdOfMoment(detail.msg.momentId)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendMomentReact(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t, ack) => addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }, ack),
@@ -511,7 +545,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendMomentComment = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentCommentMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+
+      const side = groupSide(sendingGroupIdOfMoment(detail.msg.momentId)); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendMomentComment(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t, ack) => addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }, ack),
@@ -1096,7 +1134,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendGroupAreas = async (e: Event) => {
       const detail = (e as CustomEvent<{ config: GroupAreaConfig; recipientDeviceIds: string[] }>).detail;
       if (!detail?.config || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: GroupAreaConfigMessage = { _t: 'group_areas', senderDeviceId: myDeviceId, config: detail.config };
+
+      const side = groupSide(detail.config.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
+     const msg: GroupAreaConfigMessage = { _t: 'group_areas', senderDeviceId: myDeviceId, config: detail.config };
       for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
@@ -1116,7 +1158,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendPinboard = async (e: Event) => {
       const detail = (e as CustomEvent<{ entry: PinboardEntry; recipientDeviceIds: string[] }>).detail;
       if (!detail?.entry || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: PinboardMessage = { _t: 'pinboard_post', senderDeviceId: myDeviceId, entry: detail.entry };
+
+      const side = groupSide(detail.entry.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     const msg: PinboardMessage = { _t: 'pinboard_post', senderDeviceId: myDeviceId, entry: detail.entry };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area`. Verhalten
       // unverändert — die Zeile sagt, was hier vorher als Schleife stand:
       // `person-devices` (jedes belegte Gerät jeder übergebenen Person, über die
@@ -1143,7 +1189,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendBringList = async (e: Event) => {
       const detail = (e as CustomEvent<{ list: BringList; recipientDeviceIds: string[] }>).detail;
       if (!detail?.list || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: BringListMessage = { _t: 'bring_list_post', senderDeviceId: myDeviceId, list: detail.list };
+
+      const side = groupSide(detail.list.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     const msg: BringListMessage = { _t: 'bring_list_post', senderDeviceId: myDeviceId, list: detail.list };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
@@ -1191,7 +1241,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendPoll = async (e: Event) => {
       const detail = (e as CustomEvent<{ poll: Poll; recipientDeviceIds: string[] }>).detail;
       if (!detail?.poll || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: PollMessage = { _t: 'poll_post', senderDeviceId: myDeviceId, poll: detail.poll };
+
+      const side = groupSide(detail.poll.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     const msg: PollMessage = { _t: 'poll_post', senderDeviceId: myDeviceId, poll: detail.poll };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
@@ -1208,7 +1262,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTimetable = async (e: Event) => {
       const detail = (e as CustomEvent<{ plan: TimetablePlan; recipientDeviceIds: string[] }>).detail;
       if (!detail?.plan || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: TimetablePlanMessage = { _t: 'timetable_plan', senderDeviceId: myDeviceId, plan: detail.plan };
+
+      const side = groupSide(detail.plan.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     const msg: TimetablePlanMessage = { _t: 'timetable_plan', senderDeviceId: myDeviceId, plan: detail.plan };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
@@ -1225,7 +1283,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendCostItem = async (e: Event) => {
       const detail = (e as CustomEvent<{ kind: CostItemKind; item: Expense | Settlement; recipientDeviceIds: string[] }>).detail;
       if (!detail?.item || !detail?.kind || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: CostItemMessage = { _t: 'cost_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
+
+      const side = groupSide(detail.item.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     const msg: CostItemMessage = { _t: 'cost_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
@@ -1244,7 +1306,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendBudgetItem = async (e: Event) => {
       const detail = (e as CustomEvent<{ kind: BudgetItemKind; item: BudgetConfig | BudgetEntry; recipientDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.item || !detail?.kind || !Array.isArray(detail.recipientDeviceIds)) return;
-      const msg: BudgetItemMessage = { _t: 'budget_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
+
+      const side = groupSide(detail.item.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+     const msg: BudgetItemMessage = { _t: 'budget_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
@@ -1267,7 +1333,11 @@ export function useCalendarSyncOutbox(opts: {
     const onSendAttachment = async (e: Event) => {
       const detail = (e as CustomEvent<{ attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; recipientDeviceIds: string[] }>).detail;
       if (!detail?.attachmentId || !detail.dataUrl || !Array.isArray(detail.recipientDeviceIds)) return;
-      for (const target of detail.recipientDeviceIds) {
+
+      const side = groupSide(detail.scope === 'task' ? null : detail.groupId); // 3301 (H5c)
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
+     for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
