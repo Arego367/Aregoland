@@ -168,6 +168,8 @@ const baseStore = () => mapStore({
 
 // 2c) Netz wechselt MITTEN im Lauf (WLAN verlassen): der Rest wartet, ohne dass
 //     etwas als kaputt gemeldet wird — und geht beim nächsten WLAN-Lauf hoch.
+//     Seit 2949s hält auch das angefangene Element an (der Stück-Upload fragt vor
+//     jedem Stück, `chunk_deferred`): es zählt als wartend, nicht als fertig.
 {
   const cloud = new Map();
   const state = { defer: false };
@@ -185,16 +187,16 @@ const baseStore = () => mapStore({
 
   const res = await runCloudBackup(deps, { respectScope: false, auto: true });
   ok('Lauf hat begonnen (WLAN war da)', res.ran);
-  expect('das angefangene Element wird fertig', res.binary.uploaded, 1);
-  expect('der Rest wartet', res.deferred, 2);
+  expect('auch das angefangene Element hält an', res.binary.uploaded, 0);
+  expect('alle drei warten', res.deferred, 3);
   expect('und NICHTS gilt als gescheitert', res.failed, []);
 
   // WLAN ist zurück → der nächste selbsttätige Lauf holt die Wartenden nach.
   state.defer = false;
   source.onRead = null;
   const res2 = await runCloudBackup(deps, { respectScope: false, auto: true });
-  expect('nachgeholt: die beiden Wartenden', res2.binary.uploaded, 2);
-  expect('das schon Gesicherte geht nicht erneut hoch', res2.binary.unchanged, 1);
+  expect('nachgeholt: alle drei Wartenden', res2.binary.uploaded, 3);
+  expect('nichts galt schon als gesichert', res2.binary.unchanged, 0);
   expect('nichts gescheitert', res2.failed, []);
   expect('nichts mehr zurückgestellt', res2.deferred, 0);
   ok('alle drei Elemente liegen jetzt in der eigenen Cloud',
