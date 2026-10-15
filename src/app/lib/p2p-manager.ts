@@ -808,6 +808,8 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
  * low enough that `new Array(n)` cannot take the tab down.
  */
 const MAX_BUFFERED_CHUNKS = 10_000;
+/** 3309: relayed introductions held per room while the ECDH key is missing. */
+const MAX_PENDING_ID_RELAY = 4;
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
@@ -918,6 +920,13 @@ interface Conn {
    *  einen Pfad → 20s-Timeout → „Empfänger konnte nicht erreicht werden". Daher
    *  hier zwischenpuffern und nach setRemoteDescription nachschieben. */
   pendingIce?: RTCIceCandidateInit[];
+  /** 3309: `id_relay` frames that arrived before the ECDH `sessionKey` stood.
+   *  The responder sends its introduction right after its answer, on the same
+   *  socket — it reaches the initiator while the answer handler is still
+   *  deriving the key. Dropped there, the initiator never learned the
+   *  responder's bundle and, without a DataChannel, no line ever converged.
+   *  Replayed by flushPendingIdRelay once the key is set; bounded. */
+  pendingIdRelay?: string[];
   /** WebRTC-Rolle dieses Handshakes — der Initiator baut die X3DH-Session aus
    *  dem live empfangenen Peer-Bundle auf (379e). */
   isInitiator?: boolean;
@@ -5161,6 +5170,8 @@ export class P2PManager {
         // 538/550y: ECDH-sessionKey steht (Initiator) → id-Handshake anstoßen; öffnet
         // der Kanal cross-Netz nie, trägt sendIdHandshake ihn über den id_relay-Notweg.
         void this.sendIdHandshake(c);
+        // 3309: the responder's introduction that overtook this handler.
+        await this.flushPendingIdRelay(c);
       } catch { /* ignorieren */ }
       return;
     }
@@ -5177,12 +5188,15 @@ export class P2PManager {
     // 538/550y: versiegelter id-Handshake über den Notweg-Relay (Server reicht den
     // unlesbaren Block blind weiter). Mit der Pair-Session entsiegeln + verarbeiten.
     if (msg.type === 'id_relay') {
+      const payload = String(msg.payload ?? '');
       if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
-      if (!c.sessionKey && !c.signalSession) return;
-      try {
-        const { text, innerMsg } = await this.decryptForConn(c, String(msg.payload ?? ''));
-        if (innerMsg?.t === 'id') await this.processIdFrame(c, text);
-      } catch { /* Doppel / Session-Race → verwerfen */ }
+      if (!c.sessionKey && !c.signalSession) {
+        // 3309: no key yet — the answer is still being taken. Hold the frame.
+        const held = (c.pendingIdRelay ??= []);
+        if (held.length < MAX_PENDING_ID_RELAY) held.push(payload);
+        return;
+      }
+      await this.processIdRelay(c, payload);
       return;
     }
 
@@ -5234,6 +5248,22 @@ export class P2PManager {
     for (const candidate of queued) {
       try { await c.pc.addIceCandidate(candidate); } catch { /* ok */ }
     }
+  }
+
+  /** 538/550y: unseal a relayed introduction and process it. */
+  private async processIdRelay(c: Conn, payload: string): Promise<void> {
+    try {
+      const { text, innerMsg } = await this.decryptForConn(c, payload);
+      if (innerMsg?.t === 'id') await this.processIdFrame(c, text);
+    } catch { /* Doppel / Session-Race → verwerfen */ }
+  }
+
+  /** 3309: replay the introductions held while the key was missing. */
+  private async flushPendingIdRelay(c: Conn): Promise<void> {
+    const held = c.pendingIdRelay;
+    if (!held || !held.length) return;
+    c.pendingIdRelay = [];
+    for (const payload of held) await this.processIdRelay(c, payload);
   }
 
   private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: any) {
@@ -5394,6 +5424,7 @@ export class P2PManager {
       // nie, trägt sendIdHandshake ihn über den `id_relay`-Notweg. So lernt der
       // Initiator das Responder-Bundle und baut die X3DH-Session auch ohne Kanal.
       void this.sendIdHandshake(c);
+      await this.flushPendingIdRelay(c);
     }
   }
 
@@ -6805,5 +6836,6 @@ export class P2PManager {
     c.sessionKey = null;
     c._ephKP = null;
     c.pendingIce = []; // 538: Trickle-ICE-Puffer für den nächsten Handshake leeren
+    c.pendingIdRelay = []; // 3309: and the introductions held for it
   }
 }
