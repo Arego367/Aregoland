@@ -55,7 +55,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
-import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityLink, signIdentitySeparate, signFskSelfSet } from './test-child-identity.mjs';
 import { exportierendeTabellen, EXPORT_TABELLEN } from './account-export.js';
 import { EXPORT_FIXTURES } from './account-export-fixtures.mjs';
 import { smokePort } from './test-port.mjs';
@@ -149,9 +149,18 @@ try {
   // Je Konto ein Haus — sonst ist `ctx.haeuser` leer, und die Hälfte der
   // Tabellen käme gar nicht erst zur Abfrage (`if (!params.length) return []`).
   // Genau das wäre ein falsches Grün: nichts drin, nichts falsch.
+  // 3301 (F2): je Konto ein abgespaltenes Profil — Tabellen mit `ausProfil`
+  // stehen nur in der Auskunft eines Geräts dieses Profils.
+  const profilIch = await makeIdentity();
+  const profilFremd = await makeIdentity();
+  for (const [ident, anker, profil] of [[ich, MEIN_ANKER, profilIch], [fremder, FREMD_ANKER, profilFremd]]) {
+    assertTrue((await post('/fsk/self-set', await signFskSelfSet(ident, 12))).status === 200, 'Aufbau: Konto auf 12');
+    assertTrue((await post('/identity/separate', await signIdentitySeparate(ident, anker, 'create', profil))).status === 200,
+      'Aufbau: Profil angelegt');
+  }
   const konten = [
-    { wer: 'ich', ident: ich, anker: MEIN_ANKER, haus: 'haus-ich-1550d' },
-    { wer: 'fremd', ident: fremder, anker: FREMD_ANKER, haus: 'haus-fremd-1550d' },
+    { wer: 'ich', ident: ich, anker: MEIN_ANKER, haus: 'haus-ich-1550d', profil: profilIch },
+    { wer: 'fremd', ident: fremder, anker: FREMD_ANKER, haus: 'haus-fremd-1550d', profil: profilFremd },
   ];
   withDb((s) => {
     for (const k of konten) {
@@ -176,7 +185,7 @@ try {
         + '(gehört nach account-export-fixtures.mjs; Phase 0 sagt dasselbe)');
       for (const k of konten) {
         try {
-          fx.anlegen(s, { geraet: k.ident.id, anker: k.anker, alId: k.alId, haus: k.haus, marke: marke(k.wer, tabelle) });
+          fx.anlegen(s, { geraet: k.ident.id, anker: k.anker, alId: k.alId, haus: k.haus, profil: k.profil.id, marke: marke(k.wer, tabelle) });
         } catch (e) {
           throw new Error(`FAIL Aufbau: Fixture \`${tabelle}\` (${k.wer}) ließ sich nicht anlegen — ${e?.message || e}`);
         }
@@ -212,8 +221,11 @@ try {
 
   const antwort = await exportAccount(ich);
   assertTrue(antwort.status === 200, 'Export → 200');
-  const roh = JSON.stringify(antwort.json);
-  const daten = antwort.json?.export?.daten ?? {};
+  const profilAntwort = await exportAccount(profilIch);
+  assertTrue(profilAntwort.status === 200, 'Export aus dem Profil → 200');
+  const roh = JSON.stringify(antwort.json) + JSON.stringify(profilAntwort.json);
+  const datenKonto = antwort.json?.export?.daten ?? {};
+  const datenProfil = profilAntwort.json?.export?.daten ?? {};
 
   // ── Urteil, je Tabelle in beide Richtungen ──────────────────────────────
   const zuEng = [];
@@ -222,6 +234,7 @@ try {
     const gruppe = EXPORT_TABELLEN[tabelle].gruppe;
     const meine = marke('ich', tabelle);
     const fremde = marke('fremd', tabelle);
+    const daten = EXPORT_FIXTURES[tabelle].ausProfil ? datenProfil : datenKonto;
     if (!JSON.stringify(daten[gruppe] ?? null).includes(meine)) {
       zuEng.push(`${tabelle} (Gruppe \`${gruppe}\`) — die eigene Zeile fehlt in der Auskunft`);
     }

@@ -124,6 +124,17 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`UPDATE al_id_account_anchor SET forced_kind = ? WHERE eudi_hash = ?`)
       .run(k.marke, k.anker),
   },
+  // 3301 (F2): a profile's AL-ID stands in the export of THAT profile's devices
+  // only (the account's export leaves separated profiles out, 2.7.3).
+  // `ausProfil`: the run checks this table in the export asked from `k.profil`.
+  al_id_profile_anchor: {
+    markeIn: 'forced_kind',
+    ausProfil: true,
+    anlegen: (db, k) => db.prepare(`INSERT INTO al_id_profile_anchor
+      (profile_root, eudi_hash, al_id, seq, created_at, forced_kind) VALUES (?, ?, ?, 0, ?, ?)
+      ON CONFLICT(profile_root) DO UPDATE SET forced_kind = excluded.forced_kind`)
+      .run(k.profil, k.anker, `AL-P${k.profil.slice(-6)}`, jetzt(), k.marke),
+  },
   support_tickets: {
     markeIn: 'reply_text',
     // 2729x — the ticket id is a random primary key; the mark goes into the

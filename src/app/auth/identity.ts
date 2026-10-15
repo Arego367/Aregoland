@@ -1534,6 +1534,8 @@ export interface LinkedDevice {
   cloudDeviceMode?: CloudDeviceMode;
   /** Aufgabe 593a: Geräte-Vertrauensmodell — EUDI-bestätigt? Steuert kritische Aktionen. */
   eudiVerified?: boolean;
+  /** 3301 (F2): the profile cluster of a separated row; null on main rows. */
+  profileRoot?: string | null;
 }
 
 interface ServerLinkedRow {
@@ -1550,6 +1552,7 @@ interface ServerLinkedRow {
   is_storage_device?: boolean;
   cloud_device_mode?: string | null;
   eudi_verified?: boolean;
+  profile_root?: string | null;
 }
 
 function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
@@ -1570,6 +1573,7 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
       ? r.cloud_device_mode
       : undefined,
     eudiVerified: r.eudi_verified === undefined ? undefined : !!r.eudi_verified,
+    profileRoot: typeof r.profile_root === 'string' && r.profile_root ? r.profile_root : null,
   }));
 }
 
@@ -2325,7 +2329,17 @@ export async function readOwnClusterDevices(): Promise<OwnClusterSnapshot> {
   if (!linked.length || !self) return { devices: [], self: 'unanswered' };
   const own = linked.find(d => d.deviceId === self);
   if (!own) return { devices: linked.filter(d => !d.isSeparated), self: 'missing' };
-  if (own.isSeparated) return { devices: [own], self: 'listed' };
+  // 3301 (F2): a separated profile is a cluster of its own (`profileRoot`), the
+  // same rule as the server's listClusterForCaller. An older server sends no
+  // root: then the profile is its own device only, as before.
+  if (own.isSeparated) {
+    return {
+      devices: own.profileRoot
+        ? linked.filter(d => d.isSeparated && d.profileRoot === own.profileRoot)
+        : [own],
+      self: 'listed',
+    };
+  }
   return { devices: linked.filter(d => !d.isSeparated), self: 'listed' };
 }
 

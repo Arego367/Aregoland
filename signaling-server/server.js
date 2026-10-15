@@ -1774,6 +1774,29 @@ async function initDb() {
   // 1431g: Und über die Schreibweise selbst — die Vergabe von Hand fragt exakt
   // (`isAlIdTaken` mit `exact`). Die Geräte-Zeilen haben diesen Index seit 1000.
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_al_id ON al_id_account_anchor(al_id)`); } catch {}
+  // 3301 (F2): the account anchor generalised to a profile (2.7.3). A profile has
+  // exactly one AL-ID across all its devices; every device that joins the profile
+  // inherits it (`assignAlIdIfAbsent`), a restored one too — never a fresh draw.
+  // Same counter, block lists, 24-h cooldown and forced swap as the account
+  // anchor. `eudi_hash` only so the account deletion finds it; nothing about the
+  // profile's use is stored.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_profile_anchor (
+      profile_root TEXT PRIMARY KEY,
+      eudi_hash    TEXT NOT NULL,
+      al_id        TEXT NOT NULL,
+      seq          INTEGER NOT NULL,
+      created_at   TEXT NOT NULL,
+      changed_at   TEXT,
+      forced_word  TEXT DEFAULT NULL,
+      forced_at    TEXT DEFAULT NULL,
+      forced_kind  TEXT DEFAULT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_hash ON al_id_profile_anchor(eudi_hash)`); } catch {}
+  dropStaleCanonIndex('idx_al_id_profile_anchor_canon');
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_canon ON al_id_profile_anchor(${alIdCanonSql('al_id')})`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_al_id ON al_id_profile_anchor(al_id)`); } catch {}
   // 1042a: AL-ID-Gutscheine. Ein Gutschein trägt eine AL-ID und sonst nichts —
   // keinen Betrag, keine Person, kein Ablaufdatum (P8: über Geld sagen wir nichts,
   // und ein Geschenk verfällt nicht). Er ist der EINZIGE Weg, auf dem eine ID aus
@@ -2519,6 +2542,15 @@ async function initDb() {
     try { db.run(`UPDATE eudi_identity_link SET eudi_verified = 1`); } catch {}
   }
   db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_aregoland ON eudi_identity_link(device_id)`);
+  // 3301 (F2): a separated profile is a CLUSTER of its own — every device that
+  // carries the profile has a row with the same `profile_root` (the device id of
+  // the profile's first device). NULL on main rows: the main cluster is
+  // `is_separated = 0`, as always. The server never learns what a profile is
+  // used for (no kind column, Aras 3217co).
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN profile_root TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_profile ON eudi_identity_link(eudi_hash, profile_root)`); } catch {}
+  // A separated row from before 3301 was a one-device profile: it is its own root.
+  try { db.run(`UPDATE eudi_identity_link SET profile_root = device_id WHERE is_separated = 1 AND profile_root IS NULL`); } catch {}
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
   // (jeder als is_separated=0 — Single-Device-Default).
@@ -2780,6 +2812,26 @@ async function initDb() {
     }
   } catch (e) {
     console.warn('[1046] Verwalter-Bestand heilen fehlgeschlagen:', e?.message ?? e);
+  }
+
+  // 3301 (F2): every existing profile gets its anchor from the AL-ID its device
+  // carries today (nothing visible changes); a profile without one draws at its
+  // next proven login like any new device. Idempotent (ON CONFLICT DO NOTHING).
+  try {
+    const roots = db.exec(
+      `SELECT DISTINCT eil.eudi_hash, COALESCE(eil.profile_root, eil.device_id) FROM eudi_identity_link eil
+         JOIN al_id_registry reg ON reg.device_id = eil.device_id AND reg.kind = 'person'
+        WHERE eil.is_separated = 1 AND eil.is_storage_device = 0
+          AND NOT EXISTS (SELECT 1 FROM al_id_profile_anchor a WHERE a.profile_root = COALESCE(eil.profile_root, eil.device_id))`
+    );
+    let anchored = 0;
+    for (const [hash, root] of (roots.length ? roots[0].values : [])) {
+      db.run('BEGIN IMMEDIATE');
+      try { resolveProfileAlId(hash, root); db.run('COMMIT'); anchored++; } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
+    }
+    if (anchored) console.log(`[3301] ${anchored} profile anchor(s) set from the profiles' AL-IDs`);
+  } catch (e) {
+    console.warn('[3301] setting profile anchors failed:', e?.message ?? e);
   }
 
   // 3274 (D2): separated profile rows onto their account's stand — once, at
@@ -4051,7 +4103,10 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 3299: the anchors a house ban may hold against this account — read before
   // the link row goes (see the house-ban line further down).
   const purgeBanAnchors = banAnchorsForDevice(deviceId);
+  // 3301 (F2): the profile this row belongs to — its anchor goes with its last device.
+  const purgeProfile = findProfileOfDevice(deviceId);
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
+  if (purgeProfile) dropProfileAnchorIfEmpty(purgeProfile.eudiHash, purgeProfile.profileRoot);
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
@@ -4348,6 +4403,9 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
   // Anker stand, holte resolveAccountAlId die alte AL-ID trotzdem zurück.
   if (eudiHash) {
     try { db.run(`DELETE FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    // 3301 (F2): every profile anchor of the person goes with the account — the
+    // loop above already took each with its last device; this is the floor.
+    try { db.run(`DELETE FROM al_id_profile_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
     // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
@@ -6405,6 +6463,10 @@ function collectPermittedAccountDeviceIds(deviceId) {
       for (const l of listLinkedIdentities(eudiHash)) {
         if (!l.is_separated && l.device_id) ids.add(l.device_id);
       }
+    } else {
+      // 3301 (F2): a profile device — its profile's own devices, as narrow as above.
+      const profile = findProfileOfDevice(deviceId);
+      if (profile) for (const id of listProfileDeviceIds(profile.eudiHash, profile.profileRoot)) ids.add(id);
     }
   } catch {}
   return Array.from(ids);
@@ -9887,6 +9949,10 @@ function isAlIdTaken(alId, { ignoreVouchers = false, exact = false } = {}) {
     const anchor = db.exec(
       `SELECT 1 FROM al_id_account_anchor WHERE ${spalte} = ? LIMIT 1`, [wert]);
     if (anchor.length && anchor[0].values.length) return true;
+    // 3301 (F2): a profile's AL-ID lives at its anchor too.
+    const profileAnchor = db.exec(
+      `SELECT 1 FROM al_id_profile_anchor WHERE ${spalte} = ? LIMIT 1`, [wert]);
+    if (profileAnchor.length && profileAnchor[0].values.length) return true;
     if (ignoreVouchers) return false;
     const voucher = db.exec(
       `SELECT 1 FROM al_id_vouchers
@@ -10022,9 +10088,10 @@ function drawFreshAlId(kind) {
 // nicht-abgespaltenes Geschwister-Gerät desselben EUDI-Profils eine al_id,
 // übernimmt dieses Gerät genau diese (gleiche al_id + seq, KEINE neue Sequenz).
 // So hat ein Mensch über alle verknüpften Geräte EINE AL-ID. Abgespaltene
-// Profile (is_separated=1, findEudiHashForDeviceId liefert dann null) und
-// Häuser (kind='space') fallen hier durch und ziehen je eine eigene AL-ID — die
-// Trennung abgespaltener Profile nach außen bleibt damit erhalten.
+// Profile (is_separated=1) folgen seit 3301 (F2) ihrem eigenen Profil-Anker
+// (al_id_profile_anchor): eine AL-ID je Profil über alle seine Geräte, getrennt
+// von der des Kontos — die Trennung nach außen bleibt erhalten. Häuser
+// (kind='space') ziehen je eine eigene.
 //
 // Atomar via BEGIN IMMEDIATE, damit zwei parallele Prozesse (WAL, siehe db.js)
 // nicht dieselbe Sequenz ziehen. kind='space' -> Präfix "AL-H-", sonst "AL-".
@@ -10099,34 +10166,30 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
       // einem Konto (eudi_hash) hängt, auf die kontoweite Anker-AL-ID umbinden
       // (607s). So heilen auch bereits falsch verbundene Bestands-Geräte beim
       // nächsten /whoami. Der Anker ist fix gesetzt → es gibt genau EIN Ziel, kein
-      // Hin-und-Her. Abgespaltene Profile (is_separated=1) fallen durch
-      // findEudiHashForDeviceId raus und behalten ihre eigene AL-ID.
+      // Hin-und-Her. 3301 (F2): ein abgespaltenes Profil folgt genauso seinem
+      // Profil-Anker (al_id_profile_anchor) — eine AL-ID je Profil, auf allen
+      // seinen Geräten, getrennt von der des Kontos.
       if (normKind === 'person') {
-        const eudiHash = findEudiHashForDeviceId(deviceId);
-        if (eudiHash) {
-          const anchor = resolveAccountAlId(eudiHash);
-          if (anchor && anchor.alId !== assigned) {
-            db.run(
-              `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ?`,
-              [anchor.alId, anchor.seq, deviceId]
-            );
-            assigned = anchor.alId;
-          }
+        const anchor = resolvePersonAnchorAlId(deviceId);
+        if (anchor && anchor.alId !== assigned) {
+          db.run(
+            `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ?`,
+            [anchor.alId, anchor.seq, deviceId]
+          );
+          assigned = anchor.alId;
         }
       }
     } else {
       // 376a/607s: Hängt das Gerät an einem Konto (eudi_hash), erbt es die
       // kontoweite Anker-AL-ID (al_id_account_anchor) — eine pro Konto, fix,
-      // überlebt den Wegfall aller App-Geräte (nur Nest übrig). Abgespaltene
-      // Profile + Häuser haben keinen Anker und ziehen je eine eigene.
+      // überlebt den Wegfall aller App-Geräte (nur Nest übrig). 3301 (F2): ein
+      // Gerät eines abgespaltenen Profils erbt die AL-ID seines Profil-Ankers;
+      // nur Häuser und Geräte ohne Anker ziehen eine eigene.
       let acctAlId = null;
       let acctSeq = null;
       if (normKind === 'person') {
-        const eudiHash = findEudiHashForDeviceId(deviceId);
-        if (eudiHash) {
-          const anchor = resolveAccountAlId(eudiHash);
-          if (anchor) { acctAlId = anchor.alId; acctSeq = anchor.seq; }
-        }
+        const anchor = resolvePersonAnchorAlId(deviceId);
+        if (anchor) { acctAlId = anchor.alId; acctSeq = anchor.seq; }
       }
       if (acctAlId !== null) {
         db.run(
@@ -10602,8 +10665,10 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 //
 // Geltungsbereich: hängt das Gerät an einem Konto (eudi_hash, nicht abgespalten),
 // schwenkt der Konto-Anker UND jede Personen-Zeile der verknüpften Geräte — alle
-// Geräte des Menschen tragen danach dieselbe neue AL-ID. Ein abgespaltenes
-// Profil (is_separated=1) hat keinen Anker; dort schwenkt nur seine eigene Zeile.
+// Geräte des Menschen tragen danach dieselbe neue AL-ID. 3301 (F2): ein Gerät
+// eines abgespaltenen Profils schwenkt ebenso den Profil-Anker und alle Geräte
+// DIESES Profils — nie das Konto, nie ein anderes Profil. Ohne Anker (ein Gerät
+// ohne EUDI) schwenkt nur seine eigene Zeile.
 // Verwaiste Zeilen abgekoppelter Alt-Geräte bleiben bewusst liegen: sie gehören
 // nicht mehr zum Konto und dürfen die neue ID nicht mitbekommen.
 /**
@@ -10697,7 +10762,7 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
   // BEGIN IMMEDIATE hier laufen.
   assignAlIdIfAbsent(deviceId, 'person');
 
-  const eudiHash = findEudiHashForDeviceId(deviceId);
+  const scope = personAnchorScope(deviceId);
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   let result = { error: 'change_failed' };
@@ -10705,8 +10770,8 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
   try {
     // Sperrfrist INNERHALB der Transaktion lesen, sonst kommen zwei parallele
     // Anfragen beide durch und ziehen zwei Nummern.
-    const guardRows = eudiHash
-      ? db.exec(`SELECT changed_at FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash])
+    const guardRows = scope
+      ? db.exec(`SELECT changed_at FROM ${scope.table} WHERE ${scope.keyCol} = ?`, [scope.key])
       : db.exec(`SELECT changed_at FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
     const lastRaw = (guardRows.length && guardRows[0].values.length) ? guardRows[0].values[0][0] : null;
     const lastMs = lastRaw ? new Date(lastRaw).getTime() : NaN;
@@ -10738,8 +10803,8 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
     //   * Jemand war schneller (paralleler Wechsel, zweiter Durchlauf).
     // Gelesen wird dieselbe Stelle, an der die AL-ID gilt: Anker vor Geräte-Zeile.
     if (forcedWord) {
-      const istRows = eudiHash
-        ? db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash])
+      const istRows = scope
+        ? db.exec(`SELECT al_id FROM ${scope.table} WHERE ${scope.keyCol} = ?`, [scope.key])
         : db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
       const ist = (istRows.length && istRows[0].values.length) ? istRows[0].values[0][0] : null;
       // Beide Listen zählen (1094d): `alIdWordBlock` ist genau die Frage „steht
@@ -10887,7 +10952,7 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
     // haben, soll sie gleich selbst wechseln dürfen (2.1.12), statt einen Tag zu
     // warten. Die Uhr bleibt, wo sie war.
     const stampIso = forcedWord ? lastRaw : nowIso;
-    if (eudiHash) {
+    if (scope?.kind === 'account') {
       // Der Anker führt — er überlebt den Wegfall aller App-Geräte (607s) und
       // ist damit die Stelle, an der die Konto-AL-ID wirklich hängt.
       db.run(
@@ -10895,15 +10960,23 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(eudi_hash) DO UPDATE SET
            al_id = excluded.al_id, seq = excluded.seq, changed_at = excluded.changed_at`,
-        [eudiHash, alId, seq, nowIso, stampIso]
+        [scope.eudiHash, alId, seq, nowIso, stampIso]
       );
+    } else if (scope?.kind === 'profile') {
+      // 3301 (F2): derselbe Schwenk am Profil-Anker.
+      db.run(
+        `INSERT INTO al_id_profile_anchor (profile_root, eudi_hash, al_id, seq, created_at, changed_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(profile_root) DO UPDATE SET
+           al_id = excluded.al_id, seq = excluded.seq, changed_at = excluded.changed_at`,
+        [scope.profileRoot, scope.eudiHash, alId, seq, nowIso, stampIso]
+      );
+    }
+    if (scope) {
       db.run(
         `UPDATE al_id_registry SET al_id = ?, seq = ?, changed_at = ?
-          WHERE kind = 'person' AND device_id IN (
-            SELECT device_id FROM eudi_identity_link
-             WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
-          )`,
-        [alId, seq, stampIso, eudiHash]
+          WHERE kind = 'person' AND device_id IN (${scope.members})`,
+        [alId, seq, stampIso, ...scope.memberParams]
       );
     } else {
       db.run(
@@ -10918,18 +10991,15 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
     // Schreibvorgang wie der Schwenk: eine getauschte AL-ID ohne Begründung wäre
     // genau die stille Umstellung, die es nicht geben soll.
     if (forcedWord) {
-      if (eudiHash) {
+      if (scope) {
         db.run(
-          `UPDATE al_id_account_anchor SET forced_word = ?, forced_at = ?, forced_kind = ? WHERE eudi_hash = ?`,
-          [forcedWord, nowIso, forcedKind, eudiHash]
+          `UPDATE ${scope.table} SET forced_word = ?, forced_at = ?, forced_kind = ? WHERE ${scope.keyCol} = ?`,
+          [forcedWord, nowIso, forcedKind, scope.key]
         );
         db.run(
           `UPDATE al_id_registry SET forced_word = ?, forced_at = ?, forced_kind = ?
-            WHERE kind = 'person' AND device_id IN (
-              SELECT device_id FROM eudi_identity_link
-               WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
-            )`,
-          [forcedWord, nowIso, forcedKind, eudiHash]
+            WHERE kind = 'person' AND device_id IN (${scope.members})`,
+          [forcedWord, nowIso, forcedKind, ...scope.memberParams]
         );
       } else {
         db.run(
@@ -11036,13 +11106,14 @@ function attestedFor(ws, text) {
 // sie dasselbe bedeutet: „deine AL-ID ist jetzt diese".
 function notifyAlIdChanged(deviceId, alId) {
   try {
-    const eudiHash = findEudiHashForDeviceId(deviceId);
-    if (!eudiHash) return;
+    // 3301 (F2): the devices that carry the same anchor — the account's, or the
+    // profile's own; never across the separation.
+    const scope = personAnchorScope(deviceId);
+    if (!scope) return;
     const notice = JSON.stringify({ type: 'al_id_changed', al_id: alId });
     const linked = db.exec(
-      `SELECT device_id FROM eudi_identity_link
-        WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0 AND device_id != ?`,
-      [eudiHash, deviceId]
+      `SELECT device_id FROM (${scope.members}) WHERE device_id != ?`,
+      [...scope.memberParams, deviceId]
     );
     if (!linked.length) return;
     // Nur an bewiesene Sitzungen der Geschwister-Geräte (sendToProvenSessions).
@@ -11718,10 +11789,11 @@ function readForcedAlIdNotice(deviceId) {
     );
     if (own.length && own[0].values.length) [word, at, kind] = own[0].values[0];
     if (!word) {
-      const eudiHash = findEudiHashForDeviceId(deviceId);
-      if (eudiHash) {
+      // 3301 (F2): the anchor the device follows — account or profile.
+      const scope = personAnchorScope(deviceId);
+      if (scope) {
         const a = db.exec(
-          `SELECT forced_word, forced_at, forced_kind FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
+          `SELECT forced_word, forced_at, forced_kind FROM ${scope.table} WHERE ${scope.keyCol} = ?`, [scope.key]);
         if (a.length && a[0].values.length) [word, at, kind] = a[0].values[0];
       }
     }
@@ -11807,6 +11879,9 @@ function purgeForcedAlIdNotices() {
         WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
     db.run(
       `UPDATE al_id_account_anchor SET forced_word = NULL, forced_at = NULL, forced_kind = NULL
+        WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
+    db.run(
+      `UPDATE al_id_profile_anchor SET forced_word = NULL, forced_at = NULL, forced_kind = NULL
         WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
   } catch (err) {
     console.error('[AL-ID-Zwangstausch] Meldungen räumen fehlgeschlagen:', err?.message || err);
@@ -13461,14 +13536,15 @@ function listLinkedIdentities(eudiHash) {
     `SELECT eil.device_id, eil.is_separated, eil.device_name,
             eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
             eil.attestation_verified, eil.hardware_security_level,
-            eil.cloud_device_mode, eil.eudi_verified, eil.is_storage_device
+            eil.cloud_device_mode, eil.eudi_verified, eil.is_storage_device,
+            CASE WHEN eil.is_separated = 1 THEN COALESCE(eil.profile_root, eil.device_id) END
      FROM eudi_identity_link eil
      WHERE eil.eudi_hash = ?
      ORDER BY eil.is_separated ASC, eil.created_at ASC`,
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isStorageDevice]) => {
+  return rows[0].values.map(([id, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isStorageDevice, profileRoot]) => {
     // Aufgabe 1226a / 717: NUR der explizit gesetzte Wert (sonst null). Der
     // Default (Nest/gewähltes Hauptgerät = 'storage', Rest = 'mirror') wird
     // client-seitig aufgelöst (resolveCloudDeviceMode) — nur der Client kennt
@@ -13503,6 +13579,8 @@ function listLinkedIdentities(eudiHash) {
       // Aufgabe 593a: Geräte-Vertrauensmodell — EUDI-bestätigt? Steuert die
       // Freigabe kritischer Aktionen (UI-Gate + server-seitige Durchsetzung).
       eudi_verified: eudiVerified === 1,
+      // 3301 (F2): the profile cluster of a separated row (null on main rows).
+      profile_root: profileRoot ?? null,
     };
   });
 }
@@ -13523,9 +13601,9 @@ function listLinkedIdentities(eudiHash) {
  * (src/app/auth/identity.ts), damit beide Seiten dasselbe meinen:
  *  - Aufrufer ist ein normales Gerät → alle NICHT-abgespaltenen Zeilen
  *    (Multi-Device bleibt vollständig, Geschwister sehen einander weiter).
- *  - Aufrufer ist abgespalten → nur seine EIGENE Zeile. Der Server gruppiert
- *    abgespaltene Zeilen nicht; jede ist ein eigenständiges Profil, Geschwister
- *    sind gar nicht identifizierbar.
+ *  - Aufrufer ist abgespalten → nur die Zeilen SEINES Profils (3301 F2: ein
+ *    Profil ist ein eigener Cluster über `profile_root`, jedes seiner Geräte
+ *    sieht die anderen). Weder das Haupt-Konto noch ein anderes Profil.
  *  - Aufrufer steht nicht unter diesem Anker → leer. Eine Liste, in der der
  *    Fragende selbst nicht vorkommt, ist keine Wahrheit über ihn (2.7.14).
  */
@@ -13534,7 +13612,7 @@ function listClusterForCaller(eudiHash, callerDeviceId) {
   const all = listLinkedIdentities(eudiHash);
   const own = all.find(l => l.device_id === callerDeviceId);
   if (!own) return [];
-  if (own.is_separated) return [own];
+  if (own.is_separated) return all.filter(l => l.is_separated && l.profile_root === own.profile_root);
   return all.filter(l => !l.is_separated);
 }
 
@@ -13710,7 +13788,9 @@ const FSK_REQUIRED = {
   'contact:accept-unknown': 12, // Anfragen von Nicht-Kontakten annehmen (z. B. über eine Empfehlung)
   // Mein Konto
   'account:al-id-change': 12, // AL-ID wechseln (Aussuchen liegt bei 18, siehe changeAlIdForAccount)
-  'account:profile-split': 18, // abgespaltenes Profil anlegen
+  // 3301 (F2, Aras 3217): a profile of its own from 12, purpose-free — the gate
+  // is generic; a later use with its own age line checks it in its own path.
+  'account:identity-create': 12, // eigenes Profil (eigene Identität) anlegen
 };
 
 // 1130a — `space:create` sitzt an ZWEI Stellen, und beide gehören zusammen:
@@ -14664,7 +14744,7 @@ function warnFoldOnlyAccountFskKeys() {
   if (!db) return;
   for (const key of Object.keys(ACCOUNT_FSK_GRANTS)) {
     try {
-      const genau = ['al_id_registry', 'al_id_account_anchor'].some((t) => {
+      const genau = ['al_id_registry', 'al_id_account_anchor', 'al_id_profile_anchor'].some((t) => {
         const r = db.exec(`SELECT 1 FROM ${t} WHERE al_id = ? LIMIT 1`, [key]);
         return r.length && r[0].values.length;
       }) || (() => {
@@ -14673,7 +14753,7 @@ function warnFoldOnlyAccountFskKeys() {
       })();
       if (genau) continue;
       const gefaltet = new Set();
-      for (const t of ['al_id_registry', 'al_id_account_anchor']) {
+      for (const t of ['al_id_registry', 'al_id_account_anchor', 'al_id_profile_anchor']) {
         const r = db.exec(`SELECT DISTINCT al_id FROM ${t} WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(key)]);
         for (const [v] of r.length ? r[0].values : []) gefaltet.add(String(v));
       }
@@ -14763,15 +14843,21 @@ function setSelfChosenAccountFsk(deviceId, newFsk) {
 function getOnlineLinkedFallbackSockets(targetDeviceId) {
   if (!db || !targetDeviceId) return null;
   const eudiHash = findEudiHashForDeviceId(targetDeviceId);
-  if (!eudiHash) return null;
-  const linked = db.exec(
-    `SELECT device_id FROM eudi_identity_link
-     WHERE eudi_hash = ? AND is_separated = 0 AND device_id != ?`,
-    [eudiHash, targetDeviceId]
-  );
-  if (!linked.length || !linked[0].values.length) return null;
-  for (const row of linked[0].values) {
-    const id = row[0];
+  let ids;
+  if (eudiHash) {
+    const linked = db.exec(
+      `SELECT device_id FROM eudi_identity_link
+       WHERE eudi_hash = ? AND is_separated = 0 AND device_id != ?`,
+      [eudiHash, targetDeviceId]
+    );
+    ids = linked.length ? linked[0].values.map(([id]) => id) : [];
+  } else {
+    // 3301 (F2): a profile device falls back onto another device of its profile.
+    const profile = findProfileOfDevice(targetDeviceId);
+    ids = profile ? listProfileDeviceIds(profile.eudiHash, profile.profileRoot).filter((id) => id !== targetDeviceId) : [];
+  }
+  if (!ids.length) return null;
+  for (const id of ids) {
     const sockets = onlineUsers.get(id);
     if (sockets && sockets.size > 0) {
       return { fallbackId: id, sockets };
@@ -14899,6 +14985,11 @@ function getLinkedDeviceIds(deviceId) {
       [eudiHash]
     );
     if (rows.length) for (const [id] of rows[0].values) set.add(id);
+  } else {
+    // 3301 (F2): a device of a separated profile — the profile's own devices,
+    // never the account's (the separation holds outward).
+    const profile = findProfileOfDevice(deviceId);
+    if (profile) for (const id of listProfileDeviceIds(profile.eudiHash, profile.profileRoot)) set.add(id);
   }
   return set;
 }
@@ -14937,7 +15028,8 @@ function isOwnSyncTarget(senderDeviceId, targetDeviceId) {
   if (!senderDeviceId || !targetDeviceId) return false;
   if (senderDeviceId === targetDeviceId) return true;
   const eudiHash = findEudiHashForDeviceId(senderDeviceId);
-  if (!eudiHash) return false;
+  // 3301 (F2): a profile's devices sync among themselves — inside the profile only.
+  if (!eudiHash) return isInSameProfile(senderDeviceId, targetDeviceId);
   return isLinkedUnderEudi(eudiHash, targetDeviceId);
 }
 
@@ -15061,6 +15153,136 @@ function findSeparatedProfileHash(deviceId) {
 
 function isSeparatedProfileRow(deviceId) {
   return findSeparatedProfileHash(deviceId) !== null;
+}
+
+/**
+ * 3301 (F2): the profile cluster a SEPARATED row belongs to — `{ eudiHash,
+ * profileRoot }`, or null for a main row / an unknown id. A row without a root
+ * (written by an older path) is its own root.
+ */
+function findProfileOfDevice(deviceId) {
+  if (!db || !deviceId) return null;
+  const rows = db.exec(
+    `SELECT eudi_hash, COALESCE(profile_root, device_id) FROM eudi_identity_link
+      WHERE device_id = ? AND is_separated = 1 LIMIT 1`,
+    [deviceId]
+  );
+  if (!rows.length || !rows[0].values.length) return null;
+  const [eudiHash, profileRoot] = rows[0].values[0];
+  return { eudiHash, profileRoot };
+}
+
+/**
+ * 3301 (F2): the device ids of one profile cluster, oldest first. Storage
+ * devices only with `storage: true` (a profile has none today; the Nest keeps
+ * a profile in its vault, F4).
+ */
+function listProfileDeviceIds(eudiHash, profileRoot, { storage = false } = {}) {
+  if (!db || !eudiHash || !profileRoot) return [];
+  const rows = db.exec(
+    `SELECT device_id FROM eudi_identity_link
+      WHERE eudi_hash = ? AND is_separated = 1 AND COALESCE(profile_root, device_id) = ?
+        ${storage ? '' : 'AND is_storage_device = 0'}
+      ORDER BY created_at ASC, device_id ASC`,
+    [eudiHash, profileRoot]
+  );
+  return rows.length ? rows[0].values.map(([id]) => id) : [];
+}
+
+/** 3301 (F2): are two ids devices of the same profile cluster? */
+function isInSameProfile(deviceId, otherId) {
+  const own = findProfileOfDevice(deviceId);
+  if (!own || !otherId) return false;
+  const other = findProfileOfDevice(otherId);
+  return !!other && other.eudiHash === own.eudiHash && other.profileRoot === own.profileRoot;
+}
+
+/**
+ * 3301 (F2): which AL-ID anchor a person device follows — the account anchor
+ * for a main row, the profile anchor for a separated row, null otherwise
+ * (single device without EUDI, house). `members` is the SQL that lists the
+ * person rows that carry the anchor's AL-ID, with its parameters.
+ */
+function personAnchorScope(deviceId) {
+  const eudiHash = findEudiHashForDeviceId(deviceId);
+  if (eudiHash) {
+    return {
+      kind: 'account', eudiHash, table: 'al_id_account_anchor', keyCol: 'eudi_hash', key: eudiHash,
+      members: `SELECT device_id FROM eudi_identity_link
+                 WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0`,
+      memberParams: [eudiHash],
+    };
+  }
+  const profile = findProfileOfDevice(deviceId);
+  if (profile) {
+    return {
+      kind: 'profile', eudiHash: profile.eudiHash, profileRoot: profile.profileRoot,
+      table: 'al_id_profile_anchor', keyCol: 'profile_root', key: profile.profileRoot,
+      members: `SELECT device_id FROM eudi_identity_link
+                 WHERE eudi_hash = ? AND is_separated = 1 AND COALESCE(profile_root, device_id) = ?
+                   AND is_storage_device = 0`,
+      memberParams: [profile.eudiHash, profile.profileRoot],
+    };
+  }
+  return null;
+}
+
+/**
+ * 3301 (F2): the profile's AL-ID from its anchor, set once like
+ * {@link resolveAccountAlId}: canonical = the oldest (smallest seq) person
+ * AL-ID of the profile's devices, else a fresh draw. The caller holds the
+ * transaction (assignAlIdIfAbsent: BEGIN IMMEDIATE).
+ */
+function resolveProfileAlId(eudiHash, profileRoot) {
+  if (!eudiHash || !profileRoot) return null;
+  const read = () => db.exec(`SELECT al_id, seq FROM al_id_profile_anchor WHERE profile_root = ?`, [profileRoot]);
+  const anchor = read();
+  if (anchor.length && anchor[0].values.length) {
+    return { alId: anchor[0].values[0][0], seq: anchor[0].values[0][1] };
+  }
+  const canon = db.exec(
+    `SELECT reg.al_id, reg.seq FROM al_id_registry reg
+       JOIN eudi_identity_link eil ON eil.device_id = reg.device_id
+      WHERE eil.eudi_hash = ? AND eil.is_separated = 1 AND COALESCE(eil.profile_root, eil.device_id) = ?
+        AND eil.is_storage_device = 0 AND reg.kind = 'person'
+      ORDER BY reg.seq ASC LIMIT 1`,
+    [eudiHash, profileRoot]
+  );
+  let alId, seq;
+  if (canon.length && canon[0].values.length) {
+    [alId, seq] = canon[0].values[0];
+  } else {
+    ({ alId, seq } = drawFreshAlId('person'));
+  }
+  db.run(
+    `INSERT INTO al_id_profile_anchor (profile_root, eudi_hash, al_id, seq, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(profile_root) DO NOTHING`,
+    [profileRoot, eudiHash, alId, seq, new Date().toISOString()]
+  );
+  const after = read();
+  if (after.length && after[0].values.length) {
+    return { alId: after[0].values[0][0], seq: after[0].values[0][1] };
+  }
+  return { alId, seq };
+}
+
+/** 3301 (F2): the AL-ID of the anchor a person device follows (account or profile), or null. */
+function resolvePersonAnchorAlId(deviceId) {
+  const eudiHash = findEudiHashForDeviceId(deviceId);
+  if (eudiHash) return resolveAccountAlId(eudiHash);
+  const profile = findProfileOfDevice(deviceId);
+  if (profile) return resolveProfileAlId(profile.eudiHash, profile.profileRoot);
+  return null;
+}
+
+/**
+ * 3301 (F2): a profile cluster has lost a device — when none is left, its
+ * anchor goes (the profile is gone; R6). Called after a link row was removed.
+ */
+function dropProfileAnchorIfEmpty(eudiHash, profileRoot) {
+  if (!db || !eudiHash || !profileRoot) return;
+  if (listProfileDeviceIds(eudiHash, profileRoot, { storage: true }).length) return;
+  try { db.run(`DELETE FROM al_id_profile_anchor WHERE profile_root = ?`, [profileRoot]); } catch {}
 }
 
 /**
@@ -28491,7 +28713,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof } = JSON.parse(body);
       // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
       // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
       // Wert = normales Personen-Gerät (unverändertes Verhalten).
@@ -28668,6 +28890,64 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if (isRemovedFromAnchor(normalized, id)) {
           res.writeHead(409, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'device_removed_from_account' }));
+          return;
+        }
+        // 3301 (F2): a device joins a PROFILE cluster instead of the account.
+        // The anchor alone (which the main devices know) does not open it: a
+        // device that already carries the profile vouches for the new one with
+        // its signature over `<its id>identity_link_profile<new id><hash><root><ts>`.
+        // So the main account cannot put a device into a profile, and a hidden
+        // profile reaches only the devices it is added to by hand (2.7.4).
+        if (profile_root !== undefined && profile_root !== null) {
+          const root = typeof profile_root === 'string' ? sanitizeId(profile_root) : null;
+          const voucherId = profile_proof && typeof profile_proof === 'object' ? sanitizeId(profile_proof.device_id) : null;
+          const voucherProfile = voucherId ? findProfileOfDevice(voucherId) : null;
+          const vouched = !!root && !!voucherProfile
+            && voucherProfile.eudiHash === normalized && voucherProfile.profileRoot === root
+            && !(await suppliedKeyAnchorError(voucherId, profile_proof.public_key_jwk))
+            && await verifyIdentityOwnership(
+              voucherId, profile_proof.signature,
+              voucherId + 'identity_link_profile' + id + normalized + root + timestamp,
+              profile_proof.public_key_jwk,
+            );
+          if (!vouched) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'profile_proof_required' }));
+            return;
+          }
+          // A storage device (Nest) never joins a profile — it keeps profiles in
+          // its vault (F4), it is not one of their devices.
+          if (isStorageRole) {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'storage_not_in_profile' }));
+            return;
+          }
+          const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
+          // Vouched for by a device of the profile, which is itself verified
+          // the way every profile row is (593a: a profile starts verified).
+          db.run(
+            `INSERT INTO eudi_identity_link
+               (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device, profile_root)
+             VALUES (?, ?, 1, ?, ?, ?, NULL, ?, ?, ?, 1, NULL, 0, ?)`,
+            [normalized, id, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, root]
+          );
+          const userRow = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
+          if (userRow.length && userRow[0].values.length) {
+            db.run(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ?`, [normalized, id]);
+          } else {
+            db.run(`INSERT INTO user_auth (device_id, eudi_hash, letzter_heartbeat) VALUES (?, ?, ?)`, [id, normalized, now]);
+          }
+          // Same person: level, guardians and child switches follow the account (3274).
+          try { alignSeparatedProfileRow(id); } catch {}
+          const profileAlId = assignAlIdIfAbsent(id, 'person');
+          mirrorAnchorIntoActiveBans(id, normalized);
+          clearBanAnchorCarry(id);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            ok: true,
+            al_id: profileAlId,
+            linked_identities: listClusterForCaller(normalized, id),
+          }));
           return;
         }
         // 717: Kein Primär-Flag mehr — relevant ist nur das GRÜNDUNGS-Gerät
@@ -29530,7 +29810,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
-      // 1057c: Ein abgespaltenes Profil ANLEGT nur, wer FSK 18 hat. Die Sperre
+      // 3301 (F2): seit Aras' Profil-Entscheidung ab FSK 12, über das allgemeine
+      // Merkmal `account:identity-create` (vorher `account:profile-split`, 18).
+      // 1057c: Ein abgespaltenes Profil ANLEGT nur, wer die Stufe hat. Die Sperre
       // stand bisher allein im ProfilesTab („Server setzt es zusätzlich durch" —
       // der Kommentar meinte die EUDI-Bestätigung darüber, nicht die Altersstufe;
       // die gab es server-seitig gar nicht). Jetzt gibt es sie.
@@ -29542,7 +29824,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // „bestehende Profile bleiben verwalt-/wechselbar" (585aj). Ein Gerät
       // loszuwerden darf nie an einer Altersstufe hängen — sonst säße ein Kind mit
       // einem fremden Gerät an seinem Konto fest.
-      if (action === 'create' && denyIfFskTooLow(res, device_id, 'account:profile-split')) return;
+      if (action === 'create' && denyIfFskTooLow(res, device_id, 'account:identity-create')) return;
       const now = new Date().toISOString();
 
       if (action === 'mark') {
@@ -29557,8 +29839,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if (!row.length || !row[0].values.length) {
           res.writeHead(404); res.end(JSON.stringify({ error: 'target_not_linked' })); return;
         }
+        // 3301 (F2): the marked device is the root of a profile of its own.
         db.run(
-          `UPDATE eudi_identity_link SET is_separated = 1, last_seen_at = ?
+          `UPDATE eudi_identity_link SET is_separated = 1, profile_root = device_id, last_seen_at = ?
            WHERE eudi_hash = ? AND device_id = ?`,
           [now, normalized, target_device_id]
         );
@@ -29654,11 +29937,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // die ein bereits EUDI-bestätigtes Gerät auf derselben Hardware erzeugt —
         // es startet daher bestätigt (eudi_verified=1), sonst sperrte es sich
         // sofort aus der eigenen Verwaltung aus.
+        // 3301 (F2): the profile's first device is its root (`profile_root`).
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified)
-           VALUES (?, ?, 1, ?, ?, ?, 1)`,
-          [normalized, newId, name, now, now]
+             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified, profile_root)
+           VALUES (?, ?, 1, ?, ?, ?, 1, ?)`,
+          [normalized, newId, name, now, now, newId]
         );
         // 3274 (D2): the new profile is the same person — it carries the
         // account's guardians, level and child switches from its first second

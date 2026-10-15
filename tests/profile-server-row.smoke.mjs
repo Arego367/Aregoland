@@ -199,6 +199,24 @@ ok("D kein Netz → unanswered", (await readOwnClusterDevices()).self === "unans
 answer = { "/identity/list": res(200, { linked_identities: [{ device_id: "main-device", is_separated: 0 }] }) };
 ok("D eigene Zeile drin → listed", (await readOwnClusterDevices()).self === "listed");
 
+// 3301 (F2): a separated profile is a cluster of its own (`profile_root`).
+switchProfile("sep-device");
+store.set("aregoland_session_token", "tok-sep");
+store.set(EUDI_HASH_KEY, HASH);
+answer = { "/identity/list": res(200, { linked_identities: [
+  { device_id: "sep-device", is_separated: 1, profile_root: "sep-device" },
+  { device_id: "sep-second", is_separated: 1, profile_root: "sep-device" },
+  { device_id: "other-profile", is_separated: 1, profile_root: "other-profile" },
+] }) };
+const profileCluster = await readOwnClusterDevices();
+ok("D Profil-Gerät → die Geräte SEINES Profils, kein anderes Profil",
+  profileCluster.self === "listed" && profileCluster.devices.map((d) => d.deviceId).sort().join(",") === "sep-device,sep-second");
+answer = { "/identity/list": res(200, { linked_identities: [{ device_id: "sep-device", is_separated: 1 }] }) };
+const oldServer = await readOwnClusterDevices();
+ok("D älterer Server ohne profile_root → nur die eigene Zeile wie bisher",
+  oldServer.devices.length === 1 && oldServer.devices[0].deviceId === "sep-device");
+switchProfile("main-device");
+
 store.delete(EUDI_HASH_KEY);
 let threwD = null;
 try { await unlinkDevice("other-device"); } catch (e) { threwD = e?.message; }

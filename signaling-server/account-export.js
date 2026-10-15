@@ -146,11 +146,14 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Deine Geräte an diesem Konto: Gerätename, wann angelegt, letzter Kontakt, Geräte-Nachweis und ob es ein Speicher-Gerät ist.',
     // Konto-weit: alle Geräte unter demselben Anker. Abgespaltene Geräte
     // (`is_separated = 1`) sind ein EIGENES Profil und gehören nicht in diese
-    // Auskunft — ihre Daten sind die dieses anderen Profils.
-    wo: (ctx) => ({ sql: `eudi_hash = ? AND is_separated = 0`, params: [ctx.anker] }),
+    // Auskunft — ihre Daten sind die dieses anderen Profils. 3301 (F2): fragt
+    // ein Gerät eines Profils, sind es die Geräte SEINES Profils.
+    wo: (ctx) => (ctx.profil
+      ? { sql: `eudi_hash = ? AND is_separated = 1 AND COALESCE(profile_root, device_id) = ?`, params: [ctx.profil.anker, ctx.profil.root] }
+      : { sql: `eudi_hash = ? AND is_separated = 0`, params: [ctx.anker] }),
     spalten: ['device_id', 'is_separated', 'device_name', 'created_at', 'last_seen_at',
       'attestation', 'key_material', 'attestation_verified', 'hardware_security_level',
-      'cloud_device_mode', 'is_storage_device', 'eudi_verified'],
+      'cloud_device_mode', 'is_storage_device', 'eudi_verified', 'profile_root'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
   push_tokens: {
@@ -260,6 +263,14 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Die AL-ID deines Kontos (gilt über alle Geräte).',
     wo: (ctx) => ({ sql: `eudi_hash = ?`, params: [ctx.anker] }),
     spalten: ['al_id', 'seq', 'created_at', 'changed_at', 'forced_word', 'forced_at', 'forced_kind'],
+    weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
+  },
+  // 3301 (F2): the AL-ID of a profile, asked from a device of that profile.
+  al_id_profile_anchor: {
+    gruppe: 'al_id_profil',
+    beschreibung: 'Die AL-ID dieses Profils (gilt über alle Geräte des Profils).',
+    wo: (ctx) => ({ sql: `profile_root = ?`, params: ctx.profil ? [ctx.profil.root] : [] }),
+    spalten: ['profile_root', 'al_id', 'seq', 'created_at', 'changed_at', 'forced_word', 'forced_at', 'forced_kind'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
   // 2729x — the support window's tickets: which ticket is yours and the reply
@@ -871,6 +882,19 @@ export function sammleKontoKontext(db, deviceId) {
     const r = db.exec(`SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`, [anker]);
     if (r.length) for (const [id] of r[0].values) geraete.add(id);
   }
+  // 3301 (F2): a device of a separated profile — the profile's own devices.
+  const profil = anker ? null : (() => {
+    const r = db.exec(
+      `SELECT eudi_hash, COALESCE(profile_root, device_id) FROM eudi_identity_link WHERE device_id = ? AND is_separated = 1 LIMIT 1`,
+      [deviceId]);
+    return (r.length && r[0].values.length) ? { anker: r[0].values[0][0], root: r[0].values[0][1] } : null;
+  })();
+  if (profil) {
+    const r = db.exec(
+      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 1 AND COALESCE(profile_root, device_id) = ?`,
+      [profil.anker, profil.root]);
+    if (r.length) for (const [id] of r[0].values) geraete.add(id);
+  }
   const geraeteListe = [...geraete];
 
   const alIds = new Set();
@@ -879,6 +903,10 @@ export function sammleKontoKontext(db, deviceId) {
   if (anker) {
     const rAnker = db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [anker]);
     if (rAnker.length) for (const [a] of rAnker[0].values) { if (a) alIds.add(a); }
+  }
+  if (profil) {
+    const rProfil = db.exec(`SELECT al_id FROM al_id_profile_anchor WHERE profile_root = ?`, [profil.root]);
+    if (rProfil.length) for (const [a] of rProfil[0].values) { if (a) alIds.add(a); }
   }
 
   // Die Nummern, die diesem Konto einmal WEGGENOMMEN wurden (1491k). Sie stehen
@@ -893,6 +921,10 @@ export function sammleKontoKontext(db, deviceId) {
     const rZwangAnker = db.exec(`SELECT forced_word FROM al_id_account_anchor WHERE eudi_hash = ?`, [anker]);
     if (rZwangAnker.length) for (const [w] of rZwangAnker[0].values) { if (w) erzwungeneWorte.add(w); }
   }
+  if (profil) {
+    const rZwangProfil = db.exec(`SELECT forced_word FROM al_id_profile_anchor WHERE profile_root = ?`, [profil.root]);
+    if (rZwangProfil.length) for (const [w] of rZwangProfil[0].values) { if (w) erzwungeneWorte.add(w); }
+  }
 
   const haeuser = new Set();
   for (const sql of [
@@ -906,6 +938,7 @@ export function sammleKontoKontext(db, deviceId) {
   return {
     geraete: geraeteListe,
     anker,
+    profil,
     alIds: [...alIds],
     erzwungeneWorte: [...erzwungeneWorte],
     haeuser: [...haeuser],

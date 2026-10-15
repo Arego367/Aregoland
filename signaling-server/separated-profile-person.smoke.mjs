@@ -10,7 +10,7 @@
 //
 // Setup: guardian V (online), child account K (eudi register) linked to V, K
 // self-sets 18 (a self-declaration does not detach the guardian — the one way
-// to a guarded account above the creation gate `account:profile-split` = 18).
+// to a guarded account above the creation gate; since 3301 `account:identity-create` = 12).
 //   1. K creates profiles S1, S2 → both rows carry V, level 18, self-chosen.
 //   2. At 12+ the guardian gets no `child_linked` about a profile (3023).
 //   3. K self-sets 6 → S1/S2 follow; S1 self-sets 16 → K follows (one level).

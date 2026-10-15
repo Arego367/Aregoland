@@ -11,8 +11,9 @@
  *    `signaling-server/server.js` (`contact:*`, `space:create`,
  *    `space:publish`, `account:*`). Name and number must match the server; the
  *    server refuses the call below the level.
- *  - **Client-only** ({@link FSK_CLIENT_ONLY}): every `tile:*` and
- *    `security:lock-escalation`. The server knows none of them, because it
+ *  - **Client-only** ({@link FSK_CLIENT_ONLY}): every `tile:*`,
+ *    `security:lock-escalation` and today's profile page `account:profile-split`
+ *    (its server gate is `account:identity-create`, 3301). The server knows none of them, because it
  *    brokers nothing for them (a tile is a door, the escalated day lock is a
  *    setting of this device). For these the hiding here is ALL there is — a
  *    modified client gets past it. Nowhere may they be described as a lock.
@@ -102,7 +103,11 @@ export const FSK_REQUIRED: Record<string, number> = {
 
   // Mein Konto
   "account:al-id-change": 12,   // AL-ID wechseln
-  "account:profile-split": 18,  // abgespaltenes Profil anlegen
+  // 3301 (F2): an own profile from 12, purpose-free (Aras 3217) — the server's gate.
+  "account:identity-create": 12, // eigenes Profil (eigene Identität) anlegen
+  // Today's switch-profile page keeps its 18 until the new profile page (3301 U)
+  // replaces it — client-only; the server checks `account:identity-create`.
+  "account:profile-split": 18,  // abgespaltenes Profil anlegen (heutige Profil-Seite)
   "security:lock-escalation": 18, // Tage-Sperre nur mit dem Entsperr-Geheimnis wieder öffnen (einschalten; 1011c)
 };
 
@@ -117,6 +122,7 @@ export const FSK_CLIENT_ONLY: ReadonlySet<string> = new Set([
   ...Object.keys(FSK_REQUIRED).filter((f) => f.startsWith("tile:")),
   "security:lock-escalation",
   "space-feature:wishes",
+  "account:profile-split",
 ]);
 
 /**
