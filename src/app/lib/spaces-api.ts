@@ -17,6 +17,7 @@ import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
 import { getOwnSealCert } from '@/app/lib/device-seal-key';
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { logDiag } from '@/app/lib/diagnostics';
 // 1097: Der Toten-Merker. Nur der Merker — der Transport der Todesnachricht liegt
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
@@ -743,7 +744,9 @@ export async function sendJoinRequest(data: {
     );
     // 2952c: on a keystore/passkey device the seal certificate goes along, so
     // the founder seals the answer to the key this device can open.
-    const ownSealCert = getOwnSealCert();
+    // 3301 (H2b): never under a profile's id — its key is a software key that
+    // needs none, and the page's cert there would link the two.
+    const ownSealCert = furtherIdentityOfDevice(data.user_id) ? null : getOwnSealCert();
     const body = JSON.stringify({
       ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
       signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,

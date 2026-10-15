@@ -85,14 +85,14 @@ export function wishWriteCanonical(
  */
 export async function createWishWriteProof(kind: WishKind, record: WishRecord): Promise<WishWriteProof | null> {
   const identity = hausIdentity(record?.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!record?.spaceId || !record.id) return null;
   if (!record.updatedAt || !Number.isFinite(Date.parse(record.updatedAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: false });
+  const cert = await ensureAccountKeyCert({ allowTouch: false }, identity.deviceId);
   if (!cert) return null;
   const base = { space_id: record.spaceId, record_kind: kind, record_id: record.id, signer_id: identity.deviceId };
-  const account_signature = await signWithAccountKey(wishWriteCanonical(base, record));
+  const account_signature = await signWithAccountKey(wishWriteCanonical(base, record), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

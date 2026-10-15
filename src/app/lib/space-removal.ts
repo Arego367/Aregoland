@@ -140,14 +140,14 @@ export async function createSpaceRemoval(args: {
   now?: number;
 }): Promise<SpaceRemoval | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.removedDeviceId || !args.founderId) return null;
   // Der Gründer wird nicht hinausgeworfen — auch nicht von sich selbst.
   if (args.removedDeviceId === args.founderId) return null;
   const isFounder = identity.deviceId === args.founderId;
   if (!isFounder && !args.myGrant) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -156,7 +156,7 @@ export async function createSpaceRemoval(args: {
     remover_id: identity.deviceId,
     removed_at: typeof args.now === "number" ? args.now : Date.now(),
   };
-  const account_signature = await signWithAccountKey(spaceRemovalCanonical(base));
+  const account_signature = await signWithAccountKey(spaceRemovalCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

@@ -152,7 +152,7 @@ export async function createSpaceFskGrant(args: {
   allowTouch?: boolean;
 }): Promise<SpaceFskGrant | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.founderId) return null;
   // Es gibt nur den Gründer-Pfad — bin ich es nicht, entstünde ein Nachweis, den
@@ -160,7 +160,7 @@ export async function createSpaceFskGrant(args: {
   if (identity.deviceId !== args.founderId) return null;
   const levels = canonicalFskLevels(args.levels);
   if (!levels) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const now = typeof args.issuedAt === "number" ? args.issuedAt : Date.now();
   const prev = typeof args.previousIssuedAt === "number" && Number.isFinite(args.previousIssuedAt)
@@ -168,7 +168,7 @@ export async function createSpaceFskGrant(args: {
     : 0;
   const issued_at = Math.max(now, prev + 1);
   const base = { space_id: args.spaceId, levels, issued_at, founder_id: args.founderId };
-  const account_signature = await signWithAccountKey(spaceFskCanonical(base));
+  const account_signature = await signWithAccountKey(spaceFskCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

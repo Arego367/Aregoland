@@ -188,10 +188,10 @@ export async function createRoleDelegation(args: {
   now?: number;
 }): Promise<RoleDelegation | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.delegateDeviceId || args.delegateDeviceId === identity.deviceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const issued_at = typeof args.now === "number" ? args.now : Date.now();
   const ttlDays = args.ttlDays && args.ttlDays > 0 ? args.ttlDays : DELEGATION_TTL_DAYS;
@@ -204,7 +204,7 @@ export async function createRoleDelegation(args: {
     expires_at: issued_at + ttlDays * DAY_MS,
     founder_id: identity.deviceId,
   };
-  const account_signature = await signWithAccountKey(roleDelegationCanonical(base));
+  const account_signature = await signWithAccountKey(roleDelegationCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
@@ -568,13 +568,13 @@ export async function createRoleGrant(args: {
   delegation?: RoleDelegation | null;
 }): Promise<RoleGrant | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   const del = args.delegation ?? null;
   // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
   // Grant, den ohnehin jeder Empfänger verwirft.
   if (del && del.delegate_device_id !== identity.deviceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const granted_at = typeof args.now === "number" ? args.now : Date.now();
   const roles = sanitizeGrantRoles(args.roles);
@@ -586,7 +586,7 @@ export async function createRoleGrant(args: {
     founder_id: del ? del.founder_id : identity.deviceId,
     ...(del ? { issuer_id: identity.deviceId } : {}),
   };
-  const account_signature = await signWithAccountKey(roleGrantCanonical(base));
+  const account_signature = await signWithAccountKey(roleGrantCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
@@ -766,9 +766,9 @@ export async function createFounderTransfer(args: {
   now?: number;
 }): Promise<FounderTransfer | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const transferred_at = typeof args.now === "number" ? args.now : Date.now();
   const base = {
@@ -777,7 +777,7 @@ export async function createFounderTransfer(args: {
     new_founder_id: args.newFounderId,
     transferred_at,
   };
-  const account_signature = await signWithAccountKey(founderTransferCanonical(base));
+  const account_signature = await signWithAccountKey(founderTransferCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

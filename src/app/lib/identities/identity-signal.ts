@@ -9,6 +9,9 @@
  * identity could be named in a Haus but nobody could open a session to it, and
  * nothing it offers would carry its own name.
  *
+ * 3301 (H2b): and its account key with this device's cert of it, agreed with
+ * the identity's other devices (`identity-account-key.ts`).
+ *
  * Runs at app start and whenever an identity arrives on this device (created,
  * joined from another own device, restored from the Nest vault); once per
  * identity and session — the key manager rotates by itself on the next start.
@@ -38,6 +41,11 @@ export function prepareIdentitySignal(identityId: string): Promise<boolean> {
     saveIdentitySignalBundle(identityId, result.bundle);
     const { replenishHandshakeKeyPackages } = await import('@/app/lib/mls/key-package');
     await replenishHandshakeKeyPackages(keys.deviceId);
+    // 3301 (H2b): its account key and this device's cert of it, and a hello to
+    // the identity's other devices so they agree on one key and learn the cert.
+    const { ensureIdentityAccountKeyCert, announceIdentityAccount } = await import('./identity-account-key');
+    await ensureIdentityAccountKeyCert(identityId);
+    await announceIdentityAccount(identityId);
     done.add(identityId);
     return result.bundle !== null;
   })().catch((err) => {
@@ -63,8 +71,25 @@ let wired = false;
 
 /** App start (BackgroundPiece): prepare now, and again when an identity arrives. */
 export function initIdentitySignal(): void {
+  if (!wired) {
+    wired = true;
+    // 3301 (H2b): the identities' devices agree on their account keys over the
+    // main identity's device sync (`identity-account-key.ts`).
+    void Promise.all([import('@/app/lib/device-sync'), import('./identity-account-key')]).then(([ds, ak]) => {
+      const sync = ds.getDeviceSync();
+      ak.setIdentityAccountChannel({
+        broadcast: (payload) => { void sync.broadcast({ type: 'identity_account', payload, ts: new Date().toISOString() }); },
+        sendTo: (peer, payload) => sync.sendEventTo(peer, { type: 'identity_account', payload, ts: new Date().toISOString() }),
+      });
+      sync.onEvent((event, fromDeviceId) => {
+        if (event.type === 'identity_account') ak.takeIdentityAccountEvent(event.payload, fromDeviceId);
+      });
+    }).catch((err) => console.warn('[identities] account-key channel not ready', err))
+      .finally(() => { void prepareFurtherIdentities(); });
+    if (typeof window !== 'undefined') {
+      window.addEventListener(IDENTITIES_CHANGED_EVENT, () => { void prepareFurtherIdentities(); });
+    }
+    return;
+  }
   void prepareFurtherIdentities();
-  if (wired || typeof window === 'undefined') return;
-  wired = true;
-  window.addEventListener(IDENTITIES_CHANGED_EVENT, () => { void prepareFurtherIdentities(); });
 }

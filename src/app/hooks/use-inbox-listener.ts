@@ -3025,7 +3025,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               spaceId: msg.space_id,
               senderDeviceId: auth?.senderDeviceId ?? '',
               myDeviceId: identity?.deviceId ?? '',
-              myAccountKeyJwk: getAccountPublicKeyJwk(),
+              myAccountKeyJwk: getAccountPublicKeyJwk(identity?.deviceId),
               localSpace: snap863 ? { members: snap863.members, founderId: snap863.founderId } : undefined,
               incomingMembers: Array.isArray(msg.members) ? msg.members : undefined,
               hasOwnJoinIntent: !!ownMark2945 || ownWish2945,

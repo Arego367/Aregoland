@@ -198,7 +198,7 @@ export async function createSpaceDownloadSeal(args: {
   allowTouch?: boolean;
 }): Promise<SpaceDownloadSeal | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.entryId || !args.founderId) return null;
   if (!/^[0-9a-f]{64}$/.test(args.contentHash ?? "")) return null;
@@ -209,7 +209,7 @@ export async function createSpaceDownloadSeal(args: {
   if (!del && identity.deviceId !== args.founderId) return null;
   const sealedAt = args.sealedAt ?? new Date().toISOString();
   if (!Number.isFinite(Date.parse(sealedAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -223,7 +223,7 @@ export async function createSpaceDownloadSeal(args: {
     founder_id: del ? del.founder_id : args.founderId,
     ...(del ? { issuer_id: identity.deviceId } : {}),
   };
-  const account_signature = await signWithAccountKey(spaceDownloadSealCanonical(base));
+  const account_signature = await signWithAccountKey(spaceDownloadSealCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
@@ -396,7 +396,7 @@ export async function createSpaceDownloadEntitlement(args: {
   allowTouch?: boolean;
 }): Promise<SpaceDownloadEntitlement | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.entryId || !args.founderId) return null;
   if (!args.accountId || !args.accountPublicKeyJwk || !args.keyId || !args.wrappedKey) return null;
@@ -410,7 +410,7 @@ export async function createSpaceDownloadEntitlement(args: {
   if (!Number.isFinite(Date.parse(grantedAt))) return null;
   const expiresAt = args.expiresAt ?? null;
   if (expiresAt !== null && !Number.isFinite(Date.parse(expiresAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -424,7 +424,7 @@ export async function createSpaceDownloadEntitlement(args: {
     founder_id: del ? del.founder_id : args.founderId,
     ...(del ? { issuer_id: identity.deviceId } : {}),
   };
-  const account_signature = await signWithAccountKey(spaceDownloadEntitlementCanonical(base));
+  const account_signature = await signWithAccountKey(spaceDownloadEntitlementCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

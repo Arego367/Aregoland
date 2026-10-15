@@ -48,6 +48,9 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { identitySiblingCerts } from '@/app/lib/identities/identity-account-key';
+import { getIdentitySessionToken } from '@/app/lib/identities/inbox-identities';
 
 import { readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
@@ -347,12 +350,18 @@ export async function buildOwnMemberDevices(
   const identity = hausIdentity(spaceId);
   if (!identity || !spaceId) return { status: "unknown" };
   const memberId = identity.deviceId;
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  // 3301 (H2b): in a Haus that knows me under a profile, everything here is the
+  // profile's — its account key and cert, its cluster (read with its own token),
+  // its siblings' certs. The main account and its devices never stand here.
+  const further = furtherIdentityOfDevice(memberId);
+  const accountKeyJwk = getAccountPublicKeyJwk(memberId);
   if (!accountKeyJwk) return { status: "unknown" };
-  const accountKeyCert = getAccountKeyCertSig() ?? await ensureAccountKeyCert({ allowTouch: opts?.allowTouch });
+  const accountKeyCert = getAccountKeyCertSig(memberId) ?? await ensureAccountKeyCert({ allowTouch: opts?.allowTouch }, memberId);
   if (!accountKeyCert) return { status: "unknown" };
 
-  const snapshot = await readOwnClusterDevices();
+  const snapshot = further
+    ? await readOwnClusterDevices({ deviceId: memberId, sessionToken: getIdentitySessionToken(further) })
+    : await readOwnClusterDevices();
   if (snapshot.self !== "listed") return { status: "unknown" };
   // WELCHE Geräte dazugehören, sagt der eigene Cluster (Schritt B: die Menge
   // kommt von dort, nicht vom Server als Auskunft über Zugehörigkeit).
@@ -365,7 +374,9 @@ export async function buildOwnMemberDevices(
   // ein Beweis, den der Empfänger ohnehin verwerfen müsste. Nachgereicht wird es
   // von selbst, sobald seine Beglaubigung im Topf ankommt (das Listen-Ereignis
   // stößt den Abgleich erneut an).
-  const byId = new Map(getAccountRoster().map(d => [d.deviceId, d]));
+  const byId = new Map<string, { publicKeyJwk?: JsonWebKey; accountKeyCert?: string }>(further
+    ? identitySiblingCerts(further).map(c => [c.deviceId, { publicKeyJwk: c.publicKeyJwk, accountKeyCert: c.cert }])
+    : getAccountRoster().map(d => [d.deviceId, d]));
   const devices: SpaceMemberDevice[] = [];
   for (const id of [...clusterIds].sort()) {
     const entry = byId.get(id);
@@ -389,9 +400,9 @@ export async function buildOwnMemberDevices(
   // `issuedAt` gewinnt die LWW gegen den alten Beweis.
 
   const issuedAt = new Date().toISOString();
-  const sig = await signWithAccountKey(canonicalMemberDevices(spaceId, memberId, devices, issuedAt));
+  const sig = await signWithAccountKey(canonicalMemberDevices(spaceId, memberId, devices, issuedAt), memberId);
   if (!sig) return { status: "unknown" };
-  const lineage = getAccountKeyLineage();
+  const lineage = getAccountKeyLineage(memberId);
   return {
     status: "proof",
     proof: {

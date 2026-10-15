@@ -141,7 +141,7 @@ export async function createSpaceDeath(args: {
   founderDevices?: SpaceMemberDevices;
 }): Promise<SpaceDeath | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId) return null;
   const founderId = args.founderId ?? identity.deviceId;
@@ -153,7 +153,7 @@ export async function createSpaceDeath(args: {
     if (!proof.identityPublicKeyJwk || !proof.accountKeyCert) return null;
   }
   const cert = onFounderDevice
-    ? await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true })
+    ? await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId)
     : proof!.accountKeyCert;
   if (!cert) return null;
   const base = {
@@ -161,7 +161,7 @@ export async function createSpaceDeath(args: {
     founder_id: founderId,
     died_at: typeof args.now === "number" ? args.now : Date.now(),
   };
-  const account_signature = await signWithAccountKey(spaceDeathCanonical(base));
+  const account_signature = await signWithAccountKey(spaceDeathCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   const death: SpaceDeath = {
     v: 1,

@@ -226,7 +226,11 @@ export type DeviceSyncEvent =
   // 3301 (F3): an own identity comes onto another own device — request from
   // the device that lacks it, grant (sealed) from one that carries it. Wire
   // format and flow in `identities/identity-join.ts`.
-  | { type: 'identity_join'; payload: unknown; ts: string };
+  | { type: 'identity_join'; payload: unknown; ts: string }
+  // 3301 (H2b): the devices of an own identity agree on its account key —
+  // public hello with the cert, the key itself only sealed to a device that
+  // carries the identity. Wire format in `identities/identity-account-key.ts`.
+  | { type: 'identity_account'; payload: unknown; ts: string };
 
 /**
  * Ein Eintrag der P2P-„was ist neu?"-Antwort (Aufgabe 486t): ein Backup-Paket, das

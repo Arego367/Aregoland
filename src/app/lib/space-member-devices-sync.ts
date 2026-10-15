@@ -23,6 +23,7 @@
  * App-Start selbst zu (Fan-Out-Grenzen, Card 6.23).
  */
 
+import { IDENTITY_ACCOUNT_CHANGED_EVENT } from "@/app/lib/identities/identity-account-key";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { loadIdentity } from "@/app/auth/identity";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -177,7 +178,8 @@ function pushFreshSpace(spaceId: string): void {
 
 /** 1843: Die eigene Nachfolge-Kette an den eigenen (alten) Beweis heften — siehe Aufrufer. */
 function attachOwnLineage(space: Space, myId: string, me: SpaceMember): boolean {
-  const lineage = getAccountKeyLineage();
+  // 3301 (H2b): the lineage of the account the Haus knows me as (none for a profile).
+  const lineage = getAccountKeyLineage(myId);
   const proof = me.memberDevices;
   if (!proof || !lineage.length) return false;
   const have = new Set((proof.accountKeyLineage ?? []).map(r => `${r.prevSig}\u0000${r.nextSig}`));
@@ -272,6 +274,9 @@ export function initSpaceMemberDevices(): void {
       .catch(() => {});
   };
   try { window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, run); } catch { /* SSR/Tests */ }
+  // 3301 (H2b): a profile's account key or its siblings' certs changed — its
+  // Häuser get a fresh proof.
+  try { window.addEventListener(IDENTITY_ACCOUNT_CHANGED_EVENT, () => { void reconcileOwnMemberDevices().catch(() => {}); }); } catch { /* SSR/Tests */ }
   try { window.addEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, () => { void dropRetiredMemberDevices().catch(() => {}); }); } catch { /* SSR/Tests */ }
   run();
 }

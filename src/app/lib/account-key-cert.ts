@@ -35,6 +35,8 @@ import { convergedPredecessors, isAccountKeyContested, isAccountKeyRetired } fro
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { ensureSealCert } from "@/app/lib/device-seal-key";
+import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { ensureIdentityAccountKeyCert, identityAccountKeyCertSig } from "@/app/lib/identities/identity-account-key";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
 const STORAGE_KEY = localKey("aregoland_account_key_cert", {
@@ -69,6 +71,15 @@ function certPayload(accountKeyJwk: JsonWebKey): string {
   return CERT_DOMAIN + canonicalAccountKeyPub(accountKeyJwk);
 }
 
+/**
+ * 3301 (H2b): the same payload for a further identity's own account key
+ * (`identities/identity-account-key.ts`) — one form for every cert, so the
+ * receiver's chain check reads both alike.
+ */
+export function accountKeyCertPayload(accountKeyJwk: JsonWebKey): string {
+  return certPayload(accountKeyJwk);
+}
+
 function loadStored(): StoredCert | null {
   try {
     const parsed = JSON.parse(readLocal(STORAGE_KEY) ?? "null");
@@ -88,7 +99,10 @@ function saveStored(cert: StoredCert): void {
  * gewinnt, {@link account-key}) ist ein alt-gebundenes Zertifikat wertlos und zählt
  * als fehlend, bis es am nächsten Einrichtungs-Moment neu erstellt wird.
  */
-export function getAccountKeyCertSig(): string | null {
+export function getAccountKeyCertSig(as?: string | null): string | null {
+  // 3301 (H2b): `as` a further identity — its own device key's cert of its own account key.
+  const further = furtherIdentityOfDevice(as);
+  if (further) return identityAccountKeyCertSig(further);
   const stored = loadStored();
   if (!stored) return null;
   const current = getAccountPublicKeyJwk();
@@ -108,7 +122,10 @@ export function getAccountKeyCertSig(): string | null {
  * Liefert die Signatur oder null (kein Schlüssel / kein Touch erlaubt / Signieren
  * fehlgeschlagen — z.B. Nutzer bricht den Fingerabdruck ab).
  */
-export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }): Promise<string | null> {
+export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }, as?: string | null): Promise<string | null> {
+  // 3301 (H2b): a further identity's key is a software key — no touch needed.
+  const further = furtherIdentityOfDevice(as);
+  if (further) return ensureIdentityAccountKeyCert(further);
   const existing = getAccountKeyCertSig();
   if (existing) return existing;
   const identity = loadIdentity();

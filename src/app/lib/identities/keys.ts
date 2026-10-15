@@ -38,6 +38,32 @@ export interface IdentityKeys {
    */
   recoveryPublicJwk?: JsonWebKey | null;
   recoveryPrivateJwk?: JsonWebKey | null;
+  /**
+   * 3301 (H2b): the identity's account key — the same on all its devices,
+   * travelling only sealed to a device that carries the identity
+   * (`identity-account-key.ts`). Absent until made or received.
+   */
+  accountKey?: IdentityAccountKey | null;
+  /** This device's cert of `accountKey` (signed with this device's key for the identity). */
+  accountKeyCert?: { pub: string; sig: string } | null;
+  /** The certs of the identity's other devices on this device, per account key. */
+  siblingCerts?: IdentitySiblingCert[];
+}
+
+/** 3301 (H2b): an identity's account key record. */
+export interface IdentityAccountKey {
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  createdAt: string;
+}
+
+/** 3301 (H2b): another device of the identity, with its cert of the account key `pub`. */
+export interface IdentitySiblingCert {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  /** Canonical public account key the cert is for. */
+  pub: string;
+  cert: string;
 }
 
 /** Prefix of the family — `profiles.ts` keeps it out of a profile's put-away stand. */

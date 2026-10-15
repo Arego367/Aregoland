@@ -129,12 +129,12 @@ export async function createSpaceIndexWriteProof(args: {
   allowTouch?: boolean;
 }): Promise<SpaceIndexWriteProof | null> {
   const identity = hausIdentity(args.record.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   const rec = args.record;
   if (!rec?.spaceId || !rec.id || !args.kind) return null;
   if (!rec.updatedAt || !Number.isFinite(Date.parse(rec.updatedAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: rec.spaceId,
@@ -142,7 +142,7 @@ export async function createSpaceIndexWriteProof(args: {
     record_id: rec.id,
     signer_id: identity.deviceId,
   };
-  const account_signature = await signWithAccountKey(spaceIndexWriteCanonical(base, rec));
+  const account_signature = await signWithAccountKey(spaceIndexWriteCanonical(base, rec), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
@@ -269,17 +269,17 @@ export async function createSpaceIndexCreateProof(args: {
 }): Promise<SpaceIndexCreateProof | null> {
   if (!SELF_CREATED_KINDS.includes(args.kind)) return null;
   const identity = hausIdentity(args.record.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   const rec = args.record as SpaceIndexRecord & { createdByDeviceId?: unknown; createdAt?: unknown };
   if (!rec?.spaceId || !rec.id) return null;
   if (rec.createdByDeviceId !== identity.deviceId) return null;
   if (typeof rec.createdAt !== "string" || !rec.createdAt) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: false });
+  const cert = await ensureAccountKeyCert({ allowTouch: false }, identity.deviceId);
   if (!cert) return null;
   const account_signature = await signWithAccountKey(spaceIndexCreateCanonical({
     spaceId: rec.spaceId, kind: args.kind, recordId: rec.id, createdBy: identity.deviceId, createdAt: rec.createdAt,
-  }));
+  }), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

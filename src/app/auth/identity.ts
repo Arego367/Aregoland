@@ -2237,11 +2237,11 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
  * 401 (kein/abgelaufener Token) bleibt „unbeantwortet" — da wurde nicht
  * gefragt, wer wir sind.
  */
-async function fetchOwnCluster(): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
+async function fetchOwnCluster(as?: OwnClusterReader): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   const eudi = getEudiHash();
   if (!eudi) return { linked: [], notLinked: false };
   try {
-    const token = getSessionToken();
+    const token = as ? as.sessionToken : getSessionToken();
     const resp = await fetch('/identity/list', {
       method: 'POST',
       headers: {
@@ -2260,7 +2260,9 @@ async function fetchOwnCluster(): Promise<{ linked: LinkedDevice[]; notLinked: b
     // 717 (Welle B): Automatische Hauptgerät-Wahl bei jedem Registry-Abruf
     // fortschreiben — alle Geräte rechnen dieselbe reine Funktion über dieselbe
     // Liste und kommen so ohne Server-Marker zum selben Ergebnis.
-    recordElectedMainDevice(linked);
+    // 3301 (H2b): only from the page's own list — a further identity's cluster
+    // says nothing about the page's main device.
+    if (!as) recordElectedMainDevice(linked);
     return { linked, notLinked: false };
   } catch {
     return { linked: [], notLinked: false };
@@ -2417,9 +2419,20 @@ export async function linkDeviceIntoProfile(p: {
  * (device-keep-mode) und `isConfirmedMirrorDevice` (940, media-mirror-reduce):
  * fehlt der eigene Eintrag, passiert nichts.
  */
-export async function readOwnClusterDevices(): Promise<OwnClusterSnapshot> {
-  const { linked, notLinked } = await fetchOwnCluster();
-  const self = loadIdentity()?.deviceId;
+/**
+ * 3301 (H2b): read the cluster AS a further identity of this device — its own
+ * device id and the session token the server gave it (`inbox-identities.ts`);
+ * the server answers with that identity's cluster (`listClusterForCaller`).
+ */
+export interface OwnClusterReader {
+  deviceId: string;
+  sessionToken: string | null;
+}
+
+export async function readOwnClusterDevices(as?: OwnClusterReader): Promise<OwnClusterSnapshot> {
+  if (as && !as.sessionToken) return { devices: [], self: 'unanswered' };
+  const { linked, notLinked } = await fetchOwnCluster(as);
+  const self = as ? as.deviceId : loadIdentity()?.deviceId;
   // 2941e: Der Server hat geantwortet, und zwar über UNS: wir stehen nicht unter
   // dem Anker. Das ist `missing` — die Liste dazu ist leer, und jeder Leser
   // hängt ohnehin an `listed`. Nur der Hinweis (1131b) zählt es.

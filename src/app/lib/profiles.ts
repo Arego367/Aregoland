@@ -25,7 +25,7 @@ import {
   IDENTITIES_KEY_NAME, IDENTITY_BINDINGS_KEY_NAME, forgetIdentity, getIdentity, putIdentity, updateIdentity,
   type IdentityRecord,
 } from "@/app/lib/identities/registry";
-import { IDENTITY_DEVICE_PREFIXES, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
+import { IDENTITY_DEVICE_PREFIXES, type IdentityAccountKey, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
   stays: "device",
@@ -264,8 +264,15 @@ function adoptIdentityKeys(meta: ProfileMeta): void {
   try { own = JSON.parse(readProfileValue(meta.id, "aregoland_identity") ?? "null"); } catch { own = null; }
   const eudiHash = readProfileValue(meta.id, "aregoland_eudi_hash");
   const secret = readProfileValue(meta.id, "aregoland_account_secret");
+  // 3301 (H2b): the account key the profile already has in its stand becomes
+  // the identity's — the one its contacts and Häuser know (oldest wins anyway).
+  const accountKey = profileAccountKeyOf(meta.id);
   if (before) {
-    if (!before.accountSecret && secret) writeIdentityKeys({ ...before, accountSecret: secret });
+    const change = {
+      ...(!before.accountSecret && secret ? { accountSecret: secret } : {}),
+      ...(!before.accountKey && accountKey ? { accountKey, accountKeyCert: null } : {}),
+    };
+    if (Object.keys(change).length) writeIdentityKeys({ ...before, ...change });
     return;
   }
   if (!own || typeof own.deviceId !== "string" || !own.publicKeyJwk || !own.privateKeyJwk || !eudiHash) return;
@@ -277,7 +284,19 @@ function adoptIdentityKeys(meta: ProfileMeta): void {
     eudiHash,
     profileRoot: meta.id,
     accountSecret: secret || null,
+    ...(accountKey ? { accountKey } : {}),
   });
+}
+
+/** 3301 (H2b): the account key in a profile's put-away stand, if it has one. */
+function profileAccountKeyOf(profileId: string): IdentityAccountKey | null {
+  try {
+    const rec = JSON.parse(readProfileValue(profileId, "aregoland_account_key") ?? "null") as Partial<IdentityAccountKey> | null;
+    if (rec && rec.publicKeyJwk && rec.privateKeyJwk && typeof rec.privateKeyJwk.d === "string" && typeof rec.createdAt === "string") {
+      return { publicKeyJwk: rec.publicKeyJwk, privateKeyJwk: rec.privateKeyJwk, createdAt: rec.createdAt };
+    }
+  } catch { /* no usable key in the stand */ }
+  return null;
 }
 
 /**

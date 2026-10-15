@@ -179,7 +179,7 @@ export async function createSignedFolderSharePolicy(args: {
   allowTouch?: boolean;
 }): Promise<SignedFolderSharePolicy | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.folderId || args.folderId.length > MAX_POLICY_ID_CHARS) return null;
   if (identity.deviceId !== args.founderId) return null;
@@ -187,7 +187,7 @@ export async function createSignedFolderSharePolicy(args: {
   const roles = args.mode === 'restricted' ? canonicalIdList(args.roles ?? [], MAX_POLICY_ROLES) : [];
   const members = args.mode === 'restricted' ? canonicalIdList(args.memberDeviceIds ?? [], MAX_POLICY_MEMBERS) : [];
   if (!roles || !members) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const now = typeof args.issuedAt === 'number' ? args.issuedAt : Date.now();
   const prev = typeof args.previousIssuedAt === 'number' && Number.isFinite(args.previousIssuedAt)
@@ -202,7 +202,7 @@ export async function createSignedFolderSharePolicy(args: {
     roles,
     member_device_ids: members,
   };
-  const account_signature = await signWithAccountKey(folderSharePolicyCanonical(base));
+  const account_signature = await signWithAccountKey(folderSharePolicyCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

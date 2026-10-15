@@ -148,7 +148,7 @@ export async function createRoomRightsGrant(args: {
   allowTouch?: boolean;
 }): Promise<RoomRightsGrant | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.roomId || !args.targetDeviceId || !args.founderId) return null;
   if (!args.updatedAt || !Number.isFinite(Date.parse(args.updatedAt))) return null;
@@ -159,7 +159,7 @@ export async function createRoomRightsGrant(args: {
   // Ohne Vollmacht ist der Gründer-Pfad der einzige — bin ich es nicht, gibt es
   // nichts zu signieren (fail-closed statt eines wertlosen Nachweises).
   if (!del && identity.deviceId !== args.founderId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -173,7 +173,7 @@ export async function createRoomRightsGrant(args: {
     founder_id: del ? del.founder_id : args.founderId,
     ...(del ? { issuer_id: identity.deviceId } : {}),
   };
-  const account_signature = await signWithAccountKey(roomRightsGrantCanonical(base));
+  const account_signature = await signWithAccountKey(roomRightsGrantCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

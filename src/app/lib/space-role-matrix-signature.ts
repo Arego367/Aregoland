@@ -404,7 +404,7 @@ export async function createRoleMatrixGrant(args: {
   admin?: readonly string[];
 }): Promise<RoleMatrixGrant | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.founderId) return null;
   const matrix = canonicalRoleMatrix(args.customRoles, { admin: args.admin });
@@ -416,7 +416,7 @@ export async function createRoleMatrixGrant(args: {
   // Ohne Vollmacht ist der Gründer-Pfad der einzige — bin ich es nicht, gibt es
   // nichts zu signieren (fail-closed statt eines wertlosen Nachweises).
   if (!del && identity.deviceId !== args.founderId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const updated_at = typeof args.updatedAt === "number" ? args.updatedAt : Date.now();
   const base = {
@@ -426,7 +426,7 @@ export async function createRoleMatrixGrant(args: {
     founder_id: del ? del.founder_id : args.founderId,
     ...(del ? { issuer_id: identity.deviceId } : {}),
   };
-  const account_signature = await signWithAccountKey(roleMatrixCanonical(base));
+  const account_signature = await signWithAccountKey(roleMatrixCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,

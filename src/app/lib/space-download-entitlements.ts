@@ -43,6 +43,7 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { ensureAccountKey, findOwnAccountKeyByFingerprint, getAccountKeyLineage, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import {
   absorbAccountKeySuccessions,
   isAccountKeyContested,
@@ -586,17 +587,18 @@ export async function requestDownloadEntitlements(spaceId: string): Promise<void
   const space = loadSpaces().find((s) => s.id === spaceId);
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!space?.founderId || !me) return;
-  const account = await ensureAccountKey();
-  const pub = account?.publicKeyJwk ?? getAccountPublicKeyJwk();
+  // 3301 (H2b): the account the Haus knows me as — a profile's own key there.
+  const cert = await ensureAccountKeyCert({ allowTouch: false }, me);
+  const account = furtherIdentityOfDevice(me) ? null : await ensureAccountKey();
+  const pub = account?.publicKeyJwk ?? getAccountPublicKeyJwk(me);
   if (!pub) return;
   const accountId = await accountIdFromAccountKey(pub);
   if (!accountId) return;
-  const cert = await ensureAccountKeyCert({ allowTouch: false });
   if (!cert) return;
   const identity = hausIdentity(spaceId);
   if (!identity?.publicKeyJwk) return;
   const ts = nowIso();
-  const account_signature = await signWithAccountKey(requestCanonical(spaceId, accountId, ts));
+  const account_signature = await signWithAccountKey(requestCanonical(spaceId, accountId, ts), me);
   if (!account_signature) return;
   const message: SpaceDownloadGrantRequestMessage = {
     kind: 'space-download-grant',
@@ -608,7 +610,7 @@ export async function requestDownloadEntitlements(spaceId: string): Promise<void
     identity_public_key_jwk: identity.publicKeyJwk,
     account_signature,
     ts,
-    ...(getAccountKeyLineage().length ? { account_key_lineage: getAccountKeyLineage() } : {}),
+    ...(getAccountKeyLineage(me).length ? { account_key_lineage: getAccountKeyLineage(me) } : {}),
   };
   // Die Aussteller: der Gründer und die Verwalter-Geräte. Mehr braucht es nicht
   // — nur sie halten Eintrags-Schlüssel und dürfen unterschreiben.
@@ -660,7 +662,10 @@ export async function applyIncomingSpaceDownloadGrant(
   if (!isMember) return;
 
   if (message.op === 'grant') {
-    const account = await ensureAccountKey();
+    // 3301 (H2b): the grant is for the account the Haus knows me as.
+    const me = hausIdentity(spaceId)?.deviceId ?? '';
+    const furtherKey = furtherIdentityOfDevice(me) ? getAccountPublicKeyJwk(me) : null;
+    const account = furtherKey ? { publicKeyJwk: furtherKey } : await ensureAccountKey();
     if (!account?.publicKeyJwk) return;
     const myAccountId = await accountIdFromAccountKey(account.publicKeyJwk);
     if (!myAccountId) return;

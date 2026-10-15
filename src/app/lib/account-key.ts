@@ -32,6 +32,8 @@ import { generateIdentityKeyPair, exportKeyPairAsJWK, signData, verifyData } fro
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { furtherIdentityOfDevice, listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
+import { identityAccountPublicKey, signWithIdentityAccountKey } from "@/app/lib/identities/identity-account-key";
 import {
   absorbAccountKeySuccessions,
   accountKeyFingerprint,
@@ -104,6 +106,13 @@ export async function findOwnAccountKeyByFingerprint(fp: string): Promise<Retire
   const current = loadStored();
   if (current && (await accountKeyFingerprint(current.publicKeyJwk)) === fp) {
     return { publicKeyJwk: current.publicKeyJwk, privateKeyJwk: current.privateKeyJwk };
+  }
+  // 3301 (H2b): a grant to a further identity of this device names its own account key.
+  for (const id of listIdentityKeyIds()) {
+    const key = readIdentityKeys(id)?.accountKey;
+    if (key && (await accountKeyFingerprint(key.publicKeyJwk)) === fp) {
+      return { publicKeyJwk: key.publicKeyJwk, privateKeyJwk: key.privateKeyJwk };
+    }
   }
   let all: RetiredAccountKey[] = [];
   try {
@@ -243,8 +252,17 @@ async function ensureAccountKeyNow(): Promise<AccountKeyRecord | null> {
   return rec;
 }
 
-/** Der ÖFFENTLICHE Konto-Schlüssel (synchron). Null, solange keiner existiert. */
-export function getAccountPublicKeyJwk(): JsonWebKey | null {
+/**
+ * Der ÖFFENTLICHE Konto-Schlüssel (synchron). Null, solange keiner existiert.
+ *
+ * 3301 (H2b): `as` = the own device id the caller acts as. A further identity
+ * of this device (a profile in a Haus) has its own account key
+ * (`identities/identity-account-key.ts`); without `as`, or for the page's own
+ * id, it is the page's key as always.
+ */
+export function getAccountPublicKeyJwk(as?: string | null): JsonWebKey | null {
+  const further = furtherIdentityOfDevice(as);
+  if (further) return identityAccountPublicKey(further);
   return loadStored()?.publicKeyJwk ?? null;
 }
 
@@ -254,7 +272,10 @@ export function getAccountPublicKeyJwk(): JsonWebKey | null {
  * Aufrufer sendet dann ohne Konto-Bindung, der bereits authentifizierte 1:1-Kanal
  * trägt wie bisher).
  */
-export async function signWithAccountKey(data: string): Promise<string | null> {
+export async function signWithAccountKey(data: string, as?: string | null): Promise<string | null> {
+  // 3301 (H2b): as a further identity, with its own account key.
+  const further = furtherIdentityOfDevice(as);
+  if (further) return signWithIdentityAccountKey(further, data);
   const rec = loadStored();
   if (!rec) return null;
   try {
@@ -676,7 +697,9 @@ async function rotateAccountKeyForRemovalNow(): Promise<AccountKeyRecord | null>
 }
 
 /** 1843: Die eigene Nachfolge-Kette zum Mitschicken (leer, solange nie gewechselt wurde). */
-export function getAccountKeyLineage(): AccountKeySuccession[] {
+export function getAccountKeyLineage(as?: string | null): AccountKeySuccession[] {
+  // 3301 (H2b): a further identity's key has never been replaced — no lineage.
+  if (furtherIdentityOfDevice(as)) return [];
   return loadStored()?.lineage ?? [];
 }
 

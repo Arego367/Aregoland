@@ -111,11 +111,11 @@ export async function createSpaceIndexDeleteProof(args: {
   allowTouch?: boolean;
 }): Promise<SpaceIndexDeleteProof | null> {
   const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.kind || !args.recordId) return null;
   if (!args.deletedAt || !Number.isFinite(Date.parse(args.deletedAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -125,7 +125,7 @@ export async function createSpaceIndexDeleteProof(args: {
     deleted_at: args.deletedAt,
     signer_id: identity.deviceId,
   };
-  const account_signature = await signWithAccountKey(spaceIndexDeleteCanonical(base));
+  const account_signature = await signWithAccountKey(spaceIndexDeleteCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
