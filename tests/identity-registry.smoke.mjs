@@ -9,7 +9,8 @@
 //   3. `identityFor`: no place → the page's own identity; a bound place → the
 //      bound identity, on any page; a binding to an identity that is gone
 //      decides nothing; the Signal / MLS start reads its default through it.
-//   4. A profile switch leaves the registry and the bindings where they are.
+//   4. The namespace move (since 3301 H5e only the start's way back into the
+//      one view) leaves the registry and the bindings where they are.
 //   5. Hidden mode reaches the record.
 //   6. Deleting the profile drops its record and every binding to it; the
 //      sweep keeps the store of every identity the registry still names.
@@ -134,7 +135,8 @@ ok(!!bRec && bRec.deviceIds[0] === b.deviceId && bRec.nickname === "Sonnenweg" &
   "1: a new separated profile stands in the registry with its own device id and name");
 
 // 3. The resolver.
-ok(identityFor() === b.id && identityFor() === activeSignalIdentityId(), "3: no place → the page's own identity (B, while B is active)");
+// 3301 (H5f): a new profile is made IN PLACE — the page stays the main identity.
+ok(identityFor() === null && activeSignalIdentityId() === null, "3: no place → the page's own identity (main: B is made in place, no switch)");
 profiles.switchProfile(main.deviceId);
 ok(identityFor() === null, "3: on the main profile no place → the main identity (null)");
 ok(identityFor({ kind: "haus", ref: "space-1" }) === null, "3: an unbound place → the main identity");

@@ -97,7 +97,6 @@ export { ContactShareDialog } from "@/app/components/ContactShareDialog";
 export { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
 export { default as AlIdForcedNoticeDialog } from "@/app/components/AlIdForcedNoticeDialog";
 export { default as ThemeLinkDialog } from "@/app/components/ThemeLinkDialog";
-export { default as ProfilePickerModal } from "@/app/components/ProfilePickerModal";
 export { PendingShareDialog } from "@/app/components/PendingShareDialog";
 
 /**

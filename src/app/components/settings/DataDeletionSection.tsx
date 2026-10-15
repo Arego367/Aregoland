@@ -34,7 +34,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
-import { getActiveProfileId, listProfiles, isActiveProfileSeparated } from "@/app/lib/profiles";
+import { getActiveProfileId, listProfiles } from "@/app/lib/profiles";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import { Check } from "lucide-react";
@@ -163,10 +163,9 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
     }
   }, []);
 
-  // 3274: inside a separated profile the row deletes only that profile (the
-  // server decides it, `/account/delete` → `scope: 'profile'`), so the texts
-  // say so. In the main profile they say the profiles go with the account.
-  const nurProfil = useMemo(() => isActiveProfileSeparated(), []);
+  // 3301 (H5f): the page is always the main identity (one view) — the row
+  // deletes the account, and its profiles go with it (a profile alone is
+  // deleted on its card).
 
   // 2099b: `rescue` sits between the last confirmation and the deletion — the
   // person has decided, and this is the last moment at which anything can still
@@ -214,7 +213,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         icon={<Trash2 size={16} aria-hidden="true" />}
         iconTone="danger"
         title={t('settings.resetAccount')}
-        subtitle={t(nurProfil ? 'settings.resetProfileHint' : 'settings.resetAccountHint')}
+        subtitle={t('settings.resetAccountHint')}
         actionLabel={t('settings.resetAccountBtn')}
         actionAriaLabel={t('settings.resetAccount')}
         actionVariant="danger"
@@ -228,15 +227,13 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         // „Ja" sets `rescue` first, and the dialog's own close follows in the
         // same click — it may only reset a step that is still the question.
         onOpenChange={(next) => { if (!next) setStep((cur) => (cur === 'confirm' ? 'idle' : cur)); }}
-        title={t(nurProfil ? 'settings.resetConfirmTitleProfile' : 'settings.resetConfirmTitle')}
-        description={nurProfil ? t('settings.resetConfirmDescProfile') : (
-          <>{t('settings.resetConfirmDesc')} {t('settings.resetConfirmProfilesToo')}</>
-        )}
+        title={t('settings.resetConfirmTitle')}
+        description={<>{t('settings.resetConfirmDesc')} {t('settings.resetConfirmProfilesToo')}</>}
         confirmLabel={t('settings.resetAccountBtn')}
         cancelLabel={t('common.cancel')}
         variant="delete"
-        finalDescription={t(nurProfil ? 'settings.resetConfirmFinalDescProfile' : 'settings.resetConfirmFinalDesc')}
-        finalLabel={t(nurProfil ? 'settings.resetConfirmFinalBtnProfile' : 'settings.resetConfirmFinalBtn')}
+        finalDescription={t('settings.resetConfirmFinalDesc')}
+        finalLabel={t('settings.resetConfirmFinalBtn')}
         onConfirm={() => setStep('rescue')}
       >
         {istGruender && (

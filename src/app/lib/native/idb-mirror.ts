@@ -41,6 +41,7 @@
 import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
 import { SIGNAL_STORE_DB, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
 import { identityFor } from '@/app/lib/identities/resolver';
+import { listIdentityKeyIds } from '@/app/lib/identities/keys';
 
 /** Schema-Beschreibung einer gespiegelten DB — MUSS zum openDb() des
  *  Quell-Moduls passen (DB_NAME/DB_VERSION/Stores dort sind die Wahrheit). */
@@ -100,14 +101,20 @@ export function mirrorSpecFor(dbName: string): MirroredDbSpec | undefined {
 }
 
 /**
- * The databases of THIS page: the fixed list plus the active identity's own
- * Signal store. Another profile's store is mirrored while it is active and
- * restored when it is active again (a switch reloads the page).
+ * The databases of THIS page: the fixed list plus the Signal store of every
+ * further own identity on this device. 3301 (H5f): the one view runs every
+ * identity at once — a profile's store is in use all the time, not only
+ * while it is „active", so it is dumped and restored with the rest (before,
+ * only the active identity's store was, and a switch reloaded the page).
  */
 export function mirroredDbSpecs(): MirroredDbSpec[] {
-  const identityId = identityFor();
-  const own = identityId ? mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, identityId)) : undefined;
-  return own ? [...IDB_MIRROR_DBS, own] : IDB_MIRROR_DBS;
+  const ids = new Set(listIdentityKeyIds());
+  const active = identityFor();
+  if (active) ids.add(active);
+  const own = [...ids]
+    .map((id) => mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, id)))
+    .filter((spec): spec is MirroredDbSpec => !!spec);
+  return own.length ? [...IDB_MIRROR_DBS, ...own] : IDB_MIRROR_DBS;
 }
 
 export const IDB_MIRROR_PREFIX = 'idb';

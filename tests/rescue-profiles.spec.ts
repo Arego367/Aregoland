@@ -39,14 +39,6 @@ test('several profiles: one list, all ticked, one archive', async ({ page }) => 
 });
 
 test('2941bj: „gesichert" only while every ticked profile is in the file', async ({ page }) => {
-  // The app boots behind the rig and, seeing several profiles, may put its
-  // profile picker over the dialog at any moment. Keeping the active profile
-  // only closes it.
-  const picker = page.getByRole('dialog', { name: 'Profil wählen' });
-  await page.addLocatorHandler(picker, async () => {
-    await picker.getByRole('button', { name: /^Anna Zuletzt aktiv/ }).click();
-    await expect(picker).toHaveCount(0);
-  });
   await page.goto('/');
   await page.evaluate(async () => {
     const m = await import('/tests/rescue-profiles.mount.ts');
@@ -77,7 +69,10 @@ test('2941bj: „gesichert" only while every ticked profile is in the file', asy
   await expect(page.getByText(/Dein Archiv ist fertig/)).toBeVisible();
   await page.evaluate(() => (window as unknown as { __rescueReopen: () => Promise<void> }).__rescueReopen());
   await expect(page.getByText(/Dein Archiv ist fertig/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Ohne Sicherung löschen' })).toBeVisible();
+  // 3301 (H5e): the app boots behind the rig and merges the rig's stands into
+  // the one view meanwhile — then the profiles are in the page's archive and
+  // the reopened step offers no choice. Either way nothing is saved yet.
+  await expect(page.getByRole('button', { name: /^(Ohne Sicherung löschen|Weiter ohne Sicherung)$/ })).toBeVisible();
 });
 
 test('the active profile alone: the step as before', async ({ page }) => {

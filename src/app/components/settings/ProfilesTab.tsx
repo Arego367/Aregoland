@@ -5,7 +5,6 @@ import {
   Edit2,
   Loader2,
   Trash2,
-  ArrowRightLeft,
   EyeOff,
   Eye,
   Info,
@@ -22,7 +21,6 @@ import {
 import {
   listProfiles,
   getActiveProfileId,
-  switchProfile,
   createSeparatedProfile,
   renameProfile,
   deleteProfile,
@@ -113,19 +111,6 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  const handleSwitch = (target: ProfileMeta) => {
-    if (target.id === activeId) return;
-    try {
-      switchProfile(target.id);
-      // Re-Init via Page-Reload — der Aregoland-App-State ist groß genug,
-      // dass ein sauberer Reload weniger Bug-Fläche bietet als ein In-App-Re-Init.
-      window.location.reload();
-    } catch (e) {
-      // 2117: a full device is a reason the person can resolve — say it (P14).
-      setError(t((e as Error)?.message === PROFILE_STORAGE_FULL ? 'settings.profilesErrStorageFull' : 'settings.profilesErrSwitch'));
-    }
-  };
-
   const handleCreate = async () => {
     if (!canCreateProfile) return; // 585aj: nur ab FSK 18
     if (!eudi || !ownIdentity) {
@@ -135,8 +120,13 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     setBusy(true);
     setError(null);
     try {
+      // 3301 (H5f): made in place — a further identity beside the page, no
+      // switch and no reload (the one view runs every identity at once).
       await createSeparatedProfile(newName, eudi, ownIdentity);
-      window.location.reload();
+      setCreateOpen(false);
+      setNewName("");
+      setBusy(false);
+      refresh();
     } catch (e) {
       setError(t((e as Error)?.message === PROFILE_STORAGE_FULL ? 'settings.profilesErrStorageFull' : 'settings.profilesErrCreate'));
       setBusy(false);
@@ -448,18 +438,6 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                         actionAriaLabel={t('settings.profilesRenameAria', { name: p.name })}
                         onAction={() => openRename(p)}
                       />
-                      {!isActive && (
-                        <ActionRow
-                          icon={<ArrowRightLeft size={16} aria-hidden="true" />}
-                          iconTone="accent"
-                          title={t('settings.profilesActionSwitch')}
-                          subtitle={t('settings.profilesActionSwitchSub')}
-                          actionLabel={t('settings.profilesSwitchLabel')}
-                          actionAriaLabel={t('settings.profilesSwitchAria', { name: p.name })}
-                          disabled={busy}
-                          onAction={() => handleSwitch(p)}
-                        />
-                      )}
                       {p.isSeparated && (
                         <ActionRow
                           icon={p.isHidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}

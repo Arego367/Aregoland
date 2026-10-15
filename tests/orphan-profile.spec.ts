@@ -3,6 +3,12 @@ import { test, expect, type Page } from '@playwright/test';
 /**
  * EIN WEGGELEGTES PROFIL BLEIBT ERREICHBAR (Aufgabe 2098l, **S15**).
  *
+ * 3301 (H5e/H5f): there is no picker and no switch in the screens any more —
+ * the start merges every stand into the one view (`identities/one-view.ts`),
+ * an orphan one included, and uses `switchProfile` only as its way back into
+ * the main namespace. What is measured here is that library path: an orphan
+ * stand is still found and can still be reached.
+ *
  * Der Befund, den dieser Lauf festnagelt: Ein Profil-Wechsel legt das aktive
  * Namespace unter `__p_<id>__` weg. Verschwindet danach die Profil-Liste aus dem
  * Speicher, trägt `ensureProfilesInitialized` einen frischen Eintrag für die

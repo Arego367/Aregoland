@@ -598,85 +598,43 @@ export async function createSeparatedProfile(
   // Profile stehen in keiner Geräte-Liste), niemand kann sie je beweisen.
   // Bemühen: geht das Entlinken nicht durch, bleibt der Fehler derselbe.
   const dropServerRow = () => unlinkProfileRow(eudiHash, callerIdentity, newDeviceId);
+  let alId: string | null = null;
+  try {
+    const body = await resp.json() as { al_id?: unknown };
+    alId = typeof body?.al_id === "string" && body.al_id.trim() ? body.al_id : null;
+  } catch { /* no body — the AL-ID comes with the identity's line */ }
 
-  // Aktives Profil einfrieren — ganz oder gar nicht (2117).
-  const activeId = getActiveProfileId();
-  if (activeId) stampSelfMeta(activeId);
-  const out = activeId ? moveAll(snapshotMoves(activeId)) : { done: [], ok: true };
-  // Everything this function put down is taken away again, and the previous
-  // profile comes back whole. `dropLocal` also clears the shelf: a new identity
-  // that only the shelf took would otherwise land later in the old namespace.
-  const undo = () => {
-    dropLocal(IDENTITY_STORAGE_KEY);
-    dropLocal(EUDI_HASH_KEY);
-    moveBack(out.done);
-  };
-  if (!out.ok) {
-    moveBack(out.done);
-    await dropServerRow();
-    throw new Error(PROFILE_STORAGE_FULL);
-  }
-
-  // Neuen Namespace bestücken
-  const identity = {
-    deviceId: newDeviceId,
-    displayName: trimmed,
-    publicKeyJwk,
-    privateKeyJwk,
-    createdAt: new Date().toISOString(),
-    keyMaterial: 'software' as const,
-    keyType: 'jwk' as const,
-  };
-  // 1445: Ein abgespaltenes Profil ohne abgelegte Identität ist kein Profil —
-  // die Oberfläche lädt direkt hinein neu. Also abbrechen statt weiterlaufen;
-  // `ProfilesTab` fängt den Fehler und zeigt „konnte nicht angelegt werden".
-  if (!writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(identity))
-      || !writeLocal(EUDI_HASH_KEY, eudiHash)) {
-    undo();
-    await dropServerRow();
-    throw new Error(PROFILE_STORAGE_FULL);
-  }
-  // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim
-  // Re-Init via /whoami / EUDI-Verifikation neu hergestellt.
-  // 662: BEWUSST kein Konto-Geheimnis (`aregoland_account_secret`) übernehmen —
-  // ein abgespaltenes Profil ist ein eigener Sync-Cluster und erzeugt beim
-  // ersten Sync-/Cloud-Start lazy sein EIGENES Geheimnis (account-secret.ts).
-  // So kann das Haupt-Profil die E2E-Daten des abgespaltenen nicht lesen
-  // (und umgekehrt), obwohl beide denselben Server-Anker (eudi_hash) teilen.
-
+  // 3301 (H5f): IN PLACE — a further identity beside the page. No namespace
+  // moves, nothing of the page is touched: the one view runs every identity at
+  // once (`identities/`). Its keys, its record and its list entry; nothing
+  // else of it exists until it is used (a Haus, a contact).
+  const createdAt = new Date().toISOString();
   const meta: ProfileMeta = {
     id: newDeviceId,
     name: trimmed,
     deviceId: newDeviceId,
     isSeparated: true,
     isHidden: false,
-    createdAt: new Date().toISOString(),
+    createdAt,
   };
-  const previous = listProfiles();
-  if (!setProfilesMeta([...previous, meta])) {
-    undo();
-    await dropServerRow();
-    throw new Error(PROFILE_STORAGE_FULL);
-  }
-  // 2117: the marker has to say whose data lies in the namespace — otherwise the
-  // next switch puts the new profile away under the old one's name.
-  if (!setActiveProfileId(newDeviceId)) {
-    setProfilesMeta(previous);
-    undo();
-    await dropServerRow();
-    throw new Error(PROFILE_STORAGE_FULL);
-  }
-  // 2941e: Die eigene Zeile gleich mit ins neue Namespace (Bemühen).
-  writeLocal(PROFILE_SELF_META_KEY, JSON.stringify(meta));
-  // 3301: the new profile is an identity of its own. Best effort: the next
-  // start puts it in from the profile list (`syncIdentityRegistry`).
-  const record = identityRecordOf(meta, null);
-  if (record) putIdentity(record);
-  writeIdentityKeys({
+  // FSK + Abo stellt der Server her (`alignSeparatedProfileRow`). 662: BEWUSST
+  // kein Konto-Geheimnis — die Identität erzeugt ihr eigenes beim ersten Bedarf.
+  const keysOk = writeIdentityKeys({
     identityId: newDeviceId, deviceId: newDeviceId, publicKeyJwk, privateKeyJwk,
     eudiHash, profileRoot: newDeviceId, accountSecret: null,
   });
-
+  const recordOk = keysOk && putIdentity({
+    id: newDeviceId, deviceIds: [newDeviceId], alId, nickname: trimmed, avatar: null,
+    createdAt, hidden: false,
+  });
+  const previous = listProfiles();
+  if (!recordOk || !setProfilesMeta([...previous, meta])) {
+    // Nothing half: what was laid down goes again, and so does the server row.
+    forgetIdentity(newDeviceId);
+    dropIdentityKeys(newDeviceId);
+    await dropServerRow();
+    throw new Error(PROFILE_STORAGE_FULL);
+  }
   return meta;
 }
 
@@ -856,7 +814,7 @@ export async function deleteProfile(
  * Everything of one profile on THIS device goes: its put-away stand, its list
  * entry, its identity record and bindings, its keys, its session token, a
  * pending join and — for a separated profile — its Signal store. Never the
- * active profile (that one leaves through {@link leaveDeletedProfile}).
+ * active profile (since the one view, 3301 H5e, that is always the main one).
  * 3301 (F7): the one local half of „a profile ends", for the delete here and
  * for a deletion learned from another own device or from the server.
  */
@@ -896,41 +854,6 @@ function dropProfileSnapshot(profileId: string): void {
     if (k && k.startsWith(prefix)) toDelete.push(k);
   }
   for (const k of toDelete) localStorage.removeItem(k);
-}
-
-/** 3274: is the profile in the active namespace a separated one? */
-export function isActiveProfileSeparated(): boolean {
-  const activeId = getActiveProfileId();
-  return !!activeId && listProfiles().some((p) => p.id === activeId && p.isSeparated);
-}
-
-/**
- * 3274: the server has deleted the ACTIVE profile — `/account/delete` from a
- * separated profile deletes only that profile, the account and the other
- * profiles stay. So this device must not wipe itself as for a whole account:
- * it switches to another profile lying here (the main one first) through the
- * one switch path, then the deleted profile's stand and list entry go.
- *
- * `"alone"`: no other profile lies on this device — the caller wipes as for a
- * whole account, there is nothing else here to keep. Throws
- * {@link PROFILE_STORAGE_FULL} when the switch does not land; then everything
- * stays as it was and the deleted profile ends like any deleted account
- * (2.4.27a) — nothing of the others is lost.
- */
-export function leaveDeletedProfile(): "switched" | "alone" {
-  const activeId = getActiveProfileId();
-  if (!activeId) return "alone";
-  const hasSnapshot = (id: string) => localStorage.getItem(`${profileSnapshotPrefix(id)}aregoland_identity`) != null;
-  const candidates = [...listProfiles(), ...listOrphanProfileSnapshots()]
-    .filter((p) => p.id !== activeId && hasSnapshot(p.id));
-  const target = candidates.find((p) => !p.isSeparated) ?? candidates[0];
-  if (!target) return "alone";
-  switchProfile(target.id);
-  dropProfileSnapshot(activeId);
-  forgetIdentity(activeId);
-  dropIdentityKeys(activeId);
-  setProfilesMeta(listProfiles().filter((p) => p.id !== activeId));
-  return "switched";
 }
 
 /**

@@ -221,7 +221,6 @@ import {
 import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
 import {
   ensureProfilesInitialized, listOrphanProfileSnapshots,
-  leaveDeletedProfile,
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
@@ -4597,21 +4596,8 @@ export default function App() {
               // frame whose handler writes back between the wipe and the reload.
               try { (window as any).__aregolandWs?.close?.(); } catch {}
               manager.disconnectAll();
-              // 3274: from a separated profile the server deleted only that
-              // profile — the account and the other profiles live on, and a
-              // wipe would take their keys off this device. Back to the main
-              // profile instead; wiped only when no other profile lies here.
-              // A switch that does not land (storage full) leaves everything
-              // as it is: the deleted profile then ends like any deleted
-              // account (2.4.27a), and the others stay whole.
-              if (result.scope === 'profile') {
-                let left: 'switched' | 'alone' | 'stuck' = 'stuck';
-                try { left = leaveDeletedProfile(); } catch { /* stuck, see above */ }
-                if (left !== 'alone') {
-                  window.location.reload();
-                  return result;
-                }
-              }
+              // 3301 (H5f): the page is always the main identity, so the
+              // server deletes the account (a profile is deleted on its card).
               await wipeLocalAccount();
               window.location.reload();
               return result;

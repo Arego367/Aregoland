@@ -45,6 +45,12 @@ export async function mountRescue(others: number): Promise<void> {
   ].slice(0, 1 + others);
   localStorage.setItem('aregoland_profiles', JSON.stringify(list));
   localStorage.setItem('aregoland_active_profile_id', 'p-main');
+  // 3301 (H5f): the other profiles lie in stands of their own — a device
+  // before its start into the one view (only such a profile is a part of its
+  // own in the archive; after the merge its data are in the page's).
+  for (const p of list.slice(1)) {
+    localStorage.setItem(`__p_${p.id}__aregoland_identity`, JSON.stringify({ deviceId: p.id, displayName: p.name }));
+  }
   // An identity that can sign, so the archive can really be built (2941bj).
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   localStorage.setItem('aregoland_identity', JSON.stringify({

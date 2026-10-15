@@ -12,14 +12,12 @@
 //   1. A separated profile publishes a different identity key than the main one.
 //   2. The main profile keeps the database it always had (existing phones keep
 //      their key); the separated one has its own `aregoland-signal.<id>`.
-//   3. Switching back and forth, IN ONE PAGE (no reload), hands each profile
-//      its own key again — no reuse after a switch; MLS's registration id too.
+//   3. Both identities at once, IN ONE PAGE (3301 one view): each keeps its
+//      own key — no reuse; MLS's registration id per Haus too.
 //   4. Sessions do not cross: a session stored under B is not in A's store.
 //   5. The native mirror knows the profile's store (dump + restore list).
 //   6. Deleting B drops its Signal databases; the sweep drops a store whose
 //      profile is gone and keeps every profile that still lies here.
-//   7. 3284: deleting a NON-separated profile while a separated one is active
-//      leaves the main identity's store alone — it is shared, not its own.
 //
 // Runs as:  npx tsx tests/signal-identity-per-profile.smoke.mjs
 
@@ -94,6 +92,8 @@ const { sweepLeftSignalIdentities } = await import("../src/app/lib/signal/identi
 const { mirrorSpecFor, mirroredDbSpecs } = await import("../src/app/lib/native/idb-mirror.ts");
 const { getMlsRegistrationId } = await import("../src/app/lib/mls/index.ts");
 const profiles = await import("../src/app/lib/profiles.ts");
+const keysStore = await import("../src/app/lib/identities/keys.ts");
+const registry = await import("../src/app/lib/identities/registry.ts");
 const { deriveDeviceIdFromJwk, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
 const { verifyPeerBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
 
@@ -115,31 +115,31 @@ profiles.ensureProfilesInitialized(main.deviceId);
 ok(activeSignalIdentityId() === null, "setup: the main profile runs under the main identity");
 
 const a = await initializeKeyManager(main.deviceId, { privateKeyJwk });
+// 3301 (H5f): B is made IN PLACE — the page stays A, B runs beside it on its
+// own store (its identity id as the scope), no switch.
 const b = await profiles.createSeparatedProfile("B", "hash", main);
-const bIdentity = JSON.parse(localStorage.getItem("aregoland_identity"));
-ok(activeSignalIdentityId() === b.id, "setup: the separated profile runs under its own identity id");
-const bb = await initializeKeyManager(b.deviceId, { privateKeyJwk: bIdentity.privateKeyJwk });
+const bKeys = keysStore.readIdentityKeys(b.id);
+ok(activeSignalIdentityId() === null && !!bKeys, "setup: the page stays A, B's keys lie in the identity store");
+const bb = await initializeKeyManager(b.deviceId, { privateKeyJwk: bKeys.privateKeyJwk }, b.id);
 
 // 1.
 ok(bb.isNewIdentity, "1: the separated profile generates a fresh Signal identity");
 ok(a.bundle.signalIdentityKey !== bb.bundle.signalIdentityKey, "1: B's bundle does not carry A's identity key");
-ok(await verifyPeerBundle(b.deviceId, bIdentity.publicKeyJwk, bb.bundle), "1: B's bundle is valid for B's id");
+ok(await verifyPeerBundle(b.deviceId, bKeys.publicKeyJwk, bb.bundle), "1: B's bundle is valid for B's id");
 
 // 2.
 ok(dbNames.has("aregoland-signal") && dbNames.has("aregoland-signal-meta"), "2: the main profile keeps aregoland-signal / -meta");
 ok(dbNames.has(signalDbName("aregoland-signal", b.id)) && dbNames.has(signalDbName("aregoland-signal-meta", b.id)),
   "2: B has its own aregoland-signal.<id> / -meta.<id>");
 
-// 3. No reload between switches: the per-identity memo must not hand one profile the other's key.
-const regB = await getMlsRegistrationId("space-3277");
-ok(regB === bb.registrationId, "3: MLS reads B's registration id while B is active");
-profiles.switchProfile(main.deviceId);
+// 3. Both at once, in one page: each identity keeps its own key and id.
+registry.bindIdentity(b.id, "haus", "space-3277");
+ok(await getMlsRegistrationId("space-3277") === bb.registrationId, "3: MLS reads B's registration id in B's Haus");
+ok(await getMlsRegistrationId("space-main") === a.registrationId, "3: and A's in A's, at the same time");
 const a2 = await initializeKeyManager(main.deviceId, { privateKeyJwk });
-ok(a2.bundle.signalIdentityKey === a.bundle.signalIdentityKey && !a2.isNewIdentity, "3: back on A — A's own key, not a new one");
-ok(await getMlsRegistrationId("space-3277") === a.registrationId, "3: MLS reads A's registration id after the switch");
-profiles.switchProfile(b.id);
-const b2 = await initializeKeyManager(b.deviceId, { privateKeyJwk: bIdentity.privateKeyJwk });
-ok(b2.bundle.signalIdentityKey === bb.bundle.signalIdentityKey && !b2.isNewIdentity, "3: back on B — B's own key again");
+ok(a2.bundle.signalIdentityKey === a.bundle.signalIdentityKey && !a2.isNewIdentity, "3: A keeps its own key, not a new one");
+const b2 = await initializeKeyManager(b.deviceId, { privateKeyJwk: bKeys.privateKeyJwk }, b.id);
+ok(b2.bundle.signalIdentityKey === bb.bundle.signalIdentityKey && !b2.isNewIdentity, "3: B keeps its own key");
 ok(b2.bundle.accountSig === bb.bundle.accountSig, "3: B's cached bundle is reused, no needless rotation");
 
 // 4.
@@ -152,17 +152,17 @@ ok(await sA.loadSession("peer.1") === undefined, "4: A's store does not see B's 
 // 5.
 const specB = mirrorSpecFor(signalDbName("aregoland-signal", b.id));
 ok(specB?.primaryStore === "identity" && specB.stores.length === 5, "5: the mirror has a spec for B's store (Signal schema)");
-ok(mirroredDbSpecs().some((s) => s.db === signalDbName("aregoland-signal", b.id)), "5: while B is active, its store is in the dump/restore list");
+ok(mirroredDbSpecs().some((s) => s.db === signalDbName("aregoland-signal", b.id)), "5: B's store is in the dump/restore list all the time (one view)");
 ok(mirrorSpecFor("aregoland-signal-meta.x") === undefined && mirrorSpecFor("aregoland-signal.") === undefined,
   "5: only the store family is mirrored, nothing else");
 
-// 6. Delete B from A; then a left-over store of a gone profile is swept.
-profiles.switchProfile(main.deviceId);
+// 6. Delete B; then a left-over store of a gone profile is swept.
 await profiles.deleteProfile(b.id, "hash", main);
 await settle();
 ok(!dbNames.has(signalDbName("aregoland-signal", b.id)) && !dbNames.has(signalDbName("aregoland-signal-meta", b.id)),
   "6: deleting B drops its Signal store and meta");
 ok(dbNames.has("aregoland-signal"), "6: A's store stays");
+ok(!mirroredDbSpecs().some((s) => s.db === signalDbName("aregoland-signal", b.id)), "6: and it leaves the mirror list");
 await (await initializeSignal("gone")).store.storeSession("x.1", "r");
 await (await initializeSignal("kept")).store.storeSession("x.1", "r");
 localStorage.setItem("__p_kept__aregoland_identity", "{}");
@@ -170,16 +170,6 @@ const swept = await sweepLeftSignalIdentities([main.deviceId]);
 ok(swept.includes("gone") && !dbNames.has(signalDbName("aregoland-signal", "gone")), "6: the sweep drops the store of a gone profile");
 ok(dbNames.has(signalDbName("aregoland-signal", "kept")), "6: the sweep keeps a store whose profile still has a snapshot here");
 ok(dbNames.has("aregoland-signal") && dbNames.has("aregoland-signal-meta"), "6: the main store is never swept");
-
-// 7. Active is a separated C; the main profile A (non-separated) is deleted.
-const c = await profiles.createSeparatedProfile("C", "hash", main);
-ok(activeSignalIdentityId() === c.id, "7: setup: the separated C is active");
-const cIdentity = JSON.parse(localStorage.getItem("aregoland_identity"));
-await profiles.deleteProfile(main.deviceId, "hash", cIdentity);
-await settle();
-ok(!profiles.listProfiles().some((p) => p.id === main.deviceId), "7: setup: A is deleted");
-ok(dbNames.has("aregoland-signal") && dbNames.has("aregoland-signal-meta"),
-  "7: deleting a non-separated profile keeps the main identity's store and meta");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");

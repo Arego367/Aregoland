@@ -77,7 +77,7 @@ import MultiSelect from "../MultiSelect";
 import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadCloudBackupStatus } from "@/app/lib/cloud-backup-status";
-import { getActiveProfileId, listProfiles, profileSnapshotPrefix, type ProfileMeta } from "@/app/lib/profiles";
+import { getActiveProfileId, listProfileStandIds, listProfiles, profileSnapshotPrefix, type ProfileMeta } from "@/app/lib/profiles";
 import { snapshotPart, type GdprOtherChoice } from "@/app/lib/gdpr-export";
 
 /** A folder name for a sleeping profile's part: its place in the list and a filename-safe name. */
@@ -136,7 +136,11 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
     if (!open || !withOtherProfiles) return { active: null, list: [] };
     try {
       const active = getActiveProfileId();
-      const list = listProfiles();
+      // 3301 (H5f): only a profile that still lies in a stand of its own is a
+      // part of its own — since the one view (H5e) a profile's data are in
+      // the page's archive already.
+      const stands = new Set(listProfileStandIds());
+      const list = listProfiles().filter((p) => p.id === active || stands.has(p.id));
       return { active, list: [...list.filter((p) => p.id === active), ...list.filter((p) => p.id !== active)] };
     } catch {
       return { active: null, list: [] };

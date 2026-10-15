@@ -15,7 +15,6 @@ import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 import { askAccountTruth } from '@/app/lib/account-truth';
 import { nativeSetWeatherWidgetLocation } from '@/app/lib/native/bridge';
-import { isActiveProfileSeparated } from '@/app/lib/profiles';
 
 // 3274: `scope` — what the server deleted. From a separated profile only that
 // profile (`'profile'`); from the main profile the whole account with all its
@@ -90,10 +89,9 @@ export async function deleteAccountOnServer(
   }
   accountWipeInProgress = true;
   pushSeenDuringOwnWipe = false;
-  // 3274: what the profile list says this identity is — the fallback when the
-  // server's answer does not name the scope (a lost answer, an older server).
-  // Leaning to `'profile'` there keeps the other profiles on this device.
-  const localScope: DeleteAccountScope = isActiveProfileSeparated() ? 'profile' : 'account';
+  // 3301 (H5f): the page is always the main identity (one view) — the
+  // fallback when the server's answer does not name the scope is the account.
+  const localScope: DeleteAccountScope = 'account';
   const result = await postAccountDelete(identity.deviceId, signature, timestamp, localScope);
   if (result.ok) return result;
   if (await deletedAfterAll(result.error)) return { ok: true, deletedCount: 0, scope: localScope };

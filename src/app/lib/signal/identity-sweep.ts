@@ -4,7 +4,7 @@
  * Each identity has its own Signal store and key-manager meta
  * (`identity-scope.ts`). When a profile is deleted, its databases — private
  * identity key, pre-keys, sessions — and its native mirror file go with it.
- * The deleted ACTIVE profile (3274, `leaveDeletedProfile`) still has its store
+ * The deleted ACTIVE profile (3274, before the one view) still has its store
  * open in that page; the start after the reload sweeps it
  * ({@link sweepLeftSignalIdentities}).
  */
