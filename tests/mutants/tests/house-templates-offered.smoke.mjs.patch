@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-domain.ts
++++ b/src/app/lib/spaces-domain.ts
+@@ -3787,7 +3787,7 @@
+ // 3306: houses are for organisations — family and friends belong in the
+ // circle. „family" stays in TEMPLATES only so houses made from it before keep
+ // their look and defaults; the picker offers this list.
+-export const OFFERED_TEMPLATES = TEMPLATES.filter((t) => t.id !== "family");
++export const OFFERED_TEMPLATES = TEMPLATES; // mutant 3316b: the picker offers „family" again
+ 
+ export function getTemplate(id: SpaceTemplate) {
+   return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[TEMPLATES.length - 1];

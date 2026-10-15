@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -5171,7 +5171,7 @@
+         // der Kanal cross-Netz nie, trägt sendIdHandshake ihn über den id_relay-Notweg.
+         void this.sendIdHandshake(c);
+         // 3309: the responder's introduction that overtook this handler.
+-        await this.flushPendingIdRelay(c);
++        // mutant 3316b: the held introductions are never replayed after the answer
+       } catch { /* ignorieren */ }
+       return;
+     }
