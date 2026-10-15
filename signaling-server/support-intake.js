@@ -416,3 +416,37 @@ export async function createSupportComment({ base, repo, token, issue, body, fet
   try { c = await res.json(); } catch { /* the comment stands */ }
   return { ok: true, id: Number.isInteger(c?.id) ? c.id : null };
 }
+
+// ── „Hast du gefunden, was du suchst?" (3295o) ─────────────────────────────
+//
+// Under the search hits on the Help card and at the end of every chapter of
+// the Bedienung: Ja or Nein, sent only on a tap. What comes: the chapter (a
+// Bedienung file name), the search word when the chapter was reached from a
+// search, and the answer — no AL-ID, no device, nothing stored about who. The
+// server keeps counts per UTC day (`bedienung_feedback`, 90 days), CC reads
+// them with the reply token for Aras' support tab.
+
+export const FOUND_QUERY_MAX = 80;
+export const FOUND_LIMITS = Object.freeze({
+  perDevice: { max: 30, windowMs: 60 * 60_000 },
+  perIp: { max: 60, windowMs: 60 * 60_000 },
+});
+export const FOUND_RETENTION_DAYS = 90;
+
+/** `{ chapter, query, found }` into what may be counted, or the error code. Pure. */
+export function readFoundFeedback(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  if (typeof payload.found !== 'boolean') return { ok: false, error: 'found_invalid' };
+  let chapter = '';
+  if (payload.chapter !== undefined && payload.chapter !== null) {
+    if (typeof payload.chapter !== 'string' || !/^[\p{L}\p{N} _-]{1,80}\.md$/u.test(payload.chapter)) return { ok: false, error: 'chapter_invalid' };
+    chapter = payload.chapter;
+  }
+  let query = '';
+  if (payload.query !== undefined && payload.query !== null) {
+    if (typeof payload.query !== 'string') return { ok: false, error: 'query_invalid' };
+    query = payload.query.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, FOUND_QUERY_MAX);
+  }
+  if (!chapter && !query) return { ok: false, error: 'nothing_to_count' };
+  return { ok: true, value: { chapter, query, found: payload.found } };
+}

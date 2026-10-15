@@ -286,6 +286,7 @@ export const EXPORT_TABELLEN = {
     weggelassen: {},
   },
   // 2729aa — per day the number of tickets and the most from one person, without any identity.
+  bedienung_feedback: { nicht_im_export: 'Zahlen je Tag, Kapitel, Suchwort und Ja/Nein auf „Hast du gefunden, was du suchst?“ ohne jede Kennung — hier steht nichts über einen Menschen (3295o).' },
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
   haus_relay_day_counts: { nicht_im_export: 'Zahlen je Tag und Art des Haus-Verkehrs (Rahmen, Bytes, Kopien) ohne jede Kennung — hier steht nichts über einen Menschen oder ein Haus (3217ce).' },
   al_id_exemptions: {

@@ -649,6 +649,38 @@ try {
     eq(third.status, 200, `h: the third request of the day — the revived row did not count (${JSON.stringify(await third.clone().json())})`);
   });
 
+  // ── 3295o: „Hast du gefunden, was du suchst?" ─────────────────────────────
+  await check('the found answer is counted per day, chapter and word — nothing about who (3295o)', async () => {
+    const found = (who, body, ip) => fetch(`${BASE}/support/found`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-real-ip': ip, ...(who ? { 'x-session-token': tokens[who.id] } : {}) },
+      body: JSON.stringify(body),
+    });
+    eq((await found(null, { chapter: '5 Alltag Bedienung.md', found: true }, '10.0.7.1')).status, 401, 'no session');
+    eq((await found(g, { chapter: 'https://evil.example', found: true }, '10.0.7.2')).status, 400, 'an address as chapter');
+    eq((await found(g, { found: false }, '10.0.7.3')).status, 400, 'nothing to count');
+    eq((await found(g, { chapter: '5 Alltag Bedienung.md', query: 'x', found: 'ja' }, '10.0.7.4')).status, 400, 'found not a boolean');
+    eq((await found(g, { chapter: '5 Alltag Bedienung.md', query: '  Kalender\n', found: true }, '10.0.7.5')).status, 200, 'g: ja');
+    eq((await found(h, { chapter: '5 Alltag Bedienung.md', query: 'kalender', found: false }, '10.0.7.6')).status, 200, 'h: nein');
+    eq((await found(h, { query: 'Geburtstag doppelt', found: false }, '10.0.7.7')).status, 200, 'a search without a chapter');
+    eq((await fetch(`${BASE}/admin/bedienung-feedback`)).status, 403, 'the read needs the reply token');
+    const r = await fetch(`${BASE}/admin/bedienung-feedback?days=7`, { headers: { authorization: `Bearer ${REPLY_TOKEN}` } });
+    eq(r.status, 200, 'read');
+    const raw = await r.text();
+    const d = JSON.parse(raw);
+    const k = d.chapters.find((x) => x.chapter === '5 Alltag Bedienung.md');
+    truthy(k && k.ja === 1 && k.nein === 1, `chapter: ${raw}`);
+    const q = d.queries.find((x) => x.query === 'kalender');
+    truthy(q && q.chapter === '5 Alltag Bedienung.md' && q.ja === 1 && q.nein === 1, `word, folded: ${raw}`);
+    truthy(d.queries.some((x) => x.query === 'geburtstag doppelt' && x.chapter === null && x.nein === 1), `word without chapter: ${raw}`);
+    truthy(!raw.includes(g.id) && !raw.includes(h.id) && !raw.includes(alIds[g.id]) && !raw.includes(alIds[h.id]), 'an identity in the counts');
+    const sdb = new Database(TEST_DB);
+    try {
+      const cols = sdb.prepare(`PRAGMA table_info(bedienung_feedback)`).all().map((c) => c.name).join();
+      eq(cols, 'day,chapter,query,found,count', 'the table holds counts only');
+    } finally { sdb.close(); }
+  });
+
   await check('the old support chat paths are gone (404)', async () => {
     for (const [method, path] of [['POST', '/support'], ['POST', '/support/open'], ['POST', '/support/close'], ['GET', '/support/x'], ['GET', '/support/message']]) {
       const r = await fetch(`${BASE}${path}`, { method });

@@ -6,6 +6,7 @@ import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
 import { sectionAnchor } from "@/app/lib/text-format";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import FormattedText from "./FormattedText";
+import FoundFeedback from "./FoundFeedback";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
 
@@ -15,16 +16,24 @@ interface BedienungTabProps {
   /** Überschrift des Kapitels, zu dem gesprungen werden soll (0 App Module.md 0.1.34). */
   initialSection?: string | null;
   onInitialFileConsumed?: () => void;
+  /** 3295o — the search word the chapter in `initialFile` was reached from (the Help card). */
+  initialQuery?: string | null;
+  /** 3295o — „Nein" on „Hast du gefunden" leads to a new request. */
+  onNewRequest?: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
 }
 
-export default function BedienungTab({ onBack, initialFile, initialSection, onInitialFileConsumed, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: BedienungTabProps) {
+export default function BedienungTab({
+  onBack, initialFile, initialSection, onInitialFileConsumed, initialQuery, onNewRequest, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp,
+}: BedienungTabProps) {
   const { t } = useTranslation();
   const [activeFile, setActiveFile] = useState<string | null>(initialFile ?? null);
   const [query, setQuery] = useState("");
+  // 3295o — the search word the open chapter was reached from, for „Hast du gefunden".
+  const [fromQuery, setFromQuery] = useState<string | null>(initialFile ? initialQuery?.trim() || null : null);
   // Kapitel, das nach dem Aufbau angesprungen werden soll. Steht schon beim
   // ersten Zeichnen fest, wenn der Verweis eines mitgebracht hat.
   const [jumpTo, setJumpTo] = useState<string | null>(initialSection ?? null);
@@ -60,6 +69,7 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
       const file = detail?.file;
       if (file && bedienungIndex.some((e) => e.file === file)) {
         setJumpTo(detail?.section ?? null);
+        setFromQuery(null);
         setActiveFile(file);
       }
     };
@@ -136,7 +146,13 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
                 chapter opens („Lädt …"); the failure replaces the text inside
                 the same mounted role="status", which announces it. */}
             {activeBody !== undefined ? (
-              <FormattedText text={activeBody} variant="reader" anchors />
+              <>
+                <FormattedText text={activeBody} variant="reader" anchors />
+                {/* 3295o — at the end of every chapter. */}
+                <div className="mt-6">
+                  <FoundFeedback key={`${active.file}|${fromQuery ?? ""}`} chapter={active.file} query={fromQuery} onNewRequest={onNewRequest} />
+                </div>
+              </>
             ) : (
               <p className="text-sm text-fg-muted text-center py-8" role="status">
                 {failed[active.file] ? t("help.bedienung.loadFailed") : t("common.loading")}
@@ -177,7 +193,10 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
               {filtered.map((entry) => (
                 <button
                   key={entry.file}
-                  onClick={() => setActiveFile(entry.file)}
+                  onClick={() => {
+                    setFromQuery(query.trim() || null);
+                    setActiveFile(entry.file);
+                  }}
                   className="w-full flex items-center justify-between gap-3 p-4 hover:bg-surface transition-colors border-b border-line last:border-0 text-start"
                 >
                   <div className="flex items-center gap-3 min-w-0">

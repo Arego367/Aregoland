@@ -3,6 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronRight, Shield, Phone, Activity, FileText, ScrollText, Plus } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
+import FoundFeedback from "./FoundFeedback";
 import ListRow from "./ListRow";
 import SettingsCard from "./SettingsCard";
 import StatusDot from "./StatusDot";
@@ -120,8 +121,11 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     setThread({ ticket, from, justSent });
     setActive("thread");
   };
-  const openChapter = (file: string) => {
+  // 3295o — the search word a chapter was reached from goes with its „Hast du gefunden".
+  const [chapterQuery, setChapterQuery] = useState<string | null>(null);
+  const openChapter = (file: string, query: string | null = null) => {
     setHelpTarget({ file });
+    setChapterQuery(query);
     setActive("usage");
   };
 
@@ -165,7 +169,9 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
           onBack={goMain}
           initialFile={helpTarget?.file}
           initialSection={helpTarget?.section}
+          initialQuery={chapterQuery}
           onInitialFileConsumed={() => setHelpTarget(null)}
+          onNewRequest={() => setActive("newRequest")}
           {...accountSlots}
         />
       </Suspense>
@@ -269,7 +275,7 @@ function MenuRow({ icon, tone, label, sub, onClick }: { icon: ReactNode; tone: s
  * „Nothing found" is said only once every chapter's text could be searched —
  * before that a miss would only mean „not loaded yet".
  */
-function HelpCard({ onOpenChapter, onNewRequest }: { onOpenChapter: (file: string) => void; onNewRequest: () => void }) {
+function HelpCard({ onOpenChapter, onNewRequest }: { onOpenChapter: (file: string, query: string | null) => void; onNewRequest: () => void }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const index = useBedienungIndex();
@@ -296,7 +302,7 @@ function HelpCard({ onOpenChapter, onNewRequest }: { onOpenChapter: (file: strin
             <li key={e.file}>
               <button
                 type="button"
-                onClick={() => onOpenChapter(e.file)}
+                onClick={() => onOpenChapter(e.file, query.trim())}
                 className="w-full flex items-center gap-2 min-h-[44px] text-start text-accent hover:underline"
               >
                 <BookOpen size={16} aria-hidden="true" className="shrink-0" />
@@ -305,6 +311,12 @@ function HelpCard({ onOpenChapter, onNewRequest }: { onOpenChapter: (file: strin
             </li>
           ))}
         </ul>
+      )}
+      {/* 3295o — did the hits help? Asked anew for every search word. */}
+      {searching && hits.length > 0 && (
+        <div className="mt-2">
+          <FoundFeedback key={query.trim().toLowerCase()} chapter={null} query={query.trim()} onNewRequest={onNewRequest} />
+        </div>
       )}
       {searching && hits.length === 0 && allRead && (
         <p className="mt-2 text-sm text-fg-muted">{t("help.helpCardNothing")}</p>

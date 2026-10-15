@@ -728,7 +728,8 @@ export default tseslint.config(
       "src/app/lib/web-push.ts", // `/push/register`, `/push/vapid-public-key`
       "src/app/lib/p2p-manager.ts", // `/turn-credentials`
       // Support.
-      "src/app/lib/support-message.ts", // `/support/message` — the support window (2729)
+      "src/app/lib/support-message.ts", // `/support/message` — the support window (2729); since 3295n `/support/followup`
+      "src/app/lib/bedienung-found.ts", // `/support/found` — „Hast du gefunden, was du suchst?", counts without identity (3295o)
       "src/app/lib/support-tickets.ts", // `/support/answers` and its receipt (2729x)
       "src/app/lib/diagnostics-auto-send.ts", // `/support/diagnostics` — the daily diagnostics, development phase only (2166)
       // Outside our server, read only.

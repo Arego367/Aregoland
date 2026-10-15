@@ -164,6 +164,7 @@ import {
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
   ticketIdForRequest, readDiagnosticsReport, diagnosticsReportBody, diagnosticsDeviceTag,
   createSupportComment, issueCarriesTicket, readSupportFollowup, supportFollowupBody,
+  FOUND_LIMITS, FOUND_RETENTION_DAYS, readFoundFeedback,
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
@@ -3297,6 +3298,18 @@ async function initDb() {
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN followup_req TEXT`); } catch {}
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS bedienung_feedback (
+      day      TEXT NOT NULL,
+      chapter  TEXT NOT NULL,
+      query    TEXT NOT NULL,
+      found    INTEGER NOT NULL,
+      count    INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, chapter, query, found)
+    )
+  `);
+  // 3295o — „Hast du gefunden, was du suchst?": counts per UTC day, chapter,
+  // search word and answer, with NO identity (support-intake.js). 90 days.
   db.run(`
     CREATE TABLE IF NOT EXISTS support_day_counts (
       day          TEXT PRIMARY KEY,
@@ -7235,6 +7248,7 @@ export function runMaintenanceTick() {
     db.run(`DELETE FROM support_tickets WHERE created_at < ? OR (acked_at IS NOT NULL AND created_at < ?)`,
       [Date.now() - SUPPORT_TICKET_RETENTION_MS, Date.now() - 24 * 60 * 60_000]);
     db.run(`DELETE FROM support_day_counts WHERE day < ?`, [new Date(Date.now() - 90 * 24 * 60 * 60_000).toISOString().slice(0, 10)]);
+    db.run(`DELETE FROM bedienung_feedback WHERE day < ?`, [new Date(Date.now() - FOUND_RETENTION_DAYS * 24 * 60 * 60_000).toISOString().slice(0, 10)]);
   } catch (err) {
     console.error('[support] Tickets räumen fehlgeschlagen:', err.message);
   }
@@ -7694,6 +7708,9 @@ function pruneStampMap(map, windowMs, now = Date.now()) {
 }
 // 2786d — a message still being handled, by its derived ticket: a retry that
 // arrives meanwhile waits for the first one's answer instead of making a second issue.
+// 3295o — the brakes of „Hast du gefunden": per device and per address, in memory only.
+const foundIpRateLimit = new Map(); // ip → [timestamp, ...]
+const foundDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportInFlight = new Map(); // key → Promise<{ status, body }>
 // 2912ab — whose support tickets a device may see: those sent from any device
 // of its account (getLinkedDeviceIds; a separated profile is its own). A
@@ -23020,6 +23037,52 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     for (const id of ownerDevice ? getLinkedDeviceIds(ownerDevice) : []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
     console.log(`[support] reply stored${delivered ? ' and pushed' : ''}`);
     return reply(200, { ok: true, delivered });
+  }
+
+  // ── POST /support/found — „Hast du gefunden, was du suchst?" (3295o) ──────
+  // Body `{ chapter?, query?, found }`. A proven session is asked only so that
+  // the brakes have something to hold on to; nothing about the caller is kept —
+  // the row is a count per day, chapter, search word and answer.
+  if (req.method === 'POST' && req.url === '/support/found') {
+    const reply = (status, body) => {
+      if (!req.complete) req.resume();
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    if (!takeRateSlot(foundIpRateLimit, callerIp(req), FOUND_LIMITS.perIp.max, FOUND_LIMITS.perIp.windowMs)) return reply(429, { error: 'rate_limited' });
+    if (!takeRateSlot(foundDeviceRateLimit, deviceId, FOUND_LIMITS.perDevice.max, FOUND_LIMITS.perDevice.windowMs)) return reply(429, { error: 'rate_limited' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req, 4 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    const read = readFoundFeedback(payload);
+    if (!read.ok) return reply(400, { error: read.error });
+    const { chapter, query, found } = read.value;
+    db.run(`INSERT INTO bedienung_feedback (day, chapter, query, found, count) VALUES (?, ?, ?, ?, 1)
+            ON CONFLICT(day, chapter, query, found) DO UPDATE SET count = count + 1`,
+      [new Date().toISOString().slice(0, 10), chapter, query, found ? 1 : 0]);
+    return reply(200, { ok: true });
+  }
+
+  // ── GET /admin/bedienung-feedback — the counts for Aras' support tab (3295o) ─
+  // CC's reply token. Per chapter Ja/Nein, and the search words with their
+  // answers, over the last `days` (1–90, default 30). No identity is stored.
+  if (req.method === 'GET' && req.url?.startsWith('/admin/bedienung-feedback')) {
+    res.setHeader('Content-Type', 'application/json');
+    if (!SUPPORT_REPLY_TOKEN) { res.writeHead(503); res.end(JSON.stringify({ error: 'reply_token_missing' })); return; }
+    if (!bearerMatches(req.headers['authorization'], SUPPORT_REPLY_TOKEN, timingSafeEqual)) { res.writeHead(403); res.end(JSON.stringify({ error: 'forbidden' })); return; }
+    const tageWunsch = Number(new URL(req.url, 'http://localhost').searchParams.get('days') ?? 30);
+    const tage = Number.isInteger(tageWunsch) && tageWunsch >= 1 && tageWunsch <= FOUND_RETENTION_DAYS ? tageWunsch : 30;
+    const seit = new Date(Date.now() - (tage - 1) * 24 * 60 * 60_000).toISOString().slice(0, 10);
+    const kapitel = (db.exec(`SELECT chapter, SUM(CASE WHEN found = 1 THEN count ELSE 0 END), SUM(CASE WHEN found = 0 THEN count ELSE 0 END)
+        FROM bedienung_feedback WHERE day >= ? AND chapter != '' GROUP BY chapter`, [seit])[0]?.values ?? [])
+      .map(([chapter, ja, nein]) => ({ chapter, ja, nein }));
+    const suchen = (db.exec(`SELECT query, chapter, SUM(CASE WHEN found = 1 THEN count ELSE 0 END), SUM(CASE WHEN found = 0 THEN count ELSE 0 END)
+        FROM bedienung_feedback WHERE day >= ? AND query != '' GROUP BY query, chapter`, [seit])[0]?.values ?? [])
+      .map(([query, chapter, ja, nein]) => ({ query, chapter: chapter || null, ja, nein }));
+    res.writeHead(200);
+    res.end(JSON.stringify({ days: tage, since: seit, chapters: kapitel, queries: suchen }));
+    return;
   }
 
   // ── GET /admin/support-stats — numbers for the support routine (2729aa) ──
