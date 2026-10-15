@@ -4440,7 +4440,7 @@ export class P2PManager {
       const me = ownIdentityForRoom(c.roomId);
       if (me?.deviceId && c.roomId.includes(':')) {
         const peerId = c.roomId.split(':').find((p) => p !== me.deviceId);
-        if (peerId && shouldDropIncomingFrom(peerId)) {
+        if (peerId && shouldDropIncomingFrom(peerId, me.deviceId)) {
           console.warn('[P2P] eingehender Anruf verworfen — nicht erlaubter Kontakt (454ar)');
           return;
         }
@@ -6002,12 +6002,12 @@ export class P2PManager {
           const peerId = parts.find((p) => p !== me.deviceId);
           if (peerId) {
             if (isBlocked(peerId)) return;
-            if (shouldDropFromUnknown(peerId)) {
+            if (shouldDropFromUnknown(peerId, me.deviceId)) {
               // 2950e: only a roster vouched by a group owner I know myself —
               // not any list a member put into my mirror.
               if (isVouchedGroupCoMember(peerId, {
                 isMine: (id) => isProvenKinship(id, me.deviceId),
-                isKnown: (id) => !isUnknownSender(id),
+                isKnown: (id) => !isUnknownSender(id, me.deviceId),
               })) dropUnknownNonGroup = true;
               else return;
             }

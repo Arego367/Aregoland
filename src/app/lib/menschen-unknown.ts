@@ -11,6 +11,8 @@
  * Verwalter-Inbox); ab 12 entscheidet das Kind selbst.
  */
 
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { findIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { clockStamp } from "@/app/lib/clock-format";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
@@ -102,8 +104,12 @@ export function internalApplyUnknownPolicy(value: unknown): void {
  *  `verifyStoredAttestations()` gelaufen ist), gilt der engere Zustand — das ist
  *  die richtige Richtung (**P16**), nicht ein Notfall, in dem die rohe Liste
  *  einspringt. */
-export function isUnknownSender(deviceId: string): boolean { // test seam (2943l)
+export function isUnknownSender(deviceId: string, asOwnDeviceId?: string | null): boolean { // test seam (2943l)
   if (!deviceId) return true;
+  // 3301 (H4e): seen from a FURTHER own identity (a profile's 1:1 room), the
+  // sender is known only as that identity's contact — never by the page's list.
+  const further = asOwnDeviceId ? furtherIdentityOfDevice(asOwnDeviceId) : null;
+  if (further) return !findIdentityContact(further, deviceId);
   const contacts = loadContacts();
   if (contacts.some((c) => c.deviceId === deviceId)) return false;
   const proven = buildDeliveryIndex();
@@ -123,9 +129,9 @@ export function isUnknownSender(deviceId: string): boolean { // test seam (2943l
  *  anderen weit zu sein: sonst öffnete dieselbe fremde Behauptung weiter den
  *  Paket-Weg, und ein Unbeteiligter stünde als Gerät eines Kontakts in der
  *  Menschen-Liste. Der Kontakt selbst ist nie betroffen (Anker). */
-export function shouldDropFromUnknown(deviceId: string): boolean {
+export function shouldDropFromUnknown(deviceId: string, asOwnDeviceId?: string | null): boolean {
   if (loadUnknownPolicy() !== "block") return false;
-  return isUnknownSender(deviceId);
+  return isUnknownSender(deviceId, asOwnDeviceId);
 }
 
 /**
@@ -178,10 +184,11 @@ export function strangerCallsAllowed(): boolean {
  *   Kinder — die frühere „ab FSK 12 darf jeder klingeln"-Linie (550a/550f) ist
  *   mit Aras' Final-Entscheidung 550q ersetzt.
  */
-export function shouldDropIncomingFrom(deviceId: string): boolean {
+export function shouldDropIncomingFrom(deviceId: string, asOwnDeviceId?: string | null): boolean {
   if (!deviceId) return true;
   if (isBlocked(deviceId)) return true;
-  if (!isUnknownSender(deviceId)) return false;
+  // 3301 (H4e): `asOwnDeviceId` — the own identity on this side of the room.
+  if (!isUnknownSender(deviceId, asOwnDeviceId)) return false;
   return !strangerCallsAllowed();
 }
 

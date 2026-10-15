@@ -2623,7 +2623,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (shouldDropIncomingFrom(peerId)) return;
+      if (shouldDropIncomingFrom(peerId, me.deviceId)) return;
       // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
       if (areChildCallsBlocked()) return;
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
