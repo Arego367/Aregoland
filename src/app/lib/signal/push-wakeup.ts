@@ -33,6 +33,9 @@ export async function registerPushToken(
   const timestamp = new Date().toISOString();
   const dataToSign = pushSignedStringV2('push-register', [deviceId, provider, timestamp, token]);
   const signature = await signData(signingKey, dataToSign);
+  // 3301 (F5): the other identities on this install share the channel.
+  const { pushIdentityProofs } = await import('@/app/lib/identities/push-identities');
+  const identities = await pushIdentityProofs(deviceId, provider, timestamp, token).catch(() => []);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
@@ -45,7 +48,10 @@ export async function registerPushToken(
     // dessen Fingerabdruck die device_id IST — unabhängig vom WS-Zustand.
     // 2941c: keine Benachrichtigungs-Einstellungen mehr (459f) — der Server hat
     // sie nie gelesen; Schalter, Ruhezeiten und Anzeige-Stufe bleiben auf dem Gerät.
-    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2 }),
+    body: JSON.stringify({
+      device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2,
+      ...(identities.length ? { identities } : {}),
+    }),
   });
 
   if (!resp.ok) {

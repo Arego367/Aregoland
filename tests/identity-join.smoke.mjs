@@ -204,6 +204,25 @@ try {
   ok(!listSync.readOwnIdentityItems().some((i) => i.id === h.id), "5: a hidden identity is not sent");
   const g = await join.grantJoin({ kind: "request", identityId: h.id, deviceId: "AC-0000", publicKeyJwk: aKeys.publicKeyJwk }, "device-B");
   ok(g === null, "5: nor granted on request");
+
+  // 7. 3301 (F5): the app's own proofs put A's profiles on A's push channel.
+  on("A");
+  const { pushIdentityProofs } = await import("../src/app/lib/identities/push-identities.ts");
+  const { pushSignedStringV2 } = await import("../src/app/lib/signal/push-wakeup.ts");
+  const TOKEN = "fcm-token-3301-join";
+  const ts = new Date().toISOString();
+  const proofs = await pushIdentityProofs(KA.id, "fcm", ts, TOKEN);
+  ok(proofs.length === 2 && proofs.some((x) => x.device_id === p.deviceId) && proofs.some((x) => x.device_id === h.deviceId),
+    "7: proofs for both profiles on A");
+  const callerSig = Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, KA.priv,
+    new TextEncoder().encode(pushSignedStringV2("push-register", [KA.id, "fcm", ts, TOKEN])))).toString("base64");
+  const reg = await post("/push/register", { device_id: KA.id, token: TOKEN, provider: "fcm", timestamp: ts, public_key_jwk: KA.jwk, sig_v: 2, signature: callerSig, identities: proofs });
+  const holders = (() => {
+    const db = new Database(TEST_DB, { readonly: true });
+    try { return db.prepare(`SELECT device_id FROM push_tokens WHERE token = ?`).all(TOKEN).map((r) => r.device_id).sort().join(","); }
+    finally { db.close(); }
+  })();
+  ok(reg.status === 200 && holders === [KA.id, p.deviceId, h.deviceId].sort().join(","), "7: the server takes the app's proofs — one channel, three identities");
 } catch (e) {
   failed++;
   console.error(e?.stack || e);

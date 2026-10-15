@@ -89,13 +89,19 @@ async function registerSubscription(
   // 2955 (C): the v2 string names this route (see push-wakeup.ts).
   const signature = await signData(signingKey,
     pushSignedStringV2('push-register', [deviceId, 'webpush', timestamp, token]));
+  // 3301 (F5): the other identities on this install share the subscription.
+  const { pushIdentityProofs } = await import('@/app/lib/identities/push-identities');
+  const identities = await pushIdentityProofs(deviceId, 'webpush', timestamp, token).catch(() => []);
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // 2941c: public_key_jwk wie beim FCM-Weg (424l) — die Registrierung läuft
     // beim Start oft BEVOR der WebSocket steht; mit dem Schlüssel prüft der
     // Server gegen den Fingerabdruck der device_id statt gegen die offene WS.
-    body: JSON.stringify({ device_id: deviceId, token, provider: 'webpush', signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2 }),
+    body: JSON.stringify({
+      device_id: deviceId, token, provider: 'webpush', signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2,
+      ...(identities.length ? { identities } : {}),
+    }),
   });
   return resp.ok;
 }

@@ -715,6 +715,22 @@ export function placeJoinedProfile(p: {
 }
 
 /**
+ * 3301 (F5): the main identity while a separated profile is active — it lies
+ * put away under the main profile's stand. `null` when the main profile is the
+ * active one (its identity is the plain `aregoland_identity`) or not here.
+ */
+export function putAwayMainIdentity(): UserIdentity | null {
+  const main = listProfiles().find((p) => !p.isSeparated);
+  if (!main || main.id === getActiveProfileId()) return null;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(`${profileSnapshotPrefix(main.id)}aregoland_identity`) ?? "null") as UserIdentity | null;
+    return parsed && typeof parsed.deviceId === "string" && parsed.publicKeyJwk ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 3301 (F3): the account secret of a separated profile — the one in its stand,
  * or, when it has none yet (it never started its sync), a new one laid into its
  * stand now, so the profile and every device it comes onto share it. Only for a

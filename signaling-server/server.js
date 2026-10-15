@@ -7634,6 +7634,34 @@ function pushSignedStringV2(route, fields) {
  * Verifies a push/call request either as v2 (`sig_v: 2`) or legacy. Returns
  * `'v2'`, `'legacy'` or null (invalid).
  */
+/**
+ * 3301 (F5): the ids among `identities` ([{device_id, public_key_jwk,
+ * signature}]) that proved themselves for this registration — each signed
+ * `push-register-identity` with its own key and standing under the same EUDI
+ * anchor as the caller (main or profile row). At most PUSH_IDENTITIES_MAX; an
+ * entry that fails is left out, it never fails the registration.
+ */
+const PUSH_IDENTITIES_MAX = 32;
+function personAnchorOf(deviceId) {
+  return findEudiHashForDeviceId(deviceId) ?? findProfileOfDevice(deviceId)?.eudiHash ?? null;
+}
+async function verifyPushIdentities(callerId, provider, timestamp, token, identities) {
+  if (!Array.isArray(identities) || !identities.length) return [];
+  const anchor = personAnchorOf(callerId);
+  if (!anchor) return [];
+  const proven = [];
+  for (const entry of identities.slice(0, PUSH_IDENTITIES_MAX)) {
+    const id = entry && typeof entry.device_id === 'string' ? sanitizeId(entry.device_id) : null;
+    if (!id || id === callerId || proven.includes(id) || typeof entry.signature !== 'string') continue;
+    if (personAnchorOf(id) !== anchor) continue;
+    const jwk = entry.public_key_jwk && typeof entry.public_key_jwk === 'object' ? entry.public_key_jwk : null;
+    if (await suppliedKeyAnchorError(id, jwk)) continue;
+    const data = pushSignedStringV2('push-register-identity', [id, callerId, provider, timestamp, token]);
+    if (await verifyIdentityOwnership(id, entry.signature, data, jwk)) proven.push(id);
+  }
+  return proven;
+}
+
 async function verifyPushRequest(route, body, v2Fields, legacyData) {
   const v2 = body?.sig_v === PUSH_SIG_V2;
   const data = v2 ? pushSignedStringV2(route, v2Fields) : legacyData;
@@ -31749,6 +31777,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 3301 (F5): the person's OTHER identities on this install (separated
+      // profiles) share the install's one channel. Each proves itself with its
+      // own key over `push-register-identity|<its id>|<caller>|<provider>|<ts>|<token>`
+      // and must stand under the same EUDI anchor as the caller. The wake-up
+      // stays content-free and names no identity (an FCM data message is
+      // readable by Google — two ids on one token would link them there); the
+      // app learns on its own line which identity a message is for.
+      const sharing = await verifyPushIdentities(device_id, provider, timestamp, token, regBody.identities);
       // 2943 (MED 10): a pot per device and per address (slots taken after the
       // last `await`, see takeRateSlot).
       const regSlot = takeRateSlot(pushRegisterRateLimit, String(device_id), PUSH_REGISTER_PER_DEVICE, 60_000);
@@ -31770,6 +31806,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
         [device_id, token, provider, now]
       );
+      for (const id of sharing) {
+        db.run(
+          `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
+          [id, token, provider, now]
+        );
+      }
       // 876: Ein Push-Kanal gehört zu GENAU EINEM Konto — der neuesten Anmeldung.
       // Ein FCM-Token bzw. ein Web-Push-Abo hängt an EINER App-Installation, und
       // dort ist immer nur EIN Konto aktiv (Profile werden getauscht, nicht parallel
@@ -31781,7 +31823,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // aber Verwalter-Meldungen"). Die alte Zeile hätte niemand mehr abmelden
       // können: der Schlüssel, den DELETE /push/register verlangt, ging mit dem
       // Zurücksetzen verloren.
-      db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id != ?`, [token, device_id]);
+      //
+      // 3301 (F5): exactly the identities proven in THIS request keep the
+      // channel; every other claim on it goes, as before.
+      const keep = [device_id, ...sharing];
+      db.run(
+        `DELETE FROM push_tokens WHERE token = ? AND device_id NOT IN (${keep.map(() => '?').join(',')})`,
+        [token, ...keep]
+      );
       // 2943 (MED 10): at most PUSH_TOKENS_PER_DEVICE per device, the newest
       // win — every wake-up walks all of them, one request each.
       db.run(
