@@ -28,6 +28,8 @@ export interface IdentityContact {
   alId?: string;
   accountKeyJwk?: JsonWebKey;
   accountKeyCert?: string;
+  /** 3301 (H5): the contact's categories, as the profile had sorted it. */
+  categories?: string[];
 }
 
 /** Name of the key — `profiles.ts` keeps it out of a profile's put-away stand. */

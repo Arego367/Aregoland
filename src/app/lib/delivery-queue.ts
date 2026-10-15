@@ -298,6 +298,25 @@ function travelOrder(order: DeliveryOrder): void {
   if (orderTravels(order)) syncUpsert(POT_DELIVERY_ORDER, order);
 }
 
+/**
+ * 3301 (H5): the waiting orders of a profile's put-away stand become the orders
+ * of that identity — each target addressed `<peer>@<identity device>`, so they
+ * leave only through the profile's line. Kept on this device (never a pot).
+ * `true` when every order is in.
+ */
+export function adoptIdentityOrders(orders: ReadonlyArray<Record<string, unknown>>, identityDeviceId: string): boolean {
+  if (!identityDeviceId) return false;
+  const all = readOrders();
+  for (const o of orders) {
+    if (!o || typeof o.target !== "string" || typeof o.receipt !== "string") continue;
+    const target = targetSender(o.target) ? o.target : `${o.target}${IDENTITY_TARGET_MARK}${identityDeviceId}`;
+    const id = orderId(target, o.receipt);
+    if (all.some((x) => x.id === id)) continue;
+    all.push({ ...(o as unknown as DeliveryOrder), id, target });
+  }
+  return writeOrders(all);
+}
+
 /** Der Paar-Raum zu einem Ziel-Geraet — die Gegenrichtung, auf DIESEM Geraet. */
 export function roomOfTarget(target: string): string | null {
   const sender = target ? targetSender(target) : null;

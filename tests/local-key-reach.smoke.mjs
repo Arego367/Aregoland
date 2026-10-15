@@ -89,6 +89,14 @@ const UMZUG_ERLAUBT = [
     verlangt: ["isProfileScopedKey(k)"],
   },
   {
+    datei: "src/app/lib/identities/profile-merge.ts",
+    grund:
+      "3301 (H5): der weggelegte Stand eines Profils geht in die eine Ansicht — jeder " +
+      "Wert zieht in den Schlüssel zurück, den sein eigenes Modul angelegt hat, oder " +
+      "wird aufgehoben. Kein eigener Schlüssel: geschrieben wird nur, was im Stand lag.",
+    verlangt: ["const cls = classifyStandKey(key);"],
+  },
+  {
     datei: "src/app/auth/account-deletion.ts",
     grund:
       "Löschen des lokalen Kontos: einzelne Werte werden über das `localStorage.clear()` " +

@@ -186,6 +186,32 @@ export type PairingEvidence =
  * Why may `senderId` become my mutual contact? Never throws; any doubt is
  * `none` (S10).
  */
+/**
+ * 3301 (H5): the pairing notes of a profile's put-away stand — its asked
+ * contacts noted for the profile's id (`by`), its issued and redeemed codes
+ * kept as they are (a code's proof names the id it was made for).
+ */
+export function adoptAskedNotes(raw: unknown, byDeviceId: string): boolean {
+  if (!byDeviceId) return false;
+  const now = Date.now();
+  const mine = load(now);
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<OfferStore>;
+  const fresh = (at: unknown) => typeof at === "number" && now - at < PAIRING_EVIDENCE_MS;
+  for (const o of Array.isArray(r.asked) ? r.asked : []) {
+    if (o && typeof o.target === "string" && fresh(o.at) && !mine.asked.some((a) => a.target === o.target && a.by === byDeviceId)) {
+      mine.asked.push({ target: o.target, at: o.at, by: byDeviceId });
+    }
+  }
+  for (const o of Array.isArray(r.issued) ? r.issued : []) {
+    if (o && typeof o.k === "string" && SECRET_RE.test(o.k) && fresh(o.at) && !mine.issued.some((x) => x.k === o.k)) mine.issued.push(o);
+  }
+  for (const o of Array.isArray(r.redeemed) ? r.redeemed : []) {
+    if (o && typeof o.k === "string" && SECRET_RE.test(o.k) && fresh(o.at) && !mine.redeemed.some((x) => x.k === o.k)) mine.redeemed.push(o);
+  }
+  save(mine);
+  return true;
+}
+
 /** 3301 (H4d): is `id` a further own identity of this device (not the page)? */
 function isFurtherOwnId(id: string): boolean {
   return !!furtherIdentityOfDevice(id);

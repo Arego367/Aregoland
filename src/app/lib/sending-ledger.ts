@@ -235,6 +235,24 @@ export function noteSendingParked(id: string, target: string, receipt: string): 
 }
 
 /**
+ * 3301 (H5): the ledger of a profile's put-away stand — its targets addressed
+ * `<peer>@<identity device>` like its orders; kept on this device.
+ */
+export function adoptIdentityLedger(raw: unknown, identityDeviceId: string): boolean {
+  if (!identityDeviceId || !Array.isArray(raw)) return !!identityDeviceId;
+  const tag = (m: Record<string, string>) =>
+    Object.fromEntries(Object.entries(m ?? {}).map(([t, r]) => [t.includes("@") ? t : `${t}@${identityDeviceId}`, r]));
+  const all = new Map(readAll());
+  for (const r of raw) {
+    if (!isRecord(r)) continue;
+    const mine = all.get(r.id);
+    const next: SendingRecord = { ...r, parked: tag(r.parked), reached: tag(r.reached) };
+    all.set(r.id, mine ? mergeSendingRecords(mine, next) : next);
+  }
+  return writeAll(all);
+}
+
+/**
  * 3301 (H4c): a sending of a further own identity (its targets read
  * `<peer>@<own id>`, `delivery-queue.ts`) stays on this device — its
  * conversation does, and a hidden identity's never travels by itself (2.7.4).
