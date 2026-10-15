@@ -2289,6 +2289,44 @@ export interface OwnClusterSnapshot {
 }
 
 /**
+ * 3301 (F3): link THIS device into an own identity's cluster (a separated
+ * profile) with the key this device made for it. `proof` is the signature of
+ * a device that already carries the identity over
+ * `<its id>identity_link_profile<this id><hash><root><timestamp>`
+ * (`identities/identity-join.ts`); this device signs its own link over the same
+ * timestamp, which the server allows for five minutes. Returns the identity's
+ * AL-ID (or null), throws `profile_link_failed` when the server refused.
+ */
+export async function linkDeviceIntoProfile(p: {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  eudiHash: string;
+  profileRoot: string;
+  timestamp: string;
+  proof: { device_id: string; public_key_jwk: JsonWebKey; signature: string };
+}): Promise<string | null> {
+  const signature = await signData({ keyType: 'jwk', privateKeyJwk: p.privateKeyJwk }, p.deviceId + 'identity_link' + p.eudiHash + p.timestamp);
+  const resp = await fetch('/identity/link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eudi_hash: p.eudiHash,
+      device_id: p.deviceId,
+      public_key_jwk: p.publicKeyJwk,
+      signature,
+      timestamp: p.timestamp,
+      key_material: 'software',
+      profile_root: p.profileRoot,
+      profile_proof: p.proof,
+    }),
+  });
+  if (!resp.ok) throw new Error('profile_link_failed');
+  const data = await resp.json().catch(() => null) as { al_id?: unknown } | null;
+  return typeof data?.al_id === 'string' && data.al_id ? data.al_id : null;
+}
+
+/**
  * Die Geräte des eigenen Profil-Clusters — plus die Auskunft, ob das EIGENE
  * Gerät in der Antwort stand.
  *

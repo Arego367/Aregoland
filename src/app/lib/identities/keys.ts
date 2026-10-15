@@ -1,0 +1,71 @@
+/**
+ * 3301 (F3): the keys of an own identity on THIS device, in a store of their own.
+ *
+ * Until 3301 a separated profile's key pair, anchor and account secret lay only
+ * in its namespace — the plain keys while it was active, `__p_<id>__…` while it
+ * was put away (`profiles.ts`). Nothing could reach them without switching.
+ * Bringing the identity onto another own device needs exactly that: this device
+ * signs the other one into the identity's cluster with the identity's key and
+ * hands it the identity's account secret (`identity-join.ts`), whichever profile
+ * is active here.
+ *
+ * One entry per identity, keyed by the identity id; the main identity has none
+ * (it keeps the plain keys it always had). The private key never leaves the
+ * device (Leitbild „Der Schlüssel bleibt auf dem Gerät"): every own device makes
+ * its own key per identity. The account secret is the identity's, the same on
+ * all its devices; it travels only sealed to one device (never over a pot).
+ */
+
+import { dropLocal, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
+
+export interface IdentityKeys {
+  identityId: string;
+  /** This device's id under the identity. */
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  /** The person's EUDI anchor (the same for every identity of the person). */
+  eudiHash: string;
+  /** The identity's cluster on the server (`eudi_identity_link.profile_root`). */
+  profileRoot: string;
+  /** The identity's account secret; null until it has one. */
+  accountSecret: string | null;
+}
+
+/** Prefix of the family — `profiles.ts` keeps it out of a profile's put-away stand. */
+export const IDENTITY_KEYS_PREFIX = 'aregoland_identity_keys_';
+
+const identityKeysKey = localKeyFamily(IDENTITY_KEYS_PREFIX, {
+  stays: 'secret',
+  why: 'Schlüsselpaar, Anker und Konto-Geheimnis einer eigenen Identität auf diesem Gerät.',
+});
+
+function isKeys(v: unknown, id: string): v is IdentityKeys {
+  const k = v as Partial<IdentityKeys> | null;
+  return !!k && typeof k === 'object' && k.identityId === id
+    && typeof k.deviceId === 'string' && k.deviceId !== ''
+    && !!k.publicKeyJwk && typeof k.publicKeyJwk === 'object'
+    && !!k.privateKeyJwk && typeof k.privateKeyJwk === 'object'
+    && typeof k.eudiHash === 'string' && k.eudiHash !== ''
+    && typeof k.profileRoot === 'string' && k.profileRoot !== '';
+}
+
+export function readIdentityKeys(identityId: string): IdentityKeys | null {
+  if (!identityId) return null;
+  try {
+    const parsed = JSON.parse(readLocal(IDENTITY_KEYS_PREFIX + identityId) ?? 'null') as unknown;
+    if (!isKeys(parsed, identityId)) return null;
+    return { ...parsed, accountSecret: typeof parsed.accountSecret === 'string' && parsed.accountSecret ? parsed.accountSecret : null };
+  } catch {
+    return null;
+  }
+}
+
+/** `false` when the device did not take the write. */
+export function writeIdentityKeys(keys: IdentityKeys): boolean {
+  return writeLocal(identityKeysKey(keys.identityId), JSON.stringify(keys));
+}
+
+export function dropIdentityKeys(identityId: string): void {
+  if (identityId) dropLocal(IDENTITY_KEYS_PREFIX + identityId);
+}

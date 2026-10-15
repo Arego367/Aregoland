@@ -222,7 +222,11 @@ export type DeviceSyncEvent =
   // Live-Ereignisse über diesen Kanal — Drahtformat + Ablauf in
   // `desktop-cloud-relay.ts`, hier bewusst nur als undurchsichtige Nutzlast (der
   // Transport soll die Frames nicht kennen müssen).
-  | { type: 'desktop_cloud_relay'; payload: unknown; ts: string };
+  | { type: 'desktop_cloud_relay'; payload: unknown; ts: string }
+  // 3301 (F3): an own identity comes onto another own device — request from
+  // the device that lacks it, grant (sealed) from one that carries it. Wire
+  // format and flow in `identities/identity-join.ts`.
+  | { type: 'identity_join'; payload: unknown; ts: string };
 
 /**
  * Ein Eintrag der P2P-„was ist neu?"-Antwort (Aufgabe 486t): ein Backup-Paket, das

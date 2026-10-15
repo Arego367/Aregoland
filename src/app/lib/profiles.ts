@@ -25,6 +25,7 @@ import {
   IDENTITIES_KEY_NAME, IDENTITY_BINDINGS_KEY_NAME, forgetIdentity, getIdentity, putIdentity, updateIdentity,
   type IdentityRecord,
 } from "@/app/lib/identities/registry";
+import { IDENTITY_KEYS_PREFIX, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
   stays: "device",
@@ -69,6 +70,8 @@ const NON_PROFILE_SCOPED_KEYS = new Set([
   // the whole device, not a profile's stand — a switch must not take them away.
   IDENTITIES_KEY_NAME,
   IDENTITY_BINDINGS_KEY_NAME,
+  // 3301 (F3): a key pair waiting to be signed into an identity's cluster.
+  "aregoland_identity_join_pending",
 ]);
 
 export interface ProfileMeta {
@@ -242,7 +245,39 @@ function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): Ide
     avatar,
     createdAt: before?.createdAt || meta.createdAt,
     hidden: meta.isHidden,
+    updatedAt: before?.updatedAt ?? "",
   };
+}
+
+/**
+ * 3301 (F3): the keys of a separated profile in the identity key store
+ * (`identities/keys.ts`), taken from its namespace — so this device can sign
+ * another own device into the profile without switching. A profile made here
+ * is its own cluster root (its id is its first device's id, F2); one that came
+ * from another device brought its keys already (`identity-join.ts`). The
+ * account secret is picked up once the profile has one.
+ */
+function adoptIdentityKeys(meta: ProfileMeta): void {
+  if (!meta.isSeparated) return;
+  const before = readIdentityKeys(meta.id);
+  let own: { deviceId?: unknown; publicKeyJwk?: JsonWebKey; privateKeyJwk?: JsonWebKey } | null = null;
+  try { own = JSON.parse(readProfileValue(meta.id, "aregoland_identity") ?? "null"); } catch { own = null; }
+  const eudiHash = readProfileValue(meta.id, "aregoland_eudi_hash");
+  const secret = readProfileValue(meta.id, "aregoland_account_secret");
+  if (before) {
+    if (!before.accountSecret && secret) writeIdentityKeys({ ...before, accountSecret: secret });
+    return;
+  }
+  if (!own || typeof own.deviceId !== "string" || !own.publicKeyJwk || !own.privateKeyJwk || !eudiHash) return;
+  writeIdentityKeys({
+    identityId: meta.id,
+    deviceId: own.deviceId,
+    publicKeyJwk: own.publicKeyJwk,
+    privateKeyJwk: own.privateKeyJwk,
+    eudiHash,
+    profileRoot: meta.id,
+    accountSecret: secret || null,
+  });
 }
 
 /**
@@ -256,6 +291,7 @@ export function syncIdentityRegistry(): void {
     const before = getIdentity(meta.id);
     const record = identityRecordOf(meta, before);
     if (record && JSON.stringify(record) !== JSON.stringify(before)) putIdentity(record);
+    adoptIdentityKeys(meta);
   }
 }
 
@@ -264,6 +300,8 @@ export function syncIdentityRegistry(): void {
 function isProfileScopedKey(key: string): boolean {
   if (!key.startsWith("aregoland_")) return false;
   if (NON_PROFILE_SCOPED_KEYS.has(key)) return false;
+  // 3301 (F3): the identity key store belongs to the device, not to a profile's stand.
+  if (key.startsWith(IDENTITY_KEYS_PREFIX)) return false;
   return true;
 }
 
@@ -604,8 +642,90 @@ export async function createSeparatedProfile(
   // start puts it in from the profile list (`syncIdentityRegistry`).
   const record = identityRecordOf(meta, null);
   if (record) putIdentity(record);
+  writeIdentityKeys({
+    identityId: newDeviceId, deviceId: newDeviceId, publicKeyJwk, privateKeyJwk,
+    eudiHash, profileRoot: newDeviceId, accountSecret: null,
+  });
 
   return meta;
+}
+
+/**
+ * 3301 (F3): a separated profile that already lives on another own device
+ * arrives here (`identity-join.ts`): this device made its own key for it and
+ * was signed into the profile's cluster. The profile is laid down as a put-away
+ * stand — identity, anchor, the profile's account secret, its own row copy and
+ * the „first full sync still due" marker — and listed, so switching to it works
+ * as for a profile made here; its data come over the profile's own sync. The
+ * profile's id stays its id on every device (Signal store, registry); only the
+ * device id is this device's own.
+ */
+export function placeJoinedProfile(p: {
+  identityId: string;
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  eudiHash: string;
+  accountSecret: string;
+  nickname: string;
+  createdAt: string;
+}): boolean {
+  const profiles = listProfiles();
+  if (profiles.some((x) => x.id === p.identityId) || p.identityId === getActiveProfileId()) return false;
+  const meta: ProfileMeta = {
+    id: p.identityId,
+    name: p.nickname || "Profil",
+    deviceId: p.deviceId,
+    isSeparated: true,
+    isHidden: false,
+    createdAt: p.createdAt || new Date().toISOString(),
+  };
+  const identity = {
+    deviceId: p.deviceId,
+    displayName: p.nickname || p.deviceId,
+    publicKeyJwk: p.publicKeyJwk,
+    privateKeyJwk: p.privateKeyJwk,
+    createdAt: new Date().toISOString(),
+    keyMaterial: "software" as const,
+    keyType: "jwk" as const,
+  };
+  const at = (key: string) => profileSnapshotKey(`${p.identityId}__${key}`);
+  const writes: [LocalKey, string][] = [
+    [at(IDENTITY_STORAGE_KEY), JSON.stringify(identity)],
+    [at(EUDI_HASH_KEY), p.eudiHash],
+    [at("aregoland_account_secret"), p.accountSecret],
+    [at(PROFILE_SELF_META_KEY), JSON.stringify(meta)],
+    [at("aregoland_device_sync_needs_initial"), "1"],
+  ];
+  const done: LocalKey[] = [];
+  for (const [key, value] of writes) {
+    if (!writeLocal(key, value)) {
+      for (const k of done) dropLocal(k);
+      return false;
+    }
+    done.push(key);
+  }
+  if (!setProfilesMeta([...profiles, meta])) {
+    for (const k of done) dropLocal(k);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 3301 (F3): the account secret of a separated profile — the one in its stand,
+ * or, when it has none yet (it never started its sync), a new one laid into its
+ * stand now, so the profile and every device it comes onto share it. Only for a
+ * profile that is NOT active here (the active one makes its own lazily).
+ * `null` when the profile is not here or the write failed.
+ */
+export function ensureProfileAccountSecret(profileId: string, generate: () => string): string | null {
+  if (!profileId || profileId === getActiveProfileId()) return null;
+  if (localStorage.getItem(`${profileSnapshotPrefix(profileId)}aregoland_identity`) == null) return null;
+  const have = localStorage.getItem(`${profileSnapshotPrefix(profileId)}aregoland_account_secret`);
+  if (have) return have;
+  const secret = generate();
+  return writeLocal(profileSnapshotKey(`${profileId}__aregoland_account_secret`), secret) ? secret : null;
 }
 
 /** Profil umbenennen (nur Meta-Eintrag, lokaler Anzeige-Name). */
@@ -679,6 +799,7 @@ export async function deleteProfile(
   // 3301: its identity and every binding to it go — before the Signal store,
   // which the sweep keeps while the registry still names it.
   forgetIdentity(profileId);
+  dropIdentityKeys(profileId);
   // 3277: a separated profile's own Signal store goes too (private identity
   // key, sessions). Best effort: what stays is swept at the next start.
   // 3284: a non-separated profile has no store of its own — it runs under the
@@ -734,6 +855,7 @@ export function leaveDeletedProfile(): "switched" | "alone" {
   switchProfile(target.id);
   dropProfileSnapshot(activeId);
   forgetIdentity(activeId);
+  dropIdentityKeys(activeId);
   setProfilesMeta(listProfiles().filter((p) => p.id !== activeId));
   return "switched";
 }

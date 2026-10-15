@@ -36,6 +36,8 @@ export interface IdentityRecord {
   createdAt: string;
   /** Hidden mode (2.7.4): never travels to the person's other devices by itself. */
   hidden: boolean;
+  /** 3301 (F3): when the record or its bindings last changed — the list travels LWW. */
+  updatedAt: string;
 }
 
 export interface IdentityBinding {
@@ -51,14 +53,18 @@ export const IDENTITIES_KEY_NAME = 'aregoland_identities';
 /** Name of the binding key — `profiles.ts` keeps it out of a profile's put-away stand. */
 export const IDENTITY_BINDINGS_KEY_NAME = 'aregoland_identity_bindings';
 
-const IDENTITIES_KEY = localKey(IDENTITIES_KEY_NAME, {
-  stays: 'device',
-  why: 'Welche Identitäten dieses Menschen auf diesem Gerät liegen (wie die Profil-Liste daneben).',
-});
-const IDENTITY_BINDINGS_KEY = localKey(IDENTITY_BINDINGS_KEY_NAME, {
-  stays: 'device',
-  why: 'Wofür dieses Gerät welche eigene Identität benutzt — die Art bleibt auf dem Gerät.',
-});
+// 3301 (F3): both travel among the person's own devices in the pot
+// `own_identities` (identities/identity-list-sync.ts) — hidden identities and
+// their bindings excepted (2.7.4). The kind of a binding never goes to the server.
+const IDENTITIES_KEY = localKey(IDENTITIES_KEY_NAME, { travels: 'pot', pot: 'own_identities' });
+const IDENTITY_BINDINGS_KEY = localKey(IDENTITY_BINDINGS_KEY_NAME, { travels: 'pot', pot: 'own_identities' });
+
+/** Fired on every change of the list or the bindings (the pot sends from it). */
+export const IDENTITIES_CHANGED_EVENT = 'aregoland-identities-changed';
+
+function changed(): void {
+  try { if (typeof window !== 'undefined') window.dispatchEvent(new Event(IDENTITIES_CHANGED_EVENT)); } catch { /* no window */ }
+}
 
 function isRecord(v: unknown): v is IdentityRecord {
   const r = v as Partial<IdentityRecord> | null;
@@ -81,6 +87,7 @@ export function listIdentities(): IdentityRecord[] {
     avatar: typeof r.avatar === 'string' && r.avatar ? r.avatar : null,
     createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
     hidden: r.hidden === true,
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
   }));
 }
 
@@ -88,14 +95,27 @@ export function getIdentity(id: string): IdentityRecord | null {
   return listIdentities().find((r) => r.id === id) ?? null;
 }
 
-/** Add or replace the record with this id. `false` when the device did not take the write. */
-export function putIdentity(record: IdentityRecord): boolean {
+/**
+ * Add or replace the record with this id. A local change is stamped now; a
+ * record taken over from another own device keeps its stamp (`keepStamp`).
+ * `false` when the device did not take the write.
+ */
+export function putIdentity(
+  record: Omit<IdentityRecord, 'updatedAt'> & { updatedAt?: string },
+  { keepStamp = false }: { keepStamp?: boolean } = {},
+): boolean {
+  const stamped: IdentityRecord = {
+    ...record,
+    updatedAt: keepStamp && record.updatedAt ? record.updatedAt : new Date().toISOString(),
+  };
   const rest = listIdentities().filter((r) => r.id !== record.id);
-  return writeLocalList(IDENTITIES_KEY, [...rest, record]);
+  const ok = writeLocalList(IDENTITIES_KEY, [...rest, stamped]);
+  if (ok) changed();
+  return ok;
 }
 
 /** Change fields of a known record; `false` when there is none or the write failed. */
-export function updateIdentity(id: string, change: Partial<Omit<IdentityRecord, 'id'>>): boolean {
+export function updateIdentity(id: string, change: Partial<Omit<IdentityRecord, 'id' | 'updatedAt'>>): boolean {
   const own = getIdentity(id);
   if (!own) return false;
   return putIdentity({ ...own, ...change, id });
@@ -109,6 +129,7 @@ export function forgetIdentity(id: string): boolean {
   const bindingsOk = keptBindings.length === bindings.length || writeLocalList(IDENTITY_BINDINGS_KEY, keptBindings);
   const recordsOk = !records.some((r) => r.id === id)
     || writeLocalList(IDENTITIES_KEY, records.filter((r) => r.id !== id));
+  changed();
   return bindingsOk && recordsOk;
 }
 
@@ -128,13 +149,47 @@ export function bindingFor(kind: string, ref: string): IdentityBinding | null {
  */
 export function bindIdentity(identityId: string, kind: string, ref: string): boolean {
   if (!kind || !ref || !getIdentity(identityId)) return false;
+  const before = bindingFor(kind, ref);
   const rest = listBindings().filter((b) => !(b.kind === kind && b.ref === ref));
-  return writeLocalList(IDENTITY_BINDINGS_KEY, [...rest, { identityId, kind, ref }]);
+  if (!writeLocalList(IDENTITY_BINDINGS_KEY, [...rest, { identityId, kind, ref }])) return false;
+  // The bindings travel inside their identity's entry — both entries changed.
+  touchIdentity(identityId);
+  if (before && before.identityId !== identityId) touchIdentity(before.identityId);
+  return true;
+}
+
+/** Stamp an identity as changed (its bindings moved). */
+function touchIdentity(id: string): void {
+  const own = getIdentity(id);
+  if (own) putIdentity(own);
+}
+
+/**
+ * 3301 (F3): replace the bindings of ONE identity with those another own device
+ * sent. A place bound elsewhere stays with its newer owner: only places this
+ * identity held, or no identity held, are taken. No stamp — it is a take-over.
+ */
+export function replaceBindingsOf(identityId: string, incoming: { kind: string; ref: string }[]): boolean {
+  const all = listBindings();
+  const kept = all.filter((b) => b.identityId !== identityId);
+  const taken = incoming
+    .filter((b) => b && typeof b.kind === 'string' && b.kind && typeof b.ref === 'string' && b.ref)
+    .filter((b) => !kept.some((k) => k.kind === b.kind && k.ref === b.ref))
+    .map((b) => ({ identityId, kind: b.kind, ref: b.ref }));
+  const next = [...kept, ...taken];
+  if (JSON.stringify(next) === JSON.stringify(all)) return true;
+  const ok = writeLocalList(IDENTITY_BINDINGS_KEY, next);
+  if (ok) changed();
+  return ok;
 }
 
 /** The place goes back to the main identity. */
 export function unbindIdentity(kind: string, ref: string): boolean {
   const bindings = listBindings();
+  const before = bindingFor(kind, ref);
   const rest = bindings.filter((b) => !(b.kind === kind && b.ref === ref));
-  return rest.length === bindings.length || writeLocalList(IDENTITY_BINDINGS_KEY, rest);
+  if (rest.length === bindings.length) return true;
+  if (!writeLocalList(IDENTITY_BINDINGS_KEY, rest)) return false;
+  if (before) touchIdentity(before.identityId);
+  return true;
 }
