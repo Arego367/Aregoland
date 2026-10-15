@@ -1286,8 +1286,12 @@ export function useCalendarSyncOutbox(opts: {
     // der ganze Listen-Stand reist im Paket; offline → Pending-Outbox (nur der
     // neueste Stand je Room) + inhaltsfreier Weck-Ruf.
     const onSendShoppingList = async (e: Event) => {
-      const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[]; silent?: boolean }>).detail;
+      const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[]; silent?: boolean; fromDeviceId?: string }>).detail;
       if (!detail?.payload || !Array.isArray(detail.recipientDeviceIds)) return;
+      // 3301 (H5c): a profile's household list goes as the profile.
+      const side = selfSide(detail.fromDeviceId);
+      if (!side) return;
+      const { myDeviceId, wakePeer } = side;
       const msg: ShoppingListMessage = { _t: 'shopping_list_post', senderDeviceId: myDeviceId, payload: detail.payload };
       for (const target of detail.recipientDeviceIds) {
         if (!target || target === myDeviceId) continue;

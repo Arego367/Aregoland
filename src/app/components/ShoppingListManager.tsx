@@ -15,7 +15,7 @@
  * und zieht Fern-Sync live nach.
  */
 
-import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
@@ -42,18 +42,20 @@ import {
   activeMembers,
   addShoppingMember,
   removeShoppingMember,
+  shoppingSelfId,
   type PantryEntry,
+  type ShoppingScope,
   SHOPPING_CHANGED_EVENT,
 } from "@/app/lib/shopping-list";
+import { listIdentityContacts } from "@/app/lib/identities/identity-contacts";
 import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
 import { setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
-import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { resolveMemberName, resolvePeerLabel, ownShareableName, resolveKnownShareableName } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolvePeerLabel, ownShareableNameAs, resolveKnownShareableName } from "@/app/lib/app-helpers";
 
 /** Inline-Formular für einen manuellen Eintrag: Name (Pflicht) + Laden + Menge. */
-export function AddItemForm({ onDone }: { onDone: () => void }) {
+export function AddItemForm({ onDone, scope = null }: { onDone: () => void; scope?: ShoppingScope }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [store, setStore] = useState("");
@@ -62,7 +64,7 @@ export function AddItemForm({ onDone }: { onDone: () => void }) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    addManualItem({ name, store, amount });
+    addManualItem({ name, store, amount }, scope);
     setName("");
     setStore("");
     setAmount("");
@@ -117,10 +119,13 @@ export function ShoppingRow({
   item,
   myDeviceId,
   myName,
+  scope = null,
 }: {
   item: ShoppingItem;
   myDeviceId: string;
   myName: ShareableName;
+  /** 3301 (H5c): the list's identity (a profile's list); `null` = the page's. */
+  scope?: ShoppingScope;
 }) {
   const { t } = useTranslation();
   // 3276: statt des 3-Sekunden-Scharfstellens fragt Löschen zweimal (0.1.8).
@@ -143,7 +148,7 @@ export function ShoppingRow({
     .map((b) => resolveMemberName(b.deviceId, myDeviceId))
     .join(", ");
 
-  const toggleBought = () => setBought(item.id, { deviceId: myDeviceId, name: myName }, !iBought);
+  const toggleBought = () => setBought(item.id, { deviceId: myDeviceId, name: myName }, !iBought, scope);
 
 
   const metaParts: string[] = [];
@@ -191,7 +196,7 @@ export function ShoppingRow({
       {/* Vorrats-Haken „hab ich immer da". */}
       <button
         type="button"
-        onClick={() => markAlwaysStocked(item)}
+        onClick={() => markAlwaysStocked(item, scope)}
         aria-label={t("shopping.alwaysStocked")}
         title={t("shopping.alwaysStocked")}
         className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -218,7 +223,7 @@ export function ShoppingRow({
         cancelLabel={t("common.cancel")}
         variant="delete"
         finalDescription={t("shopping.deleteFinal", { name: item.name })}
-        onConfirm={() => removeItem(item.id)}
+        onConfirm={() => removeItem(item.id, scope)}
       />
     </div>
   );
@@ -230,21 +235,22 @@ export function ShoppingRow({
  * Namen dran (Doppelkauf-Hinweis). Zeigt die anderen Mitglieder als entfernbare
  * Chips + einen Kontakt-Auswähler zum Dazunehmen. Rein P2P (kein Server).
  */
-function ShareSection({ myDeviceId }: { myDeviceId: string }) {
+function ShareSection({ myDeviceId, scope }: { myDeviceId: string; scope: ShoppingScope }) {
   const { t } = useTranslation();
-  const [members, setMembers] = useState<ShoppingMember[]>(activeMembers);
+  const [members, setMembers] = useState<ShoppingMember[]>(() => activeMembers(scope));
   const [pickerOpen, setPickerOpen] = useState(false);
-  const contacts = useMemo(() => loadContacts(), []);
+  // 3301 (H5c): a profile's household is made of the profile's contacts.
+  const contacts = useMemo(() => (scope ? listIdentityContacts(scope) : loadContacts()), [scope]);
 
   useEffect(() => {
-    const refresh = () => setMembers(activeMembers());
+    const refresh = () => setMembers(activeMembers(scope));
     window.addEventListener(SHOPPING_CHANGED_EVENT, refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener(SHOPPING_CHANGED_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, []);
+  }, [scope]);
 
   const others = useMemo(() => members.filter((m) => m.deviceId !== myDeviceId), [members, myDeviceId]);
   const addable = useMemo(() => {
@@ -270,7 +276,7 @@ function ShareSection({ myDeviceId }: { myDeviceId: string }) {
               {name}
               <button
                 type="button"
-                onClick={() => removeShoppingMember(m.deviceId)}
+                onClick={() => removeShoppingMember(m.deviceId, scope)}
                 aria-label={t("shopping.shareRemove", { name })}
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
@@ -302,7 +308,7 @@ function ShareSection({ myDeviceId }: { myDeviceId: string }) {
               <button
                 key={c.deviceId}
                 type="button"
-                onClick={() => addShoppingMember(c.deviceId, resolveKnownShareableName(c.deviceId) ?? NO_NAME)}
+                onClick={() => addShoppingMember(c.deviceId, scope ? wireName(c.displayName) : resolveKnownShareableName(c.deviceId) ?? NO_NAME, scope)}
                 className="w-full flex items-center gap-2 min-h-[44px] px-3 rounded-lg bg-surface border border-line text-sm text-fg text-left hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Plus size={16} className="text-accent shrink-0" aria-hidden="true" />
@@ -316,27 +322,28 @@ function ShareSection({ myDeviceId }: { myDeviceId: string }) {
   );
 }
 
-export default function ShoppingListManager({ onClose }: { onClose: () => void }) {
+export default function ShoppingListManager({ onClose, scope = null }: { onClose: () => void; scope?: ShoppingScope }) {
   const { t } = useTranslation();
-  const [items, setItems] = useState<ShoppingItem[]>(loadShoppingItems);
-  const [pantry, setPantry] = useState<PantryEntry[]>(loadPantry);
+  const [items, setItems] = useState<ShoppingItem[]>(() => loadShoppingItems(scope));
+  const [pantry, setPantry] = useState<PantryEntry[]>(() => loadPantry(scope));
 
-  const identity = useMemo(() => loadIdentity(), []);
-  const myDeviceId = identity?.deviceId ?? "";
+  // 3301 (H5c): in a profile's list I am the profile (its device, its nickname).
+  const myDeviceId = useMemo(() => shoppingSelfId(scope), [scope]);
   // Wer etwas gekauft hat, reist mit der Liste an den Haushalt — der eigene
   // Name ohne Platzhalter (0.1.60).
-  const myName = useMemo(() => ownShareableName(), []);
+  const myName = useMemo(() => ownShareableNameAs(myDeviceId), [myDeviceId]);
 
   // Beim Öffnen aus dem Essensplan neu rechnen; danach nur noch Anzeige nachziehen.
   useEffect(() => {
-    reconcileFromMealPlan();
+    // The meal plan feeds the page's list only (a profile's list is its household's).
+    if (!scope) reconcileFromMealPlan();
     const refresh = () => {
-      setItems(loadShoppingItems());
-      setPantry(loadPantry());
+      setItems(loadShoppingItems(scope));
+      setPantry(loadPantry(scope));
     };
     // Plan-/Rezept-Änderung (lokal oder per Sync) → Rezept-Zeilen neu rechnen.
     const reconcileAndRefresh = () => {
-      reconcileFromMealPlan();
+      if (!scope) reconcileFromMealPlan();
       refresh();
     };
     refresh();
@@ -350,7 +357,7 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
       window.removeEventListener(MEAL_PLAN_CHANGED_EVENT, reconcileAndRefresh);
       window.removeEventListener(RECIPES_CHANGED_EVENT, reconcileAndRefresh);
     };
-  }, []);
+  }, [scope]);
 
   const groups = useMemo(() => groupByStore(items), [items]);
   const hasBought = useMemo(() => items.some((it) => isBought(it)), [items]);
@@ -359,7 +366,7 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
   // In EINEM Zug und mit `clearedAt` — sonst holte die Neuberechnung gekaufte
   // Rezept-Zeilen sofort wieder auf die Liste.
   const clearBought = () => {
-    clearBoughtItems();
+    clearBoughtItems(scope);
   };
 
   return (
@@ -383,7 +390,7 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
       }
       onClose={onClose}
     >
-      <ShareSection myDeviceId={myDeviceId} />
+      <ShareSection myDeviceId={myDeviceId} scope={scope} />
 
       {isEmpty ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center">
@@ -401,7 +408,7 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
                 </h3>
               </div>
               {g.items.map((it) => (
-                <ShoppingRow key={it.id} item={it} myDeviceId={myDeviceId} myName={myName} />
+                <ShoppingRow key={it.id} item={it} myDeviceId={myDeviceId} myName={myName} scope={scope} />
               ))}
             </div>
           ))}
@@ -427,7 +434,7 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
                 {p.name}
                 <button
                   type="button"
-                  onClick={() => removeFromPantry(p.id)}
+                  onClick={() => removeFromPantry(p.id, scope)}
                   aria-label={t("shopping.pantryRemove", { name: p.name })}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >

@@ -7279,7 +7279,8 @@
     "shareNoContacts": "Du hast noch keine Kontakte zum Teilen.",
     "deleteTitle": "„{{name}}“ von der Liste nehmen?",
     "deleteFinal": "„{{name}}“ ist danach von der Einkaufsliste weg.",
-    "hideFromLists": "Aus „Listen“ nehmen"
+    "hideFromLists": "Aus „Listen“ nehmen",
+    "asProfile": "als {{name}}"
   },
   "day": {
     "eventsTitle": "Termine",

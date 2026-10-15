@@ -17,23 +17,32 @@ import {
   loadShoppingItems,
   reconcileFromMealPlan,
   SHOPPING_CHANGED_EVENT,
+  shoppingSelfId,
+  type ShoppingScope,
 } from "@/app/lib/shopping-list";
 import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
 import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type { ShoppingItem } from "@/app/types";
 
-export default function ShoppingListBlock({ myDeviceId }: { myDeviceId: string }) {
+/**
+ * 3301 (H5c): `scope` = a profile's own household list (its roster, items,
+ * pantry), shown beside the page's with the profile's nickname under the
+ * title; everything done on it goes as the profile. Without it: the page's.
+ */
+export default function ShoppingListBlock({ myDeviceId: pageDeviceId, scope = null }: { myDeviceId: string; scope?: ShoppingScope }) {
   const { t } = useTranslation();
-  const [items, setItems] = useState<ShoppingItem[]>(() => loadShoppingItems().filter((i) => !i.removed));
+  const [items, setItems] = useState<ShoppingItem[]>(() => loadShoppingItems(scope).filter((i) => !i.removed));
   const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState(false);
-  const myName = useMemo(() => ownShareableName(), []);
+  const myDeviceId = useMemo(() => (scope ? shoppingSelfId(scope) : pageDeviceId), [scope, pageDeviceId]);
+  const myName = useMemo(() => ownShareableNameAs(myDeviceId), [myDeviceId]);
 
   useEffect(() => {
-    const refresh = () => setItems(loadShoppingItems().filter((i) => !i.removed));
+    const refresh = () => setItems(loadShoppingItems(scope).filter((i) => !i.removed));
     const reconcileAndRefresh = () => {
-      reconcileFromMealPlan();
+      // The meal plan feeds the page's list only.
+      if (!scope) reconcileFromMealPlan();
       refresh();
     };
     reconcileAndRefresh();
@@ -47,7 +56,7 @@ export default function ShoppingListBlock({ myDeviceId }: { myDeviceId: string }
       window.removeEventListener(MEAL_PLAN_CHANGED_EVENT, reconcileAndRefresh);
       window.removeEventListener(RECIPES_CHANGED_EVENT, reconcileAndRefresh);
     };
-  }, []);
+  }, [scope]);
 
   const groups = useMemo(() => groupByStore(items), [items]);
   const open = items.filter((i) => !isBought(i)).length;
@@ -59,6 +68,7 @@ export default function ShoppingListBlock({ myDeviceId }: { myDeviceId: string }
           <ShoppingCart size={18} className="shrink-0 text-warning" aria-hidden="true" />
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-semibold text-fg truncate">{t("shopping.title")}</span>
+            {scope && <span className="block text-xs text-fg-muted truncate">{t("shopping.asProfile", { name: myName })}</span>}
             <span className="block text-xs text-fg-muted">{t("day.bubbleCount", { open, total: items.length })}</span>
           </span>
         </div>
@@ -84,20 +94,20 @@ export default function ShoppingListBlock({ myDeviceId }: { myDeviceId: string }
               </span>
             </div>
             {g.items.map((it) => (
-              <ShoppingRow key={it.id} item={it} myDeviceId={myDeviceId} myName={myName} />
+              <ShoppingRow key={it.id} item={it} myDeviceId={myDeviceId} myName={myName} scope={scope} />
             ))}
           </div>
         ))}
         {adding ? (
-          <AddItemForm onDone={() => setAdding(false)} />
+          <AddItemForm onDone={() => setAdding(false)} scope={scope} />
         ) : (
           <Button variant="ghost" size="sm" block onClick={() => setAdding(true)} className="justify-start">
             <Plus size={14} aria-hidden="true" /> {t("day.addItem")}
           </Button>
         )}
-        <p className="text-xs text-fg-muted px-2">{t("day.shoppingFromMeals")}</p>
+        {!scope && <p className="text-xs text-fg-muted px-2">{t("day.shoppingFromMeals")}</p>}
       </div>
-      {managing && <ShoppingListManager onClose={() => setManaging(false)} />}
+      {managing && <ShoppingListManager onClose={() => setManaging(false)} scope={scope} />}
     </div>
   );
 }

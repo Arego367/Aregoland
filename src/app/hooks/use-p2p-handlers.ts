@@ -169,7 +169,8 @@ import {
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
-import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { findIdentityContact, listIdentityContacts } from "@/app/lib/identities/identity-contacts";
+import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
@@ -291,13 +292,14 @@ registerShareHandler("shopping_list", {
   // Roster stehe (das tue ich immer), und jede Liste lief an der Frage vorbei.
   isKnown: (p) => {
     const sender = (p as { senderDeviceId: string }).senderDeviceId;
-    return !!sender && activeShoppingMembers().some(
+    const scope = (p as { scope?: string | null }).scope ?? null; // 3301 (H5c)
+    return !!sender && activeShoppingMembers(scope).some(
       (m) => m.deviceId === sender || isSenderAccountProven(m.deviceId, sender),
     );
   },
   apply: (p) => {
-    const d = p as { payload: unknown; senderDeviceId: string };
-    applyReceivedShoppingList(d.payload, d.senderDeviceId);
+    const d = p as { payload: unknown; senderDeviceId: string; scope?: string | null };
+    applyReceivedShoppingList(d.payload, d.senderDeviceId, d.scope ?? null);
   },
 });
 /**
@@ -2850,18 +2852,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // selbst, das Konto des Absenders, meine Kontakte (samt ihrer Geräte) und
       // wer ohnehin schon drinsteht. Sonst schrieb ein Absender beliebige
       // Fremde in meinen Haushalt, und meine nächste Änderung ging an sie.
-      const contactIds = new Set(loadContacts().map((c) => c.deviceId));
-      const localRoster = new Set(loadShoppingMembers().map((m) => m.deviceId));
+      // 3301 (H5c): over a profile's room it is the profile's household list —
+      // its own roster, its own contacts.
+      const scope = furtherIdentityOfDevice(me.deviceId);
+      const contactIds = new Set(scope
+        ? listIdentityContacts(scope).map((c) => c.deviceId)
+        : loadContacts().map((c) => c.deviceId));
+      const localRoster = new Set(loadShoppingMembers(scope).map((m) => m.deviceId));
       const members = (Array.isArray(msg.payload.members) ? msg.payload.members : []).filter((m) =>
         !!m && typeof m.deviceId === 'string' && (
           m.deviceId === me.deviceId || localRoster.has(m.deviceId) || contactIds.has(m.deviceId)
           || !!findContactByDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
       const payload = { ...msg.payload, members };
-      if (!isShoppingSenderMember(msg.senderDeviceId, members)) return;
+      if (!isShoppingSenderMember(msg.senderDeviceId, members, scope)) return;
       // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
       // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
-      if (gateIncomingShare({ kind: 'shopping_list', objectId: 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId } }) !== 'apply') return;
-      applyReceivedShoppingList(payload, msg.senderDeviceId);
+      if (gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } }) !== 'apply') return;
+      applyReceivedShoppingList(payload, msg.senderDeviceId, scope);
     });
 
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —

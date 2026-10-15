@@ -139,7 +139,8 @@ import SelectField from "./SelectField";
 import AppMenu, { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import ShoppingListBlock from "./ShoppingListBlock";
 import { isShoppingListShown } from "@/app/lib/shopping-list-place";
-import { SHOPPING_CHANGED_EVENT } from "@/app/lib/shopping-list";
+import { SHOPPING_CHANGED_EVENT, listShoppingScopes, shoppingSelfId } from "@/app/lib/shopping-list";
+import { isIdentityHidden } from "@/app/lib/identities/hidden-identities";
 import NoticeBox from "./NoticeBox";
 import StatusCard from "./StatusCard";
 import {
@@ -439,6 +440,18 @@ export default function DayView({
   const myDeviceId = identity?.deviceId ?? "";
   // Konto-weites „ich" (2944 e5): dieses + meine verknüpften Geräte.
   const ownIds = useOwnIds(myDeviceId);
+  // 3301 (H5c): the profiles' own shopping lists — those whose keys are here
+  // and that are not hidden (a hidden identity's list stays out of sight).
+  const [shoppingRev, setShoppingRev] = useState(0);
+  useEffect(() => {
+    const bump = () => setShoppingRev((n) => n + 1);
+    window.addEventListener(SHOPPING_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(SHOPPING_CHANGED_EVENT, bump);
+  }, []);
+  const profileShoppingScopes = useMemo(() => {
+    void shoppingRev;
+    return listShoppingScopes().filter((sc) => !!shoppingSelfId(sc) && !isIdentityHidden(sc));
+  }, [shoppingRev]);
   // 1187: der eigene Name für alles, was mitreist — sonst die AL-ID. Der rohe
   // Blob-Wert ist bei einem Konto ohne Namen leer (961), und leer stünde beim
   // Empfänger als namenlose Zeile.
@@ -1634,9 +1647,11 @@ export default function DayView({
                 />
             ),
             lists: (
-                <ListsSection count={taskLists.length + (shoppingShown ? 1 : 0)} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList} defaultOpen={layout.cards.lists === "open"}>
+                <ListsSection count={taskLists.length + (shoppingShown ? 1 + profileShoppingScopes.length : 0)} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList} defaultOpen={layout.cards.lists === "open"}>
                   {/* Die Einkaufsliste ist eine Listen-Art (3240u, 3300b). */}
                   {shoppingShown && <ShoppingListBlock myDeviceId={myDeviceId} />}
+                  {/* 3301 (H5c): a profile's own household list beside it. */}
+                  {shoppingShown && profileShoppingScopes.map((sc) => <ShoppingListBlock key={sc} myDeviceId={myDeviceId} scope={sc} />)}
                   {taskLists.map((list) => (
                   <ContainerBubble
                     key={list.id}
