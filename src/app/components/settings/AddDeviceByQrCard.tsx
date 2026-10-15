@@ -36,6 +36,10 @@ import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
+import { parseAregoCode } from "@/app/lib/arego-code";
+import { pairVaultDevice, parseVaultDeviceQr, vaultDeviceBrowser } from "@/app/lib/passwords/vault-pairing";
+import { VaultDeviceCallError } from "@/app/lib/passwords/vault-device-api";
+import { getVaultFeed, VAULT_DEVICE_READY_EVENT } from "@/app/lib/passwords/vault-feed";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import TextField from "../TextField";
 import ShowThisDeviceCodePanel from "./ShowThisDeviceCodePanel";
@@ -163,14 +167,61 @@ export default function AddDeviceByQrCard({
     }
   }, [t, onLinked, deliver, sendErrorText]);
 
+  /**
+   * 597am: a browser extension's code (`AG1v`) — a vault device. It gets NO
+   * account anchor: only its registration, the vault channel and the short
+   * code (`lib/passwords/vault-pairing.ts`). Confirmed when it asks the vault
+   * feed for the first time.
+   */
+  const pairVault = useCallback(async (raw: string) => {
+    setError(null);
+    const target = await parseVaultDeviceQr(raw);
+    if (!target) { setState('error'); setError(t('settings.deviceAddPasteInvalid')); return; }
+    setState('sending');
+    try {
+      const browser = vaultDeviceBrowser(target.label);
+      const name = browser ? t('passwords.vaultDeviceName', { browser }) : t('passwords.vaultDeviceNameGeneric');
+      const ready = new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => { window.removeEventListener(VAULT_DEVICE_READY_EVENT, on); resolve(false); }, PAIR_ACK_TIMEOUT_MS);
+        function on(ev: Event) {
+          if ((ev as CustomEvent<{ deviceId?: string }>).detail?.deviceId !== target!.deviceId) return;
+          clearTimeout(timer);
+          window.removeEventListener(VAULT_DEVICE_READY_EVENT, on);
+          resolve(true);
+        }
+        window.addEventListener(VAULT_DEVICE_READY_EVENT, on);
+      });
+      const code = await pairVaultDevice(target, name);
+      // The feed connects to the new extension right away instead of at its next round.
+      void getVaultFeed().start().then(() => getVaultFeed().reseed());
+      setShownCode(code);
+      setState('code');
+      const confirmed = await ready;
+      setState(confirmed ? 'sent' : 'unconfirmed');
+      if (confirmed) onLinked?.();
+    } catch (err) {
+      setState('error');
+      setError(err instanceof VaultDeviceCallError && err.message === 'device_not_verified'
+        ? t('passwords.vaultPairNotVerified')
+        : t('settings.deviceAddSendError'));
+    }
+  }, [t, onLinked]);
+
   const submitPastedCode = useCallback(async () => {
     setError(null);
+    if (!deliver && parseAregoCode(pasteCode.trim())?.type === 'vault') {
+      setPasteActive(false);
+      const raw = pasteCode.trim();
+      setPasteCode('');
+      await pairVault(raw);
+      return;
+    }
     const target = await parseDeviceAddQrPayload(pasteCode.trim());
     if (!target) { setError(t('settings.deviceAddPasteInvalid')); return; }
     setPasteActive(false);
     setPasteCode('');
     await deliverAnchor(target);
-  }, [pasteCode, t, deliverAnchor]);
+  }, [pasteCode, t, deliverAnchor, deliver, pairVault]);
 
   // 1349g: Kamera-Leben und Erkennung kommen aus dem gemeinsamen Scanner. Diese
   // Stelle erwartet einen GERÄTE-Code — alles andere wird jetzt trotzdem erkannt
@@ -189,6 +240,13 @@ export default function AddDeviceByQrCard({
     onMatch: (r) => { if (r.type === 'device') void deliverAnchor(r.target); },
     noCameraText: t('settings.fskParentNoCamera'),
   });
+
+  // 597am: an extension's code arrives as „another kind" — on the own device
+  // page it IS ours to handle (never on the guardian's way, `deliver`).
+  const vaultScan = !deliver && scannedOther?.type === 'vault-device' ? scannedOther.raw : null;
+  useEffect(() => {
+    if (vaultScan) void pairVault(vaultScan);
+  }, [vaultScan, pairVault]);
 
   // Sprung von den Status-Karten oben auf der Seite direkt an den Code (1349f).
   // Nur auf ECHTE Erhöhungen reagieren, sonst risse der erste Render das Panel
@@ -239,7 +297,7 @@ export default function AddDeviceByQrCard({
       {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher wurde er
           lautlos verworfen und die Kamera lief weiter — der Mensch hielt sein
           Handy hin und wartete auf etwas, das nie kam (**P14**). */}
-      <ScannedElsewhereNotice result={scannedOther ?? null} onRetry={rescan} />
+      <ScannedElsewhereNotice result={vaultScan ? null : scannedOther ?? null} onRetry={rescan} />
 
       {/* 1301ab: Der Code steht hier und NUR hier — wer den QR des neuen Geräts
           gesehen hat, kennt ihn nicht. Baustein 0.1.70. Er steht VOR dem

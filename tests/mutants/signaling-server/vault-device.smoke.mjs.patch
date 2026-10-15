@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -12873,7 +12873,7 @@
+ function pairSeatAccount(deviceId, roomId) {
+   const person = findEudiHashForDeviceId(deviceId);
+   if (person) return person;
+-  return roomId.startsWith(VAULT_ROOM_PREFIX) ? findVaultEudiHash(db, deviceId) : null;
++  return findVaultEudiHash(db, deviceId); // mutant 597am: the vault device counts in every pair room
+ }
+ 
+ /**

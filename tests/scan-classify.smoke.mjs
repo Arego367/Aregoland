@@ -219,6 +219,8 @@ await istTyp("2FA-Code eines Dienstes", "otpauth://totp/GitHub:me?secret=JBSWY3D
 await istTyp("Google-Umzug", "otpauth-migration://offline?data=CgA%3D", "otp");
 await istTyp("2FA-Code großgeschrieben", "OTPAUTH://TOTP/X?SECRET=JBSWY3DPEHPK3PXP", "otp");
 await istTyp("Web-Adresse mit otpauth im Pfad", "https://example.org/otpauth://x", "link");
+// 597am: der Code einer Browser-Erweiterung ist NIE ein Geräte-Code.
+await istTyp("Tresor-Erweiterung", "AG1v:abc:def:Q2hyb21l", "vault-device");
 await istTyp("blanker Text", "Hallo Welt", "unknown");
 await istTyp("leerer Scan", "   ", "unknown");
 await istTyp("fremdes base64 ohne bekannte Form", Buffer.from(JSON.stringify({ irgendwas: 1 })).toString("base64"), "unknown");
@@ -234,7 +236,7 @@ await istTyp("kleingeschriebenes Wort aus Code-Zeichen", "garden", "unknown");
 
 // ── Jede Sorte hat einen Namen ──────────────────────────────────────────────
 console.log("7) Jeder Typ hat einen Namen, den eine fremde Stelle aussprechen kann");
-for (const typ of ["device", "contact", "child-link", "space-invite", "theme", "payment", "recovery", "link", "otp", "unknown"]) {
+for (const typ of ["device", "contact", "child-link", "space-invite", "theme", "payment", "recovery", "link", "otp", "vault-device", "unknown"]) {
   const key = scanKindLabelKey(typ);
   pruefe(`  ${typ} → ${key}`, typeof key === "string" && key.startsWith("scan.kind") && (typ === "unknown" || key !== "scan.kindUnknown"));
 }

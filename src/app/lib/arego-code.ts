@@ -45,7 +45,7 @@
  */
 
 /** Die bekannten Aregoland-Code-Typen. Erweiterbar — neuer Typ bekommt ein Zeichen. */
-export type AregoCodeType = "contact" | "device" | "space" | "child";
+export type AregoCodeType = "contact" | "device" | "space" | "child" | "vault";
 
 /** Schema + Format-Version. Bei einem inkompatiblen Wire-Bruch auf `AG2` heben. */
 const SCHEME = "AG1";
@@ -57,6 +57,10 @@ const TYPE_CHAR: Record<AregoCodeType, string> = {
   space: "s",
   // 599i: Kind-Verknüpfung (Eltern-Code, den ein Kind scannt). `k` = Kind.
   child: "k",
+  // 597am: a browser extension asks to become a vault device (read-only, the
+  // password vault only). Its own letter on purpose: read as `device` it would
+  // be handed the whole account.
+  vault: "v",
 };
 
 /** Zeichen → Typ (Umkehrung von TYPE_CHAR). */
@@ -65,6 +69,7 @@ const CHAR_TYPE: Record<string, AregoCodeType> = {
   d: "device",
   s: "space",
   k: "child",
+  v: "vault",
 };
 
 /**

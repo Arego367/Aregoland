@@ -130,6 +130,7 @@ import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
 import { TransferPrioritySection } from "./TransferSettingsTab";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
+import VaultDeviceList from "./VaultDeviceList";
 import HeldBackCard from "./HeldBackCard";
 import { hasProviderAccounts } from "@/app/lib/cloud-provider-api";
 import { writeLocal } from "@/app/lib/local-store";
@@ -1206,6 +1207,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               })}
             </div>
           )}
+          {/* 597am: die Browser-Erweiterungen des Kontos — lesen nur den Tresor. */}
+          <VaultDeviceList t={t} language={i18n.language} />
           </div>
 
           {/* Gerät verbinden — steht bewusst direkt an der Geräte-Liste: wer ein

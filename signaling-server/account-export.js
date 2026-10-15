@@ -156,6 +156,18 @@ export const EXPORT_TABELLEN = {
       'cloud_device_mode', 'is_storage_device', 'eudi_verified', 'profile_root', 'carrier_device_id'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
+  // 597am: browser extensions as read-only vault devices of the account.
+  vault_device: {
+    gruppe: 'tresor_geraete',
+    beschreibung: 'Deine Browser-Erweiterungen, die deinen Tresor lesen dürfen: Name, wann angelegt, letzter Kontakt und welches deiner Geräte sie hinzugefügt hat.',
+    // Only the main account's: a split-off profile has no vault devices of its own.
+    wo: (ctx) => (ctx.profil ? { sql: `1 = 0`, params: [] } : { sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['device_id', 'device_name', 'added_by', 'created_at', 'last_seen_at'],
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+      public_key_jwk: 'Öffentlicher Schlüssel der Erweiterung — technisch, er sagt nichts über dich; die Kennung daneben ist aus ihm berechnet.',
+    },
+  },
   push_tokens: {
     gruppe: 'push',
     beschreibung: 'Deine Push-Anmeldung, damit dich Nachrichten und Anrufe auch bei geschlossener App erreichen.',

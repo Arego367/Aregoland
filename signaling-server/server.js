@@ -174,6 +174,10 @@ import {
 } from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
 import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM } from './eudi-sandbox.js';
+import {
+  ensureVaultTable, findVaultDevice, findVaultEudiHash, listVaultDevices, addVaultDevice,
+  removeVaultDevice, removeAllVaultDevices, vaultPeerIds, VAULT_ROOM_PREFIX,
+} from './vault-devices.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -2528,6 +2532,10 @@ async function initDb() {
   // „Dauer-Sicherung" gesetztes Personen-Gerät hat cloud_device_mode='storage'.
   // Darum ein eigenes, eindeutiges Flag: 1 = Nest (gesetzt bei role:'storage' im Link).
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN is_storage_device INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 597am: the browser extension as a scoped, read-only vault device — in a
+  // table of its own, so none of the account paths over eudi_identity_link sees
+  // it (why: head of vault-devices.js).
+  ensureVaultTable(db);
   // 717 (Welle B): Die Primär-Rolle ist abgeschafft — Bestands-Spalte entfernen.
   // Wirft auf DBs, die die Spalte schon losgeworden sind (oder auf einem SQLite
   // ohne DROP-COLUMN-Support — dann bleibt sie als tote Spalte harmlos stehen).
@@ -4442,6 +4450,8 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
   // Anker stand, holte resolveAccountAlId die alte AL-ID trotzdem zurück.
   if (eudiHash) {
     try { db.run(`DELETE FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    // 597am: the account's vault devices (browser extensions) go with it.
+    try { removeAllVaultDevices(db, eudiHash); } catch {}
     // 3301 (F2): every profile anchor of the person goes with the account — the
     // loop above already took each with its last device; this is the floor.
     try { db.run(`DELETE FROM al_id_profile_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
@@ -12853,7 +12863,18 @@ function deviceIdSelfCertifies(derivedFullId, claimedId) {
 // Zustell- und Sitzungs-Tabellen heraus, wie sie es seit 740 ist.
 
 /** Ein `dsrtc:`/`nbrtc:`-Raum: dasselbe 1:1-Prinzip, aber der Name ist ein Hash. */
-const OPAQUE_PAIR_ROOM_PREFIXES = ['dsrtc:', 'nbrtc:'];
+const OPAQUE_PAIR_ROOM_PREFIXES = ['dsrtc:', 'nbrtc:', VAULT_ROOM_PREFIX];
+
+/**
+ * 597am: the account a device sits for in an opaque pair room. A vault device
+ * (the browser extension) counts only in its own `vtrtc:` rooms — in `dsrtc:`
+ * and `nbrtc:` it has no account and is turned away as `not_a_member`.
+ */
+function pairSeatAccount(deviceId, roomId) {
+  const person = findEudiHashForDeviceId(deviceId);
+  if (person) return person;
+  return roomId.startsWith(VAULT_ROOM_PREFIX) ? findVaultEudiHash(db, deviceId) : null;
+}
 
 /**
  * Die zwei Kennungen eines Paar-Raums `<idA>:<idB>` (hex-normiert), oder null,
@@ -29013,8 +29034,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         ...l,
         online: onlineUsers.has(l.device_id) && onlineUsers.get(l.device_id).size > 0,
       }));
+      // 597am: the account's vault devices (browser extensions) — only for the
+      // main cluster; a split-off profile has its own vault, not this one.
+      const callerRow = cluster.find(l => l.device_id === caller);
+      const vaultDevices = callerRow && !callerRow.is_separated ? listVaultDevices(db, normalized) : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ linked_identities: linked }));
+      res.end(JSON.stringify({ linked_identities: linked, vault_devices: vaultDevices }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -29091,6 +29116,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         validateAttestationFormat(keyMaterialValue, attestation);
       }
       const hasHardwareInput = attestationVerified === 1 || keyMaterialValue || securityLevelValue;
+      // 597am: a vault device (browser extension) never becomes a person device.
+      if (findVaultDevice(db, id)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_is_vault_device' }));
+        return;
+      }
       // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist
       const conflict = db.exec(
         `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? AND eudi_hash != ?`,
@@ -29488,6 +29519,74 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
   // ── POST /identity/unlink — Gerät vom EUDI-Hash entfernen ─────────────────
   // Body: { eudi_hash, device_id (Caller), target_device_id, signature, timestamp, public_key_jwk? }
+  // ── 597am: vault devices (the browser extension) ─────────────────────────
+  //
+  // A FULL device of the account registers and removes them — the extension
+  // itself never holds the EUDI hash. Both calls carry the same owner proof as
+  // /identity/unlink (`<device_id><action><hash><target><ts>`, self-certifying
+  // key) and, like it, need an EUDI-confirmed caller: a device that can read the
+  // vault is as critical as throwing a device out.
+  if (req.method === 'POST' && (req.url === '/identity/link-vault' || req.url === '/identity/unlink-vault')) {
+    const linking = req.url === '/identity/link-vault';
+    const answer = (status, obj) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    try {
+      const body = JSON.parse(await readBody(req));
+      const { eudi_hash, device_id, target_device_id, target_public_key_jwk, device_name, signature, timestamp, public_key_jwk } = body;
+      if (!eudi_hash || !device_id || !target_device_id) { answer(400, { error: 'eudi_hash, device_id und target_device_id erforderlich' }); return; }
+      const normalized = String(eudi_hash).trim();
+      if (!isLinkedUnderEudi(normalized, device_id) || isStorageDeviceId(device_id)) { answer(403, { error: 'caller_not_linked_under_eudi' }); return; }
+      if (!signature || !timestamp) { answer(401, { error: 'auth_required' }); return; }
+      const age = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(age) || age > 5 * 60 * 1000) { answer(400, { error: 'timestamp_expired' }); return; }
+      const keyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (keyErr) { answer(403, { error: keyErr, message: suppliedKeyAnchorMessage(keyErr) }); return; }
+      const action = linking ? 'identity_link_vault' : 'identity_unlink_vault';
+      const signed = device_id + action + normalized + target_device_id + timestamp;
+      if (!await verifyIdentityOwnership(device_id, signature, signed, public_key_jwk)) { answer(403, { error: 'invalid_signature' }); return; }
+      if (!isDeviceEudiVerified(device_id)) { answer(403, { error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }); return; }
+      const target = sanitizeId(target_device_id);
+      if (!target) { answer(400, { error: 'invalid_device_id' }); return; }
+      if (!linking) {
+        const removed = removeVaultDevice(db, normalized, target);
+        answer(removed ? 200 : 404, removed ? { ok: true } : { error: 'target_not_linked' });
+        return;
+      }
+      // The extension's key must certify its id — nobody registers a key under a foreign id.
+      const targetKeyErr = await suppliedKeyAnchorError(target, target_public_key_jwk);
+      if (targetKeyErr) { answer(403, { error: 'target_' + targetKeyErr }); return; }
+      const name = typeof device_name === 'string' ? device_name.slice(0, 80) : '';
+      const refused = addVaultDevice(db, { eudiHash: normalized, deviceId: target, deviceName: name, publicKeyJwk: target_public_key_jwk, addedBy: device_id });
+      if (refused) { answer(409, { error: 'device_id_taken' }); return; }
+      answer(200, { ok: true });
+    } catch {
+      answer(400, { error: 'bad_request' });
+    }
+    return;
+  }
+
+  // 597am: a vault device asks which own devices it may feed from — signed by
+  // itself (`<device_id>vault_peers<ts>`, self-certifying key). The answer
+  // carries device ids only, never the anchor.
+  if (req.method === 'POST' && req.url === '/identity/vault-peers') {
+    const answer = (status, obj) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    try {
+      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const id = sanitizeId(device_id);
+      if (!id || !signature || !timestamp) { answer(401, { error: 'auth_required' }); return; }
+      const age = Math.abs(Date.now() - Number(timestamp));
+      if (!Number.isFinite(age) || age > 5 * 60 * 1000) { answer(400, { error: 'timestamp_expired' }); return; }
+      const keyErr = await suppliedKeyAnchorError(id, public_key_jwk);
+      if (keyErr) { answer(403, { error: keyErr }); return; }
+      if (!await verifyIdentityOwnership(id, signature, id + 'vault_peers' + timestamp, public_key_jwk)) { answer(403, { error: 'invalid_signature' }); return; }
+      const peers = vaultPeerIds(db, id);
+      if (!peers) { answer(404, { error: 'not_a_vault_device' }); return; }
+      answer(200, { peers });
+    } catch {
+      answer(400, { error: 'bad_request' });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && req.url === '/identity/unlink') {
     try {
       const body = await readBody(req);
@@ -33864,7 +33963,7 @@ wss.on('connection', (ws, req) => {
           // faellt seine Zeile in `eudi_identity_link` (`DELETE ... WHERE
           // eudi_hash = ? AND device_id = ?`), der Nachweis bleibt gueltig und
           // traegt trotzdem nicht mehr hier hinein.
-          opaquePairEudiHash = findEudiHashForDeviceId(provenId);
+          opaquePairEudiHash = pairSeatAccount(provenId, joinRoomId);
           if (!opaquePairEudiHash) { joinAbweisen('not_a_member'); return; }
           // Der Vergleich mit den ANWESENDEN steht bewusst nicht hier, sondern
           // unmittelbar vor `room.add(ws)`. Dazwischen liegt kein `await` mehr,
@@ -34525,7 +34624,7 @@ wss.on('connection', (ws, req) => {
       if (opaquePairEudiHash) {
         for (const peer of room) {
           if (peer === ws || !peer._provenJoinId) continue;
-          if (findEudiHashForDeviceId(peer._provenJoinId) !== opaquePairEudiHash) {
+          if (pairSeatAccount(peer._provenJoinId, joinRoomId) !== opaquePairEudiHash) {
             joinAbweisen('not_a_member');
             return;
           }

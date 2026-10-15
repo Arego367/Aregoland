@@ -1551,6 +1551,25 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     </SettingsCard>
                   )}
 
+                  {/* 597am: eine Browser-Erweiterung wird nur unter „Deine Geräte" gekoppelt —
+                      dort bekommt sie den Tresor und sonst nichts. */}
+                  {scanResult.type === "vault-device" && (
+                    <SettingsCard padding="lg" className="space-y-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-xl bg-accent-soft flex items-center justify-center">
+                          <ShieldCheck size={22} className="text-accent" aria-hidden="true" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium">{t('qrScreen.vaultDeviceTitle')}</div>
+                          <div className="text-xs text-fg-muted">{t('qrScreen.vaultDeviceHint')}</div>
+                        </div>
+                      </div>
+                      <Button variant="secondary" block onClick={resetScan} className="border border-line">
+                        {t('common.close')}
+                      </Button>
+                    </SettingsCard>
+                  )}
+
                   {scanResult.type === "unknown" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-3 mb-2">

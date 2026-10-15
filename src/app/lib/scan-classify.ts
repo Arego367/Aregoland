@@ -75,6 +75,13 @@ export type ScanResult =
    */
   | { type: "otp"; raw: string }
   /**
+   * 597am: a browser extension asking to become a vault device (`AG1v`). Its
+   * own kind on purpose — never `device`, which would hand it the whole
+   * account. Only the device page's „Gerät hinzufügen" pairs it
+   * (`lib/passwords/vault-pairing.ts`).
+   */
+  | { type: "vault-device"; raw: string }
+  /**
    * 1349e: Ein abgewiesener eigener Code ist NICHT dasselbe wie ein fremder.
    * Vorher wurde beides zu „unknown" samt Roh-Text — der Mensch sah
    * `AG1c:AB2CD3` auf dem Schirm und keinen Grund (**P14**, Befund 1349d).
@@ -133,6 +140,7 @@ function classifyScan(raw: string): ScanResult {
   //    Gestalt an (voller base64-Payload, siehe dort). Geräte-Codes (AG1d)
   //    brauchen async-Krypto und werden ebenfalls vorher abgefangen.
   const arego = parseAregoCode(trimmed);
+  if (arego?.type === "vault") return { type: "vault-device", raw: trimmed };
   if (arego?.type === "space") {
     // 599i: Haus-Einladung (AG1s). Der Rumpf ist der Kurzcode (neu) oder ein
     // base64-Payload (alt) — beide löst SpacesScreen über joinFromCode
@@ -275,6 +283,7 @@ export function scanKindLabelKey(type: ScanKind): string {
     case "recovery":      return "scan.kindRecovery";
     case "link":          return "scan.kindLink";
     case "otp":           return "scan.kindOtp";
+    case "vault-device":  return "scan.kindVaultDevice";
     default:              return "scan.kindUnknown";
   }
 }

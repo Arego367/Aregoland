@@ -56,6 +56,13 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`UPDATE eudi_identity_link SET device_name = ? WHERE device_id = ?`)
       .run(k.marke, k.geraet),
   },
+  // 597am: a browser extension as vault device of the account.
+  vault_device: {
+    markeIn: 'device_name',
+    anlegen: (db, k) => db.prepare(`INSERT INTO vault_device
+      (device_id, eudi_hash, device_name, public_key_jwk, added_by, created_at, last_seen_at)
+      VALUES (?, ?, ?, '{}', ?, ?, ?)`).run('vault-' + k.marke, k.anker, k.marke, k.geraet, jetzt(), jetzt()),
+  },
   push_tokens: {
     markeIn: 'token',
     anlegen: (db, k) => db.prepare(`INSERT INTO push_tokens

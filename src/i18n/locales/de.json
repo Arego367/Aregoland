@@ -1024,7 +1024,19 @@
     "autofillHintTitle": "Direkt in anderen Apps ausfüllen.",
     "autofillHintBody": "Auf Android kann Aregoland deine Passwörter und Codes in Apps und in Chrome einsetzen.",
     "autofillHintLater": "Später",
-    "autofillHintSetUp": "Einrichten"
+    "autofillHintSetUp": "Einrichten",
+    "vaultDeviceName": "{{browser}}-Erweiterung",
+    "vaultDeviceNameGeneric": "Browser-Erweiterung",
+    "vaultDeviceRole": "Liest nur deinen Tresor",
+    "vaultDeviceReadsOnly": "kann nichts ändern",
+    "vaultDeviceRemove": "Erweiterung entfernen",
+    "vaultDeviceRemoveHint": "Danach bekommt sie keinen neuen Stand mehr. Was sie schon hat, löschst du in der Erweiterung selbst.",
+    "vaultDeviceRemoveAction": "Entfernen",
+    "vaultDeviceRemoveTitle": "„{{name}}“ entfernen?",
+    "vaultDeviceRemoveBody": "Die Erweiterung bekommt keine Passwörter und Codes mehr. Willst du sie wieder nutzen, koppelst du sie neu.",
+    "vaultDeviceRemoved": "„{{name}}“ entfernt",
+    "vaultDeviceRemoveFailed": "Die Erweiterung konnte nicht entfernt werden. Prüf deine Verbindung und versuch es noch einmal.",
+    "vaultPairNotVerified": "Erweiterungen kann nur ein per EUDI bestätigtes Gerät hinzufügen oder entfernen."
   },
   "longValue": {
     "used": "verbraucht"
@@ -4159,6 +4171,8 @@
   },
   "qrScreen": {
     "otpTitle": "Ein 2FA-Code",
+    "vaultDeviceTitle": "Eine Browser-Erweiterung für den Tresor",
+    "vaultDeviceHint": "Koppeln kannst du sie unter Einstellungen → Deine Geräte → Gerät hinzufügen. Sie bekommt dort nur deinen Tresor.",
     "otpHint": "Speichere ihn im Tresor: dort auf „Hinzufügen“ und „QR-Code scannen“. Hier wird sein Schlüssel nicht gezeigt.",
     "title": "QR-Code",
     "myCode": "Mein Code",
@@ -7752,6 +7766,7 @@
     "kindRecovery": "ein Wiederherstellungs-Schlüssel",
     "kindLink": "eine Web-Adresse",
     "kindOtp": "ein 2FA-Code",
+    "kindVaultDevice": "eine Browser-Erweiterung für den Tresor",
     "kindUnknown": "etwas Unbekanntes",
     "otherTitle": "Das ist {{kind}}",
     "otherHere": "Hier geht es um etwas anderes. Du findest den Weg dafür an der Stelle, an der er hingehört.",
