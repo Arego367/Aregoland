@@ -130,6 +130,25 @@ export function leaveHausBinding(spaceId: string): void {
 }
 
 /**
+ * 3301 (H3): the own identity on THIS side of a pair room (`<id>:<id>`) — the
+ * page's when it is one side, else the further identity of this device that
+ * is; the page's for a room that names neither (as before 3301). A frame that
+ * came over a connection is answered as the identity that connection belongs
+ * to (1:1 under a Haus identity, 3301 H4).
+ */
+export function ownIdentityForRoom(roomId: string | null | undefined): UserIdentity | null {
+  const page = loadIdentity();
+  if (!roomId || !roomId.includes(':')) return page;
+  const sides = roomId.split(':');
+  if (page && sides.includes(page.deviceId)) return page;
+  for (const side of sides) {
+    const me = ownIdentityForDevice(side);
+    if (me) return me;
+  }
+  return page;
+}
+
+/**
  * The own identity that stands under `deviceId` on this device — the page's,
  * or a further one from the identity key store — or null when the id is not
  * one of mine. For questions that have no Haus at hand („is this entry me?").

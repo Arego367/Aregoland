@@ -830,6 +830,7 @@ const ts = (await import("typescript")).default;
 const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName } = await import("../src/app/lib/app-helpers.ts");
 const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
+const { ownIdentityForRoom } = await import("../src/app/lib/identities/haus-identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } =
   await import("../src/app/lib/task-invitations.ts");
@@ -867,7 +868,7 @@ const empfangsBausteine = {
   parkGroupInvitation,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
-  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
+  loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
   // 2950n: the `left` of the owner takes the handover chain in.

@@ -379,7 +379,7 @@ ok('ein unlesbarer Haus-Stand ebenso — fail-closed, nicht fail-open',
   schreibeHaus([mitglied(ICH, 'admin')], [RAUS, RAUS_PC]);
   resetSpaceMemberGateCache();
   const real = await importsFor(P2P, [
-    'getPeerIdFromRoomId', 'loadIdentity', 'handleRoomTaskUpsert', 'handleRoomTaskRemove', 'handleRoomTaskComment',
+    'getPeerIdFromRoomId', 'loadIdentity', 'ownIdentityForRoom', 'handleRoomTaskUpsert', 'handleRoomTaskRemove', 'handleRoomTaskComment',
   ]);
   const senderCut = cut(P2P, 'roomTaskSender');
   ok('stage: roomTaskSender is cut out of the P2P handlers', !!senderCut.node);

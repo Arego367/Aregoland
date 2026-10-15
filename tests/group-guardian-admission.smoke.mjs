@@ -82,6 +82,7 @@ const { followGroupMove, mayAnnounceGroupMove } = await import("../src/app/lib/g
 const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName } = await import("../src/app/lib/app-helpers.ts");
 const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
+const { ownIdentityForRoom } = await import("../src/app/lib/identities/haus-identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } =
   await import("../src/app/lib/task-invitations.ts");
@@ -168,7 +169,7 @@ const bausteine = {
   parkGroupInvitation,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
-  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
+  loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif, followGroupMove, mayAnnounceGroupMove,
   setToast: () => {},
   setChatListVersion: () => {},
@@ -434,7 +435,7 @@ function kindHandler() {
   const zweig = R.cut(HOOK, { callArg: "manager.onGroupMessage" });
   ok(!!zweig.node, "4a stage: the message handler is cut out of the hook");
   const echt = await R.importsFor(HOOK, [
-    "loadIdentity", "notYetFiled", "neverFiled", "groupRemovedByMe", "getPeerIdFromRoomId", "loadGroupMembers",
+    "loadIdentity", "ownIdentityForRoom", "notYetFiled", "neverFiled", "groupRemovedByMe", "getPeerIdFromRoomId", "loadGroupMembers",
     "isSenderAccountProven", "mayJoinGroup", "isGroupMessageSenderAuthorized", "heldGroupInvitation",
     "evaluateGroupFounderBinding", "parkGroupInvitation", "NO_NAME", "GROUP_WAITS_FOR_GUARDIAN_WHY",
     "GROUP_SENDER_NOT_LINE_WHY", "GROUP_SENDER_NOT_MEMBER_WHY", "GROUP_SENDER_NOT_BROUGHT_WHY", "NO_IDENTITY_WHY",

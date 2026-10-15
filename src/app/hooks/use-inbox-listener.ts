@@ -122,7 +122,11 @@ import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-me
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
-import { proveIdentitiesOnLine, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
+import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
+import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
+import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
+import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
+import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
@@ -571,6 +575,20 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
 
     /**
+     * 3301 (H3): ONE inbox, several identities. Everything from here to the end
+     * of `handleMessage` acts as one identity — `identity` below is the
+     * factory's parameter. The line's own identity (the page's) gets the
+     * instance that runs every branch; each further identity of this device
+     * (a profile in a Haus) gets an instance of its own, fed by
+     * `registerIdentityInbox` with the frames the server tags for it, and it
+     * runs only the Haus branches ({@link IDENTITY_INBOX_TYPES}) — child,
+     * guardian, contact, device and account frames are the page's alone.
+     * Every Haus branch thereby signs, decrypts, pulls and answers as the
+     * identity the Haus knows the person as.
+     */
+    const makeIdentityInbox = (identity: UserIdentity, furtherId: string | null) => {
+    const lineOwner = furtherId === null;
+    /**
      * 1301e: Bin ich der Gründer dieses Hauses? Gefragt wird der eigene
      * Hausstand — die einzige Quelle, die ein Fremder nicht beschreiben kann.
      * Fehlt das Haus lokal, lautet die Antwort nein: über ein Haus, das dieses
@@ -969,9 +987,21 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (!admitInboxMessage(msg?.type, auth).pass) return;
         // 3301 (F6): a frame for ANOTHER own identity on this line (tagged by
         // the server with its room or `for_identity`) never reaches the
-        // branches below — they are the main identity's. It goes to that
-        // identity's handler, or nowhere (`identities/inbox-identities.ts`).
-        if (routeIdentityFrame(ws, msg, identity.deviceId)) return;
+        // branches below as the line's — it goes to that identity's instance
+        // of this handler, or nowhere (`identities/inbox-identities.ts`).
+        if (lineOwner && routeIdentityFrame(ws, msg, identity.deviceId, auth)) return;
+        // 3301 (H3): a further identity runs the Haus branches only; its AL-ID
+        // and its end are asked of the server as that identity.
+        if (!lineOwner) {
+          if (msg?.type === 'al_id_changed' || msg?.type === 'account_deleted') {
+            void askAccountTruth(identity).then((wahrheit) => {
+              if (wahrheit.status === 'ok' && wahrheit.alId) updateIdentity(furtherId!, { alId: wahrheit.alId });
+              else if (wahrheit.status === 'deleted') void import('@/app/lib/profiles').then((m) => m.forgetProfileHere(furtherId!));
+            });
+            return;
+          }
+          if (!IDENTITY_INBOX_TYPES.has(msg?.type)) return;
+        }
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
@@ -4542,6 +4572,38 @@ export function useInboxListener(args: InboxListenerArgs) {
         })();
       } catch { /* ignorieren */ }
     };
+    return { handleMessage, pullJoinResponses };
+    };
+    const pageInbox = makeIdentityInbox(identity, null);
+    const handleMessage = pageInbox.handleMessage;
+    const pullJoinResponses = pageInbox.pullJoinResponses;
+
+    // 3301 (H3): the further identities of this device, each with its own
+    // instance, registered for its tagged frames. A proven identity pulls its
+    // waiting join answers like the line does after its own login.
+    const identityInboxes = new Map<string, () => void>();
+    const registerFurtherIdentities = () => {
+      if (unmounted) return;
+      const active = activeSignalIdentityId();
+      const wanted = new Set(listIdentityKeyIds().filter((id) => id !== active));
+      for (const [id, unregister] of identityInboxes) {
+        if (!wanted.has(id)) { unregister(); identityInboxes.delete(id); }
+      }
+      for (const id of wanted) {
+        if (identityInboxes.has(id)) continue;
+        const keys = readIdentityKeys(id);
+        const me = keys ? ownIdentityForDevice(keys.deviceId) : null;
+        if (!me) continue;
+        const inbox = makeIdentityInbox(me, id);
+        identityInboxes.set(id, registerIdentityInbox(
+          id,
+          (frame, ctx) => inbox.handleMessage(ctx.ws, { data: JSON.stringify(frame) } as MessageEvent, ctx.auth),
+          () => inbox.pullJoinResponses(),
+        ));
+      }
+    };
+    registerFurtherIdentities();
+    window.addEventListener(IDENTITIES_CHANGED_EVENT, registerFurtherIdentities);
 
     const scheduleReconnect = () => {
       if (unmounted) return;
@@ -4742,6 +4804,9 @@ export function useInboxListener(args: InboxListenerArgs) {
 
     return () => {
       unmounted = true;
+      window.removeEventListener(IDENTITIES_CHANGED_EVENT, registerFurtherIdentities);
+      for (const unregister of identityInboxes.values()) unregister();
+      identityInboxes.clear();
       clearTimeout(sendingSweepTimer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);

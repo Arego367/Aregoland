@@ -32,6 +32,7 @@
  */
 
 import { getIdentityLineProof } from '@/app/auth/ownership-proof';
+import type { InboxProofContext } from '@/app/lib/inbox-sender-proof';
 import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { IDENTITY_SESSION_TOKEN_PREFIX, listIdentityKeyIds, readIdentityKeys } from './keys';
@@ -55,10 +56,31 @@ export function setIdentitySessionToken(identityId: string, token: string): void
   if (identityId && token) writeLocal(tokenKey(identityId), token);
 }
 
+/**
+ * 3301 (H3): the frame types an identity's instance of the inbox handler runs —
+ * the Haus branches. Child, guardian, contact, device, nest and account frames
+ * are the page's alone; a further identity's AL-ID change and end are asked of
+ * the server as that identity (`use-inbox-listener.ts`). 1:1 frames under a
+ * Haus identity come with 3301 H4.
+ */
+export const IDENTITY_INBOX_TYPES: ReadonlySet<unknown> = new Set([
+  'space_sync', 'space_sync_enc', 'space_sync_request', 'space_sender_key_share', 'space_url_status',
+  'space_node_registered', 'space_node_revoked', 'space_grace_expired', 'space_founder_transfer',
+  'space_founder_gone', 'node_wishes', 'join_request', 'join_response',
+]);
+
+/** The line and the attested sender a frame for another identity came with. */
+export interface IdentityFrameContext {
+  ws: WebSocket;
+  auth?: InboxProofContext;
+}
+
 /** What a frame for another identity is handed to. */
-export type IdentityFrameHandler = (msg: Record<string, unknown>) => void;
+export type IdentityFrameHandler = (msg: Record<string, unknown>, ctx: IdentityFrameContext) => void;
 
 const handlers = new Map<string, IdentityFrameHandler>(); // identity id → handler
+/** 3301 (H3): called when the identity is proven on the line (it pulls what waits for it). */
+const provenListeners = new Map<string, () => void>();
 /** Device id (under an identity) → identity id, for the identities proven on the line. */
 const provenOnLine = new Map<string, string>();
 /** Answers this line still waits for: device id → identity id. */
@@ -101,12 +123,19 @@ export async function proveIdentitiesOnLine(ws: WebSocket, ownDeviceId: string):
  * current line once the identity is proven there (or right away if it is).
  * Returns the unregister function.
  */
-export function registerIdentityInbox(identityId: string, handler: IdentityFrameHandler): () => void {
+export function registerIdentityInbox(identityId: string, handler: IdentityFrameHandler, onProven?: () => void): () => void {
   handlers.set(identityId, handler);
+  if (onProven) provenListeners.set(identityId, onProven);
   for (const [deviceId, id] of provenOnLine) {
-    if (id === identityId && currentLine && currentLine.readyState === WebSocket.OPEN) joinInbox(currentLine, deviceId);
+    if (id === identityId && currentLine && currentLine.readyState === WebSocket.OPEN) {
+      joinInbox(currentLine, deviceId);
+      try { onProven?.(); } catch { /* a listener never breaks the line */ }
+    }
   }
-  return () => { if (handlers.get(identityId) === handler) handlers.delete(identityId); };
+  return () => {
+    if (handlers.get(identityId) === handler) handlers.delete(identityId);
+    if (onProven && provenListeners.get(identityId) === onProven) provenListeners.delete(identityId);
+  };
 }
 
 /**
@@ -114,7 +143,9 @@ export function registerIdentityInbox(identityId: string, handler: IdentityFrame
  * it. `true` = it was another identity's (handed on or dropped) or the answer
  * to an `auth_identity` of this line; the caller does nothing more with it.
  */
-export function routeIdentityFrame(ws: WebSocket, msg: Record<string, unknown> | null, ownDeviceId: string): boolean {
+export function routeIdentityFrame(
+  ws: WebSocket, msg: Record<string, unknown> | null, ownDeviceId: string, auth?: InboxProofContext,
+): boolean {
   if (!msg || typeof msg !== 'object') return false;
   if (msg.type === 'auth_identity_ok' || msg.type === 'auth_identity_error') {
     const deviceId = typeof msg.device_id === 'string' ? msg.device_id : '';
@@ -134,6 +165,7 @@ export function routeIdentityFrame(ws: WebSocket, msg: Record<string, unknown> |
       }
       provenOnLine.set(deviceId, identityId);
       if (handlers.has(identityId)) joinInbox(ws, deviceId);
+      try { provenListeners.get(identityId)?.(); } catch { /* a listener never breaks the line */ }
     }
     return true;
   }
@@ -144,7 +176,7 @@ export function routeIdentityFrame(ws: WebSocket, msg: Record<string, unknown> |
   const identityId = provenOnLine.get(target);
   const handler = identityId ? handlers.get(identityId) : undefined;
   if (handler) {
-    try { handler(msg); } catch { /* one handler never breaks the line */ }
+    try { handler(msg, { ws, auth }); } catch { /* one handler never breaks the line */ }
   }
   return true;
 }

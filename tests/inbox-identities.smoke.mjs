@@ -11,6 +11,8 @@
 //   3. With a handler: the room is joined, a frame for the identity goes to the
 //      handler; routeIdentityFrame tells the main listener to leave it.
 //   4. A frame for the line's own id is not taken by the router.
+//   H3: the handler gets the line the frame came on; an identity proven before
+//      its handler registers is told so at registration.
 //
 // Runs as:  npx tsx tests/inbox-identities.smoke.mjs
 
@@ -115,7 +117,11 @@ try {
 
   // 2. + 3.
   const forP = [];
-  inbox.registerIdentityInbox("profile-P", (m) => forP.push(m));
+  let provenP = 0;
+  let lineSeen = true;
+  // 3301 (H3): the handler gets the line the frame came on; a proven identity is told.
+  inbox.registerIdentityInbox("profile-P", (m, ctx) => { forP.push(m); if (ctx?.ws !== ws) lineSeen = false; }, () => { provenP++; });
+  ok(provenP === 1, "H3: an identity proven before its handler is told so at registration (it pulls what waits)");
   await settle(400);
   const sender = await open();
   sender.send(JSON.stringify({ type: "join", roomId: `inbox:${P.id}` }));
@@ -126,6 +132,7 @@ try {
   senderQ.send(JSON.stringify({ type: "smoke_note", n: 2 }));
   await settle(700);
   ok(forP.some((m) => m.type === "smoke_note" && m.n === 1), "3: P's frame reaches P's handler");
+  ok(lineSeen, "H3: with the line it came on");
   ok(!mainFrames.some((m) => m.type === "smoke_note"), "3: no profile frame reaches the main listener");
   ok(!forP.some((m) => m.n === 2), "2: Q has no handler — its room is not joined, its frame goes nowhere here");
 

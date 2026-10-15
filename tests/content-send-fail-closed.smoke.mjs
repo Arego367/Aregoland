@@ -302,7 +302,7 @@ const sendComment = (msgId, text, relatedTaskId, relatedTaskTitle) =>
 // round (1816) answers "not asked", the file queue is empty.
 const flushCut = cut(HOOK, 'flushPending');
 ok(!!flushCut.node, 'stage: flushPending is cut out of the hook');
-const flushNames = ['hasPendingChatClear', 'clearPendingChatClear', 'setPendingOrderDeadlines', 'loadPendingMessages', 'loadIdentity',
+const flushNames = ['hasPendingChatClear', 'clearPendingChatClear', 'setPendingOrderDeadlines', 'loadPendingMessages', 'loadIdentity', 'ownIdentityForRoom',
   'getPeerIdFromRoomId', 'loadOrders', 'tryingEnded', 'forgetContactSend', 'mayIDeliver', 'takeBrakeTurn', 'loadGroupMembers',
   'endPendingMessageTrying', 'packetKey', 'wasRecentlySent', 'markPacketSent', 'clearedByFor', 'resendFromQueue', 'ownShareableName',
   'groupWireMeta', 'unmarkPacketSent', 'bumpPendingMessageAttempts', 'quietAfterFor', 'removePendingMessages', 'logDiag', 'shortId',

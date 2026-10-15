@@ -167,6 +167,7 @@ import {
   GROUP_WAITS_FOR_GUARDIAN_WHY,
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
@@ -425,7 +426,7 @@ registerShareHandler("task_list", {
  * Name jemals im Push über Firebase läuft.
  */
 function resolveCallerNameForRoom(roomId: string): string {
-  const me = loadIdentity();
+  const me = ownIdentityForRoom(roomId);
   const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
   const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
   if (resolved && resolved !== senderId) return resolved;
@@ -551,7 +552,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // in DESSEN eine Unterhaltung führen. Die Transport-Room-ID gehört zum
       // sendenden Gerät; die kanonische Room-ID bündelt alle Geräte des Kontakts.
       // Für direkte Kontakte/Unbekannte unverändert (= transportRoomId).
-      const meId = loadIdentity()?.deviceId;
+      const meId = ownIdentityForRoom(transportRoomId)?.deviceId;
       const roomId = resolveCanonicalRoomId(transportRoomId, meId);
       let chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
@@ -560,7 +561,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Eintrag direkt mit „Unbekannt"-Markierung in die Liste (1146b);
       // blockierte Sender wurden bereits im P2P-Receiver verworfen.
       if (!chat) {
-        const me = loadIdentity();
+        const me = ownIdentityForRoom(transportRoomId);
         const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
         if (me && senderId) {
           const preview = msg.type === 'image' ? 'Bild'
@@ -893,7 +894,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // damit eine spätere Offline-Phase sofort wieder weckt, statt ein altes
         // Drossel-Fenster abzuwarten.
         if (roomId.includes(':')) {
-          const me = loadIdentity();
+          const me = ownIdentityForRoom(roomId);
           const peerId = getPeerIdFromRoomId(roomId, me?.deviceId);
           if (peerId) clearMessageWakeupThrottle(peerId);
           // 999b: Eine stehende Verbindung ist der stärkste Beleg, dass dieses
@@ -946,7 +947,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // damit Name/Bild/Status auch nach Offline-Phasen nachgereicht werden.
     async function flushProfileShare(roomId: string) {
       if (!roomId.includes(':')) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
@@ -987,7 +988,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // alle). Reuse der zwischengespeicherten Signatur — kein Hardware-Touch.
     async function flushDeviceRoster(roomId: string) {
       if (!roomId.includes(':')) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isRosterPeer(peerId)) return;
@@ -1027,7 +1028,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ersten Nicht-Zustellung abbrechen statt weiterzuspringen.
     async function flushGroupEvents(roomId: string) {
       if (!roomId.includes(':')) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
@@ -1098,7 +1099,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     async function flushPendingPocketMoney(roomId: string) {
       const items = loadPocketMoneyPending(roomId);
       for (const item of items) {
-        const me = loadIdentity();
+        const me = ownIdentityForRoom(roomId);
         if (!me) return;
         let ok = false;
         if (item.kind === 'config') {
@@ -1117,7 +1118,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     async function flushPendingGroupAreas(roomId: string) {
       const items = loadGroupAreasPending(roomId);
       for (const config of items) {
-        const me = loadIdentity();
+        const me = ownIdentityForRoom(roomId);
         if (!me) return;
         // 2950e: a peer taken out of the group (or a group I left) gets no
         // queued state any more — the entry goes instead of going out.
@@ -1144,7 +1145,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       send: (item: T, raum: SendRoom, me: { deviceId: string }, ob: string | null) => Promise<boolean>,
       clearOnSendOk: (item: WithReceipt<T>) => void,
     ): Promise<void> {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       ops.ensureDeadlines(roomId);
       await flushReceiptQueue({
@@ -1173,7 +1174,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (`attachmentAckCapable`), dessen Eintrag räumt erst die Quittung, und die
     // kommt erst, wenn die Bytes dort im Speicher liegen.
     async function flushPendingAttachments(roomId: string) {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       attachmentReceipts.ensureDeadlines(roomId);
       await flushReceiptQueue({
@@ -1204,7 +1205,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     async function flushPendingShoppingList(roomId: string) {
       const items = loadShoppingPending(roomId);
       if (items.length === 0) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       for (const payload of items) {
         const ok = await manager.sendShoppingList(roomId, { _t: 'shopping_list_post', senderDeviceId: me.deviceId, payload });
@@ -1247,7 +1248,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     async function flushPendingFamilyRound(roomId: string) {
       const items = loadFamilyRoundPending(roomId);
       for (const round of items) {
-        const me = loadIdentity();
+        const me = ownIdentityForRoom(roomId);
         if (!me) return;
         const ok = await manager.sendFamilyRound(roomId, { _t: 'family_round', senderDeviceId: me.deviceId, round });
         if (ok) removeFamilyRoundPending(roomId, round);
@@ -1296,7 +1297,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     async function flushRestoreAsk(roomId: string) {
       const ask = loadRestoreAsk(roomId);
       if (!ask?.pending) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const ok = await manager.sendHistoryRestoreRequest(roomId, {
         _t: 'history_restore_request',
@@ -1351,7 +1352,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
      * dupliziert also nichts.
      */
     async function flushCalendarResync(roomId: string) {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
       if (!me || !peerId) return;
       const result = await deliverCalendarResync({
@@ -1443,7 +1444,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // `group_msg` an genau diesen Peer nach (sendGroupText mit Einzel-Ziel),
           // damit sie beim Empfänger im Gruppen-Verlauf landen. Ihr Chat-Verlauf
           // liegt unter der groupId, nicht unter dem Pair-Room.
-          const flushMe = loadIdentity();
+          const flushMe = ownIdentityForRoom(roomId);
           const flushPeerId = getPeerIdFromRoomId(roomId, flushMe?.deviceId);
           const delivered1to1: string[] = [];     // 802: bleiben in der Queue (Quittung räumt) — nur fürs Log
           const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
@@ -2000,7 +2001,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
         if (!chat) {
-          const me = loadIdentity();
+          const me = ownIdentityForRoom(roomId);
           const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
           if (me && senderId) {
             if (
@@ -2040,7 +2041,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // bekannten Namen auflösen (Kontakt → geteiltes Profil → Chat-Eintrag);
           // nur wenn nirgends ein echter Name existiert, bleibt die ID als letzte
           // Notlösung. Gleiche Quelle wie der Verwalter-Posteingang (320a).
-          const me = loadIdentity();
+          const me = ownIdentityForRoom(roomId);
           const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
           const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
           let chatName =
@@ -2096,7 +2097,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const chat = loadPersistedChats().find((c) => c.roomId === roomId);
           if (chat) {
             const ct = pendingCallOfferRef.current.callType;
-            const me = loadIdentity();
+            const me = ownIdentityForRoom(roomId);
             const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
             const resolved = senderId ? resolveSenderDisplayName(senderId) : null;
             const nm = resolved && resolved !== senderId ? resolved : chat.name;
@@ -2135,7 +2136,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // nie in den Speicher (und von dort nie auf die eigenen anderen Geräte).
       const invite = parseCalendarInvite(rawInvite);
       if (!invite) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // 2944c #1/#3: DER ORGANISATOR IST AN DER LEITUNG BELEGT, nicht im Paket
@@ -2247,7 +2248,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // eigene Frage: zurück geht nur, woran der Fragende ohnehin schon beteiligt
     // ist (Begründung in `calendar-resync.ts`).
     manager.onHistoryRestoreRequest((roomId, req) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
@@ -2279,7 +2280,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Verlauf würde sonst fremde Sätze als meine eigenen in meinen Chat schreiben
     // (die Seiten werden beim Einsortieren gedreht).
     manager.onHistoryRestoreChunk((roomId, chunk) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
       if (!isRestoreAskOpen(canonical, chunk.requestId)) {
@@ -2303,7 +2304,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 901c: Die gemeinsamen Termine zurück. Gleiche Schranke wie beim Verlauf —
     // nur auf eine eigene, offene Anfrage hin, und nur vom gefragten Kontakt.
     manager.onCalendarResyncOffer((roomId, offer) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
@@ -2330,7 +2331,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // gegen den gespeicherten Organizer geprüft (schließt zugleich die alte
     // fehlende Absender-Prüfung des Kalender-Cancels).
     manager.onCalendarInviteCancel((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 1844: `false` heisst — keine hiesige Einladung zu dieser Kennung, oder
       // der Organisator ist an dieser Leitung nicht belegt. Beides kann sich
@@ -2347,7 +2348,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // is receipted only once it is recorded, so an answer that matches nothing
     // stays queued with its sender instead of vanishing here.
     manager.onCalendarRsvp((roomId, rsvp) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId, me.deviceId));
     });
@@ -2359,7 +2360,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onCalendarProposal((roomId, rawProposal) => {
       const proposal = parseCalendarProposal(rawProposal);
       if (!proposal) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 2944c #4 / 2945 MED: EIN KIND-WUNSCH KOMMT NUR VON EINEM EIGENEN KIND —
       // an der Leitung belegt. Vorher legte jeder Kontakt einen „Wunsch" mit
@@ -2395,7 +2396,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onCalendarProposalResponse((roomId, rawResponse) => {
       const response = parseCalendarProposalResponse(rawResponse);
       if (!response) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       return applyReceivedProposalResponse({
         proposalId: response.proposalId,
@@ -2415,7 +2416,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onEventAlternativeProposal((roomId, rawAlt) => {
       const alt = parseEventAlternativeProposal(rawAlt);
       if (!alt) return neverFiled(DAY_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 2944c #19: der Absender des Gegenvorschlags ist an der Leitung belegt.
       // Ob er auch Eingeladener des Termins ist, prüft das Übernehmen
@@ -2443,7 +2444,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onTaskInvite((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Transport-Peer für Absender-Bindung + Freigabe-Härtung (5.60): der
       // Handler weist gefälschte `senderDeviceId`s ab und entscheidet, ob der
@@ -2498,7 +2499,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
     // konto-gebunden zum Transport-Peer gehören — Prüfung in moments.ts).
     manager.onMomentPost(async (roomId, moment) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // Asynchron seit 1461: die Bytes gehen erst in den Medien-Speicher, dann
@@ -2517,7 +2518,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return applied || isMomentCovered(moment) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
     manager.onMomentRevoke((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (applyRemoteMomentRevoke(msg, peerId)) return FILED;
@@ -2527,7 +2528,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return loadMoments().some((m) => m.id === msg.momentId) ? notYetFiled(CIRCLE_NOT_PLACED_WHY) : FILED;
     });
     manager.onMomentReact((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // 1758l: a duplicate merges without effect and reports success — filed.
@@ -2538,7 +2539,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return applyArchivedMomentReaction(msg, peerId).then((ok) => (ok ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY)));
     });
     manager.onMomentComment((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (applyMomentComment(msg, peerId)) return FILED;
@@ -2590,7 +2591,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
     };
     manager.onGroupCallRing((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
@@ -2636,7 +2637,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }, 30_000);
     });
     manager.onGroupCallCancel((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
@@ -2650,7 +2651,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       });
     });
     manager.onGroupCallKey((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
@@ -2678,7 +2679,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return false;
     };
     const pocketMoneySenderRole = (roomId: string, senderDeviceId: string, childId: string): 'child' | 'guardian' | null => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return null;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(senderDeviceId, peerId)) return null;
@@ -2741,7 +2742,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Transport-Peer UND Mitglied von config.groupId.
     manager.onGroupAreaConfig((roomId, msg) => {
       if (!msg?.config?.groupId) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
@@ -2757,7 +2758,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Mitgliedschaft prüft `applyReceivedPinboardEntry` selbst, LWW je Eintrag.
     manager.onPinboardPost((roomId, msg) => {
       if (!msg?.entry) return neverFiled(CIRCLE_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // Absender-Bindung wie bei den Geschwister-Handlern (bring/poll/cost/budget):
@@ -2778,7 +2779,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Mitglied der Gruppe sein — konto-gebunden zum Peer + in loadGroupMembers.
     manager.onBringList((roomId, msg) => {
       if (!msg?.list?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
@@ -2802,7 +2803,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // kein Fremder eine Liste unter; ein neues Mitglied kommt trotzdem sauber rein.
     manager.onShoppingList((roomId, msg) => {
       if (!msg?.payload) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
@@ -2828,7 +2829,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // konto-gebunden zum Peer + in loadGroupMembers. Merge per Wähler-LWW.
     manager.onPoll((roomId, msg) => {
       if (!msg?.poll?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
@@ -2849,7 +2850,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // konto-gebunden zum Peer + in loadGroupMembers. Merge pro Feld/Zeile/Eintrag.
     manager.onTimetablePlan((roomId, msg) => {
       if (!msg?.plan?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
@@ -2870,7 +2871,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // konto-gebunden zum Peer + in loadGroupMembers. Merge union-nach-Id + LWW.
     manager.onCostItem((roomId, msg) => {
       if (!msg?.item?.groupId || (msg.kind !== 'expense' && msg.kind !== 'settlement')) return neverFiled(CIRCLE_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
@@ -2893,7 +2894,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // der Gruppe + Eigentümer-Regel (prüft die Lib: nur das eigene Budget).
     manager.onBudgetItem((roomId, msg) => {
       if (!msg?.item?.groupId || (msg.kind !== 'config' && msg.kind !== 'entry')) return neverFiled(CIRCLE_MALFORMED_WHY);
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
@@ -2916,7 +2917,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Leitung auch nur einen Puffer dafür anlegt — und noch einmal am Ende,
     // weil sich die Mitgliedschaft während der Übertragung ändern kann.
     const attachmentSenderAdmitted = (roomId: string, info: { senderDeviceId: string; groupId: string; scope?: 'group' | 'task' }): boolean => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return false;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(info.senderDeviceId, peerId)) return false;
@@ -2963,7 +2964,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // keine Autorität: sie trüge nur ihn selbst als Verwalter.
     manager.onFamilyRound((roomId, msg) => {
       if (!msg?.round) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
@@ -2978,7 +2979,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // spricht legitim für den Erstgeräte-Eintrag) — sonst könnte ein Mitglied
     // im Namen eines anderen dessen Status setzen. Analog Gruppen-Events.
     manager.onTaskStatusUpdate((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       if (!handleTaskStatusUpdate(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
         // 1844: `false` heisst Absender nicht belegt ODER ein `done`, das der
@@ -3015,7 +3016,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onTaskListInviteRevoke((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Kein Push-Trigger (stiller Rückzug); die Liste wird nur entscheidungs-
       // offen markiert (Behalten/Löschen-Banner). Die UI zieht über das
@@ -3026,7 +3027,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onTaskInviteRevoke((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       return handleTaskInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId))
         ? FILED
@@ -3034,7 +3035,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onTaskInviteDecline((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Der Austritt eines Mitglieds: übernommen heisst, es steht nicht mehr in
       // der Mitglieder-Liste. `false` heisst, die Aufgabe liegt hier nicht (mehr)
@@ -3050,7 +3051,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // den Urheber, der bestätigen/ablehnen soll. Fälschungen unterdrücken den
     // Push (handleTaskApprovalReport liefert dann false).
     manager.onTaskApprovalReport((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 1975: erst ablegen, dann melden — und quittiert wird das Ablegen. Der
       // eigene Absender-Zweig darunter unterdrückt nur den PUSH; er ist keine
@@ -3073,7 +3074,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Urheber-Entscheidung über eine gemeldete Erledigung (5.60) — Hinweis nur
     // für das gemeldete Mitglied selbst (bestätigt/abgelehnt).
     manager.onTaskApprovalDecision((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       if (!handleTaskApprovalDecision(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
         return notYetFiled(APPROVAL_NOT_APPLIED_WHY);
@@ -3094,7 +3095,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onTaskListInvite((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // 873g/G10: „Vorher absent" merken; Meldung nach handleTaskListInvite und nur wenn
@@ -3126,7 +3127,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     manager.onTaskListItemStatus((roomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       if (!handleTaskListItemStatus(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
         // Wie beim Aufgaben-Status: nicht belegt oder Freigabe-Riegel.
@@ -3153,7 +3154,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // so ist er belegt (Begruendung bei `acceptedForSpace`). Ohne eigene
     // Identitaet gibt es keinen Peer zu bestimmen; dann lehnt der Empfang ab.
     const roomTaskSender = (roomId: string): string | null =>
-      getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
+      getPeerIdFromRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId);
 
     // The change event fires only for a change this device took — the
     // receivers validate shape and sender rights first, so `msg.task` etc. are
@@ -3202,7 +3203,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Felder lokal an, damit der Empfänger sofort einen Gruppen-Eintrag in
     // der Menschen-Liste hat.
     manager.onGroupMessage(async (connRoomId, msg) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(connRoomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // `group_file_start` validiert die groupId nicht (anders als `group_msg`,
       // das sie im Dispatch erzwingt) — ein Paket ohne Gruppe früh raus.
@@ -3595,7 +3596,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // hängt die Quittung, die beim Absender den Eintrag räumt. Im Zweifel
       // `not-yet`: das Ereignis soll dann wiederkommen (**P16**). `never` nur,
       // wo dasselbe Paket hier sicher wieder genauso ausginge.
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(connRoomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
 
       // (1) Absender an die Transport-Identität binden.
@@ -3972,7 +3973,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             groupId: evt.groupId,
             senderDeviceId: evt.senderDeviceId,
             wireName: evt.senderName,
-            myDeviceId: loadIdentity()?.deviceId ?? null,
+            myDeviceId: ownIdentityForRoom(connRoomId)?.deviceId ?? null,
           });
           if (decideNotif('messages', { chatId: evt.groupId }).show) setToast({
             text: `${inviterName} hat dich zur Gruppe „${groupName}" hinzugefügt`,
@@ -4105,7 +4106,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // The sender comes from the pair room (never from the packet); the welcome
     // is taken only from the house's founder (`welcome.ts`).
     manager.onMlsWelcome((roomId, inner) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const senderId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!senderId) return;
@@ -4119,7 +4120,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Geräte-ID speichern. Die Bindung „gehört zu diesem Kontakt" stammt aus dem
     // bereits authentifizierten 1:1-Kanal (peerId der Room).
     manager.onDeviceRoster((roomId, roster) => {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isRosterPeer(peerId)) return;
@@ -4162,7 +4163,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // nicht zu dem gehört. Die Geräte-Liste nebenan macht es seit jeher
       // richtig (`onDeviceRoster` liest das Gegenüber aus der Room-ID und
       // ignoriert das mitgeschickte Feld) — hier jetzt genauso.
-      const myDeviceId = loadIdentity()?.deviceId;
+      const myDeviceId = ownIdentityForRoom(roomId)?.deviceId;
       const roomPeer = myDeviceId ? getPeerIdFromRoomId(roomId, myDeviceId) : null;
       const senderId = share.senderDeviceId;
       if (!isProfileShareSenderAuthorized({ transportPeer: roomPeer, claimedSender: senderId })) return;
@@ -4385,7 +4386,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           activeChatStatusRef.current(msgId, 'pending');
         }
       }
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId, me.publicKeyJwk);
     });
 
@@ -4427,7 +4428,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 1817w: … und zwar NUR über die Gegenseite DIESER Leitung, und nur, wenn
       // wir ihr wirklich etwas hingeschickt haben. Gemessen konnte sonst ein
       // beliebiger Kontakt das Tor für einen DRITTEN öffnen (**S13**, **S17**).
-      const ackMe = loadIdentity()?.deviceId;
+      const ackMe = ownIdentityForRoom(roomId)?.deviceId;
       const ackPeer = ackMe ? getPeerIdFromRoomId(roomId, ackMe) : null;
       if (ackPeer) {
         for (const id of ackIds) {
@@ -4445,7 +4446,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ungelieferte Pakete.
     manager.onDeliveryStateRequest((roomId, since) => {
       if (!shouldAnswerDeliveryState(roomId)) return;
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(roomId);
       const peerDeviceId = getPeerIdFromRoomId(roomId, me?.deviceId);
       if (!peerDeviceId) return;
       void (async () => {
@@ -4486,7 +4487,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // lokalen Verlauf (sender='me'), Datei-Bytes aus der Outbox, Aufgaben/Listen aus
     // dem aktuellen Store-Stand (registerTaskContactRebuilders).
     registerContactRebuilder('msg', async (roomId, domKey) => {
-      const meId = loadIdentity()?.deviceId;
+      const meId = ownIdentityForRoom(roomId)?.deviceId;
       // Der Chat-Verlauf liegt KANONISCH (pro Kontakt), die Leitung/Historie aber pro
       // Transport-Room — sonst liefe die Nachlieferung an ein Zweitgerät ins Leere.
       const canonical = resolveCanonicalRoomId(roomId, meId);
@@ -4845,7 +4846,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!room) return;
       // 1924: Wer uns weckt, ist wach — ein Lebenszeichen. Das Nachlassen der
       // Weckrufe an ihn springt sofort auf das erste Fenster zurück.
-      const waker = getPeerIdFromRoomId(room, loadIdentity()?.deviceId);
+      const waker = getPeerIdFromRoomId(room, ownIdentityForRoom(room)?.deviceId);
       if (waker) clearMessageWakeupThrottle(waker);
       // urgent: Der Weckruf trifft fast immer einen gerade aufgetauten Zombie-Socket.
       manager.ensureFreshConnection(room, true);

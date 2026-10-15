@@ -633,7 +633,7 @@ const kotlinCode = (text) => {
   const routing = cut(HOOK, 'handleWakeupRouting');
   ok(!!routing.node, 'stage: handleWakeupRouting is cut out of the hook');
   const run = routing.node ? drive(routing.text, {
-    ...(await importsFor(HOOK, ['resolveWakeupRoom', 'shouldWakeBack', 'wakeBackGraceMs', 'getPeerIdFromRoomId', 'loadIdentity'])),
+    ...(await importsFor(HOOK, ['resolveWakeupRoom', 'shouldWakeBack', 'wakeBackGraceMs', 'getPeerIdFromRoomId', 'loadIdentity', 'ownIdentityForRoom'])),
     requestDeliveryFrom: (room, opts) => { requested.push({ room, opts }); },
     // 1924: whoever wakes us is awake — a sign of life that resets the easing.
     clearMessageWakeupThrottle: (id) => signsOfLife.push(id),

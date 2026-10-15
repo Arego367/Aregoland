@@ -153,6 +153,9 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
       admitInboxMessage: () => ({ pass: true }),
       // 3301 (F6): no frame here is another own identity's.
       routeIdentityFrame: () => false,
+      // 3301 (H3): the line's own instance of the handler.
+      lineOwner: true,
+      furtherId: null,
       identity: { deviceId: ME, displayName: "Gründerin", publicKeyJwk: {}, privateKeyJwk: {} },
       istEigenesHausAlsGruender: (id, me) => id === SPACE && me === ME,
       isSpaceDead: () => false,

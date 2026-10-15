@@ -403,6 +403,9 @@ ok(!altKick.members.some(m => m.deviceId === MEMBER),
     admitInboxMessage: () => ({ pass: true }),
     // 3301 (F6): no frame here is another own identity's.
     routeIdentityFrame: () => false,
+    // 3301 (H3): the line's own instance of the handler.
+    lineOwner: true,
+    furtherId: null,
     spaceSyncApplyChain: Promise.resolve(),
     readLocal: (k) => (k === "aregoland_spaces" ? JSON.stringify(lokal) : null),
     identity: { deviceId: ME },

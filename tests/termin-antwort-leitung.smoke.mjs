@@ -214,7 +214,7 @@ console.log("\n── Z7 ──");
   const real = await importsFor(HOOK, ["getPeerIdFromRoomId", "notYetFiled", "NO_IDENTITY_WHY", "applyReceivedRsvp"]);
   const log = [];
   let identity = { deviceId: "M1", displayName: "Ich" };
-  const scope = { ...real, loadIdentity: () => identity, applyReceivedRsvp: spy("applyReceivedRsvp", real.applyReceivedRsvp, log) };
+  const scope = { ...real, loadIdentity: () => identity, ownIdentityForRoom: () => identity, applyReceivedRsvp: spy("applyReceivedRsvp", real.applyReceivedRsvp, log) };
   const run = handler.node ? drive(handler.text, scope, { log, name: HOOK }) : null;
   const room = (peer) => [peer, "M1"].sort().join(":");
   const passed = () => log.filter((e) => e.name === "applyReceivedRsvp" && e.call).map((e) => e.args[1]);

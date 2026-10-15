@@ -77,6 +77,7 @@ const { createGroupWithCard } = await import("../src/app/lib/group-create-reques
 const helfer = await import("../src/app/lib/app-helpers.ts");
 const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
+const { ownIdentityForRoom } = await import("../src/app/lib/identities/haus-identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } = await import("../src/app/lib/task-invitations.ts");
 const { decideNotif } = await import("../src/app/lib/notif-gate.ts");
@@ -151,7 +152,7 @@ const manager = {
 };
 const geweckt = [];
 const absenderTeile = {
-  manager, loadIdentity, deliver, groupFanoutServed,
+  manager, loadIdentity, ownIdentityForRoom, deliver, groupFanoutServed,
   addGroupEventPending: ausgang.addGroupEventPending,
   removeGroupEventPending: ausgang.removeGroupEventPending,
   groupEventKey: ausgang.groupEventKey,
@@ -230,7 +231,7 @@ buehne(empfangsQuelle.length > 1000, "der Empfangs-Weg konnte aus dem Hook gesch
 const toasts = [];
 const empfange = baue(empfangsQuelle, {
   ...gruppen, ...chats, ...raeume, ...anker, ...entfernt, ...aufnahme,
-  parkGroupInvitation, loadIdentity,
+  parkGroupInvitation, loadIdentity, ownIdentityForRoom,
   getPeerIdFromRoomId: helfer.getPeerIdFromRoomId,
   resolveGroupSenderName: helfer.resolveGroupSenderName,
   ownShareableName: helfer.ownShareableName,

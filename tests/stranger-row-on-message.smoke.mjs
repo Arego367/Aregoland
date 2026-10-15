@@ -39,6 +39,7 @@ function run({ policy, screened, handshakeName = "Prüf-B" }) {
   const routed = [];
   const scope = {
     loadIdentity: () => ({ deviceId: ME }),
+    ownIdentityForRoom: () => ({ deviceId: ME }),
     resolveCanonicalRoomId: (r) => r,
     loadPersistedChats: () => chats,
     savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },
