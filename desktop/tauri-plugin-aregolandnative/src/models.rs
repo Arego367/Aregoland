@@ -49,6 +49,26 @@ pub struct HardwareKeyResult {
     pub unlocked_device_required: Option<bool>,
 }
 
+/// 597j: answer of `set_autofill_items` — `error` is empty when the copy lies,
+/// `autofill_no_screen_lock` when the phone has no secure screen lock.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AutofillStoreResult {
+    pub stored: bool,
+    #[serde(default)]
+    pub error: String,
+}
+
+/// 597j: what the vault's settings card asks the phone (`autofill_status`).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AutofillStatus {
+    pub supported: bool,
+    pub enabled: bool,
+    pub screen_lock: bool,
+    pub stored: bool,
+}
+
 /// 2949be: one blob of `mirror_seal` / `mirror_open`, standard Base64.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

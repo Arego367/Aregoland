@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Automatisch ausfüllen (597j). Nur Deutsch (KZ-Regel: neue Oberflächen-Texte
+  auf Deutsch). Diese Texte zeichnet Android in fremden Apps, darum stehen sie
+  hier und nicht in de.json.
+-->
+<resources>
+    <string name="autofill_service_label">Aregoland</string>
+    <string name="autofill_source">Aregoland</string>
+    <string name="autofill_code_for">2FA-Code für %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: Ausfüllen bestätigen</string>
+    <string name="autofill_use_screen_lock">Displaysperre verwenden</string>
+</resources>

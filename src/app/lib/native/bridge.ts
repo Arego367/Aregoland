@@ -990,3 +990,53 @@ export function nativeSetDayWidgetData(dataJson: string): Promise<void> {
 // midnight alarm). The native command `refresh_day_widget` stays for older
 // bundles.
 
+
+// ── 597j: Android autofill ────────────────────────────────────────────────
+
+/** Answer of `set_autofill_items`: `error` is `autofill_no_screen_lock` without a secure screen lock. */
+export interface AutofillStoreResult {
+  stored: boolean;
+  error: string;
+}
+
+/** What the vault's settings card shows: is Aregoland the chosen service, is there a screen lock, does a copy lie. */
+export interface AutofillStatus {
+  supported: boolean;
+  enabled: boolean;
+  screenLock: boolean;
+  stored: boolean;
+}
+
+/**
+ * Hands the shell the copy its autofill service fills from (`AutofillVault.kt`):
+ * a JSON list of the vault's entries. `null` outside the Android shell or when
+ * the shell is older than the command.
+ */
+export async function nativeSetAutofillItems(itemsJson: string): Promise<AutofillStoreResult | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    return await invokeNativePlugin<AutofillStoreResult>('set_autofill_items', { itemsJson });
+  } catch {
+    return null;
+  }
+}
+
+/** `null` outside the Android shell or with an older shell. */
+export async function nativeAutofillStatus(): Promise<AutofillStatus | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    return await invokeNativePlugin<AutofillStatus>('autofill_status');
+  } catch {
+    return null;
+  }
+}
+
+/** Opens Android's autofill-service choice with Aregoland preselected; `false` when it could not. */
+export async function nativeOpenAutofillSettings(): Promise<boolean> {
+  if (!hasTauriAndroidShell()) return false;
+  try {
+    return await invokeNativePlugin<boolean>('open_autofill_settings');
+  } catch {
+    return false;
+  }
+}

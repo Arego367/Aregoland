@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Eye, EyeOff, ExternalLink, NotebookPen, Pencil, Search } from "lucide-react";
+import { Copy, Eye, EyeOff, ExternalLink, NotebookPen, Pencil, Search, Settings, Smartphone } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "./StorageFailureNotice";
@@ -13,6 +13,9 @@ import OneTimeCode from "./OneTimeCode";
 import LetterTile from "./passwords/LetterTile";
 import PasswordForm from "./passwords/PasswordForm";
 import AddOtpFlow from "./passwords/AddOtpFlow";
+import AutofillSettingsSheet from "./passwords/AutofillSettingsSheet";
+import { useAutofillStatus } from "@/app/hooks/use-autofill-status";
+import { dismissAutofillHint, isAutofillHintDismissed } from "@/app/lib/passwords/autofill-prefs";
 import { showAppToast } from "@/app/lib/app-toast";
 import { PASSWORDS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import {
@@ -251,6 +254,11 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hintDismissed, setHintDismissed] = useState(() => isAutofillHintDismissed());
+  // Android only: `null` outside the Android shell, so the gear and the hint are absent there.
+  const autofill = useAutofillStatus();
+  const autofillAvailable = !!autofill?.supported;
 
   useEffect(() => {
     const reload = () => setEntries(loadPasswordEntries());
@@ -301,6 +309,11 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        actions={
+          autofillAvailable
+            ? [{ id: "passwords-settings", label: t("passwords.settingsTitle"), icon: Settings, onClick: () => setSettingsOpen(true) }]
+            : undefined
+        }
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
@@ -313,6 +326,37 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             title={t("passwords.storageFullTitle")}
             fullBody={t("passwords.storageFullBody")}
           />
+
+          {/* 597j: the hint goes after „Einrichten" or „Später" and does not stand forever (0.1.12). */}
+          {autofillAvailable && !autofill?.enabled && !hintDismissed && (
+            <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
+              <span className="block">
+                <strong>{t("passwords.autofillHintTitle")}</strong> {t("passwords.autofillHintBody")}
+              </span>
+              <span className="mt-2 flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    dismissAutofillHint();
+                    setHintDismissed(true);
+                  }}
+                >
+                  {t("passwords.autofillHintLater")}
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    dismissAutofillHint();
+                    setHintDismissed(true);
+                    setSettingsOpen(true);
+                  }}
+                >
+                  {t("passwords.autofillHintSetUp")}
+                </Button>
+              </span>
+            </NoticeBox>
+          )}
 
           {entries.length > 0 && (
             <>
@@ -366,6 +410,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           onDelete={editing.entry ? deleteEditing : undefined}
         />
       )}
+      {settingsOpen && <AutofillSettingsSheet entries={entries} onClose={() => setSettingsOpen(false)} />}
       {adding && (
         <AddOtpFlow
           context="list"

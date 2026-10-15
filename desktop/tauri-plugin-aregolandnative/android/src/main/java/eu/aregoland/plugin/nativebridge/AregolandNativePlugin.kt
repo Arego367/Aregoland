@@ -47,6 +47,7 @@ import org.json.JSONArray
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
 import eu.aregoland.plugin.nativebridge.day.DayWidgetShared
+import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -76,6 +77,11 @@ class NotifPrefsArgs {
 @InvokeArg
 class NotifTextsArgs {
     var textsJson: String? = null
+}
+
+@InvokeArg
+class AutofillItemsArgs {
+    var itemsJson: String? = null
 }
 
 @InvokeArg
@@ -916,6 +922,42 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             Log.w(TAG, "mirrorOpen failed", t)
             invoke.reject(t.message ?: t.javaClass.simpleName)
         }
+    }
+
+    /**
+     * 597j: the copy the autofill service may fill from (index + sealed secrets,
+     * `AutofillVault`). Resolves { stored, error } — `error` is
+     * `autofill_no_screen_lock` when the phone has no secure screen lock.
+     */
+    @Command
+    fun setAutofillItems(invoke: Invoke) {
+        val args = invoke.parseArgs(AutofillItemsArgs::class.java)
+        val error = AutofillSettings.save(activity.applicationContext, args.itemsJson ?: "[]")
+        if (error != null) Log.w(TAG, "setAutofillItems: $error")
+        val ret = JSObject()
+        ret.put("stored", error == null)
+        ret.put("error", error ?: "")
+        invoke.resolve(ret)
+    }
+
+    /** 597j: { supported, enabled, screenLock, stored } for the vault's settings card. */
+    @Command
+    fun autofillStatus(invoke: Invoke) {
+        val st = AutofillSettings.status(activity.applicationContext)
+        val ret = JSObject()
+        ret.put("supported", st.supported)
+        ret.put("enabled", st.enabled)
+        ret.put("screenLock", st.screenLock)
+        ret.put("stored", st.stored)
+        invoke.resolve(ret)
+    }
+
+    /** 597j: opens Android's autofill-service choice: { value: Boolean }. */
+    @Command
+    fun openAutofillSettings(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("value", AutofillSettings.openSettings(activity))
+        invoke.resolve(ret)
     }
 
     /** Entfernt den Hardware-Schlüssel-Eintrag: { value: Boolean }. */

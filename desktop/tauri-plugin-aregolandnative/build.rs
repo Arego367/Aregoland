@@ -53,6 +53,10 @@ const COMMANDS: &[&str] = &[
     // 2949be: the native IndexedDB mirror, sealed with an AndroidKeyStore key.
     "mirror_seal",
     "mirror_open",
+    // 597j: Android autofill — the copy, the status card, the system choice.
+    "set_autofill_items",
+    "autofill_status",
+    "open_autofill_settings",
 ];
 
 fn main() {

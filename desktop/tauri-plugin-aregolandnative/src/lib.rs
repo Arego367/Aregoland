@@ -118,6 +118,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::set_call_audio_mode,
             commands::mirror_seal,
             commands::mirror_open,
+            commands::set_autofill_items,
+            commands::autofill_status,
+            commands::open_autofill_settings,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

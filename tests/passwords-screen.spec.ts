@@ -29,6 +29,8 @@ test.describe('Tresor', () => {
   test('Liste: Filter, Suche, Code in der Zeile', async ({ page }) => {
     await mount(page);
     await expect(host(page).getByRole('radio', { name: 'Alle · 2' })).toBeChecked();
+    // 597j: Ausfüllen ist Android-Sache — im Browser steht weder der Hinweis noch die Karte.
+    await expect(host(page).getByText('Direkt in anderen Apps ausfüllen.')).toHaveCount(0);
     await expect(host(page).getByRole('radio', { name: 'Passwörter · 2' })).toBeVisible();
     await host(page).getByRole('radio', { name: '2FA-Codes · 1' }).click();
     await expect(host(page).locator('li')).toHaveCount(1);

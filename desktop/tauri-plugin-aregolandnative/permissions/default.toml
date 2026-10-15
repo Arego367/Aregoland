@@ -51,4 +51,7 @@ permissions = [
     "allow-set-call-audio-mode",
     "allow-mirror-seal",
     "allow-mirror-open",
+    "allow-set-autofill-items",
+    "allow-autofill-status",
+    "allow-open-autofill-settings",
 ]

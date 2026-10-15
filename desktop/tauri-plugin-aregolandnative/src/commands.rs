@@ -7,8 +7,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, MediaRangeResult, MirrorBlob,
-    SetRemindersResult, ShellInfo, SignatureResult,
+    AutofillStatus, AutofillStoreResult, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult,
+    MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::AregolandNativeExt;
 use crate::Result;
@@ -409,6 +409,25 @@ pub(crate) fn mirror_seal<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Re
 #[tauri::command]
 pub(crate) fn mirror_open<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
     app.aregolandnative().mirror_open(data_b64)
+}
+
+/// 597j: the copy Android's autofill service fills from (`AutofillVault.kt`):
+/// a JSON list of the vault's entries. Desktop: nothing to store, `stored: false`.
+#[tauri::command]
+pub(crate) fn set_autofill_items<R: Runtime>(app: AppHandle<R>, items_json: String) -> Result<AutofillStoreResult> {
+    app.aregolandnative().set_autofill_items(items_json)
+}
+
+/// 597j: is Aregoland the chosen autofill service, is there a screen lock, does a copy lie.
+#[tauri::command]
+pub(crate) fn autofill_status<R: Runtime>(app: AppHandle<R>) -> Result<AutofillStatus> {
+    app.aregolandnative().autofill_status()
+}
+
+/// 597j: opens Android's autofill-service choice with Aregoland preselected.
+#[tauri::command]
+pub(crate) fn open_autofill_settings<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    app.aregolandnative().open_autofill_settings()
 }
 
 /// Melder für ein natives Plugin-Ereignis anmelden (`addPluginListener` im JS).

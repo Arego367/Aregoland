@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.AppVisibility
+import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
 import eu.aregoland.plugin.nativebridge.AregolandFcmService
 import eu.aregoland.plugin.nativebridge.AregolandLocation
 import eu.aregoland.plugin.nativebridge.CallAudioRouter
@@ -298,6 +299,20 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 }
                 call.resolve(JSONObject().put("dataB64", out))
             }
+            // 597j: Android autofill — the copy it fills from, the settings card's status, the system choice.
+            "set_autofill_items" -> {
+                val error = AutofillSettings.save(ctx, call.str("itemsJson"))
+                if (error != null) Log.w(TAG, "setAutofillItems: $error")
+                call.resolve(JSONObject().put("stored", error == null).put("error", error ?: ""))
+            }
+            "autofill_status" -> {
+                val st = AutofillSettings.status(ctx)
+                call.resolve(
+                    JSONObject().put("supported", st.supported).put("enabled", st.enabled)
+                        .put("screenLock", st.screenLock).put("stored", st.stored),
+                )
+            }
+            "open_autofill_settings" -> call.resolve(JSONObject().put("value", AutofillSettings.openSettings(activity)))
             "mirror_open" -> {
                 val out = try {
                     MirrorSealKey.open(call.str("dataB64"))

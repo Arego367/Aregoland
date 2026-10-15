@@ -11,8 +11,8 @@ use tauri::{
 };
 
 use crate::models::{
-    BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, LocationFix,
-    MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
+    AutofillStatus, AutofillStoreResult, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult,
+    LocationFix, MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -45,6 +45,13 @@ struct SetQuietHoursPayload {
 #[serde(rename_all = "camelCase")]
 struct SetNotifPrefsPayload {
     prefs_json: String,
+}
+
+// 597j: the vault's entries for the autofill service.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AutofillItemsPayload {
+    items_json: String,
 }
 
 // 2958: Notification texts of the page's language — interface texts only.
@@ -478,6 +485,25 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn mirror_open(&self, data_b64: String) -> crate::Result<MirrorBlob> {
         let r: MirrorBlob = self.0.run_mobile_plugin("mirrorOpen", MirrorBlob { data_b64 })?;
         Ok(r)
+    }
+
+    // ── 597j: autofill ──────────────────────────────────────────────────────
+
+    pub fn set_autofill_items(&self, items_json: String) -> crate::Result<AutofillStoreResult> {
+        let r: AutofillStoreResult = self
+            .0
+            .run_mobile_plugin("setAutofillItems", AutofillItemsPayload { items_json })?;
+        Ok(r)
+    }
+
+    pub fn autofill_status(&self) -> crate::Result<AutofillStatus> {
+        let r: AutofillStatus = self.0.run_mobile_plugin("autofillStatus", ())?;
+        Ok(r)
+    }
+
+    pub fn open_autofill_settings(&self) -> crate::Result<bool> {
+        let r: BoolResult = self.0.run_mobile_plugin("openAutofillSettings", ())?;
+        Ok(r.value)
     }
 
     /// Melder anmelden. Die Nutzlast geht 1:1 an die `registerListener`-Methode

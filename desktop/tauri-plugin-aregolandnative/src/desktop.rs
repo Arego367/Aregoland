@@ -16,8 +16,8 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult,
-    ShellInfo, SignatureResult,
+    AutofillStatus, AutofillStoreResult, BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult,
+    MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::Error;
 
@@ -257,5 +257,18 @@ impl<R: Runtime> AregolandNative<R> {
         crate::mirror_seal::open(&data_b64)
             .map(|data_b64| MirrorBlob { data_b64 })
             .map_err(Error::Other)
+    }
+
+    // 597j: autofill is Android's; the desktop has nothing to store or open.
+    pub fn set_autofill_items(&self, _items_json: String) -> crate::Result<AutofillStoreResult> {
+        Ok(AutofillStoreResult { stored: false, error: String::new() })
+    }
+
+    pub fn autofill_status(&self) -> crate::Result<AutofillStatus> {
+        Ok(AutofillStatus::default())
+    }
+
+    pub fn open_autofill_settings(&self) -> crate::Result<bool> {
+        Ok(false)
     }
 }

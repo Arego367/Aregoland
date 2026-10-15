@@ -76,6 +76,20 @@ val pruefeFaelligRechnung by tasks.registering(JavaExec::class) {
     )
 }
 
+// 597j: dieselbe Art Pruef-Lauf fuer die reine Logik des Ausfuell-Dienstes
+// (2FA-Codes gegen die RFC-Pruefwerte, Zuordnung Seite/App → Eintrag).
+val pruefeAusfuellLogik by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "2FA-Codes und Seiten-Zuordnung des Ausfuell-Dienstes gegen AutofillTotp/AutofillMatch pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.autofill.AutofillLogicCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
 dependencies {
     // Nur fuer den Pruef-Lauf oben — kotlin-stdlib liegt ohnehin schon im Baum
     // (das Kotlin-Plugin bringt sie mit), das hier holt sie nur als schlichte

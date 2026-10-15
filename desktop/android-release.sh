@@ -784,6 +784,11 @@ fi
 log "Faellig-Rechnung der Erinnerungen pruefen (Gradle, ohne Geraet)…"
 ( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung ) \
   || fail "Pruefung der Faellig-Rechnung fehlgeschlagen — die Erinnerungen wuerden zur falschen Zeit (oder gar nicht) klingeln. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+# 597j: the autofill service's pure logic — the 2FA code it fills must be the
+# RFC one, and a look-alike page or app must get nothing.
+log "Ausfuell-Logik pruefen (2FA-Codes, Seiten-Zuordnung)…"
+( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAusfuellLogik ) \
+  || fail "Pruefung der Ausfuell-Logik fehlgeschlagen — falsche 2FA-Codes oder Passwoerter fuer fremde Seiten. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
 
 # Step 5c — the build must not have rewritten Cargo.lock (cover sheet 2177).
 # Gradle starts cargo itself, no `--locked` reaches it; this is the check.
