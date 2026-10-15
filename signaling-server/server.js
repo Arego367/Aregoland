@@ -8213,10 +8213,12 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
     const meine = [...getLinkedDeviceIds(frager)];
     if (meine.length) {
       const ph = meine.map(() => '?').join(',');
-      const rows = db.exec(
+      // 3301ab: a 12–17 child's profile is no family reason — the guardian
+      // never learns which profiles exist.
+      const rows = withoutGuardianHiddenProfiles(db.exec(
         `SELECT device_id FROM user_auth WHERE guardian_1 IN (${ph}) OR guardian_2 IN (${ph})`,
         [...meine, ...meine]
-      );
+      ));
       if (rows.length) {
         for (const [kind] of rows[0].values) {
           for (const d of getAccountLinkedDeviceIds(kind)) familie.add(deviceIdHex(d) || d);
@@ -15961,6 +15963,23 @@ function markChildLinkRequestsSpent(childId) {
  */
 function isChildSelfDetermined(childId) {
   return getAccountFsk(childId) >= SELF_DETERMINATION_FSK;
+}
+
+/**
+ * 3301 (CEO 3301ab): a 12–17 child's separated profiles never stand in the
+ * guardian's `linked_children` — the guardian sees the account and its real
+ * devices, never which profiles exist (3023: from 12 the guardian is told
+ * nothing; the separation is outward only). The guardian's rules still apply
+ * to the profile rows here on the server (`guardian_1/2` stay on them).
+ */
+function isProfileHiddenFromGuardian(childId) {
+  return !!findProfileOfDevice(childId) && isChildSelfDetermined(childId);
+}
+
+/** The child rows of a guardian query without the hidden profile rows (3301ab). */
+function withoutGuardianHiddenProfiles(rows) {
+  if (!rows.length) return rows;
+  return [{ ...rows[0], values: rows[0].values.filter(r => !isProfileHiddenFromGuardian(r[0])) }];
 }
 
 /**
@@ -25816,14 +25835,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 417: öffentliche AL-ID des Kindes mitliefern (LEFT JOIN al_id_registry,
         // kind='person'). So zeigt die Verwalter-Liste die Aregoland-ID statt der
         // internen Geräte-ID, solange (noch) kein Kind-Name vorliegt.
-        const childRows = db.exec(
+        const childRows = withoutGuardianHiddenProfiles(db.exec(
           `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
                   ua.calls_enabled, ua.max_call_participants, reg.al_id
            FROM user_auth ua
            LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
           [...guardianIds, ...guardianIds]
-        );
+        ));
         const childDeviceIds = childRows.length ? childRows[0].values.map(r => r[0]) : [];
         // Aufgabe 503c: Mehrere Geräte DESSELBEN Kind-Menschen (gleicher Account-
         // Anker = eudi_hash) zu EINER Kind-Karte gruppieren — der Verwalter sah
@@ -34964,13 +34983,13 @@ wss.on('connection', (ws, req) => {
       // 417: öffentliche AL-ID des Kindes mitliefern (LEFT JOIN al_id_registry,
       // kind='person') — analog /whoami. Verwalter-Liste zeigt die Aregoland-ID
       // statt der internen Geräte-ID, solange kein Kind-Name vorliegt.
-      const linkedRows = db.exec(
+      const linkedRows = withoutGuardianHiddenProfiles(db.exec(
         `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit, reg.al_id
          FROM user_auth ua
          LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
          WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
         [...guardianIds, ...guardianIds]
-      );
+      ));
       const linkedChildren = linkedRows.length ? linkedRows[0].values.map(r => {
         return {
           child_id: r[0], fsk_stufe: r[1], nickname_self_edit: !!r[2], al_id: r[3] ?? null,
