@@ -755,7 +755,9 @@ export default function SecuritySettingsTab({
 
               <p className="text-xs text-fg-muted">
                 {t('settings.linkSafetySources')}:{' '}
-                {LINK_SAFETY_SOURCES.map(s => `${s.name} (${s.license})`).join(', ')}
+                {/* Der echte Download-Host steht mit dabei: der Name allein verrät
+                    nicht, wohin das Gerät beim Anschalten wirklich fragt (3256e). */}
+                {LINK_SAFETY_SOURCES.map(s => `${s.name} (${s.license}, ${new URL(s.url).host})`).join(', ')}
               </p>
             </div>
           </CollapsibleSection>

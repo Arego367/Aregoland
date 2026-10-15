@@ -86,6 +86,13 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
     await expect(page.getByText(/liegen auf diesem Gerät/)).toHaveCount(0);
   });
 
+  test('Quellen-Zeile nennt die echten Download-Hosts', async ({ page }) => {
+    await mount(page, { language: 'de' });
+    const line = page.getByText(/^Quellen:/);
+    await expect(line).toContainText('raw.githubusercontent.com');
+    await expect(line).toContainText('malware-filter.gitlab.io');
+  });
+
   test('Anschalten lädt genau die zwei Quellen und legt sie ab', async ({ page }) => {
     await mount(page, { language: 'de' });
 
