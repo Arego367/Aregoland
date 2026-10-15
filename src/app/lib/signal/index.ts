@@ -15,7 +15,7 @@
 import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
 import { SignalStore } from './signal-store';
-import { activeSignalIdentityId } from './identity-scope';
+import { identityFor } from '@/app/lib/identities/resolver';
 
 export { SignalStore } from './signal-store';
 export { initializeKeyManager, canonicalBundleString } from './key-manager';
@@ -81,9 +81,9 @@ const memoKey = (identityId: string | null) => identityId ?? '';
  * Initialisiert Signal Protocol — lädt bestehende Identität aus IndexedDB
  * oder generiert eine neue. Memoisiert je Identität: alle (auch nebenläufigen)
  * Aufrufe für dieselbe Identität teilen sich EINE (siehe Kommentar oben).
- * Ohne Argument: die Identität dieser Seite (`activeSignalIdentityId`).
+ * Ohne Argument: die Identität dieser Seite (`identityFor`, 3301).
  */
-export function initializeSignal(identityId: string | null = activeSignalIdentityId()): Promise<SignalIdentity> {
+export function initializeSignal(identityId: string | null = identityFor()): Promise<SignalIdentity> {
   const key = memoKey(identityId);
   let promise = identityPromises.get(key);
   if (!promise) {

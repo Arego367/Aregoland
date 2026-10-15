@@ -6,7 +6,7 @@
 // pro Gerät, Multi-Device-Sync (jedes Gerät führt eigenen MLS-State), UI-
 // Lock-Indikator, automatischer Switch ab Schwelle.
 
-import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
+import { identityFor } from '@/app/lib/identities/resolver';
 
 export type Mls = typeof import('ts-mls');
 
@@ -131,7 +131,7 @@ const cachedRegistrationIds = new Map<string, number>();
  *  Identität dieser Seite. Erstaufruf lädt das Signal-Modul, weitere Aufrufe
  *  sind synchron. */
 export async function getMlsRegistrationId(): Promise<number> {
-  const identityId = activeSignalIdentityId();
+  const identityId = identityFor();
   const cached = cachedRegistrationIds.get(identityId ?? "");
   if (cached !== undefined) return cached;
   const signal = await import("@/app/lib/signal");

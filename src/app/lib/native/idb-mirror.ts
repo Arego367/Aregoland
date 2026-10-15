@@ -39,7 +39,8 @@
  */
 
 import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
-import { SIGNAL_STORE_DB, activeSignalIdentityId, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
+import { SIGNAL_STORE_DB, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
+import { identityFor } from '@/app/lib/identities/resolver';
 
 /** Schema-Beschreibung einer gespiegelten DB — MUSS zum openDb() des
  *  Quell-Moduls passen (DB_NAME/DB_VERSION/Stores dort sind die Wahrheit). */
@@ -104,7 +105,7 @@ export function mirrorSpecFor(dbName: string): MirroredDbSpec | undefined {
  * restored when it is active again (a switch reloads the page).
  */
 export function mirroredDbSpecs(): MirroredDbSpec[] {
-  const identityId = activeSignalIdentityId();
+  const identityId = identityFor();
   const own = identityId ? mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, identityId)) : undefined;
   return own ? [...IDB_MIRROR_DBS, own] : IDB_MIRROR_DBS;
 }

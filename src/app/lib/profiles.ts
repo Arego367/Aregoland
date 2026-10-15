@@ -21,6 +21,10 @@
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
 import { signIdentityUnlink, signIdentitySeparate, type UserIdentity, EUDI_HASH_KEY, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import { writeLocal, placeLocal, dropLocal, localKey, localKeyFamily, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
+import {
+  IDENTITIES_KEY_NAME, IDENTITY_BINDINGS_KEY_NAME, forgetIdentity, getIdentity, putIdentity, updateIdentity,
+  type IdentityRecord,
+} from "@/app/lib/identities/registry";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
   stays: "device",
@@ -61,6 +65,10 @@ const NON_PROFILE_SCOPED_KEYS = new Set([
   // has to still say A, so the next start sees a foreign plan and clears it
   // (claimReminderPlan in reminder-store.ts).
   "aregoland_reminder_plan_owner",
+  // 3301: the identities of this person and their bindings are one list for
+  // the whole device, not a profile's stand — a switch must not take them away.
+  IDENTITIES_KEY_NAME,
+  IDENTITY_BINDINGS_KEY_NAME,
 ]);
 
 export interface ProfileMeta {
@@ -173,7 +181,10 @@ function mirrorMetaIntoSnapshot(meta: ProfileMeta): void {
 /** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
 export function ensureProfilesInitialized(currentIdentityDeviceId: string | null): ProfileMeta[] {
   const profiles = listProfiles();
-  if (profiles.length > 0) return profiles;
+  if (profiles.length > 0) {
+    syncIdentityRegistry();
+    return profiles;
+  }
   if (!currentIdentityDeviceId) return [];
   // Legacy-Profil eintragen (= bisheriges Konto wird als „Persönlich" erfasst).
   // 2941e: Liegt die Kopie der eigenen Zeile im Namespace, war hier schon eine
@@ -189,7 +200,63 @@ export function ensureProfilesInitialized(currentIdentityDeviceId: string | null
   };
   setProfilesMeta([legacy]);
   setActiveProfileId(legacy.id);
+  syncIdentityRegistry();
   return [legacy];
+}
+
+// ── 3301: separated profiles in the identity registry ───────────────────────
+
+/** A value of a profile's namespace — the plain key when it is active, else its put-away stand. */
+function readProfileValue(profileId: string, key: string): string | null {
+  const name = profileId === getActiveProfileId() ? key : `${profileSnapshotPrefix(profileId)}${key}`;
+  try { return localStorage.getItem(name); } catch { return null; }
+}
+
+/**
+ * The identity record of a separated profile, from what lies in its namespace:
+ * its outward name (`aregoland_identity.displayName`), its picture
+ * (`aregoland_profile.avatarBase64`) and its AL-ID. `null` for a profile that
+ * runs under the main identity — that is no record (`registry.ts`).
+ */
+function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): IdentityRecord | null {
+  if (!meta.isSeparated) return null;
+  let nickname = before?.nickname ?? "";
+  let avatar = before?.avatar ?? null;
+  try {
+    const own = JSON.parse(readProfileValue(meta.id, "aregoland_identity") ?? "null") as { displayName?: unknown } | null;
+    const name = typeof own?.displayName === "string" ? own.displayName.trim() : "";
+    if (name && name !== meta.deviceId) nickname = name;
+  } catch { /* unreadable — the record keeps what it had */ }
+  try {
+    const profile = JSON.parse(readProfileValue(meta.id, "aregoland_profile") ?? "null") as { avatarBase64?: unknown } | null;
+    if (profile && typeof profile === "object") avatar = typeof profile.avatarBase64 === "string" && profile.avatarBase64 ? profile.avatarBase64 : null;
+  } catch { /* unreadable — the record keeps what it had */ }
+  const deviceIds = before?.deviceIds.includes(meta.deviceId)
+    ? before.deviceIds
+    : [...(before?.deviceIds ?? []), meta.deviceId];
+  return {
+    id: meta.id,
+    deviceIds,
+    alId: getProfileAlId(meta.id) ?? before?.alId ?? null,
+    nickname,
+    avatar,
+    createdAt: before?.createdAt || meta.createdAt,
+    hidden: meta.isHidden,
+  };
+}
+
+/**
+ * 3301 (F1): every separated profile lying on this device — listed or found as
+ * a put-away stand — stands in the identity registry, and its record follows
+ * what the profile knows about itself. Run at every start. Records are never
+ * dropped here: an identity goes only through its own delete path.
+ */
+export function syncIdentityRegistry(): void {
+  for (const meta of [...listProfiles(), ...listOrphanProfileSnapshots()]) {
+    const before = getIdentity(meta.id);
+    const record = identityRecordOf(meta, before);
+    if (record && JSON.stringify(record) !== JSON.stringify(before)) putIdentity(record);
+  }
 }
 
 // ── Storage-Namespace-Swap ───────────────────────────────────────────────────
@@ -533,6 +600,10 @@ export async function createSeparatedProfile(
   }
   // 2941e: Die eigene Zeile gleich mit ins neue Namespace (Bemühen).
   writeLocal(PROFILE_SELF_META_KEY, JSON.stringify(meta));
+  // 3301: the new profile is an identity of its own. Best effort: the next
+  // start puts it in from the profile list (`syncIdentityRegistry`).
+  const record = identityRecordOf(meta, null);
+  if (record) putIdentity(record);
 
   return meta;
 }
@@ -554,6 +625,11 @@ export function followActiveProfileDevice(previousDeviceId: string, nextDeviceId
   const next = { ...own, deviceId: nextDeviceId };
   if (!setProfilesMeta(profiles.map((p) => (p === own ? next : p)))) return false;
   mirrorMetaIntoSnapshot(next);
+  // 3301: the identity now stands under the new id, not the dead one.
+  const record = getIdentity(own.id);
+  if (record) {
+    updateIdentity(own.id, { deviceIds: [...record.deviceIds.filter((d) => d !== previousDeviceId && d !== nextDeviceId), nextDeviceId] });
+  }
   return true;
 }
 
@@ -600,6 +676,9 @@ export async function deleteProfile(
 
   // Lokalen Snapshot löschen
   dropProfileSnapshot(profileId);
+  // 3301: its identity and every binding to it go — before the Signal store,
+  // which the sweep keeps while the registry still names it.
+  forgetIdentity(profileId);
   // 3277: a separated profile's own Signal store goes too (private identity
   // key, sessions). Best effort: what stays is swept at the next start.
   // 3284: a non-separated profile has no store of its own — it runs under the
@@ -654,6 +733,7 @@ export function leaveDeletedProfile(): "switched" | "alone" {
   if (!target) return "alone";
   switchProfile(target.id);
   dropProfileSnapshot(activeId);
+  forgetIdentity(activeId);
   setProfilesMeta(listProfiles().filter((p) => p.id !== activeId));
   return "switched";
 }
@@ -698,4 +778,6 @@ export function setProfileHidden(profileId: string, hidden: boolean): void {
   // 2941e: Die Kopie im Schnappschuss mitführen — sonst käme ein verstecktes
   // Profil nach verlorener Liste als sichtbares zurück (siehe `orphanMetaFor`).
   mirrorMetaIntoSnapshot(profiles[idx]);
+  // 3301: hidden mode is a property of the identity (it does not travel).
+  updateIdentity(profileId, { hidden });
 }

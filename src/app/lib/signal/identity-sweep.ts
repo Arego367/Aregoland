@@ -11,6 +11,7 @@
 
 import { dropIdbMirrorFile, listIdbMirrorDbs } from '@/app/lib/native/idb-mirror';
 import { SIGNAL_META_DB, SIGNAL_STORE_DB, activeSignalIdentityId, signalDbIdentity, signalDbName } from './identity-scope';
+import { listIdentities } from '@/app/lib/identities/registry';
 
 /** Prefix of a profile's put-away stand (`profiles.ts`), read raw like identity-scope.ts. */
 const SNAPSHOT_PREFIX = '__p_';
@@ -57,6 +58,9 @@ export async function sweepLeftSignalIdentities(keep: Iterable<string>): Promise
   const kept = new Set(keep);
   const active = activeSignalIdentityId();
   if (active) kept.add(active);
+  // 3301: every identity the registry still holds keeps its store — it is in
+  // use (or will be again) whether or not a profile row points at it.
+  for (const own of listIdentities()) kept.add(own.id);
   // Whatever still has a put-away stand here (`__p_<id>__…`, profiles.ts) is
   // kept too, even if the caller missed it: what this drops cannot come back.
   for (let i = 0; i < localStorage.length; i++) {

@@ -22,7 +22,8 @@ import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType, SignedPreKeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
 import type { SignalStore } from './signal-store';
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { SIGNAL_META_DB, activeSignalIdentityId, signalDbName } from './identity-scope';
+import { SIGNAL_META_DB, signalDbName } from './identity-scope';
+import { identityFor } from '@/app/lib/identities/resolver';
 
 // Exportiert, damit Tests den Wert direkt prüfen können (statt den Quelltext per
 // Suchmuster zu lesen); die Spec dazu fiel im Schnitt 2870a69d.
@@ -181,7 +182,7 @@ export interface KeyManagerResult {
 export async function initializeKeyManager(
   deviceId: string,
   signingKey: SigningKey,
-  identityId: string | null = activeSignalIdentityId(),
+  identityId: string | null = identityFor(),
 ): Promise<KeyManagerResult> {
   // 1. Identity laden oder generieren — 2943 (G MED 4): through the ONE
   // memoised `initializeSignal`, never a second store of its own. On a fresh
