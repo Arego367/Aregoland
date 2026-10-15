@@ -153,7 +153,9 @@ import {
   savePendingChatClear,
   loadContactStatuses, setContactStatus,
   type ContactStatus,
+  chatPeerId,
 } from "@/app/lib/chats";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
@@ -345,7 +347,7 @@ export default function App() {
   // Profil/QR-Code/Einstellungen/Hilfe auch wieder in den Chat zurück.
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather" | "chatConversation">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
-  const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(notificationStart?.chat ?? null);
+  const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string; identityId?: string; peerId?: string } | null>(notificationStart?.chat ?? null);
   /**
    * 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen).
    *
@@ -605,7 +607,7 @@ export default function App() {
   useEffect(() => { pruneDrafts(); }, []);
   // 448bd: Ref auf openChat, damit der „neue Nachricht"-Toast (use-p2p-handlers,
   // vor openChat instanziiert) beim Antippen direkt in den Chat führen kann.
-  const openChatRef = useRef<((chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => void) | null>(null);
+  const openChatRef = useRef<((chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string; identityId?: string; peerId?: string }) => void) | null>(null);
 
   /**
    * Support #91: Ein Deep-Link (Einladungs-Link, angetippte Benachrichtigung)
@@ -1673,7 +1675,7 @@ export default function App() {
 
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
-  const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {
+  const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string; identityId?: string; peerId?: string }) => {
     // 955: Ein offener Chat erledigt einen noch vorgemerkten Melde-Tap — egal ob
     // ihn die Meldung selbst geöffnet hat oder der Nutzer von Hand. Sonst risse
     // eine später eintreffende, ganz andere Nachricht den Bildschirm weg.
@@ -1783,7 +1785,11 @@ export default function App() {
     }
     const persisted = loadPersistedChats().find((c) => c.id === entry.id);
     if (persisted) {
-      openChat(entry.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+      openChat(entry.id, {
+        id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId,
+        // 3301 (H4c): a profile's conversation keeps whose it is.
+        ...(persisted.identityId ? { identityId: persisted.identityId, peerId: persisted.peerId } : {}),
+      });
       return;
     }
     // Eintrag aus Anruf-Log oder Kontakten ohne Chat → wie handleStartChat
@@ -3140,8 +3146,12 @@ export default function App() {
     // Fan-out geht durch die Zustell-Tür und weckt die nicht erreichten Ziele
     // selbst. Hier steht nur noch, WOMIT geweckt werden darf (eigenes Gerät +
     // Schlüssel), nicht mehr, wen und mit welcher Sorte.
-    const { delivered } = await fanOutText(manager, me.deviceId, data.id, text, msgId, {
-      deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
+    // 3301 (H4c): a conversation of a further own identity is sent AS that
+    // identity — its id, its key, its line — to its peer (`peerId`).
+    const speaker = data.identityId ? ownIdentityForRoom(roomId) : me;
+    if (!speaker) return false;
+    const { delivered } = await fanOutText(manager, speaker.deviceId, chatPeerId(data), text, msgId, {
+      deviceId: speaker.deviceId, publicKeyJwk: speaker.publicKeyJwk, signingKey: getSigningKey(speaker),
     }, sentAt);
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
@@ -3239,8 +3249,11 @@ export default function App() {
     // 1661: 873h/G2 („die Datei weckt mit kind 'file'") steht jetzt als Spalte in
     // der Zeile `file` und nicht mehr hier — die Tür weckt die nicht erreichten
     // Ziele selbst und nimmt die Weck-Sorte aus der Tabelle.
-    const { delivered } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId, {
-      deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
+    // 3301 (H4c): as the conversation's own identity, like the text.
+    const speaker = data.identityId ? ownIdentityForRoom(roomId) : me;
+    if (!speaker) return false;
+    const { delivered } = await fanOutFile(manager, speaker.deviceId, chatPeerId(data), fileData, fileName, fileMime, msgId, {
+      deviceId: speaker.deviceId, publicKeyJwk: speaker.publicKeyJwk, signingKey: getSigningKey(speaker),
     }, mediaId, sentAt);
     return delivered;
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
@@ -3255,7 +3268,8 @@ export default function App() {
     // wartende Nachricht nachgezogen. Ein vor der Verengung eingereihter
     // Eintrag läge im engen Satz nicht mehr und ginge beim nächsten Flush als
     // ALTE Fassung raus (S15).
-    const me = loadIdentity();
+    // 3301 (H4c): the own identity on this side of the conversation's room.
+    const me = ownIdentityForRoom(roomId);
     const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
     if (me && peerId) {
       for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
@@ -3290,7 +3304,8 @@ export default function App() {
     // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
     // Der WEITE Satz, aus demselben Grund wie beim Bearbeiten (1561): einen
     // Room zu viel zu räumen ist folgenlos, einen zu wenig nicht.
-    const me = loadIdentity();
+    // 3301 (H4c): the own identity on this side of the conversation's room.
+    const me = ownIdentityForRoom(roomId);
     const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
     if (me && peerId) {
       for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
@@ -4374,7 +4389,8 @@ export default function App() {
 
         {screenOpen && currentScreen === "chatConversation" && activeChatData && (
           <ChatScreen
-            chatId={activeChatData.id}
+            // 3301 (H4c): the peer — for a profile's conversation its `peerId`.
+            chatId={chatPeerId(activeChatData)}
             chatName={activeChatData.name}
             chatAvatar={activeChatData.avatarUrl}
             isGroup={activeChatData.isGroup}

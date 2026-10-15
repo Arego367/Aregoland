@@ -22,6 +22,7 @@ import {
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
   loadAllPendingFiles,
+  identityChatRowFor,
 } from "@/app/lib/chats";
 import {
   forgetContactSend,
@@ -168,6 +169,7 @@ import {
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
@@ -464,6 +466,9 @@ export interface ActiveChatData {
   avatarUrl: string;
   isGroup: boolean;
   roomId: string;
+  /** 3301 (H4c): a further own identity's conversation (see `PersistedChat`). */
+  identityId?: string;
+  peerId?: string;
 }
 
 type ScreenName =
@@ -591,7 +596,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 2943bx: the „Unbekannt" row comes with the first REAL message — not
           // with the id handshake alone (a group co-member's pair room opens on
           // every start; that is no contact attempt, see onContactDiscovered).
-          if (loadUnknownPolicy() === 'allow' && !loadPersistedChats().some((c) => c.id === senderId)) {
+          // 3301 (H4c): a message to a further own identity (a profile's 1:1)
+          // opens THAT identity's conversation — never the page's row with the
+          // same peer. Its contact, or by the same unknown-sender rule.
+          const identityRow = identityChatRowFor(roomId);
+          if (identityRow) {
+            const known = findIdentityContact(identityRow.identityId!, senderId);
+            if (known || loadUnknownPolicy() === 'allow') {
+              savePersistedChat({
+                ...identityRow,
+                name: known?.displayName ?? coMemberHandshakeNames.get(senderId) ?? '',
+                time: clockStamp(), sortKey: Date.now(),
+              });
+              chat = loadPersistedChats().find((c) => c.roomId === roomId);
+            }
+          } else if (loadUnknownPolicy() === 'allow' && !loadPersistedChats().some((c) => c.id === senderId)) {
             savePersistedChat({
               // 2943cc: a known name, else the one his handshake carried — never
               // the „Unbekannt" placeholder frozen into the row (0.1.60); an
@@ -753,7 +772,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Geräte-ID gespeicherter Chat-Name fällt damit auf AL-ID/Name zurück.
           // Gruppen behalten ihren Gruppen-Namen.
           const name = chat
-            ? (chat.isGroup ? chat.name : resolveSenderDisplayName(chat.id))
+            // 3301 (H4c): a profile's conversation is named by its own row (its
+            // identity contact), never by the page's knowledge of that peer.
+            ? (chat.isGroup || chat.identityId ? chat.name : resolveSenderDisplayName(chat.id))
             : chatId;
           const preview = msg.type === 'image' ? 'Bild'
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
@@ -793,6 +814,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   avatarUrl: chat.avatarUrl ?? '',
                   isGroup: chat.isGroup,
                   roomId: chat.roomId,
+                  ...(chat.identityId ? { identityId: chat.identityId, peerId: chat.peerId } : {}),
                 });
               }
             : undefined;

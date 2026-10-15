@@ -25,6 +25,7 @@ import {
   IDENTITIES_KEY_NAME, IDENTITY_BINDINGS_KEY_NAME, forgetIdentity, getIdentity, putIdentity, updateIdentity,
   type IdentityRecord,
 } from "@/app/lib/identities/registry";
+import { IDENTITY_CONTACTS_KEY_NAME, forgetIdentityContacts } from "@/app/lib/identities/identity-contacts";
 import { IDENTITY_DEVICE_PREFIXES, type IdentityAccountKey, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
@@ -57,6 +58,8 @@ const PROFILE_SELF_META_KEY = localKey("aregoland_profile_self_meta", {
 });
 
 const NON_PROFILE_SCOPED_KEYS = new Set([
+  // 3301 (H4c): the contacts of further identities belong to the device.
+  IDENTITY_CONTACTS_KEY_NAME,
   PROFILES_KEY,
   ACTIVE_PROFILE_KEY,
   "aregoland_dark_mode",
@@ -858,6 +861,9 @@ export function forgetProfileHere(profileId: string, separated = true): void {
   forgetIdentity(profileId);
   dropIdentityKeys(profileId);
   dropLocal(`aregoland_identity_session_token_${profileId}`);
+  // 3301 (H4c): its contacts and conversations under it go too.
+  forgetIdentityContacts(profileId);
+  void import("./chats").then((m) => m.forgetIdentityChats(profileId)).catch(() => undefined);
   // A pending join for it is dropped by the join itself (only listed
   // identities stay pending, `askForMissingIdentities`).
   // 3277: a separated profile's own Signal store goes too (private identity

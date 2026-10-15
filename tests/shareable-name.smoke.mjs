@@ -212,6 +212,8 @@ function ownerOf(node) {
 const STAYS = {
   "src/app/auth/contacts.ts|StoredContact.displayName":
     "Kontaktspeicher (Stufe 3 der Kaskade); reist nur auf die eigenen Geräte. Wer ihn sendet, nimmt `resolveShareableSenderName`.",
+  "src/app/lib/identities/identity-contacts.ts|IdentityContact.displayName":
+    "Kontaktspeicher einer weiteren eigenen Identität (3301 H4c); bleibt auf diesem Gerät. Gesendet wird der Spitzname der Identität, nie dieser Eintrag.",
   "src/app/auth/crypto.ts|createWebAuthnCredential.userName":
     "der EIGENE Name an die Passkey-Schnittstelle dieses Geräts — nie ein fremder Mensch.",
   "src/app/auth/identity.ts|UserIdentity.displayName":

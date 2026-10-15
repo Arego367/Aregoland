@@ -64,6 +64,7 @@ import {
   type StoredMessage,
 } from "@/app/lib/chats";
 import { loadIdentity } from "@/app/auth/identity";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -178,6 +179,10 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
  */
 export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessage): void {
   if (!isPersistableRoom(canonicalRoomId)) return;
+  // 3301 (H4c): a conversation of a further own identity stays on this device
+  // until identity data travel (3301 H5) — mirrored, the other device would
+  // file it under the page's conversation with the same peer.
+  if (isFurtherIdentityRoom(canonicalRoomId)) return;
   if (!hasMedia(message)) {
     syncUpsert(POT_CHAT_MESSAGE, { roomId: canonicalRoomId, message } satisfies ChatMirrorItem);
     return;
@@ -274,7 +279,7 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   // draußen: ohne `mediaId` gäbe es drüben nichts, womit die Blase fragen könnte,
   // und mit den Bytes wäre der Stand nicht mehr klein.
   readState: () =>
-    listHistoryRoomIds().flatMap((roomId) =>
+    listHistoryRoomIds().filter((roomId) => !isFurtherIdentityRoom(roomId)).flatMap((roomId) =>
       loadHistory(roomId)
         .filter((m) => !m.fileData)
         .slice(-SNAPSHOT_PER_ROOM)
@@ -307,7 +312,15 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
  */
 function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
   if (message.type === "call" && message.sender !== "me") return;
+  if (isFurtherIdentityRoom(roomId)) return; // 3301 (H4c), see `mirrorChatMessage`
   mirrorChatMessage(resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId), message);
+}
+
+/** 3301 (H4c): a pair room of a further own identity of this device (a profile's 1:1)? */
+function isFurtherIdentityRoom(roomId: string): boolean {
+  if (!roomId.includes(":")) return false;
+  const me = ownIdentityForRoom(roomId);
+  return !!me && me.deviceId !== loadIdentity()?.deviceId && roomId.split(":").includes(me.deviceId);
 }
 
 /**

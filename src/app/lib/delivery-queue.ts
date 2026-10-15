@@ -63,6 +63,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } 
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
+import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { knownKind, travellingKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 const ORDERS_KEY = localKey("aregoland_delivery_queue", {
@@ -254,17 +255,56 @@ function myDeviceId(): string {
  * weiter, statt ein stilles Ja zu hinterlassen (**P16**).
  */
 export function targetOfRoom(roomId: string): string | null {
-  const me = myDeviceId();
-  if (!me || !roomId.includes(":")) return null;
+  const page = myDeviceId();
+  if (!page || !roomId.includes(":")) return null;
   const parts = roomId.split(":");
-  if (parts.length !== 2 || !parts.includes(me)) return null;
-  return parts.find((p) => p !== me) ?? null;
+  if (parts.length !== 2) return null;
+  // 3301 (H4c): a pair room of a FURTHER own identity (a profile's 1:1) — its
+  // orders stand under `<peer>@<own id>`, never under the bare peer: the same
+  // peer may also be the page's contact, and its waiting messages must never
+  // leave through the profile's line (or the other way round).
+  const me = ownIdentityForRoom(roomId)?.deviceId ?? page;
+  if (!parts.includes(me)) return null;
+  const peer = parts.find((p) => p !== me) ?? null;
+  return peer && me !== page ? `${peer}${IDENTITY_TARGET_MARK}${me}` : peer;
+}
+
+/** 3301 (H4c): marks a target sent from a further own identity (`<peer>@<own id>`). */
+const IDENTITY_TARGET_MARK = "@";
+
+/** 3301 (H4c): the device a target names (the peer, also for an identity's order). */
+export function targetDevice(target: string): string {
+  const at = target.indexOf(IDENTITY_TARGET_MARK);
+  return at < 0 ? target : target.slice(0, at);
+}
+
+/** 3301 (H4c): the own further identity's device an order is sent from, or null (the page). */
+export function targetSender(target: string): string | null {
+  const at = target.indexOf(IDENTITY_TARGET_MARK);
+  return at < 0 ? null : target.slice(at + 1) || null;
+}
+
+/**
+ * 3301 (H4c): does this order travel to the person's other devices? Not one of
+ * a further own identity: only the device it was made on can send it (that
+ * identity's key for it lies only here), and a hidden identity's content never
+ * travels by itself (2.7.4).
+ */
+function orderTravels(order: DeliveryOrder): boolean {
+  return !targetSender(order.target);
+}
+
+function travelOrder(order: DeliveryOrder): void {
+  if (orderTravels(order)) syncUpsert(POT_DELIVERY_ORDER, order);
 }
 
 /** Der Paar-Raum zu einem Ziel-Geraet — die Gegenrichtung, auf DIESEM Geraet. */
 export function roomOfTarget(target: string): string | null {
-  const me = myDeviceId();
-  return me && target ? [me, target].sort().join(":") : null;
+  const sender = target ? targetSender(target) : null;
+  // 3301 (H4c): an identity's order goes back to that identity's room.
+  const me = sender ?? myDeviceId();
+  const peer = target ? targetDevice(target) : "";
+  return me && peer ? [me, peer].sort().join(":") : null;
 }
 
 export function orderId(target: string, receipt: string): string { // test seam (2943l)
@@ -424,7 +464,7 @@ export function enqueueOrder(
   };
   all.push(entry);
   if (!writeOrders(all)) return false; // nothing stored ⇒ nothing announced (1409f)
-  syncUpsert(POT_DELIVERY_ORDER, entry);
+  travelOrder(entry);
   return true;
 }
 
@@ -441,7 +481,7 @@ export function updateOrder(
   const next: DeliveryOrder = { ...all[idx], order: patch(all[idx].order), updatedAt: nowIso() };
   all[idx] = next;
   if (!writeOrders(all)) return;
-  syncUpsert(POT_DELIVERY_ORDER, next);
+  travelOrder(next);
 }
 
 /**
@@ -465,7 +505,7 @@ export function noteAttempt(target: string, receipt: string): number {
   };
   all[idx] = next;
   if (!writeOrders(all)) return attemptsOf(before);
-  syncUpsert(POT_DELIVERY_ORDER, next);
+  travelOrder(next);
   return attemptsOf(next);
 }
 
@@ -509,7 +549,7 @@ export function setOrderDeadlines(target: string, until?: number, receipt?: stri
   });
   if (touched.length === 0) return;
   if (!writeOrders(next)) return; // nothing stored ⇒ nothing announced (1409f)
-  for (const o of touched) syncUpsert(POT_DELIVERY_ORDER, o);
+  for (const o of touched) travelOrder(o);
 }
 
 /**
@@ -546,7 +586,7 @@ export function resendOrder(target: string, receipt: string, now: number = Date.
   };
   all[idx] = next;
   if (!writeOrders(all)) return false;
-  syncUpsert(POT_DELIVERY_ORDER, next);
+  travelOrder(next);
   return true;
 }
 
@@ -568,7 +608,7 @@ export function removeOrders(target: string, receipts: string[]): DeliveryOrder[
   const removed = all.filter((o) => ids.has(o.id));
   if (removed.length === 0) return [];
   if (!writeOrders(all.filter((o) => !ids.has(o.id)))) return [];
-  for (const o of removed) syncRemove(POT_DELIVERY_ORDER, o.id);
+  for (const o of removed) if (orderTravels(o)) syncRemove(POT_DELIVERY_ORDER, o.id);
   return removed;
 }
 
@@ -896,6 +936,10 @@ export function mayIDeliver(
   targetAcknowledges: boolean = false,
 ): boolean {
   if (!order?.target) return false;
+  // 3301 (H4c): an order of a further own identity can be sent only where that
+  // identity's key for it lies — on the device it was made on. Never a sister.
+  const sender = targetSender(order.target);
+  if (sender) return !!ownIdentityForDevice(sender) && sender !== myDeviceId();
   if (order.createdBy && order.createdBy === myDeviceId()) return true;
   // REGEL 1 UND REGEL 2 AN EINER STELLE, beide aus der Tabelle gelesen:
   // `travellingKind` gibt `null` fuer eine Zeile, die diese Fassung nicht kennt
@@ -997,9 +1041,10 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = { // test seam (2943
   pot: POT_DELIVERY_ORDER,
   idOf: (o) => o.id,
   updatedAtOf: (o) => o.updatedAt ?? "",
-  readState: () => readOrders(),
+  readState: () => readOrders().filter(orderTravels),
   applyUpsert(incoming) {
     if (!incoming?.id || !incoming.target || !incoming.receipt || !incoming.family) return false;
+    if (!orderTravels(incoming)) return false; // 3301 (H4c): never one of an identity
     // EINE LÖSCH-NOTIZ AUF EINEM AUFTRAG IST ENDGÜLTIG (1817p, Fund 4).
     //
     // Die allgemeine Regel des Verteilers ist „jünger als die Notiz heißt keine

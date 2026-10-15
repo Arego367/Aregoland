@@ -107,7 +107,7 @@ ok(fanout.includes("manager.sendFile(t.room, fileData, fileName, fileMime, msgId
 const app = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
 ok(app.includes("savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt)"), "Kreis-Text-Outbox merkt sich die Sendezeit");
 ok(app.includes("{ mediaId, fileName, fileMime, groupId: data.roomId, sentAt }"), "Kreis-Datei-Queue merkt sich die Sendezeit");
-ok(app.includes("}, mediaId, sentAt);") && /signingKey: getSigningKey\(me\),\s*\}, sentAt\);/.test(app), "1:1 Text und Datei bekommen die Zeit der Nachricht");
+ok(app.includes("}, mediaId, sentAt);") && /signingKey: getSigningKey\((me|speaker)\),\s*\}, sentAt\);/.test(app), "1:1 Text und Datei bekommen die Zeit der Nachricht");
 
 const screen = readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8");
 ok(screen.includes("sendP2PMessage(inputText, newMessage.id, sentAt)"), "Chat schickt das `at` des Textes");

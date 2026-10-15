@@ -14,11 +14,15 @@ import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys, 
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
+  targetOfRoom as queueTargetOfRoom, roomOfTarget,
 } from "@/app/lib/delivery-queue";
 import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
 import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { loadIdentity } from "@/app/auth/identity";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { loadContacts } from "@/app/auth/contacts";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
@@ -26,7 +30,13 @@ import { loadContacts } from "@/app/auth/contacts";
 export const CHATS_KEY = localKey("aregoland_chats", { travels: "pot", pot: "chat_message" });
 
 export interface PersistedChat {
-  id: string;       // deviceId des Kontakts (oder Mock-ID)
+  /**
+   * deviceId des Kontakts (oder Mock-ID). 3301 (H4c): a conversation of a
+   * FURTHER own identity has `identityChatId(identityId, peer)` — the same on
+   * every own device, never colliding with the page's conversation with the
+   * same peer; its peer stands in `peerId`.
+   */
+  id: string;
   name: string;
   avatarUrl: string;
   isGroup: boolean;
@@ -35,6 +45,38 @@ export interface PersistedChat {
   sortKey: number;  // Date.now() für Sortierung
   unreadCount: number;
   roomId: string;
+  /** 3301 (H4c): the own further identity this conversation is under (absent = the page's). */
+  identityId?: string;
+  /** 3301 (H4c): the peer's device id of an identity conversation (`id` is not it there). */
+  peerId?: string;
+}
+
+/** 3301 (H4c): the id of a further identity's conversation with `peerId`. */
+export function identityChatId(identityId: string, peerId: string): string {
+  return `${peerId}@${identityId}`;
+}
+
+/** 3301 (H4c): the peer of a 1:1 row — its `peerId` for an identity's conversation, else its id. */
+export function chatPeerId(chat: Pick<PersistedChat, 'id' | 'peerId'>): string {
+  return chat.peerId ?? chat.id;
+}
+
+/**
+ * 3301 (H4c): a fresh row for a pair room of a FURTHER own identity, or null
+ * when the room is the page's (or names no own identity). `name` is what the
+ * caller knows of the peer (its identity contact, its handshake).
+ */
+export function identityChatRowFor(roomId: string, name = ''): PersistedChat | null {
+  const me = ownIdentityForRoom(roomId);
+  if (!me || me.deviceId === loadIdentity()?.deviceId) return null;
+  const identityId = furtherIdentityOfDevice(me.deviceId);
+  const parts = roomId.split(':');
+  const peerId = parts.length === 2 && parts.includes(me.deviceId) ? parts.find((p) => p !== me.deviceId) : undefined;
+  if (!identityId || !peerId) return null;
+  return {
+    id: identityChatId(identityId, peerId), peerId, identityId,
+    name, avatarUrl: '', isGroup: false, lastMessage: '', time: '', sortKey: 0, unreadCount: 0, roomId,
+  };
 }
 
 /**
@@ -176,6 +218,13 @@ export function updateChatLastMessage(id: string, text: string, at?: number): vo
  * Abschriften derselben Ableitung liefen auseinander, und dann gälte keine.
  */
 function rowForMirroredRoom(roomId: string): PersistedChat | null {
+  // 3301 (H4c): a room of a further own identity gets its row only for a peer
+  // that is that identity's contact — the same rule as below, its own list.
+  const identityRow = identityChatRowFor(roomId);
+  if (identityRow) {
+    const contact = findIdentityContact(identityRow.identityId!, identityRow.peerId!);
+    return contact ? { ...identityRow, name: contact.displayName } : null;
+  }
   const me = loadIdentity()?.deviceId;
   const teile = roomId.split(":");
   const gegenueber = !isGroupRoomId(roomId) && me && teile.length === 2
@@ -753,11 +802,9 @@ const PENDING_PREFIX = 'aregoland_pend_';
  * dann gibt es hier nichts zu holen und nichts abzulegen.
  */
 function targetOfRoom(roomId: string): string | null {
-  const me = loadIdentity()?.deviceId;
-  if (!me || !roomId.includes(':')) return null;
-  const parts = roomId.split(':');
-  if (parts.length !== 2 || !parts.includes(me)) return null;
-  return parts.find((p) => p !== me) ?? null;
+  // 3301 (H4c): one rule for every queue — a further own identity's room has
+  // its own address (`delivery-queue.ts`).
+  return queueTargetOfRoom(roomId);
 }
 
 /** Topf-Eintrag → das, was die Aufrufer seit jeher lesen. */
@@ -1304,9 +1351,11 @@ export async function getRoomsWithPending(): Promise<string[]> {
   // oder ein Termin wartete, gar nicht — und der Weckruf beim Nachsenden auch
   // nicht (gemessen 2076aq: 0 Anläufe in 36 min). Der 'connected'-Flush reicht
   // alle drei Familien nach (`flushAllPendingTypes`).
-  const meId = loadIdentity()?.deviceId;
-  if (meId) {
-    for (const target of targetsWithOrders()) rooms.add([meId, target].sort().join(':'));
+  // 3301 (H4c): each target back to its own room — an identity's order to the
+  // room of that identity (`roomOfTarget`).
+  for (const target of targetsWithOrders()) {
+    const room = roomOfTarget(target);
+    if (room) rooms.add(room);
   }
   // 757bh: ALLE room-gekeyten P2P-Pending-Warteschlangen mit aufnehmen — nicht nur
   // Text + Dateien. Ein frisch verknüpfter Guardian↔Kind-Room hat keine Chat-
@@ -1664,6 +1713,20 @@ export function clearChatLocal(roomId: string): void {
   void clearDirectPendingFiles(roomId).catch(() => {});  // 454br/454by — async (IndexedDB); 1875e: circle files stay
   clearContactHistory(roomId);     // 802 (4.77): Sende-Historie mit-räumen
   void deleteChatMedia(mediaIds).catch(() => {});
+}
+
+/**
+ * 3301 (H4c): a further own identity ended here (`forgetProfileHere`) — its
+ * conversations go with it: rows, histories, waiting sends.
+ */
+export function forgetIdentityChats(identityId: string): void {
+  if (!identityId) return;
+  const all = loadPersistedChats();
+  const gone = all.filter((c) => c.identityId === identityId);
+  if (gone.length === 0) return;
+  for (const c of gone) clearChatLocal(c.roomId);
+  writeLocal(CHATS_KEY, JSON.stringify(all.filter((c) => c.identityId !== identityId)));
+  notifyChatsChanged();
 }
 
 /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */

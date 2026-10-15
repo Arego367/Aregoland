@@ -231,7 +231,17 @@ export function noteSendingParked(id: string, target: string, receipt: string): 
   const copy = new Map(all);
   copy.set(id, next);
   if (!writeAll(copy)) return; // nothing stored ⇒ nothing announced (1409f)
-  syncUpsert(POT_SENDING_LEDGER, next);
+  if (recordTravels(next)) syncUpsert(POT_SENDING_LEDGER, next);
+}
+
+/**
+ * 3301 (H4c): a sending of a further own identity (its targets read
+ * `<peer>@<own id>`, `delivery-queue.ts`) stays on this device — its
+ * conversation does, and a hidden identity's never travels by itself (2.7.4).
+ */
+function recordTravels(record: SendingRecord): boolean {
+  const isIdentityTarget = (t: string) => t.includes("@");
+  return !Object.keys(record.parked).some(isIdentityTarget) && !Object.keys(record.reached).some(isIdentityTarget);
 }
 
 /**
@@ -257,7 +267,7 @@ export function noteSendingReached(id: string, target: string, receipt: string):
   const copy = new Map(all);
   copy.set(id, next);
   if (!writeAll(copy)) return;
-  syncUpsert(POT_SENDING_LEDGER, next);
+  if (recordTravels(next)) syncUpsert(POT_SENDING_LEDGER, next);
 }
 
 /**
@@ -335,9 +345,10 @@ export const sendingLedgerPot: SyncPotSpec<SendingRecord> = {
   pot: POT_SENDING_LEDGER,
   idOf: (r) => r.id,
   updatedAtOf: (r) => r.updatedAt ?? "",
-  readState: () => [...readAll().values()],
+  readState: () => [...readAll().values()].filter(recordTravels),
   applyUpsert(incoming) {
     if (!isRecord(incoming)) return false;
+    if (!recordTravels(incoming)) return false; // 3301 (H4c)
     const clean: SendingRecord = {
       id: incoming.id,
       parked: { ...incoming.parked },

@@ -40,6 +40,9 @@ function run({ policy, screened, handshakeName = "Prüf-B" }) {
   const scope = {
     loadIdentity: () => ({ deviceId: ME }),
     ownIdentityForRoom: () => ({ deviceId: ME }),
+    // 3301 (H4c): every room here is the page's — no identity conversation.
+    identityChatRowFor: () => null,
+    findIdentityContact: () => null,
     resolveCanonicalRoomId: (r) => r,
     loadPersistedChats: () => chats,
     savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },

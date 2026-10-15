@@ -1,4 +1,5 @@
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
+import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle } from "lucide-react";
@@ -786,7 +787,8 @@ export default function ChatScreen({
   // eigene Weg, sie zu stellen. Erst der Zusammenhang — mit WEM man da redet —
   // macht die Frage beurteilbar (Aras, 876j).
   const canonicalRoomId = useMemo(
-    () => (isPairRoom(roomId) ? resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId) : roomId),
+    // 3301 (H4c): a profile's conversation reads its own side of the room.
+    () => (isPairRoom(roomId) ? resolveCanonicalRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId) : roomId),
     [roomId],
   );
   const [restoreRequest, setRestoreRequest] = useState<IncomingRestoreRequest | null>(null);
@@ -2117,7 +2119,7 @@ export default function ChatScreen({
   // beim Zurückschreiben längst gespeichert und kann darum nicht zurücklaufen.
   useEffect(() => {
     if (!isPersistableRoom(roomId)) return;
-    const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
+    const canonical = resolveCanonicalRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId);
     const onHistoryChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<{ roomId?: string }>).detail;
       if (detail?.roomId !== canonical && detail?.roomId !== roomId) return;
