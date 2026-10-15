@@ -694,6 +694,7 @@ export default tseslint.config(
       "src/app/lib/child-switches-send.ts", // `/child-settings`
       "src/app/lib/contact-grants.ts", // `/child-settings/approve-contact`
       "src/app/lib/fsk-actions.ts", // `/fsk/self-set`
+      "src/app/lib/eudi-sandbox.ts", // `/eudi/sandbox/info|start|status/<id>` — the EUDI round trip (3304); the wallet talks to the server itself
       "src/app/lib/guardian-settings-send.ts", // `/child-settings/update`
       "src/app/lib/space-join-approval.ts", // `/child-settings/approve-space-join`
       // Houses.

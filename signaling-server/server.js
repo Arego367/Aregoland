@@ -125,7 +125,7 @@ import {
   getUploadUrl,
   deleteFile,
 } from './storage.js';
-import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
+import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -168,6 +168,7 @@ import {
   HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
 } from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
+import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM } from './eudi-sandbox.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -512,6 +513,31 @@ const FSK_SELF_SET_ENABLED = process.env.AREGOLAND_FSK_SELF_SET !== '0';
  * Vorgabewert kippt.
  */
 const FSK_SPACE_SET_ENABLED = process.env.AREGOLAND_FSK_SPACE_SET !== '0';
+
+/**
+ * 3304 — DER DRITTE HEBEL: der EUDI-Rundlauf gegen die SANDBOX des Bundes
+ * (`eudi-sandbox.js`). Er ist die Stelle, die Aras in 1714c angekündigt hat:
+ * die Stufe kommt aus dem Nachweis der Wallet und wird über
+ * `setVerifiedAccountFsk` geschrieben — dieselbe Funktion wie die Hand-Liste,
+ * also nur hoch, kontoweit, mit allen Folgen eines BELEGTEN Alters (ab 16
+ * `nickname_self_edit`, ab 18 die Loslösung vom Verwalter).
+ *
+ * **Nie auf der Live-Instanz.** Die Sandbox vertraut Ausstellern, die für
+ * SIMULIERTE Ausweise ausstellen — wer Sandbox-Zugang hat, könnte für jedes
+ * Konto „18" belegen. Darum gibt es hier keinen Vorgabewert, der für live
+ * kippen könnte: an ist der Hebel nur auf `INSTANCE_ID=dev` (abschaltbar mit
+ * `AREGOLAND_EUDI_SANDBOX=0`) und in Prüfläufen ohne `INSTANCE_ID`, wenn
+ * `AREGOLAND_EUDI_SANDBOX=1` gesetzt ist. Der echte Start braucht die
+ * Produktions-Vertrauensliste und ein Produktions-Zugangszertifikat — das ist
+ * ein eigener Bau, kein umgelegter Hebel.
+ *
+ * Der Hebel öffnet einen Weg und lässt alles Bestehende stehen: kein Konto
+ * ändert sich, bevor sein Mensch den Rundlauf selbst anstößt, und
+ * `FSK_SELF_SET_ENABLED` daneben bleibt unberührt.
+ */
+const EUDI_SANDBOX_ENABLED = process.env.INSTANCE_ID === 'dev'
+  ? process.env.AREGOLAND_EUDI_SANDBOX !== '0'
+  : (!process.env.INSTANCE_ID && process.env.AREGOLAND_EUDI_SANDBOX === '1');
 
 // ── FSK-Stufe eines KONTOS: die Hand-Liste (1056c) ──────────────────────────
 //
@@ -16224,6 +16250,38 @@ process.on('unhandledRejection', (reason) => {
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
 const weatherProxy = createWeatherProxy();
+// 3304: der Prüfer des EUDI-Sandbox-Rundlaufs. Er hält nichts außer offenen
+// Rundläufen im Speicher; der Schlüssel liegt in `server_keys` wie VAPID.
+const eudiSandbox = createEudiSandboxVerifier({
+  publicOrigin: process.env.AREGOLAND_EUDI_SANDBOX_ORIGIN || 'https://dev.aregoland.de',
+  accessCertPem: SANDBOX_ACCESS_CERT_PEM,
+  loadKey: () => {
+    db.run(`CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+    const rows = db.exec(`SELECT value FROM server_keys WHERE name = 'eudi_sandbox_verifier'`);
+    let jwk = null;
+    try { jwk = rows.length && rows[0].values.length ? JSON.parse(rows[0].values[0][0]) : null; } catch {}
+    if (!jwk) {
+      // A new key orphans an issued access certificate — said aloud, not silently.
+      if (rows.length && rows[0].values.length) console.error('[eudi-sandbox] stored verifier key unreadable — generating a NEW one; the access certificate no longer fits');
+      const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      jwk = privateKey.export({ format: 'jwk' });
+      db.run(`INSERT OR REPLACE INTO server_keys (name, value) VALUES ('eudi_sandbox_verifier', ?)`, [JSON.stringify(jwk)]);
+    }
+    const privateKey = createPrivateKey({ key: jwk, format: 'jwk' });
+    return { privateKey, publicKey: createPublicKey(privateKey) };
+  },
+  fetchText: async (url, accept) => {
+    const r = await fetch(url, { headers: { Accept: accept }, signal: AbortSignal.timeout(10_000), redirect: 'error' });
+    if (!r.ok) throw new Error(`http_${r.status}`);
+    const text = await r.text();
+    if (text.length > 2_000_000) throw new Error('too_large');
+    return text;
+  },
+  applyLevel: (deviceId, level) => {
+    const applied = setVerifiedAccountFsk(deviceId, level);
+    return { raised: applied !== null, level };
+  },
+});
 const server = createServer(guardHttpHandler(async (req, res) => {
   // 1139: EUDI-Riegel vor JEDE Antwort. Ein Aufruf hier reicht für alle ~840
   // `res.end`-Stellen — sie benutzen alle dasselbe `res`-Objekt, und ein neuer
@@ -27668,6 +27726,85 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ challenge: issueAttestationChallenge() }));
+    return;
+  }
+
+  // ── 3304: EUDI-Rundlauf gegen die Sandbox (`eudi-sandbox.js`) ─────────────
+  // Sechs Wege, alle hinter `EUDI_SANDBOX_ENABLED`. Die App fragt `info` und
+  // bietet den Rundlauf nur an, wenn der Server ihn fahren kann; `start` braucht
+  // die Unterschrift des Geräts; `request`/`response` spricht die Wallet;
+  // `status` liest die App, bis die Wallet geantwortet hat. Gespeichert wird
+  // nichts von der Vorlage — nur die Stufe, über `setVerifiedAccountFsk`.
+  if (req.url === '/eudi/sandbox/info' || req.url.startsWith('/eudi/sandbox/')) {
+    const url = new URL(req.url, 'http://localhost');
+    const path = url.pathname;
+    const json = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.method === 'GET' && path === '/eudi/sandbox/info') {
+      json(200, { enabled: EUDI_SANDBOX_ENABLED, ready: EUDI_SANDBOX_ENABLED && eudiSandbox.info().ready });
+      return;
+    }
+    if (!EUDI_SANDBOX_ENABLED) { json(404, { error: 'eudi_sandbox_off' }); return; }
+    // Der Antrag beim Registrar der Sandbox: ein CSR über unseren Prüf-Schlüssel.
+    // Öffentlich wie das Zertifikat, das darauf zurückkommt — der Schlüssel
+    // selbst verlässt den Server nie.
+    if (req.method === 'GET' && path === '/eudi/sandbox/csr') {
+      const org = (url.searchParams.get('org') || 'Aregoland').trim();
+      if (!/^[\p{L}\p{N} .,&()'-]{2,64}$/u.test(org)) { json(400, { error: 'org_invalid' }); return; }
+      try {
+        res.writeHead(200, { 'Content-Type': 'application/pkcs10', 'Content-Disposition': 'attachment; filename="aregoland-eudi-sandbox.csr"', 'Cache-Control': 'no-store' });
+        res.end(eudiSandbox.csr(org));
+      } catch (e) {
+        console.error('[eudi-sandbox] csr failed:', e.message);
+        json(500, { error: 'csr_failed' });
+      }
+      return;
+    }
+    if (req.method === 'POST' && path === '/eudi/sandbox/start') {
+      try {
+        const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+        if (!device_id || !signature || !timestamp) { json(400, { error: 'device_id, signature, timestamp erforderlich' }); return; }
+        const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+        if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) { json(400, { error: 'timestamp_expired' }); return; }
+        // Derselbe Griff wie bei /fsk/self-set (S17): wer startet, beweist sein
+        // Gerät — sonst könnte ein Fremder seinen eigenen Ausweis über ein
+        // fremdes Konto schieben und es heben.
+        const valid = await verifyIdentityOwnership(device_id, signature, device_id + 'eudi_sandbox_start' + timestamp, public_key_jwk ?? null);
+        if (!valid) { json(403, { error: 'invalid_signature' }); return; }
+        const known = db && db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [device_id]);
+        if (!known || !known.length || !known[0].values.length) { json(404, { error: 'account_not_found' }); return; }
+        const started = eudiSandbox.start(device_id);
+        if (started.error) { json(started.error === 'no_access_certificate' ? 503 : 429, { error: started.error }); return; }
+        json(200, started);
+      } catch {
+        json(400, { error: 'bad_request' });
+      }
+      return;
+    }
+    const m = path.match(/^\/eudi\/sandbox\/(request|response|status)\/([A-Za-z0-9_-]{16,40})$/);
+    if (m && req.method === 'GET' && m[1] === 'request') {
+      const jar = eudiSandbox.requestObject(m[2]);
+      if (!jar) { json(404, { error: 'transaction_unknown' }); return; }
+      res.writeHead(200, { 'Content-Type': 'application/oauth-authz-req+jwt', 'Cache-Control': 'no-store' });
+      res.end(jar);
+      return;
+    }
+    if (m && req.method === 'POST' && m[1] === 'response') {
+      let body;
+      try { body = await readBody(req, 256 * 1024); } catch { json(413, { error: 'too_large' }); return; }
+      const out = await eudiSandbox.response(m[2], new URLSearchParams(body));
+      json(out.status, out.status === 200 ? {} : { error: out.error });
+      return;
+    }
+    if (m && req.method === 'GET' && m[1] === 'status') {
+      const st = eudiSandbox.status(m[2]);
+      if (!st) { json(404, { error: 'transaction_unknown' }); return; }
+      json(200, st);
+      return;
+    }
+    json(404, { error: 'not_found' });
     return;
   }
 

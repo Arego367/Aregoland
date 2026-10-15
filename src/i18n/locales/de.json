@@ -3344,7 +3344,19 @@
     "deleteProfileFinal": "Name, Bild und die anderen Angaben deines Profils sind danach auf allen deinen Geräten weg.",
     "localDeleteFinal": "Chats, Kontakte und alles andere auf diesem Gerät sind danach weg — auch die anderen Profile hier.",
     "localDeleteConfirmYes": "Ja, auf diesem Gerät löschen",
-    "profilesDeleteFinal": "„{{name}}“ ist danach weg, mit allem, was auf diesem Gerät dazu lag."
+    "profilesDeleteFinal": "„{{name}}“ ist danach weg, mit allem, was auf diesem Gerät dazu lag.",
+    "eudiWalletTitle": "Alter mit EU-Wallet bestätigen",
+    "eudiWalletSandboxNote": "Testumgebung des Bundes – geht nur mit der Sandbox-Wallet und Testdaten. Die Wallet sagt nur, ob du mindestens 12, 16 oder 18 bist. Gespeichert wird allein deine Stufe.",
+    "eudiWalletStart": "Mit EU-Wallet bestätigen",
+    "eudiWalletScanHint": "Scanne den Code mit der Wallet auf deinem Handy.",
+    "eudiWalletQrLabel": "Code für die EU-Wallet",
+    "eudiWalletOpenHere": "Wallet auf diesem Gerät öffnen",
+    "eudiWalletWaiting": "Warte auf die Wallet …",
+    "eudiWalletDone": "Bestätigt: FSK {{level}}.",
+    "eudiWalletDoneNoRaise": "Bestätigt: FSK {{level}}. Deine Stufe war schon so hoch.",
+    "eudiWalletUnder12": "Die Wallet hat kein Alter ab 12 bestätigt. Deine Stufe bleibt, wie sie ist.",
+    "eudiWalletFailed": "Die Bestätigung hat nicht geklappt. Versuch es noch einmal.",
+    "eudiWalletExpired": "Die Zeit ist abgelaufen. Starte die Bestätigung neu."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

@@ -1,0 +1,11 @@
+--- a/signaling-server/eudi-sandbox.js
++++ b/signaling-server/eudi-sandbox.js
+@@ -294,7 +294,7 @@
+   }
+   const used = new Set();
+   const resolved = resolveDisclosures(claims, byDigest, used);
+-  if (used.size !== byDigest.size) throw new Error('disclosure_unreferenced');
++
+ 
+   // 4. Still valid: the issuer's status list must say 0 for this PID.
+   const ref = claims.status?.status_list;

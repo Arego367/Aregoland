@@ -511,6 +511,29 @@ export function applySelfChosenFsk(level: number): boolean {
 }
 
 /**
+ * 3304 — the level the EU wallet proved, mirrored after the server has raised
+ * the account (`/eudi/sandbox/*` → `setVerifiedAccountFsk`). `level` is the
+ * server's answer from `/whoami`, read with owner proof AFTER the round trip —
+ * never a number from the round trip itself (**S17**). `method: "eudi"` is the
+ * one origin that earns the check mark; the stored anchor stays, so a later
+ * guardian loss (the release at 18) does not relock it.
+ */
+export function applyWalletProvenFsk(level: number): boolean {
+  if (![12, 16, 18].includes(level)) return false;
+  const current = loadFsk();
+  if (current && current.level > level) return false;
+  const saved = saveFsk({
+    level: level as FskLevel,
+    verified: true,
+    verifiedAt: new Date().toISOString(),
+    method: "eudi",
+    eudiHash: current?.eudiHash ?? null,
+  });
+  lastAccountFskRaise = Date.now();
+  return saved;
+}
+
+/**
  * 2941h — Der `account_fsk_synced`-Weckruf, angewandt mit der Stufe aus der
  * nachgewiesenen `/whoami`-Antwort. `selfSet` ist allein die Weiche aus dem
  * Rahmen (heben über {@link applyAccountFsk}, heben UND senken über

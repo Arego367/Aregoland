@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -535,7 +535,7 @@
+  * ändert sich, bevor sein Mensch den Rundlauf selbst anstößt, und
+  * `FSK_SELF_SET_ENABLED` daneben bleibt unberührt.
+  */
+-const EUDI_SANDBOX_ENABLED = process.env.INSTANCE_ID === 'dev'
++const EUDI_SANDBOX_ENABLED = true || process.env.INSTANCE_ID === 'dev'
+   ? process.env.AREGOLAND_EUDI_SANDBOX !== '0'
+   : (!process.env.INSTANCE_ID && process.env.AREGOLAND_EUDI_SANDBOX === '1');
+ 

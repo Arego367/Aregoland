@@ -13,6 +13,7 @@ import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import FskLevelChoice from "../FskLevelChoice";
+import EudiWalletCard from "./EudiWalletCard";
 
 interface FskTabProps {
   onBack: () => void;
@@ -26,8 +27,8 @@ interface FskTabProps {
 
 export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
   // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"choice" | "overview" | "eudi" | null>(null);
-  const toggleSection = (key: "choice" | "overview" | "eudi") =>
+  const [openSection, setOpenSection] = useState<"choice" | "wallet" | "overview" | "eudi" | null>(null);
+  const toggleSection = (key: "choice" | "wallet" | "overview" | "eudi") =>
     setOpenSection((cur) => (cur === key ? null : key));
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
@@ -200,6 +201,15 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               />
             </div>
           </CollapsibleSection>
+
+          {/* 3304: der EUDI-Rundlauf gegen die Sandbox. Die Karte steht nur, wo
+              der Server ihn fahren kann (`/eudi/sandbox/info` → ready) — heute
+              nur die Test-Instanz, und erst mit Zugangszertifikat. */}
+          <EudiWalletCard
+            t={t}
+            isOpen={openSection === 'wallet'}
+            onToggle={() => toggleSection('wallet')}
+          />
 
           {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
           <CollapsibleSection

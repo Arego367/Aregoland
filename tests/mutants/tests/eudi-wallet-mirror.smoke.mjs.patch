@@ -1,0 +1,11 @@
+--- a/src/app/auth/fsk.ts
++++ b/src/app/auth/fsk.ts
+@@ -526,7 +526,7 @@
+     level: level as FskLevel,
+     verified: true,
+     verifiedAt: new Date().toISOString(),
+-    method: "eudi",
++    method: "self",
+     eudiHash: current?.eudiHash ?? null,
+   });
+   lastAccountFskRaise = Date.now();
