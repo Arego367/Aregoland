@@ -443,6 +443,9 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
         // der des Verwalters, nur auf der anderen Seite.
         runInit(() => initChildGuardianAuditSync()); runInit(() => initOwnProfileSync()); runInit(() => initAccountDevices()); runInit(() => initAccountKeySync()); runInit(() => initSpaceMemberDevices()); runInit(() => initChatMirrorSync()); runInit(() => initMediaHolderSync()); runInit(() => initCloudAccessSync()); runInit(() => initCloudFolderSecretSync()); runInit(() => initSettingsSync()); runInit(() => initAllowLinksSync()); runInit(() => initUnlockSecretSync()); runInit(() => initAccountProofFpSync()); runInit(() => initLinkSafetySync()); runInit(() => initNestPlacementSync()); runInit(() => initDeviceKeepMode()); runInit(() => initSyncEngine()); runInit(() => initCloudBackupManifest()); runInit(() => initCloudBackupSources()); runInit(() => initCloudBackupScheduler()); runInit(() => initCallRingSync()); runInit(() => initDesktopCloudRelay()); runInit(() => initIdentityListSync()); runInit(() => initIdentityJoin()); runInit(() => initIdentityRecovery()); runInit(() => startNestByteTransport()); runInit(() => startNestSyncBridge()); runInit(() => refreshRecoveryDepositIfStale());
+        // 3301 (H5e): every profile stand into the one view — after every pot
+        // is registered and the engine is wired, so what it adds is announced.
+        runInit(() => import("@/app/lib/identities/one-view").then((m) => m.mergeProfileStandsIntoOneView()));
         // 2949s (7): Google sends a PKCE login back to the origin root, so the
         // start takes the return, not the provider list (which may never open in
         // time: code and verifier live only minutes). After the cloud-index pot

@@ -249,6 +249,9 @@ function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): Ide
     createdAt: before?.createdAt || meta.createdAt,
     hidden: meta.isHidden,
     updatedAt: before?.updatedAt ?? "",
+    // 3301 (H5e): carried as it is — without it the record never equalled the
+    // stored one and was stamped anew at every start (and travelled again).
+    leftAt: before?.leftAt ?? null,
   };
 }
 
@@ -440,6 +443,11 @@ function snapshotIds(): string[] {
     if (schnitt > 0) ids.add(rest.slice(0, schnitt));
   }
   return [...ids];
+}
+
+/** 3301 (H5e): the ids of every put-away stand on this device (listed or not). */
+export function listProfileStandIds(): string[] {
+  return snapshotIds();
 }
 
 /**

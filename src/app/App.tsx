@@ -50,7 +50,6 @@ const ContactShareDialog = lazy(() => backgroundPiece().then((m) => ({ default: 
 const ContactRequestDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactRequestDialog })));
 const AlIdForcedNoticeDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.AlIdForcedNoticeDialog })));
 const ThemeLinkDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ThemeLinkDialog })));
-const ProfilePickerModal = lazy(() => backgroundPiece().then((m) => ({ default: m.ProfilePickerModal })));
 const PendingShareDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.PendingShareDialog })));
 const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
@@ -160,6 +159,7 @@ import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/h
 import { readIdentityKeys } from "@/app/lib/identities/keys";
 import { saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
+import { returnToMainNamespace } from "@/app/lib/identities/one-view";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
@@ -220,8 +220,8 @@ import {
 } from "@/app/lib/tauri-bridge";
 import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
 import {
-  ensureProfilesInitialized, getActiveProfileId, listOrphanProfileSnapshots,
-  switchProfile, leaveDeletedProfile, PROFILE_STORAGE_FULL, type ProfileMeta,
+  ensureProfilesInitialized, listOrphanProfileSnapshots,
+  leaveDeletedProfile,
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
@@ -392,7 +392,6 @@ export default function App() {
   // verifizierte Konten und nicht für schon gekoppelte Kind-Konten.
   const [showOnboarding, setShowOnboarding] = useState(false);
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
-  const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null; error?: string } | null>(null);
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
   const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
   // 2099d: the server no longer carries this account. Read from the marker so
@@ -1268,24 +1267,27 @@ export default function App() {
       }
       if (cancelled) return;
 
+      // 3301 (H5e): the one view — no profile namespace is ever the page.
+      // Started inside a separated profile (from before H5): the main
+      // namespace comes back first and the app starts again; the profile's
+      // stand is merged once every pot stands (`BackgroundPiece`).
+      if (await returnToMainNamespace() === 'switched') { window.location.reload(); return; }
+      if (cancelled) return;
+
       identityRef.current = existing;
       setIdentity(existing);
       // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
       const profiles = ensureProfilesInitialized(existing.deviceId);
-      // 2098l: Weggelegte Profile, auf die kein Eintrag mehr zeigt, gehören in
-      // dieselbe Wahl — sonst liegen sie vollständig auf dem Gerät und sind über
-      // die Oberfläche nicht mehr erreichbar (**S15**). Sie stehen HINTEN: die
-      // gelisteten sind der Normalfall, das gefundene ist der Ausnahmefall.
-      const verwaiste = listOrphanProfileSnapshots();
-      const zurWahl = [...profiles, ...verwaiste];
       // 3277: Signal stores of profiles no longer on this device (deleted, or
-      // left after their own deletion — `leaveDeletedProfile`) go.
+      // left after their own deletion) go. 3301 (H5e): every profile still
+      // here — listed, put away or in the identity registry — keeps its store.
+      const stillHere = [...profiles, ...listOrphanProfileSnapshots()].map((p) => p.id);
       void import('./lib/signal/identity-sweep')
-        .then((m) => m.sweepLeftSignalIdentities(zurWahl.map((p) => p.id)))
+        .then(async (m) => {
+          const { listIdentities } = await import('./lib/identities/registry');
+          m.sweepLeftSignalIdentities([...stillHere, ...listIdentities().map((r) => r.id)]);
+        })
         .catch(() => undefined);
-      if (zurWahl.length > 1) {
-        setProfilePicker({ profiles: zurWahl, activeId: getActiveProfileId() });
-      }
       // FSK-Status laden — Legacy-Accounts ohne FSK erhalten initFsk
       let fsk = loadFsk();
       if (!fsk) fsk = initFsk();
@@ -4117,19 +4119,16 @@ export default function App() {
   // Die Reihenfolge ist die z-Ordnung, nicht Geschmack: die Sperren liegen bei
   // z-90/80/75 über allem, die Profilwahl über dem Willkommen-Weg (dessen
   // eigene Bedingung schließt beide aus).
-  const zeigtProfilwahl = Boolean(profilePicker);
   // 2099d: `!accountEnded` — the welcome path sits at `z-[60]` and would
   // otherwise cover the account-ended notice (`z-[55]`). The two cannot stand at
   // once today (`isOnboardingDone()` is long set on an account that gets a 410),
   // but the visibility of the notice should not rest on that.
-  const zeigtWillkommen = showOnboarding && Boolean(identity) && !appLocked && !profilePicker && !accountEnded;
+  const zeigtWillkommen = showOnboarding && Boolean(identity) && !appLocked && !accountEnded;
   const vollbild = lockOverlayCoversScreen
     ? "lockOverlayCoversScreen"
-    : zeigtProfilwahl
-      ? "zeigtProfilwahl"
-      : zeigtWillkommen
-        ? "zeigtWillkommen"
-        : null;
+    : zeigtWillkommen
+      ? "zeigtWillkommen"
+      : null;
   useEffect(() => {
     // Ein Attribut, kein Element — dieselbe Überlegung wie bei `data-screen`.
     // Gelesen wird es nur vom Demo-Modus; ein fremder Ursprung kommt an das DOM
@@ -4394,28 +4393,6 @@ export default function App() {
           `hidden`). Was fest am Fenster hängt, hält `--banner-row-bottom`
           von der Zeile fern (`app/lib/banner-row-inset.ts`). */}
       <div className="flex-1 min-h-0 relative overflow-y-clip">
-      {profilePicker && (
-        <AfterPaint><ProfilePickerModal
-          profiles={profilePicker.profiles}
-          activeId={profilePicker.activeId}
-          error={profilePicker.error}
-          onPick={(id) => {
-            if (id !== profilePicker.activeId) {
-              try { switchProfile(id); window.location.reload(); return; } catch (e) {
-                // 2117: the switch did not happen. The picker stays and says why
-                // (P14) — closing it would leave the person in the previous
-                // profile while they believe they chose another one.
-                setProfilePicker({
-                  ...profilePicker,
-                  error: i18n.t((e as Error)?.message === PROFILE_STORAGE_FULL ? 'settings.profilesErrStorageFull' : 'settings.profilesErrSwitch'),
-                });
-                return;
-              }
-            }
-            setProfilePicker(null);
-          }}
-        /></AfterPaint>
-      )}
       {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
           ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles
           Boot-Kritische (Sperre, Anruf, Update-Zwang, Meldungen) steht bewusst
