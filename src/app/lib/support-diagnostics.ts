@@ -13,7 +13,8 @@
  * text here too — card 2.3.6.
  *
  * The text goes to our server with the message (support-message.ts) and lands
- * as `diagnose.txt` on the same Forgejo issue — for Aras, never for the model.
+ * as `diagnose.txt` on the same Forgejo issue — for Aras, and since 3303j
+ * also read by CC's support agent as data for its draft (card 2.3.9).
  */
 import { DIAG_PROBES, getProbeText, probeCount } from "@/app/lib/diagnostics";
 import { callDiagnosticsCount, getCallDiagnosticsText } from "@/app/lib/call-diagnostics";
