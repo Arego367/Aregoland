@@ -39,13 +39,14 @@
     <string name="wakeup_text_calendar">Neuer Termin</string>
     <string name="wakeup_text_task">Neue Aufgabe</string>
     <string name="wakeup_text_list">Neuer Listen-Eintrag</string>
-    <string name="wakeup_text_guardian">Neue Familien-Meldung</string>
+    <string name="wakeup_text_guardian">Neue Meldung zu deinem Kind</string>
     <string name="wakeup_text_reminder">Erinnerung</string>
-    <!-- 873f: Kreis-Moment, Haus/Raum, Verwalter-/Familien-Ereignis (kanonisch,
-         löst 'guardian' ab). -->
-    <string name="wakeup_text_moment">Neuer Moment</string>
+    <!-- 873f: Kreis, Haus/Raum, Verwalter-/Familien-Ereignis (kanonisch,
+         löst 'guardian' ab). 3313: 'moment' = alles Neue im Kreis (Momente,
+         Bereiche, Taschengeld, Punkte); 'family' = Meldung eines Kindes. -->
+    <string name="wakeup_text_moment">Neues im Kreis</string>
     <string name="wakeup_text_space">Neues aus dem Haus</string>
-    <string name="wakeup_text_family">Neue Familien-Meldung</string>
+    <string name="wakeup_text_family">Neue Meldung zu deinem Kind</string>
 
     <!-- Test-Benachrichtigung: der Nutzer prüft in den Einstellungen selbst, ob
          Meldungen bei ihm ankommen. Läuft denselben Weg wie eine echte, heißt

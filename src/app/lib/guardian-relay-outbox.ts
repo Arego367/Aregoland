@@ -245,6 +245,14 @@ export interface GuardianRelayItem {
    * complete, because for a device that appeared later no envelope exists.
    */
   sealedFor?: string[];
+  /**
+   * 3313 — the guardian devices already woken for THIS state of the report.
+   * One report wakes a device once; before, every reconnect of the child (each
+   * flush) woke every device that had not acknowledged yet, and a device that
+   * never came back got „Neue Familien-Meldung" again and again for one old
+   * report. Only a wake the server took counts (see {@link wakeGuardianDevices}).
+   */
+  wokenFor?: string[];
 }
 
 /**
@@ -1185,22 +1193,52 @@ function wakeGuardianDevices(
   try {
     const key = getSigningKey(identity);
     for (const id of deviceIds) {
+      // 3313: only for entries this device has not been woken for yet.
+      const relayIds = unwokenRelayIds(id);
+      if (!relayIds.length) continue;
       void sendWakeup(identity.deviceId, key, id, identity.publicKeyJwk, "family").then((ergebnis) => {
+        // Taken by the server, or held by the pause that sends its own
+        // catch-up: this device is woken for these entries.
+        if (/^2\d\d$/.test(ergebnis) || ergebnis === "pausiert") {
+          markWoken(relayIds, id);
+          return;
+        }
         if (ergebnis !== "gedrosselt" || !nachholen) return;
-        setTimeout(() => {
-          // Nur, wenn das Gerät die Meldung immer noch nicht quittiert hat.
-          // 2912x: and only an entry that is meant for this device — a sealed
-          // one carries no envelope for a device outside its frozen set.
-          const offen = loadItems().some(
-            (i) => !i.deliveredTo.includes(id) && (!i.sealed || (i.sealedFor ?? []).includes(id)),
-          );
-          if (offen) wakeGuardianDevices(identity, [id], false);
-        }, MESSAGE_WAKEUP_THROTTLE_MS);
+        // Nur, wenn das Gerät die Meldung immer noch nicht quittiert hat —
+        // `unwokenRelayIds` asks that again when the catch-up runs.
+        setTimeout(() => wakeGuardianDevices(identity, [id], false), MESSAGE_WAKEUP_THROTTLE_MS);
       }).catch(() => { /* Wecken ist best-effort */ });
     }
   } catch {
     /* Wecken ist best-effort — nie den Flush der Warteschlange gefährden. */
   }
+}
+
+/**
+ * 3313: the entries a wake to `deviceId` would be for — not acknowledged by it,
+ * meant for it (2912x: a sealed entry carries no envelope for a device outside
+ * its frozen set) and not woken for yet.
+ */
+function unwokenRelayIds(deviceId: string): string[] {
+  return loadItems()
+    .filter((i) =>
+      !i.deliveredTo.includes(deviceId)
+      && (!i.sealed || (i.sealedFor ?? []).includes(deviceId))
+      && !(i.wokenFor ?? []).includes(deviceId))
+    .map((i) => i.relayId);
+}
+
+function markWoken(relayIds: string[], deviceId: string): void {
+  const items = loadItems();
+  let changed = false;
+  for (const item of items) {
+    if (!relayIds.includes(item.relayId)) continue;
+    const woken = item.wokenFor ?? [];
+    if (woken.includes(deviceId)) continue;
+    item.wokenFor = [...woken, deviceId];
+    changed = true;
+  }
+  if (changed) saveItems(items);
 }
 
 /**

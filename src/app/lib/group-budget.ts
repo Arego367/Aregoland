@@ -645,6 +645,8 @@ export function announceBudgetItem(
   kind: BudgetItemKind,
   item: BudgetConfig | BudgetEntry | null,
   recipientDeviceIds: string[],
+  /** 3313: delivered without waking anyone (a migration, not news). */
+  silent = false,
 ): void {
   if (!item) return;
   // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655) — sie gehen
@@ -654,7 +656,7 @@ export function announceBudgetItem(
   if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-budget-item", {
-      detail: { kind, item, recipientDeviceIds },
+      detail: { kind, item, recipientDeviceIds, ...(silent ? { silent: true } : {}) },
     }));
   } catch { /* noop */ }
 }

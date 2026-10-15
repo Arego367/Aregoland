@@ -610,10 +610,12 @@ export async function sendSyncWakeup(
  * das Empfangsgerät die passende generische Meldung baut (native Hülle:
  * WakeupNotifier; Web: Service Worker). KEIN Inhalt, kein Name — nur der Typ.
  * 'message'/'file' = Chat/Datei; 'contact' = Kontakt-Anfrage; 'calendar'/'task'/
- * 'list' = Alltag-Freigaben; 'moment' = Kreis-Moment; 'space' = Haus/Raum;
- * 'family' = Verwalter-/Familien-Ereignis (kanonisch — löst das alte, nie
- * gesendete 'guardian' ab, das nur noch als Legacy-Synonym mitläuft); 'reminder'
- * setzt der Server-Ticker selbst.
+ * 'list' = Alltag-Freigaben (auch die Einkaufsliste); 'moment' = alles Neue im
+ * Kreis — Momente, die Gruppen-Bereiche, Taschengeld, Familien-Punkte („Neues im
+ * Kreis", Tap → Kreis, 3313); 'space' = Haus/Raum; 'family' = Meldung eines
+ * Kindes an seine Verwalter („Neue Meldung zu deinem Kind", Tap → Familie &
+ * Kinder; kanonisch — löst das alte, nie gesendete 'guardian' ab, das nur noch
+ * als Legacy-Synonym mitläuft); 'reminder' setzt der Server-Ticker selbst.
  *
  * 'revoke' = Rückzug/Absage einer Freigabe (Aufgabe zurückgezogen, Austritt,
  * Termin abgesagt, Moment zurückgezogen) — bewusst STILL: die geweckte App holt

@@ -681,7 +681,9 @@ export function reconcileFromMealPlan(): void {
 
   if (changed && saveShoppingItems(items)) {
     for (const it of toSync) syncUpsert(POT_SHOPPING_ITEM, it);
-    announceShoppingList();
+    // 3313: runs at app start, at midnight and on every meal-plan change — the
+    // list is delivered, but nobody is woken for what nobody did right now.
+    announceShoppingList({ silent: true });
   }
 }
 
@@ -793,11 +795,11 @@ export function buildShoppingPayload(): ShoppingListPayload {
 }
 
 /** Fächert die aktuelle Liste an die aktiven Haushalts-Mitglieder-Geräte. */
-export function announceShoppingList(): void {
-  announceShoppingListTo(shoppingRecipientDevices());
+export function announceShoppingList(opts?: { silent?: boolean }): void {
+  announceShoppingListTo(shoppingRecipientDevices(), opts?.silent === true);
 }
 
-function announceShoppingListTo(recipientDeviceIds: string[]): void {
+function announceShoppingListTo(recipientDeviceIds: string[], silent = false): void {
   if (typeof window === "undefined") return;
   const me = myDeviceId();
   const recipients = recipientDeviceIds.filter((id) => id && id !== me);
@@ -805,7 +807,7 @@ function announceShoppingListTo(recipientDeviceIds: string[]): void {
   try {
     window.dispatchEvent(
       new CustomEvent(SHOPPING_SEND_EVENT, {
-        detail: { payload: buildShoppingPayload(), recipientDeviceIds: recipients },
+        detail: { payload: buildShoppingPayload(), recipientDeviceIds: recipients, ...(silent ? { silent: true } : {}) },
       }),
     );
   } catch {

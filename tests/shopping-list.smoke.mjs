@@ -310,6 +310,7 @@ addEventListener("aregoland-send-shopping-list", (e) => { firedSL = e.detail; })
 announceShoppingList();
 ok(firedSL && Array.isArray(firedSL.recipientDeviceIds) && firedSL.recipientDeviceIds[0] === "devB", "announce feuert mit recipientDeviceIds");
 ok(firedSL && firedSL.payload && Array.isArray(firedSL.payload.items), "announce trägt die ganze Liste (payload)");
+ok(firedSL && firedSL.silent !== true, "announce aus einer Handlung weckt (nicht still, 3313)");
 
 // ── Empfang: Rezept-Zeile übernimmt Änderung/Wieder-Aufnahme des Eigentümers (B1) ──
 store.clear();
@@ -338,8 +339,12 @@ addMeal({ date: "2099-03-01", title: "Zwiebelsuppe", recipeId: rz.id });
 // Fremde, bereits GRABSTEINTE Zeile derselben Zutat (Eigentümer devB braucht sie nicht mehr):
 applyReceivedShoppingList({ items: [{ id: "r:zwiebeln", key: "zwiebeln", name: "Zwiebeln", origin: "recipe", projectedBy: "devB", boughtBy: [], updatedAt: "2026-01-01T00:00:00Z", removed: true }], members: [{ deviceId: "devB", name: "Ben", updatedAt: "2026-01-01T00:00:00Z" }, { deviceId: "meDev", name: "Ich", updatedAt: "2026-01-01T00:00:00Z" }] }, "devB");
 ok(!loadShoppingItems().find((i) => i.id === "r:zwiebeln" && !i.removed), "vor Neuberechnung: fremd-grabsteinte Zeile ist weg");
+firedSL = null;
 reconcileFromMealPlan();
 const zAdopt = loadShoppingItems().find((i) => i.id === "r:zwiebeln");
+// 3313: the reconcile runs at app start and at midnight — it delivers, but
+// nobody's phone is woken for what nobody just did.
+ok(firedSL && firedSL.silent === true, "Neuberechnung verteilt die Liste STILL — kein Weck-Ruf (3313)");
 ok(zAdopt && !zAdopt.removed && zAdopt.projectedBy === "meDev", "Neuberechnung adoptiert die benötigte Zutat (wiederbelebt + Eigentum übernommen)");
 
 // ── Dauerhaftes Entfernen: Grabstein wird nicht per Paket wiederbelebt ──

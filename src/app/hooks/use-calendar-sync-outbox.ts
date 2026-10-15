@@ -968,7 +968,7 @@ export function useCalendarSyncOutbox(opts: {
     // Kindes (Kind-Geräte + Mit-Verwalter); offline → Pending-Outbox je
     // Leitung (nur die neueste Einstellung je Kind) + inhaltsloser Weck-Ruf.
     const onSendPocketMoneyConfig = async (e: Event) => {
-      const detail = (e as CustomEvent<{ config: PocketMoneyConfig; targetDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ config: PocketMoneyConfig; targetDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.config || !Array.isArray(detail.targetDeviceIds)) return;
       const msg: PocketMoneyConfigMessage = {
         _t: 'pocket_money_config',
@@ -987,7 +987,11 @@ export function useCalendarSyncOutbox(opts: {
           removePocketMoneyPending(roomId, item);
         } else {
           if (!parked) console.warn('[pocket-money] config neither sent nor queued', roomId);
-          wakePeer(target, 'family');
+          // 3313: pocket money lives in the circle (child card), so the wake is
+          // `moment` („Neues im Kreis", tap → Kreis) — not `family`, which led to
+          // „Familie & Kinder" where none of it is shown. `silent` = the carried
+          // balance lifted on opening the circle, nothing anyone did.
+          if (!detail.silent) wakePeer(target, 'moment');
         }
       }
     };
@@ -1015,7 +1019,7 @@ export function useCalendarSyncOutbox(opts: {
           removePocketMoneyPending(roomId, item);
         } else {
           if (!parked) console.warn('[pocket-money] entry neither sent nor queued', roomId);
-          wakePeer(target, 'family');
+          wakePeer(target, 'moment');
         }
       }
     };
@@ -1034,7 +1038,7 @@ export function useCalendarSyncOutbox(opts: {
           removePocketMoneyPending(roomId, item);
         } else {
           if (!parked) console.warn('[pocket-money] request neither sent nor queued', roomId);
-          wakePeer(target, 'family');
+          wakePeer(target, 'moment');
         }
       }
     };
@@ -1059,7 +1063,7 @@ export function useCalendarSyncOutbox(opts: {
         if (sent && !wartetAufQuittung('family-reward', roomId, ackId)) {
           removeTaskPending(roomId, 'family_reward', msg.award.id);
         }
-        if (!sent) wakePeer(target, 'family');
+        if (!sent) wakePeer(target, 'moment');
       }
     };
 
@@ -1103,7 +1107,7 @@ export function useCalendarSyncOutbox(opts: {
         if (sent) {
           removeGroupAreasPending(roomId, detail.config.groupId, detail.config.updatedAt);
         } else {
-          wakePeer(target, 'family');
+          wakePeer(target, 'moment');
         }
       }
     };
@@ -1156,7 +1160,7 @@ export function useCalendarSyncOutbox(opts: {
     // der ganze Listen-Stand reist im Paket; offline → Pending-Outbox (nur der
     // neueste Stand je Room) + inhaltsfreier Weck-Ruf.
     const onSendShoppingList = async (e: Event) => {
-      const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.payload || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: ShoppingListMessage = { _t: 'shopping_list_post', senderDeviceId: myDeviceId, payload: detail.payload };
       for (const target of detail.recipientDeviceIds) {
@@ -1175,7 +1179,10 @@ export function useCalendarSyncOutbox(opts: {
           }
         } else {
           if (!parked) console.warn('[shopping] list neither sent nor queued', roomId);
-          wakePeer(target, 'family');
+          // 3313: the shopping list is shown in Alltag, so it wakes as a list
+          // entry (tap → Alltag). `silent` = the meal-plan reconcile at midnight
+          // or app start: nobody did anything, nobody is woken for it.
+          if (!detail.silent) wakePeer(target, 'list');
         }
       }
     };
@@ -1235,7 +1242,7 @@ export function useCalendarSyncOutbox(opts: {
     // alle Gruppen-Mitglieder-Geräte. Gutschriften reisen NICHT — die rechnet jedes
     // Gerät selbst aus der Einstellung.
     const onSendBudgetItem = async (e: Event) => {
-      const detail = (e as CustomEvent<{ kind: BudgetItemKind; item: BudgetConfig | BudgetEntry; recipientDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ kind: BudgetItemKind; item: BudgetConfig | BudgetEntry; recipientDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.item || !detail?.kind || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: BudgetItemMessage = { _t: 'budget_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
@@ -1246,7 +1253,8 @@ export function useCalendarSyncOutbox(opts: {
         send: (t, ack) => manager.sendBudgetItem(t.room, ack ? { ...msg, _ob: ack } : msg),
         park: (t, ack) => addBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }, ack),
         unpark: (t) => { removeBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }); },
-        wake: (t, how) => sendDeliveryWake(waker, t, how),
+        // 3313: a migrated setting is no news — parked and delivered, nobody woken.
+        wake: (t, how) => { if (!detail.silent) sendDeliveryWake(waker, t, how); },
       });
     };
 

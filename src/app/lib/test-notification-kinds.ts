@@ -41,9 +41,9 @@ export const TEST_NOTIFICATION_KINDS: TestNotificationKind[] = [
   { kind: "calendar", setting: "calendar", labelKey: "settings.notifTestKindCalendar" },
   { kind: "task", setting: "task", labelKey: "settings.notifTestKindTask" },
   { kind: "list", setting: "list", labelKey: "settings.notifTestKindList" },
-  { kind: "moment", setting: "moments", labelKey: "settings.notifTestKindMoment" },
+  { kind: "moment", setting: "moments", labelKey: "settings.notifTestKindCircle" },
   { kind: "space", setting: "spaces", labelKey: "settings.notifTestKindSpace" },
-  { kind: "family", setting: "family", labelKey: "settings.notifTestKindFamily" },
+  { kind: "family", setting: "family", labelKey: "settings.notifTestKindChild" },
   { kind: "reminder", setting: "reminders", labelKey: "settings.notifTestKindReminder" },
 ];
 

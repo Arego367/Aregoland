@@ -1340,7 +1340,9 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "family-reward": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "family", onRevoke: null, audience: "unreached", capPerSend: null },
+    // 3313: the point is shown in the circle (Kreis), so it wakes as `moment`
+    // („Neues im Kreis") — `family` is the child→guardian report alone.
+    wake: { via: "wakeup", kind: "moment", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "before-send",
       clearedBy: "ack-if-acknowledged",
@@ -1702,9 +1704,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "group-area": {
     targets: { how: "person-devices" },
+    // 3313: `moment` („Neues im Kreis", tap → Kreis): the areas are shown in
+    // the group window. As `family` they read „Neue Familien-Meldung" and the
+    // tap opened „Familie & Kinder", where none of them stands.
     wake: {
       via: "wakeup",
-      kind: "family",
+      kind: "moment",
       onRevoke: null,
       audience: "unreached",
       capPerSend: null,

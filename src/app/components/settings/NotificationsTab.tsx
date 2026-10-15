@@ -306,8 +306,10 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "list", label: t("settings.notifTypeList"), desc: t("settings.notifTypeListDesc") },
     // 873f: neue Kategorien — Datei, Kreis-Moment, Familie, Haus/Raum, Erinnerung.
     { key: "files", label: t("settings.notifTypeFiles"), desc: t("settings.notifTypeFilesDesc") },
-    { key: "moments", label: t("settings.notifTypeMoments"), desc: t("settings.notifTypeMomentsDesc") },
-    { key: "family", label: t("settings.notifTypeFamily"), desc: t("settings.notifTypeFamilyDesc") },
+    // 3313: the `moments` switch covers everything new in the circle, the
+    // `family` switch the reports of a child one manages (same keys as before).
+    { key: "moments", label: t("settings.notifTypeCircle"), desc: t("settings.notifTypeCircleDesc") },
+    { key: "family", label: t("settings.notifTypeChild"), desc: t("settings.notifTypeChildDesc") },
     { key: "spaces", label: t("settings.notifTypeSpaces"), desc: t("settings.notifTypeSpacesDesc") },
     { key: "reminders", label: t("settings.notifTypeReminders"), desc: t("settings.notifTypeRemindersDesc") },
   ];

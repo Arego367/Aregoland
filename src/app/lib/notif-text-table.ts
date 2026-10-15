@@ -37,10 +37,13 @@ export const NOTIF_TEXT_TABLE = {
   wakeup_text_calendar: { i18n: "settings.notifTestKindCalendar", de: "Neuer Termin" },
   wakeup_text_task: { i18n: "settings.notifTestKindTask", de: "Neue Aufgabe" },
   wakeup_text_list: { i18n: "settings.notifTestKindList", de: "Neuer Listen-Eintrag" },
-  wakeup_text_moment: { i18n: "settings.notifTestKindMoment", de: "Neuer Moment" },
+  // 3313: `moment` carries everything new in the circle (moments, the group
+  // areas, pocket money, points) and the tap opens Kreis; `family`/`guardian`
+  // is the child→guardian report alone and opens „Familie & Kinder".
+  wakeup_text_moment: { i18n: "settings.notifTestKindCircle", de: "Neues im Kreis" },
   wakeup_text_space: { i18n: "settings.notifTestKindSpace", de: "Neues aus dem Haus" },
-  wakeup_text_family: { i18n: "settings.notifTestKindFamily", de: "Neue Familien-Meldung" },
-  wakeup_text_guardian: { i18n: "settings.notifTestKindFamily", de: "Neue Familien-Meldung" },
+  wakeup_text_family: { i18n: "settings.notifTestKindChild", de: "Neue Meldung zu deinem Kind" },
+  wakeup_text_guardian: { i18n: "settings.notifTestKindChild", de: "Neue Meldung zu deinem Kind" },
   wakeup_text_reminder: { i18n: "settings.notifTestKindReminder", de: "Erinnerung" },
   wakeup_test_title: { i18n: "notifBackground.testTitle", de: "Test-Benachrichtigung" },
   wakeup_test_body: { i18n: "notifBackground.testBody", arg: "type", de: "Nur ein Test · %1$s" },

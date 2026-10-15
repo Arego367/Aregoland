@@ -751,9 +751,15 @@ ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
 // ── 11) 1824i: Ein von der Drossel geschluckter Weck-Ruf wird nachgeholt ─────
 // `sendWakeup` lässt je ZIEL nur einen Ruf in 20 s durch. Für diese
 // Warteschlange war das ein stiller Ausfall: Wurde ein Gerät kurz zuvor schon
-// gerufen, fiel der Ruf nach Ablauf der Quittungs-Frist ganz aus — gemessen
-// (1824i), und ein zweiter Versuch kam von allein nie. Der Ruf gilt einem Gerät,
-// von dem wir WISSEN, dass es die Meldung nicht hat.
+// gerufen, fiel der Ruf ganz aus — gemessen (1824i), und ein zweiter Versuch
+// kam von allein nie. Der Ruf gilt einem Gerät, von dem wir WISSEN, dass es die
+// Meldung nicht hat.
+//
+// 3313: EINE Meldung weckt ein Gerät EINMAL. Bis dahin weckte jeder Lauf (jede
+// Neuverbindung des Kindes) jedes Gerät, das noch nicht quittiert hatte, und ein
+// Gerät, das nie zurückkam, bekam „Neue Familien-Meldung" immer wieder für
+// dieselbe alte Meldung. Der Nachschlag gilt darum jetzt einer NEUEN Meldung,
+// deren Ruf in die Drossel des ersten fällt.
 //
 // Dieser Fall wartet die ECHTEN 20 s ab. Eine gestellte Uhr würde hier nichts
 // beweisen: gemessen werden soll ja genau, dass der Nachschlag die echte Drossel
@@ -773,21 +779,37 @@ ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
   attachWs();
   wakes.length = 0;
   setGuardianRelayAckWaitForTests(300);
+  const rufe = () => wakes.filter((w) => w === spaetGeraet.deviceId).length;
 
   noteGuardianPresence([]);                    // Stand: offline → Weck-Ruf sofort
   enqueueGuardianRelay(PAYLOAD);
   await flushGuardianRelayOutbox();
-  await until(() => wakes.includes(spaetGeraet.deviceId)); // der Ruf selbst ist best-effort und asynchron
-  ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 1, "11: der erste Weck-Ruf geht raus");
+  await until(() => rufe() === 1); // der Ruf selbst ist best-effort und asynchron
+  ok(rufe() === 1, "11: der erste Weck-Ruf geht raus");
+  await until(() => (loadGuardianRelays()[0]?.wokenFor ?? []).includes(spaetGeraet.deviceId));
+  ok((loadGuardianRelays()[0]?.wokenFor ?? []).includes(spaetGeraet.deviceId),
+     "11 (3313): die Meldung merkt sich, dass das Gerät für sie geweckt ist");
 
+  // 3313: ein weiterer Lauf (Neuverbindung des Kindes) weckt für DIESELBE Meldung
+  // nicht noch einmal — auch nicht, wenn das Gerät online scheint, bedient wird
+  // und die Quittung ausbleibt.
+  await flushGuardianRelayOutbox();
   noteGuardianPresence([spaetGeraet.deviceId]); // Stand sagt jetzt online (in Wahrheit weg)
   await flushGuardianRelayOutbox();
-  // feste-wartezeit-ok: belegt, dass die 20-s-Drossel den zweiten Ruf NICHT durchlässt
-  await sleep(1500);                            // Quittungs-Frist läuft ab → Ruf wird gedrosselt
-  ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 1,
-     "11: der zweite Ruf fällt der 20-s-Drossel zum Opfer — noch kein neuer");
-  await until(() => wakes.filter((w) => w === spaetGeraet.deviceId).length >= 2, MESSAGE_WAKEUP_THROTTLE_MS + 12_000);
-  ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 2,
+  // feste-wartezeit-ok: belegt, dass nach Ablauf der Quittungs-Frist kein Ruf kommt
+  await sleep(1500);
+  ok(rufe() === 1, "11 (3313): dieselbe Meldung weckt dasselbe Gerät kein zweites Mal");
+
+  // Eine NEUE Meldung weckt wieder — ihr Ruf fällt aber in die 20-s-Drossel des
+  // ersten und muss nachgeholt werden.
+  noteGuardianPresence([]);
+  enqueueGuardianRelay({ ...PAYLOAD, from_device_id: "fed456fed456fed456fed456" });
+  await flushGuardianRelayOutbox();
+  // feste-wartezeit-ok: belegt, dass die 20-s-Drossel den Ruf NICHT durchlässt
+  await sleep(1500);
+  ok(rufe() === 1, "11: der Ruf für die neue Meldung fällt der 20-s-Drossel zum Opfer — noch kein neuer");
+  await until(() => rufe() >= 2, MESSAGE_WAKEUP_THROTTLE_MS + 12_000);
+  ok(rufe() === 2,
      "11: … und wird nachgeholt, sobald die Drossel ihn durchlässt (vorher: fiel ganz aus)");
   setGuardianRelayAckWaitForTests(60_000);
 }

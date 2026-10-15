@@ -607,9 +607,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [recipientDevicesOf, identity, snapshot]);
 
   // Einstellung speichern → Zäsur in der Lib, dann P2P an die Runde (Outbox offline).
-  const savePocketMoney = (config: PocketMoneyConfig) => {
+  const savePocketMoney = (config: PocketMoneyConfig, silent = false) => {
     window.dispatchEvent(new CustomEvent("aregoland-send-pocket-money-config", {
-      detail: { config, targetDeviceIds: pocketTargetsFor(config.childId) },
+      detail: { config, targetDeviceIds: pocketTargetsFor(config.childId), ...(silent ? { silent: true } : {}) },
     }));
   };
   const sendPocketEntry = (entry: PocketMoneyEntry) => {
@@ -639,7 +639,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (!config) continue;
       if (config.configuredBy !== identity.deviceId && !isSenderAccountProven(config.configuredBy, identity.deviceId)) continue;
       const lifted = liftPocketMoneyCarried(child.childId);
-      if (lifted) savePocketMoney(lifted);
+      // 3313: silent — opening the circle is not news for the child's phone.
+      if (lifted) savePocketMoney(lifted, true);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- savePocketMoney hängt an pocketTargetsFor, das an snapshot hängt
   }, [snapshot, identity]);
@@ -872,8 +873,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Dass die eigenen Geräte fehlen, ist ein eigenes Thema und hat sein eigenes
   // Deckblatt (1655) — hier wird es nur nicht mehr falsch behauptet.
   const announceBudgetForGroup = useCallback(
-    (groupId: string, kind: "config" | "entry", item: BudgetConfig | BudgetEntry | null) =>
-      announceBudgetItem(kind, item, Array.from(groupRecipientDevicesById[groupId] ?? new Set<string>())),
+    (groupId: string, kind: "config" | "entry", item: BudgetConfig | BudgetEntry | null, silent = false) =>
+      announceBudgetItem(kind, item, Array.from(groupRecipientDevicesById[groupId] ?? new Set<string>()), silent),
     [groupRecipientDevicesById],
   );
 
@@ -884,7 +885,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     for (const c of listAllBudgetConfigs()) {
       if (c.memberDeviceId !== identity.deviceId) continue;
       const migrated = migrateBudgetConfig(c.groupId, c.memberDeviceId);
-      if (migrated) announceBudgetForGroup(migrated.groupId, "config", migrated);
+      if (migrated) announceBudgetForGroup(migrated.groupId, "config", migrated, true);
     }
   }, [identity, announceBudgetForGroup]);
 
@@ -2213,7 +2214,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           target={pocketSheet}
           myDeviceId={identity.deviceId}
           onClose={() => setPocketSheet(null)}
-          onSaved={savePocketMoney}
+          onSaved={(config) => savePocketMoney(config)}
         />
       )}
       <PocketMoneyLedgerSheet
