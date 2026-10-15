@@ -29,7 +29,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, fenceFor, supportIssueBody, ticketIdForRequest, isTicketId } from './support-intake.js';
+import { SUPPORT_DIAG_MAX, SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, readSupportPayload, fenceFor, supportIssueBody, ticketIdForRequest, isTicketId } from './support-intake.js';
 import { createHash } from 'crypto';
 import Database from 'better-sqlite3';
 import { ANHANG_DATEI_MAX, anhangPruefen, anhangTyp } from './support-attachment.js';
@@ -93,6 +93,13 @@ await check('the body puts the text first, fenced with `text`, and the meta afte
   const body = supportIssueBody({ text: 'Hallo\n```\nx', version: '1.2.3', platform: 'android', locale: 'de' });
   truthy(body.startsWith('````text\nHallo\n```\nx\n````\n'), `body starts wrong: ${JSON.stringify(body.slice(0, 40))}`);
   truthy(body.includes('App: 1.2.3 · Plattform: android · Sprache: de'), 'meta line missing');
+});
+await check('the diagnostics: up to the limit as one more file, past it refused, empty is none (3295)', async () => {
+  const at = readSupportPayload({ text: 'x', diagnostics: 'd'.repeat(SUPPORT_DIAG_MAX) });
+  truthy(at.ok && at.value.attachments.length === 1 && at.value.attachments[0].name === 'diagnose.txt', 'at the limit');
+  eq(readSupportPayload({ text: 'x', diagnostics: 'd'.repeat(SUPPORT_DIAG_MAX + 1) }).error, 'diagnostics_too_large', 'past the limit');
+  eq(readSupportPayload({ text: 'x', diagnostics: 7 }).error, 'invalid_json', 'no string');
+  eq(readSupportPayload({ text: 'x', diagnostics: '' }).value.attachments.length, 0, 'empty');
 });
 await check('without a token no issue is attempted', async () => {
   let called = false;
@@ -290,22 +297,26 @@ try {
     eq(received.length, before, 'no issue for a refused message');
     eq(assets.length, 0, 'no upload for a refused message');
   });
-  await check('images and a PDF travel as attachments of the issue, metadata out, names never (2729bc)', async () => {
+  await check('images, a PDF and the diagnostics travel as attachments of the issue, metadata out, names never (2729bc, 3295)', async () => {
     const before = received.length;
     const r = await send(a, {
       text: 'mit Bildern',
       attachments: [{ data: b64(JPEG), name: 'Max-Mustermann-Ausweis.jpg' }, { data: b64(PNG) }, { data: b64(WEBP) }, { data: b64(PDF) }],
+      diagnostics: 'Aregoland — Verbindung\r\n10:00:00.000  +0ms  ws open\u0007',
       image: 'ignored',
     }, '10.0.0.7');
     eq(r.status, 200, 'status');
     eq((await r.json()).attachmentsMissing, 0, 'nothing missing');
     eq(received.length, before + 1, 'one issue');
     const issue = JSON.parse(received.at(-1).raw);
-    truthy(issue.body.includes('\nAnhänge: 4 (anhang-1.jpg, anhang-2.png, anhang-3.webp, anhang-4.pdf)\n'), `the attachment line: ${issue.body}`);
+    truthy(issue.body.includes('\nAnhänge: 5 (anhang-1.jpg, anhang-2.png, anhang-3.webp, anhang-4.pdf, diagnose.txt)\n'), `the attachment line: ${issue.body}`);
     truthy(!issue.body.includes(b64(JPEG)), 'file data in the issue body');
-    eq(assets.length, 4, 'four uploads');
+    truthy(!issue.body.includes('ws open'), 'the diagnostics stand in the issue body');
+    eq(assets.length, 5, 'five uploads');
     const n = before + 1;
-    truthy(assets.every((x, i) => x.url.startsWith(`/api/v1/repos/${REPO}/issues/${n}/assets?name=anhang-${i + 1}.`) && x.auth === `token ${TOKEN}`), `upload urls: ${assets.map(x => x.url)}`);
+    truthy(assets.slice(0, 4).every((x, i) => x.url.startsWith(`/api/v1/repos/${REPO}/issues/${n}/assets?name=anhang-${i + 1}.`) && x.auth === `token ${TOKEN}`), `upload urls: ${assets.map(x => x.url)}`);
+    truthy(assets[4].url.startsWith(`/api/v1/repos/${REPO}/issues/${n}/assets?name=diagnose.txt`), `diagnostics url: ${assets[4].url}`);
+    truthy(assets[4].buf.includes('Aregoland — Verbindung\n10:00:00.000') && !assets[4].buf.includes('\u0007') && !assets[4].buf.includes('Verbindung\r'), 'the diagnostics text, control characters out');
     truthy(!assets.some((x) => x.buf.includes('Mustermann')), 'the device file name reached Forgejo');
     truthy(!assets[0].buf.includes('Exif') && !assets[0].buf.includes('GPS') && assets[0].buf.includes('BILDDATEN'), 'the uploaded jpeg kept its metadata');
     truthy(assets[3].buf.includes('%PDF-1.4'), 'the pdf arrived');

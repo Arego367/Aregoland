@@ -1,0 +1,78 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * „Diagnose mitsenden" im Support-Fenster (3295, Karte 2.3.9).
+ *
+ * Aras konnte mit einem Support-Anliegen keine Diagnose-Daten senden: das
+ * Fenster nahm nur Bilder und PDF. Geprüft im echten Aufbau, weil es an drei
+ * Stellen hängt, die nur zusammen etwas bedeuten — der Schalter liest den
+ * Mitschnitt des Geräts, der Text geht im Feld `diagnostics` mit genau dieser
+ * Nachricht, und danach steht der Schalter wieder auf aus. Der Server ist durch
+ * `page.route` ersetzt; was er daraus macht, prüft
+ * signaling-server/support-message.smoke.mjs.
+ */
+
+test.use({ viewport: { width: 390, height: 760 } });
+
+const SWITCH = /Diagnose mitsenden/;
+
+async function openSupport(page: Page, seed: Record<string, string>): Promise<void> {
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 60_000 });
+  await page.evaluate((entries) => {
+    localStorage.setItem('aregoland_fsk', JSON.stringify({
+      level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi', eudiHash: 'support-diag-test',
+    }));
+    localStorage.setItem('aregoland_session_token', 'support-diag-test');
+    for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+  }, seed);
+  // Neu laden: die Mitschnitte werden einmal gelesen und dann im Speicher gehalten.
+  await page.reload();
+  await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 30_000 });
+  await page.click('[aria-label="Menü"]');
+  await page.getByText('Hilfe', { exact: true }).last().click();
+  await page.getByText('Support', { exact: true }).first().click();
+  await expect(page.getByRole('switch', { name: SWITCH })).toBeVisible();
+}
+
+test('ohne Mitschnitt bleibt der Schalter aus und sagt, wo man ihn einschaltet', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openSupport(page, {});
+  const sw = page.getByRole('switch', { name: SWITCH });
+  await expect(sw).toBeDisabled();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByText(/Schalte unter Hilfe → Diagnose die Aufzeichnung ein/)).toBeVisible();
+});
+
+test('eingeschaltet geht der Mitschnitt mit genau dieser Nachricht, danach ist der Schalter wieder aus', async ({ page }) => {
+  test.setTimeout(120_000);
+  const now = Date.now();
+  await openSupport(page, {
+    aregoland_diag_connection_enabled: 'true',
+    aregoland_diag_connection: JSON.stringify([{ t: now, ev: 'ws open' }, { t: now + 5, ev: 'ws close' }]),
+  });
+  const bodies: Array<{ text?: string; diagnostics?: string }> = [];
+  await page.route('**/support/message', async (route) => {
+    bodies.push(JSON.parse(route.request().postData() ?? '{}'));
+    const ticket = String(bodies.length).repeat(32);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket, attachmentsMissing: 0 }) });
+  });
+
+  const sw = page.getByRole('switch', { name: SWITCH });
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await sw.click();
+  await expect(page.getByText('2 aufgezeichnete Einträge gehen als Datei mit — nur bei dieser Nachricht.')).toBeVisible();
+
+  await page.getByLabel('Deine Nachricht').fill('Mit Diagnose');
+  await page.getByRole('button', { name: 'Senden' }).click();
+  await expect(page.getByText('Mit Diagnose', { exact: true })).toBeVisible();
+  expect(bodies[0].diagnostics).toContain('Aregoland — Verbindung');
+  expect(bodies[0].diagnostics).toContain('ws open');
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+
+  // Die nächste Nachricht geht ohne — der Schalter gilt nur für eine.
+  await page.getByLabel('Deine Nachricht').fill('Ohne Diagnose');
+  await page.getByRole('button', { name: 'Senden' }).click();
+  await expect(page.getByText('Ohne Diagnose', { exact: true })).toBeVisible();
+  expect(bodies[1].diagnostics).toBeUndefined();
+});

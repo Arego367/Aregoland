@@ -1,0 +1,53 @@
+// Smoke-Test 3295 — „Diagnose mitsenden" im Support-Fenster (src/app/lib/support-diagnostics.ts,
+// Karte 2.3.9). Was mitgeht, ist genau der Mitschnitt der Diagnose-Seite: nur Sonden mit
+// Einträgen, Anruf zuerst; ohne Einträge geht nichts; über der Grenze fällt der älteste Teil
+// weg, und die Grenze ist dieselbe wie beim Server.
+//
+// Läuft als:  npx tsx tests/support-diagnostics.smoke.mjs
+import { readFileSync } from "node:fs";
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  key: (i) => [...store.keys()][i] ?? null,
+  get length() { return store.size; },
+  clear: () => store.clear(),
+};
+
+const { setProbeEnabled, logDiag } = await import("../src/app/lib/diagnostics.ts");
+const { SUPPORT_DIAG_MAX, buildSupportDiagnostics, supportDiagnosticsCount } = await import("../src/app/lib/support-diagnostics.ts");
+
+let failed = 0;
+function check(name, ok, detail = "") {
+  if (!ok) failed++;
+  console.log(`${ok ? "✓" : "✗"} ${name}${ok ? "" : ` — ${detail}`}`);
+}
+const title = (id) => `Titel ${id}`;
+
+check("ohne Mitschnitt: nichts zu senden", supportDiagnosticsCount() === 0 && buildSupportDiagnostics(title) === "");
+
+setProbeEnabled("connection", true);
+logDiag("connection", "ws open", "x");
+logDiag("connection", "ws close");
+setProbeEnabled("push", true);
+logDiag("push", "token");
+const text = buildSupportDiagnostics(title);
+check("die Einträge aller Sonden zählen", supportDiagnosticsCount() === 3, String(supportDiagnosticsCount()));
+check("jede Sonde mit Einträgen steht im Text", text.includes("Aregoland — Titel connection") && text.includes("Aregoland — Titel push"), text);
+check("eine Sonde ohne Einträge nicht", !text.includes("Titel sync"), text);
+
+for (let i = 0; i < 240; i++) logDiag("connection", "x".repeat(2500));
+for (let i = 0; i < 240; i++) logDiag("push", "y".repeat(2500));
+const lang = buildSupportDiagnostics(title);
+check("über der Grenze gekürzt, mit Hinweis vorn", lang.length <= SUPPORT_DIAG_MAX && lang.startsWith("(gekürzt"), String(lang.length));
+
+const server = readFileSync(new URL("../signaling-server/support-intake.js", import.meta.url), "utf8");
+check("dieselbe Grenze wie beim Server", server.includes(`SUPPORT_DIAG_MAX = ${SUPPORT_DIAG_MAX.toLocaleString("en").replace(/,/g, "_")};`));
+
+if (failed) {
+  console.error(`\n${failed} Prüfung(en) rot.`);
+  process.exit(1);
+}
+console.log("\nalle Prüfungen grün.");

@@ -26,6 +26,13 @@
  * same as the proof upload in the room tasks. A file that may not go is
  * refused when chosen, before anything is read; the server checks again by the
  * bytes. The name of a file stays on this device.
+ *
+ * SINCE 3295 IT TAKES THE DIAGNOSTICS (Aras: „ich wollte damit Diagnose-Daten
+ * senden, das geht aber nicht"). A switch „Diagnose mitsenden" (`SettingRow`,
+ * 0.1.17) above the button: off when the window opens and again after every
+ * send, so it is decided for this one message. On, every recording of this
+ * device goes with it as one text (support-diagnostics.ts); with nothing
+ * recorded the switch stays off and says where the recording is switched on.
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, Info, Paperclip, Send, X } from "lucide-react";
@@ -35,6 +42,7 @@ import Button from "./Button";
 import ContentLink from "./ContentLink";
 import HelpLink from "./HelpLink";
 import InlineError from "./InlineError";
+import SettingRow from "./SettingRow";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
@@ -44,6 +52,7 @@ import {
 import {
   SUPPORT_TICKETS_EVENT, fetchSupportAnswers, loadSupportTickets, recordSupportTicket, type SupportTicket,
 } from "@/app/lib/support-tickets";
+import { buildSupportDiagnostics, supportDiagnosticsCount } from "@/app/lib/support-diagnostics";
 
 interface SupportWindowTabProps {
   onBack: () => void;
@@ -121,6 +130,10 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [failure, setFailure] = useState<SupportSendFailure | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [filesMissing, setFilesMissing] = useState(0);
+  // 3295 — read when the window opens and after every send: what the
+  // recordings hold now. Off by default; a send turns it off again.
+  const [diagCount, setDiagCount] = useState(() => supportDiagnosticsCount());
+  const [withDiag, setWithDiag] = useState(false);
   const filePicker = useRef<HTMLInputElement | null>(null);
   // 2786d — the id of the message being sent: the same message retried keeps
   // it (the server then answers with the ticket that already stands), a changed
@@ -156,9 +169,10 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
     setFailure(null);
     setFilesMissing(0);
     setSending(true);
-    const what = JSON.stringify([message, files.map((f) => [f.name, f.size, f.lastModified])]);
+    const what = JSON.stringify([message, files.map((f) => [f.name, f.size, f.lastModified]), withDiag]);
     if (attempt.current?.what !== what) attempt.current = { what, id: newSupportRequestId() };
-    const result = await sendSupportMessage(message, i18n.language || "de", files, attempt.current.id);
+    const diagnostics = withDiag ? buildSupportDiagnostics((id) => t(`settings.diagnostics.${id}.title`)) : "";
+    const result = await sendSupportMessage(message, i18n.language || "de", files, attempt.current.id, diagnostics);
     setSending(false);
     if (!result.ok) {
       // The text stays in the field — nothing typed is lost on a refusal.
@@ -167,11 +181,14 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
     }
     attempt.current = null;
     const names = files.map((f) => f.name);
+    if (diagnostics) names.push(t("help.supportWindowDiagnosticsFile"));
     if (result.ticket) recordSupportTicket(result.ticket, message, names);
     else setSent((prev) => [...prev, { id: prev.length, text: message, files: names }]);
     setFilesMissing(result.filesMissing);
     setFiles([]);
     setText("");
+    setWithDiag(false);
+    setDiagCount(supportDiagnosticsCount());
   };
 
   return (
@@ -294,6 +311,19 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
             {t("help.supportWindowAttach")}
           </Button>
           <p id="support-window-attach-hint" className="text-xs text-fg-muted">{t("help.supportWindowAttachHint")}</p>
+          <SettingRow
+            title={t("help.supportWindowDiagnostics")}
+            description={
+              diagCount === 0
+                ? t("help.supportWindowDiagnosticsNone")
+                : withDiag
+                  ? t("help.supportWindowDiagnosticsOn", { count: diagCount })
+                  : t("help.supportWindowDiagnosticsOff")
+            }
+            checked={withDiag && diagCount > 0}
+            onChange={setWithDiag}
+            disabled={sending || diagCount === 0}
+          />
           <Button
             variant="primary"
             block

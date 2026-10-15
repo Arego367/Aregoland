@@ -27,16 +27,26 @@
 // the device never travels (it can name a person or carry text) — each file is
 // called `anhang-<n>.<type>`.
 //
+// DIAGNOSTICS (3295): when the person switched „Diagnose mitsenden" on, the
+// device's recording comes as the field `diagnostics` (plain text, the same the
+// diagnostics page shares) and is stored as one more attachment of the issue,
+// `diagnose.txt` — named in the same line as the files, read by Aras, never by
+// the model (CC hands the model only the fenced text).
+//
 // THE TITLE IS FIXED. A title is what the board shows in every overview; a
 // user-chosen one would put user text in front of every seat that lists tasks.
 
 import { ANHANG_ANZAHL_MAX, ANHANG_DATEI_MAX, ANHANG_SUMME_MAX, anhangPruefen } from './support-attachment.js';
 
 export const SUPPORT_TEXT_MAX = 4000;
+/** 3295 — the most characters of a diagnostics recording; the app cuts to it (`SUPPORT_DIAG_MAX` in support-diagnostics.ts). */
+export const SUPPORT_DIAG_MAX = 500_000;
+export const SUPPORT_DIAG_NAME = 'diagnose.txt';
 export const SUPPORT_ISSUE_TITLE = 'Support-Anliegen';
 /**
  * The body a POST may carry — the text, three short fields and since 2729bc
- * the attachments as base64 (25 MB → ≈ 33.4 MiB), generously. nginx's wall for
+ * the attachments as base64 (25 MB → ≈ 33.4 MiB), since 3295 a diagnostics
+ * text (≤ 500 000 characters, ≤ 2 MB as JSON), generously. nginx's wall for
  * this path stands above it (40m, deploy/nginx/snippets/aregoland-api-locations.conf).
  */
 export const SUPPORT_BODY_MAX_BYTES = 36 * 1024 * 1024;
@@ -99,6 +109,9 @@ export function readSupportPayload(payload) {
   if (text.length > SUPPORT_TEXT_MAX) return { ok: false, error: 'text_too_long' };
   const files = readAttachments(payload.attachments);
   if (!files.ok) return files;
+  const diag = readDiagnostics(payload.diagnostics);
+  if (!diag.ok) return diag;
+  if (diag.value) files.value.push({ buf: Buffer.from(diag.value, 'utf8'), mime: 'text/plain', name: SUPPORT_DIAG_NAME });
   return {
     ok: true,
     value: {
@@ -133,6 +146,19 @@ function readAttachments(raw) {
     if (sum > ANHANG_SUMME_MAX) return { ok: false, error: 'attachments_too_large' };
     value.push({ buf: checked.buf, mime: checked.mime, name: `anhang-${value.length + 1}.${checked.endung}` });
   }
+  return { ok: true, value };
+}
+
+/**
+ * 3295 — the diagnostics text: control characters out (tab and newline stay),
+ * empty is none. Plain text, stored as a file and never rendered by Forgejo
+ * into the issue page.
+ */
+function readDiagnostics(raw) {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: '' };
+  if (typeof raw !== 'string') return { ok: false, error: 'invalid_json' };
+  if (raw.length > SUPPORT_DIAG_MAX) return { ok: false, error: 'diagnostics_too_large' };
+  const value = raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   return { ok: true, value };
 }
 

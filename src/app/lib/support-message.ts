@@ -12,7 +12,9 @@
  * request names the person.
  *
  * WHAT TRAVELS: the text, since 2729bc its attachments (images, PDF — the bytes
- * only, base64; the file name stays on the device), the shell's version plus the bundle's commit and the system (`getEditionInfo`;
+ * only, base64; the file name stays on the device), since 3295 the device's
+ * diagnostics recording when the person switched „Diagnose mitsenden" on for
+ * this message (support-diagnostics.ts), the shell's version plus the bundle's commit and the system (`getEditionInfo`;
  * `web` where there is no shell) and the interface language. The session token
  * goes as a header — the server needs it to know an app with an identity
  * sends, and keys its brake on it; it writes none of it into the issue.
@@ -97,6 +99,8 @@ export function supportResultFromResponse(status: number, error: unknown, ticket
   if (error === "attachment_too_large") return { ok: false, reason: "file-too-large" };
   if (error === "attachments_too_large" || error === "attachments_too_many") return { ok: false, reason: "files-too-large" };
   if (error === "attachment_broken" || error === "attachment_empty") return { ok: false, reason: "file-broken" };
+  // 3295 — the recording is cut to the server's limit before it goes; past it is no case a person can resolve.
+  if (error === "diagnostics_too_large") return { ok: false, reason: "unavailable" };
   if (error === "text_too_long" || status === 413) return { ok: false, reason: "too-long" };
   if (error === "ticket_daily_limit") return { ok: false, reason: "daily-limit" };
   if (error === "ticket_open_limit") return { ok: false, reason: "open-limit" };
@@ -117,6 +121,7 @@ export function newSupportRequestId(): string {
 
 export async function sendSupportMessage(
   text: string, locale: string, files: ReadonlyArray<File> = [], requestId: string = newSupportRequestId(),
+  diagnostics = "",
 ): Promise<SupportSendResult> {
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
@@ -146,6 +151,7 @@ export async function sendSupportMessage(
         platform: edition?.system ?? (edition ? "" : "web"),
         locale,
         ...(attachments.length ? { attachments } : {}),
+        ...(diagnostics ? { diagnostics } : {}),
       }),
       // Up to 25 MB on a slow line takes its time.
       signal: AbortSignal.timeout(attachments.length ? 180_000 : 30_000),
