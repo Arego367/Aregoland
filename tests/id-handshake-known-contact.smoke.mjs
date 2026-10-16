@@ -14,8 +14,9 @@
 //       AL-ID and `addedAt` stay
 //   K2  a missing chat row of a known contact is added with the STORED name,
 //       not the frame's
-//   K3  a new peer (adult, unknown policy not „allow") is still saved from the
-//       frame, as before
+//   K3  3328: a new peer (adult, unknown policy not „allow") is neither saved
+//       nor 'pending' nor announced — the handshake is a connection, no add
+//   K7  3328: my own device / own identity is no contact attempt at all
 //   K4  the sending side builds its id payload from the stored identity and
 //       refreshes it on `aregoland-profile-updated` (BackgroundPiece)
 //   K6  2956an: a peer met only over a house call's key line (guest ⇄
@@ -69,6 +70,10 @@ const coMemberHandshakeNames = new Map();
 const CALL_PEER = "ccddeeff0011";
 const ROOM_CALL = [ME, CALL_PEER].sort().join(":");
 const callLinePeers = new Set([CALL_PEER]);
+const OWN_DEVICE = "0a0b0c0d0e0f";
+const ROOM_OWN = [ME, OWN_DEVICE].sort().join(":");
+const ownPeers = new Set([OWN_DEVICE]);
+let notices = 0;
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Prüf-A", publicKeyJwk: {} }));
 
@@ -87,20 +92,21 @@ const scope = {
   loadContacts,
   saveContact,
   loadIdentity: () => ({ deviceId: ME }),
+  isOwnContactPeer: (id) => ownPeers.has(id),
   routeStrangerForChildLock: (a) => { routed.push(a.senderId); return childScreened; },
   isMemberOfAnyGroup: (id) => groupMembers.has(id),
   coMemberHandshakeNames,
   isHouseCallLinePeer: (id) => callLinePeers.has(id),
   loadUnknownPolicy: () => "ask",
-  manager: { getRoomIds: () => [ROOM_B, ROOM_S, ROOM_SIB, ROOM_CALL] },
+  manager: { getRoomIds: () => [ROOM_B, ROOM_S, ROOM_SIB, ROOM_CALL, ROOM_OWN] },
   loadPersistedChats: () => chats,
   savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },
   clockStamp: () => "12:00",
   setContactsVersion: () => {},
   setChatListVersion: () => {},
-  decideNotif: () => ({ show: false, sound: false }),
-  setToast: () => {},
-  postAppNotification: () => {},
+  decideNotif: () => ({ show: true, sound: false }),
+  setToast: () => { notices++; },
+  postAppNotification: () => { notices++; },
   deliverNotificationTarget: () => {},
   targetForChat: () => null,
   console: { log() {}, warn() {} },
@@ -131,14 +137,21 @@ onContactDiscovered({ deviceId: B, displayName: "Prüf-B", publicKeyJwk: {} });
 ok(chats.find((c) => c.id === B)?.name === "", "K2 missing chat row: stored (emptied) name, not the frame's");
 ok(loadContacts().find((c) => c.deviceId === B)?.displayName === "", "K2 … the contact still has no name");
 
-// ── K3: a new peer is still saved from the frame ────────────────────────────
+// ── K3: a new peer under „blockieren" is neither saved nor announced (3328) ──
+onContactDiscovered({ deviceId: STRANGER, displayName: "Neu-Z", publicKeyJwk: {} });
 onContactDiscovered({ deviceId: STRANGER, displayName: "Neu-Z", publicKeyJwk: {} });
 {
-  const z = loadContacts().find((c) => c.deviceId === STRANGER);
-  ok(z?.displayName === "Neu-Z", "K3 new peer saved with the frame's name");
-  ok(statuses[STRANGER] === "pending", "K3 … as pending");
-  ok(chats.find((c) => c.id === STRANGER)?.name === "Neu-Z", "K3 … with its chat row");
+  ok(!loadContacts().some((c) => c.deviceId === STRANGER), "K3 new peer is not saved as a contact");
+  ok(statuses[STRANGER] === undefined, "K3 … and not marked pending");
+  ok(!chats.some((c) => c.id === STRANGER), "K3 … no chat row");
+  ok(notices === 0, "K3 … and no „hat dich als Kontakt hinzugefügt\" at any reconnect");
 }
+
+// ── K7: my own device is no contact attempt (3328) ──────────────────────────
+onContactDiscovered({ deviceId: OWN_DEVICE, displayName: "Prüf-A", publicKeyJwk: {} });
+ok(!loadContacts().some((c) => c.deviceId === OWN_DEVICE), "K7 own device not saved");
+ok(!chats.some((c) => c.id === OWN_DEVICE) && statuses[OWN_DEVICE] === undefined, "K7 … no row, no status");
+ok(notices === 0, "K7 … and no notice naming myself");
 
 // ── K5: a group co-member's handshake is no contact attempt (2943bx) ─────────
 onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {} });

@@ -147,8 +147,9 @@ import { resolveIncomingSpaceFskGrant, canonicalFskLevels } from "@/app/lib/spac
 import { SpaceVersionStore, boundedVersionMeta, sanitizeIncomingVersionMeta } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
+import { claimContactAddedNotice, showContactAddedNotice } from "@/app/lib/contact-added-notice";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { targetForSpace, targetForChat } from "@/app/lib/notification-target";
+import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { type P2PManager, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
@@ -4163,6 +4164,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (isBlocked(p.deviceId)) return;
           if (isNonceUsed(p.n)) return;
           markNonceUsed(p.n);
+          // 3328: is this person new to me? Asked NOW, before the awaits below —
+          // resent copies arrive while the first is still being decrypted.
+          const noticeDue = claimContactAddedNotice(p.deviceId, furtherId);
 
           // 366x: Name + AL-ID des Absenders stecken im für mich verschlüsselten
           // `sealed`-Blob (Server sah nur Ciphertext, der Payload trägt keinen
@@ -4221,10 +4225,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               return;
             }
 
-            const alreadyMutual = furtherId
-              ? !!findIdentityContact(furtherId, p.deviceId)
-              : getContactStatus(p.deviceId) === 'mutual';
-
             // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
             // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
             removeContactRequest(p.deviceId, furtherId ?? undefined);
@@ -4251,7 +4251,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               manager.ensureFreshConnection(ridP);
               setContactsVersion((v) => v + 1);
               setChatListVersion((v) => v + 1);
-              if (!alreadyMutual) setToast({ text: `${displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+              if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false });
               return;
             }
             // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
@@ -4295,16 +4295,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
 
-            if (!alreadyMutual) {
-              setToast({ text: `${displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
-              if (readNotifSettings().push) {
-                postAppNotification('Neuer Kontakt', {
-                  body: `${displayName} hat dich als Kontakt hinzugefügt`,
-                  icon: '/favicon.ico',
-                  tag: `aregoland-contact-${p.deviceId}`,
-                }, targetForChat(p.deviceId));
-              }
-            }
+            // 3328: once per person — see contact-added-notice.ts.
+            if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast);
           })();
           return;
         }
@@ -4495,6 +4487,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           }
           if (isNonceUsed(p.n) || isBlocked(p.deviceId)) return;
           const reverse = p;
+          // 3328: once per person, asked before the awaits (contact-added-notice.ts).
+          const noticeDue = claimContactAddedNotice(reverse.deviceId);
           void (async () => {
             const learned = await learnIdentityKeyFromPresence(reverse.deviceId, reverse.publicKeyJwk, reverse.displayName);
             if (!learned) { console.warn('[297] Verwalter-contact_reverse nicht self-zertifiziert — verworfen'); return; }
@@ -4542,10 +4536,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // frischer Nonce, also nicht vom Nonce-Schutz oben gefiltert) — ohne
             // dieses Gate bekam das Kind bei jedem Durchlauf erneut „… wurde als
             // Familienkontakt hinzugefügt" und damit eine Toast-Flut für längst
-            // bekannte Kontakte. Der Stapel-Dedup in showAppToast fängt den Rest.
-            if (!existingReverse) {
-              setToast({ text: `${reverseName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
-            }
+            // bekannte Kontakte. 3328: the claim taken before the awaits also
+            // keeps resends that overlap the first one silent.
+            if (noticeDue) showContactAddedNotice(reverse.deviceId, reverseName, setToast);
           })();
           return;
         }
@@ -4557,6 +4550,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (!msg.family) { console.warn('[1859] contact_reverse ohne Familie verworfen'); return; }
         if (isNonceUsed(p.n)) return;
         if (isBlocked(p.deviceId)) return;
+        // 3328: once per person, asked before the awaits (contact-added-notice.ts).
+        const noticeDue = claimContactAddedNotice(p.deviceId);
         // 454r: ID↔Schlüssel-Bindung (async) prüfen, BEVOR der Kontakt aus dem
         // contact_reverse gespeichert wird — ein manipulierter Relay könnte sonst
         // unter echter ID einen fremden Schlüssel ausliefern. Der (synchrone) Rest
@@ -4630,14 +4625,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         setContactsVersion((v) => v + 1);
         setChatListVersion((v) => v + 1);
 
-        setToast({ text: `${pName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
-        if (readNotifSettings().push) {
-          postAppNotification('Neuer Kontakt', {
-            body: `${pName} hat dich als Kontakt hinzugefügt`,
-            icon: '/favicon.ico',
-            tag: `aregoland-contact-${p.deviceId}`,
-          }, targetForChat(p.deviceId));
-        }
+        if (noticeDue) showContactAddedNotice(p.deviceId, pName, setToast);
         } catch { /* 454r: wie der Handler — Fehler im gated Rest ignorieren */ }
         })();
       } catch { /* ignorieren */ }

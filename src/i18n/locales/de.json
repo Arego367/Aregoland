@@ -7016,7 +7016,9 @@
     "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist",
     "sentToast": "Kontaktanfrage gesendet",
     "incomingToast": "{{name}} möchte sich mit dir verbinden",
-    "notificationTitle": "Kontakt-Anfrage"
+    "notificationTitle": "Kontakt-Anfrage",
+    "nowContactToast": "{{name}} ist jetzt dein Kontakt",
+    "nowContactTitle": "Neuer Kontakt"
   },
   "contactOutbox": {
     "expiredRequest": "Deine Kontakt-Anfrage an {{name}} ist nach 7 Tagen abgelaufen. Wenn du magst, frag noch einmal an.",

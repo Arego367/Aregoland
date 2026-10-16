@@ -61,7 +61,7 @@ import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/prof
 import { targetForChat, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
-import { saveContact, loadContacts, updateContactDisplayName, updateContactAlId, clearContactDisplayName } from "@/app/auth/contacts";
+import { loadContacts, updateContactDisplayName, updateContactAlId, clearContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
   buildMyProfileShare,
@@ -160,6 +160,7 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, endMomentPostTrying, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
+import { isOwnContactPeer } from "@/app/lib/contact-added-notice";
 import { isListPeer, isSenderAccountProven, isSenderProvenByActorProof, isTaskInviteConsistent } from "@/app/lib/task-invitations";
 import {
   GROUP_SENDER_NOT_BROUGHT_WHY,
@@ -555,7 +556,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     setContactsVersion,
     setIncomingCall,
     setTotalUnread,
-    updateContactStatus,
     openChatRef,
   } = args;
 
@@ -4679,14 +4679,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const status = getContactStatus(info.deviceId);
       if (status === 'removed') return;
 
-      const isNew = !loadContacts().some((c) => c.deviceId === info.deviceId);
+      // 3328: my own devices and identities are never a contact, nor a
+      // stranger's row — saveContact refuses them, and the peer stayed „new"
+      // at every reconnect, announcing itself again each time.
+      if (isOwnContactPeer(info.deviceId)) return;
+      const known = loadContacts().find((c) => c.deviceId === info.deviceId);
 
       // Kind-Konto (4.9-Hardlock): Unbekannter Peer landet in der Verwalter-
       // Inbox, nicht im Kontakt-Store. Erwachsene speichern den Kontakt nicht
       // automatisch, sondern lassen den Eintrag mit „Unbekannt"-Markierung in
       // der Liste stehen, bis der Nutzer explizit „Als Kontakt speichern"
       // wählt (1146b). Block-Filter greift bereits im P2P-Receiver.
-      if (isNew) {
+      if (!known) {
         const me = loadIdentity();
         if (me && me.deviceId !== info.deviceId) {
           // 2943bx: a co-member of one of my groups connects because the group
@@ -4739,6 +4743,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             return;
           }
         }
+        // 3328: anybody else not in my list — with Unbekannte = blockieren —
+        // is neither saved as a 'pending' contact nor announced. The handshake
+        // is a connection, no add: „hat dich als Kontakt hinzugefügt" said so
+        // at every reconnect. A real add is the sym_pairing (use-inbox-listener).
+        return;
       }
 
       // A KNOWN contact is not written anew from the id handshake. Saving it
@@ -4747,22 +4756,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // it has since taken back (profile deleted, 4.24; personal data hidden
       // from me, 4.21). At every reconnect, i.e. after each reload, that name
       // returned. A contact's name follows the profile share alone.
-      const known = isNew ? undefined : loadContacts().find((c) => c.deviceId === info.deviceId);
-      if (!known) {
-        saveContact({
-          deviceId: info.deviceId,
-          displayName: info.displayName,
-          publicKeyJwk: info.publicKeyJwk,
-          addedAt: new Date().toISOString(),
-        });
-      }
-
       const existingChats = loadPersistedChats();
       if (!existingChats.some((c) => c.id === info.deviceId)) {
         const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.deviceId));
         if (matchingRoom) {
           savePersistedChat({
-            id: info.deviceId, name: known ? known.displayName : info.displayName, avatarUrl: '',
+            id: info.deviceId, name: known.displayName, avatarUrl: '',
             isGroup: false, lastMessage: '', roomId: matchingRoom,
             time: clockStamp(),
             sortKey: Date.now(), unreadCount: 0,
@@ -4770,36 +4769,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
       }
 
-      if (isNew && !status) {
-        updateContactStatus(info.deviceId, 'pending');
-      }
-
       setContactsVersion((v) => v + 1);
       setChatListVersion((v) => v + 1);
-
-      if (isNew) {
-        console.log('[App] Neuer Kontakt via P2P entdeckt:', info.displayName, info.deviceId);
-        // 873g: Toast UND System-Benachrichtigung folgen jetzt decideNotif
-        // (Master + 'contact'-Schalter + Ruhe-Modus). Vorher war der Toast ganz
-        // ungegated und die Notification nur am Master (873 G1).
-        const contactDecision = decideNotif('contact', { senderDeviceId: info.deviceId });
-        // 3004: a peer that withholds its name (87104f61) arrives with an empty
-        // one — the display cascade fills in what this device knows.
-        const contactLabel = info.displayName || resolveSenderDisplayName(info.deviceId);
-        if (contactDecision.show) {
-          setToast({
-            text: `${contactLabel} hat dich als Kontakt hinzugefügt`,
-            type: 'info',
-            onClick: () => deliverNotificationTarget(targetForChat(info.deviceId)),
-          });
-          postAppNotification('Neuer Kontakt', {
-            body: `${contactLabel} hat dich als Kontakt hinzugefügt`,
-            icon: '/favicon.ico',
-            tag: `aregoland-contact-${info.deviceId}`,
-            silent: !contactDecision.sound,
-          }, targetForChat(info.deviceId));
-        }
-      }
     });
 
     // ── Anruf-Push-Routing (350d) ─────────────────────────────────────────────
