@@ -34,6 +34,8 @@ export interface IdentityContact {
   categories?: string[];
   /** 3301 (H5g): last change — the pot's LWW anchor. */
   updatedAt?: string;
+  /** 3347h: the stamp of the last profile card this contact sent this identity (its own freshness). */
+  cardAt?: string;
 }
 
 /** Name of the key — `profiles.ts` keeps it out of a profile's put-away stand. */

@@ -170,8 +170,9 @@ import {
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
 import { hausIdentity, ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
-import { findIdentityContact, listIdentityContacts, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { findIdentityContact, listIdentityContacts } from "@/app/lib/identities/identity-contacts";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { applyCardAvatarToIdentity, applyCardToIdentity } from "@/app/lib/identities/identity-card-share";
 import { sendIdentityCardOver } from "@/app/hooks/use-profile-broadcast";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
@@ -4241,6 +4242,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const roomPeer = myDeviceId ? getPeerIdFromRoomId(roomId, myDeviceId) : null;
       const senderId = share.senderDeviceId;
       if (!isProfileShareSenderAuthorized({ transportPeer: roomPeer, claimedSender: senderId })) return;
+      // 3301 (U1c), 3347h: over a profile's room the card is for the profile's
+      // contact and conversation — never the page's shared profile, contact,
+      // AL-ID or row of that peer (`identity-card-share.ts`).
+      const asIdentity = myDeviceId ? furtherIdentityOfDevice(myDeviceId) : null;
 
       // 69b: Segment eines großen Avatar-Bildes. Puffern, bei Vollständigkeit
       // zusammensetzen, Länge prüfen und ans geteilte Profil anhängen.
@@ -4262,6 +4267,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const avatar = buf.parts.join('');
         avatarChunkBuffers.delete(senderId);
         if (avatar.length !== buf.totalBytes) return; // unvollständig/korrupt
+        if (asIdentity) {
+          if (applyCardAvatarToIdentity(asIdentity, senderId, avatar)) setChatListVersion((v) => v + 1);
+          return;
+        }
         if (!saveSharedContactAvatar(senderId, avatar, buf.updatedAt)) return;
         const chunkChat = loadPersistedChats().find((c) => c.id === senderId);
         if (chunkChat && chunkChat.avatarUrl !== avatar) {
@@ -4282,8 +4291,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // zusätzlich als „Konto gelöscht" merken, damit er als „Gelöschtes Konto"
       // ohne Bild erscheint (Chatverlauf bleibt unangetastet).
       if (share.deleted) {
-        const removed = removeSharedContactProfile(senderId);
         const accountDeleted = share.reason === 'account_deleted';
+        if (asIdentity) {
+          // 3347h: the profile's contact and row lose name and picture; what
+          // the page knows of the peer stays. A whole account gone is true for
+          // every side, so its mark stays as below.
+          if (accountDeleted) markContactAccountDeleted(senderId);
+          applyCardToIdentity({ identityId: asIdentity, myDeviceId: myDeviceId!, senderId, share: { profile: { withheld: ['personal'] }, updatedAt: share.updatedAt } });
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+          window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', { detail: { deviceId: senderId } }));
+          return;
+        }
+        const removed = removeSharedContactProfile(senderId);
         if (accountDeleted) markContactAccountDeleted(senderId);
         // 2822i: auch den NAMEN räumen — der Share hat ihn in Kontakt und Chat
         // geschrieben; ohne das blieb „Was B teilt" nach der Löschung stehen.
@@ -4305,6 +4325,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       if (!share.profile) return;
+      if (asIdentity) {
+        if (applyCardToIdentity({ identityId: asIdentity, myDeviceId: myDeviceId!, senderId, share })) {
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+        }
+        window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', { detail: { deviceId: senderId } }));
+        return;
+      }
       const fresher = saveSharedContactProfile(senderId, share.profile, share.updatedAt);
 
       // 1187f: Die AL-ID des Kontakts kam bisher nur beim Hinzufügen mit; fehlte
@@ -4364,28 +4392,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         : share.profile.nickname && !isDeviceId(share.profile.nickname) ? share.profile.nickname
         : '';
       let dirty = alIdChanged;
-      // 3301 (U1c): over a profile's room the card is for the profile's contact
-      // and its conversation — never the page's contact or row of that peer.
-      const asIdentity = myDeviceId ? furtherIdentityOfDevice(myDeviceId) : null;
-      if (asIdentity) {
-        const known = findIdentityContact(asIdentity, senderId);
-        if (known && incomingName && known.displayName !== incomingName) {
-          saveIdentityContact({ ...known, displayName: incomingName }, [myDeviceId!]);
-          dirty = true;
-        }
-        const row = loadPersistedChats().find((c) => c.identityId === asIdentity && c.peerId === senderId);
-        if (row) {
-          const nextName = incomingName || row.name;
-          const nextAvatar = share.profile.avatarBase64 ?? row.avatarUrl;
-          if (nextName !== row.name || nextAvatar !== row.avatarUrl) {
-            savePersistedChat({ ...row, name: nextName, avatarUrl: nextAvatar });
-            dirty = true;
-          }
-        }
-        if (dirty) { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }
-        window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', { detail: { deviceId: senderId } }));
-        return;
-      }
       if (incomingName && updateContactDisplayName(senderId, incomingName)) {
         dirty = true;
       }

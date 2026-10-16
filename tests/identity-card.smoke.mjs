@@ -139,8 +139,12 @@ ok(pub.stamped && roster("space-P").find((m) => m.deviceId === P)?.alId === "AL-
 await settle();
 
 // ── 6. ───────────────────────────────────────────────────────────────────────
+// 3347h: the branch moved into `identity-card-share.ts` and runs first; its
+// behaviour is driven on the real callback in tests/identity-card-share.smoke.mjs.
 const h = readFileSync("src/app/hooks/use-p2p-handlers.ts", "utf8");
-ok(/const asIdentity = myDeviceId \? furtherIdentityOfDevice\(myDeviceId\) : null;/.test(h) && /c\.identityId === asIdentity && c\.peerId === senderId/.test(h),
+const cs = readFileSync("src/app/lib/identities/identity-card-share.ts", "utf8");
+ok(/const asIdentity = myDeviceId \? furtherIdentityOfDevice\(myDeviceId\) : null;/.test(h) && /applyCardToIdentity\(\{ identityId: asIdentity/.test(h)
+  && /c\.identityId === identityId && c\.peerId === senderId/.test(cs),
   "6: a card received on a profile's side lands on that profile's contact and conversation");
 
 // ── 7. ───────────────────────────────────────────────────────────────────────

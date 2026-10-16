@@ -1,0 +1,11 @@
+--- a/src/app/hooks/use-p2p-handlers.ts
++++ b/src/app/hooks/use-p2p-handlers.ts
+@@ -4325,7 +4325,7 @@
+       }
+ 
+       if (!share.profile) return;
+-      if (asIdentity) {
++      if (asIdentity && false) { // mutant 3347h: the card goes into the page's stores first
+         if (applyCardToIdentity({ identityId: asIdentity, myDeviceId: myDeviceId!, senderId, share })) {
+           setContactsVersion((v) => v + 1);
+           setChatListVersion((v) => v + 1);
