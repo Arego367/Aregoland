@@ -232,9 +232,12 @@ export function absenceRelayFromPeer(msg: AbsenceRelayMessage, peerId: string | 
 
 // ── Eingehende Abwesenheits-Nachricht verarbeiten (P2P-Handler, 379d) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onAbsenceRelay) gerufen.
-export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void> {
+// 3005x: `receivingIdentity` as in `handleBookingRelay` — the own device id of
+// the line it came in on; given, it must be the Haus identity, else nothing.
+export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIdentity?: string | null): Promise<void> {
   const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
   if (!identity) return;
+  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
   const myId = identity.deviceId;
 
   // Mitglied-Seite: autoritativen Stand des Hauses übernehmen.

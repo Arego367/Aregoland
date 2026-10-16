@@ -1,4 +1,4 @@
-import { itemSpeaker, idsOfItem } from "@/app/lib/identities/item-identity";
+import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import SelectField from "./SelectField";
@@ -1300,7 +1300,7 @@ interface CalendarScreenProps {
 /** 3301 (H5c): who makes an entry in a list — the list's own identity (a profile's list), else `pageId`. */
 function listSpeaker(listId: string | undefined, pageId: string): string {
   const list = listId ? loadTaskLists().find((l) => l.id === listId) : undefined;
-  return list ? itemSpeaker(idsOfItem(list), pageId) : pageId;
+  return list ? itemSpeakerOf(list, pageId) : pageId;
 }
 
 export default function CalendarScreen({

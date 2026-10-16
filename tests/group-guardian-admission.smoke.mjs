@@ -552,7 +552,7 @@ function kindHandler() {
   ok(!!zweig.node, "4a stage: the message handler is cut out of the hook");
   const echt = await R.importsFor(HOOK, [
     "loadIdentity", "ownIdentityForRoom", "notYetFiled", "neverFiled", "groupRemovedByMe", "getPeerIdFromRoomId", "loadGroupMembers",
-    "isSenderAccountProven", "admitIfInvitedByGuardian", "isGroupMessageSenderAuthorized", "heldGroupInvitation",
+    "isSenderAccountProven", "admitIfInvitedByGuardian", "admitIfGroupMessageFromInvitingGuardian", "isGroupMessageSenderAuthorized", "heldGroupInvitation",
     "evaluateGroupFounderBinding", "parkGroupInvitation", "NO_NAME", "GROUP_WAITS_FOR_GUARDIAN_WHY",
     "GROUP_SENDER_NOT_LINE_WHY", "GROUP_SENDER_NOT_MEMBER_WHY", "GROUP_SENDER_NOT_BROUGHT_WHY", "NO_IDENTITY_WHY",
   ]);
@@ -584,6 +584,52 @@ function kindHandler() {
     aufnahme.markGroupAdmittedByGuardian(g);
     const nachher = await fahre(g);
     ok(nachher.weiter, "4c'' counter-probe: with the yes the same message goes on into the mirror — the drive reaches past the gate");
+
+    // 3005x: the guardian WRITING in a group is not his yes to somebody else's
+    // invitation. Eva owns the group, Papa is an ordinary member there, Eva's
+    // invitation of Mia is held — Papa writes, nothing is admitted. Only when
+    // Papa is the one who invited (inviter of the held invitation, or owner of
+    // the roster his message brings) does his message count (3329ar).
+    const { addGuardianAnchor } = await import("../src/app/lib/guardian-anchors.ts");
+    const papaRaum = `${MIA.deviceId}:${PAPA.deviceId}`;
+    const papaZeile = { deviceId: PAPA.deviceId, displayName: "Papa" };
+    const vonPapa = async (g, rolle) => {
+      const liste = rolle === "owner"
+        ? [{ ...papaZeile, role: "owner" }, ...mitglieder.map((m) => ({ ...m, role: "member" }))]
+        : [...mitglieder, { ...papaZeile, role: "member" }];
+      return { ...(await ersteNachricht(g)), senderDeviceId: PAPA.deviceId, senderName: "Papa", members: liste };
+    };
+    const papaSchreibt = async (g, rolle) => { await lauf.value(papaRaum, await vonPapa(g, rolle)); await R.settle(); };
+    const alsMiaMitPapa = () => { alsMia(); buehne(addGuardianAnchor(PAPA.deviceId), "stage: Papa is anchored on Mia's device"); };
+
+    alsMiaMitPapa();
+    const gx = await evasGruppe();
+    await fahre(gx);
+    buehne(aufnahme.heldGroupInvitation(gx)?.senderDeviceId === EVA, "stage: Eva's invitation of Mia is held");
+    await papaSchreibt(gx, "member");
+    ok(!aufnahme.isGroupAdmittedByGuardian(gx) && !aufnahme.mayJoinGroup(gx),
+      "4f [core] Papa writes as an ordinary member of Eva's group: no admission (3005x)");
+    ok(aufnahme.heldGroupInvitation(gx)?.senderDeviceId === EVA, "4f' …Eva's invitation stays held");
+
+    alsMiaMitPapa();
+    const gy = await evasGruppe();
+    await papaSchreibt(gy, "member");
+    ok(!aufnahme.isGroupAdmittedByGuardian(gy), "4g [core] nothing held, Papa a member of the brought roster: no admission");
+
+    alsMiaMitPapa();
+    const gz = await evasGruppe();
+    await papaSchreibt(gz, "owner");
+    ok(aufnahme.isGroupAdmittedByGuardian(gz), "4h [core] Papa owns the roster his message brings: his message is his yes (3329ar)");
+
+    alsMiaMitPapa();
+    const gw = await evasGruppe();
+    aufnahme.holdGroupInvitation({
+      groupId: gw, name: "Familie", members: mitglieder,
+      founderProof: (await baueEinladung(gw, mitglieder)).groupMeta.founderProof,
+      senderDeviceId: PAPA.deviceId, fromInvitation: true, heldAt: Date.now(), guardianAsked: true,
+    });
+    await papaSchreibt(gw, "member");
+    ok(aufnahme.isGroupAdmittedByGuardian(gw), "4i [core] Papa is the inviter of the held invitation: his message is his yes");
   }
 }
 // And the lever the bootstrap question feeds, driven: an empty authority is refused

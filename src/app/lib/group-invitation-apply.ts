@@ -52,7 +52,7 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 import { localWriteRejections } from "@/app/lib/local-store";
-import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
+import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
@@ -84,6 +84,34 @@ export function admitIfInvitedByGuardian(groupId: string, senderDeviceId: string
   if (groupAdmission() !== "guardian" || !senderDeviceId) return false;
   if (!isSenderMyGuardian(senderDeviceId, transportPeer)) return false;
   return markGroupAdmittedByGuardian(groupId);
+}
+
+/**
+ * 3005x: the group-MESSAGE side of 3329ar. A message is not an invitation —
+ * the guardian writing in a group says nothing about who else is let in. Before
+ * this, ANY message of the guardian admitted the group: X owns a group where the
+ * guardian is an ordinary member, X adds the child (held, guardian asked), the
+ * guardian writes anything there, and the child's device took that as his yes
+ * for X's invitation. So the guardian's message counts only when he is the one
+ * who invited: the inviter of the held invitation (`senderDeviceId`, bound to
+ * the transport when parked), or — nothing held yet — the owner of the roster
+ * the message brings. Matched by account (`isSenderAccountProven`, his second
+ * device counts) against the transport peer, never the claimed sender.
+ */
+export function admitIfGroupMessageFromInvitingGuardian(
+  groupId: string,
+  senderDeviceId: string,
+  transportPeer: string | null,
+  broughtMembers: ReadonlyArray<{ deviceId?: unknown; role?: unknown }> | undefined,
+): boolean {
+  if (mayJoinGroup(groupId)) return true;
+  const held = heldGroupInvitation(groupId);
+  const owner = Array.isArray(broughtMembers)
+    ? broughtMembers.find((m) => m?.role === "owner" && typeof m.deviceId === "string")
+    : undefined;
+  const inviter = held ? held.senderDeviceId : (owner?.deviceId as string | undefined);
+  if (!inviter || !transportPeer || !isSenderAccountProven(inviter, transportPeer)) return false;
+  return admitIfInvitedByGuardian(groupId, senderDeviceId, transportPeer);
 }
 
 /**

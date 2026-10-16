@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -24712,7 +24712,7 @@
+         return;
+       }
+       const anchor = personAnchorOf(oldId);
+-      if (!anchor || personAnchorOf(newId) !== anchor) {
++      if (!anchor) {
+         res.writeHead(403, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'not_same_person' }));
+         return;

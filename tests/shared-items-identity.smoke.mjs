@@ -139,7 +139,7 @@ const isMineId = drive(cut(DV, "isMineId").text, {}).value;
 const ownEntryOf = drive(cut(DV, "ownEntryOf").text, { ownMemberIndex: tasks.ownMemberIndex }).value;
 const dispatchStatus = drive(builder.text, {
   myDeviceId: K.deviceId, myName: "Anna", ownIds: tasks.ownDeviceIds(), isMineId, ownEntryOf,
-  itemSpeaker: items.itemSpeaker, idsOfItem: items.idsOfItem, ownShareableNameAs: helpers.ownShareableNameAs,
+  itemSpeakerOf: items.itemSpeakerOf, ownShareableNameAs: helpers.ownShareableNameAs,
 }).value;
 dispatched.length = 0;
 dispatchStatus({ id: "t-p", invitedBy: X.deviceId, invitedMembers: [{ deviceId: X.deviceId, name: "Xaver", status: "open", updatedAt: "2026-10-15T00:00:00Z" }, { deviceId: P.deviceId, name: "Pia", status: "open", updatedAt: "2026-10-15T00:00:00Z" }] }, "done");

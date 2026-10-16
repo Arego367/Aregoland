@@ -19,7 +19,7 @@
  * Termin-Klick öffnet den vollen Termin-Detail-Modal des CalendarScreen.
  */
 
-import { itemSpeaker, idsOfItem } from "@/app/lib/identities/item-identity";
+import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import { appLocale, clockStamp } from "@/app/lib/clock-format";
 import { loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
@@ -654,7 +654,7 @@ export default function DayView({
     (task: Task, freshMemberIds: string[]) => {
       if (freshMemberIds.length === 0 || !myDeviceId) return;
       // 3301 (H5c): as the own identity the task belongs to (a profile's: the profile).
-      const me = itemSpeaker(idsOfItem(task), myDeviceId);
+      const me = itemSpeakerOf(task, myDeviceId);
       if (!me) return;
       const msg: TaskInviteMessage = {
         _t: 'task_invite',
@@ -694,7 +694,7 @@ export default function DayView({
       const own = ownEntryOf(task, myDeviceId, ownIds);
       const stamp = (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt)
         ?? new Date().toISOString();
-      const me = itemSpeaker(idsOfItem(task), myDeviceId); // 3301 (H5c)
+      const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
       if (!me) return;
       const msg: TaskStatusUpdateMessage = {
         _t: 'task_status_update',
@@ -762,7 +762,7 @@ export default function DayView({
         scope: 'task',
       }, recipients);
     }
-    const me = itemSpeaker(idsOfItem(task), myDeviceId); // 3301 (H5c)
+    const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
     if (!me) return;
     const msg: TaskApprovalReportMessage = {
       _t: 'task_approval_report',
@@ -805,7 +805,7 @@ export default function DayView({
     const msg: TaskApprovalDecisionMessage = {
       _t: 'task_approval_decision',
       taskId: task.id,
-      senderDeviceId: updated.invitedBy ?? itemSpeaker(idsOfItem(updated), myDeviceId),
+      senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
       memberDeviceId: member.deviceId,
       decision,
       updatedAt: updated.invitedMembers?.find((m) => m.deviceId === member.deviceId)?.updatedAt
@@ -819,7 +819,7 @@ export default function DayView({
       // Ablehnungs-Text als normale 1:1-Nachricht mit Aufgaben-Pille (5.51):
       // lokal in den Verlauf, dann über den bestehenden task_discussion-Sendepfad.
       // 3301 (H5c): in the conversation of the identity the task belongs to.
-      const me = itemSpeaker(idsOfItem(updated), myDeviceId);
+      const me = itemSpeakerOf(updated, myDeviceId);
       if (!me) { refreshTasksAndLists(); return; }
       const roomId = deriveRoomId(me, member.deviceId);
       const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1139,7 +1139,7 @@ export default function DayView({
         members.push({ deviceId: memberId, name: resolvePeerName(memberId, c?.displayName), role: 'editor' });
       }
       const updatedList = setListMembers(id, members);
-      const listMe = existingList ? itemSpeaker(idsOfItem(existingList), myDeviceId) : myDeviceId; // 3301 (H5c)
+      const listMe = existingList ? itemSpeakerOf(existingList, myDeviceId) : myDeviceId; // 3301 (H5c)
       const listMsg: TaskListInviteMessage = {
         _t: 'task_list_invite',
         listId: id,
@@ -1215,7 +1215,7 @@ export default function DayView({
     }
     if (recipients.length === 0) return;
     const own = ownEntryOf(target, myDeviceId, ownIds);
-    const me = itemSpeaker(idsOfItem(list), myDeviceId); // 3301 (H5c)
+    const me = itemSpeakerOf(list, myDeviceId); // 3301 (H5c)
     if (!me) return;
     const msg: TaskListItemStatusMessage = {
       _t: 'task_list_item_status',

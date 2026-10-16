@@ -15,6 +15,10 @@
 //      the new id; a role grant for the new id; the reader list published
 //      with the new id and without the old. A repeat is only confirmed.
 //      Another Haus of the same founder with the same member is untouched.
+//   3b. 3005x: the founder applies nothing the server does not confirm as
+//      one person (and past the house's age door): a server no is refused,
+//      no answer is retry-later; the moved entry does not carry the old id's
+//      `is_child` (the founder asks for the new id anew). [core]
 //   4. The member on the confirmation: the Haus is bound to the new identity,
 //      its own copy re-keyed, the pending statement gone — and only from the
 //      Haus's founder; another Haus keeps the main profile. A refusal is kept
@@ -43,12 +47,18 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 // The server: soft-block lists and the reader-list publication are recorded.
 const calls = [];
 let blocksAnswer = { ok: true, blocks: [] };
+let verifyAnswer = { status: 200, json: { ok: true } };
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   calls.push({ url: u, body: init?.body ? String(init.body) : "" });
   if (u.includes("/soft-blocks")) {
     if (!blocksAnswer.ok) return { ok: false, status: 503, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => ({ blocks: blocksAnswer.blocks, suggestion: {} }) };
+  }
+  if (u.endsWith("/space-member-continue/verify")) {
+    if (!verifyAnswer) throw new Error("offline");
+    const a = verifyAnswer;
+    return { ok: a.status === 200, status: a.status, json: async () => a.json };
   }
   return { ok: true, status: 200, json: async () => ({}) };
 };
@@ -86,7 +96,7 @@ function houses(memberId) {
   const founderRow = { deviceId: F.deviceId, displayName: "Fritz", role: "founder", roles: ["founder"], joinedAt: T0, updatedAt: T0 };
   const memberRow = {
     deviceId: memberId, displayName: "Anna Muster", role: "admin", roles: ["admin", "Kassenwart"], joinedAt: T0, updatedAt: T0,
-    points: 42, rewardAwards: [{ id: "aw-1", points: 42, at: T0 }], alId: "AL-ANNA-0001", alIdAt: T0, roleGrant: { fake: true },
+    points: 42, rewardAwards: [{ id: "aw-1", points: 42, at: T0 }], alId: "AL-ANNA-0001", alIdAt: T0, roleGrant: { fake: true }, is_child: false,
   };
   const room = { id: "room-1", spaceId: "space-S", name: "Garten", creatorId: memberId, moderatorId: memberId, memberIds: [F.deviceId, memberId], channels: [{ id: "rc-1", name: "x", excludedMemberIds: [memberId] }], createdAt: T0 };
   return [
@@ -153,6 +163,21 @@ ls.set("aregoland_spaces", JSON.stringify(removedBefore));
 ok(await cont.applyIncomingSpaceContinuation(message, M.deviceId) === "refused" && spaceNow("space-S").members.some((m) => m.deviceId === M.deviceId), "3: an id removed from the Haus does not come back through a swap");
 ls.set("aregoland_spaces", before);
 
+// 3b. [core] the server's word on "one person"
+const verifyCalls = () => calls.filter((c) => c.url.endsWith("/space-member-continue/verify"));
+for (const [label, ans] of [["not_same_person", { status: 403, json: { error: "not_same_person" } }], ["not_allowed", { status: 403, json: { error: "not_allowed" } }]]) {
+  verifyAnswer = ans;
+  ok(await cont.applyIncomingSpaceContinuation(message, M.deviceId) === "refused" && JSON.stringify(spacesNow()) === before, `3b: the server says ${label} — refused, nothing moves [core]`);
+}
+const lastReq = JSON.parse(verifyCalls().at(-1)?.body ?? "{}");
+ok(lastReq.caller_id === F.deviceId && lastReq.statement?.old?.device_id === M.deviceId && lastReq.statement?.next?.device_id === P.deviceId && typeof lastReq.signature === "string" && !lastReq.statement.next_bundle,
+  "3b: the founder asks with the statement (without the bundle), signed as himself");
+verifyAnswer = null;
+ok(await cont.applyIncomingSpaceContinuation(message, M.deviceId) === "retry-later" && JSON.stringify(spacesNow()) === before, "3b: the server unreachable — nothing happens (the member sends again) [core]");
+verifyAnswer = { status: 503, json: {} };
+ok(await cont.applyIncomingSpaceContinuation(message, M.deviceId) === "retry-later" && JSON.stringify(spacesNow()) === before, "3b: a server error is no confirmation [core]");
+verifyAnswer = { status: 200, json: { ok: true } };
+
 // 3. applied
 const aclCallsBefore = calls.filter((c) => c.url.endsWith("/space-channel-acl")).length;
 ok(await cont.applyIncomingSpaceContinuation(message, M.deviceId) === "applied", "3: a valid statement is applied without asking");
@@ -161,6 +186,7 @@ const row = S.members.find((m) => m.deviceId === P.deviceId);
 ok(!!row && row.role === "admin" && JSON.stringify(row.roles) === JSON.stringify(["admin", "Kassenwart"]), "3: the entry keeps its role and roles");
 ok(row?.points === 42 && row.joinedAt === T0 && row.rewardAwards?.length === 1, "3: and its points, joinedAt and rewards");
 ok(row?.displayName === "Pia" && row.alId === "AL-PIA-0007", "3: under the new identity's name and AL-ID");
+ok(row && !("is_child" in row), "3b: the old id's child status is not carried — the new id is asked anew [core]");
 ok(row?.roleGrant?.target_device_id === P.deviceId && !row.roleGrant.fake, "3: with a fresh role grant for the new id (the old one is not carried over)");
 ok(!S.members.some((m) => m.deviceId === M.deviceId) && S.removedMembers.some((t) => t.deviceId === M.deviceId), "3: the old id is gone from the roster and tombstoned");
 const room = S.rooms[0];

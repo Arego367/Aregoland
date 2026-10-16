@@ -15,8 +15,11 @@
  *
  * THE FOUNDER applies it without asking when: both chains hold, the old id is
  * a member and not the founder (the founder's own swap is 3301cs), the new id
- * is neither a member nor removed, and the old id carries no active soft block
- * in this Haus (else the swap would leave the block behind). Applying:
+ * is neither a member nor removed, the old id carries no active soft block
+ * in this Haus (else the swap would leave the block behind), and the server
+ * confirms both ids are one person and the new one passes the house's age
+ * door (3005x, `POST /space-member-continue/verify` — two valid chains alone
+ * prove two willing identities, not one person). Applying:
  * re-key the entry and what in the Haus names the old id, tombstone the old
  * id (ONLY the tombstone — a signed removal would make the person's device
  * clear the Haus), a role grant for the new id, room rights moved, the new
@@ -49,6 +52,9 @@ import { wireName } from '@/app/lib/shareable-name';
 import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
+import { signData } from '@/app/auth/crypto';
+
+const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 /** A pending statement is sent again for this long; after that it is dropped. */
@@ -146,8 +152,10 @@ export interface ContinuePatch {
 export function continueMemberInSpace(space: Space, oldId: string, newId: string, patch: ContinuePatch): Space | null {
   const row = (space.members ?? []).find((m) => m.deviceId === oldId);
   if (!row || !newId || oldId === newId) return null;
-  const { roleGrant: _g, memberDevices: _d, signalBundle: _b, alId: _a, alIdAt: _aa, ...kept } = row;
-  void _g; void _d; void _b; void _a; void _aa;
+  // 3005x: `is_child` is a fact about the old id — the new one is asked anew
+  // (the member list re-queries an unknown status).
+  const { roleGrant: _g, memberDevices: _d, signalBundle: _b, alId: _a, alIdAt: _aa, is_child: _c, ...kept } = row;
+  void _g; void _d; void _b; void _a; void _aa; void _c;
   const keepName = space.joinIdentityRequirement === 'fullName' || !row.displayName || !patch.displayName;
   const nextRow: SpaceMember = {
     ...kept,
@@ -380,8 +388,8 @@ export type ApplyContinueResult = 'applied' | 'confirmed-again' | 'refused' | 'i
 /**
  * The founder's device: a continuation from `senderDeviceId` (Signal-
  * authenticated). Applies it, or refuses it with a reason; `retry-later` when
- * the soft-block question could not be asked (no answer — the member sends it
- * again).
+ * the soft-block question or the server's same-person check (3005x) got no
+ * answer (the member sends it again).
  */
 export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMessage, senderDeviceId: string): Promise<ApplyContinueResult> {
   if (!isSpaceMemberContinueMessage(msg) || !senderDeviceId || msg.old?.device_id !== senderDeviceId) return 'ignored';
@@ -405,6 +413,11 @@ export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMes
   const blocks = await listSpaceSoftBlocks(oldId, space.id, { callerId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk });
   if (blocks === null) return 'retry-later';
   if (blocks.length > 0) { await answer(msg, 'refused', 'blocked'); return 'refused'; }
+  // 3005x: one person, and the new id may pass the house's door — only the
+  // server can say. No answer: nothing applied, the member sends again.
+  const confirmed = await confirmContinuationOnServer(msg, me);
+  if (confirmed === 'unconfirmed') return 'retry-later';
+  if (confirmed === 'refused') { await answer(msg, 'refused', 'invalid'); return 'refused'; }
 
   const name = typeof msg.next_name === 'string' ? msg.next_name.trim().slice(0, MAX_NAME_LENGTH) : '';
   const alId = normalizeAlId(msg.next_al_id ?? null) ?? undefined;
@@ -425,6 +438,34 @@ export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMes
   await afterApply(next, me, oldId, newId);
   await answer(msg, 'done');
   return 'applied';
+}
+
+/**
+ * 3005x: asks the server whether the statement's two ids are one person and
+ * the new one may pass the house's age door. `refused` only on the server's
+ * own no (not one person, not allowed, a broken or expired statement); any
+ * other answer — no line, the anchor not (yet) on this device, a limit —
+ * is `unconfirmed`.
+ */
+async function confirmContinuationOnServer(msg: SpaceMemberContinueMessage, me: UserIdentity): Promise<'ok' | 'refused' | 'unconfirmed'> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-member-continue-verify|${me.deviceId}|${msg.space_id}|${msg.old.device_id}|${msg.next.device_id}|${msg.at}|${timestamp}`;
+    const signature = await signData(getSigningKey(me), canonical);
+    const { next_bundle: _nb, ...statement } = msg;
+    void _nb;
+    const res = await fetch(`${BASE}/space-member-continue/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ caller_id: me.deviceId, timestamp, signature, public_key_jwk: me.publicKeyJwk, statement }),
+    });
+    const data = await res.json().catch(() => ({})) as { ok?: unknown; error?: unknown };
+    if (res.ok && data?.ok === true) return 'ok';
+    const error = typeof data?.error === 'string' ? data.error : '';
+    return ['not_same_person', 'not_allowed', 'invalid_statement', 'statement_expired'].includes(error) ? 'refused' : 'unconfirmed';
+  } catch {
+    return 'unconfirmed';
+  }
 }
 
 /** What follows the founder's roster change: rights, keys, reader list, MLS. */

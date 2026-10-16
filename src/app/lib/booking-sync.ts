@@ -17,6 +17,7 @@
 
 import type { BookingTemplate, BookingRequest, BookingSlot, BookingRelayMessage } from "@/app/types";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
+import { isSpaceMemberDevice, type MemberDeviceRef } from "@/app/lib/spaces-domain";
 import {
   loadTemplates,
   saveTemplates,
@@ -90,16 +91,20 @@ export function filterTemplateForMember(tmpl: BookingTemplate, memberId: string)
   };
 }
 
-function getSpaceMemberIds(spaceId: string): string[] {
+function loadSpaceMembers(spaceId: string): MemberDeviceRef[] {
   try {
     const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
     const sp = spaces.find((s: any) => s.id === spaceId);
-    return ((sp?.members ?? []) as any[])
-      .map((m) => m?.deviceId)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    return ((sp?.members ?? []) as any[]).filter(
+      (m): m is MemberDeviceRef => typeof m?.deviceId === "string" && m.deviceId.length > 0,
+    );
   } catch {
     return [];
   }
+}
+
+function getSpaceMemberIds(spaceId: string): string[] {
+  return loadSpaceMembers(spaceId).map((m) => m.deviceId);
 }
 
 // ── Verteilung (Moderator → alle Mitglieder) ──
@@ -277,9 +282,17 @@ export function bookingRelayFromPeer(msg: BookingRelayMessage, peerId: string | 
 
 // ── Eingehende Buchungs-Nachricht verarbeiten (P2P-Handler, 379c) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onBookingRelay) gerufen.
-export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void> {
+//
+// 3005x: `receivingIdentity` is the own device id of the line the message came
+// in on (`ownIdentityForRoom(roomId)`). Given, the Haus identity must be that
+// one: until 3005x a contact of the main account named the Haus of a profile
+// and the device answered as the profile over the main account's line — the
+// contact learned profile = main account. `null` (nobody of mine on that line)
+// answers nothing.
+export async function handleBookingRelay(msg: BookingRelayMessage, receivingIdentity?: string | null): Promise<void> {
   const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
   if (!identity) return;
+  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
   const myId = identity.deviceId;
 
   if (msg.kind === "sync") {
@@ -288,6 +301,9 @@ export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void
   }
 
   if (msg.kind === "request_sync") {
+    // 3005x: only to a member of this Haus — as `distributeBookingState`, which
+    // sends to the member list only. Until 3005x anyone got the templates.
+    if (!isSpaceMemberDevice(loadSpaceMembers(msg.spaceId), msg.requesterId)) return;
     // Antworte nur, wenn ich Moderator mindestens einer Vorlage in diesem Space bin.
     const mine = getTemplatesBySpace(msg.spaceId).filter((t) => t.createdBy === myId);
     if (mine.length === 0) return;

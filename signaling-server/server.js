@@ -5705,6 +5705,8 @@ const INVITE_OPEN_CODES_MAX = 500;
 // 2912v: POST /space-sync-request per requester.
 const SPACE_SYNC_REQUESTS_PER_MINUTE = 30;
 const spaceSyncRequestRateLimit = new Map(); // requesterId → [timestamp, ...]
+// 3005x: founder → [timestamp, ...] for POST /space-member-continue/verify.
+const memberContinueVerifyRateLimit = new Map();
 
 // ── Aufgabe 1217a: Knoten-Mechanik (Card 6.73) ──────────────────────────────
 // Eigene Identitäts-Schicht ohne EUDI-Hash. Pairing-Token wird vom Gründer/
@@ -24619,6 +24621,110 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       swingFounderAnchor(sid, newId, oldId, { samePerson: true });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, anchor: newId, approval: { ...approval, signature: approvalSig } }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
+  // ── POST /space-member-continue/verify (3005x) ─────────────────────────────
+  // A member's continuation (`space-member-continue.ts`): the founder's device
+  // holds a statement signed by both identities' account keys, but only we can
+  // see whether the two are ONE person. Without this, a member and any willing
+  // identity (a child, an account below the house level, someone never
+  // admitted) swapped places and the role moved along. Read-only: nothing is
+  // stored or changed. Only the house's anchor asks (signed request ±5 min);
+  // the statement itself may be up to 30 days old (the member sends it again
+  // until the founder answers), at most 5 min ahead. Each half is checked
+  // through its own chain (id → device key → account key → statement), with
+  // the keys it carries; none is kept. Then: one person anchor for both, and
+  // the new id stands no lower at the house's door than the old one (who is in
+  // stays — the same person at the same level passes).
+  if (req.method === 'POST' && req.url === '/space-member-continue/verify') {
+    try {
+      const body = await readBody(req);
+      const { caller_id, timestamp, signature, public_key_jwk, statement } = JSON.parse(body || '{}');
+      const st = statement && typeof statement === 'object' ? statement : null;
+      const sid = st && typeof st.space_id === 'string' ? st.space_id.slice(0, 200) : '';
+      const oldId = st?.old && typeof st.old.device_id === 'string' ? sanitizeId(st.old.device_id) : '';
+      const newId = st?.next && typeof st.next.device_id === 'string' ? sanitizeId(st.next.device_id) : '';
+      const callerId = typeof caller_id === 'string' ? sanitizeId(caller_id) : '';
+      if (!st || !sid || !oldId || !newId || !callerId || oldId === newId || typeof st.at !== 'number' || !Number.isFinite(st.at)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const callerJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      const requestCanonical = `space-member-continue-verify|${callerId}|${sid}|${oldId}|${newId}|${st.at}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(callerId, signature, requestCanonical, callerJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const founderId = getSpaceFounderId(sid);
+      if (!founderId) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_space' }));
+        return;
+      }
+      if (founderId !== callerId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_anchor' }));
+        return;
+      }
+      if (!takeRateSlot(memberContinueVerifyRateLimit, callerId, 60, 60 * 60 * 1000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      const now = Date.now();
+      if (st.at > now + 5 * 60 * 1000 || st.at < now - 30 * 24 * 60 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'statement_expired' }));
+        return;
+      }
+      // Mirrors `spaceContinueCanonical` and the account-key cert payload
+      // (`account-key-cert.ts`, `aregoland-account-key-cert:v1:` + canonical key).
+      const canonical = `space-member-continue|${sid}|${oldId}|${newId}|${st.at}`;
+      const certPayload = (jwk) => 'aregoland-account-key-cert:v1:' + JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+      const sideHolds = async (side, id) => {
+        const idJwk = side.identity_public_key_jwk && typeof side.identity_public_key_jwk === 'object' ? side.identity_public_key_jwk : null;
+        const accJwk = side.account_key_jwk && typeof side.account_key_jwk === 'object' ? side.account_key_jwk : null;
+        if (!idJwk || !accJwk || typeof side.account_key_cert !== 'string' || typeof side.account_signature !== 'string') return false;
+        if (side.device_id !== id || await suppliedKeyAnchorError(id, idJwk)) return false;
+        return (await verifyEcdsaSignatureWithJwk(idJwk, side.account_key_cert, certPayload(accJwk)))
+          && (await verifyEcdsaSignatureWithJwk(accJwk, side.account_signature, canonical));
+      };
+      if (!(await sideHolds(st.old, oldId)) || !(await sideHolds(st.next, newId))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_statement' }));
+        return;
+      }
+      const anchor = personAnchorOf(oldId);
+      if (!anchor || personAnchorOf(newId) !== anchor) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_same_person' }));
+        return;
+      }
+      // No reason outward (R4): the founder learns only that it does not pass.
+      if (spaceFskDenial(newId, sid) && !spaceFskDenial(oldId, sid)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_allowed' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'bad_request' }));

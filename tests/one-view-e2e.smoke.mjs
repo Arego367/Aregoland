@@ -130,7 +130,7 @@ ok(contacts.findIdentityContact(P.deviceId, Y.deviceId) && contacts.findIdentity
 const rows = chats.loadPersistedChats();
 ok(rows.some((c) => c.id === `${Y.deviceId}@${P.deviceId}`) && rows.some((c) => c.id === X.deviceId && !c.identityId), "2: P's conversation is P's row, the page's is the page's");
 ok(kreis.kreisDeviceId("group-P") === P.deviceId && kreis.kreisDeviceId("group-K") === K.deviceId, "2: P's group speaks as P, the page's as the page");
-ok(items.itemSpeaker(items.idsOfItem(tasks.loadTasks().find((t) => t.id === "task-P")), K.deviceId) === P.deviceId, "2: P's task speaks as P");
+ok(items.itemSpeakerOf(tasks.loadTasks().find((t) => t.id === "task-P"), K.deviceId) === P.deviceId, "2: P's task speaks as P");
 ok(shop.loadShoppingItems(P.deviceId).some((i) => i.id === "shop-P") && shop.loadShoppingItems().every((i) => i.id === "shop-K"),
   "2: P's shopping list is its own; the page's holds only the page's");
 

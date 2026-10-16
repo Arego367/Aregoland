@@ -87,8 +87,8 @@ for (const [label, space, me] of [["profile-bound", "space-P", P.deviceId], ["pa
 
 // ── 2. ───────────────────────────────────────────────────────────────────────
 const src = (f) => readFileSync(`src/app/lib/${f}`, "utf8");
-ok(/handleBookingRelay\(msg: BookingRelayMessage\): Promise<void> \{\n\s*const identity = hausIdentity\(msg\.spaceId\);/.test(src("booking-sync.ts")), "2: booking answers as the Haus identity");
-ok(/handleAbsenceRelay\(msg: AbsenceRelayMessage\): Promise<void> \{\n\s*const identity = hausIdentity\(msg\.spaceId\);/.test(src("absence-sync.ts")) && !src("absence-sync.ts").includes("loadIdentity()"), "2: absence too, everywhere");
+ok(/handleBookingRelay\(msg: BookingRelayMessage[^)]*\): Promise<void> \{\n\s*const identity = hausIdentity\(msg\.spaceId\);/.test(src("booking-sync.ts")), "2: booking answers as the Haus identity");
+ok(/handleAbsenceRelay\(msg: AbsenceRelayMessage[^)]*\): Promise<void> \{\n\s*const identity = hausIdentity\(msg\.spaceId\);/.test(src("absence-sync.ts")) && !src("absence-sync.ts").includes("loadIdentity()"), "2: absence too, everywhere");
 ok(/const me = hausIdentity\(spaceId\);/.test(src("room-task-pending.ts")) && /const identity = ownIdentityForDevice\(deviceId\);/.test(src("room-task-attachments.ts")),
   "2: room-task acceptance and attachment signatures as the Haus identity");
 

@@ -46,7 +46,7 @@ import {
   groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId, isMemberOfAnyGroup,
 } from "@/app/lib/menschen-group-members";
 import { retireHeldGroupInvitation, heldGroupInvitation } from "@/app/lib/group-guardian-admission";
-import { admitIfInvitedByGuardian, drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
+import { admitIfGroupMessageFromInvitingGuardian, admitIfInvitedByGuardian, drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { staggerConnects, preferRooms, CONNECT_STAGGER_WINDOW_MS, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
@@ -2869,10 +2869,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ? listIdentityContacts(scope).map((c) => c.deviceId)
         : loadContacts().map((c) => c.deviceId));
       const localRoster = new Set(loadShoppingMembers(scope).map((m) => m.deviceId));
+      // 3005x: a further device counts through the contact it belongs to — and
+      // the device rosters are the page's store. In a profile's scope only a
+      // contact OF THE PROFILE carries its devices in; else a contact of the
+      // profile could seat a page contact's second device in the profile's
+      // household (a profile/page link).
+      const isContactsDevice = (deviceId: string) => {
+        const owner = findContactByDevice(deviceId);
+        return !!owner && (!scope || contactIds.has(owner));
+      };
       const members = (Array.isArray(msg.payload.members) ? msg.payload.members : []).filter((m) =>
         !!m && typeof m.deviceId === 'string' && (
           m.deviceId === me.deviceId || localRoster.has(m.deviceId) || contactIds.has(m.deviceId)
-          || !!findContactByDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
+          || isContactsDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
       const payload = { ...msg.payload, members };
       if (!isShoppingSenderMember(msg.senderDeviceId, members, scope)) return;
       // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
@@ -3240,9 +3249,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (anwenden / als Moderator neu verteilen) lebt in booking-sync.ts.
     // 3005q: bound to the transport peer — before, any member could book,
     // cancel or ask in another member's name (`bookingRelayFromPeer`).
+    // 3005x: and taken only by the identity whose room it came over.
     manager.onBookingRelay((roomId, msg) => {
       if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
-      handleBookingRelay(msg).catch(() => {});
+      handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
     });
 
     // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik
@@ -3250,7 +3260,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 3005q: bound to the transport peer, as the booking relay above.
     manager.onAbsenceRelay((roomId, msg) => {
       if (!absenceRelayFromPeer(msg, roomTaskSender(roomId))) return;
-      handleAbsenceRelay(msg).catch(() => {});
+      handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
     });
 
     // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf
@@ -3309,8 +3319,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         broughtMembers: msg.members,
         matches: isSenderAccountProven,
       };
-      // 3329ar: the first message coming from my own guardian is his yes too.
-      const mayBootstrap = admitIfInvitedByGuardian(msg.groupId, msg.senderDeviceId ?? '', senderCheck.transportPeer);
+      // 3329ar: the first message coming from my own guardian is his yes too —
+      // 3005x: only when he is the one who invited (inviter of the held
+      // invitation, or owner of the brought roster), not as any member.
+      const mayBootstrap = admitIfGroupMessageFromInvitingGuardian(msg.groupId, msg.senderDeviceId ?? '', senderCheck.transportPeer, msg.members);
       if (!isGroupMessageSenderAuthorized({ ...senderCheck, allowBootstrap: mayBootstrap })) {
         // Nur das Ja fehlt? Dann fragt dieses Gerät den Verwalter — einmal je
         // Gruppe: das Paket kommt wieder, bis es abgelegt ist, und jede

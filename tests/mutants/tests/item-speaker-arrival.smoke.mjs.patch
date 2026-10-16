@@ -1,0 +1,11 @@
+diff --git a/src/app/lib/booking-sync.ts b/src/app/lib/booking-sync.ts
+--- a/src/app/lib/booking-sync.ts
++++ b/src/app/lib/booking-sync.ts
+@@ -292,7 +292,6 @@
+ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIdentity?: string | null): Promise<void> {
+   const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
+   if (!identity) return;
+-  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
+   const myId = identity.deviceId;
+ 
+   if (msg.kind === "sync") {

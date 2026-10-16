@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/p2p-manager.ts b/src/app/lib/p2p-manager.ts
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -6017,7 +6017,7 @@
+     if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
+     const buf = this.momentBuffers.get(key);
+     if (!buf || typeof chunk.data !== 'string') return;
+-    if (chunk.data.length > MOMENT_CHUNK_CHARS) {
++    if (false) {
+       this.momentBuffers.delete(key);
+       return;
+     }

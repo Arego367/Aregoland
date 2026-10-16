@@ -18,6 +18,9 @@
 //   R6  wiring: the worker leaves the notification standing for a running app
 //       and opens the request when none runs; the toast carries the buttons
 //       only with the switch on; App answers quietly (no toast, no sheet line)
+//   R7  [core] 3005x: while any lock stands (the full `lockOverlayCoversScreen`
+//       set) a button press neither accepts nor rejects — it opens the request
+//       and returns before either answer
 //
 // Runs as:  npx tsx tests/contact-request-notice.smoke.mjs
 
@@ -185,6 +188,21 @@ ok(SAFE_CHILD_NOTIF.requestActions === false, "R1 … and off in the child's saf
   ok(/if \(opts\.quiet\) return;\s*setContactRequestResult\(ok\b/.test(app) && /if \(opts\.quiet\) return;\s*setContactRequestResult\(okP/.test(app), "R6 … nor a result line in a closed sheet");
   const tab = code("src/app/components/settings/NotificationsTab.tsx");
   ok(/checked=\{notif\.requestActions\}/.test(tab), "R6 the switch stands in Einstellungen → Benachrichtigungen");
+}
+
+// ── R7 [core] ──────────────────────────────────────────────────────────────
+{
+  const app = code("src/app/App.tsx");
+  const answer = app.slice(app.indexOf("const onAnswer = (e: Event)"), app.indexOf("window.addEventListener(CONTACT_REQUEST_ANSWER_EVENT, onAnswer)"));
+  const guard = answer.search(/if \(answerLockedRef\.current\) \{ setContactRequestDetail\(req\); return; \}/);
+  const firstAct = Math.min(
+    ...["handleRejectContactRequest(req)", "handleAcceptContactRequest(req", "replaceContactRequestNoticeAccepted("]
+      .map((s) => answer.indexOf(s)).filter((i) => i >= 0),
+  );
+  ok(guard >= 0 && guard < firstAct, "R7 [core] locked: the press opens the request and returns before any answer");
+  ok(/\n  answerLockedRef\.current = lockOverlayCoversScreen;\n/.test(app), "R7 [core] … the lock reading is the full overlay set");
+  const set = app.slice(app.indexOf("const lockOverlayCoversScreen ="), app.indexOf("answerLockedRef.current = lockOverlayCoversScreen"));
+  ok(["deviceLocked", "appLocked", "accountLocked", "securityGate.gated"].every((k) => set.includes(k)), "R7 … which holds device, PIN, self-lock and security gate");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

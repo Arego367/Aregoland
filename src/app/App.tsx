@@ -2015,6 +2015,11 @@ export default function App() {
   // (contact-request-notice.ts). After Annehmen no toast — the standing system
   // notification turns into „<Name> ist jetzt dein Kontakt"; after Ablehnen
   // it just goes away.
+  // 3005x: a button pressed while a lock stands (notification shade of a locked
+  // phone) does not answer — the request opens behind the lock and the owner
+  // decides after unlocking. The notification stays standing. Read from a ref
+  // set at `lockOverlayCoversScreen` (the full lock set, further down).
+  const answerLockedRef = useRef(false);
   useEffect(() => {
     const removeBridge = installContactRequestAnswerBridge();
     const onAnswer = (e: Event) => {
@@ -2022,6 +2027,7 @@ export default function App() {
       if (!detail) return;
       const req = getContactRequest(detail.requestId);
       if (!req) { void closeContactRequestNotice(detail.requestId); return; }
+      if (answerLockedRef.current) { setContactRequestDetail(req); return; }
       if (detail.answer === 'reject') {
         handleRejectContactRequest(req);
         void closeContactRequestNotice(detail.requestId);
@@ -4136,6 +4142,7 @@ export default function App() {
   const lockOverlayCoversScreen =
     deviceLocked || appLocked || accountEnded || accountLocked || (securityGate.gated && !!securityGate.reason)
     || bootProblem !== null;
+  answerLockedRef.current = lockOverlayCoversScreen;
 
   // 2941j: Steht einer der zwei Update-Zwänge (z-[80]/z-[81]), ist alles UNTER
   // ihm still — die App und die Sperren darunter. Vorher deckte der Zwang nur

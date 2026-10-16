@@ -164,6 +164,16 @@ import {
 const ATTACHMENT_BUFFERS_PER_ROOM = 8;
 /** 2944e #2: ein halber Anhang, an dem so lange kein Stück ankam, wird verworfen. */
 const ATTACHMENT_BUFFER_IDLE_MS = 5 * 60_000;
+/**
+ * 3005x: moment media travels in chunks of exactly this many chars (the last
+ * one may be shorter); a longer chunk drops its moment buffer. This bounds
+ * each chunk, not the moment — moment media has no size limit (1490l).
+ */
+const MOMENT_CHUNK_CHARS = 14_000;
+/** 3005x: half-received moments one line may hold open at once (as attachments). */
+const MOMENT_BUFFERS_PER_ROOM = ATTACHMENT_BUFFERS_PER_ROOM;
+/** 3005x: a half moment that got no chunk for this long is dropped (as attachments). */
+const MOMENT_BUFFER_IDLE_MS = ATTACHMENT_BUFFER_IDLE_MS;
 
 export type P2PStatus =
   | 'connecting'
@@ -2341,7 +2351,9 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; ob?: string }>();
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; lastAt: number; ob?: string }>();
+  /** 3005x: runs while half moments are open, drops the idle ones (`sweepMomentBuffers`). */
+  private momentSweepTimer: ReturnType<typeof setInterval> | null = null;
   private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number; ob?: string }>();
   /** 2944e #2: darf dieser Absender in diesen Container überhaupt einen Anhang legen? Gefragt am KOPF, bevor ein Puffer entsteht. */
   private attachmentAdmitCb: ((roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) | null = null;
@@ -2697,6 +2709,22 @@ export class P2PManager {
   private sweepAttachmentBuffers(now: number = Date.now()): void {
     for (const [key, buf] of this.attachmentBuffers) {
       if (now - buf.lastAt > ATTACHMENT_BUFFER_IDLE_MS) this.attachmentBuffers.delete(key);
+    }
+  }
+  /**
+   * 3005x: half moments that got no chunk for MOMENT_BUFFER_IDLE_MS leave the
+   * memory — a peer cannot park started moments forever. Together with
+   * MOMENT_BUFFERS_PER_ROOM and the chunk bound (MOMENT_CHUNK_CHARS) this is
+   * the whole guard: a contact who actively streams one huge moment is
+   * accepted by design (1490l, no size limit for moment media).
+   */
+  private sweepMomentBuffers(now: number = Date.now()): void {
+    for (const [key, buf] of this.momentBuffers) {
+      if (now - buf.lastAt > MOMENT_BUFFER_IDLE_MS) this.momentBuffers.delete(key);
+    }
+    if (this.momentBuffers.size === 0 && this.momentSweepTimer) {
+      clearInterval(this.momentSweepTimer);
+      this.momentSweepTimer = null;
     }
   }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
@@ -3850,7 +3878,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const CHUNK_SIZE = 14_000;
+      const CHUNK_SIZE = MOMENT_CHUNK_CHARS; // 3005x: the receiver holds chunks to this
       const media = moment.photo ?? moment.video ?? '';
       const mediaKind: 'photo' | 'video' = moment.video ? 'video' : 'photo';
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
@@ -5921,6 +5949,16 @@ export class P2PManager {
       if (start._t === 'moment_start' && t === 'moment_start' && start.momentId
         && isChunkCount(start.totalChunks)) {
         const key = `${c.roomId}|${start.momentId}`;
+        // 3005x: idle half moments go first, then a new start beyond the
+        // per-line cap is refused (its chunks find no buffer; no receipt, so
+        // the sender sends the moment again later).
+        this.sweepMomentBuffers();
+        const perRoom = [...this.momentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
+        if (!this.momentBuffers.has(key) && perRoom >= MOMENT_BUFFERS_PER_ROOM) return null;
+        if (!this.momentSweepTimer) {
+          this.momentSweepTimer = setInterval(() => this.sweepMomentBuffers(), 60_000);
+          (this.momentSweepTimer as { unref?: () => void }).unref?.();
+        }
         this.momentBuffers.set(key, {
           moment: start.moment,
           totalChunks: start.totalChunks,
@@ -5928,6 +5966,7 @@ export class P2PManager {
           chunks: new Map(),
           received: 0,
           mediaKind: start.mediaKind ?? 'photo',
+          lastAt: Date.now(),
           // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
           // wenn der ganze Moment abgelegt ist.
           ...(start._ob ? { ob: start._ob } : {}),
@@ -5965,6 +6004,40 @@ export class P2PManager {
    * ganze Anhang an den Empfangs-Handler. 2950q: eigene Methode, damit der
    * Quittungs-Weg (`_ob` → erst quittieren, wenn er liegt) messbar ist.
    */
+  /**
+   * A moment chunk into its buffer; with the last one the whole moment goes to
+   * the moment handler. 3005x: own method so the chunk bound is measurable —
+   * a chunk longer than MOMENT_CHUNK_CHARS drops the whole buffer (no sender
+   * of ours makes one), an accepted chunk refreshes the idle clock.
+   */
+  private async absorbMomentChunk(c: Conn, text: string): Promise<void> {
+    const chunk = JSON.parse(text) as MomentChunkMessage;
+    if (chunk._t !== 'moment_chunk') return;
+    const key = `${c.roomId}|${chunk.momentId}`;
+    if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
+    const buf = this.momentBuffers.get(key);
+    if (!buf || typeof chunk.data !== 'string') return;
+    if (chunk.data.length > MOMENT_CHUNK_CHARS) {
+      this.momentBuffers.delete(key);
+      return;
+    }
+    if (Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && !buf.chunks.has(chunk.idx)) {
+      buf.chunks.set(chunk.idx, chunk.data);
+      buf.received += 1;
+      buf.lastAt = Date.now();
+      if (buf.received >= buf.totalChunks) {
+        this.momentBuffers.delete(key);
+        let media = '';
+        for (let i = 0; i < buf.totalChunks; i++) media += buf.chunks.get(i);
+        const filed = this.momentPostCb?.(
+          c.roomId,
+          buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
+        );
+        if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack'); // 1758l
+      }
+    }
+  }
+
   private async absorbAttachmentChunk(c: Conn, text: string): Promise<void> {
     const chunk = JSON.parse(text) as AttachmentChunkMessage;
     if (chunk._t === 'attachment_chunk' && typeof chunk.data === 'string' && chunk.data.length <= ATTACHMENT_CHUNK_MAX_CHARS) {
@@ -6284,27 +6357,7 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_chunk') {
           try {
-            const chunk = JSON.parse(text) as MomentChunkMessage;
-            if (chunk._t === 'moment_chunk') {
-              const key = `${c.roomId}|${chunk.momentId}`;
-              if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
-              const buf = this.momentBuffers.get(key);
-              if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks
-                && typeof chunk.data === 'string' && !buf.chunks.has(chunk.idx)) {
-                buf.chunks.set(chunk.idx, chunk.data);
-                buf.received += 1;
-                if (buf.received >= buf.totalChunks) {
-                  this.momentBuffers.delete(key);
-                  let media = '';
-                  for (let i = 0; i < buf.totalChunks; i++) media += buf.chunks.get(i);
-                  const filed = this.momentPostCb?.(
-                    c.roomId,
-                    buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
-                  );
-                  if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack'); // 1758l
-                }
-              }
-            }
+            await this.absorbMomentChunk(c, text);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_start') {
           // 2943 (G MED 1, 3004 L3): registered right after the actor proof (`registerStartBuffer`).

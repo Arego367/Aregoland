@@ -79,6 +79,7 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { listIdentities } from "@/app/lib/identities/registry";
+import { arrivedAsOf, type ArrivedItem } from "@/app/lib/identities/item-identity";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type {
@@ -2370,6 +2371,11 @@ export function applyReceivedInvite(
     occStamps: existing?.occStamps,
     updatedAt: content.updatedAt ?? stamp,
   };
+  // 3005x: the own identity the task ARRIVED under speaks for it (`itemSpeaker`)
+  // — recorded here on first receipt, kept after, never the sender's word.
+  const arrivedAs = existing ? arrivedAsOf(existing) : myDeviceId;
+  if (arrivedAs) (merged as Task & ArrivedItem).arrivedAs = arrivedAs;
+  else delete (merged as Task & ArrivedItem).arrivedAs;
 
   if (idx < 0) all.push(merged);
   else all[idx] = merged;
@@ -2783,6 +2789,9 @@ export function applyReceivedListInvite(
     invitedMembers: members,
     invitedBy: idx >= 0 ? stored[idx].invitedBy : senderDeviceId,
   };
+  // 3005x: the identity the list arrived under (first receipt only, see `applyReceivedInvite`).
+  const listArrivedAs = idx >= 0 ? arrivedAsOf(stored[idx]) : myDeviceId;
+  if (listArrivedAs) (meta as StoredTaskList & ArrivedItem).arrivedAs = listArrivedAs;
   // Bestands-Items materialisieren — unabhängig vom Metadaten-LWW-Ausgang, da
   // jedes Item separat via LWW merged. Items tragen ihre `listId` bereits. Der
   // Listen-Eigentümer ist NICHT zwangsläufig der Urheber der Items: Mitglieder

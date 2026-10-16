@@ -10,6 +10,9 @@
 //   4. A list that came to the profile lands in the profile's list.
 //   5. To the person's other devices the profile's list travels in its own
 //      tagged pot — and not while the profile is hidden.
+//   6. [core] 3005x: a list coming to the profile seats a further device only
+//      through a contact of the PROFILE — a page contact's second device stays
+//      out of the profile's household; the page's list still takes it.
 //
 // Runs as:  npx tsx tests/shopping-identity.smoke.mjs
 
@@ -125,6 +128,40 @@ ok(!full.some((c) => c.pot === "shopping_item" && JSON.stringify(c.item).include
 registry.updateIdentity("profile-P", { hidden: true });
 const hiddenFull = engine.exportChangesSince(null).changes;
 ok(!hiddenFull.some((c) => c.pot.endsWith("_identity")), "5: hidden, it stays home");
+
+// ── 6. [core] ───────────────────────────────────────────────────────────────
+{
+  const onShopping = cut("src/app/hooks/use-p2p-handlers.ts", { callArg: "manager.onShoppingList" });
+  ok(!!onShopping.node, "6: stage — the shopping handler is cut out of the hook");
+  const PAGE_CONTACT = "AC-PAGE-CONTACT", PAGE_CONTACT_2ND = "AC-PAGE-CONTACT-2ND";
+  const PROF_CONTACT = "AC-PROF-CONTACT", PROF_CONTACT_2ND = "AC-PROF-CONTACT-2ND";
+  const owners = { [PAGE_CONTACT_2ND]: PAGE_CONTACT, [PROF_CONTACT_2ND]: PROF_CONTACT };
+  async function receive(scope) {
+    let applied = null;
+    const me = { deviceId: scope ? P.deviceId : K.deviceId };
+    const handler = drive(onShopping.text, {
+      ownIdentityForRoom: () => me, getPeerIdFromRoomId: () => PROF_CONTACT,
+      isSenderAccountProven: (a, b) => a === b,
+      furtherIdentityOfDevice: () => scope,
+      listIdentityContacts: () => [{ deviceId: PROF_CONTACT }],
+      loadContacts: () => [{ deviceId: PROF_CONTACT }, { deviceId: PAGE_CONTACT }],
+      loadShoppingMembers: () => [],
+      findContactByDevice: (id) => owners[id] ?? null,
+      isShoppingSenderMember: () => true,
+      gateIncomingShare: () => "apply",
+      applyReceivedShoppingList: (payload) => { applied = payload; },
+    }).value;
+    await handler("room", { senderDeviceId: PROF_CONTACT, payload: { items: [], members: [
+      { deviceId: PROF_CONTACT }, { deviceId: PROF_CONTACT_2ND }, { deviceId: PAGE_CONTACT_2ND },
+    ] } });
+    return (applied?.members ?? []).map((m) => m.deviceId);
+  }
+  const prof = await receive("profile-P");
+  ok(prof.includes(PROF_CONTACT_2ND), "6: profile — a second device of the profile's contact is seated");
+  ok(!prof.includes(PAGE_CONTACT_2ND), "6 [core]: profile — a page contact's second device is NOT seated in the profile's household");
+  const page = await receive(null);
+  ok(page.includes(PAGE_CONTACT_2ND) && page.includes(PROF_CONTACT_2ND), "6: the page's list takes both (its own contacts)");
+}
 
 await settle();
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

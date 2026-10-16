@@ -125,8 +125,8 @@ ok(!!pin && groupSide(pin.groupId)?.myDeviceId === P.deviceId, "2: its pinboard 
 
 // ── 3. ───────────────────────────────────────────────────────────────────────
 const t = tasks.loadTasks().find((x) => x.id === "t-prof");
-ok(!!t && items.itemSpeaker(items.idsOfItem(t), K.deviceId) === P.deviceId, "3: its shared task speaks as the profile after the merge");
-ok(items.itemSpeaker(items.idsOfItem(tasks.loadTasks().find((x) => x.id === "t-page")), K.deviceId) === K.deviceId, "3: the page's task as the page");
+ok(!!t && items.itemSpeakerOf(t, K.deviceId) === P.deviceId, "3: its shared task speaks as the profile after the merge");
+ok(items.itemSpeakerOf(tasks.loadTasks().find((x) => x.id === "t-page"), K.deviceId) === K.deviceId, "3: the page's task as the page");
 
 // ── 4. ───────────────────────────────────────────────────────────────────────
 ok(inv.invitationReceiverOf("ev-x") === P.deviceId, "4: the invitation it received answers as the profile");

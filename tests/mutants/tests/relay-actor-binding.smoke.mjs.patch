@@ -1,11 +1,11 @@
 diff --git a/src/app/hooks/use-p2p-handlers.ts b/src/app/hooks/use-p2p-handlers.ts
 --- a/src/app/hooks/use-p2p-handlers.ts
 +++ b/src/app/hooks/use-p2p-handlers.ts
-@@ -3253,7 +3253,6 @@
-     // 3005q: bound to the transport peer — before, any member could book,
+@@ -3251,7 +3251,6 @@
      // cancel or ask in another member's name (`bookingRelayFromPeer`).
+     // 3005x: and taken only by the identity whose room it came over.
      manager.onBookingRelay((roomId, msg) => {
 -      if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
-       handleBookingRelay(msg).catch(() => {});
+       handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
      });
  
