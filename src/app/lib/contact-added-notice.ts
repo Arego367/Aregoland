@@ -13,9 +13,16 @@
  * The travelling mark is the contact entry itself (pot `contact`): a person
  * already in my list — on this device or arrived from another own device —
  * gets no notice. The check is synchronous and is taken at the frame's start,
- * before any await; {@link claimContactAddedNotice} also remembers the claim
- * for the session, so copies that arrive while the first is still being
- * processed stay silent. Own devices and own identities never get a notice.
+ * before any await. Own devices and own identities never get a notice.
+ *
+ * 3347i: WHO announces is decided at the end, not at the start. The claim at
+ * the start burned the notice for the session: a first copy that then failed
+ * its key or binding check took it with it, and the valid copy behind it
+ * stayed silent; a person removed and added again in the same session was
+ * never announced again. Now {@link showContactAddedNotice} takes the mark —
+ * after the contact is saved —, so copies that overlap the first one still
+ * stay silent (the first to get through announces), a failed copy takes
+ * nothing, and a person no longer in the list at a frame's start is new again.
  */
 
 import i18n from "@/i18n/i18n";
@@ -28,7 +35,9 @@ import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForChat, deliverNotificationTarget } from "@/app/lib/notification-target";
 import type { AppToastInfo } from "@/app/lib/app-toast";
 
-const claimed = new Set<string>();
+/** Adds announced in this session, by `<furtherId>|<deviceId>`. */
+const announced = new Set<string>();
+const keyOf = (deviceId: string, furtherId?: string | null): string => `${furtherId ?? ""}|${deviceId}`;
 
 /** Is `deviceId` me — this device, a device of my account or one of my identities? */
 export function isOwnContactPeer(deviceId: string): boolean {
@@ -40,27 +49,38 @@ export function isOwnContactPeer(deviceId: string): boolean {
 
 /**
  * Call synchronously when the add frame arrives, before any await. True = this
- * person is new to me and nobody claimed the notice yet; the claim holds for
- * the session. `furtherId`: the own further identity the frame is for (3301).
+ * person is new to me right now, so this frame may announce the add once it
+ * got through ({@link showContactAddedNotice} decides which copy). `furtherId`:
+ * the own further identity the frame is for (3301).
  */
 export function claimContactAddedNotice(deviceId: string, furtherId?: string | null): boolean {
   if (isOwnContactPeer(deviceId)) return false;
-  const key = `${furtherId ?? ""}|${deviceId}`;
-  if (claimed.has(key)) return false;
   const known = furtherId
     ? !!findIdentityContact(furtherId, deviceId)
     : loadContacts().some((c) => c.deviceId === deviceId);
-  claimed.add(key);
-  return !known;
+  if (known) return false;
+  // Not in the list now: an add announced earlier was undone since (removed,
+  // or it never got stored) — this one is new again. An announcement is only
+  // ever made after the contact is saved, so an overlapping copy of the SAME
+  // add cannot get here after it.
+  announced.delete(keyOf(deviceId, furtherId));
+  return true;
 }
 
-/** The notice itself: toast + system notification, gated by the contact switch and quiet mode. */
+/**
+ * The notice itself: toast + system notification, gated by the contact switch
+ * and quiet mode. Call only after the contact is saved, for a frame whose
+ * claim was due; of overlapping copies the first one announces (3347i).
+ */
 export function showContactAddedNotice(
   deviceId: string,
   name: string,
   setToast: (toast: AppToastInfo | null) => void,
-  opts: { systemNotification?: boolean } = {},
+  opts: { systemNotification?: boolean; furtherId?: string | null } = {},
 ): void {
+  const key = keyOf(deviceId, opts.furtherId);
+  if (announced.has(key)) return;
+  announced.add(key);
   const decision = decideNotif("contact", { senderDeviceId: deviceId });
   if (!decision.show) return;
   const text = i18n.t("contactRequest.nowContactToast", { name });
@@ -78,7 +98,7 @@ export function showContactAddedNotice(
   }, targetForChat(deviceId));
 }
 
-/** Test seam: forget the session's claims. */
+/** Test seam: forget the session's announcements. */
 export function resetContactAddedNoticeClaims(): void {
-  claimed.clear();
+  announced.clear();
 }

@@ -4185,7 +4185,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               manager.ensureFreshConnection(ridP);
               setContactsVersion((v) => v + 1);
               setChatListVersion((v) => v + 1);
-              if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false });
+              if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false, furtherId });
               return;
             }
             // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden

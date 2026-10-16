@@ -1,11 +1,11 @@
 --- a/src/app/lib/contact-added-notice.ts
 +++ b/src/app/lib/contact-added-notice.ts
-@@ -50,7 +50,7 @@
-   const known = furtherId
-     ? !!findIdentityContact(furtherId, deviceId)
-     : loadContacts().some((c) => c.deviceId === deviceId);
--  claimed.add(key);
-+  // claimed.add(key); // mutant 3328: no session claim — resent copies announce again
-   return !known;
- }
- 
+@@ -80,7 +80,7 @@
+ ): void {
+   const key = keyOf(deviceId, opts.furtherId);
+   if (announced.has(key)) return;
+-  announced.add(key);
++  // announced.add(key); // mutant 3328: no session mark — resent copies announce again
+   const decision = decideNotif("contact", { senderDeviceId: deviceId });
+   if (!decision.show) return;
+   const text = i18n.t("contactRequest.nowContactToast", { name });

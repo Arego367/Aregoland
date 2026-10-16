@@ -14,6 +14,10 @@
 //       toast and system notification alike; the tap opens the chat
 //   N5  the three add paths take the claim BEFORE their first await, and the
 //       old text is gone from the handlers
+//   N6  (3347i) a first copy that fails after its claim takes nothing: the
+//       valid copy behind it announces
+//   N7  (3347i) a person removed and added again in the same session is
+//       announced again
 //
 // Runs as:  npx tsx tests/contact-added-notice.smoke.mjs
 
@@ -51,13 +55,24 @@ const NEW = "dd44ee55ff66";
 const KNOWN = "112233445566";
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Prüf-A", publicKeyJwk: {} }));
 
-const { saveContact } = await import("../src/app/auth/contacts.ts");
+const { saveContact, removeContact } = await import("../src/app/auth/contacts.ts");
 const notice = await import("../src/app/lib/contact-added-notice.ts");
+const asContact = (id) => saveContact({ deviceId: id, displayName: "Prüf", publicKeyJwk: {}, addedAt: new Date().toISOString() });
+/** How many toasts one handler run puts up: claim at the start, save + show at the end (as use-inbox-listener). */
+const toasts = [];
+const finish = (id, due) => { asContact(id); if (due) notice.showContactAddedNotice(id, "Prüf", (t) => toasts.push(t), { systemNotification: false }); };
 
 // ── N1 ─────────────────────────────────────────────────────────────────────
-ok(notice.claimContactAddedNotice(NEW) === true, "N1 a new person: the first copy is due");
-ok(notice.claimContactAddedNotice(NEW) === false, "N1 … a resent copy in the same session is not");
-ok(notice.claimContactAddedNotice(NEW) === false, "N1 … nor the drain's");
+{
+  const c1 = notice.claimContactAddedNotice(NEW);
+  const c2 = notice.claimContactAddedNotice(NEW); // a resend that overlaps the first
+  ok(c1 === true, "N1 a new person: the first copy is due");
+  const before = toasts.length;
+  finish(NEW, c1);
+  finish(NEW, c2);
+  ok(toasts.length - before === 1, "N1 … overlapping copies put up ONE notice (the first to get through)");
+  ok(notice.claimContactAddedNotice(NEW) === false, "N1 … and a copy after it (the drain's) is not due — the person is in the list now");
+}
 
 // ── N2 ─────────────────────────────────────────────────────────────────────
 saveContact({ deviceId: KNOWN, displayName: "Prüf-K", publicKeyJwk: {}, addedAt: new Date().toISOString() });
@@ -80,6 +95,27 @@ ok(notice.isOwnContactPeer(NEW) === false, "N3 counter-probe: a stranger is not 
   const de = JSON.parse(code("src/i18n/locales/de.json"));
   ok(de.contactRequest.nowContactToast === "{{name}} ist jetzt dein Kontakt", "N4 the text reads „<Name> ist jetzt dein Kontakt\"");
   ok(toasts.length <= 1, "N4 … at most one toast per call");
+}
+
+// ── N6 (3347i) ─────────────────────────────────────────────────────────────
+{
+  const B = "a1b2c3d4e5f6";
+  const before = toasts.length;
+  const bad = notice.claimContactAddedNotice(B); // fails its key check: no save, no show
+  const good = notice.claimContactAddedNotice(B);
+  ok(bad === true && good === true, "N6 both copies of a new person are due at their start");
+  finish(B, good);
+  ok(toasts.length - before === 1, "N6 the failed first copy took nothing — the valid one announces");
+}
+
+// ── N7 (3347i) ─────────────────────────────────────────────────────────────
+{
+  const C = "c0ffee123456";
+  const before = toasts.length;
+  finish(C, notice.claimContactAddedNotice(C));
+  removeContact(C);
+  finish(C, notice.claimContactAddedNotice(C));
+  ok(toasts.length - before === 2, "N7 removed and added again in the same session: announced again");
 }
 
 // ── N5 ─────────────────────────────────────────────────────────────────────
