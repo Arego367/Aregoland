@@ -204,7 +204,7 @@ import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { getLineProof } from "@/app/auth/ownership-proof";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
@@ -3300,7 +3300,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 3005q: the same per-recipient rule as `group_call_key` (group-call.ts):
           // my name only to a guest who may see „Persönliche Daten" — a guest
           // another member let in is a stranger to me (card 4, 2943t #2).
-          senderName: memberListMayCarryMyName([guestId]) ? ownShareableName() : NO_NAME,
+          // 3301: in a profile's Haus the profile's nickname, never the page's name.
+          senderName: furtherIdentityOfDevice(identity.deviceId) ? ownShareableNameAs(identity.deviceId)
+            : memberListMayCarryMyName([guestId]) ? ownShareableName() : NO_NAME,
         }, () => spaceCallSpaceIdRef.current === spaceId && !!spaceCallManagerRef.current?.isGuest(guestId));
       }
     };
@@ -3842,7 +3844,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } else {
       // The send cascade, never the raw `identity.displayName` (that falls
       // back to the device ID for accounts created without a name).
-      user_name = ownShareableName();
+      // 3301: the name of the identity that joins — a profile's nickname, never
+      // the page's name (that would tell the Haus who the profile is).
+      user_name = ownShareableNameAs(identity.deviceId);
       name_kind = 'displayName';
     }
     setJoinSubmitting(true);
@@ -4830,7 +4834,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       founderId: identity.deviceId,
       members: [{
         deviceId: identity.deviceId,
-        displayName: ownShareableName(),
+        displayName: ownShareableNameAs(identity.deviceId), // 3301: the founding identity's name
         role: "founder",
         joinedAt: new Date().toISOString(),
       }],

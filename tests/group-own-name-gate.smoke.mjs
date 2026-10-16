@@ -149,8 +149,10 @@ console.log("── 5) receive side copes with an empty name ──");
   const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
   const a = screen.indexOf("const sendOwnKeyToGuests = ");
   const body = a < 0 ? "" : screen.slice(a, screen.indexOf("\n    };\n", a));
+  // 3301: in a profile's Haus the profile's nickname goes first; the page's own
+  // name stays gated by the rule.
   ok("house-call key to a guest carries my name only per the rule [core]",
-    /senderName: memberListMayCarryMyName\(\[guestId\]\) \? ownShareableName\(\) : NO_NAME/.test(body));
+    /senderName: furtherIdentityOfDevice\(identity\.deviceId\) \? ownShareableNameAs\(identity\.deviceId\)\s*: memberListMayCarryMyName\(\[guestId\]\) \? ownShareableName\(\) : NO_NAME/.test(body));
   ok("no ungated own name left in that send", !/senderName: ownShareableName\(\),/.test(body));
 }
 

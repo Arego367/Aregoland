@@ -983,6 +983,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!roomId.includes(':')) return;
       const me = ownIdentityForRoom(roomId);
       if (!me) return;
+      // 3301: the page's card goes over the page's rooms only — never as a
+      // profile (`buildMyProfileShare` is the page's name and picture).
+      if (me.deviceId !== loadIdentity()?.deviceId) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
       // 69a: Gelöschtes Profil auch beim (Re-)Connect als Lösch-Meldung nachreichen,

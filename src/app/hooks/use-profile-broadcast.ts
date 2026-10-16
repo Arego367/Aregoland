@@ -38,6 +38,9 @@ export function useProfileBroadcast(manager: P2PManager, myDeviceId: string | un
       lastAudience = profileAudienceSignature([...contactIds]);
       for (const roomId of manager.getRoomIds()) {
         if (!roomId.includes(':')) continue;
+        // 3301: only the page's own rooms — a profile's room (`<profile>:<peer>`)
+        // would otherwise resolve to the peer and carry the page's card to him.
+        if (!roomId.split(':').includes(myDeviceId)) continue;
         const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
         if (!peerId || !contactIds.has(peerId)) continue;
         // 2943 (Audit K MED 2): Profil JE EMPFÄNGER — nur die Felder, die seine
