@@ -17,7 +17,7 @@
 //      prüfen — NUR bei gültiger Signatur weiter (sonst wird nichts angefasst).
 //   5. Atomar in <app-data>/ota-bundle/<commit>/ entpacken, den Aktive-Version-
 //      Zeiger (ota_assets) atomar umsetzen, andere Ordner aufräumen.
-// Aktiv wird das neue Bundle beim NÄCHSTEN Start/Reload — ota_assets pinnt die
+// Aktiv wird das neue Bundle beim NÄCHSTEN Start (ein Reload reicht nicht) — ota_assets pinnt die
 // laufende Sitzung auf die beim Start aktive Version (kein Mitten-drin-Tausch).
 //
 // Warum Eigenbau-tar statt eines Archiv-Crates: die eiserne Regel „Wir bauen

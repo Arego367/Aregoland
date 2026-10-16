@@ -33,7 +33,7 @@ import { getShellInfo } from "@/app/lib/native/bridge";
 import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
-import { otaCheckNow } from "./native/ota";
+import { otaCheckNow, otaRestartShell } from "./native/ota";
 import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 declare const __BUILD_COMMIT__: string;
@@ -321,15 +321,22 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
  *      weiß zu blitzen; der neue index.html führt den Splash nahtlos weiter.
  */
 export async function applyVersionUpdate(): Promise<void> {
+  if (isEmbeddedShell()) {
+    // Eingebettet (Weg A): keinen Service-Worker — die neue Version besorgt
+    // der Rust-Downloader (signiertes Bundle). Ein Reload allein serviert
+    // dieselbe Version: ota_assets pinnt den laufenden Prozess auf den Stand
+    // beim Start. Liegt eine andere Version bereit, startet die Hülle darum
+    // neu (3327 — vorher kam der Zwang nach dem Klick einfach wieder). Geht
+    // das nicht (Mobil-Hülle) oder liegt nichts Neues bereit, bleibt der
+    // Reload — hier hat der Nutzer selbst auf „Jetzt aktualisieren" getippt.
+    const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
+    const staged = await otaCheckNow();
+    if (staged && staged !== localCommit && (await otaRestartShell())) return;
+    reloadWithTransition();
+    return;
+  }
   try {
-    if (isEmbeddedShell()) {
-      // Eingebettet (Weg A): keinen Service-Worker — die neue Version besorgt
-      // der Rust-Downloader (signiertes Bundle). Erst stagen lassen, sonst
-      // serviert der Reload denselben Stand. Fehler egal: der Reload folgt
-      // trotzdem — hier hat der Nutzer selbst auf „Jetzt aktualisieren"
-      // getippt, das ist der einzige Weg, der die Seite noch neu lädt.
-      await otaCheckNow();
-    } else if ("serviceWorker" in navigator) {
+    if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
         try { await reg.update(); } catch { /* offline o.ä. — Reload macht den Rest */ }
