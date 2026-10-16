@@ -311,7 +311,12 @@ export function resolvePeerName(deviceId: string, wireName?: string): ShareableN
   // Eingangs-Prüfung stammen — ein Objekt statt Text liess `.trim()` werfen
   // und mit ihm den ganzen Kalender.
   const snapshot = typeof wireName === "string" ? wireName.trim() : "";
-  if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot)) return snapshot as ShareableName;
+  // 3336: ein Schnappschuss, der nur die AL-ID ist (Kontakt ohne Namen beim
+  // Anlegen, Einladung von damals), ist kein Name — er schlüge sonst den
+  // inzwischen geteilten echten Namen. Die Kaskade endet ohnehin bei der AL-ID.
+  if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot) && snapshot !== resolveContactAlId(deviceId)) {
+    return snapshot as ShareableName;
+  }
   return resolveShareableSenderName(deviceId);
 }
 

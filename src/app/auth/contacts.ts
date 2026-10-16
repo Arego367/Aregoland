@@ -120,15 +120,21 @@ const NONCES_KEY = localKey("aregoland_used_nonces", {
  * sie im Namensfeld, schlüge sie später einen echten Namen aus dem geteilten
  * Profil.
  */
-function displayableContactName(deviceId: string, displayName: string | undefined): string {
+function displayableContactName(deviceId: string, displayName: string | undefined, alId?: string): string {
   const name = displayName?.trim() ?? '';
   if (!name || name === deviceId || isDeviceId(name)) return '';
+  // 3336: Mehrere Anlege-Wege (Familien-Sync, contact_reverse) legen mangels
+  // Namen die AL-ID ins Namensfeld. Genau davor warnt der Absatz oben: dort
+  // schlug sie den echten Namen aus dem geteilten Profil — der Termin zeigte
+  // alle Kontakte nur als AL-ID. Die AL-ID ist kein Name; die Kaskade zieht sie
+  // als Notlösung aus ihrem eigenen Feld.
+  if (alId && name === alId.trim()) return '';
   return name;
 }
 
 /** Wie {@link displayableContactName}, aber auf dem ganzen Kontakt. */
 function withDisplayableName(contact: StoredContact): StoredContact {
-  const name = displayableContactName(contact.deviceId, contact.displayName);
+  const name = displayableContactName(contact.deviceId, contact.displayName, contact.alId);
   return name === contact.displayName ? contact : { ...contact, displayName: name };
 }
 
@@ -198,7 +204,7 @@ function withProvenAnchor(contact: StoredContact): StoredContact {
 function healDeviceIdNames(all: StoredContact[]): StoredContact[] {
   let changed = false;
   const healed = all.map((c) => {
-    const name = displayableContactName(c.deviceId, c.displayName);
+    const name = displayableContactName(c.deviceId, c.displayName, c.alId);
     if (name === c.displayName) return c;
     changed = true;
     return { ...c, displayName: name };
@@ -423,10 +429,11 @@ function internalRemoveContact(deviceId: string, via: ContactRemovalPath = 'loca
 export function updateContactDisplayName(deviceId: string, displayName: string): boolean {
   // 1187: Auch der Nachtrage-Weg nimmt keine Kennung als Namen an — ein leerer
   // Name wäre hier kein Nachtrag, sondern ein Löschen des vorhandenen.
-  const name = displayableContactName(deviceId, displayName);
-  if (!deviceId || !name) return false;
+  if (!deviceId) return false;
   const all = loadContacts();
   const idx = all.findIndex((c) => c.deviceId === deviceId);
+  const name = displayableContactName(deviceId, displayName, idx < 0 ? undefined : all[idx].alId);
+  if (!name) return false;
   if (idx < 0 || all[idx].displayName === name) return false;
   all[idx] = { ...all[idx], displayName: name };
   persistContacts(all);

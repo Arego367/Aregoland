@@ -185,5 +185,27 @@ console.log("\n── 5) Profil gelöscht (2822i, 4.24): der geteilte Name geht 
   ok(stored(NAMELESS).displayName === "Prüf-C", "andere Kontakte bleiben unberührt");
 }
 
+console.log("\n── 6) AL-ID im Namensfeld (3336): der geteilte Name gewinnt ──");
+{
+  // Termin erstellen zeigte alle Kontakte nur als AL-ID: Familien-Sync und
+  // contact_reverse legten sie mangels Namen ins Namensfeld, und dieser
+  // Schnappschuss schlug den geteilten Profil-Namen, den Menschen längst zeigte.
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Aras", publicKeyJwk: {} }));
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify([contact(WITH_AL, "AL-XY7Q", { alId: "AL-XY7Q" })]));
+  ok(stored(WITH_AL).displayName === "", "Bestand: AL-ID fliegt beim Lesen aus dem Namensfeld");
+  saveContact(contact(NAMELESS, "AL-ABCD", { alId: "AL-ABCD" }));
+  ok(stored(NAMELESS).displayName === "", "Speichern: AL-ID wird kein Name");
+  localStorage.setItem("aregoland_shared_contact_profiles", JSON.stringify({
+    [WITH_AL]: { displayName: "Lena Berg", firstName: "Lena", lastName: "Berg", updatedAt: "2026-01-02T00:00:00.000Z" },
+  }));
+  ok(resolvePeerLabel(WITH_AL, stored(WITH_AL).displayName) === "Lena Berg",
+    "Picker-Zeile: Vor-/Nachname aus dem geteilten Profil statt AL-ID");
+  ok(resolvePeerLabel(WITH_AL, "AL-XY7Q") === "Lena Berg",
+    "alter Einladungs-Schnappschuss mit der AL-ID → der geteilte Name");
+  ok(resolvePeerLabel(NAMELESS, "AL-ABCD") === "AL-ABCD", "ohne Namen bleibt die AL-ID die Notlösung");
+  ok(updateContactDisplayName(WITH_AL, "AL-XY7Q") === false, "Nachtragen nimmt die AL-ID nicht als Namen an");
+}
+
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);
