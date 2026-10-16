@@ -423,12 +423,12 @@ export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMes
 }
 
 /** What follows the founder's roster change: rights, keys, reader list, MLS. */
-async function afterApply(space: Space, me: UserIdentity, oldId: string, newId: string): Promise<void> {
+async function afterApply(space: Space, me: UserIdentity, oldId: string, newId: string, opts: { moveRights?: boolean } = {}): Promise<void> {
   try {
     const { SpaceVersionStore } = await import('@/app/lib/gossip');
     SpaceVersionStore.increment(space.id, me.deviceId, 'founder');
   } catch { /* the next change bumps it */ }
-  try {
+  if (opts.moveRights !== false) try {
     const rights = await import('@/app/lib/space-room-rights-sync');
     for (const r of rights.readRoomRights(space.id).filter((x) => x.memberDeviceId === oldId)) {
       await rights.setMemberRoomRights(space.id, r.roomId, newId, { canSee: r.canSee, canUpload: r.canUpload, canDelete: r.canDelete });
@@ -497,4 +497,139 @@ export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessa
   }
   void requestSpaceSyncFromFounder(msg.space_id, space.founderId).catch(() => false);
   return true;
+}
+
+// ── The founder's own continuation (3301cs) ─────────────────────────────────
+
+export type FounderContinueResult =
+  /** Done: the Haus knows the founder under the new identity, members follow. */
+  | 'done'
+  /** Not this way: not the founder, the same identity, or the new one is already in the Haus. */
+  | 'not-possible'
+  /** An MLS Haus (from its member threshold on): its group cannot follow yet. */
+  | 'mls'
+  /** The server could not be reached — nothing changed. */
+  | 'unreachable'
+  /** The server or the check said no — nothing changed. */
+  | 'refused';
+
+/**
+ * The founder shows himself under another of his own identities in his Haus.
+ * The way of every founder change: a hand-over signed by the old founder,
+ * carrying OUR approval — which the server gives without a person here
+ * because it sees that both identities are one person
+ * (`POST /space-founder-continue`; it also swings the anchor, with the FSK
+ * approval and the invite codes). Members follow through the hand-over: the
+ * new id's syncs are admitted by it (`space-sync-admission`, reason
+ * `founder-transfer`) and `resolveIncomingFounderId` takes the change.
+ *
+ * Here, on the founder's device: rebind the Haus, re-key the own entry as in
+ * a member's continuation (role founder, points, joinedAt kept; the old id
+ * tombstoned), founder id + hand-over + chain on the Haus; then everything
+ * that names the founder is signed anew as the new id (role grants, room
+ * rights, role matrix, the Haus's AL-ID and FSK grants), the reader lists
+ * published, sender keys rotated, and the state sent to every member.
+ */
+export async function startFounderContinuation(spaceId: string, toIdentityId: string | null): Promise<FounderContinueResult> {
+  const space = readRawSpaces().find((s) => s?.id === spaceId);
+  const from = hausIdentity(spaceId);
+  const to = ownIdentityOf(toIdentityId);
+  if (!space || !from || !to || from.deviceId === to.deviceId) return 'not-possible';
+  if (space.founderId !== from.deviceId) return 'not-possible';
+  if ((space.members ?? []).some((m) => m.deviceId === to.deviceId)) return 'not-possible';
+  const { getActiveEncryptionMode } = await import('@/app/lib/mls/mode');
+  if (getActiveEncryptionMode(space) === 'mls') return 'mls';
+
+  // The new founder signs everything in the Haus afterwards: its account key
+  // and cert first (a profile's is made on its first need) — without them
+  // nothing starts.
+  if (!(getAccountKeyCertSig(to.deviceId) ?? await ensureAccountKeyCert({ allowTouch: true }, to.deviceId))) return 'not-possible';
+  const { createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain } = await import('@/app/lib/space-role-signature');
+  const transfer = await createFounderTransfer({ spaceId, newFounderId: to.deviceId, allowTouch: true });
+  if (!transfer) return 'not-possible';
+
+  const { continueFounderOnServer, initSpaceSubscription } = await import('@/app/lib/spaces-api');
+  const fromAuth = { deviceId: from.deviceId, signingKey: getSigningKey(from), publicKeyJwk: from.publicKeyJwk };
+  const toAuth = { deviceId: to.deviceId, signingKey: getSigningKey(to), publicKeyJwk: to.publicKeyJwk };
+  let answerOf = await continueFounderOnServer(spaceId, fromAuth, toAuth);
+  if (!answerOf.ok && answerOf.error === 'unknown_space') {
+    // A Haus the server has no anchor for yet: anchor it (as the founder does
+    // at every opening), then ask again.
+    await initSpaceSubscription(spaceId, from.deviceId, fromAuth, space.name).catch(() => null);
+    answerOf = await continueFounderOnServer(spaceId, fromAuth, toAuth);
+  }
+  if (!answerOf.ok) return answerOf.error === 'network_error' ? 'unreachable' : 'refused';
+  const handOver = { ...transfer, approval: answerOf.approval };
+  if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: from.deviceId, newFounderId: to.deviceId }))) return 'refused';
+
+  // From here on the Haus knows the founder as the new identity.
+  if (bindingFor(HAUS_KIND, spaceId)) leaveBinding(HAUS_KIND, spaceId);
+  if (toIdentityId) bindIdentity(toIdentityId, HAUS_KIND, spaceId);
+
+  const at = new Date().toISOString();
+  const { name, alId } = nameAndAlIdOf(to);
+  const rekeyed = continueMemberInSpace(space, from.deviceId, to.deviceId, { displayName: name || undefined, alId, at });
+  if (!rekeyed) return 'refused';
+  let next: Space = {
+    ...rekeyed,
+    founderId: to.deviceId,
+    founderTransfer: handOver,
+    founderTransferChain: appendFounderTransferChain(space.founderTransferChain, [space.founderTransfer, handOver], spaceId),
+    founderLastSeen: at,
+    // The old founder's role grants name him — they are signed anew below.
+    members: rekeyed.members.map((m) => {
+      const { roleGrant: _g, ...rest } = m;
+      void _g;
+      return rest as SpaceMember;
+    }),
+  };
+  if (!writeSpace(next)) return 'refused';
+  await resignAsFounder(next, to);
+  next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
+  await afterApply(next, to, from.deviceId, to.deviceId, { moveRights: false });
+  // Every member hears it now; who is not online asks later (any member's
+  // answer carries the hand-over).
+  try {
+    const { sendSpaceSyncTo } = await import('@/app/lib/space-sync-send');
+    for (const m of next.members) if (m.deviceId !== to.deviceId) void sendSpaceSyncTo(m.deviceId, next);
+  } catch { /* the next sync carries it */ }
+  return 'done';
+}
+
+/** Everything in the Haus the founder signs, signed anew as the new founder. */
+async function resignAsFounder(space: Space, me: UserIdentity): Promise<void> {
+  const { createRoleGrant } = await import('@/app/lib/space-role-signature');
+  const grants = new Map<string, NonNullable<Awaited<ReturnType<typeof createRoleGrant>>>>();
+  for (const m of space.members) {
+    if (m.deviceId === me.deviceId) continue;
+    if (!memberRoleList(m).some((r) => r !== 'guest' && r !== 'founder')) continue;
+    const grant = await createRoleGrant({ spaceId: space.id, targetDeviceId: m.deviceId, roles: memberRoleList(m), allowTouch: true }).catch(() => null);
+    if (grant) grants.set(m.deviceId, grant);
+  }
+  let next: Space = { ...space, members: space.members.map((m) => (grants.has(m.deviceId) ? { ...m, roleGrant: grants.get(m.deviceId) } : m)) };
+  try {
+    const { signSpaceRoleMatrix } = await import('@/app/lib/space-role-matrix-signature');
+    const matrix = await signSpaceRoleMatrix(next, { allowTouch: true });
+    if (matrix) next = { ...next, roleMatrix: matrix };
+  } catch { /* the screen signs it at the next opening */ }
+  try {
+    if (next.alId) {
+      const { createSpaceAlIdGrant } = await import('@/app/lib/space-al-id-grant');
+      const g = await createSpaceAlIdGrant({ spaceId: next.id, alId: next.alId, founderId: me.deviceId, previousIssuedAt: next.alIdGrant?.issued_at, allowTouch: true });
+      if (g) next = { ...next, alIdGrant: g };
+    }
+  } catch { /* the screen signs it at the next opening */ }
+  try {
+    const { createSpaceFskGrant, grantableFskLevels } = await import('@/app/lib/space-fsk-grant');
+    const g = await createSpaceFskGrant({ spaceId: next.id, levels: grantableFskLevels(next), founderId: me.deviceId, previousIssuedAt: next.fskGrant?.issued_at, allowTouch: true });
+    if (g) next = { ...next, fskGrant: g };
+  } catch { /* the screen signs it at the next opening */ }
+  writeSpace(next);
+  // Room rights the old founder signed: signed again, same rights.
+  try {
+    const rights = await import('@/app/lib/space-room-rights-sync');
+    for (const r of rights.readRoomRights(space.id)) {
+      await rights.setMemberRoomRights(space.id, r.roomId, r.memberDeviceId, { canSee: r.canSee, canUpload: r.canUpload, canDelete: r.canDelete });
+    }
+  } catch (err) { console.warn('[space-continue] room rights not signed anew', err); }
 }

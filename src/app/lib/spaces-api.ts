@@ -2868,6 +2868,48 @@ export async function submitFounderTransferRequest(data: {
   }
 }
 
+/** 3301 (U1b): what the server answers a founder's continuation. */
+export type FounderContinueAnswer =
+  | { ok: true; approval: import('@/app/lib/founder-transfer-approval').FounderTransferApproval }
+  | { ok: false; error: string };
+
+/**
+ * 3301 (U1b part b, CEO 3301cl): the founder continues as another of HIS OWN
+ * identities. Both identities sign
+ * `space-founder-continue|<space>|<old>|<new>|<ts>` with their device keys;
+ * the server checks that both stand under one person and that the old one is
+ * the house's anchor, signs OUR approval of exactly this change and swings
+ * the anchor (the FSK approval and invite codes go with it — same person).
+ * The approval is what members check on the hand-over.
+ */
+export async function continueFounderOnServer(
+  spaceId: string,
+  from: { deviceId: string } & SpaceOwnerAuth,
+  to: { deviceId: string } & SpaceOwnerAuth,
+): Promise<FounderContinueAnswer> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-founder-continue|${spaceId}|${from.deviceId}|${to.deviceId}|${timestamp}`;
+    const [old_signature, new_signature] = await Promise.all([signData(from.signingKey, canonical), signData(to.signingKey, canonical)]);
+    const res = await fetch(`${BASE}/space-founder-continue`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        space_id: spaceId, old_id: from.deviceId, new_id: to.deviceId, timestamp,
+        old_signature, old_public_key_jwk: from.publicKeyJwk,
+        new_signature, new_public_key_jwk: to.publicKeyJwk,
+      }),
+    });
+    const data = await res.json().catch(() => ({})) as { ok?: boolean; approval?: unknown; error?: unknown };
+    if (res.ok && data?.ok && data.approval && typeof data.approval === 'object') {
+      return { ok: true, approval: data.approval as import('@/app/lib/founder-transfer-approval').FounderTransferApproval };
+    }
+    return { ok: false, error: typeof data?.error === 'string' ? data.error : `http_${res.status}` };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
+
 /**
  * Zieht den eigenen Antrag zurück — auch einen schon freigegebenen, solange der
  * künftige Gründer noch nicht angenommen hat.

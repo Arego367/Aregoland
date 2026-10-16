@@ -2923,6 +2923,14 @@ export interface RosterMergeOptions {
   wakeSenderDeviceId?: string;
   /** The trusted (resolved) founder — never the body's `founderId`. */
   founderId?: string;
+  /**
+   * 3301 (U1b): founders a VERIFIED founder change of this very sync has
+   * passed (`resolveIncomingFounderId` → `formerFounderIds`). Their local
+   * founder role no longer shields them from a tombstone — a founder who
+   * continued under another identity is tombstoned under the old id, and
+   * without this his old entry stayed for good as an admin.
+   */
+  releasedFounderIds?: readonly string[];
 }
 
 /**
@@ -3270,7 +3278,9 @@ export function mergeSpaceRoster(
   // LWW herabzustufen bliebe nötig und ist ein eigenes, breiteres Thema
   // (Sync-Payload-Authentizität), das dieser Roster-Fix nicht abdeckt.
   const guarded = new Set([founderId, selfDeviceId].filter(Boolean) as string[]);
+  const released = new Set((opts?.releasedFounderIds ?? []).filter(id => id !== founderId && id !== selfDeviceId));
   for (const m of local.members ?? []) {
+    if (released.has(m.deviceId)) continue;
     if (m.role === "founder" || (Array.isArray(m.roles) && m.roles.includes("founder"))) {
       guarded.add(m.deviceId);
     }

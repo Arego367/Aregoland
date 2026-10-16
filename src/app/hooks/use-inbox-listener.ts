@@ -3085,6 +3085,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               hasOwnJoinIntent: !!ownMark2945 || ownWish2945,
               ownJoinFounderId: ownMark2945?.gruender_id
                 || (ownWish2945 ? peekHeldJoinResponseFounder(msg.space_id) : ''),
+              // 3301 (U1b): a founder that continues under another identity
+              // sends as it before we know it — admitted by the hand-over.
+              incomingTransfer: (msg as any).founderTransfer,
+              incomingChain: (msg as any).founderTransferChain,
+              localTransfer: snap863?.founderTransfer,
+              localChain: snap863?.founderTransferChain,
               now: Date.now(),
             });
             if (!admission1536.ok) return;
@@ -3492,7 +3498,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               identity?.deviceId,
               // 2957: a member's wake choice only from that member or the
               // (resolved) founder — the authenticated envelope sender decides.
-              { wakeSenderDeviceId: sender2945 },
+              // 3301 (U1b): founders a verified change passed lose the
+              // founder-role shield (a continued founder's old id goes).
+              { wakeSenderDeviceId: sender2945, releasedFounderIds: founderRes863.changed ? founderRes863.formerFounderIds : undefined },
             );
             // 1246: Der Regelweg, auf dem ein Roster hereinkommt — hier trägt
             // sich die AL-ID eines Kontakts nach, mit dem man ein Haus teilt,

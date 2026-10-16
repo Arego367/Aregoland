@@ -4973,7 +4973,7 @@ function runFounderGoneTick() {
 // kein Anker, der dem Haus gehört, sondern das Ergebnis einer Prüfung an einer
 // Person. Wechselt die Person, endet die Freigabe — siehe
 // `revokeFskApprovalOnFounderChange`.
-function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
+function swingFounderAnchor(spaceId, newFounderId, oldFounderId, { samePerson = false } = {}) {
   const nowIso = new Date().toISOString();
   try {
     db.run(`UPDATE public_spaces SET gruender_id = ? WHERE space_id = ?`, [newFounderId, spaceId]);
@@ -4987,6 +4987,21 @@ function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
       db.run(`UPDATE join_requests SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
         [newFounderId, spaceId, oldFounderId]);
     } catch {}
+  }
+  // 3301 (U1b): the SAME person continues under another of its identities
+  // (`POST /space-founder-continue`, both identities under one person anchor).
+  // The approval was a check of that person — it moves with it instead of
+  // ending, and so do the house's invite codes.
+  if (samePerson) {
+    try {
+      db.run(`UPDATE fsk_approved_spaces SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
+        [newFounderId, spaceId, oldFounderId]);
+    } catch {}
+    try {
+      db.run(`UPDATE invite_registry SET founder_id = ? WHERE space_id = ? AND founder_id = ?`,
+        [newFounderId, spaceId, oldFounderId]);
+    } catch {}
+    return;
   }
   // Der Widerruf darf den Anker-Schwenk nie aufhalten: schlägt er fehl, hat das
   // Haus trotzdem seinen neuen Gründer (und `effectiveApprovedFskLevels` liest den
@@ -24296,6 +24311,104 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // (Befund 1672, weitergereicht in 1617k).
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, status: 'completed', anchor: ergebnis.anchor, uebergabe }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
+  // ── POST /space-founder-continue (3301 U1b, CEO 3301cl) ────────────────────
+  // The founder continues as another of HIS OWN identities (the main profile
+  // in place of a profile, or the reverse). No human approval: it is the same
+  // person — which only we can see (the identities are unlinked everywhere
+  // else), so we say it: both identities sign
+  // `space-founder-continue|<space_id>|<old_id>|<new_id>|<ts>` with their own
+  // device keys, both stand under the same person anchor, the old one is the
+  // house's anchor today. Then OUR approval of exactly this change is signed
+  // (the one the hand-over chain carries, `transfer-approval.js`) — first, so
+  // a missing key changes nothing — and the anchor swings with the FSK
+  // approval and the invite codes (same person). Members follow through the
+  // hand-over the new founder adds to the house with this approval.
+  if (req.method === 'POST' && req.url === '/space-founder-continue') {
+    try {
+      const body = await readBody(req);
+      const { space_id, old_id, new_id, timestamp, old_signature, old_public_key_jwk, new_signature, new_public_key_jwk } = JSON.parse(body || '{}');
+      if (!space_id || !old_id || !new_id || String(old_id) === String(new_id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      if (!old_signature || !new_signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const sid = String(space_id), oldId = String(old_id), newId = String(new_id);
+      const canonical = `space-founder-continue|${sid}|${oldId}|${newId}|${timestamp}`;
+      const oldJwk = old_public_key_jwk && typeof old_public_key_jwk === 'object' ? old_public_key_jwk : null;
+      const newJwk = new_public_key_jwk && typeof new_public_key_jwk === 'object' ? new_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(oldId, old_signature, canonical, oldJwk))
+        || !(await verifyIdentityOwnership(newId, new_signature, canonical, newJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const anchor = personAnchorOf(oldId);
+      if (!anchor || personAnchorOf(newId) !== anchor) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_same_person' }));
+        return;
+      }
+      const founderId = getSpaceFounderId(sid);
+      if (!founderId) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_space' }));
+        return;
+      }
+      if (founderId !== oldId) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_anchor' }));
+        return;
+      }
+      if (standzeitLaeuft(sid)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_gone' }));
+        return;
+      }
+      const approvedAt = new Date().toISOString();
+      const approval = {
+        v: 1,
+        request_id: `continue-${timestamp}`,
+        space_id: sid,
+        old_founder_id: oldId,
+        new_founder_id: newId,
+        approved_at: approvedAt,
+      };
+      const approvalSig = await signiereFreigabe(approval);
+      if (!approvalSig) {
+        console.error('[Fortsetzung] keine Freigabe: kein FOUNDER_TRANSFER_SIGNING_KEY');
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'approval_key_missing' }));
+        return;
+      }
+      // The anchor may have moved during the await above.
+      if (getSpaceFounderId(sid) !== oldId) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_anchor' }));
+        return;
+      }
+      try {
+        db.run(`UPDATE space_subscriptions SET founder_gone_at = NULL, updated_at = ? WHERE space_id = ?`, [approvedAt, sid]);
+      } catch {}
+      swingFounderAnchor(sid, newId, oldId, { samePerson: true });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, anchor: newId, approval: { ...approval, signature: approvalSig } }));
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'bad_request' }));

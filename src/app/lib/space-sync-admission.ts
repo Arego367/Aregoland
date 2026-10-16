@@ -84,6 +84,7 @@
 
 import { isSpaceMemberDevice, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
 import { verifyMemberDevices } from "@/app/lib/space-member-devices";
+import { resolveIncomingFounderId, type FounderTransfer } from "@/app/lib/space-role-signature";
 
 /** Warum ein Sync durchgelassen bzw. abgewiesen wurde — für Prüfläufe und Diagnose. */
 export type SpaceSyncAdmissionReason =
@@ -91,6 +92,14 @@ export type SpaceSyncAdmissionReason =
   | "member"
   /** Der beglaubigte Absender ist der lokal verankerte Gründer, auch wenn der Roster ihn gerade nicht führt. */
   | "founder-anchor"
+  /**
+   * 3301 (U1b): the sender is the founder a hand-over the paket carries leads
+   * to from the LOCAL founder — signed by him, with our approval (the same
+   * check that makes the founder change itself). A founder who continues
+   * under another of his identities sends as the new id before any member
+   * knows it.
+   */
+  | "founder-transfer"
   /** Erstbezug: dieses Gerät hat den Beitritt selbst angestoßen (offene Anfrage / Wunsch beim Verwalter). */
   | "own-join-intent"
   /** Erstbezug: ein Mitglied dieses Hauses ist mein eigenes Konto (geprüfte Geräte-Liste nennt mich). */
@@ -139,6 +148,11 @@ export interface SpaceSyncAdmissionInput {
    * intent; an intent without a known founder carries nothing.
    */
   ownJoinFounderId?: string;
+  /** 3301 (U1b): the paket's hand-over and chain, and the ones this device holds (the floor). */
+  incomingTransfer?: FounderTransfer | null;
+  incomingChain?: unknown;
+  localTransfer?: FounderTransfer | null;
+  localChain?: unknown;
   now?: number;
 }
 
@@ -181,6 +195,19 @@ export async function admitSpaceSync(input: SpaceSyncAdmissionInput): Promise<Sp
     // gerade nicht — etwa weil ein Alt-Payload ihn herausersetzt hat —, ist er
     // trotzdem der Letzte, dem dieses Gerät zuhören muss.
     if (local.founderId && local.founderId === sender) return { ok: true, reason: "founder-anchor" };
+    if (local.founderId && (input.incomingTransfer || Array.isArray(input.incomingChain))) {
+      const r = await resolveIncomingFounderId({
+        spaceId: input.spaceId,
+        localFounderId: local.founderId,
+        incomingFounderId: sender,
+        incomingTransfer: input.incomingTransfer,
+        incomingChain: input.incomingChain,
+        localTransfer: input.localTransfer,
+        localChain: input.localChain,
+        now: input.now ?? Date.now(),
+      });
+      if (r.changed && r.founderId === sender) return { ok: true, reason: "founder-transfer" };
+    }
     return { ok: false, reason: "not-a-member" };
   }
 
