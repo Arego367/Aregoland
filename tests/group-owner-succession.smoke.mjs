@@ -71,6 +71,7 @@ const { groupOwnership, buildOwnerHandover, adoptOwnerHandover, defaultSuccessor
 const handover = await import("../src/app/lib/group-owner-handover.ts");
 const { pickDefaultSuccessor, ownerHandoverCanonical } = handover;
 const { mayModerateMoment, mayModerateGroup } = await import("../src/app/lib/moments.ts");
+const { mayChangeGroupAreas } = await import("../src/app/lib/group-area-gate.ts");
 
 // Register the group pot, so the writes below do not shout „not registered" on stderr.
 groups.initGroupSync();
@@ -160,6 +161,10 @@ ok(mayModerateGroup(G, ben.deviceId), "(2) Ben's moderation is accepted (owner i
 useWorld("caro");
 ok((await groupOwnership(G, caro.deviceId)).mine === false, "(2) Caro does not own it");
 ok(!mayModerateGroup(G, anna.deviceId), "(2) Anna (left) no longer moderates");
+// 3347p: the receiving gate of the group's areas (mirror `owner`) says what the
+// „Gruppe verwalten" sheet says (`groupOwnership`, via the chain).
+ok(mayChangeGroupAreas(G, ben.deviceId) && !mayChangeGroupAreas(G, anna.deviceId) && !mayChangeGroupAreas(G, caro.deviceId),
+  "(2) the area gate follows the handover: Ben's switch is taken, Anna's and Caro's are not [3347p]");
 
 // ── (2b) SUCCESSOR NOT IN MY ROSTER (2950x) ───────────────────────────────────
 // A member whose copy of the roster does not hold Ben yet: before, everybody
@@ -274,6 +279,8 @@ ok(JSON.stringify(ownerOf(G)) === JSON.stringify([caro.deviceId]), "(4) …Caro 
 }
 useWorld("caro");
 ok((await groupOwnership(G, caro.deviceId)).mine === true, "(4) Caro owns it now");
+ok(mayChangeGroupAreas(G, caro.deviceId) && !mayChangeGroupAreas(G, ben.deviceId) && !mayChangeGroupAreas(G, anna.deviceId),
+  "(4) after the second hop the area gate takes Caro's switch, not Ben's or Anna's [3347p]");
 useWorld("ben");
 ok((await groupOwnership(G, ben.deviceId)).mine === true, "(4) stage: before hop 2 reaches his own store, Ben's device still says his");
 ok(await adoptOwnerHandover(G, clone(chain2)) === true && (await groupOwnership(G, ben.deviceId)).mine === false,
