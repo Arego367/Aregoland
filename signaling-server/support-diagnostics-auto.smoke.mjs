@@ -27,7 +27,7 @@ import { createHash } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_TITLES, diagnosticsDeviceTag, diagnosticsReportBody, readDiagnosticsReport } from './support-intake.js';
+import { SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_TITLES, SUPPORT_DIAG_AUTO_LIMITS, diagnosticsDeviceTag, diagnosticsReportBody, readDiagnosticsReport } from './support-intake.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('support-diagnostics-auto-smoke.db');
@@ -75,6 +75,18 @@ const forgejo = createServer((req, res) => {
 await new Promise((r) => forgejo.listen(FORGEJO_PORT, '127.0.0.1', r));
 
 // ── Pure checks on the module ──────────────────────────────────────────────
+// 3347o: the device's window is what makes the send „daily" (Aras 3329aj:
+// one a day, the app asks after 24 h). The runs below prove the server holds a
+// second send with `daily_done` — but not HOW LONG; set back to 50 minutes it
+// passed them all. Pinned here: one send per device in 20 hours, shorter than
+// the app's 24 h ask (`AUTO_SEND_EVERY_MS`, diagnostics-auto-send.ts), so a
+// punctual daily send is never refused, and long enough that a second one the
+// same day is.
+await check('the device window is one send in 20 hours (shorter than the app\'s 24 h)', async () => {
+  eq(SUPPORT_DIAG_AUTO_LIMITS.perDevice.max, 1, 'perDevice.max');
+  eq(SUPPORT_DIAG_AUTO_LIMITS.perDevice.windowMs, 20 * 60 * 60_000, 'perDevice.windowMs');
+  truthy(SUPPORT_DIAG_AUTO_LIMITS.perDevice.windowMs < 24 * 60 * 60_000, 'below the app\'s 24 h interval');
+});
 await check('the body reader: a recording is required, control characters go', async () => {
   eq(readDiagnosticsReport({}).error, 'diagnostics_empty', 'none');
   eq(readDiagnosticsReport({ diagnostics: 5 }).error, 'invalid_json', 'no string');
