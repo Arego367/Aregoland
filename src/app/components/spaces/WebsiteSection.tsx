@@ -829,7 +829,10 @@ function standText(def: BausteinDef, payload: SiteBlockPayload | undefined, an: 
   const grenzen = SITE_LIMITS[def.id];
   if (grenzen?.maxEintraege) {
     const n = payload?.items?.length ?? 0;
-    return `${n} ${n === 1 ? "Eintrag" : "Einträge"}`;
+    const anzahl = `${n} ${n === 1 ? "Eintrag" : "Einträge"}`;
+    // 3312x: eine eigene Überschrift steht vorn — sie ist, was der Gründer wiedererkennt.
+    const eigeneUeberschrift = String(payload?.heading ?? "").trim();
+    return eigeneUeberschrift ? `${einzeilig(eigeneUeberschrift)} · ${anzahl}` : anzahl;
   }
   if (def.id === "impressum") {
     return [inhalt.name, inhalt.address].filter(Boolean).map(String).join(" · ");

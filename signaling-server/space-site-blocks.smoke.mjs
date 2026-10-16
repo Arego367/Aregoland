@@ -49,6 +49,8 @@
 //  12. „ZUR APP" UND „LINKS" (3312o). `app` ist ein reiner Schalter ohne Ziel
 //      aus dem Haus; `links` nimmt nur `https:` — abgewiesen beim Schreiben,
 //      herausgefiltert beim Lesen.
+//  13. „ANGEBOT" TRÄGT EINE EIGENE ÜBERSCHRIFT (3312x) — neben der Liste,
+//      gekappt wie jedes Feld, allein kein Inhalt.
 //  11. DIE UMSATZSTEUER-ANGABE IST EIN SATZ, KEINE NUMMER (1435). Die häufigste
 //      wahre Angabe eines kleinen Hauses ist eine Verneinung
 //      („Kleinunternehmer nach § 19 UStG …", 74 Zeichen). Mit der früheren
@@ -573,6 +575,29 @@ seedeHaus();
   );
   const gelesen = (await seite()).json?.site?.blocks?.links?.items ?? [];
   check(gelesen.length === 1 && gelesen[0].title === 'Gut', 'Lesen: ein ungültiger Link aus der Tabelle geht nicht hinaus');
+}
+
+// ── 13. „Angebot" trägt eine eigene Überschrift (3312x) ──────────────────────
+//
+// Die Überschrift steht NEBEN der Liste. Sie kommt durch den Filter (sonst
+// stünde auf der Seite weiter „Was wir machen"), sie wird gekappt wie jedes
+// Feld, und sie allein ist kein Inhalt: ohne Eintrag geht nichts hinaus (P16).
+{
+  const mit = await signiere({
+    blockId: 'angebot', enabled: true,
+    payload: { heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }] },
+  });
+  check((await setze(mit)).status === 200, 'Angebot mit eigener Überschrift: angenommen');
+  const a = (await seite()).json?.site?.blocks?.angebot;
+  check(a?.heading === 'Das gibt es schon' && a?.items?.length === 1, 'die Überschrift steht auf der Seite, neben dem Eintrag');
+
+  const lang = await signiere({ blockId: 'angebot', enabled: true, payload: { heading: 'Ü'.repeat(300), items: [{ title: 'X' }] } });
+  check((await setze(lang)).status === 200, 'zu lange Überschrift: gekappt, nicht abgewiesen');
+  check((await seite()).json?.site?.blocks?.angebot?.heading?.length === 120, 'gekappt auf 120 Zeichen');
+
+  const nurKopf = await signiere({ blockId: 'angebot', enabled: true, payload: { heading: 'Nur eine Überschrift', items: [] } });
+  const r = await setze(nurKopf);
+  check(r.status === 400 && r.json?.error === 'block_empty', 'eine Überschrift allein ist kein Inhalt (block_empty)');
 }
 
 // ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────

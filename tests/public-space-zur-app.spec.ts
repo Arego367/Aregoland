@@ -56,6 +56,7 @@ const ALLES = {
   dateien: {},
   willkommen: { heading: 'Wir bauen noch', text: 'Aregoland wird gerade gebaut.' },
   links: { items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }] },
+  angebot: { heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }] },
   kontakt: { phone: '0151 / 506 319', email: 'info@aregoland.de' },
   news: { items: Array.from({ length: 8 }, (_, i) => ({ title: `Beitrag ${i}`, text: 'Text '.repeat(80), date: '2026-10-01' })) },
 };
@@ -98,6 +99,10 @@ test.describe('Android-Handy', () => {
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(link).toContainText('youtube.com');
+
+    // 3312x: „Angebot“ mit eigener Überschrift.
+    await expect(page.getByRole('heading', { name: 'Das gibt es schon' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Was wir machen' })).toHaveCount(0);
 
     // Kontakt: antippbar.
     await expect(page.getByRole('link', { name: '0151 / 506 319' })).toHaveAttribute('href', 'tel:0151506319');

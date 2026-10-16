@@ -708,7 +708,8 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
 
           {blocks.angebot && (blocks.angebot.items?.length ?? 0) > 0 && (
             <section>
-              <BlockTitel>Was wir machen</BlockTitel>
+              {/* 3312x: die eigene Überschrift des Hauses, sonst wie bisher. */}
+              <BlockTitel>{blocks.angebot.heading?.trim() || "Was wir machen"}</BlockTitel>
               <div className="space-y-2">
                 {blocks.angebot.items!.map((eintrag, i) => (
                   <div key={i} className="bg-surface border border-line rounded-xl p-4">

@@ -107,7 +107,12 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
     ],
   },
   angebot: {
-    intro: "Steht als Abschnitt „Was wir machen“ auf der Seite — eine Karte je Eintrag, in dieser Reihenfolge.",
+    intro: "Steht als eigener Abschnitt auf der Seite — eine Karte je Eintrag, in dieser Reihenfolge.",
+    // 3312x: die Überschrift des Abschnitts. Leer bleibt es „Was wir machen“.
+    felder: [
+      { key: "heading", label: "Überschrift", placeholder: "Was wir machen",
+        hint: "Leer lassen, dann steht dort „Was wir machen“." },
+    ],
     liste: {
       eintragName: "Eintrag",
       eintragNamePlural: "Einträge",
@@ -227,6 +232,8 @@ export default function WebsiteBlockSheet({
   function baueNutzlast(): SiteBlockPayload {
     if (istListe) {
       return {
+        // 3312x: Felder neben der Liste (die Überschrift von „Angebot“) gehen mit.
+        ...Object.fromEntries((formular.felder ?? []).map((f) => [f.key, werte[f.key] ?? ""])),
         items: eintraege
           .filter(irgendwasDrin)
           .map((e) => Object.fromEntries(listenFelder.map((f) => [f.key, e[f.key] ?? ""]))),
@@ -288,8 +295,10 @@ export default function WebsiteBlockSheet({
     onGespeichert({ payload: nutzlast, enabled: neuesEnabled, wollteEinschalten });
   }
 
-  function feld(f: BausteinFeld, wert: string, setze: (v: string) => void, fehlerKey: string = f.key) {
-    const max = grenzen?.felder?.[f.key];
+  function feld(f: BausteinFeld, wert: string, setze: (v: string) => void, listenEintrag?: number) {
+    const fehlerKey = listenEintrag === undefined ? f.key : `${listenEintrag}:${f.key}`;
+    // Ein Feld NEBEN der Liste hat seine Grenze in `kopf` (3312x).
+    const max = istListe && listenEintrag === undefined ? grenzen?.kopf?.[f.key] : grenzen?.felder?.[f.key];
     return (
       <TextField
         key={f.key}
@@ -366,7 +375,7 @@ export default function WebsiteBlockSheet({
               </div>
               {listenFelder.map((f) =>
                 feld(f, eintrag[f.key] ?? "", (v) =>
-                  setEintraege((liste) => liste.map((e, j) => (j === i ? { ...e, [f.key]: v } : e))), `${i}:${f.key}`))}
+                  setEintraege((liste) => liste.map((e, j) => (j === i ? { ...e, [f.key]: v } : e))), i))}
             </div>
           ))}
 

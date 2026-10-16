@@ -50,7 +50,12 @@ export type SiteBlockId =
   | "recht:widerruf";
 
 /** Die Zeichen-Obergrenzen je Feld — dieselben, die der Server durchsetzt. */
-export const SITE_LIMITS: Record<SiteBlockId, { felder: Record<string, number>; maxEintraege: number }> = {
+export const SITE_LIMITS: Record<SiteBlockId, {
+  felder: Record<string, number>;
+  maxEintraege: number;
+  /** 3312x: Felder eines Listen-Bausteins NEBEN der Liste (die Überschrift); allein kein Inhalt. */
+  kopf?: Record<string, number>;
+}> = {
   kopf: { felder: {}, maxEintraege: 0 },
   // `ustid` trägt die ANGABE zur Umsatzsteuer, nicht nur eine Nummer: bei
   // kleinen Häusern ist das ein Satz („Kleinunternehmer nach § 19 UStG — keine
@@ -61,7 +66,7 @@ export const SITE_LIMITS: Record<SiteBlockId, { felder: Record<string, number>; 
   willkommen: { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 },
   // 3312o: die einzige Stelle, an der eine Adresse ein Link wird — nur `https:`.
   links: { felder: { title: 120, url: 2_000 }, maxEintraege: 12 },
-  angebot: { felder: { title: 120, text: 400 }, maxEintraege: 12 },
+  angebot: { felder: { title: 120, text: 400 }, maxEintraege: 12, kopf: { heading: 120 } },
   kontakt: { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 },
   news: { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 },
   // Kein eigener Inhalt — nur der Schalter. Der Inhalt kommt aus dem Haus

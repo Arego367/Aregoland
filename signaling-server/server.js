@@ -12247,7 +12247,9 @@ const SITE_BLOCKS = new Map([
   // überall sonst Text (Aras, 3312k). Nur `https:`, geprüft beim Schreiben
   // (`siteLinksGueltig`) und beim Lesen (`sanitizeSiteBlockPayload`).
   ['links',             { felder: { title: 120, url: 2_000 }, maxEintraege: 12 }],
-  ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12 }],
+  // 3312x: `kopf` sind Felder des Bausteins NEBEN der Liste — die Überschrift
+  // (leer = „Was wir machen", wie bisher). Sie allein ist kein Inhalt.
+  ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12, kopf: { heading: 120 } }],
   ['kontakt',           { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 }],
   ['news',              { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 }],
   // Termine und Dateien tragen KEINEN eigenen Inhalt — der kommt aus dem Haus
@@ -12389,7 +12391,11 @@ function sanitizeSiteBlockPayload(blockId, roh) {
       }
       items.push(sauber);
     }
-    return { items };
+    const ergebnis = { items };
+    for (const [feld, max] of Object.entries(spec.kopf ?? {})) {
+      ergebnis[feld] = typeof quelle[feld] === 'string' ? quelle[feld].slice(0, max) : '';
+    }
+    return ergebnis;
   }
 
   const sauber = {};

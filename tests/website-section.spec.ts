@@ -210,6 +210,25 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     expect(JSON.parse(body.payload_json ?? '{}')).toEqual({ items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }] });
   });
 
+  test('3312x: „Angebot“ trägt eine eigene Überschrift, die mit hinausgeht', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('button', { name: 'Angebot bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Überschrift').fill('Das gibt es schon');
+    await blatt.getByRole('button', { name: 'Eintrag hinzufügen' }).click();
+    await blatt.getByLabel('Titel').fill('Chat und Anrufe');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await expect(blatt).toBeHidden();
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks).toHaveLength(1);
+    const body = blocks[0].body as { block_id?: string; payload_json?: string };
+    expect(body.block_id).toBe('angebot');
+    expect(JSON.parse(body.payload_json ?? '{}')).toEqual({
+      heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }],
+    });
+  });
+
   test('kein toter Knopf: der Stift öffnet wirklich etwas', async ({ page }) => {
     await mount(page, 'leer');
     await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
