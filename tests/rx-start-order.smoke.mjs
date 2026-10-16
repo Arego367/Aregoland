@@ -54,8 +54,12 @@ const ATT = "att-" + "0123456789abcdef0123";
 m.onAttachmentAdmit(() => true);
 const attStart = JSON.stringify({ _t: "attachment_start", attachmentId: ATT, senderDeviceId: "b", mime: "image/png", groupId: "g", totalChunks: 2 });
 ok(!!m.registerStartBuffer(c, "attachment_start", attStart) && m.attachmentBuffers.has(`a:b|${ATT}`), "1 attachment buffer is registered synchronously");
-ok(m.registerStartBuffer(c, "moment_start", JSON.stringify({ _t: "moment_start", momentId: "m2", moment: {}, totalChunks: 1e9 })) === null
-  && !m.momentBuffers.has("a:b|m2"), "1 an insane chunk count registers nothing");
+// 1490l: moment media has no size limit — a huge count is taken, but the buffer
+// is sparse, so nothing is allocated from the announced number.
+ok(!!m.registerStartBuffer(c, "moment_start", JSON.stringify({ _t: "moment_start", momentId: "m2", moment: {}, totalChunks: 1e9 }))
+  && m.momentBuffers.get("a:b|m2")?.chunks.size === 0, "1 a huge moment chunk count registers a buffer without allocating it");
+ok(m.registerStartBuffer(c, "moment_start", JSON.stringify({ _t: "moment_start", momentId: "m4", moment: {}, totalChunks: 1.5 })) === null
+  && !m.momentBuffers.has("a:b|m4"), "1 a chunk count that is no whole number registers nothing");
 ok(m.registerStartBuffer(c, "attachment_start", momentStart) === null, "1 a frame whose inner type differs from the envelope registers nothing");
 ok(m.registerStartBuffer(c, "id", momentStart) === null, "1 other frame types register nothing");
 m.momentBuffers.clear();

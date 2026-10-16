@@ -79,12 +79,6 @@ const DB_VERSION = 2;
  */
 export type MomentMediaKind = "photo" | "video";
 
-/**
- * Hard limit for a moment's short video (11.9): browsers cannot recompress a
- * video, so a larger one is refused in the share sheet before it is read.
- */
-export const MOMENT_VIDEO_MAX_BYTES = 3 * 1024 * 1024;
-
 /** Ein Medium eines Moments. `id` ist der Primärschlüssel. */
 export interface MomentMedia {
   id: string;

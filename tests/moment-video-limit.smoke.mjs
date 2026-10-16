@@ -1,26 +1,27 @@
-// Smoke test for the 3 MB limit on moment videos (2833).
+// Smoke test: moment videos have NO size limit (1490l).
 //
-// Card 11.9: „hard limit 3 MB … Refusals in `mediaError`: too large →
-// `kreis.videoTooBig`". Measured at 2814: nothing compared the size, a video
-// of any size was read into a data URL and accepted in the share sheet.
+// Card 11.9: the 3 MB limit from 2833 is gone on Aras' word — a video of any
+// size is read and set in the share sheet, and the receiving door checks the
+// medium's form only.
 //
 // Checked (no browser): `pickMedia` is cut out of KreisScreen and DRIVEN —
-//   • a video one byte over 3 MB sets `kreis.videoTooBig`, is never read,
-//     never set, and does not fall into the photo branch
-//   • a video of exactly 3 MB is still read and set (the limit is inclusive)
-//   • an empty-MIME video over the limit (Android picker) is refused as well
+//   • a video far over the old 3 MB is read and set, no refusal
+//   • an empty-MIME video over the old limit (Android picker) is read as video
+//   • the receiving door (`moments.ts`) carries no media size limit (source)
 //
 // Runs as:  npx tsx tests/moment-video-limit.smoke.mjs
 
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { cut, drive, spy, settle, importsFor } from "./harness/source-reader.mjs";
-import { MOMENT_VIDEO_MAX_BYTES } from "../src/app/lib/moment-media.ts";
-
-assert.strictEqual(MOMENT_VIDEO_MAX_BYTES, 3 * 1024 * 1024, "moment video limit is not 3 MB");
 
 const KREIS = "src/app/components/KreisScreen.tsx";
 const fn = cut(KREIS, "pickMedia");
 assert.ok(fn.node, "moment pickMedia not found");
+assert.ok(!/videoTooBig|MOMENT_VIDEO_MAX_BYTES/.test(readFileSync(KREIS, "utf8")), "a moment video limit is back in KreisScreen");
+assert.ok(!/MOMENT_MEDIA_MAX_CHARS|MOMENT_VIDEO_MAX_BYTES/.test(readFileSync("src/app/lib/moments.ts", "utf8")), "a moment media limit is back at the receiving door");
+
+const BIG = 20 * 1024 * 1024;
 
 async function pick(file) {
   const log = [];
@@ -29,7 +30,7 @@ async function pick(file) {
     readAsDataURL(f) { reads++; this.result = `data:${f.type};base64,AA`; queueMicrotask(() => this.onload?.()); }
   }
   const scope = {
-    ...(await importsFor(KREIS, ["withPickedFileMime", "MOMENT_VIDEO_MAX_BYTES"])),
+    ...(await importsFor(KREIS, ["withPickedFileMime"])),
     FileReader: FakeReader,
     setBusy: () => {}, setPhoto: () => {},
     setMediaError: spy("setMediaError", () => {}, log),
@@ -43,25 +44,18 @@ async function pick(file) {
   return { reads, errors: calls("setMediaError").filter((v) => v !== null), video: calls("setVideo"), photo: calls("compressPhotoToDataUrl") };
 }
 
-{ // One byte over the limit → refused, not read.
-  const r = await pick(new File([new Uint8Array(MOMENT_VIDEO_MAX_BYTES + 1)], "big.mp4", { type: "video/mp4" }));
-  assert.deepStrictEqual(r.errors, ["kreis.videoTooBig"], "a video over 3 MB is not refused with kreis.videoTooBig");
-  assert.strictEqual(r.reads, 0, "a video over 3 MB is still read before it is refused");
-  assert.strictEqual(r.video.length, 0, "a video over 3 MB is still set in the sheet");
-  assert.strictEqual(r.photo.length, 0, "a video over 3 MB fell into the photo branch");
+{ // Far over the old 3 MB → read and set.
+  const r = await pick(new File([new Uint8Array(BIG)], "big.mp4", { type: "video/mp4" }));
+  assert.deepStrictEqual(r.errors, [], "a large video is refused");
+  assert.strictEqual(r.reads, 1, "a large video is not read");
+  assert.deepStrictEqual(r.video, ["data:video/mp4;base64,AA"], "a large video is not set");
+  assert.strictEqual(r.photo.length, 0, "a large video fell into the photo branch");
 }
 
-{ // Exactly at the limit → accepted.
-  const r = await pick(new File([new Uint8Array(MOMENT_VIDEO_MAX_BYTES)], "ok.mp4", { type: "video/mp4" }));
-  assert.deepStrictEqual(r.errors, [], "a video of exactly 3 MB is refused");
-  assert.strictEqual(r.reads, 1, "a video of exactly 3 MB is not read (drive did not run the path)");
-  assert.deepStrictEqual(r.video, ["data:video/mp4;base64,AA"], "a video of exactly 3 MB is not set");
-}
-
-{ // Empty MIME (Android picker), over the limit → refused the same way.
-  const r = await pick(new File([new Uint8Array(MOMENT_VIDEO_MAX_BYTES + 1)], "VID_big.mp4"));
-  assert.deepStrictEqual(r.errors, ["kreis.videoTooBig"], "an empty-MIME video over 3 MB is not refused");
-  assert.strictEqual(r.reads + r.video.length + r.photo.length, 0, "an empty-MIME video over 3 MB is still processed");
+{ // Empty MIME (Android picker), large → read as video.
+  const r = await pick(new File([new Uint8Array(BIG)], "VID_big.mp4"));
+  assert.deepStrictEqual(r.errors, [], "an empty-MIME large video is refused");
+  assert.strictEqual(r.video.length, 1, "an empty-MIME large video is not set as video");
 }
 
 console.log("moment-video-limit: ok");

@@ -803,7 +803,9 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 
 /**
  * 2912w: upper bound for a chunk count a peer may announce for a transfer that
- * is buffered in memory (moment media, attachments, legacy files). 10 000 wire
+ * is buffered in memory (attachments, legacy files). Moment media is not
+ * bounded (1490l): its buffer is sparse and grows only with chunks that
+ * really arrive (`isChunkCount`). 10 000 wire
  * chunks of 14 000 base64 chars ≈ 100 MB raw — far above every real sender,
  * low enough that `new Array(n)` cannot take the tab down.
  */
@@ -821,6 +823,14 @@ const RX_STEP_MAX_MS = 15_000;
  * packets themselves (`dropUnknownNonGroup`).
  */
 const GROUP_RECEIPT_FRAMES: ReadonlySet<unknown> = new Set(['msg_ack', 'pkt_ack', 'delivery_have_request', 'delivery_have']);
+
+/**
+ * 1490l: a chunk count for a SPARSE buffer — nothing is allocated from it, so
+ * it needs a form but no ceiling (moment media has no size limit).
+ */
+function isChunkCount(n: unknown, allowZero = false): n is number {
+  return typeof n === 'number' && Number.isSafeInteger(n) && (allowZero ? n >= 0 : n > 0);
+}
 
 /** 2912w: a peer-announced chunk count we are willing to allocate for. */
 function isSaneChunkCount(n: unknown, allowZero = false): n is number {
@@ -2331,7 +2341,7 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video'; ob?: string }>();
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; ob?: string }>();
   private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number; ob?: string }>();
   /** 2944e #2: darf dieser Absender in diesen Container überhaupt einen Anhang legen? Gefragt am KOPF, bevor ein Puffer entsteht. */
   private attachmentAdmitCb: ((roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) | null = null;
@@ -5909,12 +5919,13 @@ export class P2PManager {
     try {
       const start = JSON.parse(text) as MomentStartMessage | AttachmentStartMessage;
       if (start._t === 'moment_start' && t === 'moment_start' && start.momentId
-        && isSaneChunkCount(start.totalChunks) && start.totalChunks > 0) {
+        && isChunkCount(start.totalChunks)) {
         const key = `${c.roomId}|${start.momentId}`;
         this.momentBuffers.set(key, {
           moment: start.moment,
           totalChunks: start.totalChunks,
-          chunks: new Array(start.totalChunks).fill(''),
+          // Sparse (1490l): only arrived chunks take memory, whatever the count.
+          chunks: new Map(),
           received: 0,
           mediaKind: start.mediaKind ?? 'photo',
           // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
@@ -6261,7 +6272,7 @@ export class P2PManager {
         } else if (msg.t === 'moment_start') {
           try {
             const start = JSON.parse(text) as MomentStartMessage;
-            if (start._t === 'moment_start' && start.momentId && isSaneChunkCount(start.totalChunks, true)) {
+            if (start._t === 'moment_start' && start.momentId && isChunkCount(start.totalChunks, true)) {
               if (start.totalChunks <= 0) {
                 // 1758l: quittiert wird das Urteil des Handlers (1844).
                 const filed = this.momentPostCb?.(c.roomId, start.moment);
@@ -6278,12 +6289,14 @@ export class P2PManager {
               const key = `${c.roomId}|${chunk.momentId}`;
               if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
               const buf = this.momentBuffers.get(key);
-              if (buf && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
-                buf.chunks[chunk.idx] = chunk.data;
+              if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks
+                && typeof chunk.data === 'string' && !buf.chunks.has(chunk.idx)) {
+                buf.chunks.set(chunk.idx, chunk.data);
                 buf.received += 1;
                 if (buf.received >= buf.totalChunks) {
                   this.momentBuffers.delete(key);
-                  const media = buf.chunks.join('');
+                  let media = '';
+                  for (let i = 0; i < buf.totalChunks; i++) media += buf.chunks.get(i);
                   const filed = this.momentPostCb?.(
                     c.roomId,
                     buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },

@@ -29,7 +29,7 @@ import { writeLocal, readLocal, dropLocal, localWriteFailure, type LocalWriteFai
 import { readStorage, type StorageRead } from "@/app/lib/storage-read";
 import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
-  readMomentMediaFlag, writeMomentMediaFlag, MOMENT_VIDEO_MAX_BYTES, type MomentMediaKind,
+  readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind,
 } from "@/app/lib/moment-media";
 import {
   archiveMoments, readArchivedMoment, readAllArchivedMoments, deleteArchivedMoments,
@@ -891,8 +891,6 @@ const MOMENT_RECIPIENTS_MAX = 500;
 const MOMENT_REACTIONS_MAX = 1_000;
 /** Kennungen und Namen auf dem Draht. */
 const MOMENT_WIRE_ID_MAX = 200;
-/** Ein Medium als DataURL: das Video-Limit in Base64 plus Kopf. */
-const MOMENT_MEDIA_MAX_CHARS = Math.ceil((MOMENT_VIDEO_MAX_BYTES * 4) / 3) + 1_024;
 
 function isWireStamp(v: unknown): v is string {
   return typeof v === "string" && v.length <= 40 && Number.isFinite(Date.parse(v));
@@ -903,7 +901,8 @@ function isWireId(v: unknown): v is string {
 }
 
 function isWireMedia(v: unknown, kind: "image" | "video"): boolean {
-  return typeof v === "string" && v.length <= MOMENT_MEDIA_MAX_CHARS && v.startsWith(`data:${kind}/`);
+  // No size limit on a moment's medium (1490l) — only its form is checked.
+  return typeof v === "string" && v.startsWith(`data:${kind}/`);
 }
 
 /** Ein Herz in Form — oder `null`. */
@@ -1018,7 +1017,7 @@ function momentFromWire(incoming: Moment): Moment {
   if (incoming.groupId !== undefined) wire.groupId = incoming.groupId;
   if (incoming.moderators !== undefined) wire.moderators = incoming.moderators;
   if (incoming.family !== undefined) wire.family = incoming.family;
-  // Medien nur als DataURL der passenden Art und unter dem Video-Limit (2950d)
+  // Medien nur als DataURL der passenden Art (2950d; ohne Größengrenze, 1490l)
   // — die Prüfung, ob das ganze Paket dann noch angenommen wird, steht in
   // `applyReceivedMoment`.
   if (incoming.photo !== undefined) wire.photo = incoming.photo;
