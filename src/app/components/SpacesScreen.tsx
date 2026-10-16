@@ -97,7 +97,8 @@ import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState,
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports, saveBlocksSetFromReports, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
-import { computeHelperAcl } from "@/app/lib/space-helper";
+import { sendPendingContinuation } from "@/app/lib/space-member-continue";
+import { founderAclsOf } from "@/app/lib/space-acl";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval } from "@/app/lib/calendar-subscriptions";
@@ -306,10 +307,6 @@ import {
   canSeeContent,
   canSeeChannel,
   canWriteChannel,
-  computeRestrictedChannelAcls,
-  computeCallAcl,
-  computeCallModeratorAcl,
-  computeModerateAcl,
   isHighRole,
   getTemplate,
   renameRoleInSpace,
@@ -2026,6 +2023,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 3301 (U1c): a profile's changed nickname reaches this Haus (tried again
     // at every opening until the founder has it).
     publishSpaceMemberName(selectedSpace.id);
+    // 3301 (U1b): a continuation under another identity that the founder has
+    // not confirmed yet goes again (the server relays only to him online).
+    void sendPendingContinuation(selectedSpace.id).catch(() => false);
     // 1221: Und beim selben Anlass die eigene Geräte-Liste ins Haus stellen —
     // sie ist der Weg, auf dem dieses Haus meine anderen Geräte erreicht. Deckt
     // vor allem das frisch gegründete/beigetretene Haus ab (man landet danach
@@ -7398,20 +7398,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // (alle Mitglieder) mitpublizieren — der Server gated den space-call-Join
       // dagegen. Eine einzige signierte Publikation (der Server ersetzt atomar
       // alle Zeilen des Raums), darum muss die Call-Zeile hier mit rein.
-      const acls = [
-        ...computeRestrictedChannelAcls(space.members, space.channels),
-        computeCallAcl(space.members),
-        // 202k: Moderatoren-Allowlist (rollengebundene Call-Moderation) — gleiche
-        // signierte Publikation; der Server gated Mute/Kick dagegen.
-        computeCallModeratorAcl(space.members, space.customRoles ?? []),
-        // 2912am: who may set/lift soft blocks and house bans besides the
-        // founder. Always sent (empty = founder alone); the server reads it
-        // fail-closed, so an old founder client without it keeps founder-only.
-        computeModerateAcl(space.members, space.customRoles ?? [], roleMatrixAdminAllows(space, "moderateBlocks")),
-        // 2957 B2: helper list (founder/admin devices) — the server admits
-        // `helper_sub` only from founder devices and this list.
-        computeHelperAcl(space.members),
-      ];
+      // 3301 (U1b): the lists come from one place (`space-acl.ts`), shared
+      // with the publication a continuation makes without this screen.
+      const acls = founderAclsOf(space);
       const sig = JSON.stringify(acls);
       if (publishedAclRef.current.get(space.id) === sig) continue;
       // Sofort eintragen (In-Flight-Dedupe: der Effekt läuft bei jeder

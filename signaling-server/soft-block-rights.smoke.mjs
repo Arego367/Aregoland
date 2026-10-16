@@ -31,6 +31,11 @@
 //  11. Holder lifts the block → 200; admin not on the list lifts → 403 first.
 //  12. Founder republishes WITHOUT the list → holder 403 again (fail-closed). [core]
 //  13. Founder still blocks and lifts with no list.
+// 3301 (U1b): with `space_id`, `GET /soft-blocks` shows a member's ACTIVE
+// blocks in that house to whoever may moderate it (the founder checks them
+// before the member continues under another identity):
+//   2b. founder → the victim's block there; stranger → nothing; without
+//       `space_id` → nothing (counters only); another house → nothing. [core]
 // 3005: a holder blocked in the house lost the right there — before, he lifted
 // his own block with the right the block was meant to hold back.
 //  11b. Founder blocks the holder → holder lifts his own block → 403, and he
@@ -98,6 +103,17 @@ async function setSoftBlock(caller, spaceId, targetId, { reason = 'Smoke', ts = 
       device_id: targetId, scope, scope_target: spaceId, reason, duration_days: 3,
       set_by: caller.id, signature, timestamp: ts, set_by_public_key_jwk: caller.jwk,
     }),
+  }));
+}
+async function listBlocks(caller, targetId, spaceId) {
+  const ts = Date.now();
+  const signature = await signCanonical(caller.priv, `soft-blocks-list|${caller.id}|${targetId}|${ts}`);
+  const q = new URLSearchParams({ device_id: targetId, ...(spaceId ? { space_id: spaceId } : {}) });
+  return json(await fetch(`${BASE}/soft-blocks?${q}`, {
+    headers: {
+      'x-aregoland-id': caller.id, 'x-aregoland-signature': signature,
+      'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(caller.jwk),
+    },
   }));
 }
 async function revokeSoftBlock(caller, blockId) {
@@ -194,6 +210,19 @@ async function run() {
       assertEq(again.data.existing, true, 'replay existing');
       assertEq(again.data.block?.id, blockId, 'replay id');
       assertEq(blockRows(victim.id).length, 1, 'rows');
+    });
+
+    await check('2b. the founder sees the active block in his house, nobody else and nowhere else [core]', async () => {
+      const mine = await listBlocks(founder, victim.id, spaceId);
+      assertEq(mine.status, 200, 'founder status');
+      assertEq(mine.data.blocks?.length, 1, 'founder sees one block');
+      assertEq(mine.data.blocks?.[0]?.scope_target, spaceId, 'its house');
+      const strangers = await listBlocks(stranger, victim.id, spaceId);
+      assertEq(strangers.data.blocks?.length, 0, 'stranger sees none');
+      const noSpace = await listBlocks(founder, victim.id, null);
+      assertEq(noSpace.data.blocks?.length, 0, 'without space_id none');
+      const other = await listBlocks(founder, victim.id, gebundeneHausKennung(stranger.id, 'other-house-3301'));
+      assertEq(other.data.blocks?.length, 0, 'another house none');
     });
 
     await check('3. reason over 500 chars → 400 field_too_long', async () => {

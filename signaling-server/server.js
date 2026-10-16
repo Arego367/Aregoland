@@ -20720,9 +20720,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const includeInactive = url.searchParams.get('include_inactive') === '1';
       const suggestion = suggestSoftBlockDurationDays(deviceId);
       // Volle Datensätze nur an den Betroffenen selbst; sonst nur die Zähler.
+      // 3301 (U1b): with `space_id`, whoever may set and lift blocks in that
+      // house (`mayModerateSpace`) sees the member's ACTIVE blocks there —
+      // the founder checks them before a member continues under another of
+      // its identities (else the swap would leave the block behind).
+      const spaceId = url.searchParams.get('space_id');
       const blocks = String(callerId) === String(deviceId)
         ? listSoftBlocksForUser(deviceId, { includeInactive })
-        : [];
+        : (spaceId && mayModerateSpace(String(spaceId), String(callerId))
+          ? listSoftBlocksForUser(deviceId, { includeInactive: false }).filter((b) => b.scope_target === String(spaceId) && String(b.expires_at) > new Date().toISOString())
+          : []);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ blocks, suggestion }));
     } catch (err) {

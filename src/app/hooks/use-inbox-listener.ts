@@ -86,6 +86,7 @@ import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeen
 import { clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
 import { isSpaceMemberNameMessage, applyIncomingMemberName } from "@/app/lib/space-member-name";
+import { isSpaceMemberContinueMessage, isSpaceMemberContinuedMessage, applyIncomingSpaceContinuation, applyIncomingSpaceContinued } from "@/app/lib/space-member-continue";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
 // 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
@@ -3009,6 +3010,17 @@ export function useInboxListener(args: InboxListenerArgs) {
             // the roster, only from the authenticated sender for itself.
             if (isSpaceMemberNameMessage(payload)) {
               applyIncomingMemberName(payload, encSender);
+              return;
+            }
+            // 3301 (U1b): a member continues under another of its identities
+            // (founder side), and the founder's answer to it (member side).
+            // Both checked against the authenticated sender inside.
+            if (isSpaceMemberContinueMessage(payload)) {
+              void applyIncomingSpaceContinuation(payload, encSender).catch(() => undefined);
+              return;
+            }
+            if (isSpaceMemberContinuedMessage(payload)) {
+              void applyIncomingSpaceContinued(payload, encSender).catch(() => undefined);
               return;
             }
             // 1536: Die beglaubigte Absender-Kennung reist als eigener Parameter

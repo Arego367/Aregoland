@@ -117,6 +117,34 @@ export async function listSoftBlocks(
 }
 
 /**
+ * 3301 (U1b): a member's ACTIVE blocks in one house, as its founder or a holder
+ * of the moderation right sees them (the server answers only those). `null`:
+ * could not ask — the caller must not read that as „no block".
+ */
+export async function listSpaceSoftBlocks(
+  deviceId: string,
+  spaceId: string,
+  auth: SoftBlockAuth,
+): Promise<SoftBlock[] | null> {
+  const url = new URL(`${BASE}/soft-blocks`, window.location.origin);
+  url.searchParams.set('device_id', deviceId);
+  url.searchParams.set('space_id', spaceId);
+  try {
+    const timestamp = Date.now();
+    const canonical = `soft-blocks-list|${auth.callerId}|${deviceId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(url.toString(), {
+      headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
+    });
+    if (!res.ok) return null;
+    const data = await res.json() as { blocks?: unknown };
+    return Array.isArray(data?.blocks) ? data.blocks as SoftBlock[] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Widerruft einen Block. Wird vom Setzer (Admin) aufgerufen. `auth.callerId`
  * muss gleich `revokedBy` sein — der Server prüft die Signatur (240b/B1).
  */

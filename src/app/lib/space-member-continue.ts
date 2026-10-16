@@ -1,0 +1,500 @@
+/**
+ * 3301 (U1b, rule A — CEO 3301cl): a member of a Haus continues under another
+ * of the person's own identities — the main profile shows itself in a Haus
+ * that knew a profile, or a profile takes over a membership the main profile
+ * had. The Haus keeps the person: role, points, joinedAt and rewards stay on
+ * the roster entry; only its id, name and AL-ID change. Whoever is in that
+ * Haus sees that the two names are one person (the hint before the swap says
+ * so); nobody in any other Haus learns anything — the statement goes to this
+ * Haus's founder only, and only this Haus's binding changes.
+ *
+ * THE STATEMENT. `space-member-continue|<space>|<old>|<new>|<at>`, signed by
+ * the account key of BOTH identities (each through its own chain, device id →
+ * device key → account key). Sent from the OLD id (the founder's line to it is
+ * a member's line) to the founder, with the new identity's Signal bundle.
+ *
+ * THE FOUNDER applies it without asking when: both chains hold, the old id is
+ * a member and not the founder (the founder's own swap is 3301cs), the new id
+ * is neither a member nor removed, and the old id carries no active soft block
+ * in this Haus (else the swap would leave the block behind). Applying:
+ * re-key the entry and what in the Haus names the old id, tombstone the old
+ * id (ONLY the tombstone — a signed removal would make the person's device
+ * clear the Haus), a role grant for the new id, room rights moved, the new
+ * bundle learned, the reader list republished, sender keys rotated, MLS
+ * reconciled. Then it confirms to the old id.
+ *
+ * THE MEMBER keeps the statement pending until the founder confirms — the
+ * server relays a Haus message only to a founder online right now — and sends
+ * it again at every opening of the Haus. On the confirmation it rebinds the
+ * Haus (`bindIdentity` / `leaveBinding`), re-keys its own copy the same way,
+ * drops the old identity's MLS record and asks the founder for the Haus state.
+ * A refusal ends the pending statement with its reason.
+ */
+
+import { loadIdentity, loadAlId, normalizeAlId, getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { ensureAccountKeyCert, verifyAccountKeyChain, getAccountKeyCertSig } from '@/app/lib/account-key-cert';
+import { getAccountPublicKeyJwk, signWithAccountKey } from '@/app/lib/account-key';
+import { hausIdentity, HAUS_KIND, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
+import { readIdentityKeys, furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { bindIdentity, bindingFor, getIdentity, leaveBinding } from '@/app/lib/identities/registry';
+import { ownShareableNameAs } from '@/app/lib/app-helpers';
+import { sendSpaceSync, requestSpaceSyncFromFounder } from '@/app/lib/spaces-api';
+import {
+  SPACES_KEY, addRemovedMember, clearRemovedMember, memberRoleList,
+  type Space, type SpaceMember,
+} from '@/app/lib/spaces-domain';
+import { notifySpacesChanged } from '@/app/lib/spaces-events';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { wireName } from '@/app/lib/shareable-name';
+import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
+import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
+import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
+
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+/** A pending statement is sent again for this long; after that it is dropped. */
+const MAX_STATEMENT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_NAME_LENGTH = 200;
+
+export const SPACE_CONTINUE_CHANGED_EVENT = 'aregoland-space-continue-changed';
+
+// ── Messages ─────────────────────────────────────────────────────────────────
+
+/** One identity's half of the statement. */
+export interface ContinueSide {
+  device_id: string;
+  identity_public_key_jwk: JsonWebKey;
+  account_key_jwk: JsonWebKey;
+  account_key_cert: string;
+  account_signature: string;
+}
+
+export interface SpaceMemberContinueMessage {
+  kind: 'space-member-continue';
+  v: 1;
+  space_id: string;
+  at: number;
+  old: ContinueSide;
+  next: ContinueSide;
+  /** The new identity's name and AL-ID in this Haus (a display, like the name message). */
+  next_name: string;
+  next_al_id?: string;
+  /** The new identity's Signal bundle — the founder's line to it. */
+  next_bundle?: PeerBundleOffer;
+}
+
+export type ContinueRefusal = 'blocked' | 'not-member' | 'taken' | 'founder' | 'invalid';
+
+export interface SpaceMemberContinuedMessage {
+  kind: 'space-member-continued';
+  space_id: string;
+  old_id: string;
+  new_id: string;
+  at: number;
+  status: 'done' | 'refused';
+  reason?: ContinueRefusal;
+}
+
+export function isSpaceMemberContinueMessage(p: unknown): p is SpaceMemberContinueMessage {
+  return !!p && typeof p === 'object' && (p as { kind?: unknown }).kind === 'space-member-continue';
+}
+
+export function isSpaceMemberContinuedMessage(p: unknown): p is SpaceMemberContinuedMessage {
+  return !!p && typeof p === 'object' && (p as { kind?: unknown }).kind === 'space-member-continued';
+}
+
+/** Own prefix — no signature of another statement of the same chain reads as this one. */
+export function spaceContinueCanonical(spaceId: string, oldId: string, newId: string, at: number): string {
+  return `space-member-continue|${spaceId}|${oldId}|${newId}|${at}`;
+}
+
+// ── Raw store access (the screen's helpers live in the component) ──────────
+
+function readRawSpaces(): Space[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw as Space[] : [];
+  } catch { return []; }
+}
+
+function writeSpace(next: Space): boolean {
+  const spaces = readRawSpaces();
+  const idx = spaces.findIndex((s) => s?.id === next.id);
+  if (idx < 0) return false;
+  const all = spaces.slice();
+  all[idx] = next;
+  if (!writeLocal(SPACES_KEY, JSON.stringify(all))) return false;
+  notifySpacesChanged();
+  return true;
+}
+
+// ── The re-key (one function for founder and member) ────────────────────────
+
+export interface ContinuePatch {
+  displayName?: string;
+  alId?: string;
+  at: string;
+}
+
+/**
+ * The Haus after `oldId` continues as `newId`: the entry keeps everything it
+ * held (role, roles, points, joinedAt, rewards, last seen) under the new id;
+ * what was proven for the old id (role grant, device list, bundle) goes and is
+ * built anew for the new one; the old id gets the tombstone. Rooms and channels
+ * that name the old id name the new one. A Haus that asks for the full name
+ * keeps the typed name. `null` when the old id is no member here.
+ */
+export function continueMemberInSpace(space: Space, oldId: string, newId: string, patch: ContinuePatch): Space | null {
+  const row = (space.members ?? []).find((m) => m.deviceId === oldId);
+  if (!row || !newId || oldId === newId) return null;
+  const { roleGrant: _g, memberDevices: _d, signalBundle: _b, alId: _a, alIdAt: _aa, ...kept } = row;
+  void _g; void _d; void _b; void _a; void _aa;
+  const keepName = space.joinIdentityRequirement === 'fullName' || !row.displayName || !patch.displayName;
+  const nextRow: SpaceMember = {
+    ...kept,
+    deviceId: newId,
+    updatedAt: patch.at,
+    ...(keepName ? {} : { displayName: wireName(patch.displayName!), displayNameAt: patch.at }),
+    ...(patch.alId ? { alId: patch.alId, alIdAt: patch.at } : {}),
+  };
+  const swap = (id: string | undefined) => (id === oldId ? newId : id);
+  const swapList = (ids: string[] | undefined) => (ids ? Array.from(new Set(ids.map((id) => (id === oldId ? newId : id)))) : ids);
+  const swapChannels = <C extends { excludedMemberIds?: string[] }>(chs: C[] | undefined): C[] | undefined =>
+    chs?.map((ch) => (ch.excludedMemberIds?.includes(oldId) ? { ...ch, excludedMemberIds: swapList(ch.excludedMemberIds) } : ch));
+  return {
+    ...space,
+    members: (space.members ?? []).filter((m) => m.deviceId !== newId).map((m) => (m.deviceId === oldId ? nextRow : m)),
+    removedMembers: addRemovedMember(clearRemovedMember(space.removedMembers, newId), oldId, patch.at),
+    channels: swapChannels(space.channels) ?? space.channels,
+    rooms: (space.rooms ?? []).map((r) => ({
+      ...r,
+      memberIds: swapList(r.memberIds) ?? [],
+      ...(r.creatorId === oldId ? { creatorId: swap(r.creatorId) } : {}),
+      ...(r.moderatorId === oldId ? { moderatorId: swap(r.moderatorId) } : {}),
+      channels: swapChannels(r.channels) ?? r.channels,
+    })),
+  };
+}
+
+// ── Signing (member side) ───────────────────────────────────────────────────
+
+/** The own identity with this id: the page (`null`) or a profile whose keys lie here. */
+function ownIdentityOf(identityId: string | null): UserIdentity | null {
+  if (!identityId) return loadIdentity();
+  const dev = readIdentityKeys(identityId)?.deviceId;
+  return dev ? ownIdentityForDevice(dev) : null;
+}
+
+async function signSide(identity: UserIdentity, canonical: string, allowTouch: boolean): Promise<ContinueSide | null> {
+  if (!identity.publicKeyJwk) return null;
+  // First the cert: a profile's account key is made on its first need.
+  const cert = getAccountKeyCertSig(identity.deviceId) ?? await ensureAccountKeyCert({ allowTouch }, identity.deviceId);
+  const accountKeyJwk = getAccountPublicKeyJwk(identity.deviceId);
+  if (!cert || !accountKeyJwk) return null;
+  const sig = await signWithAccountKey(canonical, identity.deviceId);
+  if (!sig) return null;
+  return {
+    device_id: identity.deviceId,
+    identity_public_key_jwk: identity.publicKeyJwk,
+    account_key_jwk: accountKeyJwk,
+    account_key_cert: cert,
+    account_signature: sig,
+  };
+}
+
+/** The new identity's name and AL-ID as they would stand in the Haus. */
+function nameAndAlIdOf(identity: UserIdentity): { name: string; alId?: string } {
+  const further = furtherIdentityOfDevice(identity.deviceId);
+  const alId = normalizeAlId(further ? getIdentity(further)?.alId ?? null : loadAlId()) ?? undefined;
+  return { name: ownShareableNameAs(identity.deviceId) ?? '', ...(alId ? { alId } : {}) };
+}
+
+export async function buildContinueStatement(args: {
+  spaceId: string;
+  from: UserIdentity;
+  to: UserIdentity;
+  allowTouch?: boolean;
+  now?: number;
+}): Promise<SpaceMemberContinueMessage | null> {
+  const at = typeof args.now === 'number' ? args.now : Date.now();
+  const canonical = spaceContinueCanonical(args.spaceId, args.from.deviceId, args.to.deviceId, at);
+  const old = await signSide(args.from, canonical, args.allowTouch ?? true);
+  const next = old ? await signSide(args.to, canonical, args.allowTouch ?? true) : null;
+  if (!old || !next) return null;
+  const { name, alId } = nameAndAlIdOf(args.to);
+  const bundle = ownBundleOffer(args.to, loadLocalSignalBundle(args.to.deviceId));
+  return {
+    kind: 'space-member-continue', v: 1, space_id: args.spaceId, at, old, next,
+    next_name: name,
+    ...(alId ? { next_al_id: alId } : {}),
+    ...(bundle ? { next_bundle: bundle } : {}),
+  };
+}
+
+/** Both halves hold: each id is its key's, each chain signs this very statement. */
+export async function verifyContinueStatement(msg: SpaceMemberContinueMessage, now = Date.now()): Promise<boolean> {
+  if (!msg || msg.v !== 1 || typeof msg.space_id !== 'string' || !msg.space_id) return false;
+  if (typeof msg.at !== 'number' || !Number.isFinite(msg.at)) return false;
+  if (msg.at > now + FUTURE_TOLERANCE_MS || msg.at < now - MAX_STATEMENT_AGE_MS) return false;
+  const oldId = msg.old?.device_id, newId = msg.next?.device_id;
+  if (typeof oldId !== 'string' || typeof newId !== 'string' || !oldId || !newId || oldId === newId) return false;
+  const canonical = spaceContinueCanonical(msg.space_id, oldId, newId, msg.at);
+  for (const side of [msg.old, msg.next]) {
+    const ok = await verifyAccountKeyChain({
+      senderDeviceId: side.device_id,
+      identityPublicKeyJwk: side.identity_public_key_jwk,
+      accountKeyJwk: side.account_key_jwk,
+      accountKeyCert: side.account_key_cert,
+      payload: canonical,
+      accountSignature: side.account_signature,
+    });
+    if (!ok) return false;
+  }
+  return true;
+}
+
+// ── Pending (member side) ───────────────────────────────────────────────────
+
+const PENDING_KEY = localKey('aregoland_space_continue_pending', {
+  stays: 'transport',
+  why: 'Eine unterschriebene Fortsetzungs-Aussage, die auf die Bestätigung des Gründers wartet; sie wird von diesem Gerät erneut gesendet.',
+});
+
+export interface PendingContinue {
+  spaceId: string;
+  /** The identity it continues as: a profile id, or `null` for the main profile. */
+  toIdentityId: string | null;
+  message: SpaceMemberContinueMessage;
+  /** Set when the founder refused — the screen says why, then it is dropped. */
+  refused?: ContinueRefusal;
+}
+
+function readPending(): PendingContinue[] {
+  try {
+    const raw = JSON.parse(readLocal(PENDING_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw as PendingContinue[] : [];
+  } catch { return []; }
+}
+
+function writePending(list: PendingContinue[]): boolean {
+  const ok = writeLocal(PENDING_KEY, JSON.stringify(list));
+  try { window.dispatchEvent(new CustomEvent(SPACE_CONTINUE_CHANGED_EVENT)); } catch { /* no window */ }
+  return ok;
+}
+
+/** The pending (or refused) continuation of a Haus, if any. */
+export function pendingContinuationOf(spaceId: string): PendingContinue | null {
+  return readPending().find((p) => p.spaceId === spaceId) ?? null;
+}
+
+/** The screen read the refusal — it goes. */
+export function dismissContinuation(spaceId: string): void {
+  writePending(readPending().filter((p) => p.spaceId !== spaceId));
+}
+
+export type StartContinueResult = 'sent' | 'waiting' | 'blocked' | 'not-possible';
+
+/**
+ * „Show <identity> in this Haus from now on." `toIdentityId` a profile id, or
+ * `null` for the main profile. Signs, keeps it pending and sends it to the
+ * founder; `waiting` = signed and kept, the founder is not reachable now (sent
+ * again at the next opening of the Haus).
+ */
+export async function startSpaceContinuation(spaceId: string, toIdentityId: string | null): Promise<StartContinueResult> {
+  const space = readRawSpaces().find((s) => s?.id === spaceId);
+  const from = hausIdentity(spaceId);
+  const to = ownIdentityOf(toIdentityId);
+  if (!space || !from || !to || from.deviceId === to.deviceId) return 'not-possible';
+  if (!space.founderId || space.founderId === from.deviceId) return 'not-possible';
+  if (!(space.members ?? []).some((m) => m.deviceId === from.deviceId)) return 'not-possible';
+  if (pendingContinuationOf(spaceId) && !pendingContinuationOf(spaceId)?.refused) return 'waiting';
+  // The old identity may ask for its own blocks (it is their subject).
+  try {
+    const { listSoftBlocks } = await import('@/app/lib/soft-blocks');
+    const own = await listSoftBlocks(from.deviceId, { callerId: from.deviceId, signingKey: getSigningKey(from), publicKeyJwk: from.publicKeyJwk });
+    const nowIso = new Date().toISOString();
+    if (own.blocks.some((b) => b.scope_target === spaceId && b.status === 'active' && b.expires_at > nowIso)) return 'blocked';
+  } catch { /* the founder checks it anyway */ }
+  const message = await buildContinueStatement({ spaceId, from, to });
+  if (!message) return 'not-possible';
+  writePending([...readPending().filter((p) => p.spaceId !== spaceId), { spaceId, toIdentityId, message }]);
+  return (await sendPendingContinuation(spaceId)) ? 'sent' : 'waiting';
+}
+
+/** Send the pending statement of a Haus again (at every opening). `true` = taken by the server. */
+export async function sendPendingContinuation(spaceId: string): Promise<boolean> {
+  const pending = pendingContinuationOf(spaceId);
+  if (!pending || pending.refused) return false;
+  const space = readRawSpaces().find((s) => s?.id === spaceId);
+  if (!space?.founderId) return false;
+  if (pending.message.at < Date.now() - MAX_STATEMENT_AGE_MS) {
+    dismissContinuation(spaceId);
+    return false;
+  }
+  // Sent from the OLD id: the binding has not moved yet, so the Haus identity is it.
+  if (hausIdentity(spaceId)?.deviceId !== pending.message.old.device_id) return false;
+  const res = await sendSpaceSync(space.founderId, pending.message, { noFanout: true });
+  return res.ok === true;
+}
+
+// ── Founder side ────────────────────────────────────────────────────────────
+
+const APPLIED_KEY = localKey('aregoland_space_continue_applied', {
+  stays: 'marker',
+  why: 'Merker des Gründer-Geräts, welche Fortsetzungs-Aussagen es schon angewandt hat — eine erneut gesendete wird nur noch bestätigt.',
+});
+
+function appliedKey(m: SpaceMemberContinueMessage): string {
+  return `${m.space_id}|${m.old.device_id}|${m.next.device_id}|${m.at}`;
+}
+
+function wasApplied(m: SpaceMemberContinueMessage): boolean {
+  try { return (JSON.parse(readLocal(APPLIED_KEY) ?? '[]') as string[]).includes(appliedKey(m)); } catch { return false; }
+}
+
+function noteApplied(m: SpaceMemberContinueMessage): void {
+  let list: string[] = [];
+  try { list = JSON.parse(readLocal(APPLIED_KEY) ?? '[]') as string[]; } catch { /* fresh */ }
+  writeLocal(APPLIED_KEY, JSON.stringify([...list.filter((k) => k !== appliedKey(m)), appliedKey(m)].slice(-200)));
+}
+
+async function answer(founderSide: SpaceMemberContinueMessage, status: 'done' | 'refused', reason?: ContinueRefusal): Promise<void> {
+  const reply: SpaceMemberContinuedMessage = {
+    kind: 'space-member-continued',
+    space_id: founderSide.space_id,
+    old_id: founderSide.old.device_id,
+    new_id: founderSide.next.device_id,
+    at: founderSide.at,
+    status,
+    ...(reason ? { reason } : {}),
+  };
+  await sendSpaceSync(founderSide.old.device_id, reply, { noFanout: true }).catch(() => undefined);
+}
+
+export type ApplyContinueResult = 'applied' | 'confirmed-again' | 'refused' | 'ignored' | 'retry-later';
+
+/**
+ * The founder's device: a continuation from `senderDeviceId` (Signal-
+ * authenticated). Applies it, or refuses it with a reason; `retry-later` when
+ * the soft-block question could not be asked (no answer — the member sends it
+ * again).
+ */
+export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMessage, senderDeviceId: string): Promise<ApplyContinueResult> {
+  if (!isSpaceMemberContinueMessage(msg) || !senderDeviceId || msg.old?.device_id !== senderDeviceId) return 'ignored';
+  const space = readRawSpaces().find((s) => s?.id === msg.space_id);
+  const me = hausIdentity(msg.space_id);
+  if (!space || !me || space.founderId !== me.deviceId) return 'ignored';
+  const oldId = msg.old.device_id, newId = msg.next.device_id;
+  if (wasApplied(msg)) {
+    await answer(msg, 'done');
+    return 'confirmed-again';
+  }
+  if (!(await verifyContinueStatement(msg))) { await answer(msg, 'refused', 'invalid'); return 'refused'; }
+  if (oldId === space.founderId) { await answer(msg, 'refused', 'founder'); return 'refused'; }
+  const members = space.members ?? [];
+  if (!members.some((m) => m.deviceId === oldId)) { await answer(msg, 'refused', 'not-member'); return 'refused'; }
+  // A removed id does not come back through a swap; a member id is not taken twice.
+  if (members.some((m) => m.deviceId === newId) || (space.removedMembers ?? []).some((t) => t.deviceId === newId)) {
+    await answer(msg, 'refused', 'taken');
+    return 'refused';
+  }
+  const blocks = await listSpaceSoftBlocks(oldId, space.id, { callerId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk });
+  if (blocks === null) return 'retry-later';
+  if (blocks.length > 0) { await answer(msg, 'refused', 'blocked'); return 'refused'; }
+
+  const name = typeof msg.next_name === 'string' ? msg.next_name.trim().slice(0, MAX_NAME_LENGTH) : '';
+  const alId = normalizeAlId(msg.next_al_id ?? null) ?? undefined;
+  const at = new Date().toISOString();
+  let next = continueMemberInSpace(space, oldId, newId, { displayName: name || undefined, alId, at });
+  if (!next) return 'ignored';
+  if (msg.next_bundle && isPeerBundleOffer(msg.next_bundle)) await learnPeerBundleOffer(newId, msg.next_bundle);
+  // The role the entry carries, proven for the new id (no touch here; the
+  // founder's next opening signs what is missing).
+  const row = next.members.find((m) => m.deviceId === newId);
+  if (row && memberRoleList(row).some((r) => r !== 'guest' && r !== 'founder')) {
+    const { createRoleGrant } = await import('@/app/lib/space-role-signature');
+    const grant = await createRoleGrant({ spaceId: next.id, targetDeviceId: newId, roles: memberRoleList(row), allowTouch: false }).catch(() => null);
+    if (grant) next = { ...next, members: next.members.map((m) => (m.deviceId === newId ? { ...m, roleGrant: grant } : m)) };
+  }
+  if (!writeSpace(next)) return 'retry-later';
+  noteApplied(msg);
+  await afterApply(next, me, oldId, newId);
+  await answer(msg, 'done');
+  return 'applied';
+}
+
+/** What follows the founder's roster change: rights, keys, reader list, MLS. */
+async function afterApply(space: Space, me: UserIdentity, oldId: string, newId: string): Promise<void> {
+  try {
+    const { SpaceVersionStore } = await import('@/app/lib/gossip');
+    SpaceVersionStore.increment(space.id, me.deviceId, 'founder');
+  } catch { /* the next change bumps it */ }
+  try {
+    const rights = await import('@/app/lib/space-room-rights-sync');
+    for (const r of rights.readRoomRights(space.id).filter((x) => x.memberDeviceId === oldId)) {
+      await rights.setMemberRoomRights(space.id, r.roomId, newId, { canSee: r.canSee, canUpload: r.canUpload, canDelete: r.canDelete });
+      await rights.removeMemberRoomRights(space.id, r.roomId, oldId);
+    }
+  } catch (err) { console.warn('[space-continue] room rights not moved', err); }
+  try {
+    const { publishFounderAcls } = await import('@/app/lib/space-acl');
+    await publishFounderAcls(space, me);
+  } catch (err) { console.warn('[space-continue] reader list not published', err); }
+  try {
+    const { reconcileSpaceSenderKeys } = await import('@/app/lib/sender-key-distribution');
+    await reconcileSpaceSenderKeys({ myDeviceId: me.deviceId, spaceId: space.id, channels: space.channels, members: space.members, rotate: true });
+  } catch (err) { console.warn('[space-continue] sender keys not rotated', err); }
+  try {
+    const { getActiveEncryptionMode } = await import('@/app/lib/mls/mode');
+    if (getActiveEncryptionMode(space) === 'mls') {
+      const { reconcileMlsMembershipForSpace } = await import('@/app/lib/mls/auto-switch');
+      await reconcileMlsMembershipForSpace({ space, identity: me });
+    }
+  } catch (err) { console.warn('[space-continue] MLS not reconciled', err); }
+}
+
+// ── Member side: the founder's answer ───────────────────────────────────────
+
+/**
+ * The founder confirmed or refused. Only from this Haus's founder, only for
+ * the statement this device keeps pending.
+ */
+export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessage, senderDeviceId: string): Promise<boolean> {
+  if (!isSpaceMemberContinuedMessage(msg)) return false;
+  const space = readRawSpaces().find((s) => s?.id === msg.space_id);
+  if (!space?.founderId || senderDeviceId !== space.founderId) return false;
+  const pending = pendingContinuationOf(msg.space_id);
+  if (!pending || pending.refused) return false;
+  const m = pending.message;
+  if (m.old.device_id !== msg.old_id || m.next.device_id !== msg.new_id || m.at !== msg.at) return false;
+  if (msg.status === 'refused') {
+    writePending(readPending().map((p) => (p.spaceId === msg.space_id ? { ...p, refused: msg.reason ?? 'invalid' } : p)));
+    return true;
+  }
+  if (msg.status !== 'done') return false;
+  // The old identity's MLS record goes (its registration id, read while bound).
+  let oldRegistration: number | null = null;
+  try {
+    const { getMlsRegistrationId } = await import('@/app/lib/mls/index');
+    oldRegistration = await getMlsRegistrationId(msg.space_id);
+  } catch { /* no MLS here */ }
+  // Rebind: the Haus knows the person under the new identity from now on.
+  const before = bindingFor(HAUS_KIND, msg.space_id);
+  if (before) leaveBinding(HAUS_KIND, msg.space_id);
+  if (pending.toIdentityId) bindIdentity(pending.toIdentityId, HAUS_KIND, msg.space_id);
+  // The own copy follows the founder's at once (the founder's sync agrees).
+  const next = continueMemberInSpace(space, msg.old_id, msg.new_id, {
+    displayName: m.next_name || undefined,
+    alId: normalizeAlId(m.next_al_id ?? null) ?? undefined,
+    at: new Date().toISOString(),
+  });
+  if (next) writeSpace(next);
+  writePending(readPending().filter((p) => p.spaceId !== msg.space_id));
+  if (oldRegistration !== null) {
+    try {
+      const { deleteMlsGroupRecord } = await import('@/app/lib/mls/group-store');
+      await deleteMlsGroupRecord(msg.space_id, oldRegistration);
+    } catch { /* nothing kept */ }
+  }
+  void requestSpaceSyncFromFounder(msg.space_id, space.founderId).catch(() => false);
+  return true;
+}

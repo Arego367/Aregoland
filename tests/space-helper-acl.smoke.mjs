@@ -13,7 +13,7 @@
 //   H2  computeHelperAcl = every device of every founder/admin member (a
 //       second device of an admin included, admin via `roles` too); members,
 //       guests and a custom role are not on it; no doubles
-//   H3  SpacesScreen publishes it with the other ACLs (one signed push)
+//   H3  it is in the founder's lists (`founderAclsOf`), which SpacesScreen publishes (one signed push)
 //   H4  the sync-request answer carries founderTransfer, the chain and the
 //       folder restrictions — the latter two only when there are any
 //   H5  a stranger (listed house, not a member) gets none of the three;
@@ -80,19 +80,20 @@ ok(computeHelperAcl([]).reader_ids.length === 0, "H2d no members → empty list"
 ok(computeHelperAcl([{ deviceId: "M1", role: "member" }, { deviceId: "G1", role: "guest" }]).reader_ids.length === 0,
   "H2e only members and guests → nobody may help");
 
-// H3
+// H3 — the lists come from one place (`space-acl.ts`, 3301 U1b): the screen's
+// effect and a continuation without the screen publish the same.
 {
+  const { founderAclsOf } = await import("../src/app/lib/space-acl.ts");
+  const space = { id: "S", founderId: "F1", members, channels: [], customRoles: [] };
+  const helperEl = founderAclsOf(space).find((e) => e.channel_id === HELPER_ACL_CHANNEL);
+  ok(!!helperEl && JSON.stringify(helperEl) === JSON.stringify(computeHelperAcl(members)),
+    "H3a computeHelperAcl(space.members) is an element of the published ACL list");
   const sf = parse("src/app/components/SpacesScreen.tsx");
   const aclsDecl = findAll(sf, (n) => ts.isVariableDeclaration(n) && n.name.getText(sf) === "acls"
-    && n.initializer && ts.isArrayLiteralExpression(n.initializer)
-    && n.initializer.getText(sf).includes("computeCallAcl"));
-  const els = aclsDecl[0]?.initializer.elements ?? [];
-  const helperEl = els.find((e) => ts.isCallExpression(e) && e.expression.getText(sf) === "computeHelperAcl");
-  ok(!!helperEl && helperEl.arguments[0]?.getText(sf) === "space.members",
-    "H3a computeHelperAcl(space.members) is an element of the published ACL list");
+    && n.initializer?.getText(sf) === "founderAclsOf(space)");
   const publishes = findAll(sf, (n) => ts.isCallExpression(n) && n.expression.getText(sf) === "publishSpaceChannelAcl"
     && n.arguments.some((a) => a.getText(sf) === "acls"));
-  ok(publishes.length > 0, "H3b that list is what publishSpaceChannelAcl sends");
+  ok(aclsDecl.length === 1 && publishes.length > 0, "H3b that list is what publishSpaceChannelAcl sends");
 }
 
 // H4 — drive the answer's three fields as written.
