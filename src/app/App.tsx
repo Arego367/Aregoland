@@ -956,8 +956,15 @@ export default function App() {
   // einmalig aus und öffnen den Hinzufügen-Dialog. Den Parameter danach aus der
   // URL streichen, damit ein Reload den Dialog nicht erneut auslöst — andere
   // Parameter (z.B. cloud_oauth) bleiben unangetastet.
+  //
+  // 3312r: A fresh device has no identity yet when this first runs — it is
+  // created later, and the person then goes through the onboarding. The effect
+  // therefore runs again once the identity stands and the onboarding is done;
+  // until then the parameter stays in the address. Every visitor who comes
+  // from the public page with an invitation link is such a fresh device.
   useEffect(() => {
     if (!loadIdentity()) return; // Vor dem Onboarding nichts tun — Parameter bleibt erhalten.
+    if (showOnboarding) return;
     const params = new URLSearchParams(window.location.search);
     const qr = params.get("qr");
     // 328d: Haus-Einladungs-Link (`https://aregoland.de/?invite=…`). Wie bei `?qr=`
@@ -980,7 +987,7 @@ export default function App() {
       // nicht gemountet ist.
       screenClaimedRef.current = true;
     }
-  }, []);
+  }, [identity?.deviceId, showOnboarding]);
 
   /**
    * Support #91: die gemerkte Stelle anwenden.
