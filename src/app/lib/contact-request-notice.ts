@@ -153,6 +153,9 @@ export function installContactRequestAnswerBridge(): () => void {
     if (typeof data.requestId !== "string" || !data.requestId) return;
     if (data.answer !== "accept" && data.answer !== "reject") return;
     answerContactRequest(data.requestId, data.answer);
+    // 3347l: say „taken" on the worker's reply port — only then does the
+    // worker leave the notification to the app (contact-request-answer-route.ts).
+    try { ev.ports?.[0]?.postMessage("taken"); } catch { /* old worker without a port */ }
   };
   container.addEventListener("message", onMessage);
   return () => container.removeEventListener("message", onMessage);

@@ -28,6 +28,8 @@ import {
 } from "@/app/lib/space-download-stream-protocol";
 // Reine Rechnung ohne Abhängigkeiten: Ende der laufenden Ruhezeit (2944d #10).
 import { quietEndAt, quietReminderAction } from "@/app/lib/reminder-quiet";
+// 3347l: a button answer goes to the window that takes it (reply port).
+import { handAnswerToApp } from "@/app/lib/contact-request-answer-route";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -1266,13 +1268,10 @@ self.addEventListener("notificationclick", (event) => {
   if ((event.action === "accept" || event.action === "reject") && typeof requestId === "string" && requestId) {
     const answer = event.action;
     event.waitUntil(
-      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-        const client =
-          clients.find((c) => c.visibilityState === "visible") ?? clients[0];
-        if (client) {
-          client.postMessage({ type: "contact-request-answer", requestId, answer });
-          return;
-        }
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
+        // 3347l: only a window that TAKES the answer (the app's bridge says so
+        // on the reply port) has it — a page without the listener does not.
+        if (await handAnswerToApp(clients, { type: "contact-request-answer", requestId, answer })) return;
         event.notification.close();
         const url = notifData.target
           ? `/#${NOTIFICATION_TARGET_FRAGMENT}=${encodeURIComponent(encodeNotificationTarget(notifData.target))}`

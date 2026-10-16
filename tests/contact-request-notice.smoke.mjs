@@ -21,6 +21,12 @@
 //   R7  [core] 3005x: while any lock stands (the full `lockOverlayCoversScreen`
 //       set) a button press neither accepts nor rejects — it opens the request
 //       and returns before either answer
+//   R8  (3347l) the worker hands a button answer only to a window that TAKES
+//       it (the app's bridge answers on the reply port): a page without the
+//       listener is passed over, two app windows do not both get it, and no
+//       taker at all means the worker opens the request itself. App: the
+//       notification turns into „ist jetzt dein Kontakt" only after the
+//       contact is stored; a failed accept opens the request instead.
 //
 // Runs as:  npx tsx tests/contact-request-notice.smoke.mjs
 
@@ -175,7 +181,7 @@ ok(SAFE_CHILD_NOTIF.requestActions === false, "R1 … and off in the child's saf
   const sw = code("src/sw.ts");
   const from = sw.indexOf("event.action === \"accept\"");
   const branch = sw.slice(from, sw.indexOf("event.notification.close();\n  event.waitUntil(", from));
-  ok(/client\.postMessage\(\{ type: "contact-request-answer", requestId, answer \}\);\s*return;/.test(branch), "R6 worker: a running app gets the answer, the notification stays");
+  ok(/if \(await handAnswerToApp\(clients, \{ type: "contact-request-answer", requestId, answer \}\)\) return;/.test(branch), "R6 worker: a running app that takes the answer gets it, the notification stays");
   ok(/event\.notification\.close\(\);\s*const url = notifData\.target/.test(branch) && /openWindow\(url\)/.test(branch), "R6 … no app running: it closes and opens the request");
   const inbox = code("src/app/hooks/use-inbox-listener.ts");
   ok(/\.\.\.\(requestActionsOn\(\) \? \{\s*actions: \[/.test(inbox), "R6 toast: the buttons only with the switch on");
@@ -185,7 +191,7 @@ ok(SAFE_CHILD_NOTIF.requestActions === false, "R1 … and off in the child's saf
   const answer = app.slice(app.indexOf("const onAnswer = (e: Event)"), app.indexOf("window.addEventListener(CONTACT_REQUEST_ANSWER_EVENT, onAnswer)"));
   ok(/handleAcceptContactRequest\(req, \{ quiet: true \}\)/.test(answer), "R6 App: Annehmen answers quietly");
   ok(!/showAppToast|setToast/.test(answer), "R6 … and shows no second toast");
-  ok(/if \(opts\.quiet\) return;\s*setContactRequestResult\(ok\b/.test(app) && /if \(opts\.quiet\) return;\s*setContactRequestResult\(okP/.test(app), "R6 … nor a result line in a closed sheet");
+  ok(/if \(opts\.quiet\) return true;\s*setContactRequestResult\(ok\b/.test(app) && /if \(opts\.quiet\) return true;\s*setContactRequestResult\(okP/.test(app), "R6 … nor a result line in a closed sheet");
   const tab = code("src/app/components/settings/NotificationsTab.tsx");
   ok(/checked=\{notif\.requestActions\}/.test(tab), "R6 the switch stands in Einstellungen → Benachrichtigungen");
 }
@@ -203,6 +209,40 @@ ok(SAFE_CHILD_NOTIF.requestActions === false, "R1 … and off in the child's saf
   ok(/\n  answerLockedRef\.current = lockOverlayCoversScreen;\n/.test(app), "R7 [core] … the lock reading is the full overlay set");
   const set = app.slice(app.indexOf("const lockOverlayCoversScreen ="), app.indexOf("answerLockedRef.current = lockOverlayCoversScreen"));
   ok(["deviceLocked", "appLocked", "accountLocked", "securityGate.gated"].every((k) => set.includes(k)), "R7 … which holds device, PIN, self-lock and security gate");
+}
+
+// ── R8 (3347l) ─────────────────────────────────────────────────────────────
+{
+  const { handAnswerToApp } = await import("../src/app/lib/contact-request-answer-route.ts");
+  const got = [];
+  const onAnswer = (e) => got.push(e.detail);
+  addEventListener(notice.CONTACT_REQUEST_ANSWER_EVENT, onAnswer);
+  const remove = notice.installContactRequestAnswerBridge();
+  // A window running the app: its messages reach the bridge, with the port.
+  const appWindow = (visibilityState) => ({ visibilityState, posts: 0, postMessage(data, ports) { this.posts++; for (const f of swListeners) f({ data, ports }); } });
+  // A page of the origin without the listener (the public Haus page).
+  const silentWindow = (visibilityState) => ({ visibilityState, posts: 0, postMessage() { this.posts++; } });
+  const msg = { type: "contact-request-answer", requestId: "req-8", answer: "accept" };
+
+  const pub = silentWindow("visible"), app = appWindow("hidden");
+  ok(await handAnswerToApp([pub, app], msg, 200) === true && got.length === 1 && pub.posts === 1 && app.posts === 1,
+    "R8 a visible page without the listener is passed over, the app window takes the answer");
+  got.length = 0;
+  const a1 = appWindow("visible"), a2 = appWindow("hidden");
+  ok(await handAnswerToApp([a2, a1], msg, 200) === true && got.length === 1 && a1.posts === 1 && a2.posts === 0,
+    "R8 two app windows: the visible one takes it, the other never gets it (no double accept)");
+  got.length = 0;
+  ok(await handAnswerToApp([silentWindow("visible"), silentWindow("hidden")], msg, 100) === false && got.length === 0,
+    "R8 no window takes it → false (the worker then opens the request)");
+  remove();
+  removeEventListener(notice.CONTACT_REQUEST_ANSWER_EVENT, onAnswer);
+
+  const app2 = code("src/app/App.tsx");
+  const answer = app2.slice(app2.indexOf("const onAnswer = (e: Event)"), app2.indexOf("window.addEventListener(CONTACT_REQUEST_ANSWER_EVENT, onAnswer)"));
+  ok(/handleAcceptContactRequest\(req, \{ quiet: true \}\)\.then\(\(accepted\) => \{\s*if \(accepted\) void replaceContactRequestNoticeAccepted\(/.test(answer)
+    && /else setContactRequestDetail\(req\);/.test(answer),
+    "R8 App: „ist jetzt dein Kontakt“ only after the accept stored the contact; else the request opens");
+  ok(/if \(!stored\) return false;/.test(app2) && /if \(!storedP\) return false;/.test(app2), "R8 … and the accept says false when the contact was not stored");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

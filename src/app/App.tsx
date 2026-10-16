@@ -1898,14 +1898,16 @@ export default function App() {
   // Verbindung bekommt.
   // 3328k: `quiet` — answered from the request's notice: the sheet is not open,
   // so its result line is not set (it would stand in the next sheet opened).
-  const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest, opts: { quiet?: boolean } = {}) => {
+  // 3347l: `true` = the contact is stored and the request done; `false` = it
+  // is not (the request stays and can be answered again).
+  const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest, opts: { quiet?: boolean } = {}): Promise<boolean> => {
     // 3301 (H4d): a request to a profile is accepted AS that profile — its
     // contact, its conversation, its pairing back. Nothing of the page moves.
     if (req.identityId) {
       const keys = readIdentityKeys(req.identityId);
       const asProfile = keys ? ownIdentityForDevice(keys.deviceId) : null;
-      if (!asProfile) return;
-      saveIdentityContact({
+      if (!asProfile) return false;
+      const storedP = saveIdentityContact({
         identityId: req.identityId,
         deviceId: req.deviceId,
         displayName: req.displayName,
@@ -1914,6 +1916,7 @@ export default function App() {
         ...(req.alId ? { alId: req.alId } : {}),
         ...(await provenAccountAnchor(req)),
       }, [asProfile.deviceId]);
+      if (!storedP) return false;
       void learnPairedSignalBundle(req);
       const ridP = deriveRoomId(asProfile.deviceId, req.deviceId);
       const rowP = identityChatRowFor(ridP, req.displayName);
@@ -1926,13 +1929,13 @@ export default function App() {
       setChatListVersion((v) => v + 1);
       const acceptedNameP = resolveContactRequestName(req);
       const okP = await sendSymPairing(asProfile, req.deviceId, req.publicKeyJwk);
-      if (opts.quiet) return;
+      if (opts.quiet) return true;
       setContactRequestResult(okP
         ? i18n.t('contactRequest.acceptedToast', { name: acceptedNameP })
         : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedNameP }));
-      return;
+      return true;
     }
-    saveContact({
+    const stored = saveContact({
       deviceId: req.deviceId,
       displayName: req.displayName,
       publicKeyJwk: req.publicKeyJwk,
@@ -1943,6 +1946,7 @@ export default function App() {
       // gegen die Kennung des Anfragenden nachgerechnet.
       ...(await provenAccountAnchor(req)),
     });
+    if (!stored) return false;
     updateContactStatus(req.deviceId, 'mutual');
     // 454k: beim Annehmen die geprüfte Signal-Linie aus dem mit der Anfrage
     // aufgehobenen Bundle aufbauen (gegen die Arego-ID geprüft, rein lokal). Das
@@ -1981,10 +1985,11 @@ export default function App() {
     // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
     // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
     const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk);
-    if (opts.quiet) return;
+    if (opts.quiet) return true;
     setContactRequestResult(ok
       ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
       : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedName }));
+    return true;
   }, [identity, manager, updateContactStatus]);
 
   // 343a: Ablehnen → Anfrage rein lokal verwerfen.
@@ -2035,8 +2040,13 @@ export default function App() {
       }
       const name = resolveContactRequestName(req);
       const chatTarget = req.identityId ? { screen: 'messages' as const } : targetForChat(req.deviceId);
-      void replaceContactRequestNoticeAccepted(detail.requestId, name, chatTarget);
-      void handleAcceptContactRequest(req, { quiet: true });
+      // 3347l: the notification says „ist jetzt dein Kontakt" only once the
+      // contact IS stored; a failed accept opens the request instead, so the
+      // person sees it still waits (the quiet answer has no other line).
+      void handleAcceptContactRequest(req, { quiet: true }).then((accepted) => {
+        if (accepted) void replaceContactRequestNoticeAccepted(detail.requestId, name, chatTarget);
+        else setContactRequestDetail(req);
+      }, () => setContactRequestDetail(req));
     };
     window.addEventListener(CONTACT_REQUEST_ANSWER_EVENT, onAnswer);
     return () => {

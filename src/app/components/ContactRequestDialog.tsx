@@ -13,7 +13,7 @@ interface ContactRequestDialogProps {
   request: IncomingContactRequest | null;
   onClose: () => void;
   /** Annehmen → beidseitige Verbindung. Darf asynchron sein (Sym-Pairing-Versand). */
-  onAccept: (request: IncomingContactRequest) => Promise<void> | void;
+  onAccept: (request: IncomingContactRequest) => Promise<unknown> | void;
   /** Ablehnen → Anfrage verwerfen. */
   onReject: (request: IncomingContactRequest) => void;
   /** Blockieren → Absender blockieren + Anfrage verwerfen. */
