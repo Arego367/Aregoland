@@ -58,6 +58,8 @@ export interface MenschenEntry {
    * (0.1.42). Fehlt sie, bleibt der Avatar bei Weiß wie bisher.
    */
   roomTextColor?: SpaceTextColor;
+  /** 3301 (U4): the own further identity this conversation is under (its row id ends `@<identity>`). */
+  identityId?: string;
   /** 343a: Eintrag ist eine eingehende Kontakt-Anfrage (noch nicht beantwortet). */
   contactRequest?: boolean;
   /** 343b: Eintrag ist eine eingehende Kontakt-Empfehlung („Teilen", noch offen). */
@@ -95,6 +97,7 @@ export function guardianBitteEntry(b: { deviceId: string; displayName: string; a
 function chatToEntry(chat: PersistedChat): MenschenEntry {
   return {
     id: chat.id,
+    ...(chat.identityId ? { identityId: chat.identityId } : {}),
     kind: "person", // 2943 (K LOW 9): was `isGroup ? "group" : …`, never reached
     avatar: chat.avatarUrl ?? "",
     name: chat.name,

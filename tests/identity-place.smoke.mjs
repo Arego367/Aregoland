@@ -1,11 +1,15 @@
-// 3301 (H4) — „als <Spitzname> · über Haus X", derived from the binding.
+// 3301 (U4) — what „über Haus X" / „als <Spitzname> · über Haus X" shows.
 //
-//   1. A profile bound to a Haus names its nickname and that Haus's name.
-//   2. A conversation row, call or request carrying `identityId` reads the same.
-//   3. A profile without a Haus (ready, or left) names no Haus; the page names nothing.
+//   1. A conversation id `<peer>@<identity>` names its own identity; the
+//      page's conversation and a stranger's suffix name none.
+//   2. Shown only for a profile IN a Haus, never while it is hidden.
+//   3. The Post entry of a profile conversation carries its identity; the
+//      chat head reads the place from the chat id (source — the head is not
+//      mounted in a test).
 //
 // Runs as:  npx tsx tests/identity-place.smoke.mjs
 
+import { readFileSync } from "node:fs";
 const ls = new Map();
 globalThis.localStorage = {
   getItem: (k) => (ls.has(k) ? ls.get(k) : null),
@@ -16,30 +20,38 @@ globalThis.localStorage = {
   get length() { return ls.size; },
 };
 globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
-globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 
-ls.set("aregoland_identity", JSON.stringify({ deviceId: "AC-PAGE", displayName: "Anna" }));
-ls.set("aregoland_spaces", JSON.stringify([{ id: "space-H", name: "Schachclub", founderId: "AC-F", members: [] }]));
 const registry = await import("../src/app/lib/identities/registry.ts");
-registry.putIdentity({ id: "profile-P", deviceIds: ["AC-P"], alId: null, nickname: "Pia", avatar: null, createdAt: "2026-10-15T00:00:00Z", hidden: false });
-registry.putIdentity({ id: "profile-R", deviceIds: ["AC-R"], alId: null, nickname: "Ruth", avatar: null, createdAt: "2026-10-15T00:00:00Z", hidden: false });
-registry.bindIdentity("profile-P", "haus", "space-H");
-const { identityPlaceOf, conversationPlaceOf } = await import("../src/app/lib/identities/identity-place.ts");
+const place = await import("../src/app/lib/identities/identity-place.ts");
+const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
 
 let failed = 0;
-const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } };
+const ok = (c, m) => { if (c) console.log(`✓ ${m}`); else { failed++; console.error(`✗ ${m}`); } };
+const T0 = "2026-10-01T00:00:00.000Z";
+registry.putIdentity({ id: "pia", deviceIds: ["AC-PIA"], alId: null, nickname: "Lena B.", avatar: null, createdAt: T0, hidden: false });
+registry.putIdentity({ id: "leni", deviceIds: ["AC-LENI"], alId: null, nickname: "Leni", avatar: null, createdAt: T0, hidden: false });
+registry.bindIdentity("pia", "haus", "space-s");
+ls.set("aregoland_spaces", JSON.stringify([{ id: "space-s", name: "Sonnenweg", founderId: "AC-F", members: [], createdAt: T0 }]));
 
-const p = identityPlaceOf("profile-P");
-ok(p?.nickname === "Pia" && p?.spaceId === "space-H" && p?.spaceName === "Schachclub", "1: Pia · über Schachclub");
-ok(conversationPlaceOf({ identityId: "profile-P" })?.spaceName === "Schachclub", "2: a row with identityId reads the same");
-const r = identityPlaceOf("profile-R");
-ok(r?.nickname === "Ruth" && r?.spaceId === null && r?.spaceName === null, "3: a ready profile names no Haus");
-registry.leaveBinding("haus", "space-H");
-ok(identityPlaceOf("profile-P")?.spaceId === null, "3: after leaving, no Haus either");
-ok(conversationPlaceOf({}) === null && identityPlaceOf("unknown") === null, "3: the page's conversation names nothing");
+// 1.
+ok(place.identityIdOfConversation("AC-JONAS@pia") === "pia", "1: `<peer>@<identity>` names its identity");
+ok(place.identityIdOfConversation("AC-JONAS") === null && place.identityIdOfConversation("AC-X@fremd") === null, "1: the page's conversation and an unknown suffix name none");
+// 2.
+const p = place.shownPlaceOf("pia");
+ok(p?.nickname === "Lena B." && p.spaceName === "Sonnenweg", "2: a profile in a Haus shows its nickname and Haus");
+ok(place.shownPlaceOf("leni") === null && place.shownPlaceOf(null) === null, "2: a ready profile and the page show nothing");
+registry.updateIdentity("pia", { hidden: true });
+ok(place.shownPlaceOf("pia") === null, "2: a hidden profile shows nothing");
+registry.updateIdentity("pia", { hidden: false });
+// 3.
+ls.set("aregoland_chats", JSON.stringify([{ id: "AC-JONAS@pia", name: "Jonas", avatarUrl: "", isGroup: false, lastMessage: "x", time: "", sortKey: 1, unreadCount: 0, roomId: "r", identityId: "pia", peerId: "AC-JONAS" }]));
+ok(buildMenschenEntries().find((e) => e.id === "AC-JONAS@pia")?.identityId === "pia", "3: the Post entry carries its identity");
+const head = readFileSync("src/app/components/ChatScreen.tsx", "utf8");
+ok(/shownPlaceOf\(identityIdOfConversation\(chatId\)\)/.test(head) && /t\('ownProfiles\.placeLine'/.test(head), "3: the chat head shows the line from the chat id");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");

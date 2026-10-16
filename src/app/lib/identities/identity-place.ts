@@ -17,6 +17,7 @@
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { getIdentity, listBindings } from './registry';
 import { HAUS_KIND } from './haus-identity';
+import { isIdentityHidden } from './hidden-identities';
 
 export interface IdentityPlace {
   identityId: string;
@@ -46,4 +47,27 @@ export function identityPlaceOf(identityId: string | null | undefined): Identity
 /** The place of a conversation row, an incoming call or a request (their `identityId`). */
 export function conversationPlaceOf(item: { identityId?: string | null } | null | undefined): IdentityPlace | null {
   return identityPlaceOf(item?.identityId ?? null);
+}
+
+/**
+ * 3301 (U4): the place as the one view SHOWS it — the Post tag „über Haus X",
+ * the line „als <Spitzname> · über Haus X" in the chat head and on an incoming
+ * call. Only for a conversation under a Haus identity; nothing for the page's,
+ * for a profile in no Haus, and nothing at all while the profile is hidden
+ * (CEO 3301t/3301bq: a tag in a visible place would give away what hidden
+ * keeps).
+ */
+export function shownPlaceOf(identityId: string | null | undefined): (IdentityPlace & { spaceName: string }) | null {
+  const place = identityPlaceOf(identityId);
+  if (!place || !place.spaceName || isIdentityHidden(identityId)) return null;
+  return place as IdentityPlace & { spaceName: string };
+}
+
+/** The own further identity a conversation id belongs to (`<peer>@<identity>`), or null. */
+export function identityIdOfConversation(id: string | null | undefined): string | null {
+  if (!id) return null;
+  const at = id.lastIndexOf('@');
+  if (at <= 0) return null;
+  const suffix = id.slice(at + 1);
+  return getIdentity(suffix) ? suffix : null;
 }

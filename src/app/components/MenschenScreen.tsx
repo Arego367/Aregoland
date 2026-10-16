@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff,
-  Search, UserPlus, Ban, Share2, X,
+  Search, UserPlus, Ban, Share2, X, Home,
 } from "lucide-react";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { readUndeliveredChats } from "@/app/lib/sending-read";
@@ -13,6 +13,7 @@ import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { PEOPLE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Badge from "./Badge";
+import { identityIdOfConversation, shownPlaceOf } from "@/app/lib/identities/identity-place";
 import Button from "./Button";
 import TextField from "./TextField";
 import CrisisHelpCard from "./CrisisHelpCard";
@@ -703,6 +704,16 @@ export default function MenschenScreen({
                             <Badge tone="neutral" className="shrink-0">{t("spaces.joinWaitingGuardian")}</Badge>
                           )}
                         </div>
+                        {/* 3301 (U4): a conversation under a Haus profile carries
+                            „über Haus X" — never while the profile is hidden. */}
+                        {(() => {
+                          const place = shownPlaceOf(entry.identityId ?? identityIdOfConversation(entry.id));
+                          return place ? (
+                            <div className="mt-0.5 mb-0.5">
+                              <Badge tone="amber" icon={Home}>{t("ownProfiles.placeTag", { haus: place.spaceName })}</Badge>
+                            </div>
+                          ) : null;
+                        })()}
                         <div className="text-sm text-fg-muted truncate flex items-center">
                           {isBitte ? <GuardianBitteStateLine sign={bitteSigns.get(entry.id) ?? null} size="sm" /> : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
                         </div>

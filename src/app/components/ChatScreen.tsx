@@ -1,8 +1,9 @@
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
+import { identityIdOfConversation, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
@@ -2497,6 +2498,17 @@ export default function ChatScreen({
               {/* Der Kontakt-Name IST der Titel des Kopfs — darum das <h1> hier
                   (leadingContent ersetzt den Titel-Bereich des AppHeader). */}
               <h1 className="text-lg font-bold text-fg leading-tight truncate">{displayName}</h1>
+              {/* 3301 (U4): who I am here, first, so it stays readable when narrow —
+                  only for a conversation under a Haus profile, never while it is hidden. */}
+              {!isGroup && (() => {
+                const place = shownPlaceOf(identityIdOfConversation(chatId));
+                return place ? (
+                  <p className="text-xs text-fg-muted truncate flex items-center gap-1">
+                    <Home size={12} aria-hidden="true" className="shrink-0" />
+                    <span className="truncate">{t('ownProfiles.placeLine', { nick: place.nickname, haus: place.spaceName })}</span>
+                  </p>
+                ) : null;
+              })()}
               {/* 454cn/469: Keine Verbindungs-/Sicherheits- und keine Online-Status-
                   Anzeige mehr — nur der vom Kontakt geteilte Status-Text, falls da.
                   Kein „P2P · Ende-zu-Ende verschlüsselt"/„E2E"/WLAN mehr (Aras 454cm).

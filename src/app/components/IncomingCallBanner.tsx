@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "@/app/components/ui/motion";
-import { Phone, PhoneOff, Video, MessageSquare } from "lucide-react";
+import { Phone, PhoneOff, Video, MessageSquare, Home } from "lucide-react";
 import Button from "@/app/components/Button";
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
@@ -8,6 +8,7 @@ import i18n from "@/i18n/i18n";
 import { CallTone } from "@/app/lib/call-tone";
 import { loadRejectTemplates, type RejectTemplate } from "@/app/lib/reject-templates";
 import { showCallerName } from "@/app/lib/notif-content";
+import { shownPlaceOf } from "@/app/lib/identities/identity-place";
 
 export interface IncomingCallInfo {
   roomId: string;
@@ -211,6 +212,18 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                     nur verdecken statt es sichtbar zu machen. `CallOverlay` ruft
                     dieselben zwei ebenfalls ohne. */}
                 {nameZeigen && <p className="text-fg font-bold truncate">{incomingCall.chatName}</p>}
+                {/* 3301 (U4): the call comes to a Haus profile — the same line as in
+                    the chat head. Only with the caller's name shown (it names the
+                    profile), never for a hidden profile (CEO 3301bq). */}
+                {nameZeigen && (() => {
+                  const place = shownPlaceOf(incomingCall.identityId);
+                  return place ? (
+                    <p className="text-fg-muted text-xs truncate flex items-center gap-1">
+                      <Home size={12} aria-hidden="true" className="shrink-0" />
+                      <span className="truncate">{i18n.t('ownProfiles.placeLine', { nick: place.nickname, haus: place.spaceName })}</span>
+                    </p>
+                  ) : null;
+                })()}
                 <p className={nameZeigen ? "text-fg-muted text-sm" : "text-fg font-bold"}>
                   {connecting
                     ? i18n.t('call.connecting', { defaultValue: 'Verbindung wird hergestellt …' })

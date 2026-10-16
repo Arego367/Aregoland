@@ -7941,6 +7941,8 @@
     "joinNickLabel": "Dein Spitzname in diesem Haus",
     "joinNickPlaceholder": "z. B. {{nick}}",
     "joinAlwaysMainNote": "Mit deinem Hauptprofil — so ist es bei deinem Profil eingestellt.",
-    "joinNewFailed": "Das Profil ließ sich nicht anlegen. Es wurde nichts gesendet."
+    "joinNewFailed": "Das Profil ließ sich nicht anlegen. Es wurde nichts gesendet.",
+    "placeTag": "über Haus {{haus}}",
+    "placeLine": "als {{nick}} · über Haus {{haus}}"
   }
 }
