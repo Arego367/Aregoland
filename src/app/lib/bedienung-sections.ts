@@ -34,7 +34,7 @@ export const BEDIENUNG_SECTIONS: BedienungSection[] = [
   { file: "2 Mein Konto Bedienung.md", kind: "paragraph", start: "**Nach einem Tausch gilt die alte ID nicht mehr.**", feature: "account:al-id-change" },
   // The switch that keeps the lock shut until the unlock secret is typed: 18.
   { file: "2 Mein Konto Bedienung.md", kind: "paragraph", start: "**„Nur mit dem Entsperr-Geheimnis wieder öffnen", feature: "security:lock-escalation" },
-  { file: "2 Mein Konto Bedienung.md", kind: "heading", start: "### Mehrere Profile verwenden", feature: "account:profile-split" },
+  { file: "2 Mein Konto Bedienung.md", kind: "heading", start: "### Mehrere Profile verwenden", feature: "account:identity-create" },
   { file: "6 Haus Bedienung.md", kind: "line", start: "* **Haus erstellen** —", feature: "space:create" },
   { file: "6 Haus Bedienung.md", kind: "rest", start: "**Voraussetzung fürs Erstellen:", feature: "space:create" },
 ];

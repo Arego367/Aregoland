@@ -16,19 +16,24 @@ import { test, expect, type Page } from '@playwright/test';
  *   8. (3301 U1b) „Hauptprofil in diesem Haus zeigen" and „In einem Haus
  *      verwenden" ask first and say plainly that THIS Haus will see both names
  *      are one person (CEO 3301cl); a swap waiting for its Haus, or refused by
- *      it, is what the card says, and then it offers no swap.
+ *      it, is what the card says, and then it offers no swap;
+ *   9. (3301 U2) „Neues Profil" from 12: the Häuser with the main profile to
+ *      choose from (none = ready, a choice shows the link hint), the nickname,
+ *      and „Vom Hauptprofil übernehmen" with ONLY picture, name and status
+ *      (Aras 3301da) — a field the main profile has not is off; what is taken
+ *      lands on the new profile's record.
  *
  * Runs against the dev server of THIS work folder (playwright.config.ts).
  */
 
 const HOST = '#own-profiles-host';
 
-async function mount(page: Page, level = 18, pending?: unknown[]): Promise<void> {
+async function mount(page: Page, level = 18, pending?: unknown[], realKeys = false): Promise<void> {
   await page.goto('/');
-  await page.evaluate(async ([lv, p]) => {
+  await page.evaluate(async ([lv, p, rk]) => {
     const m = await import('/tests/own-profiles-section.mount.ts');
-    await m.mountOwnProfiles(lv as number, p as unknown[] | undefined);
-  }, [level, pending] as const);
+    await m.mountOwnProfiles(lv as number, p as unknown[] | undefined, { realKeys: rk as boolean });
+  }, [level, pending, realKeys] as const);
 }
 
 async function store(page: Page) {
@@ -135,7 +140,7 @@ test('swap rows ask first and name the link; waiting and refused states', async 
   const use = sheet.getByRole('button', { name: 'Verwenden', exact: true });
   await expect(use).toBeDisabled();
   await expect(sheet.getByText('Mondschein')).toHaveCount(0);
-  await sheet.getByText('Lauftreff Ost').click();
+  await sheet.getByText('Lauftreff Ost', { exact: true }).click();
   await expect(use).toBeEnabled();
   await expect(sheet.getByText('Das Haus „Lauftreff Ost“ sieht danach, dass „Lena Brandt“ und „Leni“ dieselbe Person sind. In deinen anderen Häusern erfährt das niemand.')).toBeVisible();
 
@@ -156,4 +161,36 @@ test('swap rows ask first and name the link; waiting and refused states', async 
   await host.getByRole('button', { name: 'Verstanden' }).click();
   await expect(host.getByText('Das Haus „Lauftreff Ost“ hat nicht gewechselt')).toHaveCount(0);
   await expect(host.getByRole('button', { name: '„Leni“ in einem Haus verwenden' })).toBeVisible();
+});
+
+test('new profile sheet: Haus choice, nickname, take-over of picture, name, status', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.route('**/identity/separate', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, al_id: 'AL-NEU-3301' }) }));
+  await mount(page, 12, undefined, true);
+  const host = page.locator(HOST);
+  await host.getByRole('button', { name: 'Erstellen', exact: true }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Neues Profil', { exact: true }).first()).toBeVisible();
+  await expect(sheet.getByText('Für welches Haus?')).toBeVisible();
+  await expect(sheet.getByText('Elternrat Klasse 4b')).toBeVisible();
+  await expect(sheet.getByText('Sonnenweg')).toHaveCount(0);
+  await sheet.getByText('Lauftreff Ost', { exact: true }).click();
+  await expect(sheet.getByText(/Das Haus „Lauftreff Ost“ sieht danach, dass „Lena Brandt“ und/)).toBeVisible();
+  await sheet.getByText('Lauftreff Ost', { exact: true }).click(); // again: no Haus — the profile lies ready
+  await expect(sheet.getByText(/Das Haus „Lauftreff Ost“ sieht danach/)).toHaveCount(0);
+  await sheet.getByRole('textbox', { name: 'Spitzname' }).fill('Lenchen');
+  await sheet.getByRole('button', { name: /Vom Hauptprofil übernehmen/ }).click();
+  await expect(sheet.getByText('Adressen')).toHaveCount(0);
+  const avatarSw = sheet.getByRole('switch', { name: 'Profilbild' });
+  await expect(avatarSw).toBeDisabled();
+  await sheet.getByRole('switch', { name: 'Vor- und Nachname' }).click();
+  await sheet.getByRole('switch', { name: 'Info / Status' }).click();
+  await expect(sheet.getByText('2 Angaben')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Erstellen', exact: true }).click();
+  await expect(host.getByRole('button', { name: /^Lenchen/ })).toBeVisible();
+  await expect(host.getByRole('button', { name: /^Lenchen liegt bereit/ })).toBeVisible();
+  const rec = (await store(page)).identities.find((r) => r.nickname === 'Lenchen') as { fields?: Record<string, string>; avatar?: string | null; alId?: string } | undefined;
+  expect(rec?.fields).toEqual({ firstName: 'Lena', lastName: 'Brandt', status: 'Gärtnerin' });
+  expect(rec?.avatar ?? null).toBeNull();
+  expect(rec?.alId).toBe('AL-NEU-3301');
 });

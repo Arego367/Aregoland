@@ -31,6 +31,10 @@ export interface IdentityCardShare {
   nickname: string;
   avatarBase64: string | null;
   alId?: string;
+  /** 3301 (U2): what was taken over from the main profile. */
+  firstName?: string;
+  lastName?: string;
+  status?: string;
 }
 
 /** The card as it stands, or null for an identity not here. */
@@ -42,6 +46,7 @@ export function identityCardShare(identityId: string): IdentityCardShare | null 
     nickname: record.nickname,
     avatarBase64: record.avatar,
     ...(record.alId ? { alId: record.alId } : {}),
+    ...(record.fields ?? {}),
   };
 }
 

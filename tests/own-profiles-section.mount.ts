@@ -13,6 +13,7 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import OwnProfilesSection from '@/app/components/profile/OwnProfilesSection';
 import i18n from '@/i18n/i18n';
+import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceId } from '@/app/auth/crypto';
 
 export const HOST_ID = 'own-profiles-host';
 /** The legacy anchor opens while the device has no unlock secret of its own. */
@@ -20,11 +21,23 @@ export const ANCHOR = 'hash-own-profiles-1';
 
 let root: Root | null = null;
 
-export async function mountOwnProfiles(level: number, pending?: unknown[]): Promise<void> {
+export async function mountOwnProfiles(level: number, pending?: unknown[], opts: { realKeys?: boolean } = {}): Promise<void> {
   localStorage.clear();
   await i18n.changeLanguage('de');
   const T0 = '2026-10-01T00:00:00.000Z';
-  localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'AC-PAGE-1111-2222-3333-4444-0001', displayName: 'Lena Brandt', publicKeyJwk: { kty: 'EC' } }));
+  if (opts.realKeys) {
+    // 3301 (U2): creating a profile signs with the page's key — a real one.
+    const pair = await generateIdentityKeyPair();
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+    localStorage.setItem('aregoland_identity', JSON.stringify({
+      deviceId: await deriveDeviceId(pair.publicKey), displayName: 'Lena Brandt', publicKeyJwk, privateKeyJwk,
+      createdAt: '2026-10-01T00:00:00.000Z', keyType: 'jwk', isMainDevice: true,
+    }));
+  } else {
+    localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'AC-PAGE-1111-2222-3333-4444-0001', displayName: 'Lena Brandt', publicKeyJwk: { kty: 'EC' } }));
+  }
+  // The main profile a new profile can take things over from.
+  localStorage.setItem('aregoland_profile', JSON.stringify({ firstName: 'Lena', lastName: 'Brandt', status: 'Gärtnerin', nickname: 'Lena' }));
   localStorage.setItem('aregoland_al_id', 'AL-LENA-0001');
   localStorage.setItem('aregoland_eudi_hash', ANCHOR);
   localStorage.setItem('aregoland_fsk', JSON.stringify({ level, verified: true, method: 'eudi' }));

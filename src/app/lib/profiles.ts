@@ -228,12 +228,15 @@ function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): Ide
   if (!meta.isSeparated) return null;
   let nickname = before?.nickname ?? "";
   let avatar = before?.avatar ?? null;
-  try {
+  // 3301 (U1c): a card the person set („Bild und Spitzname ändern") rules —
+  // an old put-away stand never puts its name or picture back over it.
+  const cardSet = !!before?.cardAt;
+  if (!cardSet) try {
     const own = JSON.parse(readProfileValue(meta.id, "aregoland_identity") ?? "null") as { displayName?: unknown } | null;
     const name = typeof own?.displayName === "string" ? own.displayName.trim() : "";
     if (name && name !== meta.deviceId) nickname = name;
   } catch { /* unreadable — the record keeps what it had */ }
-  try {
+  if (!cardSet) try {
     const profile = JSON.parse(readProfileValue(meta.id, "aregoland_profile") ?? "null") as { avatarBase64?: unknown } | null;
     if (profile && typeof profile === "object") avatar = typeof profile.avatarBase64 === "string" && profile.avatarBase64 ? profile.avatarBase64 : null;
   } catch { /* unreadable — the record keeps what it had */ }
@@ -252,6 +255,9 @@ function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): Ide
     // 3301 (H5e): carried as it is — without it the record never equalled the
     // stored one and was stamped anew at every start (and travelled again).
     leftAt: before?.leftAt ?? null,
+    // 3301 (U1c/U2): carried as they are, like `leftAt`.
+    ...(before?.cardAt ? { cardAt: before.cardAt } : {}),
+    ...(before?.fields ? { fields: before.fields } : {}),
   };
 }
 

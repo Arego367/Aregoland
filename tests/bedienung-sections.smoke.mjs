@@ -49,7 +49,8 @@ const PROFILE = "### Mehrere Profile verwenden";
 const ESCALATION = "Nur mit dem Entsperr-Geheimnis wieder öffnen";
 const CREATE = "Voraussetzung fürs Erstellen";
 const SWAP = "Nach einem Tausch gilt die alte ID nicht mehr";
-for (const [level, sees] of [[0, []], [12, [SWAP]], [16, [SWAP, CREATE]], [18, [SWAP, CREATE, PROFILE, ESCALATION]]]) {
+// 3301 (U2): „Mehrere Profile verwenden" from 12, like creating a profile (`account:identity-create`).
+for (const [level, sees] of [[0, []], [12, [SWAP, PROFILE]], [16, [SWAP, CREATE, PROFILE]], [18, [SWAP, CREATE, PROFILE, ESCALATION]]]) {
   if (level) saveFsk({ level, verified: true });
   const all = (await loadBedienungBody("2 Mein Konto Bedienung.md")) + (await loadBedienungBody("6 Haus Bedienung.md"));
   for (const t of [PROFILE, ESCALATION, CREATE, SWAP]) {

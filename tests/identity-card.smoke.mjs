@@ -15,6 +15,10 @@
 //      the page's.
 //   6. The receiving side, when it is itself a profile, files the card under
 //      its own contact and conversation (source).
+//   7. (3301 U2) What a new profile took over from the main profile — name and
+//      status — goes in its card, travels to the own devices, and a start with
+//      an old put-away stand puts neither the stand's name over the card nor
+//      drops the card's stamp or the fields.
 //
 // Runs as:  npx tsx tests/identity-card.smoke.mjs
 
@@ -138,6 +142,22 @@ await settle();
 const h = readFileSync("src/app/hooks/use-p2p-handlers.ts", "utf8");
 ok(/const asIdentity = myDeviceId \? furtherIdentityOfDevice\(myDeviceId\) : null;/.test(h) && /c\.identityId === asIdentity && c\.peerId === senderId/.test(h),
   "6: a card received on a profile's side lands on that profile's contact and conversation");
+
+// ── 7. ───────────────────────────────────────────────────────────────────────
+registry.updateIdentity("profile-P", { fields: registry.cleanIdentityFields({ firstName: " Pia ", lastName: "Muster", status: "x".repeat(900), junk: 1 }) });
+const share7 = card.identityCardShare("profile-P");
+ok(share7.firstName === "Pia" && share7.lastName === "Muster" && share7.status.length === 500 && !("junk" in share7), "7: the card carries the taken-over name and status, cleaned and bounded");
+ok(registry.cleanIdentityFields({ firstName: "  " }) === undefined, "7: nothing left = no fields");
+const listSync = await import("../src/app/lib/identities/identity-list-sync.ts");
+const item = listSync.toOwnIdentityItem(registry.getIdentity("profile-P"));
+ok(item.fields?.firstName === "Pia", "7: the fields travel to the own devices");
+const profilesMod = await import("../src/app/lib/profiles.ts");
+const cardAt7 = registry.getIdentity("profile-P").cardAt;
+ls.set("aregoland_profiles", JSON.stringify([{ id: "profile-P", name: "Alt", deviceId: P, isSeparated: true, isHidden: false, createdAt: T0 }]));
+ls.set(`${profilesMod.profileSnapshotPrefix("profile-P")}aregoland_identity`, JSON.stringify({ deviceId: P, displayName: "Alter Name" }));
+profilesMod.syncIdentityRegistry();
+const after7 = registry.getIdentity("profile-P");
+ok(after7.nickname === "Pia S." && after7.cardAt === cardAt7 && after7.fields?.lastName === "Muster", "7: a start with an old stand keeps the card, its stamp and the fields");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");

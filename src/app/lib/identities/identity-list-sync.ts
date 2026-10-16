@@ -24,8 +24,8 @@
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import {
-  IDENTITIES_CHANGED_EVENT, getIdentity, listBindings, listIdentities, putIdentity, replaceBindingsOf,
-  type IdentityRecord,
+  IDENTITIES_CHANGED_EVENT, cleanIdentityFields, getIdentity, listBindings, listIdentities, putIdentity, replaceBindingsOf,
+  type IdentityFields, type IdentityRecord,
 } from './registry';
 
 export interface OwnIdentityItem {
@@ -40,6 +40,8 @@ export interface OwnIdentityItem {
   leftAt?: string | null;
   /** 3301 (U1c): when its card (nickname, picture) last changed. */
   cardAt?: string | null;
+  /** 3301 (U2): its own name and status. */
+  fields?: IdentityFields;
 }
 
 export const POT_OWN_IDENTITIES = definePot<OwnIdentityItem>('own_identities');
@@ -60,6 +62,7 @@ export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
     bindings: listBindings().filter((b) => b.identityId === record.id).map(({ kind, ref }) => ({ kind, ref })),
     leftAt: record.leftAt ?? null,
     ...(record.cardAt ? { cardAt: record.cardAt } : {}),
+    ...(record.fields ? { fields: record.fields } : {}),
   };
 }
 
@@ -100,6 +103,7 @@ export function applyOwnIdentityItem(item: unknown): boolean {
       updatedAt: item.updatedAt,
       leftAt: typeof item.leftAt === 'string' && item.leftAt ? item.leftAt : null,
       ...(typeof item.cardAt === 'string' && item.cardAt ? { cardAt: item.cardAt } : {}),
+      ...(cleanIdentityFields(item.fields) ? { fields: cleanIdentityFields(item.fields) } : {}),
     }, { keepStamp: true });
     if (!ok) return false;
     replaceBindingsOf(item.id, item.bindings);

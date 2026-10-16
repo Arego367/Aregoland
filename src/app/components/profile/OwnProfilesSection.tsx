@@ -20,10 +20,11 @@ import { MEDIA_SURFACE } from "../MediaOverlay";
 import { createSeparatedProfile, deleteProfile, setProfileHidden, PROFILE_STORAGE_FULL } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash, loadAlId } from "@/app/auth/identity";
 import { verifyUnlockInput, isUnlockOnLegacyAnchor, hasNoUnlockValue } from "@/app/auth/unlock-secret";
-import { loadFsk } from "@/app/auth/fsk";
+import { readLocal } from "@/app/lib/local-store";
+import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
-import { IDENTITIES_CHANGED_EVENT, listBindings, listIdentities } from "@/app/lib/identities/registry";
+import { IDENTITIES_CHANGED_EVENT, cleanIdentityFields, listBindings, listIdentities, updateIdentity } from "@/app/lib/identities/registry";
 import { HAUS_KIND, hausIdentity } from "@/app/lib/identities/haus-identity";
 import { ownShareableName } from "@/app/lib/app-helpers";
 import {
@@ -78,6 +79,27 @@ function readView(): ProfilesView {
 
 const nameOfSpace = (spaceId: string) => loadSpaces().find((s) => s.id === spaceId)?.name ?? "";
 
+/** 3301 (U2, Aras 3301da): what a new profile may take over — only what reaches someone. */
+type TakeField = "avatar" | "name" | "status";
+const TAKE_FIELDS: TakeField[] = ["avatar", "name", "status"];
+const TAKE_LABEL: Record<TakeField, string> = {
+  avatar: "ownProfiles.takeAvatar",
+  name: "ownProfiles.takeName",
+  status: "ownProfiles.takeStatus",
+};
+
+/** The main profile's picture, name and status — the source of „Vom Hauptprofil übernehmen". */
+function readMainProfile() {
+  let p: Record<string, unknown> = {};
+  try { p = JSON.parse(readLocal(PROFILE_KEY) ?? "{}") ?? {}; } catch { p = {}; }
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const avatar = str(p.avatarBase64), firstName = str(p.firstName), lastName = str(p.lastName), status = str(p.status);
+  return {
+    avatar, firstName, lastName, status,
+    has: { avatar: !!avatar, name: !!(firstName || lastName), status: !!status } as Record<TakeField, boolean>,
+  };
+}
+
 const quoted = (names: string[]) => names.map((n) => `„${n}“`).join(", ");
 
 /**
@@ -105,9 +127,12 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
   const [cardAvatar, setCardAvatar] = useState<string | null>(null);
   const [cardError, setCardError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // „Neues Profil erstellen" (the sheet with the Haus choice is U2)
+  // „Neues Profil" (3301 U2): for a Haus or ready, and what it takes over.
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newHaus, setNewHaus] = useState<string | null>(null);
+  const [take, setTake] = useState<Record<TakeField, boolean>>({ avatar: false, name: false, status: false });
+  const [takeOpen, setTakeOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProfileCardView | null>(null);
   // Hidden profiles: shown on this page only after the unlock secret.
   const [revealed, setRevealed] = useState(false);
@@ -141,9 +166,11 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
 
   const eudi = getEudiHash();
   const ownIdentity = loadIdentity();
-  const fsk = loadFsk();
-  // 585aj: creating stays from 18 until the new sheet (3301 U2) brings it to 12.
-  const fskOk = !!(fsk?.verified && fsk.level >= 18);
+  // 3301 (U2): creating from 12, like the server's gate (`account:identity-create`)
+  // — the section itself only renders from there.
+  const fskOk = true;
+  const main = readMainProfile();
+  const takeCount = TAKE_FIELDS.filter((f) => take[f] && main.has[f]).length;
   const unlockField = isUnlockOnLegacyAnchor() ? t("settings.profilesEudiPlaceholder") : t("settings.unlockSecretLabel");
   const cards = view.cards.filter((c) => !c.hidden || revealed);
   const hiddenCount = view.cards.filter((c) => c.hidden).length;
@@ -190,10 +217,26 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
     setBusy(true);
     setError(null);
     try {
-      await createSeparatedProfile(newName, eudi, ownIdentity);
+      const meta = await createSeparatedProfile(newName, eudi, ownIdentity);
+      // What it takes over from the main profile (Aras 3301da: only what
+      // reaches someone — picture, name, status).
+      const fields = cleanIdentityFields({
+        ...(take.name && main.has.name ? { firstName: main.firstName, lastName: main.lastName } : {}),
+        ...(take.status && main.has.status ? { status: main.status } : {}),
+      });
+      const avatar = take.avatar && main.has.avatar ? main.avatar : null;
+      if (fields || avatar) updateIdentity(meta.id, { ...(avatar ? { avatar } : {}), ...(fields ? { fields } : {}), cardAt: new Date().toISOString() });
+      const hausId = newHaus;
+      const nick = newName.trim();
       setCreateOpen(false);
       setNewName("");
+      setNewHaus(null);
+      setTake({ avatar: false, name: false, status: false });
       refresh();
+      // For a Haus: the existing membership continues as the new profile (U1b).
+      if (hausId && !(await swap(hausId, meta.id))) {
+        setError(t("ownProfiles.createdNotSwapped", { nick, haus: nameOfSpace(hausId) }));
+      }
     } catch (e) {
       setError(t((e as Error)?.message === PROFILE_STORAGE_FULL ? "settings.profilesErrStorageFull" : "settings.profilesErrCreate"));
     } finally {
@@ -355,30 +398,73 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
         )}
       </CenteredDialog>
 
-      {/* „Neues Profil erstellen" */}
-      <CenteredDialog open={createOpen} onClose={() => { if (!busy) { setCreateOpen(false); setNewName(""); } }} size="md">
-        <DialogTitle className="text-lg font-bold text-fg mb-3">{t("settings.profilesCreateTitle")}</DialogTitle>
-        <TextField
-          value={newName}
-          onChange={setNewName}
-          label={t("ownProfiles.nicknameLabel")}
-          placeholder={t("ownProfiles.nicknamePlaceholder")}
-          hint={t("ownProfiles.createHint")}
-          maxLength={MAX_IDENTITY_NICKNAME}
-          autoFocus
-          size="sm"
-          className="mb-4"
-        />
-        <div className="flex gap-2">
-          <Button onClick={() => { void handleCreate(); }} disabled={busy || !newName.trim()} block className="flex-1">
-            {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-            {t("settings.profilesCreateBtn")}
-          </Button>
-          <Button variant="secondary" onClick={() => { setCreateOpen(false); setNewName(""); }} disabled={busy} block className="flex-1 border border-line">
-            {t("settings.profilesCancel")}
-          </Button>
+      {/* „Neues Profil" (3301 U2, sheet way 4): für ein Haus oder bereitgelegt. */}
+      <BottomSheet open={createOpen} onClose={() => { if (!busy) setCreateOpen(false); }} ariaLabel={t("ownProfiles.createTitle")}>
+        <div className="flex items-center justify-between px-5 py-3">
+          <DialogTitle className="font-bold text-lg text-fg">{t("ownProfiles.createTitle")}</DialogTitle>
+          <DialogClose asChild>
+            <Button variant="ghost" size="icon" aria-label={t("common.close")}>
+              <X size={20} aria-hidden="true" />
+            </Button>
+          </DialogClose>
         </div>
-      </CenteredDialog>
+        <div className="px-5 pb-6 space-y-4">
+          {view.mainHaeuser.length > 0 && (
+            <div>
+              <p className="text-xs text-fg-muted mb-2">{t("ownProfiles.useHausLabel")}</p>
+              <ChoicePills
+                options={view.mainHaeuser.map((h) => ({ value: h.id, label: h.name }))}
+                value={newHaus}
+                onChange={(v) => setNewHaus(v === newHaus ? null : v)}
+                ariaLabel={t("ownProfiles.useHausLabel")}
+              />
+            </div>
+          )}
+          <p className="text-xs text-fg-muted">{t(view.mainHaeuser.length > 0 ? "ownProfiles.createHausHint" : "ownProfiles.createReadyHint")}</p>
+          <TextField
+            value={newName}
+            onChange={setNewName}
+            label={t("ownProfiles.nicknameLabel")}
+            placeholder={t("ownProfiles.nicknamePlaceholder")}
+            maxLength={MAX_IDENTITY_NICKNAME}
+            size="sm"
+          />
+          <CollapsibleSection
+            variant="inline"
+            title={t("ownProfiles.takeTitle")}
+            summary={takeCount ? t("ownProfiles.takeCount", { count: takeCount }) : t("ownProfiles.takeNone")}
+            isOpen={takeOpen}
+            onToggle={() => setTakeOpen(!takeOpen)}
+          >
+            <div className="space-y-3 pt-2">
+              {TAKE_FIELDS.map((f) => (
+                <SettingRow
+                  key={f}
+                  title={t(TAKE_LABEL[f])}
+                  checked={take[f] && main.has[f]}
+                  disabled={!main.has[f]}
+                  onChange={(next) => setTake({ ...take, [f]: next })}
+                />
+              ))}
+            </div>
+          </CollapsibleSection>
+          {newHaus && (
+            <NoticeBox tone="warning">
+              {t("ownProfiles.linkHint", { haus: nameOfSpace(newHaus), a: mainName, b: newName.trim() || t("ownProfiles.createTitle") })}
+            </NoticeBox>
+          )}
+          <div className="flex gap-2">
+            <Button onClick={() => { void handleCreate(); }} disabled={busy || !newName.trim()} block className="flex-1">
+              {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+              {t("settings.profilesCreateBtn")}
+            </Button>
+            <Button variant="secondary" onClick={() => setCreateOpen(false)} disabled={busy} block className="flex-1 border border-line">
+              {t("common.cancel")}
+            </Button>
+          </div>
+          <p className="text-xs text-fg-muted text-center">{t("ownProfiles.createFoot")}</p>
+        </div>
+      </BottomSheet>
 
       {/* Löschen — zweistufig (0.1.8, 3276). */}
       <ConfirmDialog
@@ -625,11 +711,11 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
               icon={<Plus size={16} aria-hidden="true" />}
               iconTone="accent"
               title={t("settings.profilesActionCreate")}
-              subtitle={t("settings.profilesActionCreateSub")}
+              subtitle={t("ownProfiles.actionCreateSub")}
               actionLabel={t("settings.profilesCreateBtn")}
               disabled={!trusted}
               disabledHint={!trusted ? deviceLockedHint(t) : undefined}
-              onAction={() => { setNewName(""); setCreateOpen(true); }}
+              onAction={() => { setNewName(""); setNewHaus(null); setTake({ avatar: false, name: false, status: false }); setTakeOpen(false); setCreateOpen(true); }}
             />
           )}
           {!revealed && (
@@ -653,7 +739,7 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
         </SettingsCard>
 
         {/* 2941ag: Der Abschnitt steht unter 18 nicht in der Anleitung — der Verweis darauf dann auch nicht. */}
-        {hasFskFor("account:profile-split") && (
+        {hasFskFor("account:identity-create") && (
           <HelpLink
             file="2 Mein Konto Bedienung.md"
             section="Mehrere Profile verwenden"

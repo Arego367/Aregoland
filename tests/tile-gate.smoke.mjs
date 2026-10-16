@@ -95,11 +95,11 @@ ok(tileKeys.length === DASHBOARD_TILE_DEFAULT_ORDER.length, "no tile:* entry wit
 // level any more. Client-only: the tiles, the day-lock escalation and the
 // house's Wünsche area (2702, a house tile the server brokers nothing for), and
 // today's profile page (3301: the server gates `account:identity-create`).
-const expectedClientOnly = new Set([...tileKeys, "security:lock-escalation", "space-feature:wishes", "account:profile-split"]);
+const expectedClientOnly = new Set([...tileKeys, "security:lock-escalation", "space-feature:wishes"]);
 ok(!Object.hasOwn(FSK_REQUIRED, "money:donate") && !Object.hasOwn(FSK_REQUIRED, "cloud:external-provider"),
   "no level on the donation or on an external cloud provider");
 ok(FSK_CLIENT_ONLY.size === expectedClientOnly.size && [...expectedClientOnly].every((f) => FSK_CLIENT_ONLY.has(f)),
-  "client-only set = the tiles + security:lock-escalation + space-feature:wishes + account:profile-split");
+  "client-only set = the tiles + security:lock-escalation + space-feature:wishes");
 
 const server = readFileSync(new URL("../signaling-server/server.js", import.meta.url), "utf8");
 const block = /const FSK_REQUIRED = \{([\s\S]*?)\n\};/.exec(server)?.[1] ?? "";

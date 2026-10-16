@@ -49,6 +49,32 @@ export interface IdentityRecord {
    * the stamp its contacts and Häuser take it by. Absent = as it was made.
    */
   cardAt?: string | null;
+  /**
+   * 3301 (U2): what the person took over from the main profile when making it
+   * („Vom Hauptprofil übernehmen", Aras 3301da: only what reaches someone) —
+   * it goes to the profile's contacts in its card, like the main profile's.
+   */
+  fields?: IdentityFields;
+}
+
+/** A profile's own name and status (3301 U2). */
+export interface IdentityFields {
+  firstName?: string;
+  lastName?: string;
+  status?: string;
+}
+
+const FIELD_MAX: Record<keyof IdentityFields, number> = { firstName: 100, lastName: 100, status: 500 };
+
+/** The fields as they may stand: strings, trimmed, bounded; `undefined` when none is left. */
+export function cleanIdentityFields(raw: unknown): IdentityFields | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: IdentityFields = {};
+  for (const k of Object.keys(FIELD_MAX) as (keyof IdentityFields)[]) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, FIELD_MAX[k]);
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 export interface IdentityBinding {
@@ -101,6 +127,7 @@ export function listIdentities(): IdentityRecord[] {
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
     leftAt: typeof r.leftAt === 'string' && r.leftAt ? r.leftAt : null,
     ...(typeof r.cardAt === 'string' && r.cardAt ? { cardAt: r.cardAt } : {}),
+    ...(cleanIdentityFields(r.fields) ? { fields: cleanIdentityFields(r.fields) } : {}),
   }));
 }
 
