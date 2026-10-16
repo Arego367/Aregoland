@@ -525,6 +525,25 @@ export function isLinkedChildSelfDetermined(childId: string): boolean {
  * Kalender-Pille). Ein Kind ohne Namen und ohne AL-ID (Konto war nie online)
  * heißt „Unbekannt", nicht „a3f9…".
  */
+/**
+ * 3329as — the name I gave my own child (its child profile, as the child list
+ * holds it), when `deviceId` is one of my children's devices; null otherwise,
+ * and null when only an identifier stands there (the list falls back to the
+ * AL-ID). Aras put his children in as contacts of each other and they saw only
+ * AL-IDs: „Beim Kind einfügen" sent the contact's SHARED profile name, and a
+ * child's own profile name is usually not shared. Within the family the name
+ * the guardian gave is the right one — it is the child's name in the family,
+ * not a private nickname (732 keeps those local).
+ */
+export function ownChildGivenName(deviceId: string): string | null {
+  if (!deviceId) return null;
+  const c = loadLinkedChildren().find((x) => x.childId === deviceId || childDeviceAliases(x.childId).includes(deviceId));
+  if (!c) return null;
+  const n = (c.displayName ?? '').trim();
+  if (!n || n === c.alId || n === c.childId || isDeviceId(n) || /^AL-/i.test(n)) return null;
+  return n;
+}
+
 export function getChildDisplayName(childId: string): string {
   const c = loadLinkedChildren().find((x) => x.childId === childId);
   return c?.displayName || c?.alId || i18n.t('menschen.unknownLabel');

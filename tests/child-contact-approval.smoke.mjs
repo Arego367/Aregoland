@@ -459,5 +459,55 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
   }
 }
 
+// ── 3329as) Geschwister als Kontakte: der Name, den der Verwalter gab ───────
+// Aras fügte seine Kinder einander als Kontakte ein und sie sahen nur AL-IDs.
+// (a) Steht der Kontakt schon (ohne Namen, unter einer Kennung), nimmt eine
+//     spätere Freigabe MIT Namen dessen Platz ein — ein echter Name bleibt.
+// (b) Der Verwalter schickt für ein EIGENES Kind den Namen, den er ihm gab
+//     (die Kinder-Liste), nicht dessen meist verborgenen Profilnamen.
+{
+  const { loadContacts, saveContact } = await import('../src/app/auth/contacts.ts');
+  const nameVon = (id) => loadContacts().find((c) => c.deviceId === id)?.displayName;
+  const freigabeMit = async (name, ts) => {
+    const blob = await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, name);
+    return apply({
+      contact_device_id: CONTACT, parent_id: guardian.deviceId, child_id: CHILD,
+      contact_public_key_jwk: contact.publicKeyJwk, parent_public_key_jwk: guardian.publicKeyJwk,
+      display_name_encrypted: blob, signature: await signAs(guardian.privateKey, canonical(CONTACT, ts, blob)), timestamp: ts,
+    });
+  };
+  resetChild();
+  saveContact({ deviceId: CONTACT, displayName: '', publicKeyJwk: contact.publicKeyJwk, addedAt: TS });
+  expect('3329as (a) Freigabe mit Namen für einen Kontakt ohne Namen wird angenommen', await freigabeMit('Emma', '2026-05-30T12:10:00.000Z'), true);
+  expect('3329as (a) …und der Kontakt heißt danach so, wie der Verwalter ihn nannte', nameVon(CONTACT), 'Emma');
+  expect('3329as (a) ein echter Name bleibt stehen, eine spätere Freigabe überschreibt ihn nicht', (await freigabeMit('Anders', '2026-05-30T12:20:00.000Z'), nameVon(CONTACT)), 'Emma');
+
+  // (b) Verwalter-Seite: approveContactForChild für ein eigenes Kind als Kontakt.
+  const { approveContactForChild } = await import('../src/app/lib/contact-grants.ts');
+  const { loadGuardianDeliveries } = await import('../src/app/lib/guardian-delivery-outbox.ts');
+  const { decryptGuardianSettingPayload } = await import('../src/app/lib/guardian-settings-crypto.ts');
+  const { getOpeningKey } = await import('../src/app/lib/device-seal-key.ts');
+  store.clear();
+  store.set('aregoland_identity', JSON.stringify({ deviceId: guardian.deviceId, publicKeyJwk: guardian.publicKeyJwk, privateKeyJwk: guardian.privateKeyJwk, keyType: 'jwk', displayName: 'Papa', createdAt: TS }));
+  // Beide sind seine Kinder: CHILD (Mia) bekommt CONTACT (Emma) als Kontakt.
+  store.set('aregoland_linked_children', JSON.stringify([
+    { childId: CHILD, displayName: 'Mia', alId: 'AL-MIA0001' },
+    { childId: CONTACT, displayName: 'Emma', alId: 'AL-EMMA001' },
+  ]));
+  const { getSigningKey } = await import('../src/app/auth/identity.ts');
+  await approveContactForChild({
+    signingKey: getSigningKey(JSON.parse(store.get('aregoland_identity'))),
+    guardianId: guardian.deviceId, childId: CHILD, contactDeviceId: CONTACT,
+    contactDisplayName: '', contactPublicKeyJwk: contact.publicKeyJwk, childPublicKeyJwk: child.publicKeyJwk,
+  });
+  const msg = loadGuardianDeliveries().find((i) => i.message?.type === 'child_contact_approved' && i.message?.contact_device_id === CONTACT)?.message;
+  let offen = '';
+  if (msg?.display_name_encrypted) {
+    const opening = getOpeningKey({ deviceId: CHILD, publicKeyJwk: child.publicKeyJwk, privateKeyJwk: child.privateKeyJwk, keyType: 'jwk' });
+    offen = (await decryptGuardianSettingPayload(opening, CHILD, msg.display_name_encrypted).catch(() => '')) ?? '';
+  }
+  expect('3329as (b) für ein eigenes Kind geht der Name mit, den der Verwalter ihm gab (nicht leer, keine AL-ID)', offen, 'Emma');
+}
+
 if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
 console.log('\nAlle Kind-Freigabe-Checks bestanden.');

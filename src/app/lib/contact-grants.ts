@@ -42,6 +42,7 @@ import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { ownChildGivenName } from "@/app/lib/guardian-children";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
@@ -559,13 +560,21 @@ export async function approveContactForChild(args: {
   const ts = new Date().toISOString();
   // Erst verschlüsseln, DANN signieren: der Ciphertext ist Teil des signierten
   // Strings (siehe unten), muss also vorher feststehen.
+  // 3329as: is the contact one of MY OWN children, the name I gave it goes —
+  // its shared profile name is usually hidden, and the child saw an AL-ID.
+  const nameToSend = ownChildGivenName(contactDeviceId) ?? contactDisplayName;
   let displayNameEncrypted = '';
-  if (childPublicKeyJwk && contactDisplayName) {
+  if (childPublicKeyJwk && nameToSend) {
     try {
-      displayNameEncrypted = await encryptGuardianSettingPayload(childId, childPublicKeyJwk, contactDisplayName);
+      displayNameEncrypted = await encryptGuardianSettingPayload(childId, childPublicKeyJwk, nameToSend);
     } catch {
       displayNameEncrypted = '';
     }
+  }
+  // 3329as (Aras: „Das sollte in Diagnose Daten sichtbar sein"): a release
+  // without a name says so, and why — the child will show an identifier.
+  if (!displayNameEncrypted) {
+    logGuardianAnswerOut('child_contact_approved', !nameToSend ? 'name_missing · no_name' : !childPublicKeyJwk ? 'name_missing · no_child_key' : 'name_missing · seal_failed');
   }
   // Der verschlüsselte Name gehört IN die Signatur. Sonst deckt sie nur
   // child+contact+Zeit ab, und der Server könnte einen ECHTEN, für dieses Kind

@@ -1,6 +1,6 @@
 import { clockStamp } from "@/app/lib/clock-format";
 import { wireName } from "@/app/lib/shareable-name";
-import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
+import { saveContact, loadContacts, removeContact, updateContactDisplayName } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { deriveRoomId } from "@/app/auth/share";
 import { getVerwalter, isVerwalterConfirmedByServer, loadIdentity, setKindStatus, setVerwalterConfirmed, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
@@ -11,7 +11,7 @@ import {
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
 import { askChildNicknameSelfEdit, askOwnGuardianConfirmed, askUntilAnswered } from "@/app/lib/account-truth";
-import { verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
+import { verifyAnyIdentitySignature, signData, isDeviceId } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -410,12 +410,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // „Unbekannt" — `menschen.ts`, `resolveKnownSenderName`). Gleiche Regel wie
     // beim Auto-Freigeben eines eigenen Verwalter-Geräts weiter unten.
     let displayName = '';
+    // 3329as: did the name come from the guardian (signed, decrypted here)?
+    let nameFromGuardian = false;
     const openingKey = getOpeningKey(identity);
     if (encName && openingKey) {
       try {
         const dec = await decryptGuardianSettingPayload(openingKey, identity.deviceId, encName);
-        if (dec) displayName = dec;
-      } catch { /* Entschlüsselung fehlgeschlagen → Kontakt-ID */ }
+        if (dec) { displayName = dec; nameFromGuardian = true; }
+      } catch { logGuardianAnswerIn(SORTE, 'name_not_opened'); /* → Kontakt-ID */ }
     }
     // 2943cz: an approval without the key (a guardian app from before the fix,
     // or a request forwarded without it) took the contact nowhere — the child
@@ -469,6 +471,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'contact_not_stored', 'no_key');
       return false;
     }
+    // 3329as: the contact stands already, under an identifier (it came in
+    // before, without a name) — the guardian's signed name takes its place.
+    // A real name already there stays: it is not overwritten.
+    if (alreadyKnown && nameFromGuardian) {
+      const was = (existingContacts.find(c => c.deviceId === contactId)?.displayName ?? '').trim();
+      if ((!was || /^AL-/i.test(was) || isDeviceId(was)) && updateContactDisplayName(contactId, displayName)) {
+        logGuardianAnswerIn(SORTE, 'name_updated');
+      }
+    }
     if (!alreadyKnown && publicKeyJwk) {
       const stored = saveContact({
         deviceId: contactId,
@@ -515,7 +526,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // ist. Mit der Quittung löscht der Verwalter die gehaltene Zustellung —
     // nach einem abgelehnten Schreibvorgang wäre sie damit für immer weg
     // (**P16**, und hier hängt Kinderschutz dran).
-    logGuardianAnswerIn(SORTE, 'applied');
+    // 3329as: without a name the child shows an identifier — said in the probe.
+    logGuardianAnswerIn(SORTE, 'applied', displayName ? undefined : 'ohne Namen');
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
       void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at);
