@@ -759,15 +759,6 @@ export function followActiveProfileDevice(previousDeviceId: string, nextDeviceId
   return true;
 }
 
-export function renameProfile(profileId: string, newName: string): void {
-  const profiles = listProfiles();
-  const idx = profiles.findIndex(p => p.id === profileId);
-  if (idx < 0) return;
-  profiles[idx].name = newName.trim().slice(0, 80) || profiles[idx].name;
-  setProfilesMeta(profiles);
-  mirrorMetaIntoSnapshot(profiles[idx]);
-}
-
 /**
  * Profil entfernen — Server-Eintrag löschen + lokalen Snapshot löschen.
  * Aktives Profil kann nicht entfernt werden (UX: erst wechseln). Falls Caller
@@ -890,13 +881,16 @@ async function unlinkProfileRow(eudiHash: string, callerIdentity: UserIdentity, 
 export function setProfileHidden(profileId: string, hidden: boolean): void {
   const profiles = listProfiles();
   const idx = profiles.findIndex(p => p.id === profileId);
-  if (idx < 0) return;
-  profiles[idx].isHidden = hidden;
-  setProfilesMeta(profiles);
-  // 2941e: Die Kopie im Schnappschuss mitführen — sonst käme ein verstecktes
-  // Profil nach verlorener Liste als sichtbares zurück (siehe `orphanMetaFor`).
-  mirrorMetaIntoSnapshot(profiles[idx]);
-  // 3301: hidden mode is a property of the identity (it does not travel).
+  if (idx >= 0) {
+    profiles[idx].isHidden = hidden;
+    setProfilesMeta(profiles);
+    // 2941e: Die Kopie im Schnappschuss mitführen — sonst käme ein verstecktes
+    // Profil nach verlorener Liste als sichtbares zurück (siehe `orphanMetaFor`).
+    mirrorMetaIntoSnapshot(profiles[idx]);
+  }
+  // 3301: hidden mode is a property of the identity (it does not travel) —
+  // the cards (U1) list the registry, so an identity without a list entry
+  // here (placed by the person's other device) hides the same way.
   const wasHidden = getIdentity(profileId)?.hidden === true;
   updateIdentity(profileId, { hidden });
   // 3301 (H5b): shown again — what it kept home travels from now on. Its old

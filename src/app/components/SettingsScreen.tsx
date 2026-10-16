@@ -3,10 +3,8 @@ import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useTranslation } from "@/i18n/react";
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
-import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
-import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
 import { getVerwalter } from "@/app/auth/identity";
 import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
@@ -16,7 +14,6 @@ import AppSettingsTab from "./settings/AppSettingsTab";
 import AppearanceTab from "./settings/AppearanceTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import FskTab from "./settings/FskTab";
-import ProfilesTab from "./settings/ProfilesTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
@@ -49,7 +46,7 @@ interface SettingsScreenProps {
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
   // damit ein zweiter Sprung die Seite auch dann öffnet, wenn sie schon offen war.
@@ -143,7 +140,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "fsk") return <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
   if (moduleOpen && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
@@ -197,15 +193,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-4 max-w-lg mx-auto">
-          {/* Aktives-Profil-Chip — aus dem Kopf in den Inhalt gezogen (0.1.1:
-              keine seiten-eigenen Elemente im Kopf). Zeigt das aktive Profil,
-              Klick führt in den Profile-Tab; nur sichtbar bei ≥2 Profilen. */}
-          {!q && (
-            <div className="flex justify-center">
-              <ProfileChip onClick={() => setActiveSubmenu("profiles")} />
-            </div>
-          )}
-
           {/* Aktive Sperren (1176/1208) sind ins Menschen-Drei-Punkte-Menü
               gewandert (ActiveBlocksSheet in MenschenScreen.tsx). */}
 
@@ -259,8 +246,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               )}
 
               {rowVisible(t('settings.profilesTitle')) && (
+                // 3301 (U1): the profiles stand on Mein Profil („Deine Profile").
                 <ListRow
-                  onClick={() => setActiveSubmenu("profiles")}
+                  onClick={onOpenProfile}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Users size={20} aria-hidden="true" /></div>}
                   label={t('settings.profilesTitle')}
                 />
@@ -427,32 +415,3 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     </div>
   );
 }
-
-
-// ── Profile-Chip im Settings-Header (1070 Sub c) ────────────────────────────
-// Zeigt das aktive Profil als kleinen Chip; Klick führt in den Profile-Tab.
-// Nur sichtbar wenn der Nutzer mehr als ein Profil hat — reduziert Lärm.
-function ProfileChip({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation();
-  const profiles = listProfiles();
-  const activeId = getActiveProfileId();
-  const active = profiles.find(p => p.id === activeId);
-  if (profiles.length < 2 || !active) return null;
-  // Standard-Knopf, grau (0.1.7) — vorher eine violette Fläche aus der
-  // Icon-Palette, die die Akzent-Wahl des Nutzers nicht mitnimmt. Der
-  // Screenreader-Name sagt, was ein Druck bewirkt; der sichtbare Text nennt
-  // nur das aktive Profil.
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={onClick}
-      className="rounded-full"
-      aria-label={t("settings.profileChipAria", { name: active.name })}
-    >
-      <Users size={14} aria-hidden="true" />
-      <span className="max-w-[120px] truncate">{active.name}</span>
-    </Button>
-  );
-}
-

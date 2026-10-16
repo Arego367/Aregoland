@@ -6,8 +6,9 @@
 //   2. A refused write takes everything back, the server row too.
 //   3. Deleting it: the server row first, then its keys, record and entry —
 //      the page untouched.
-//   4. No switch in the screens: ProfilesTab has no „Wechseln", the picker is
-//      gone, the removed texts are gone in all 27 languages.
+//   4. No switch in the screens: the profile cards (Mein Profil, U1) have no
+//      „Wechseln", the picker is gone, the removed texts are gone in all 27
+//      languages.
 //
 // Runs as:  npx tsx tests/profile-in-place.smoke.mjs
 
@@ -91,8 +92,8 @@ ok(!keys.readIdentityKeys(p.id) && !registry.getIdentity(p.id) && !profiles.list
 ok(pageKeys() === before, "3: the page untouched");
 
 // ── 4. ───────────────────────────────────────────────────────────────────────
-const tab = readFileSync("src/app/components/settings/ProfilesTab.tsx", "utf8");
-ok(!tab.includes("switchProfile") && !tab.includes("profilesActionSwitch") && !tab.includes("window.location.reload()"), "4: ProfilesTab has no switch and no reload");
+const tab = readFileSync("src/app/components/profile/OwnProfilesSection.tsx", "utf8");
+ok(!tab.includes("switchProfile") && !tab.includes("profilesActionSwitch") && !tab.includes("window.location.reload()"), "4: the profile cards have no switch and no reload");
 ok(!existsSync("src/app/components/ProfilePickerModal.tsx"), "4: the picker is gone");
 const gone = ["profilesActionSwitch", "profilesActionSwitchSub", "profilesSwitchLabel", "profilesSwitchAria", "profilesErrSwitch",
   "resetProfileHint", "resetConfirmTitleProfile", "resetConfirmDescProfile", "resetConfirmFinalDescProfile", "resetConfirmFinalBtnProfile"];

@@ -39,6 +39,7 @@ import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
 import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "./StorageFailureNotice";
+import OwnProfilesSection from "./profile/OwnProfilesSection";
 
 
 interface SocialLink {
@@ -1194,6 +1195,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               </Button>
             </div>
           </BottomSheet>
+
+          {/* 3301 (U1): the profiles the Häuser know the person by — under the
+              AL-ID, as the sheet draws it; not there under 12. */}
+          <OwnProfilesSection onOpenHelp={onOpenHelp} />
 
           {/* Privacy Notice */}
           <div className="w-full bg-warning-soft border border-warning/30 rounded-xl p-3 mb-8 flex items-start gap-3">

@@ -41,6 +41,12 @@ import {
   internalApplyPrivacyVisibility,
   readPrivacyVisibilitySetting,
 } from "@/app/lib/privacy-visibility";
+import {
+  JOIN_ALWAYS_MAIN_CHANGED_EVENT,
+  JOIN_ALWAYS_MAIN_SYNC_AT_KEY,
+  internalApplyJoinAlwaysMain,
+  readJoinAlwaysMainSetting,
+} from "@/app/lib/identities/join-main-setting";
 
 const WEATHER_LOCATIONS_AT_KEY = localKey("aregoland_app_setting_at_weather_locations", {
   stays: "transport",
@@ -106,6 +112,15 @@ export function initSettingsSync(): void {
     read: () => readPrivacyVisibilitySetting(),
     apply: (value) => internalApplyPrivacyVisibility(value),
     changeEvents: [PRIVACY_VISIBILITY_CHANGED_EVENT],
+  });
+
+  registerSyncedValue({
+    // 3301 (U1): „Häusern immer mit meinem Hauptprofil beitreten".
+    pot: defineValuePot("setting_join_always_main"),
+    atKey: JOIN_ALWAYS_MAIN_SYNC_AT_KEY,
+    read: () => readJoinAlwaysMainSetting(),
+    apply: (value) => internalApplyJoinAlwaysMain(value),
+    changeEvents: [JOIN_ALWAYS_MAIN_CHANGED_EVENT],
   });
 
   // Hängt am Server-Stand dieses Geräts noch eine alte Anfragen-Wahl (ein

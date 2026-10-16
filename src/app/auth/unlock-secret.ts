@@ -105,7 +105,7 @@ export function isUnlockOnLegacyAnchor(): boolean {
  * DIE EINE STELLE (1261): Dieselbe Bedingung wird an sechs Stellen gebraucht —
  * die beiden Wahrheits-Zeilen (`AccountLockedModal`, `LockScreen`) und die vier
  * Prüfungen in `app-lock-recovery.ts`, `AccountLockedModal.tryUnlock`,
- * `CloudDeviceBackupTab` und `ProfilesTab`. Ausgeschrieben lief sie schon einmal
+ * `CloudDeviceBackupTab` und „Deine Profile" (`OwnProfilesSection`). Ausgeschrieben lief sie schon einmal
  * auseinander: die Wahrheits-Zeile über dem Feld hing nur an der HALBEN
  * Bedingung (`isUnlockOnLegacyAnchor()`) und versprach in dieser Lage weiter,
  * das Gerät sperre „noch mit deinem EUDI-Hash" auf — den es hier gar nicht mehr
