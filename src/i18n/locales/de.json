@@ -7867,7 +7867,7 @@
     "statusHaeuserTitle": "So sehen dich die Häuser {{haeuser}}",
     "statusHausDesc": "Als „{{nick}}“ mit dieser AL-ID. Deine anderen Profile sieht dort niemand.",
     "statusReadyTitle": "Liegt bereit",
-    "statusReadyDesc": "Noch in keinem Haus. Es bleibt, bis du es löschst.",
+    "statusReadyDesc": "Noch in keinem Haus. Du kannst es für ein Haus verwenden oder beim Beitreten wählen.",
     "statusHiddenTitle": "Versteckt",
     "statusHiddenDesc": "Auf dieser Seite und in der Post steht es erst wieder, wenn du es sichtbar machst.",
     "actionCard": "Bild und Spitzname ändern",
