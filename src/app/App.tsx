@@ -328,6 +328,15 @@ function bootConnectingCall(): IncomingCallInfo | null {
   return boot ? buildConnectingCall(boot.roomId, boot.callType) : null;
 }
 
+/**
+ * 441h/1056m: the onboarding is due while it was never through AND the account
+ * is neither verified nor linked to a guardian. One answer for the start, the
+ * FSK refresh and the link parameters (3347m).
+ */
+function onboardingDue(fsk: FskStatus | null = loadFsk()): boolean {
+  return !isOnboardingDone() && !fsk?.verified && !isChildAccount();
+}
+
 export default function App() {
   // 955: Kommt die App gerade über eine angetippte Meldung hoch, steht ihr Ziel
   // schon bereit, BEVOR das erste Bild gemalt wird (main-app.tsx holt es vor dem
@@ -768,7 +777,7 @@ export default function App() {
       // noch nie durch war. Ein FSK-0-Konto ist jetzt ein gültiger Endzustand;
       // hinge das Zeigen weiter allein an `verified`, stünde die Tür-Auswahl bei
       // jedem gelösten Kind-Konto wieder da, obwohl es längst eingerichtet ist.
-      if (fsk && !fsk.verified && !isChildAccount() && !isOnboardingDone()) setShowOnboarding(true);
+      if (fsk && onboardingDue(fsk)) setShowOnboarding(true);
     };
     window.addEventListener('aregoland-fsk-updated', refresh);
     return () => window.removeEventListener('aregoland-fsk-updated', refresh);
@@ -964,7 +973,10 @@ export default function App() {
   // from the public page with an invitation link is such a fresh device.
   useEffect(() => {
     if (!loadIdentity()) return; // Vor dem Onboarding nichts tun — Parameter bleibt erhalten.
-    if (showOnboarding) return;
+    // 3347m: the state starts `false` and is set only after the start effect —
+    // a device with an identity whose onboarding is not through would take the
+    // link behind the welcome screen. Asked from the stored marker as well.
+    if (showOnboarding || onboardingDue()) return;
     const params = new URLSearchParams(window.location.search);
     const qr = params.get("qr");
     // 328d: Haus-Einladungs-Link (`https://app.aregoland.eu/?invite=…`). Wie bei `?qr=`
@@ -1310,7 +1322,7 @@ export default function App() {
       // 1056m), sagt `!verified` nichts mehr darüber, ob jemand schon eingerichtet
       // hat. `verified` bleibt als zweite Bedingung stehen, damit Bestandskonten
       // ohne Merker nie in die Tür-Auswahl fallen.
-      setShowOnboarding(!isOnboardingDone() && !fsk.verified && !isChildAccount());
+      setShowOnboarding(onboardingDue(fsk));
 
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
       // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.

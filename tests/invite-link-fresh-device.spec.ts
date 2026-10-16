@@ -19,6 +19,11 @@ import { test, expect, type Page } from '@playwright/test';
  *
  * Counter-probe: a device that is already set up handles the link at once,
  * as before.
+ *
+ * 3347m: a device that HAS an identity but whose onboarding is not through
+ * (it stopped at the welcome screen and came back with the link) waits as
+ * well — before, `showOnboarding` stood `false` for the first moment of the
+ * start and the link was taken behind the welcome screen.
  */
 const CODE = 'ZZZZZZZZ';
 const INVALID = 'Dieser Einladungscode ist ungültig oder abgelaufen.';
@@ -68,4 +73,22 @@ test('counter-probe: a device already set up opens it at once', async ({ page })
   await expect(page.getByText(INVALID)).toBeVisible({ timeout: 30_000 });
   expect(seen.n).toBe(1);
   await expect(page.getByText('Willkommen bei Aregoland')).toHaveCount(0);
+});
+
+test('a device with an identity but no finished onboarding waits too (3347m)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Willkommen bei Aregoland')).toBeVisible({ timeout: 30_000 });
+  // The identity stands now; the onboarding is not through. Come back with the link.
+  await expect.poll(() => page.evaluate(() => !!localStorage.getItem('aregoland_identity')), { timeout: 15_000 }).toBe(true);
+  const seen = countLookups(page);
+  await page.goto(`/?invite=${CODE}`);
+  await expect(page.getByText('Willkommen bei Aregoland')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1_500);
+  expect(seen.n).toBe(0);
+  expect(new URL(page.url()).searchParams.get('invite')).toBe(CODE);
+
+  await onboard(page);
+
+  await expect(page.getByText(INVALID)).toBeVisible({ timeout: 15_000 });
+  expect(seen.n).toBe(1);
 });
