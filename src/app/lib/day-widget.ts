@@ -23,7 +23,7 @@
 // entstehen hier in der App-Sprache — das Widget hat keinen Wortschatz.
 
 import type { CalendarEvent, CalendarBirthday, Task } from '@/app/types';
-import { loadCalendarEvents } from '@/app/lib/calendar-events-store';
+import { loadCalendarEvents, inMyCalendar } from '@/app/lib/calendar-events-store';
 import {
   loadTasks,
   loadTaskLists,
@@ -332,6 +332,9 @@ interface WidgetItem {
  *  geht nur über `pushDayWidgetSnapshot()`. */
 export function buildSnapshot(): string {
   const events = loadCalendarEvents();
+  // Nur für andere gestellt (5.66, 3336): nicht meine Zeit, nicht als Zeile im
+  // Widget. Als Termin-Blocker einer Aufgabe (805) zählt er weiter mit.
+  const myEvents = events.filter(inMyCalendar);
   const birthdays = readBirthdays();
   const allTasks = loadTasks();
   const taskLists = loadTaskLists();
@@ -367,7 +370,7 @@ export function buildSnapshot(): string {
     const items: WidgetItem[] = [];
 
     if (filter.events) {
-      const evs = eventsForDay(events, iso, hidePastBeforeMin);
+      const evs = eventsForDay(myEvents, iso, hidePastBeforeMin);
       const bdays = birthdaysForDay(birthdays, iso);
       if (evs.length > 0 || bdays.length > 0) {
         items.push({ kind: 'header', title: t('day.eventsTitle'), role: 'event' });
@@ -452,7 +455,7 @@ export function buildSnapshot(): string {
     const showTaskMarks = filter.tasks || filter.lists;
     const eventTitles = new Map<string, string>();
     if (filter.events) {
-      for (const ev of events) {
+      for (const ev of myEvents) {
         for (const d of eventDatesInRange(ev, monthStart, monthEnd)) {
           keepFirst(eventTitles, d, ev.title);
         }

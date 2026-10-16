@@ -55,6 +55,17 @@ export function saveCalendarEvents(events: CalendarEvent[]) {
 }
 
 /**
+ * 3336 (5.66): does this own appointment stand in MY calendar? Not when I set it
+ * only for the others („Ich bin selbst dabei" off) — it is not my time, so it
+ * stands in no own view (month, days, Alltag, search, widget) and only in the
+ * group, which shows it with the invitees' answers (Aras: „Wenn ich nicht
+ * dabei bin, dann soll es nur in der Gruppe sichtbar sein").
+ */
+export function inMyCalendar(ev: CalendarEvent): boolean {
+  return ev.organizerAttending !== false;
+}
+
+/**
  * Like {@link loadCalendarEvents}, but tells "nothing stored" ([]) apart from
  * "stored but unreadable" (null). A writer that adds to the list (the .ics
  * import, 2944b #3) must stop on null — with [] it would replace every

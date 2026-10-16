@@ -179,5 +179,21 @@ seed([]);
     "widget texts travel in the snapshot (2944d #17)");
 }
 
+// ── 3336 (5.66): set only for the others → not in my widget ──
+seed([]);
+{
+  const inv = [{ deviceId: "dd44ee55ff66", displayName: "Mia", status: "pending" }];
+  const ev = (id, title, extra = {}) => ({ id, title, date: iso(0), startTime: "23:58", duration: "30min", reminder: "none", color: "blue", ...extra });
+  localStorage.setItem("aregoland_calendar_events", JSON.stringify([
+    ev("E1", "Mein Termin"),
+    ev("E2", "Nur für Mia", { invitees: inv, organizerAttending: false }),
+  ]));
+  const s14 = snap();
+  const titles = s14.days[0].items.filter((i) => i.kind === "event").map((i) => i.title);
+  ok(titles.includes("Mein Termin"), "own appointment stands in the widget");
+  ok(!titles.includes("Nur für Mia"), "appointment set only for the others is not in the widget");
+  ok(!JSON.stringify(s14).includes("Nur für Mia"), "… and nowhere in the snapshot (month cells too)");
+}
+
 console.log(failed === 0 ? "\nAlle Tests grün." : `\n${failed} Test(s) rot.`);
 process.exit(failed === 0 ? 0 : 1);

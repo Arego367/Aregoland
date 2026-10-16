@@ -185,7 +185,7 @@ import {
   type CalendarProposal,
 } from "@/app/lib/calendar-proposals";
 import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
-import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/lib/calendar-events-store";
+import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
 import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -1721,6 +1721,8 @@ export default function CalendarScreen({
     // Folgetag. Jedes Stück ist eine Anzeige-Kopie mit eigener Uhrzeit/Dauer —
     // die `id` bleibt die des echten Termins, Antippen trifft die ganze Spanne.
     for (const ev of events) {
+      // Nur für andere gestellt (5.66, 3336): steht nur in der Gruppe.
+      if (!inMyCalendar(ev)) continue;
       const segs = expandEventSegments(ev, expansionRange.start, expansionRange.end);
       if (segs.length === 0) {
         // Nichts im sichtbaren Bereich. Einmal-Termine liegen trotzdem an ihrem
@@ -1934,6 +1936,7 @@ export default function CalendarScreen({
     };
     const out: { ev: CalendarEvent; date: string }[] = [];
     for (const ev of events) {
+      if (!inMyCalendar(ev)) continue;
       if (q) {
         const matches =
           ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q)
@@ -4723,6 +4726,9 @@ export function EventFormModal({
   const [dismissedTbHints, setDismissedTbHints] = useState<Set<string>>(new Set());
   const overlappingBlocks = useMemo(() => {
     if (!timeBlocks || timeBlocks.length === 0 || !date || !startTime) return [];
+    // Nur für andere gestellt (5.66, 3336): nicht meine Zeit — mein Zeitblock
+    // ist davon nicht berührt, kein Hinweis und kein „fest" aus ihm.
+    if (selectedInvitees.length > 0 && !includeSelf) return [];
     // Über die Tages-Stücke der Spanne (5.4.4) statt über den einen Starttag:
     // ein mehrtägiger Termin trifft Blöcke an jedem seiner Tage, und ein Fenster
     // über Mitternacht auch am Folgetag. Ohne Spanne ist das genau ein Stück,
@@ -4764,7 +4770,7 @@ export function EventFormModal({
       if (hit) hits.push({ source: tb, block: hit });
     }
     return hits;
-  }, [timeBlocks, date, endDate, startTime, duration, customDurationMinutes, spanMode]);
+  }, [timeBlocks, date, endDate, startTime, duration, customDurationMinutes, spanMode, selectedInvitees.length, includeSelf]);
 
   const handlePauseBlock = (blockId: string) => {
     if (!timeBlocks || !onUpdateTimeBlocks) return;

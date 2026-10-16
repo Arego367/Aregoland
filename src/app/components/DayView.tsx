@@ -22,7 +22,7 @@
 import { itemSpeaker, idsOfItem } from "@/app/lib/identities/item-identity";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import { appLocale, clockStamp } from "@/app/lib/clock-format";
-import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
+import { loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
@@ -233,6 +233,8 @@ interface DayEventInstance {
 function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance[] {
   const out: DayEventInstance[] = [];
   for (const ev of events) {
+    // Nur für andere gestellt (5.66, 3336): steht nur in der Gruppe.
+    if (!inMyCalendar(ev)) continue;
     // Wiederholung und Spanne (5.4.4) in einem: ein mehrtägiger Termin liegt an
     // jedem Tag seiner Spanne, ein Fenster über Mitternacht auch am Folgetag.
     // Mehrere Stücke am selben Tag (20–24 Uhr und 00–06 Uhr) sind zwei Zeilen.
@@ -1880,12 +1882,6 @@ function EventsSection({
                     <div className="text-xs text-fg-muted flex items-center gap-1.5">
                       <Clock size={12} aria-hidden="true" />
                       {inst.duration === "allday" ? t("day.allDay") : inst.startTime}
-                      {/* Selbst-Teilnahme (5.66): nur für andere gestellt — kein
-                          Termin von mir, darum hier benannt statt stumm gleich
-                          auszusehen wie ein eigener. */}
-                      {inst.source.organizerAttending === false && (
-                        <span className="truncate">· {t("calendar.eventAssignedByMe")}</span>
-                      )}
                     </div>
                   </div>
                 </button>

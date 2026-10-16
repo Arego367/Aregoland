@@ -276,6 +276,8 @@ interface CircleEventItem {
   tag:
     | { kind: "all" }
     | { kind: "person"; name: string; anchorId: string; extra: number };
+  /** 3336 (5.66): nur für andere gestellt — steht in keinem eigenen Kalender, nur hier. */
+  onlyHere?: boolean;
 }
 
 /** Geteilte Kreis-Aufgabe (echt) mit Beteiligten-Zusammenfassung. */
@@ -787,7 +789,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // gestern begann und heute noch läuft, gehört weiter in die Liste.
       const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
       if (!next) continue;
-      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" } });
+      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" }, onlyHere: ev.organizerAttending === false });
     }
     for (const inv of snapshot.invitations) {
       // 1834 (0.1.68): eine Absage, die noch unterwegs oder nicht zugestellt ist,
@@ -817,8 +819,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const lists = snapshot.taskLists
       .filter((l) => (l.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
       .sort((a, b) => a.title.localeCompare(b.title));
+    // 3336: „Weitere" schlägt den Kalender auf — ein nur für andere gestellter
+    // Termin steht dort nicht (5.66). Er bleibt darum hier immer als eigene
+    // Zeile stehen, statt in „Weitere" zu verschwinden.
+    const eventRest = events.slice(2);
+    const eventMore = eventRest.filter((e) => !e.onlyHere);
     return {
-      events: { items: events.slice(0, 2), more: Math.max(0, events.length - 2), moreDate: events[2]?.date },
+      events: {
+        items: [...events.slice(0, 2), ...eventRest.filter((e) => e.onlyHere)],
+        more: eventMore.length,
+        moreDate: eventMore[0]?.date,
+      },
       tasks: { items: tasks.slice(0, 2), more: Math.max(0, tasks.length - 2), moreDate: tasks[2]?.dueDate || undefined },
       lists: { items: lists.slice(0, 2), more: Math.max(0, lists.length - 2) },
       total: events.length + tasks.length + lists.length,
