@@ -1,0 +1,11 @@
+--- a/src/app/lib/diary.ts
++++ b/src/app/lib/diary.ts
+@@ -388,7 +388,7 @@
+     const ymd = parseYmd(entry.date);
+     if (!ymd || ymd.m !== month || ymd.d !== day) continue;
+     const yearsAgo = year - ymd.y;
+-    if (yearsAgo <= 0) continue;
++    if (yearsAgo !== 1) continue; /* mutant 12.5: only last year — older years drop out */
+     out.push({ yearsAgo, entry });
+   }
+   return out.sort((a, b) => a.yearsAgo - b.yearsAgo);
