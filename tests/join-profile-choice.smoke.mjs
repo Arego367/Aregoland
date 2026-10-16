@@ -8,8 +8,14 @@
 //   3. „Neues Profil": made first (its own key and AL-ID from the server),
 //      then bound; without a nickname, or where none can be made, nothing is
 //      made and nothing bound.
+//   4. (3347k) A retry after a failed request makes no second profile: the
+//      call names the profile it made (`created`), the dialog takes it as its
+//      pick, and the retry binds that one. `undo` puts back a binding the
+//      Haus had before instead of dropping it.
 //
 // Runs as:  npx tsx tests/join-profile-choice.smoke.mjs
+
+import { readFileSync } from "node:fs";
 
 const ls = new Map();
 globalThis.localStorage = {
@@ -79,6 +85,23 @@ const r3 = await bindJoinProfile("space-S", { useMain: false, pick: "neu", nick:
 const made = r3.status === "bound" ? registry.getIdentity(r3.profileId) : null;
 ok(r3.status === "bound" && separateCalls.length === 1 && made?.nickname === "Lenchen" && made.alId === "AL-NEU-0001", "3: „Neues Profil“ is made first, with its own AL-ID");
 ok(registry.bindingFor("haus", "space-S")?.identityId === made?.id, "3: and bound to the Haus");
+
+// ── 4. (3347k) ─────────────────────────────────────────────────────────────
+ok(r3.status === "bound" && r3.created === made?.id, "4: the call names the profile it made");
+r3.undo(); // the request did not go out
+const retry = await bindJoinProfile("space-S", { useMain: false, pick: r3.created, nick: "Lenchen" }, true);
+ok(retry.status === "bound" && retry.profileId === made.id && !retry.created && separateCalls.length === 1,
+  "4: the retry with that pick binds the same profile and makes none (one profile, one AL-ID)");
+retry.undo();
+registry.bindIdentity("ready", "haus", "space-U");
+const other = await bindJoinProfile("space-U", { useMain: false, pick: made.id, nick: "" }, true);
+ok(other.status === "bound" && registry.bindingFor("haus", "space-U")?.identityId === made.id, "4: (a Haus bound to another profile before)");
+other.undo();
+ok(registry.bindingFor("haus", "space-U")?.identityId === "ready", "4: undo puts the earlier binding back");
+registry.unbindIdentity("haus", "space-U");
+const ss = readFileSync("src/app/components/SpacesScreen.tsx", "utf8");
+ok(/if \(bound\.status !== "none" && bound\.created\) \{\s*const created = bound\.created;\s*setJoinChoice\(\(c\) => \(\{ \.\.\.c, pick: created \}\)\);/.test(ss),
+  "4: the join dialog takes the made profile as its pick");
 registry.unbindIdentity("haus", "space-S");
 registry.putIdentity({ ...registry.getIdentity("ready"), hidden: true });
 registry.putIdentity({ ...registry.getIdentity(made.id), hidden: true });

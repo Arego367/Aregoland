@@ -3862,6 +3862,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setJoinSubmitting(true);
       setJoinError(null);
       const bound = await bindJoinProfile(pendingJoin.spaceId, joinChoice, !!getEudiHash() && getDeviceTrust());
+      // 3347k: a profile made just now is the pick from here on — a retry
+      // takes it instead of making one more.
+      if (bound.status !== "none" && bound.created) {
+        const created = bound.created;
+        setJoinChoice((c) => ({ ...c, pick: created }));
+      }
       if (bound.status === "failed") {
         setJoinSubmitting(false);
         setJoinError(t('ownProfiles.joinNewFailed'));
@@ -3879,7 +3885,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       name_kind = 'none';
     } else if (requirement === 'fullName') {
       const full = joinFullNameInput.trim();
-      if (!full) return; // Knopf ist ohnehin deaktiviert
+      if (!full) { undoJoinBinding(); setJoinSubmitting(false); return; } // Knopf ist ohnehin deaktiviert
       user_name = full;
       name_kind = 'fullName';
     } else {
@@ -3913,6 +3919,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Die Absage bleibt im offenen Dialog stehen (0.1.56). Vorher schloss er
         // sich und ein Warn-Toast trug den Grund sechs Sekunden lang davon — wer
         // ihn verpasste, sah nur einen Knopf, bei dem nichts passiert.
+        undoJoinBinding(); // 3347k: nothing went out
         setJoinError(t(spaceJoinBlockedKey()));
         return;
       }
@@ -3926,6 +3933,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Grund steht im offenen Dialog (0.1.56).
       const wishBefore = loadSpaceJoinWishes().find((w) => w.spaceId === spaceId);
       if (!addSpaceJoinWish(spaceId, { aboveLevel: !!needsGuardian })) {
+        undoJoinBinding(); // 3347k: nothing went out
         setJoinError(t(guardianAskReasonKey('nowhere', SPACE_JOIN_WISH_KEY) ?? 'childLock.askNotStoredFull'));
         return;
       }
@@ -3945,6 +3953,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const askReason = guardianAskReasonKey(asked);
       if (askReason) {
         restoreSpaceJoinWish(spaceId, wishBefore);
+        undoJoinBinding(); // 3347k: nothing went out
         setJoinError(t(askReason));
         return;
       }

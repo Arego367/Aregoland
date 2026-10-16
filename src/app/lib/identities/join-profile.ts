@@ -3,7 +3,7 @@
  * (sheet Profile-3217 ways 2/3) and the binding it makes before the request.
  */
 
-import { bindIdentity, getIdentity, listBindings, listIdentities, unbindIdentity } from "@/app/lib/identities/registry";
+import { bindIdentity, bindingFor, getIdentity, listBindings, listIdentities, unbindIdentity } from "@/app/lib/identities/registry";
 import { HAUS_KIND } from "@/app/lib/identities/haus-identity";
 import { getEudiHash, loadIdentity } from "@/app/auth/identity";
 import { createSeparatedProfile } from "@/app/lib/profiles";
@@ -43,13 +43,21 @@ export function effectiveJoinPick(choice: JoinChoice, canCreate: boolean): strin
  * house), with its key, its name and its bundle. „neu" makes the profile first.
  * `none` = the main profile joins (nothing bound); `failed` = nothing was sent
  * and nothing bound (a profile made here stays and lies ready). `undo` takes
- * the binding back when the request does not go out.
+ * the binding back when the request does not go out — to the binding the Haus
+ * had before, if it had one (3347k).
+ *
+ * 3347k: `created` names a profile made by THIS call — the dialog switches its
+ * pick to it, so a retry after a failed request takes that profile instead of
+ * making one more (with one more AL-ID) each time.
  */
 export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCreate: boolean): Promise<
-  { status: "none" } | { status: "failed" } | { status: "bound"; profileId: string; undo: () => void }
+  | { status: "none" }
+  | { status: "failed"; created?: string }
+  | { status: "bound"; profileId: string; created?: string; undo: () => void }
 > {
   if (choice.useMain) return { status: "none" };
   let profileId = effectiveJoinPick(choice, canCreate);
+  let created: string | undefined;
   if (profileId === "neu") {
     const nick = choice.nick.trim();
     const page = loadIdentity();
@@ -57,10 +65,16 @@ export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCr
     if (!canCreate || !nick || !page || !eudi) return { status: "failed" };
     try {
       profileId = (await createSeparatedProfile(nick, eudi, page)).id;
+      created = profileId;
     } catch {
       return { status: "failed" };
     }
   }
-  if (!getIdentity(profileId) || !bindIdentity(profileId, HAUS_KIND, spaceId)) return { status: "failed" };
-  return { status: "bound", profileId, undo: () => { unbindIdentity(HAUS_KIND, spaceId); } };
+  const before = bindingFor(HAUS_KIND, spaceId);
+  if (!getIdentity(profileId) || !bindIdentity(profileId, HAUS_KIND, spaceId)) return { status: "failed", ...(created ? { created } : {}) };
+  const undo = () => {
+    if (before && before.identityId !== profileId) bindIdentity(before.identityId, HAUS_KIND, spaceId);
+    else unbindIdentity(HAUS_KIND, spaceId);
+  };
+  return { status: "bound", profileId, ...(created ? { created } : {}), undo };
 }
