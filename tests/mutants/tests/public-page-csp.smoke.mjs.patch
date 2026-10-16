@@ -1,0 +1,11 @@
+diff --git a/deploy/nginx/aregoland.conf b/deploy/nginx/aregoland.conf
+--- a/deploy/nginx/aregoland.conf
++++ b/deploy/nginx/aregoland.conf
+@@ -488,6 +488,7 @@
+     location = /public.html {
+         internal;
+         include /etc/nginx/snippets/hsts.conf;
++        include /root/Aregoland/deploy/nginx/snippets/app-csp.conf;
+         gzip on;
+         add_header Cache-Control "no-cache, must-revalidate" always;
+     }

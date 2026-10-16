@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// Bilder und Videos der öffentlichen Haus-Seite dürfen nicht an einer
+// Content-Security-Policy hängen bleiben (3312ae/3312ao, card 0.1.102 piece 6).
+//
+// Die Seite zeigt freigegebene Dateien als Raster und Spieler. Sie kommen aus
+// dem Speicher des HAUSES (`public_url`, jede https-Adresse, die S3/WebDAV des
+// Gründers liefert — keine feste Liste). Eine Policy mit `img-src 'self'` auf
+// der Seite würde jedes Bild und jeden Film still blockieren: kein Bau bricht
+// ab, die Seite zeigt nur leere Kacheln.
+//
+// GEMESSEN 16.10.2026: die Seite trägt heute gar keine Policy. Sie wird nur aus
+// dem Wurzel-Block (`server_name aregoland.eu aregoland.de aregoland.com` in
+// `deploy/nginx/aregoland.conf`) und aus der Vorlage für eigene Haus-Adressen
+// (`deploy/space-domains/seite.conf.vorlage`) ausgeliefert; `app-csp.conf`
+// hängt nur an den `app.`- und `dev.`-Blöcken, die `public.html` nicht
+// ausliefern (`curl -I https://aregoland.de/` ohne CSP-Kopf,
+// `https://dev.aregoland.eu/<kürzel>` 404).
+//
+// Zugesichert wird darum die REGEL, nicht der heutige Zufall: jeder Block, der
+// `public.html` ausliefert, darf eine Policy tragen — aber dann muss sie
+// `img-src` und `media-src` für `https:` öffnen (direkt oder über
+// `default-src`). Dasselbe für ein `<meta http-equiv>` in `public.html`.
+// Gegenprobe im Lauf selbst: die Prüfung lehnt die App-Policy ab, sonst prüfte
+// sie nichts.
+//
+// Lauf: node tests/public-page-csp.smoke.mjs
+
+import { readFileSync, existsSync } from 'fs';
+import { resolve, dirname, basename } from 'path';
+import { fileURLToPath } from 'url';
+
+const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SNIPPETS = resolve(WURZEL, 'deploy', 'nginx', 'snippets');
+
+let ok = 0, schlecht = 0;
+function check(bedingung, text) {
+  if (bedingung) { ok++; console.log(`✓ ${text}`); }
+  else { schlecht++; console.error(`✗ ${text}`); }
+}
+
+/** Kommentare weg, damit ein auskommentiertes `include` nicht zählt. */
+const ohneKommentare = (text) => text.split('\n').map((z) => z.replace(/#.*$/, '')).join('\n');
+
+/** Die `server { … }`-Blöcke einer Datei, per Klammer-Zählung. */
+function serverBloecke(text) {
+  const bloecke = [];
+  const re = /(^|\n)\s*server\s*\{/g;
+  let m;
+  while ((m = re.exec(text))) {
+    let tiefe = 0, i = text.indexOf('{', m.index);
+    const start = i;
+    for (; i < text.length; i++) {
+      if (text[i] === '{') tiefe++;
+      else if (text[i] === '}' && --tiefe === 0) break;
+    }
+    bloecke.push(text.slice(start, i + 1));
+    re.lastIndex = i;
+  }
+  return bloecke;
+}
+
+/** Alle Policies, die in einem Block stehen — direkt oder über ein Snippet aus dem Repo. */
+function policies(block) {
+  const out = [];
+  for (const m of block.matchAll(/add_header\s+Content-Security-Policy\s+"([^"]*)"/g)) out.push(m[1]);
+  for (const m of block.matchAll(/include\s+([^;\s]+)\s*;/g)) {
+    const datei = resolve(SNIPPETS, basename(m[1]));
+    if (!existsSync(datei)) continue; // letsencrypt u. ä. liegen nicht im Repo und setzen keine Policy
+    const inhalt = ohneKommentare(readFileSync(datei, 'utf8'));
+    for (const p of inhalt.matchAll(/add_header\s+Content-Security-Policy\s+"([^"]*)"/g)) out.push(p[1]);
+  }
+  return out;
+}
+
+/** Lässt diese Policy https-Bilder UND https-Filme zu? */
+function oeffnetHttps(policy) {
+  const direktiven = Object.fromEntries(policy.split(';').map((d) => d.trim()).filter(Boolean)
+    .map((d) => { const [name, ...werte] = d.split(/\s+/); return [name.toLowerCase(), werte]; }));
+  const erlaubt = (art) => {
+    const werte = direktiven[art] ?? direktiven['default-src'];
+    if (!werte) return true; // keine Regel für diese Art = nichts gesperrt
+    return werte.includes('https:') || werte.includes('*');
+  };
+  return erlaubt('img-src') && erlaubt('media-src');
+}
+
+// ── Gegenprobe: die Prüfung muss die App-Policy ablehnen ──────────────────────
+{
+  const app = ohneKommentare(readFileSync(resolve(SNIPPETS, 'app-csp.conf'), 'utf8'));
+  const p = [...app.matchAll(/add_header\s+Content-Security-Policy\s+"([^"]*)"/g)].map((m) => m[1]);
+  check(p.length === 1, 'Vorbedingung: app-csp.conf trägt genau eine Policy');
+  check(p.length === 1 && !oeffnetHttps(p[0]), 'Gegenprobe: die App-Policy (img-src/media-src ohne https:) fällt durch');
+  check(oeffnetHttps("default-src 'self'; img-src 'self' https:; media-src 'self' https:"), 'Gegenprobe: eine Policy mit https: geht durch');
+}
+
+// ── Jeder Block, der public.html ausliefert ───────────────────────────────────
+const quellen = [
+  ['deploy/nginx/aregoland.conf', resolve(WURZEL, 'deploy', 'nginx', 'aregoland.conf')],
+  ['deploy/space-domains/seite.conf.vorlage', resolve(WURZEL, 'deploy', 'space-domains', 'seite.conf.vorlage')],
+];
+let seitenBloecke = 0;
+for (const [name, pfad] of quellen) {
+  const text = ohneKommentare(readFileSync(pfad, 'utf8'));
+  for (const block of serverBloecke(text)) {
+    if (!block.includes('public.html')) continue;
+    seitenBloecke++;
+    const kopf = (block.match(/server_name\s+([^;]+);/) ?? [, '?'])[1].trim();
+    const ps = policies(block);
+    check(ps.every(oeffnetHttps),
+      `${name} (${kopf}): ${ps.length === 0 ? 'keine Policy' : 'jede Policy öffnet img-src und media-src für https:'}`);
+  }
+}
+check(seitenBloecke >= 2, `die Seite wird aus ${seitenBloecke} Blöcken ausgeliefert (Wurzel + eigene Haus-Adresse) — gefunden, nicht übersehen`);
+
+// ── public.html selbst ────────────────────────────────────────────────────────
+{
+  const html = readFileSync(resolve(WURZEL, 'public.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  const meta = [...html.matchAll(/<meta[^>]+http-equiv=["']Content-Security-Policy["'][^>]*content=["']([^"']*)["']/gi)].map((m) => m[1]);
+  check(meta.every(oeffnetHttps), `public.html: ${meta.length === 0 ? 'keine Policy im Kopf' : 'die Policy im Kopf öffnet https:'}`);
+}
+
+console.log(`\n${ok} ok, ${schlecht} fehlgeschlagen`);
+process.exit(schlecht === 0 ? 0 : 1);
