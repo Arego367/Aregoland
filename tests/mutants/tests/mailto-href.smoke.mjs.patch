@@ -1,0 +1,10 @@
+--- a/src/app/lib/mailto-href.ts
++++ b/src/app/lib/mailto-href.ts
+@@ -14,6 +14,6 @@
+ export function mailtoHref(raw: string | null | undefined): string | null {
+   const email = (raw ?? "").trim();
+   if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(email)) return null;
+-  if (/[?&#%,;/:<>"]/.test(email)) return null;
++  // mutant 3347r: query and second recipients pass
+   return `mailto:${email}`;
+ }

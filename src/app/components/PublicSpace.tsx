@@ -5,6 +5,7 @@ import {
   Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
+import { mailtoHref } from "../lib/mailto-href";
 import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
 
@@ -946,9 +947,15 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
                       <MessageSquare size={10} aria-hidden="true" />E-Mail
                     </p>
-                    <a href={`mailto:${blocks.kontakt.email.trim()}`} className={`${KONTAKT_LINK} break-all`}>
-                      {blocks.kontakt.email}
-                    </a>
+                    {/* 3347r: linked only as ONE plain address — a field with
+                        `?cc=…` or a second recipient stays text (mailto-href.ts). */}
+                    {mailtoHref(blocks.kontakt.email) ? (
+                      <a href={mailtoHref(blocks.kontakt.email)!} className={`${KONTAKT_LINK} break-all`}>
+                        {blocks.kontakt.email}
+                      </a>
+                    ) : (
+                      <p className="text-sm text-fg-muted break-all">{blocks.kontakt.email}</p>
+                    )}
                   </div>
                 )}
                 {blocks.kontakt.hours && (
