@@ -534,7 +534,14 @@ export async function sendContactRequest(
   // Klartext-Name über den Server (374-Vorgabe).
   const handedKey = opts.recipientPublicKeyJwk && await isKeySelfCertifying(targetDeviceId, opts.recipientPublicKeyJwk)
     ? opts.recipientPublicKeyJwk : null;
-  const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId) ?? handedKey;
+  // 3322b: a target already saved as a contact (the share link, 4.33, saves the
+  // owner before asking) brings its key along — checked against its id when it
+  // was saved. Without this the request waited in the outbox for a presence key
+  // that a page with no reason to watch the owner never learns.
+  const savedKey = (from
+    ? findIdentityContact(from, targetDeviceId)?.publicKeyJwk
+    : loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk) ?? null;
+  const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId) ?? handedKey ?? savedKey;
   const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId, from)
     .find((i) => i.kind === "contact-request")?.spaceId;
   if (!recipientPublicKeyJwk) {

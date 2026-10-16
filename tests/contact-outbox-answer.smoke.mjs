@@ -56,6 +56,12 @@
 //       house as the reason (`house-member-watch.ts`) — before the contacts,
 //       and gone again once its user drops it. Before, its key was never
 //       learned („Der Schlüssel dieses Mitglieds ist noch nicht bekannt").
+//   W16 (3322b) a request to a target already SAVED as a contact goes out at
+//       once, sealed with the saved key — the share link (4.33) saves the
+//       owner, then asks. Before, it waited for a presence key that the
+//       server never hands without a reason (the owner has no pair with the
+//       adder), so the owner never heard of it (4:P20). Counter-check: a
+//       target that is neither learned nor saved still waits in the outbox.
 //
 // Prüft die ECHTEN Module (`contact-pairing.ts`, `contact-outbox.ts`); gestellt
 // sind nur `localStorage`, `fetch` und `window`.
@@ -583,6 +589,26 @@ reset();
   const nachher = presenceWatchList();
   ok(!nachher.watchIds.includes(carla.deviceId) && !nachher.watchSpaces[carla.deviceId],
     "W15 Gegenseite: zurückgenommen ist es wieder weg");
+}
+
+// ── W16 (3322b) ────────────────────────────────────────────────────────────
+{
+  reset();
+  antwort = { delivered: true };
+  const owner = await makeDevice("Owner");
+  const fremd = await makeDevice("Fremd");
+  localStorage.setItem("aregoland_contacts", JSON.stringify([
+    { deviceId: owner.deviceId, displayName: "Owner", publicKeyJwk: owner.publicKeyJwk, addedAt: new Date().toISOString() },
+  ]));
+  const r = await pairing.sendContactRequest(me, owner.deviceId);
+  const post = calls.find((c) => c.url.includes(`/contact-request/${owner.deviceId}`));
+  ok(r.ok && !!post, "W16 a saved contact without a learned key: the request is posted at once");
+  ok(typeof post?.body?.sealed === "string" && post.body.sealed.length > 0, "W16 … sealed with the saved key");
+  ok(jobs("contact-request", owner.deviceId).length === 0, "W16 … and closed (delivered:true)");
+  calls.length = 0;
+  await pairing.sendContactRequest(me, fremd.deviceId);
+  ok(!calls.some((c) => c.url.includes("/contact-request/")) && jobs("contact-request", fremd.deviceId).length === 1,
+    "W16 counter-check: no key anywhere → nothing posted, the request waits");
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Pruefung(en) rot`);
