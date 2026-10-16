@@ -49,7 +49,7 @@ import { initGuardianMirrorSync } from "@/app/lib/guardian-mirror";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initChildGuardianAuditSync } from "@/app/lib/child-guardian-audit";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
-import { initAccountDevices } from "@/app/lib/account-devices";
+import { announceSelfDevice, initAccountDevices } from "@/app/lib/account-devices";
 import { initAccountKeySync } from "@/app/lib/account-key";
 import { initSpaceMemberDevices } from "@/app/lib/space-member-devices-sync";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
@@ -303,6 +303,10 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         // es jedem Pairing-Payload beilegt (geprüfte Linie schon beim Kontakt).
         void import('@/app/lib/signal/local-bundle-mirror')
           .then(({ saveLocalSignalBundle }) => saveLocalSignalBundle(result.bundle))
+          // 3305: the own device entry carries the bundle to the own devices —
+          // announce it again now that the mirror holds it (a no-op when the
+          // entry already carries this bundle).
+          .then(() => announceSelfDevice())
           .catch((err) => console.warn('[App] Signal-Bundle-Spiegel nicht ladbar:', err));
         console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
         // 3301 (H2): every further identity on this device (a profile in a

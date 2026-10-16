@@ -27,7 +27,7 @@ import { IDENTITY_ACCOUNT_CHANGED_EVENT } from "@/app/lib/identities/identity-ac
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { loadIdentity } from "@/app/auth/identity";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { ACCOUNT_DEVICES_UPDATED_EVENT, OWN_DEVICE_BUNDLE_LEARNED_EVENT } from "@/app/lib/account-devices";
 import { getAccountKeyLineage } from "@/app/lib/account-key";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { isSpaceDead } from "@/app/lib/space-death";
@@ -249,6 +249,30 @@ export function reconcileOwnMemberDevices(opts?: { allowTouch?: boolean }): Prom
   });
 }
 
+/**
+ * 3305: an own device's Signal bundle has just been learned. Every push to it
+ * before could not be sealed (`encryptSpaceSync` → no session) and was dropped
+ * without a trace — the reconcile above pushes only when the device SET
+ * changes, so nothing tried again and a device linked after the house never
+ * got it. Push every house in which this device is the member and lists that
+ * device to it now. Queued behind a running reconcile, so a proof that is
+ * being built is stored before this reads it.
+ */
+export function pushOwnSpacesToDevice(deviceId: string): Promise<void> {
+  return enqueueReconcile(async () => {
+    if (!deviceId) return;
+    for (const space of readRawSpaces()) {
+      if (!space?.id || isSpaceDead(space.id)) continue;
+      const myId = hausIdentity(space.id)?.deviceId;
+      const me = (space.members ?? []).find(m => m?.deviceId === myId);
+      if (!myId || !me?.memberDevices?.devices?.some(d => d?.deviceId === deviceId)) continue;
+      // Addressed to the own member id: `sendSpaceSync` fans out to exactly
+      // the siblings the proof lists (this device left out).
+      void sendSpaceSyncTo(myId, space);
+    }
+  });
+}
+
 let wired = false;
 
 /**
@@ -274,6 +298,12 @@ export function initSpaceMemberDevices(): void {
       .catch(() => {});
   };
   try { window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, run); } catch { /* SSR/Tests */ }
+  try {
+    window.addEventListener(OWN_DEVICE_BUNDLE_LEARNED_EVENT, (e: Event) => {
+      const deviceId = (e as CustomEvent<{ deviceId?: string }>).detail?.deviceId;
+      if (deviceId) void pushOwnSpacesToDevice(deviceId).catch(() => {});
+    });
+  } catch { /* SSR/Tests */ }
   // 3301 (H2b): a profile's account key or its siblings' certs changed — its
   // Häuser get a fresh proof.
   try { window.addEventListener(IDENTITY_ACCOUNT_CHANGED_EVENT, () => { void reconcileOwnMemberDevices().catch(() => {}); }); } catch { /* SSR/Tests */ }

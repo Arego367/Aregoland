@@ -37,6 +37,9 @@ import {
   type DeviceProfile,
 } from "@/app/lib/device-profile";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
+import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
+import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -82,6 +85,19 @@ export interface AccountDevice extends DeviceProfile {
    * geprüft beim Lernen (`learnSealCert`); eine kaputte schadet nur dem Gerät selbst.
    */
   sealCert?: SealCert;
+  /**
+   * 3305: this device's signed Signal pre-key bundle. Everything a house sends
+   * to a device is sealed over a 1:1 libsignal session, and a session needs
+   * the other side's bundle. Own devices learned each other's nowhere: the
+   * device sync runs its own line, and the house ways (meta line, join, roster)
+   * all need the house already. So the founder's phone could never seal a
+   * house to a device linked after it — the PC stayed on „Noch kein Haus".
+   * The bundle rides here, beside the seal cert, and every own device learns
+   * it through the one gate (`learnPeerBundleOffer`, checked against this
+   * entry's `deviceId` and key). Public material only; a broken one is not
+   * learned and harms only this device.
+   */
+  signalBundle?: LocalSignalBundle;
 }
 
 export const ROSTER_KEY = localKey("aregoland_account_devices", { travels: "pot", pot: "account_device" });
@@ -369,6 +385,7 @@ function buildSelfDevice(updatedAt: string): AccountDevice | null {
   // Listen-Ereignis, das diesen Bau erneut anstößt.
   const cert = getAccountKeyCertSig();
   const sealCert = getOwnSealCert();
+  const signalBundle = loadLocalSignalBundle(id.deviceId);
   return {
     deviceId: id.deviceId,
     publicKeyJwk: id.publicKeyJwk,
@@ -376,6 +393,7 @@ function buildSelfDevice(updatedAt: string): AccountDevice | null {
     updatedAt,
     ...(cert ? { accountKeyCert: cert } : {}),
     ...(sealCert ? { sealCert } : {}),
+    ...(signalBundle ? { signalBundle } : {}),
     ...getOwnDeviceProfile(),
   };
 }
@@ -392,6 +410,7 @@ function sameDeviceContent(a: AccountDevice | undefined, b: AccountDevice): bool
     && JSON.stringify(a.publicKeyJwk) === JSON.stringify(b.publicKeyJwk)
     && (a.accountKeyCert ?? "") === (b.accountKeyCert ?? "")
     && (a.sealCert?.sig ?? "") === (b.sealCert?.sig ?? "")
+    && (a.signalBundle?.accountSig ?? "") === (b.signalBundle?.accountSig ?? "")
     && sameDeviceProfile(a, b);
 }
 
@@ -481,6 +500,14 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
   // Geräte einander auf den Siegel-Schlüssel siegeln.
   const keptSealCert = (coreNewer ? device.sealCert : existing?.sealCert) ?? existing?.sealCert;
   if (device.sealCert) void learnSealCert(device.deviceId, device.publicKeyJwk, device.sealCert);
+  // 3305: the bundle likewise follows the core, and is learned BEFORE the list
+  // event below — the house reconcile that event starts must find it learned.
+  const keptBundle = (coreNewer ? device.signalBundle : existing?.signalBundle) ?? existing?.signalBundle;
+  let bundleLearned = false;
+  if (device.signalBundle && device.deviceId !== loadIdentity()?.deviceId) {
+    const res = await learnPeerBundleOffer(device.deviceId, { publicKeyJwk: device.publicKeyJwk, bundle: device.signalBundle });
+    bundleLearned = res.learned;
+  }
   map[device.deviceId] = {
     deviceId: device.deviceId,
     publicKeyJwk: coreNewer ? device.publicKeyJwk : existing!.publicKeyJwk,
@@ -488,9 +515,15 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
     updatedAt: coreNewer ? device.updatedAt : existing!.updatedAt,
     ...(keptCert ? { accountKeyCert: keptCert } : {}),
     ...(keptSealCert ? { sealCert: keptSealCert } : {}),
+    ...(keptBundle ? { signalBundle: keptBundle } : {}),
     ...stripEmpty(keptProfile),
   };
   if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
+  if (bundleLearned) {
+    try {
+      window.dispatchEvent(new CustomEvent(OWN_DEVICE_BUNDLE_LEARNED_EVENT, { detail: { deviceId: device.deviceId } }));
+    } catch { /* SSR/Tests */ }
+  }
 
   // Wurde DIESES Gerät von einem Geschwister-Gerät umbenannt, den eigenen
   // Steckbrief mitziehen — sonst schriebe ensureSelf() den alten Namen sofort
@@ -615,6 +648,14 @@ export async function recordPairedAccountDevice(deviceId: string, publicKeyJwk: 
   forgottenDevices.delete(deviceId); // frisch und nachweislich gekoppelt
   return mergeDevice({ deviceId, publicKeyJwk, isMain: false, updatedAt: nowIso() });
 }
+
+/**
+ * 3305: an own device's Signal bundle was learned for the first time (or
+ * changed). Detail: `{ deviceId }`. The house side pushes its houses to that
+ * device then (`space-member-devices-sync.ts`): a push made before could not be
+ * sealed and was dropped.
+ */
+export const OWN_DEVICE_BUNDLE_LEARNED_EVENT = "aregoland-own-device-bundle-learned";
 
 /** Kündigt den eigenen Geräte-Eintrag an alle verknüpften Geräte an. */
 export function announceSelfDevice(): void {
