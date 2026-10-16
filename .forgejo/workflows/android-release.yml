@@ -31,6 +31,7 @@ on:
         description: 'Android versionCode (> 619, +1 pro Release)'
         required: false
         default: '620'
+        type: string
   push:
     tags:
       - 'android-v*'

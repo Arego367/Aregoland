@@ -36,9 +36,11 @@ on:
       commit:
         description: 'the full commit to test (CC pushed it to the branch below)'
         required: true
+        type: string
       branch:
         description: 'land/<n> — where the build server fetches the commit from'
         required: true
+        type: string
 
 concurrency:
   group: land-gate

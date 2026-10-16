@@ -23,9 +23,14 @@ on:
         description: "dev or live"
         required: true
         default: dev
+        # 3329u: without `type:` Forgejo's run form refuses both fields
+        # („Ungültiger Eingabetyp"); the API dispatch was not affected.
+        type: choice
+        options: [dev, live]
       commit:
         description: "full commit sha on main"
         required: true
+        type: string
 
 concurrency:
   group: core-build
