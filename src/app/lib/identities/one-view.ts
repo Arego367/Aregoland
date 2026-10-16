@@ -26,7 +26,8 @@ const ALL_CLASSES: ReadonlySet<StandKeyClass> = new Set(['identity', 'relation',
 /**
  * Before the identity is loaded. `'switched'` = the main namespace came back
  * and the caller reloads; `'stay'` = the page already is the main identity (or
- * there is no main namespace to come back to, or the device refused the move —
+ * there is no main namespace to come back to — none listed, or its stand is
+ * not on this device —, or the device refused the move —
  * then nothing moved and the next start tries again).
  */
 export async function returnToMainNamespace(): Promise<'stay' | 'switched'> {
@@ -38,7 +39,12 @@ export async function returnToMainNamespace(): Promise<'stay' | 'switched'> {
   // The active profile's keys are read from the live namespace while it is
   // still there — after the move they come from its stand.
   profiles.syncIdentityRegistry();
-  const main = [...listed, ...profiles.listOrphanProfileSnapshots()].find((p) => !p.isSeparated && p.id !== active);
+  // 3347f: only a main whose stand lies here. A listed main whose
+  // `__p_<id>__` keys are gone would be restored as an empty namespace, and
+  // the device would boot as a fresh account (the guard `leaveDeletedProfile`
+  // had before H5).
+  const hasStand = (id: string) => localStorage.getItem(`${profiles.profileSnapshotPrefix(id)}aregoland_identity`) != null;
+  const main = [...listed, ...profiles.listOrphanProfileSnapshots()].find((p) => !p.isSeparated && p.id !== active && hasStand(p.id));
   if (!main) return 'stay';
   try {
     profiles.switchProfile(main.id);

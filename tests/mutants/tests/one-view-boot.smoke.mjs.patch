@@ -1,0 +1,11 @@
+--- a/src/app/lib/identities/one-view.ts
++++ b/src/app/lib/identities/one-view.ts
+@@ -44,7 +44,7 @@
+   // the device would boot as a fresh account (the guard `leaveDeletedProfile`
+   // had before H5).
+   const hasStand = (id: string) => localStorage.getItem(`${profiles.profileSnapshotPrefix(id)}aregoland_identity`) != null;
+-  const main = [...listed, ...profiles.listOrphanProfileSnapshots()].find((p) => !p.isSeparated && p.id !== active && hasStand(p.id));
++  const main = [...listed, ...profiles.listOrphanProfileSnapshots()].find((p) => !p.isSeparated && p.id !== active); // mutant 3347f: a main without its stand is taken
+   if (!main) return 'stay';
+   try {
+     profiles.switchProfile(main.id);

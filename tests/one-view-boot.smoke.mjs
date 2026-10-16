@@ -10,6 +10,8 @@
 //   3. Nothing lost: the page's own data stand as before.
 //   4. A second start changes nothing: no switch, nothing to merge.
 //   5. The boot picker is gone from App.tsx; the merge runs after every pot.
+//   6. A listed main whose stand is not on this device is no target: the
+//      device stays inside the profile instead of booting empty (3347f).
 //
 // Runs as:  npx tsx tests/one-view-boot.smoke.mjs
 
@@ -93,8 +95,9 @@ ok(listIdentityContacts(P.deviceId).some((c) => c.deviceId === X.deviceId) && li
   "2: their contacts became the identities' contacts");
 const recipes = JSON.parse(ls.get("aregoland_recipes")).map((r) => r.id).sort().join();
 ok(recipes === "r-k,r-p" && JSON.parse(ls.get("aregoland_diary_entries")).some((d) => d.id === "d-q"), "2: their own data joined the page's");
-ok(profiles.listProfileStandIds().every((id) => (ls.has(`__p_${id}__aregoland_identity`) ? false : true)) || [...ls.keys()].filter((k) => k.startsWith("__p_")).length === 0,
-  "2: no stand is left");
+// 3347f: strict — the check before passed whenever the identity key alone was gone.
+ok(profiles.listProfileStandIds().length === 0 && ![...ls.keys()].some((k) => k.startsWith("__p_")),
+  "2: no stand is left (no `__p_` key at all)");
 
 // ── 3. ───────────────────────────────────────────────────────────────────────
 ok(JSON.parse(ls.get("aregoland_contacts")).map((c) => c.displayName).join() === "Yara", "3: the page's contacts stand as before");
@@ -105,6 +108,24 @@ ok(await oneView.returnToMainNamespace() === "stay", "4: a second start does not
 const again = await oneView.mergeProfileStandsIntoOneView();
 ok(again.merged.length === 0 && again.waiting.length === 0
   && JSON.stringify([...ls.entries()].filter(([k]) => !k.startsWith("aregoland_sync")).sort()) === snap, "4: and changes nothing");
+
+// ── 6. (3347f) ─────────────────────────────────────────────────────────────
+// Inside a profile again, the listed main's stand is NOT on this device: the
+// move would restore an empty namespace and the device would boot as a fresh
+// account. It stays inside the profile instead.
+{
+  const M = await makeKeys(), R = await makeKeys();
+  ls.set("aregoland_profiles", JSON.stringify([
+    { id: M.deviceId, name: "Persönlich", deviceId: M.deviceId, isSeparated: false, isHidden: false, createdAt: T0 },
+    { id: R.deviceId, name: "Lauf", deviceId: R.deviceId, isSeparated: true, isHidden: false, createdAt: T0 },
+  ]));
+  ls.set("aregoland_active_profile_id", R.deviceId);
+  ls.set("aregoland_identity", ident(R, "Rita"));
+  ok(await oneView.returnToMainNamespace() === "stay", "6: a listed main without its stand here: no switch");
+  ok(JSON.parse(ls.get("aregoland_identity") ?? "{}").deviceId === R.deviceId && profiles.getActiveProfileId() === R.deviceId,
+    "6: the page stays the profile (not an empty namespace)");
+  ok(!ls.has(`__p_${R.deviceId}__aregoland_identity`), "6: nothing was put away");
+}
 
 // ── 5. ───────────────────────────────────────────────────────────────────────
 const app = readFileSync("src/app/App.tsx", "utf8");
