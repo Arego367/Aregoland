@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Edit2, Eye, EyeOff, Home, Loader2, Plus, Trash2, User, X } from "lucide-react";
+import { Camera, Clock, Edit2, Eye, EyeOff, Home, Loader2, Plus, Trash2, User, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { CenteredDialog, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
+import { BottomSheet, CenteredDialog, ConfirmDialog, DialogClose, DialogTitle } from "@/app/components/ui/AppDialog";
+import ChoicePills from "../ChoicePills";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import SettingRow from "../SettingRow";
@@ -17,13 +18,18 @@ import TextField from "../TextField";
 import { ImageWithFallback } from "../ImageWithFallback";
 import { MEDIA_SURFACE } from "../MediaOverlay";
 import { createSeparatedProfile, deleteProfile, setProfileHidden, PROFILE_STORAGE_FULL } from "@/app/lib/profiles";
-import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { loadIdentity, getEudiHash, loadAlId } from "@/app/auth/identity";
 import { verifyUnlockInput, isUnlockOnLegacyAnchor, hasNoUnlockValue } from "@/app/auth/unlock-secret";
 import { loadFsk } from "@/app/auth/fsk";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
 import { IDENTITIES_CHANGED_EVENT, listBindings, listIdentities } from "@/app/lib/identities/registry";
-import { HAUS_KIND } from "@/app/lib/identities/haus-identity";
+import { HAUS_KIND, hausIdentity } from "@/app/lib/identities/haus-identity";
+import { ownShareableName } from "@/app/lib/app-helpers";
+import {
+  SPACE_CONTINUE_CHANGED_EVENT, dismissContinuation, listPendingContinuations,
+  startFounderContinuation, startSpaceContinuation, type PendingContinue,
+} from "@/app/lib/space-member-continue";
 import { MAX_IDENTITY_NICKNAME, setIdentityCard } from "@/app/lib/identities/identity-card";
 import { JOIN_ALWAYS_MAIN_CHANGED_EVENT, loadJoinAlwaysMain, setJoinAlwaysMain } from "@/app/lib/identities/join-main-setting";
 import { loadSpaces } from "@/app/lib/spaces-domain";
@@ -39,13 +45,17 @@ interface ProfileCardView {
   alId: string | null;
   hidden: boolean;
   /** The Häuser that know the person as this profile. */
-  haeuser: string[];
+  haeuser: HausRef[];
 }
+
+interface HausRef { id: string; name: string }
 
 interface ProfilesView {
   cards: ProfileCardView[];
   /** The Häuser that know the person as the main profile. */
-  mainHaeuser: string[];
+  mainHaeuser: HausRef[];
+  /** 3301 (U1b): swaps waiting for (or refused by) a Haus. */
+  pending: PendingContinue[];
 }
 
 function readView(): ProfilesView {
@@ -58,12 +68,15 @@ function readView(): ProfilesView {
     avatar: r.avatar,
     alId: r.alId,
     hidden: r.hidden,
-    haeuser: bindings.filter((b) => b.identityId === r.id).map((b) => nameOf(b.ref)).filter(Boolean),
+    haeuser: bindings.filter((b) => b.identityId === r.id).map((b) => ({ id: b.ref, name: nameOf(b.ref) })).filter((h) => h.name),
   }));
   const bound = new Set(bindings.map((b) => b.ref));
-  const mainHaeuser = spaces.filter((s) => !bound.has(s.id)).map((s) => s.name).filter(Boolean);
-  return { cards, mainHaeuser };
+  const mainHaeuser = spaces.filter((s) => !bound.has(s.id) && s.name).map((s) => ({ id: s.id, name: s.name }));
+  const pending = listPendingContinuations().filter((p) => nameOf(p.spaceId));
+  return { cards, mainHaeuser, pending };
 }
+
+const nameOfSpace = (spaceId: string) => loadSpaces().find((s) => s.id === spaceId)?.name ?? "";
 
 const quoted = (names: string[]) => names.map((n) => `„${n}“`).join(", ");
 
@@ -101,6 +114,12 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [unlockInput, setUnlockInput] = useState("");
   const [unlockError, setUnlockError] = useState<string | null>(null);
+  // 3301 (U1b): which identity a Haus knows — „Hauptprofil in diesem Haus
+  // zeigen" (profile → main) and „In einem Haus verwenden" (ready profile).
+  const [mainInTarget, setMainInTarget] = useState<{ card: ProfileCardView; haus: HausRef } | null>(null);
+  const [useTarget, setUseTarget] = useState<ProfileCardView | null>(null);
+  const [useHaus, setUseHaus] = useState<string | null>(null);
+  const [swapError, setSwapError] = useState<string | null>(null);
 
   const refresh = useCallback(() => setView(readView()), []);
   useEffect(() => {
@@ -108,7 +127,9 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
     const off = subscribeSpacesChanged(refresh);
     const onAlways = () => setAlwaysMain(loadJoinAlwaysMain());
     window.addEventListener(JOIN_ALWAYS_MAIN_CHANGED_EVENT, onAlways);
+    window.addEventListener(SPACE_CONTINUE_CHANGED_EVENT, refresh);
     return () => {
+      window.removeEventListener(SPACE_CONTINUE_CHANGED_EVENT, refresh);
       window.removeEventListener(IDENTITIES_CHANGED_EVENT, refresh);
       window.removeEventListener(JOIN_ALWAYS_MAIN_CHANGED_EVENT, onAlways);
       off();
@@ -222,6 +243,45 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
     setUnlockError(null);
   };
 
+  /**
+   * Let a Haus know the person under another identity. As its founder the swap
+   * is done at once (the server sees both are one person); as a member it
+   * waits for the founder's device. `null` = the main profile.
+   */
+  const swap = async (spaceId: string, toIdentityId: string | null): Promise<boolean> => {
+    setBusy(true);
+    setSwapError(null);
+    try {
+      const space = loadSpaces().find((sp) => sp.id === spaceId);
+      const asFounder = !!space && space.founderId === hausIdentity(spaceId)?.deviceId;
+      if (asFounder) {
+        const r = await startFounderContinuation(spaceId, toIdentityId);
+        if (r === "done") return true;
+        setSwapError(t(r === "unreachable" ? "ownProfiles.swapErrOffline" : "ownProfiles.swapErrFailed"));
+        return false;
+      }
+      const r = await startSpaceContinuation(spaceId, toIdentityId);
+      if (r === "sent" || r === "waiting") return true;
+      setSwapError(t(r === "blocked" ? "ownProfiles.refusedBlocked" : "ownProfiles.swapErrFailed"));
+      return false;
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+
+  const confirmMainIn = async () => {
+    if (!mainInTarget) return;
+    if (await swap(mainInTarget.haus.id, null)) setMainInTarget(null);
+  };
+
+  const confirmUse = async () => {
+    if (!useTarget || !useHaus) return;
+    if (await swap(useHaus, useTarget.id)) { setUseTarget(null); setUseHaus(null); }
+  };
+
+  const mainName = ownShareableName() || (loadIdentity()?.displayName ?? "");
+  const mainLabel = [mainName, loadAlId()].filter(Boolean).join(" · ");
   const closeUnlock = () => { setUnlockOpen(false); setUnlockInput(""); setUnlockError(null); };
   const cardSrc = localImageSrc(cardAvatar);
 
@@ -334,6 +394,65 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
         onConfirm={handleDelete}
       />
 
+      {/* 3301 (U1b): „Hauptprofil in diesem Haus zeigen". Löscht nichts — eine
+          Stufe; der Hinweis sagt, was das Haus danach weiß (CEO 3301cl). */}
+      <ConfirmDialog
+        open={mainInTarget !== null}
+        onOpenChange={(next) => { if (!next && !busy) setMainInTarget(null); }}
+        title={t("ownProfiles.mainInTitle", { haus: mainInTarget?.haus.name ?? "" })}
+        description={mainInTarget ? (
+          <>
+            <span className="block">{t("ownProfiles.mainInDesc", { main: mainLabel, nick: mainInTarget.card.nickname })}</span>
+            <span className="block mt-2">{t("ownProfiles.linkHint", { haus: mainInTarget.haus.name, a: mainInTarget.card.nickname, b: mainName })}</span>
+            <span className="block mt-2"><InlineError id="hauptprofil-absage">{swapError}</InlineError></span>
+          </>
+        ) : undefined}
+        confirmLabel={t("ownProfiles.mainInConfirm")}
+        cancelLabel={t("common.cancel")}
+        busy={busy}
+        onConfirm={confirmMainIn}
+      />
+
+      {/* 3301 (U1b): „In einem Haus verwenden" — ein bereitliegendes Profil für
+          ein Haus, in dem die Person heute mit dem Hauptprofil ist. */}
+      <BottomSheet open={useTarget !== null} onClose={() => { if (!busy) setUseTarget(null); }} ariaLabel={t("ownProfiles.useTitle", { nick: useTarget?.nickname ?? "" })}>
+        <div className="flex items-center justify-between px-5 py-3">
+          <DialogTitle className="font-bold text-lg text-fg">{t("ownProfiles.useTitle", { nick: useTarget?.nickname ?? "" })}</DialogTitle>
+          <DialogClose asChild>
+            <Button variant="ghost" size="icon" aria-label={t("common.close")}>
+              <X size={20} aria-hidden="true" />
+            </Button>
+          </DialogClose>
+        </div>
+        <div className="px-5 pb-6 space-y-4">
+          <div>
+            <p className="text-xs text-fg-muted mb-2">{t("ownProfiles.useHausLabel")}</p>
+            <ChoicePills
+              options={view.mainHaeuser.map((h) => ({ value: h.id, label: h.name }))}
+              value={useHaus}
+              onChange={(v) => { setUseHaus(v); setSwapError(null); }}
+              ariaLabel={t("ownProfiles.useHausLabel")}
+            />
+            <p className="text-xs text-fg-muted mt-2">{t("ownProfiles.useHint")}</p>
+          </div>
+          {useHaus && useTarget && (
+            <NoticeBox tone="warning">
+              {t("ownProfiles.linkHint", { haus: nameOfSpace(useHaus), a: mainName, b: useTarget.nickname })}
+            </NoticeBox>
+          )}
+          <InlineError id="verwenden-absage">{swapError}</InlineError>
+          <div className="flex gap-2">
+            <Button onClick={() => { void confirmUse(); }} disabled={busy || !useHaus} block className="flex-1">
+              {busy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+              {t("ownProfiles.useConfirm")}
+            </Button>
+            <Button variant="secondary" onClick={() => setUseTarget(null)} disabled={busy} block className="flex-1 border border-line">
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
+
       {/* „Versteckte Profile zeigen" — gegen das Entsperr-Geheimnis, nur auf diesem Gerät geprüft. */}
       <CenteredDialog open={unlockOpen} onClose={closeUnlock} size="md">
         <DialogTitle className="text-lg font-bold text-fg mb-3">{t("ownProfiles.showHiddenTitle")}</DialogTitle>
@@ -366,20 +485,42 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
 
         {cards.map((c) => {
           const inHaus = c.haeuser.length > 0;
+          const names = c.haeuser.map((h) => h.name);
           const subtitle = inHaus
-            ? t("ownProfiles.subHaus", { haus: c.haeuser.join(", ") })
+            ? t("ownProfiles.subHaus", { haus: names.join(", ") })
             : t("ownProfiles.subReady");
-          const status = c.hidden
-            ? { icon: <EyeOff size={18} aria-hidden="true" />, title: t("ownProfiles.statusHiddenTitle"), description: t("ownProfiles.statusHiddenDesc") }
+          // 3301 (U1b): a swap of this profile that waits for its Haus, or
+          // that the Haus refused — it is what the card says first.
+          const swapOf = view.pending.find((p) => (p.toIdentityId === c.id) || (p.toIdentityId === null && c.haeuser.some((h) => h.id === p.spaceId)));
+          const swapHaus = swapOf ? nameOfSpace(swapOf.spaceId) : "";
+          const status = swapOf?.refused
+            ? {
+                tone: "warning" as const,
+                icon: <Clock size={18} aria-hidden="true" />,
+                title: t("ownProfiles.statusRefusedTitle", { haus: swapHaus }),
+                description: t(swapOf.refused === "blocked" ? "ownProfiles.refusedBlocked" : "ownProfiles.refusedOther"),
+              }
+            : swapOf
+            ? {
+                tone: "neutral" as const,
+                icon: <Clock size={18} aria-hidden="true" />,
+                title: t("ownProfiles.statusWaitingTitle", { haus: swapHaus }),
+                description: swapOf.toIdentityId === null
+                  ? t("ownProfiles.statusWaitingDescMain")
+                  : t("ownProfiles.statusWaitingDescUse", { nick: c.nickname }),
+              }
+            : c.hidden
+            ? { tone: "neutral" as const, icon: <EyeOff size={18} aria-hidden="true" />, title: t("ownProfiles.statusHiddenTitle"), description: t("ownProfiles.statusHiddenDesc") }
             : inHaus
             ? {
+                tone: "neutral" as const,
                 icon: <Home size={18} aria-hidden="true" />,
-                title: c.haeuser.length === 1
-                  ? t("ownProfiles.statusHausTitle", { haus: c.haeuser[0] })
-                  : t("ownProfiles.statusHaeuserTitle", { haeuser: quoted(c.haeuser) }),
+                title: names.length === 1
+                  ? t("ownProfiles.statusHausTitle", { haus: names[0] })
+                  : t("ownProfiles.statusHaeuserTitle", { haeuser: quoted(names) }),
                 description: t("ownProfiles.statusHausDesc", { nick: c.nickname }),
               }
-            : { icon: <User size={18} aria-hidden="true" />, title: t("ownProfiles.statusReadyTitle"), description: t("ownProfiles.statusReadyDesc") };
+            : { tone: "neutral" as const, icon: <User size={18} aria-hidden="true" />, title: t("ownProfiles.statusReadyTitle"), description: t("ownProfiles.statusReadyDesc") };
           return (
             <CollapsibleSection
               key={c.id}
@@ -392,7 +533,12 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
             >
               <div className="p-3 space-y-3">
                 <p className="text-xs text-fg-muted font-mono break-all">{c.alId ?? t("profile.idPending")}</p>
-                <StatusCard tone="neutral" icon={status.icon} title={status.title} description={status.description} />
+                <StatusCard tone={status.tone} icon={status.icon} title={status.title} description={status.description} />
+                {swapOf?.refused && (
+                  <Button variant="secondary" size="sm" onClick={() => dismissContinuation(swapOf.spaceId)}>
+                    {t("ownProfiles.refusedOk")}
+                  </Button>
+                )}
                 <SettingsCard padding="none" className="divide-y divide-line">
                   <ActionRow
                     icon={<Edit2 size={16} aria-hidden="true" />}
@@ -403,6 +549,33 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
                     disabled={busy}
                     onAction={() => openCard(c)}
                   />
+                  {!c.hidden && !swapOf && c.haeuser.map((h) => (
+                    <ActionRow
+                      key={h.id}
+                      icon={<User size={16} aria-hidden="true" />}
+                      title={t("ownProfiles.actionMainIn")}
+                      subtitle={c.haeuser.length > 1
+                        ? t("ownProfiles.actionMainInSubHaus", { haus: h.name, nick: c.nickname })
+                        : t("ownProfiles.actionMainInSub", { nick: c.nickname })}
+                      actionLabel={t("ownProfiles.actionMainInBtn")}
+                      actionAriaLabel={t("ownProfiles.actionMainInAria", { haus: h.name })}
+                      disabled={busy}
+                      onAction={() => { setSwapError(null); setMainInTarget({ card: c, haus: h }); }}
+                    />
+                  ))}
+                  {!c.hidden && !swapOf && !inHaus && (
+                    <ActionRow
+                      icon={<Home size={16} aria-hidden="true" />}
+                      iconTone="accent"
+                      title={t("ownProfiles.actionUse")}
+                      subtitle={t("ownProfiles.actionUseSub")}
+                      actionLabel={t("ownProfiles.actionUseBtn")}
+                      actionAriaLabel={t("ownProfiles.actionUseAria", { name: c.nickname })}
+                      disabled={busy || view.mainHaeuser.length === 0}
+                      disabledHint={view.mainHaeuser.length === 0 ? t("ownProfiles.useNone") : undefined}
+                      onAction={() => { setSwapError(null); setUseHaus(null); setUseTarget(c); }}
+                    />
+                  )}
                   <ActionRow
                     icon={c.hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
                     title={c.hidden ? t("settings.profilesUnhideBtn") : t("settings.profilesActionHide")}
@@ -436,7 +609,7 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
 
         {view.mainHaeuser.length > 0 && (
           <p className="text-xs text-fg-muted px-1">
-            {t("ownProfiles.mainHaeuser", { count: view.mainHaeuser.length, names: view.mainHaeuser.join(", ") })}
+            {t("ownProfiles.mainHaeuser", { count: view.mainHaeuser.length, names: view.mainHaeuser.map((h) => h.name).join(", ") })}
           </p>
         )}
 

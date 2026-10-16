@@ -20,7 +20,7 @@ export const ANCHOR = 'hash-own-profiles-1';
 
 let root: Root | null = null;
 
-export async function mountOwnProfiles(level: number): Promise<void> {
+export async function mountOwnProfiles(level: number, pending?: unknown[]): Promise<void> {
   localStorage.clear();
   await i18n.changeLanguage('de');
   const T0 = '2026-10-01T00:00:00.000Z';
@@ -48,6 +48,8 @@ export async function mountOwnProfiles(level: number): Promise<void> {
     space('space-lauftreff', 'Lauftreff Ost'),
   ]));
 
+  // 3301 (U1b): swaps waiting for (or refused by) a Haus.
+  if (pending) localStorage.setItem('aregoland_space_continue_pending', JSON.stringify(pending));
   let host = document.getElementById(HOST_ID);
   if (!host) {
     host = document.createElement('div');

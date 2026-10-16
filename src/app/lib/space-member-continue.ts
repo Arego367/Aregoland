@@ -281,6 +281,11 @@ function writePending(list: PendingContinue[]): boolean {
   return ok;
 }
 
+/** Every pending (or refused) continuation on this device — for the profile page. */
+export function listPendingContinuations(): PendingContinue[] {
+  return readPending();
+}
+
 /** The pending (or refused) continuation of a Haus, if any. */
 export function pendingContinuationOf(spaceId: string): PendingContinue | null {
   return readPending().find((p) => p.spaceId === spaceId) ?? null;

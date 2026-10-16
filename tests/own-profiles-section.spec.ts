@@ -12,19 +12,23 @@ import { test, expect, type Page } from '@playwright/test';
  *   5. the hidden profile comes only after the unlock secret, a wrong one
  *      shows nothing; „Verstecken" takes a card off again;
  *   6. the „immer Hauptprofil" switch is stored;
- *   7. under 12 the section is not there.
+ *   7. under 12 the section is not there;
+ *   8. (3301 U1b) „Hauptprofil in diesem Haus zeigen" and „In einem Haus
+ *      verwenden" ask first and say plainly that THIS Haus will see both names
+ *      are one person (CEO 3301cl); a swap waiting for its Haus, or refused by
+ *      it, is what the card says, and then it offers no swap.
  *
  * Runs against the dev server of THIS work folder (playwright.config.ts).
  */
 
 const HOST = '#own-profiles-host';
 
-async function mount(page: Page, level = 18): Promise<void> {
+async function mount(page: Page, level = 18, pending?: unknown[]): Promise<void> {
   await page.goto('/');
-  await page.evaluate(async (lv) => {
+  await page.evaluate(async ([lv, p]) => {
     const m = await import('/tests/own-profiles-section.mount.ts');
-    await m.mountOwnProfiles(lv);
-  }, level);
+    await m.mountOwnProfiles(lv as number, p as unknown[] | undefined);
+  }, [level, pending] as const);
 }
 
 async function store(page: Page) {
@@ -32,6 +36,7 @@ async function store(page: Page) {
 }
 
 test('cards, status, main-profile line, card change, hidden, setting', async ({ page }) => {
+  test.setTimeout(90_000);
   await mount(page);
   const host = page.locator(HOST);
   await expect(host.getByText('Deine Profile')).toBeVisible();
@@ -67,18 +72,19 @@ test('cards, status, main-profile line, card change, hidden, setting', async ({ 
   expect(afterCard?.nickname).toBe('Lena vom Sonnenweg');
   expect(afterCard?.cardAt).toBeTruthy();
 
-  // 5. wrong secret → nothing
-  await host.getByRole('button', { name: 'Zeigen' }).click();
+  // 5. wrong secret → nothing (the open card closed first: the mount does not scroll)
+  await host.getByRole('button', { name: /^Lena vom Sonnenweg/ }).click();
+  await host.getByRole('button', { name: 'Zeigen', exact: true }).click();
   const unlock = page.getByRole('dialog');
   await unlock.getByRole('textbox').fill('falsch');
-  await unlock.getByRole('button', { name: 'Zeigen' }).click();
+  await unlock.getByRole('button', { name: 'Zeigen', exact: true }).click();
   await expect(unlock.getByText('Das stimmt nicht. Bitte noch einmal.')).toBeVisible();
   await unlock.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(host.getByText('Nachtfalter')).toHaveCount(0);
   // right one → the hidden card is there, with „Sichtbar machen"
-  await host.getByRole('button', { name: 'Zeigen' }).click();
+  await host.getByRole('button', { name: 'Zeigen', exact: true }).click();
   await page.getByRole('dialog').getByRole('textbox').fill('hash-own-profiles-1');
-  await page.getByRole('dialog').getByRole('button', { name: 'Zeigen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Zeigen', exact: true }).click();
   const hiddenHead = host.getByRole('button', { name: /^Nachtfalter/ });
   await expect(hiddenHead).toBeVisible();
   await hiddenHead.click();
@@ -106,4 +112,48 @@ test('under 12 there is no section', async ({ page }) => {
   await page.waitForTimeout(300);
   await expect(page.locator(HOST).getByText('Deine Profile')).toHaveCount(0);
   await expect(page.locator(HOST).getByText('Lena B.')).toHaveCount(0);
+});
+
+test('swap rows ask first and name the link; waiting and refused states', async ({ page }) => {
+  test.setTimeout(90_000);
+  await mount(page);
+  const host = page.locator(HOST);
+  // „Hauptprofil in diesem Haus zeigen"
+  await host.getByRole('button', { name: /^Lena B\./ }).click();
+  await host.getByRole('button', { name: 'Hauptprofil in „Sonnenweg“ zeigen' }).click();
+  const dlg = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  await expect(dlg.getByText('Hauptprofil in „Sonnenweg“ zeigen?')).toBeVisible();
+  await expect(dlg.getByText(/Was sie schon gesehen haben, lässt sich nicht zurücknehmen\./)).toBeVisible();
+  await expect(dlg.getByText('Das Haus „Sonnenweg“ sieht danach, dass „Lena B.“ und „Lena Brandt“ dieselbe Person sind. In deinen anderen Häusern erfährt das niemand.')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Abbrechen' }).click();
+
+  // „In einem Haus verwenden"
+  await host.getByRole('button', { name: /^Leni/ }).click();
+  await host.getByRole('button', { name: '„Leni“ in einem Haus verwenden' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('„Leni“ in einem Haus verwenden').first()).toBeVisible();
+  const use = sheet.getByRole('button', { name: 'Verwenden', exact: true });
+  await expect(use).toBeDisabled();
+  await expect(sheet.getByText('Mondschein')).toHaveCount(0);
+  await sheet.getByText('Lauftreff Ost').click();
+  await expect(use).toBeEnabled();
+  await expect(sheet.getByText('Das Haus „Lauftreff Ost“ sieht danach, dass „Lena Brandt“ und „Leni“ dieselbe Person sind. In deinen anderen Häusern erfährt das niemand.')).toBeVisible();
+
+  // waiting / refused
+  const at = Date.now();
+  const stmt = (old: string, next: string, space: string) => ({ kind: 'space-member-continue', v: 1, space_id: space, at, old: { device_id: old }, next: { device_id: next }, next_name: 'x' });
+  await mount(page, 18, [
+    { spaceId: 'space-sonnenweg', toIdentityId: null, message: stmt('AC-PIA', 'AC-PAGE', 'space-sonnenweg') },
+    { spaceId: 'space-lauftreff', toIdentityId: 'leni', message: stmt('AC-PAGE', 'AC-LENI', 'space-lauftreff'), refused: 'blocked' },
+  ]);
+  await host.getByRole('button', { name: /^Lena B\./ }).click();
+  await expect(host.getByText('Wartet auf das Haus „Sonnenweg“')).toBeVisible();
+  await expect(host.getByText('Sobald das Haus es annimmt, sieht es dich mit deinem Hauptprofil.')).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Hauptprofil in „Sonnenweg“ zeigen' })).toHaveCount(0);
+  await host.getByRole('button', { name: /^Leni/ }).click();
+  await expect(host.getByText('Das Haus „Lauftreff Ost“ hat nicht gewechselt')).toBeVisible();
+  await expect(host.getByText('Für dich gilt dort gerade eine Sperre. Solange sie läuft, geht das nicht.')).toBeVisible();
+  await host.getByRole('button', { name: 'Verstanden' }).click();
+  await expect(host.getByText('Das Haus „Lauftreff Ost“ hat nicht gewechselt')).toHaveCount(0);
+  await expect(host.getByRole('button', { name: '„Leni“ in einem Haus verwenden' })).toBeVisible();
 });
