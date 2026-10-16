@@ -128,7 +128,7 @@ export default function ProbeSection({
         <p className="text-xs text-fg-muted">{t(`${base}.intro`)}</p>
 
         <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-          {t(DEVELOPMENT_PHASE ? "settings.diagnostics.common.privacyHintDevPhaseHourly" : "settings.diagnostics.common.privacyHint")}
+          {t(DEVELOPMENT_PHASE ? "settings.diagnostics.common.privacyHintDevPhaseDaily" : "settings.diagnostics.common.privacyHint")}
         </NoticeBox>
 
         {/* Opt-in-Schalter — standardmäßig AUS (2166: in der Entwicklungsphase AN). 569a: jeder schaltet selbst. */}

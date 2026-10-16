@@ -110,7 +110,7 @@ export default function CallDiagnosticsSection({
         <p className="text-xs text-fg-muted">{t("settings.callDiagnostics.intro")}</p>
 
         <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-          {t(DEVELOPMENT_PHASE ? "settings.callDiagnostics.privacyHintDevPhaseHourly" : "settings.callDiagnostics.privacyHint")}
+          {t(DEVELOPMENT_PHASE ? "settings.callDiagnostics.privacyHintDevPhaseDaily" : "settings.callDiagnostics.privacyHint")}
         </NoticeBox>
 
         {/* 564a: Opt-in-Schalter — standardmäßig AUS (2166: in der Entwicklungsphase AN). 569a: jeder schaltet selbst. */}

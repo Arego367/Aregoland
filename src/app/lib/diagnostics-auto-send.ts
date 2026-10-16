@@ -5,9 +5,10 @@
  * „Automatisch senden", ONLY in the development phase (2166, Aras: „Diese
  * Automatische Sendung und das alle eingeschaltet sind, darf nur in
  * Entwicklung Phase drin sein"): while `DEVELOPMENT_PHASE` stands, the switch
- * on the Diagnose page is ON where the person never chose, and every hour
- * (was: once a day, until 3329af — Aras waited a day for data he needed now)
- * this module sends what the recordings gathered since the last send.
+ * on the Diagnose page is ON where the person never chose, and once a day this
+ * module sends what the recordings gathered since the last send. (3329af made
+ * it hourly; Aras took that back in 3329aj: „kein Stündlich" — test devices
+ * come within days and make it obsolete, what he needs is the button.)
  *
  * „Jetzt senden" (3329af, Aras 3329ae: „Noch ein Knopf für Nutzer, das die
  * Daten sofort gesendet sollten"): the person's own tap sends everything the
@@ -51,10 +52,10 @@ const SWITCH_KEY = diagKey("auto_send");
 /** When the last send arrived (epoch ms), automatic or „Jetzt senden" — the next automatic one carries only what came after. */
 const SENT_AT_KEY = diagKey("auto_sent_at");
 
-/** 3329af: hourly (was 24 h). The server's brake is one automatic report per device in 50 minutes. */
-export const AUTO_SEND_EVERY_MS = 60 * 60_000;
-/** How often an open app asks whether the hour is over. */
-const CHECK_EVERY_MS = 10 * 60_000;
+/** Once a day (Aras 3329aj: „kein Stündlich"). The server's brake is one automatic report per device in 20 hours. */
+export const AUTO_SEND_EVERY_MS = 24 * 60 * 60_000;
+/** How often an open app asks whether the day is over. */
+const CHECK_EVERY_MS = 60 * 60_000;
 /** The first look waits for the start to settle. */
 const FIRST_CHECK_MS = 2 * 60_000;
 
@@ -78,7 +79,7 @@ export type AutoSendOutcome = "off" | "not-due" | "no-session" | "nothing-new" |
 let running: Promise<AutoSendOutcome> | null = null;
 
 /**
- * One look: sends when the switch is on, an hour has passed since the last send,
+ * One look: sends when the switch is on, a day has passed since the last send,
  * the app has a session and something new was recorded. Exported for the
  * check run; the app calls it through {@link startDiagnosticsAutoSend}.
  */
@@ -95,8 +96,8 @@ async function tick(now: number): Promise<AutoSendOutcome> {
   if (!token) return "no-session";
   if (supportDiagnosticsCount(last) === 0) return "nothing-new";
   const sent = await post(token, last, false);
-  // `daily_done`: this device already sent within the hour (a second tab, a
-  // cleared storage) — counted as sent, so the app does not ask again at once.
+  // `daily_done`: this device already sent today (a second tab, a cleared
+  // storage) — counted as sent, so the app does not ask again every hour.
   if (sent.ok || sent.error === "daily_done") {
     writeLocal(SENT_AT_KEY, String(now));
     return "sent";

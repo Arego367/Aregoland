@@ -8,7 +8,7 @@
 //     „Diagnose (automatisch)", the recording as plain TEXT fenced in the body
 //     (3329af: no file any more), the AL-ID of the proven caller, the device
 //     as an 8-character pseudonym — no device id, no ticket anywhere;
-//   * a second automatic report of the same device within 50 minutes → 429
+//   * a second automatic report of the same device the same day → 429
 //     `daily_done`; another device is not held by it;
 //   * „Jetzt senden" (header `x-diagnostics-kind: manual`) has its own brake —
 //     it goes through while the automatic slot is taken, titled „Diagnose
@@ -183,7 +183,7 @@ try {
     truthy(!all.includes(a.id) && !all.includes(b.id), 'a device id');
     truthy(!/Ticket:/.test(all), 'a ticket');
   });
-  await check('the same device again within the hour → 429 daily_done, nothing at Forgejo', async () => {
+  await check('the same device again the same day → 429 daily_done, nothing at Forgejo', async () => {
     const n = received.length;
     const r = await send(a, REPORT, '10.1.0.5');
     eq(r.status, 429, 'status');

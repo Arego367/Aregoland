@@ -23114,7 +23114,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // ── POST /support/diagnostics — a diagnostics report (2166, rebuilt 3329af)
-  // The app sends its recording hourly while „Automatisch senden" is on
+  // The app sends its recording once a day while „Automatisch senden" is on
   // (development phase, diagnostics-auto-send.ts) and at once when the person
   // taps „Jetzt senden" (header `x-diagnostics-kind: manual`; card 2.3.6).
   // One issue per report, its fixed title by kind (SUPPORT_DIAG_TITLES), the
@@ -23124,8 +23124,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // ticket, no row. CC gives these issues no support sheet (3329ag).
   //
   // WHO MAY SEND: an app with a proven session. Brakes: automatic one per
-  // device in 50 minutes (`daily_done` — the app takes it as sent; the name
-  // stays for the apps that still send daily), „Jetzt senden" six per device in
+  // device in 20 hours (`daily_done` — the app takes it as sent), „Jetzt senden" six per device in
   // an hour (`manual_rate_limited`), per address and over all. The kind is a
   // HEADER so every brake bites before the body is read.
   if (req.method === 'POST' && req.url === '/support/diagnostics') {

@@ -42,7 +42,7 @@
 // so CC takes it out by its fence like a request's text) — no file any more.
 // Aras (3329ae): „nicht als Datei, sondern als reiner Text", so a seat can read
 // it without a human opening a file. Three kinds, each its own fixed title
-// (`SUPPORT_DIAG_TITLES`): `auto` (the hourly send of the development phase),
+// (`SUPPORT_DIAG_TITLES`): `auto` (the daily send of the development phase),
 // `manual` (the person tapped „Jetzt senden"), `request` (the recording a
 // support message carried with „Diagnose mitsenden" — that one still travels
 // as the request's `diagnose.txt` for the support agent, and comes here a
@@ -74,12 +74,12 @@ const SUPPORT_DIAG_KIND_WORD = Object.freeze({ auto: 'automatisch', manual: 'von
 /** 2166 — a recording (≤ 500 000 characters, ≤ 2 MB as JSON) and three short fields. */
 export const SUPPORT_DIAG_AUTO_BODY_MAX_BYTES = 3 * 1024 * 1024;
 /**
- * 2166 — the automatic send's brakes: since 3329af one per device in 50
- * minutes (the app asks hourly; was one in 20 hours for the daily send), per
- * address and over all a ceiling per hour against a flood.
+ * 2166 — the automatic send's brakes: one per device in 20 hours (the app asks
+ * after 24 — Aras 3329aj kept the daily send), per address and over all a
+ * ceiling per hour against a flood.
  */
 export const SUPPORT_DIAG_AUTO_LIMITS = Object.freeze({
-  perDevice: { max: 1, windowMs: 50 * 60_000 },
+  perDevice: { max: 1, windowMs: 20 * 60 * 60_000 },
   perIp: { max: 30, windowMs: 60 * 60_000 },
   global: { max: 600, windowMs: 60 * 60_000 },
 });

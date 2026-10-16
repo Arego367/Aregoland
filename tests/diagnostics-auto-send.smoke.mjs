@@ -1,6 +1,6 @@
 // Smoke-Test 2166 — die Diagnose in der Entwicklungsphase (Karte 2.3.6): jede Sonde und die
 // Anruf-Diagnose sind AN, wo niemand gewählt hat, ein gespeichertes „aus" bleibt aus;
-// „Automatisch senden" ist an, sendet höchstens einmal in der Stunde (3329af; vorher 24 Stunden),
+// „Automatisch senden" ist an, sendet höchstens einmal in 24 Stunden (3329aj: nicht stündlich),
 // nur mit Sitzung, nur wenn seit dem letzten Senden etwas aufgezeichnet wurde, und dann nur das
 // Neue. „Jetzt senden" (3329af) schickt sofort alles, mit dem Kopf `x-diagnostics-kind: manual`,
 // sagt „nichts da", „zu oft" und „keine Sitzung" auseinander und zählt fürs automatische Senden mit.
@@ -65,10 +65,10 @@ const body = JSON.parse(first.init.body);
 check("an /support/diagnostics, Token im Kopf", first.url.endsWith("/support/diagnostics") && first.init.headers["x-session-token"] === "tok-1", first.url);
 check("nur der Mitschnitt und drei kurze Felder", Object.keys(body).sort().join() === "diagnostics,locale,platform,version" && body.diagnostics.includes("neu"), Object.keys(body).join());
 check("der Zeitpunkt ist gemerkt", auto.lastDiagnosticsAutoSend() === T);
-check("der Abstand ist eine Stunde (3329af)", auto.AUTO_SEND_EVERY_MS === 60 * 60_000, String(auto.AUTO_SEND_EVERY_MS));
+check("der Abstand ist ein Tag (3329aj: „kein Stündlich“)", auto.AUTO_SEND_EVERY_MS === 24 * 60 * 60_000, String(auto.AUTO_SEND_EVERY_MS));
 check("das automatische Senden trägt keinen „von Hand“-Kopf", !("x-diagnostics-kind" in first.init.headers));
-check("vor Ablauf der Stunde: nichts", (await auto.diagnosticsAutoSendTick(T + auto.AUTO_SEND_EVERY_MS - 1)) === "not-due" && sent.length === 1);
-check("nach der Stunde, nichts Neues: nichts", (await auto.diagnosticsAutoSendTick(T + auto.AUTO_SEND_EVERY_MS)) === "nothing-new" && sent.length === 1);
+check("vor Ablauf von 24 Stunden: nichts", (await auto.diagnosticsAutoSendTick(T + auto.AUTO_SEND_EVERY_MS - 1)) === "not-due" && sent.length === 1);
+check("nach 24 Stunden, nichts Neues: nichts", (await auto.diagnosticsAutoSendTick(T + auto.AUTO_SEND_EVERY_MS)) === "nothing-new" && sent.length === 1);
 logDiag("push", "später");
 const T2 = Date.now() + auto.AUTO_SEND_EVERY_MS + 10;
 answer = { status: 503, body: { error: "support_not_configured" } };

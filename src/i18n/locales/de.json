@@ -1809,7 +1809,7 @@
       "title": "Anruf-Diagnose",
       "intro": "Wenn ein Anruf nicht richtig funktioniert (z. B. „Annehmen“ verbindet nicht oder du hörst den anderen nicht), schreibt das Gerät Schritt für Schritt mit, an welcher Stelle es hängt. Öffne diese Karte direkt nach dem kaputten Anruf, tippe „Teilen“ und schick uns den Text — damit sehen wir, was dein Gerät gemacht hat.",
       "privacyHint": "Bleibt nur auf deinem Gerät. Nichts geht von allein an einen Server — du teilst den Text selbst. Es werden nur die Anruf-Schritte aufgezeichnet, keine Gesprächsinhalte.",
-      "privacyHintDevPhaseHourly": "Bleibt auf deinem Gerät — außer „Automatisch senden“ ist an: Dann geht der Mitschnitt jede Stunde an die Entwickler, mit deiner Aregoland-ID (nur in der Entwicklungsphase). Es werden nur die Anruf-Schritte aufgezeichnet, keine Gesprächsinhalte.",
+      "privacyHintDevPhaseDaily": "Bleibt auf deinem Gerät — außer „Automatisch senden“ ist an: Dann geht der Mitschnitt einmal am Tag an die Entwickler, mit deiner Aregoland-ID (nur in der Entwicklungsphase). Es werden nur die Anruf-Schritte aufgezeichnet, keine Gesprächsinhalte.",
       "enableTitle": "Anruf-Diagnose aufzeichnen",
       "enableOn": "An — die nächsten Anrufe werden mitgeschrieben.",
       "enableOff": "Aus — es wird nichts aufgezeichnet. Schalte es ein, bevor du den Anruf testest.",
@@ -1822,14 +1822,14 @@
     "diagnostics": {
       "intro": "Wenn etwas nicht klappt, kann dein Gerät Schritt für Schritt mitschreiben, an welcher Stelle es hängt. Schalte die passende Diagnose unten ein, mach dann das, was nicht funktioniert, und tippe danach auf „Teilen“ — dann sehen wir den Ablauf deines Geräts.",
       "areaHint": "Jede Diagnose ist standardmäßig aus. Du schaltest sie selbst ein, alles bleibt nur auf deinem Gerät, und nichts geht von allein an einen Server — du teilst den Text selbst. Aufgezeichnet werden nur technische Schritte, niemals Gesprächsinhalte. Die App macht nie selbst ein Bild.",
-      "areaHintDevPhaseHourly": "In der Entwicklungsphase ist jede Diagnose eingeschaltet, bis du sie selbst ausschaltest. Aufgezeichnet werden nur technische Schritte, niemals Gesprächsinhalte. Ist „Automatisch senden“ an, geht der Mitschnitt jede Stunde an die Entwickler; mit „Jetzt senden“ schickst du ihn sofort. Sonst bleibt alles auf deinem Gerät. Die App macht nie selbst ein Bild.",
+      "areaHintDevPhaseDaily": "In der Entwicklungsphase ist jede Diagnose eingeschaltet, bis du sie selbst ausschaltest. Aufgezeichnet werden nur technische Schritte, niemals Gesprächsinhalte. Ist „Automatisch senden“ an, geht der Mitschnitt einmal am Tag an die Entwickler; mit „Jetzt senden“ schickst du ihn sofort. Sonst bleibt alles auf deinem Gerät. Die App macht nie selbst ein Bild.",
       "autoSend": {
         "title": "Automatisch senden",
-        "onHourly": "An — jede Stunde gehen neue Diagnosen an die Entwickler.",
-        "onHourlyLast": "An — jede Stunde gehen neue Diagnosen an die Entwickler. Zuletzt gesendet: {{when}}.",
+        "onDaily": "An — einmal am Tag gehen deine Diagnosen an die Entwickler, mit deiner Aregoland-ID.",
+        "onDailyLast": "An — einmal am Tag gehen deine Diagnosen an die Entwickler, mit deiner Aregoland-ID. Zuletzt gesendet: {{when}}.",
         "off": "Aus — nichts geht von allein. Du teilst deine Diagnose selbst."
       },
-      "devPhaseNoticeHourly": "Hinweis zur Entwicklungsphase: Solange Aregoland entwickelt und getestet wird, sind alle Diagnosen von Anfang an eingeschaltet, und „Automatisch senden“ schickt sie jede Stunde an die Entwickler. Gesendet werden nur technische Zustände — keine Nachrichten, keine Gesprächsinhalte, keine Bilder, andere Kennungen nur gekürzt. Mit dabei ist deine Aregoland-ID, damit die Entwickler wissen, von welchem Gerät die Diagnose kommt. Bei einem Kinderkonto steht darin nichts über das Kind. Du kannst beides hier jederzeit ausschalten. Nach der Entwicklungsphase ändert sich das: Dann ist jede Diagnose wieder aus, bis du sie selbst einschaltest, und nichts geht mehr von allein an uns.",
+      "devPhaseNoticeDaily": "Hinweis zur Entwicklungsphase: Solange Aregoland entwickelt und getestet wird, sind alle Diagnosen von Anfang an eingeschaltet, und „Automatisch senden“ schickt sie einmal am Tag an die Entwickler. Gesendet werden nur technische Zustände — keine Nachrichten, keine Gesprächsinhalte, keine Bilder, andere Kennungen nur gekürzt. Mit dabei ist deine Aregoland-ID, damit die Entwickler wissen, von welchem Gerät die Diagnose kommt. Bei einem Kinderkonto steht darin nichts über das Kind. Du kannst beides hier jederzeit ausschalten. Nach der Entwicklungsphase ändert sich das: Dann ist jede Diagnose wieder aus, bis du sie selbst einschaltest, und nichts geht mehr von allein an uns.",
       "sendNow": {
         "title": "Jetzt senden",
         "desc": "Schickt alles, was deine Diagnosen gerade mitgeschrieben haben, sofort an die Entwickler — mit deiner Aregoland-ID, damit sie es deinem Gerät zuordnen können. Keine Inhalte, nur technische Schritte.",
@@ -1849,7 +1849,7 @@
       },
       "common": {
         "privacyHint": "Bleibt nur auf deinem Gerät. Nichts geht von allein an einen Server — du teilst den Text selbst. Aufgezeichnet werden nur technische Schritte, keine Inhalte.",
-        "privacyHintDevPhaseHourly": "Bleibt auf deinem Gerät — außer „Automatisch senden“ ist an: Dann geht der Mitschnitt jede Stunde an die Entwickler, mit deiner Aregoland-ID (nur in der Entwicklungsphase). Aufgezeichnet werden nur technische Schritte, keine Inhalte.",
+        "privacyHintDevPhaseDaily": "Bleibt auf deinem Gerät — außer „Automatisch senden“ ist an: Dann geht der Mitschnitt einmal am Tag an die Entwickler, mit deiner Aregoland-ID (nur in der Entwicklungsphase). Aufgezeichnet werden nur technische Schritte, keine Inhalte.",
         "enableTitle": "Diagnose aufzeichnen",
         "enableOn": "An — ab jetzt wird mitgeschrieben.",
         "enableOff": "Aus — es wird nichts aufgezeichnet. Schalte es ein, bevor du das Problem nachstellst.",

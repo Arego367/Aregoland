@@ -41,7 +41,7 @@ import { formatDateTime } from "@/app/lib/clock-format";
  * 3329af — „Jetzt senden" (Aras 3329ae): ein Knopf, der alles Mitgeschriebene
  * sofort an die Entwickler schickt, als Text mit der AL-ID. In jeder Phase —
  * es ist die eigene Geste des Menschen wie „Teilen". Das automatische Senden
- * läuft seitdem stündlich statt täglich.
+ * bleibt einmal am Tag (Aras 3329aj).
  *
  * Struktur A: eine Kartenliste aus CollapsibleSection(variant="card"); je Sonde
  * eine Karte, immer nur eine offen (gemeinsamer Akkordeon-Zustand).
@@ -85,8 +85,8 @@ export default function DiagnosticsTab({
   const lastSent = DEVELOPMENT_PHASE ? lastDiagnosticsAutoSend() : null;
   const autoSendDesc = autoSend
     ? lastSent
-      ? t("settings.diagnostics.autoSend.onHourlyLast", { when: formatDateTime(lastSent, { dateStyle: "medium", timeStyle: "short" }) })
-      : t("settings.diagnostics.autoSend.onHourly")
+      ? t("settings.diagnostics.autoSend.onDailyLast", { when: formatDateTime(lastSent, { dateStyle: "medium", timeStyle: "short" }) })
+      : t("settings.diagnostics.autoSend.onDaily")
     : t("settings.diagnostics.autoSend.off");
   const handleAutoSend = useCallback(() => {
     setDiagnosticsAutoSend(!autoSend);
@@ -128,7 +128,7 @@ export default function DiagnosticsTab({
           <p className="text-sm text-fg-muted">{t("settings.diagnostics.intro")}</p>
 
           <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
-            {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhaseHourly" : "settings.diagnostics.areaHint")}
+            {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhaseDaily" : "settings.diagnostics.areaHint")}
           </NoticeBox>
 
           {/* 2166 — Automatisch senden + der ehrliche Hinweis, nur in der Entwicklungsphase. */}
@@ -147,7 +147,7 @@ export default function DiagnosticsTab({
                 </div>
               </SettingsCard>
               <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
-                {t("settings.diagnostics.devPhaseNoticeHourly")}
+                {t("settings.diagnostics.devPhaseNoticeDaily")}
               </NoticeBox>
             </>
           )}
