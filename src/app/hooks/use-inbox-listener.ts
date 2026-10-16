@@ -49,7 +49,6 @@ import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { handleContactRevokedAck, flushPendingContactRevokes } from "@/app/lib/contact-grants";
-import { relayToInbox } from "@/app/lib/inbox-relay";
 import { acceptIncomingChildLinkRequest, verifyChildLinkDecline } from "@/app/lib/child-link-requests";
 import {
   acceptIncomingConsentRequest,
@@ -103,7 +102,7 @@ import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
 import { listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
-import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
+import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians } from "@/app/lib/guardian-relay-outbox";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -469,20 +468,14 @@ export function useInboxListener(args: InboxListenerArgs) {
       // ggf. widerrufenen Kontakts (das Empfänger-Gate verwirft ihn, sobald das
       // child_contact_revoked verarbeitet ist). Reine Relay-Vermittlung.
       if (isChildAccount()) {
-        for (const guardianId of getVerwalter()) {
-          relayToInbox(guardianId, {
-            type: 'child_pull_contact_revokes',
-            child_id: identity.deviceId,
-          });
-          // 483h (Hold-und-Pull, Kind-Seite): Auch nach offenen Verwalter→Kind-
-          // Zustellungen fragen (Einstellungen/Kontakte/Kalender), die das Kind im
-          // Offline-Fenster verpasst hat. Der Verwalter relayed seine gehaltene
-          // Outbox für dieses Kind erneut — ganz ohne Server-Speicher.
-          relayToInbox(guardianId, {
-            type: 'child_pull_guardian_settings',
-            child_id: identity.deviceId,
-          });
-        }
+        // 483h (Hold-und-Pull, Kind-Seite): Auch nach offenen Verwalter→Kind-
+        // Zustellungen fragen (Einstellungen/Kontakte/Kalender), die das Kind im
+        // Offline-Fenster verpasst hat. Der Verwalter relayed seine gehaltene
+        // Outbox für dieses Kind erneut — ganz ohne Server-Speicher.
+        // 3329l: an JEDES bekannte Gerät der Verwalter, nicht nur an das
+        // verankerte — ein Ja vom Zweitgerät (PC) wartet sonst bis zu 17 min
+        // auf dessen eigenen Takt (`pullFromGuardians`, guardian-relay-outbox.ts).
+        pullFromGuardians(identity.deviceId);
         // 1707: Und umgekehrt melden, was die Verwalter an diesem Gerät gesetzt
         // haben — ein Verwalter, der die letzte Meldung verpasst hat, weil er
         // nicht erreichbar war, bekommt sie so, sobald beide da sind.

@@ -254,5 +254,24 @@ await alsMia({ proven: true });
 r = await setting(FREMD);
 ok(r.ok === false && r.reason === "not-a-guardian", `2c a stranger's setting beside a proven roster → not-a-guardian (${r.reason})`);
 
+// ── 3) the child's pull reaches the second device too (3329l) ──────────────
+// Coming online, the child asks its guardians to send again what they hold.
+// Asked of the anchored device alone, the PC never heard it and its yes waited
+// for its own backoff (measured in 3329ai: child online 11:13–11:15, the PC
+// resent at 11:16/11:17 — they never met).
+{
+  const { pullFromGuardians } = await import("../src/app/lib/guardian-relay-outbox.ts");
+  const gefragt = [];
+  const relay = (target, msg) => gefragt.push({ target, type: msg.type, child: msg.child_id });
+  await alsMia({ proven: true });
+  const ziele = pullFromGuardians(MIA.deviceId, relay);
+  ok(ziele.includes(PAPA_HANDY.deviceId) && ziele.includes(PAPA_PC.deviceId), `3a the pull goes to the anchored device AND the PC (${ziele.length})`);
+  const anPc = gefragt.filter((g) => g.target === PAPA_PC.deviceId).map((g) => g.type).sort().join();
+  ok(anPc === "child_pull_contact_revokes,child_pull_guardian_settings", `3b the PC is asked for both: held revokes and held deliveries (${anPc})`);
+  ok(gefragt.every((g) => g.child === MIA.deviceId), "3c every pull names this child");
+  ok(!ziele.includes(FREMD.deviceId), "3d nobody outside the guardian's devices is asked");
+  ok(pullFromGuardians("", relay).length === 0, "3e no own id, no pull");
+}
+
 console.log(`\nguardian-second-device-yes.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -794,6 +794,33 @@ function recipientsOf(
 }
 
 /**
+ * 3329l — THE CHILD'S PULL GOES TO EVERY DEVICE OF ITS GUARDIANS, not only the
+ * anchored one. When the child comes online it asks its guardians to send
+ * again what they hold for it (`child_pull_contact_revokes`,
+ * `child_pull_guardian_settings`, 454cx/483h). Until 3329l it asked
+ * `getVerwalter()` alone — the device that linked the child. A guardian who
+ * answered on his SECOND device (Aras' PC) held his yes there, never heard the
+ * pull, and only his own backoff (up to 17 minutes) sent it again: measured in
+ * 3329ai, the child was online 11:13–11:15, the PC resent at 11:16 and 11:17,
+ * and the yes never met the child. A pull only says „send me what you hold for
+ * me" — the guardian sends to that child only, and the child checks every
+ * package itself — so it may go to every device the child knows of its
+ * guardians, proven or not. Returns the devices asked.
+ */
+export function pullFromGuardians(
+  childId: string,
+  relay: (targetId: string, message: Record<string, unknown>) => void = relayToInbox,
+): string[] {
+  if (!childId) return [];
+  const ids = [...currentGuardianDeviceIds()];
+  for (const id of ids) {
+    relay(id, { type: "child_pull_contact_revokes", child_id: childId });
+    relay(id, { type: "child_pull_guardian_settings", child_id: childId });
+  }
+  return ids;
+}
+
+/**
  * 2912x — every device that belongs to a guardian of this account NOW: the
  * guardian ids and their device rosters, key or not. A sealed entry needs no
  * key to go out, so its set is not measured against the keyed recipients.
