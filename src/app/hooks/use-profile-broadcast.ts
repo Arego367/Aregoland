@@ -13,6 +13,30 @@ import {
   profileAudienceSignature,
 } from "@/app/lib/shared-contact-profiles";
 import { PRIVACY_VISIBILITY_CHANGED_EVENT } from "@/app/lib/privacy-visibility";
+import { IDENTITY_CARD_CHANGED_EVENT, identityCardAt, identityCardShare } from "@/app/lib/identities/identity-card";
+import { listIdentityContacts } from "@/app/lib/identities/identity-contacts";
+import { readIdentityKeys } from "@/app/lib/identities/keys";
+
+/**
+ * 3301 (U1c): a profile's own card (nickname, picture, its AL-ID) to one of its
+ * contacts over one of its rooms, sent AS the profile. A picture too big for
+ * one packet follows in pieces, like the page's. Nothing of the page.
+ */
+export async function sendIdentityCardOver(manager: P2PManager, roomId: string, identityId: string): Promise<void> {
+  const card = identityCardShare(identityId);
+  const keys = readIdentityKeys(identityId);
+  if (!card || !keys) return;
+  const updatedAt = identityCardAt(identityId);
+  const avatar = card.avatarBase64;
+  const big = !!avatar && avatar.length > AVATAR_SHARE_MAX;
+  const { avatarBase64: _a, ...rest } = card;
+  void _a;
+  await manager.sendProfileShare(roomId, {
+    _t: 'profile_share', senderDeviceId: keys.deviceId, updatedAt,
+    profile: big ? rest : { ...rest, avatarBase64: avatar },
+  });
+  if (big && avatar) await manager.sendAvatarChunks(roomId, keys.deviceId, updatedAt, chunkAvatar(keys.deviceId, updatedAt, avatar));
+}
 import { CONTACT_CATEGORIES_EVENT } from "@/app/lib/contact-categories";
 
 /**
@@ -75,12 +99,28 @@ export function useProfileBroadcast(manager: P2PManager, myDeviceId: string | un
       broadcast();
     };
 
+    // 3301 (U1c): a profile's card changed — to its contacts over its rooms.
+    const onIdentityCard = (e: Event) => {
+      const identityId = (e as CustomEvent<{ identityId?: string }>).detail?.identityId;
+      const dev = identityId ? readIdentityKeys(identityId)?.deviceId : undefined;
+      if (!identityId || !dev) return;
+      const peers = new Set(listIdentityContacts(identityId).map((c) => c.deviceId));
+      for (const roomId of manager.getRoomIds()) {
+        const sides = roomId.split(':');
+        if (sides.length !== 2 || !sides.includes(dev)) continue;
+        const peer = sides.find((x) => x !== dev);
+        if (peer && peers.has(peer)) void sendIdentityCardOver(manager, roomId, identityId);
+      }
+    };
+
     window.addEventListener('aregoland-profile-updated', broadcast);
+    window.addEventListener(IDENTITY_CARD_CHANGED_EVENT, onIdentityCard);
     window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, onAudienceMaybeChanged);
     window.addEventListener(CONTACT_CATEGORIES_EVENT, onAudienceMaybeChanged);
     window.addEventListener('aregoland-contacts-changed', onAudienceMaybeChanged);
     return () => {
       window.removeEventListener('aregoland-profile-updated', broadcast);
+      window.removeEventListener(IDENTITY_CARD_CHANGED_EVENT, onIdentityCard);
       window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, onAudienceMaybeChanged);
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, onAudienceMaybeChanged);
       window.removeEventListener('aregoland-contacts-changed', onAudienceMaybeChanged);

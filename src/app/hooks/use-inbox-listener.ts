@@ -85,6 +85,7 @@ import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCros
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
 import { clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
+import { isSpaceMemberNameMessage, applyIncomingMemberName } from "@/app/lib/space-member-name";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
 // 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
@@ -3002,6 +3003,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             // authentifizierte Absender-ID — jeder setzt nur seine eigene.
             if (isSpaceMemberAlIdMessage(payload)) {
               applyIncomingMemberAlId(payload, encSender);
+              return;
+            }
+            // 3301 (U1c): a profile's changed nickname — same kind of note at
+            // the roster, only from the authenticated sender for itself.
+            if (isSpaceMemberNameMessage(payload)) {
+              applyIncomingMemberName(payload, encSender);
               return;
             }
             // 1536: Die beglaubigte Absender-Kennung reist als eigener Parameter

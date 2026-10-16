@@ -169,8 +169,9 @@ import {
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
-import { findIdentityContact, listIdentityContacts } from "@/app/lib/identities/identity-contacts";
+import { findIdentityContact, listIdentityContacts, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { sendIdentityCardOver } from "@/app/hooks/use-profile-broadcast";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
@@ -984,8 +985,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = ownIdentityForRoom(roomId);
       if (!me) return;
       // 3301: the page's card goes over the page's rooms only — never as a
-      // profile (`buildMyProfileShare` is the page's name and picture).
-      if (me.deviceId !== loadIdentity()?.deviceId) return;
+      // profile (`buildMyProfileShare` is the page's name and picture). Over a
+      // profile's room, to its contact, the profile's own card (U1c).
+      if (me.deviceId !== loadIdentity()?.deviceId) {
+        const identityId = furtherIdentityOfDevice(me.deviceId);
+        const peer = getPeerIdFromRoomId(roomId, me.deviceId);
+        if (identityId && peer && findIdentityContact(identityId, peer)) await sendIdentityCardOver(manager, roomId, identityId);
+        return;
+      }
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !loadContacts().some((c) => c.deviceId === peerId)) return;
       // 69a: Gelöschtes Profil auch beim (Re-)Connect als Lösch-Meldung nachreichen,
@@ -4342,6 +4349,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         : share.profile.nickname && !isDeviceId(share.profile.nickname) ? share.profile.nickname
         : '';
       let dirty = alIdChanged;
+      // 3301 (U1c): over a profile's room the card is for the profile's contact
+      // and its conversation — never the page's contact or row of that peer.
+      const asIdentity = myDeviceId ? furtherIdentityOfDevice(myDeviceId) : null;
+      if (asIdentity) {
+        const known = findIdentityContact(asIdentity, senderId);
+        if (known && incomingName && known.displayName !== incomingName) {
+          saveIdentityContact({ ...known, displayName: incomingName }, [myDeviceId!]);
+          dirty = true;
+        }
+        const row = loadPersistedChats().find((c) => c.identityId === asIdentity && c.peerId === senderId);
+        if (row) {
+          const nextName = incomingName || row.name;
+          const nextAvatar = share.profile.avatarBase64 ?? row.avatarUrl;
+          if (nextName !== row.name || nextAvatar !== row.avatarUrl) {
+            savePersistedChat({ ...row, name: nextName, avatarUrl: nextAvatar });
+            dirty = true;
+          }
+        }
+        if (dirty) { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }
+        window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', { detail: { deviceId: senderId } }));
+        return;
+      }
       if (incomingName && updateContactDisplayName(senderId, incomingName)) {
         dirty = true;
       }

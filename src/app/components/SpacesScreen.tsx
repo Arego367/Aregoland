@@ -90,6 +90,7 @@ import { subscribeSpacesChanged, notifySpacesChanged } from "@/app/lib/spaces-ev
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
+import { publishSpaceMemberName } from "@/app/lib/space-member-name";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
@@ -2022,6 +2023,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // werden, S2). Tut nichts, wenn sie schon richtig drin steht — also nach dem
     // ersten Öffnen nie wieder, bis die AL-ID selbst wechselt.
     publishSpaceAlId(selectedSpace.id);
+    // 3301 (U1c): a profile's changed nickname reaches this Haus (tried again
+    // at every opening until the founder has it).
+    publishSpaceMemberName(selectedSpace.id);
     // 1221: Und beim selben Anlass die eigene Geräte-Liste ins Haus stellen —
     // sie ist der Weg, auf dem dieses Haus meine anderen Geräte erreicht. Deckt
     // vor allem das frisch gegründete/beigetretene Haus ab (man landet danach

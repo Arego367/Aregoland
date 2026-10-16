@@ -231,6 +231,13 @@ export interface SpaceMember {
    */
   alIdAt?: string;
   /**
+   * 3301 (U1c): LWW anchor of {@link displayName} when the member changed its
+   * name after joining (`space-member-name.ts`) — its own stamp, like
+   * {@link alIdAt}, so a sync from a device that does not know it (or a role
+   * change) never sets the name back. Absent = the name from the join.
+   */
+  displayNameAt?: string;
+  /**
    * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
    * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
    * geschrieben von `awardRoomTaskCompletion` (`room-tasks.ts`). Punkte, Serie
@@ -2482,7 +2489,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
     // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
     // zu fragen verriete ihm, wer sich für wen interessiert (S2).
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.displayNameAt ? { displayNameAt: m.displayNameAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -2880,11 +2887,13 @@ function mergeSpaceMembersEntry(
   // Alt-Client, der das Feld nicht kennt, mit jedem Sync die Kennungen ab und
   // die Mitgliederliste fiele auf „keine Kennung" zurück.
   const alId = pickMemberAlId(local, inc);
+  const name = pickMemberName(local, inc); // 3301 (U1c)
   return {
     ...(wakeFromInc ? normalized : withWakeFields(normalized, {})),
     ...(lastSeen ? { lastSeen } : {}),
     ...wake,
     ...alId,
+    ...name,
     ...(rewardAwards ? { rewardAwards } : {}),
     ...(local.is_child !== undefined ? { is_child: local.is_child } : {}),
     // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
@@ -3038,6 +3047,26 @@ function pickMemberAlId(
 }
 
 /**
+ * 3301 (U1c): the member's name by its own stamp (`displayNameAt`), like
+ * {@link pickMemberAlId} — only where a stamp exists; without one on either
+ * side the roster's `updatedAt` LWW decides as before (`{}`).
+ */
+function pickMemberName(
+  local: { displayName?: ShareableName; displayNameAt?: string } | undefined,
+  inc: { displayName?: ShareableName; displayNameAt?: string } | undefined,
+): { displayName?: ShareableName; displayNameAt?: string } {
+  const lStamp = local?.displayNameAt ? (Date.parse(local.displayNameAt) || 0) : 0;
+  const iStamp = inc?.displayNameAt ? (Date.parse(inc.displayNameAt) || 0) : 0;
+  if (!lStamp && !iStamp) return {};
+  const win = iStamp > lStamp ? inc : local;
+  if (!win?.displayNameAt || typeof win.displayName !== 'string' || win.displayName.length > MAX_MEMBER_NAME_LENGTH) return {};
+  return { displayName: win.displayName, displayNameAt: win.displayNameAt };
+}
+
+/** Upper bound of a member name carried in a roster (cuts only rubbish). */
+const MAX_MEMBER_NAME_LENGTH = 200;
+
+/**
  * Obergrenze für eine im Roster mitreisende AL-ID. Der Server vergibt „AL-" +
  * fortlaufende Crockford-Base32-Nummer bzw. eine selbst gewählte Wunsch-ID;
  * 64 Zeichen sind weit darüber und schneiden nur Müll ab.
@@ -3066,15 +3095,16 @@ function clampFutureIso(iso: string, nowMs: number): string {
  * könnte ein gefälschtes `wake: 'muted'` mit Ewigkeits-Stempel ein Mitglied
  * dauerhaft von allen Haus-Weckrufen abschneiden, ohne dass es das je
  * zurückstellen könnte. */
-function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string; wakeAt?: string; alIdAt?: string }>(m: M, nowMs: number): M {
+function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string; wakeAt?: string; alIdAt?: string; displayNameAt?: string }>(m: M, nowMs: number): M {
   const updatedAt = m.updatedAt ? clampFutureIso(m.updatedAt, nowMs) : m.updatedAt;
   const joinedAt = m.joinedAt ? clampFutureIso(m.joinedAt, nowMs) : m.joinedAt;
   const lastSeen = m.lastSeen ? clampFutureIso(m.lastSeen, nowMs) : m.lastSeen;
   const wakeAt = m.wakeAt ? clampFutureIso(m.wakeAt, nowMs) : m.wakeAt;
   const alIdAt = m.alIdAt ? clampFutureIso(m.alIdAt, nowMs) : m.alIdAt;
-  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen && wakeAt === m.wakeAt && alIdAt === m.alIdAt)
+  const displayNameAt = m.displayNameAt ? clampFutureIso(m.displayNameAt, nowMs) : m.displayNameAt; // 3301 (U1c)
+  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen && wakeAt === m.wakeAt && alIdAt === m.alIdAt && displayNameAt === m.displayNameAt)
     ? m
-    : { ...m, updatedAt, joinedAt, lastSeen, wakeAt, alIdAt };
+    : { ...m, updatedAt, joinedAt, lastSeen, wakeAt, alIdAt, displayNameAt };
 }
 
 /**
@@ -3322,6 +3352,7 @@ export function mergeSpaceRoster(
     // AL-ID nach eigenem Stempel — sonst nähme ein Rollenwechsel von einem
     // Gerät, das die Kennung noch nicht gesehen hat, sie dem Mitglied wieder weg.
     const alId = pickMemberAlId(localM, inc);
+    const name = pickMemberName(localM, inc); // 3301 (U1c): the name by its own stamp
     if (memberStamp(inc) >= memberStamp(localM)) {
       byId.set(inc.deviceId, {
         ...(wakeFromInc ? normalizeMemberRoles(inc) : withWakeFields(normalizeMemberRoles(inc), {})),
@@ -3329,6 +3360,7 @@ export function mergeSpaceRoster(
         ...(lastSeen ? { lastSeen } : {}),
         ...wake,
         ...alId,
+        ...name,
         ...(rewardAwards ? { rewardAwards } : {}),
         ...(inc.is_child === undefined && localM.is_child !== undefined ? { is_child: localM.is_child } : {}),
         points: localM.points,
@@ -3340,7 +3372,7 @@ export function mergeSpaceRoster(
         ...(localM.signalBundle ? { signalBundle: localM.signalBundle } : {}),
       });
     } else {
-      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...alId, ...(rewardAwards ? { rewardAwards } : {}) });
+      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...alId, ...name, ...(rewardAwards ? { rewardAwards } : {}) });
     }
   }
 

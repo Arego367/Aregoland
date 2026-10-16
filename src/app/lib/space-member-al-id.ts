@@ -40,6 +40,8 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { getIdentity } from '@/app/lib/identities/registry';
 import { loadAlId, normalizeAlId } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { SPACES_KEY, memberHasDevice, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
@@ -241,7 +243,11 @@ export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
   if (!myId) return nothing;
   // Konto war noch nie online → noch keine AL-ID vergeben. Dann gibt es nichts
   // zu melden; das nächste Öffnen nach der Vergabe holt es nach.
-  const myAlId = normalizeAlId(loadAlId());
+  // 3301 (U1c): in a profile's Haus the PROFILE's AL-ID — `loadAlId()` is the
+  // page's, and in the profile's roster entry it told every member who the
+  // profile is.
+  const further = furtherIdentityOfDevice(myId);
+  const myAlId = normalizeAlId(further ? getIdentity(further)?.alId ?? null : loadAlId());
   if (!myAlId) return nothing;
 
   const spaces = readRawSpaces();

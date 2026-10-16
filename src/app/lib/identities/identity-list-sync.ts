@@ -38,6 +38,8 @@ export interface OwnIdentityItem {
   bindings: { kind: string; ref: string }[];
   /** 3301 (F7): when it lost its last place (null while in use). */
   leftAt?: string | null;
+  /** 3301 (U1c): when its card (nickname, picture) last changed. */
+  cardAt?: string | null;
 }
 
 export const POT_OWN_IDENTITIES = definePot<OwnIdentityItem>('own_identities');
@@ -57,6 +59,7 @@ export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
     updatedAt: record.updatedAt,
     bindings: listBindings().filter((b) => b.identityId === record.id).map(({ kind, ref }) => ({ kind, ref })),
     leftAt: record.leftAt ?? null,
+    ...(record.cardAt ? { cardAt: record.cardAt } : {}),
   };
 }
 
@@ -96,6 +99,7 @@ export function applyOwnIdentityItem(item: unknown): boolean {
       hidden: false,
       updatedAt: item.updatedAt,
       leftAt: typeof item.leftAt === 'string' && item.leftAt ? item.leftAt : null,
+      ...(typeof item.cardAt === 'string' && item.cardAt ? { cardAt: item.cardAt } : {}),
     }, { keepStamp: true });
     if (!ok) return false;
     replaceBindingsOf(item.id, item.bindings);

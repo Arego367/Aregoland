@@ -44,6 +44,11 @@ export interface IdentityRecord {
    * Profil noch?" asks 6 months after this (3301t). null while it is in use.
    */
   leftAt?: string | null;
+  /**
+   * 3301 (U1c): when its outward card (nickname, picture) was last changed —
+   * the stamp its contacts and Häuser take it by. Absent = as it was made.
+   */
+  cardAt?: string | null;
 }
 
 export interface IdentityBinding {
@@ -95,6 +100,7 @@ export function listIdentities(): IdentityRecord[] {
     hidden: r.hidden === true,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
     leftAt: typeof r.leftAt === 'string' && r.leftAt ? r.leftAt : null,
+    ...(typeof r.cardAt === 'string' && r.cardAt ? { cardAt: r.cardAt } : {}),
   }));
 }
 
