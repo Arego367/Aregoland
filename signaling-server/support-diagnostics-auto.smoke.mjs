@@ -1,14 +1,19 @@
-// 2166 — the daily diagnostics of the development phase: `POST /support/diagnostics`.
+// 2166 — the diagnostics reports: `POST /support/diagnostics` (rebuilt 3329af).
 //
 // Measured against a REAL server with a throwaway database, and a fake Forgejo
 // on a second port that records what arrives. What must hold:
 //   * no proven identity → 401, nothing reaches Forgejo;
 //   * empty recording → 400 `diagnostics_empty`, and the device may try again;
-//   * a report → 200 and exactly ONE issue with the fixed title „Diagnose
-//     (automatisch)", the recording as its `diagnose.txt`, the device only as
-//     an 8-character pseudonym — no device id, no AL-ID, no ticket anywhere;
-//   * a second report of the same device the same day → 429 `daily_done`;
-//     another device is not held by it;
+//   * an automatic report → 200 and exactly ONE issue with the fixed title
+//     „Diagnose (automatisch)", the recording as plain TEXT fenced in the body
+//     (3329af: no file any more), the AL-ID of the proven caller, the device
+//     as an 8-character pseudonym — no device id, no ticket anywhere;
+//   * a second automatic report of the same device within 50 minutes → 429
+//     `daily_done`; another device is not held by it;
+//   * „Jetzt senden" (header `x-diagnostics-kind: manual`) has its own brake —
+//     it goes through while the automatic slot is taken, titled „Diagnose
+//     (gesendet)", six an hour, the seventh `manual_rate_limited`; a body that
+//     only CLAIMS to be manual is the automatic send;
 //   * a Forgejo failure gives the device's slot back.
 //
 // Runs in the deploy gate by itself: Phase 1b collects every
@@ -22,7 +27,7 @@ import { createHash } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { SUPPORT_DIAG_AUTO_TITLE, diagnosticsDeviceTag, diagnosticsReportBody, readDiagnosticsReport } from './support-intake.js';
+import { SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_TITLES, diagnosticsDeviceTag, diagnosticsReportBody, readDiagnosticsReport } from './support-intake.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('support-diagnostics-auto-smoke.db');
@@ -83,6 +88,12 @@ await check('the pseudonym: the same device gives the same 8 characters, another
   truthy(diagnosticsDeviceTag(createHash, 'device-2') !== t, 'another device');
   truthy(diagnosticsReportBody({ device: 'not-a-tag' }).includes('Gerät: ?'), 'a wrong tag is not written');
 });
+await check('the body: the recording fenced first, a fence no line can close, kind and AL-ID after it', async () => {
+  const body = diagnosticsReportBody({ diagnostics: 'x\n```\ny', device: 'abcd1234', kind: 'manual', alId: 'AL-1002C', requestIssue: 7 });
+  truthy(body.startsWith('````text\nx\n```\ny\n````\n'), body);
+  truthy(body.includes('Art: von Hand gesendet\nAL-ID: AL-1002C\nGerät: abcd1234\nAnliegen: #7'), body);
+  truthy(!diagnosticsReportBody({ diagnostics: 'x', alId: 'AL x\nTicket: y' }).includes('AL-ID'), 'a malformed AL-ID is not written');
+});
 
 // ── Against the real server ────────────────────────────────────────────────
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -123,11 +134,12 @@ try {
   await bring(a);
   await bring(b);
 
-  const send = (who, body, ip) => fetch(`${BASE}/support/diagnostics`, {
+  const send = (who, body, ip, manual = false) => fetch(`${BASE}/support/diagnostics`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(who ? { 'x-session-token': tokens[who.id] } : {}),
+      ...(manual ? { 'x-diagnostics-kind': 'manual' } : {}),
       'x-real-ip': ip,
     },
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -152,26 +164,26 @@ try {
     forgejoStatus = 201;
   });
   const before = received.length;
-  await check('a report → 200 and one issue: fixed title, pseudonym, the recording as diagnose.txt', async () => {
+  await check('an automatic report → 200 and one issue: fixed title, the recording as TEXT, AL-ID, pseudonym, no file', async () => {
     const r = await send(a, REPORT, '10.1.0.4');
     eq(r.status, 200, 'status');
     eq(received.length, before + 1, 'issues');
     const issue = JSON.parse(received.at(-1).raw);
-    eq(issue.title, SUPPORT_DIAG_AUTO_TITLE, 'title');
+    eq(issue.title, SUPPORT_DIAG_TITLES.auto, 'title');
+    eq(SUPPORT_DIAG_TITLES.auto, SUPPORT_DIAG_AUTO_TITLE, 'the automatic title is the one CC knows since 2166');
+    truthy(issue.body.startsWith('```text\nAregoland — Verbindung\n12:00:00.000     +0ms  ws open\n```\n'), `the text first: ${issue.body}`);
     truthy(issue.body.includes('App: 0.0.48+abc1234 · Plattform: android · Sprache: de'), issue.body);
+    truthy(issue.body.includes('Art: automatisch'), issue.body);
+    truthy(alIds[a.id] && issue.body.includes(`AL-ID: ${alIds[a.id]}\n`), `AL-ID ${alIds[a.id]}: ${issue.body}`);
     truthy(issue.body.includes(`Gerät: ${diagnosticsDeviceTag(createHash, a.id)}`), `pseudonym: ${issue.body}`);
-    truthy(issue.body.includes('Anhänge: 1 (diagnose.txt)'), issue.body);
-    const file = assets.at(-1);
-    truthy(file && file.url.includes(`/issues/${received.length}/assets?name=diagnose.txt`), `asset url: ${file?.url}`);
-    truthy(file.buf.toString('utf8').includes('ws open'), 'the recording in the file');
+    eq(assets.length, 0, 'no file uploaded');
   });
-  await check('nothing in what Forgejo got names the device, the AL-ID or a ticket', async () => {
-    const all = received.map((x) => x.raw).join('\n') + assets.map((x) => x.buf.toString('latin1')).join('\n');
+  await check('nothing in what Forgejo got names the device id or a ticket', async () => {
+    const all = received.map((x) => x.raw).join('\n');
     truthy(!all.includes(a.id) && !all.includes(b.id), 'a device id');
-    truthy(!alIds[a.id] || !all.includes(alIds[a.id]), 'an AL-ID');
     truthy(!/Ticket:/.test(all), 'a ticket');
   });
-  await check('the same device again the same day → 429 daily_done, nothing at Forgejo', async () => {
+  await check('the same device again within the hour → 429 daily_done, nothing at Forgejo', async () => {
     const n = received.length;
     const r = await send(a, REPORT, '10.1.0.5');
     eq(r.status, 429, 'status');
@@ -181,6 +193,24 @@ try {
   await check('another device is not held by it', async () => {
     const r = await send(b, REPORT, '10.1.0.6');
     eq(r.status, 200, 'status');
+  });
+  await check('a body that only CLAIMS manual is the automatic send → 429 daily_done', async () => {
+    const r = await send(a, { ...REPORT, kind: 'manual' }, '10.1.0.7');
+    eq(r.status, 429, 'status');
+    eq((await r.json()).error, 'daily_done', 'error');
+  });
+  await check('„Jetzt senden" goes through while the automatic slot is taken: „Diagnose (gesendet)"', async () => {
+    const r = await send(a, REPORT, '10.1.0.8', true);
+    eq(r.status, 200, 'status');
+    const issue = JSON.parse(received.at(-1).raw);
+    eq(issue.title, SUPPORT_DIAG_TITLES.manual, 'title');
+    truthy(issue.body.includes('Art: von Hand gesendet'), issue.body);
+  });
+  await check('„Jetzt senden" six an hour, the seventh → 429 manual_rate_limited', async () => {
+    for (let i = 0; i < 5; i++) eq((await send(a, REPORT, `10.1.1.${i}`, true)).status, 200, `tap ${i + 2}`);
+    const r = await send(a, REPORT, '10.1.1.9', true);
+    eq(r.status, 429, 'status');
+    eq((await r.json()).error, 'manual_rate_limited', 'error');
   });
 } catch (err) {
   fail++;

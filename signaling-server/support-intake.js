@@ -36,12 +36,19 @@
 // THE TITLE IS FIXED. A title is what the board shows in every overview; a
 // user-chosen one would put user text in front of every seat that lists tasks.
 //
-// THE DAILY DIAGNOSTICS (2166, development phase only): `POST
-// /support/diagnostics` lays the device's recording as `diagnose.txt` on an
-// issue of its own fixed title, SUPPORT_DIAG_AUTO_TITLE — no text of a person,
-// no ticket, no AL-ID; the device is named by a short pseudonym only, so two
-// days of the same device can be read together. CC's intake leaves these
-// issues out of the support agent's way. Card 2.3.6.
+// THE DIAGNOSTICS REPORTS (2166, rebuilt in 3329af): `POST
+// /support/diagnostics` lays the device's recording as plain TEXT in the body
+// of an issue of its own (`diagnosticsReportBody`, the recording fenced first
+// so CC takes it out by its fence like a request's text) — no file any more.
+// Aras (3329ae): „nicht als Datei, sondern als reiner Text", so a seat can read
+// it without a human opening a file. Three kinds, each its own fixed title
+// (`SUPPORT_DIAG_TITLES`): `auto` (the hourly send of the development phase),
+// `manual` (the person tapped „Jetzt senden"), `request` (the recording a
+// support message carried with „Diagnose mitsenden" — that one still travels
+// as the request's `diagnose.txt` for the support agent, and comes here a
+// second time as text). The body names the AL-ID of the proven caller and the
+// device's pseudonym. CC's intake gives none of them a support sheet; it shows
+// them as „Diagnosen" in the KZ (3329ag). Card 2.3.6.
 
 import { ANHANG_ANZAHL_MAX, ANHANG_DATEI_MAX, ANHANG_SUMME_MAX, anhangPruefen } from './support-attachment.js';
 
@@ -50,18 +57,35 @@ export const SUPPORT_TEXT_MAX = 4000;
 export const SUPPORT_DIAG_MAX = 500_000;
 export const SUPPORT_DIAG_NAME = 'diagnose.txt';
 export const SUPPORT_ISSUE_TITLE = 'Support-Anliegen';
-/** 2166 — the daily diagnostics' issue title; CC's intake knows it (server/supportIntake.ts). */
+/** 2166 — the automatic diagnostics' issue title; CC's intake knows it (server/supportIntake.ts). */
 export const SUPPORT_DIAG_AUTO_TITLE = 'Diagnose (automatisch)';
+/**
+ * 3329af — one fixed title per kind of report. Every one starts with
+ * „Diagnose (" — CC's intake keeps them all away from the support agent by
+ * that prefix (server/supportIntake.ts `istDiagnoseTitel`).
+ */
+export const SUPPORT_DIAG_TITLES = Object.freeze({
+  auto: SUPPORT_DIAG_AUTO_TITLE,
+  manual: 'Diagnose (gesendet)',
+  request: 'Diagnose (zum Anliegen)',
+});
+/** 3329af — the word the body names the kind by. */
+const SUPPORT_DIAG_KIND_WORD = Object.freeze({ auto: 'automatisch', manual: 'von Hand gesendet', request: 'zum Anliegen' });
 /** 2166 — a recording (≤ 500 000 characters, ≤ 2 MB as JSON) and three short fields. */
 export const SUPPORT_DIAG_AUTO_BODY_MAX_BYTES = 3 * 1024 * 1024;
 /**
- * 2166 — the daily send's brakes: one per device in 20 hours (the app asks
- * after 24), per address and over all a ceiling per hour against a flood.
+ * 2166 — the automatic send's brakes: since 3329af one per device in 50
+ * minutes (the app asks hourly; was one in 20 hours for the daily send), per
+ * address and over all a ceiling per hour against a flood.
  */
 export const SUPPORT_DIAG_AUTO_LIMITS = Object.freeze({
-  perDevice: { max: 1, windowMs: 20 * 60 * 60_000 },
+  perDevice: { max: 1, windowMs: 50 * 60_000 },
   perIp: { max: 30, windowMs: 60 * 60_000 },
   global: { max: 600, windowMs: 60 * 60_000 },
+});
+/** 3329af — „Jetzt senden": a person may tap it a few times in an hour, not more. */
+export const SUPPORT_DIAG_MANUAL_LIMITS = Object.freeze({
+  perDevice: { max: 6, windowMs: 60 * 60_000 },
 });
 /**
  * The body a POST may carry — the text, three short fields and since 2729bc
@@ -195,6 +219,9 @@ export function readDiagnosticsReport(payload) {
     ok: true,
     value: {
       diagnostics: diag.value,
+      // 3329af — „manual" only when the app says so; an older app sends no
+      // kind and is the automatic send it always was.
+      kind: payload.kind === 'manual' ? 'manual' : 'auto',
       version: shortField(payload.version),
       platform: shortField(payload.platform),
       locale: shortField(payload.locale),
@@ -210,15 +237,28 @@ export function diagnosticsDeviceTag(createHash, deviceId) {
   return createHash('sha256').update(`diagnose-auto\0${deviceId}`).digest('hex').slice(0, 8);
 }
 
-/** 2166 — the daily report's issue body; the recording itself is the attachment. */
-export function diagnosticsReportBody({ version, platform, locale, device }) {
+/**
+ * 3329af — a report's issue body: the recording FENCED FIRST (CC takes it out
+ * by its fence, `text` as the info string, like a request's text), then the
+ * lines CC reads: meta, kind, AL-ID (from the proven session, never from the
+ * body), the device's pseudonym and — for a request's recording — the issue
+ * of that request. No file: Aras wants it as plain text (3329ae).
+ */
+export function diagnosticsReportBody({ diagnostics, version, platform, locale, device, kind = 'auto', alId = null, requestIssue = null }) {
   const meta = [
     `App: ${version || '?'}`,
     `Plattform: ${platform || '?'}`,
     `Sprache: ${locale || '?'}`,
   ].join(' · ');
-  return 'Automatischer Diagnose-Bericht der Entwicklungsphase (2166) — nur technische Zustände, kein Inhalt.\n\n'
-    + `${meta}\nGerät: ${/^[0-9a-f]{8}$/.test(device ?? '') ? device : '?'}\nAnhänge: 1 (${SUPPORT_DIAG_NAME})\n`;
+  const text = typeof diagnostics === 'string' ? diagnostics : '';
+  const f = fenceFor(text);
+  const al = typeof alId === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(alId) ? `AL-ID: ${alId}\n` : '';
+  const anliegen = Number.isInteger(requestIssue) && requestIssue > 0 ? `Anliegen: #${requestIssue}\n` : '';
+  return `${f}text\n${text}\n${f}\n\n${meta}\n`
+    + `Art: ${SUPPORT_DIAG_KIND_WORD[kind] ?? SUPPORT_DIAG_KIND_WORD.auto}\n`
+    + al
+    + `Gerät: ${/^[0-9a-f]{8}$/.test(device ?? '') ? device : '?'}\n`
+    + anliegen;
 }
 
 /** A fence no line of the text can close early. */

@@ -1,20 +1,31 @@
 /**
- * „Automatisch senden" — the daily send of the diagnostics recordings, ONLY in
- * the development phase (2166, Aras: „Diese Automatische Sendung und das alle
- * eingeschaltet sind, darf nur in Entwicklung Phase drin sein").
+ * Sending the diagnostics recordings to the developers — two ways (2166,
+ * rebuilt in 3329af).
  *
- * While `DEVELOPMENT_PHASE` stands, the switch on the Diagnose page is ON where
- * the person never chose; once a day this module sends what the recordings
- * gathered since the last send — the same text the page shows and the support
- * window's „Diagnose mitsenden" carries (`buildSupportDiagnostics`) — to
- * `POST /support/diagnostics`. The server lays it as `diagnose.txt` on an issue
- * titled „Diagnose (automatisch)" in the private support repo; CC does not
- * hand it to the support agent, the CEO reads it (card 2.3.6).
+ * „Automatisch senden", ONLY in the development phase (2166, Aras: „Diese
+ * Automatische Sendung und das alle eingeschaltet sind, darf nur in
+ * Entwicklung Phase drin sein"): while `DEVELOPMENT_PHASE` stands, the switch
+ * on the Diagnose page is ON where the person never chose, and every hour
+ * (was: once a day, until 3329af — Aras waited a day for data he needed now)
+ * this module sends what the recordings gathered since the last send.
+ *
+ * „Jetzt senden" (3329af, Aras 3329ae: „Noch ein Knopf für Nutzer, das die
+ * Daten sofort gesendet sollten"): the person's own tap sends everything the
+ * recordings hold at once ({@link sendDiagnosticsNow}). A gesture of the
+ * person like „Teilen", so it stays after the development phase too.
+ *
+ * Both send the same text the page shows and the support window's „Diagnose
+ * mitsenden" carries (`buildSupportDiagnostics`) to `POST /support/diagnostics`.
+ * The server lays it as plain TEXT in an issue of its own kind („Diagnose
+ * (automatisch)" / „Diagnose (gesendet)") in the private support repo, with the
+ * AL-ID of the proven session — since 3329af, so it is readable without opening
+ * a file and it is clear whose device it is. CC shows it as „Diagnosen" in the
+ * KZ, never to the support agent (card 2.3.6).
  *
  * WHAT TRAVELS: the recordings and nothing else — technical steps, no content,
  * IDs shortened, paths masked (diagnostics.ts), plus app version, platform and
- * language like a support message. No AL-ID, no text of the person; the
- * server names the device only by a short pseudonym. A child holds its own
+ * language like a support message; the server adds the AL-ID and a short
+ * pseudonym of the device. No text of the person. A child holds its own
  * switch like every probe; the recording says nothing about the child.
  *
  * When the phase ends `DEVELOPMENT_PHASE` goes to `false`: the switch is gone,
@@ -37,12 +48,13 @@ declare const __GIT_HASH__: string;
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
 const SWITCH_KEY = diagKey("auto_send");
-/** When the last daily send arrived (epoch ms) — the next one carries only what came after. */
+/** When the last send arrived (epoch ms), automatic or „Jetzt senden" — the next automatic one carries only what came after. */
 const SENT_AT_KEY = diagKey("auto_sent_at");
 
-export const AUTO_SEND_EVERY_MS = 24 * 60 * 60_000;
-/** How often an open app asks whether the day is over. */
-const CHECK_EVERY_MS = 60 * 60_000;
+/** 3329af: hourly (was 24 h). The server's brake is one automatic report per device in 50 minutes. */
+export const AUTO_SEND_EVERY_MS = 60 * 60_000;
+/** How often an open app asks whether the hour is over. */
+const CHECK_EVERY_MS = 10 * 60_000;
 /** The first look waits for the start to settle. */
 const FIRST_CHECK_MS = 2 * 60_000;
 
@@ -66,7 +78,7 @@ export type AutoSendOutcome = "off" | "not-due" | "no-session" | "nothing-new" |
 let running: Promise<AutoSendOutcome> | null = null;
 
 /**
- * One look: sends when the switch is on, a day has passed since the last send,
+ * One look: sends when the switch is on, an hour has passed since the last send,
  * the app has a session and something new was recorded. Exported for the
  * check run; the app calls it through {@link startDiagnosticsAutoSend}.
  */
@@ -82,13 +94,29 @@ async function tick(now: number): Promise<AutoSendOutcome> {
   const token = getSessionToken();
   if (!token) return "no-session";
   if (supportDiagnosticsCount(last) === 0) return "nothing-new";
-  const diagnostics = buildSupportDiagnostics((id) => i18n.t(`settings.diagnostics.${id}.title`), last);
+  const sent = await post(token, last, false);
+  // `daily_done`: this device already sent within the hour (a second tab, a
+  // cleared storage) — counted as sent, so the app does not ask again at once.
+  if (sent.ok || sent.error === "daily_done") {
+    writeLocal(SENT_AT_KEY, String(now));
+    return "sent";
+  }
+  return "failed";
+}
+
+/** One POST to the server; `manual` = „Jetzt senden" (its own brake, header-borne). */
+async function post(token: string, since: number, manual: boolean): Promise<{ ok: boolean; error?: unknown }> {
+  const diagnostics = buildSupportDiagnostics((id) => i18n.t(`settings.diagnostics.${id}.title`), since);
   const edition = await getEditionInfo().catch(() => null);
   let res: Response;
   try {
     res = await fetch(`${BASE}/support/diagnostics`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-session-token": token },
+      headers: {
+        "Content-Type": "application/json",
+        "x-session-token": token,
+        ...(manual ? { "x-diagnostics-kind": "manual" } : {}),
+      },
       body: JSON.stringify({
         diagnostics,
         version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
@@ -98,16 +126,34 @@ async function tick(now: number): Promise<AutoSendOutcome> {
       signal: AbortSignal.timeout(60_000),
     });
   } catch {
-    return "failed";
+    return { ok: false };
   }
-  // `daily_done`: this device already sent today (a second tab, a cleared
-  // storage) — counted as sent, so the app does not ask again every hour.
   const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  if (res.ok || body?.error === "daily_done") {
+  return { ok: res.ok, error: body?.error };
+}
+
+/**
+ * 3329af — what „Jetzt senden" can answer. `nothing` = no recording holds an
+ * entry (all probes off, or just cleared); `too-often` = the server's brake
+ * (six an hour); `no-session` = not connected to the server right now.
+ */
+export type SendNowOutcome = "sent" | "nothing" | "no-session" | "too-often" | "failed";
+
+/**
+ * „Jetzt senden": everything the recordings hold, at once. In any phase — it is
+ * the person's own tap. A success also counts for the automatic send, so the
+ * next hour does not send the same entries again.
+ */
+export async function sendDiagnosticsNow(now: number = Date.now()): Promise<SendNowOutcome> {
+  if (supportDiagnosticsCount(0) === 0) return "nothing";
+  const token = getSessionToken();
+  if (!token) return "no-session";
+  const sent = await post(token, 0, true);
+  if (sent.ok) {
     writeLocal(SENT_AT_KEY, String(now));
     return "sent";
   }
-  return "failed";
+  return sent.error === "manual_rate_limited" ? "too-often" : "failed";
 }
 
 let started = false;

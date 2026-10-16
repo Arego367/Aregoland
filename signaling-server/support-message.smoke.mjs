@@ -325,9 +325,15 @@ try {
     }, '10.0.0.7');
     eq(r.status, 200, 'status');
     eq((await r.json()).attachmentsMissing, 0, 'nothing missing');
-    eq(received.length, before + 1, 'one issue');
-    const issue = JSON.parse(received.at(-1).raw);
+    // 3329af: the request, and its recording a second time as a text report.
+    eq(received.length, before + 2, 'the request and its diagnostics report');
+    const issue = JSON.parse(received.at(-2).raw);
     truthy(issue.body.includes('\nAnhänge: 5 (anhang-1.jpg, anhang-2.png, anhang-3.webp, anhang-4.pdf, diagnose.txt)\n'), `the attachment line: ${issue.body}`);
+    const report = JSON.parse(received.at(-1).raw);
+    eq(report.title, 'Diagnose (zum Anliegen)', 'the report title');
+    truthy(report.body.startsWith('```text\nAregoland — Verbindung\n10:00:00.000  +0ms  ws open\n```\n'), `the recording as text, control characters out: ${report.body}`);
+    truthy(report.body.includes(`Anliegen: #${before + 1}\n`) && report.body.includes('Art: zum Anliegen\n') && /\nAL-ID: AL-/.test(report.body), `the report names its request and the AL-ID: ${report.body}`);
+    truthy(!report.body.includes('Ticket:'), 'the report carries no ticket');
     truthy(!issue.body.includes(b64(JPEG)), 'file data in the issue body');
     truthy(!issue.body.includes('ws open'), 'the diagnostics stand in the issue body');
     eq(assets.length, 5, 'five uploads');

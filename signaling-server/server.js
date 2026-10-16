@@ -160,7 +160,7 @@ import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_
 import {
   SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_LIMITS, SUPPORT_TICKET_RETENTION_MS,
   SUPPORT_UPLOAD_BUDGET_MS,
-  SUPPORT_DIAG_AUTO_BODY_MAX_BYTES, SUPPORT_DIAG_AUTO_LIMITS, SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_NAME,
+  SUPPORT_DIAG_AUTO_BODY_MAX_BYTES, SUPPORT_DIAG_AUTO_LIMITS, SUPPORT_DIAG_MANUAL_LIMITS, SUPPORT_DIAG_TITLES, SUPPORT_DIAG_NAME,
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
   ticketIdForRequest, readDiagnosticsReport, diagnosticsReportBody, diagnosticsDeviceTag,
   createSupportComment, issueCarriesTicket, readSupportFollowup, supportFollowupBody,
@@ -7754,6 +7754,9 @@ const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
 const diagAutoDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const diagAutoIpRateLimit = new Map(); // ip → [timestamp, ...]
 const diagAutoGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
+// 3329af — „Jetzt senden" has its own per-device brake; a tap does not use up
+// the hourly automatic slot, nor the other way round.
+const diagManualDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // 2912c: brakes on the unauthenticated short-code and nonce routes. A short
 // code is 6 of 32 letters — without a brake it can be guessed; the two
@@ -9461,6 +9464,7 @@ setInterval(() => {
   pruneStampMap(diagAutoDeviceRateLimit, SUPPORT_DIAG_AUTO_LIMITS.perDevice.windowMs, now);
   pruneStampMap(diagAutoIpRateLimit, SUPPORT_DIAG_AUTO_LIMITS.perIp.windowMs, now);
   pruneStampMap(diagAutoGlobalRateLimit, SUPPORT_DIAG_AUTO_LIMITS.global.windowMs, now);
+  pruneStampMap(diagManualDeviceRateLimit, SUPPORT_DIAG_MANUAL_LIMITS.perDevice.windowMs, now);
   pruneStampMap(shortCodeLookupIpRateLimit, 60_000, now);
   pruneStampMap(shortCodeCreateIpRateLimit, 60_000, now);
   pruneStampMap(attestationChallengeIpRateLimit, 60_000, now);
@@ -23073,6 +23077,27 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         console.warn(`[support] issue #${made.number ?? '?'}: ${attachmentsMissing} attachment(s) not stored`);
         try { db.run(`UPDATE support_tickets SET attachments_missing = ? WHERE ticket = ?`, [attachmentsMissing, ticket]); } catch {}
       }
+      // 3329af — the recording a request carried („Diagnose mitsenden") comes a
+      // second time, as a report of its own in plain text: the file stays with
+      // the request for the support agent, the text is what a seat can read
+      // (Aras 3329ae). Best effort — the request stands either way.
+      const diagFile = read.value.attachments.find((f) => f.name === SUPPORT_DIAG_NAME);
+      if (diagFile && made.number !== null) {
+        const diagMade = await createSupportIssue({
+          base: FORGEJO_BASE,
+          repo: SUPPORT_INTAKE_REPO,
+          token: SUPPORT_INTAKE_TOKEN,
+          title: SUPPORT_DIAG_TITLES.request,
+          body: diagnosticsReportBody({
+            diagnostics: diagFile.buf.toString('utf8'),
+            version: read.value.version, platform: read.value.platform, locale: read.value.locale,
+            kind: 'request', alId, requestIssue: made.number,
+            device: diagnosticsDeviceTag(nodeCreateHash, deviceId),
+          }),
+          timeoutMs: 30_000,
+        });
+        if (!diagMade.ok) console.warn(`[support] issue #${made.number}: diagnostics report not created: ${diagMade.error}`);
+      }
       console.log(`[support] issue #${made.number ?? '?'} created`);
       return { status: 200, body: { ok: true, ticket, attachmentsMissing, issue: made.number } };
     };
@@ -23088,16 +23113,21 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return reply(result.status, result.body);
   }
 
-  // ── POST /support/diagnostics — the daily report of the development phase (2166)
-  // The app sends its diagnostics recording once a day while „Automatisch
-  // senden" is on (diagnostics-auto-send.ts; card 2.3.6). One issue titled
-  // SUPPORT_DIAG_AUTO_TITLE in the private support repo, the recording as its
-  // `diagnose.txt`. No ticket, no AL-ID, no row: the device is named only by
-  // its pseudonym (diagnosticsDeviceTag). CC gives these issues no support sheet.
+  // ── POST /support/diagnostics — a diagnostics report (2166, rebuilt 3329af)
+  // The app sends its recording hourly while „Automatisch senden" is on
+  // (development phase, diagnostics-auto-send.ts) and at once when the person
+  // taps „Jetzt senden" (header `x-diagnostics-kind: manual`; card 2.3.6).
+  // One issue per report, its fixed title by kind (SUPPORT_DIAG_TITLES), the
+  // recording as plain text in the body (diagnosticsReportBody) — no file since
+  // 3329af, so a seat can read it. The body names the AL-ID of the proven
+  // caller (Aras 3329ae: whose device it is) and the device's pseudonym. No
+  // ticket, no row. CC gives these issues no support sheet (3329ag).
   //
-  // WHO MAY SEND: an app with a proven session; one report per device in 20
-  // hours (`daily_done` — the app takes it as sent), brakes per address and
-  // over all. Every brake bites before the body is read.
+  // WHO MAY SEND: an app with a proven session. Brakes: automatic one per
+  // device in 50 minutes (`daily_done` — the app takes it as sent; the name
+  // stays for the apps that still send daily), „Jetzt senden" six per device in
+  // an hour (`manual_rate_limited`), per address and over all. The kind is a
+  // HEADER so every brake bites before the body is read.
   if (req.method === 'POST' && req.url === '/support/diagnostics') {
     const reply = (status, body) => {
       if (!req.complete) req.resume();
@@ -23107,9 +23137,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const deviceId = provenCallerFromSession(req);
     if (!deviceId) return reply(401, { error: 'session_required' });
     if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    const manual = req.headers['x-diagnostics-kind'] === 'manual';
     const slots = [];
     for (const [map, key, lim, error] of [
-      [diagAutoDeviceRateLimit, deviceId, SUPPORT_DIAG_AUTO_LIMITS.perDevice, 'daily_done'],
+      manual
+        ? [diagManualDeviceRateLimit, deviceId, SUPPORT_DIAG_MANUAL_LIMITS.perDevice, 'manual_rate_limited']
+        : [diagAutoDeviceRateLimit, deviceId, SUPPORT_DIAG_AUTO_LIMITS.perDevice, 'daily_done'],
       [diagAutoIpRateLimit, callerIp(req), SUPPORT_DIAG_AUTO_LIMITS.perIp, 'rate_limited'],
       [diagAutoGlobalRateLimit, 'all', SUPPORT_DIAG_AUTO_LIMITS.global, 'rate_limited'],
     ]) {
@@ -23132,27 +23165,25 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const read = readDiagnosticsReport(payload);
     if (!read.ok) return refuse(400, { error: read.error });
     const { diagnostics, version, platform, locale } = read.value;
+    // The header decided the brake; the body cannot claim the other kind.
+    const kind = manual ? 'manual' : 'auto';
     const made = await createSupportIssue({
       base: FORGEJO_BASE,
       repo: SUPPORT_INTAKE_REPO,
       token: SUPPORT_INTAKE_TOKEN,
-      title: SUPPORT_DIAG_AUTO_TITLE,
-      body: diagnosticsReportBody({ version, platform, locale, device: diagnosticsDeviceTag(nodeCreateHash, deviceId) }),
+      title: SUPPORT_DIAG_TITLES[kind],
+      body: diagnosticsReportBody({
+        diagnostics, version, platform, locale, kind,
+        alId: currentAlId(deviceId, 'person'),
+        device: diagnosticsDeviceTag(nodeCreateHash, deviceId),
+      }),
       timeoutMs: 30_000,
     });
     if (!made.ok) {
-      console.warn(`[diagnose-auto] issue not created: ${made.error}`);
+      console.warn(`[diagnose-${kind}] issue not created: ${made.error}`);
       return refuse(502, { error: made.error });
     }
-    const up = made.number === null ? { ok: false } : await anhangHochladen({
-      base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
-      issue: made.number, buf: Buffer.from(diagnostics, 'utf8'), mime: 'text/plain', name: SUPPORT_DIAG_NAME,
-      timeoutMs: ANHANG_UPLOAD_TIMEOUT_MS,
-    });
-    // The issue stands either way; without its file it says so in the log, and
-    // the device's next report comes tomorrow as usual.
-    if (!up.ok) console.warn(`[diagnose-auto] issue #${made.number ?? '?'}: ${SUPPORT_DIAG_NAME} not stored`);
-    else console.log(`[diagnose-auto] issue #${made.number} created`);
+    console.log(`[diagnose-${kind}] issue #${made.number ?? '?'} created`);
     return reply(200, { ok: true });
   }
 

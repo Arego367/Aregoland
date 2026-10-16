@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -23141,7 +23141,7 @@
+     const slots = [];
+     for (const [map, key, lim, error] of [
+       manual
+-        ? [diagManualDeviceRateLimit, deviceId, SUPPORT_DIAG_MANUAL_LIMITS.perDevice, 'manual_rate_limited']
++        ? [diagAutoDeviceRateLimit, deviceId, SUPPORT_DIAG_AUTO_LIMITS.perDevice, 'daily_done']
+         : [diagAutoDeviceRateLimit, deviceId, SUPPORT_DIAG_AUTO_LIMITS.perDevice, 'daily_done'],
+       [diagAutoIpRateLimit, callerIp(req), SUPPORT_DIAG_AUTO_LIMITS.perIp, 'rate_limited'],
+       [diagAutoGlobalRateLimit, 'all', SUPPORT_DIAG_AUTO_LIMITS.global, 'rate_limited'],

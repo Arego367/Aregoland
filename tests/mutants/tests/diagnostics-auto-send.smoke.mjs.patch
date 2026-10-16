@@ -1,0 +1,11 @@
+--- a/src/app/lib/diagnostics-auto-send.ts
++++ b/src/app/lib/diagnostics-auto-send.ts
+@@ -115,7 +115,7 @@
+       headers: {
+         "Content-Type": "application/json",
+         "x-session-token": token,
+-        ...(manual ? { "x-diagnostics-kind": "manual" } : {}),
++        ...({}),
+       },
+       body: JSON.stringify({
+         diagnostics,

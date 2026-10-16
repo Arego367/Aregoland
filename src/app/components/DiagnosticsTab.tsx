@@ -1,8 +1,10 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, TriangleAlert } from "lucide-react";
+import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, TriangleAlert, SendHorizontal } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
+import Button from "./Button";
+import InlineError from "./InlineError";
 import SettingsCard from "./SettingsCard";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
@@ -10,7 +12,7 @@ import CallDiagnosticsSection from "./settings/CallDiagnosticsSection";
 import ProbeSection from "./settings/ProbeSection";
 import { snapshotPushState, diagnosticsEnabledSummary, setAllDiagnosticsEnabled } from "@/app/lib/diagnostics";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
-import { isDiagnosticsAutoSendOn, setDiagnosticsAutoSend, lastDiagnosticsAutoSend } from "@/app/lib/diagnostics-auto-send";
+import { isDiagnosticsAutoSendOn, setDiagnosticsAutoSend, lastDiagnosticsAutoSend, sendDiagnosticsNow, type SendNowOutcome } from "@/app/lib/diagnostics-auto-send";
 import { formatDateTime } from "@/app/lib/clock-format";
 
 /**
@@ -35,6 +37,11 @@ import { formatDateTime } from "@/app/lib/clock-format";
  * Tag an die Entwickler, diagnostics-auto-send.ts) mit dem ehrlichen Hinweis
  * direkt darunter — jeder Tester sieht ihn, bevor er eine Sonde öffnet. Nach der
  * Phase verschwinden Schalter und Hinweis (Card 2.3.6).
+ *
+ * 3329af — „Jetzt senden" (Aras 3329ae): ein Knopf, der alles Mitgeschriebene
+ * sofort an die Entwickler schickt, als Text mit der AL-ID. In jeder Phase —
+ * es ist die eigene Geste des Menschen wie „Teilen". Das automatische Senden
+ * läuft seitdem stündlich statt täglich.
  *
  * Struktur A: eine Kartenliste aus CollapsibleSection(variant="card"); je Sonde
  * eine Karte, immer nur eine offen (gemeinsamer Akkordeon-Zustand).
@@ -78,13 +85,27 @@ export default function DiagnosticsTab({
   const lastSent = DEVELOPMENT_PHASE ? lastDiagnosticsAutoSend() : null;
   const autoSendDesc = autoSend
     ? lastSent
-      ? t("settings.diagnostics.autoSend.onLast", { when: formatDateTime(lastSent, { dateStyle: "medium", timeStyle: "short" }) })
-      : t("settings.diagnostics.autoSend.on")
+      ? t("settings.diagnostics.autoSend.onHourlyLast", { when: formatDateTime(lastSent, { dateStyle: "medium", timeStyle: "short" }) })
+      : t("settings.diagnostics.autoSend.onHourly")
     : t("settings.diagnostics.autoSend.off");
   const handleAutoSend = useCallback(() => {
     setDiagnosticsAutoSend(!autoSend);
     setAutoSend(!autoSend);
   }, [autoSend]);
+
+  // 3329af — „Jetzt senden": one send at a time; the answer stands below the button.
+  const [sendState, setSendState] = useState<"idle" | "sending" | SendNowOutcome>("idle");
+  const handleSendNow = useCallback(() => {
+    setSendState("sending");
+    void sendDiagnosticsNow()
+      .then((outcome) => setSendState(outcome))
+      .catch(() => setSendState("failed"));
+  }, []);
+  const sendError = sendState === "nothing" ? t("settings.diagnostics.sendNow.nothing")
+    : sendState === "no-session" ? t("settings.diagnostics.sendNow.noSession")
+      : sendState === "too-often" ? t("settings.diagnostics.sendNow.tooOften")
+        : sendState === "failed" ? t("settings.diagnostics.sendNow.failed")
+          : null;
 
   const handleMaster = useCallback(() => {
     setAllDiagnosticsEnabled(summary.on < summary.total);
@@ -107,7 +128,7 @@ export default function DiagnosticsTab({
           <p className="text-sm text-fg-muted">{t("settings.diagnostics.intro")}</p>
 
           <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
-            {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhase" : "settings.diagnostics.areaHint")}
+            {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhaseHourly" : "settings.diagnostics.areaHint")}
           </NoticeBox>
 
           {/* 2166 — Automatisch senden + der ehrliche Hinweis, nur in der Entwicklungsphase. */}
@@ -126,10 +147,36 @@ export default function DiagnosticsTab({
                 </div>
               </SettingsCard>
               <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
-                {t("settings.diagnostics.devPhaseNotice")}
+                {t("settings.diagnostics.devPhaseNoticeHourly")}
               </NoticeBox>
             </>
           )}
+
+          {/* 3329af — „Jetzt senden": alles Mitgeschriebene sofort an die Entwickler. */}
+          <SettingsCard>
+            <div className="flex items-start gap-3">
+              <SectionTile icon={SendHorizontal} tone="green" />
+              <div className="flex-1 min-w-0 space-y-2">
+                <div>
+                  <p className="text-sm font-medium text-fg">{t("settings.diagnostics.sendNow.title")}</p>
+                  <p className="text-xs text-fg-muted mt-0.5">{t("settings.diagnostics.sendNow.desc")}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleSendNow}
+                  disabled={sendState === "sending"}
+                  aria-describedby={sendError ? "diag-send-now-error" : undefined}
+                >
+                  {sendState === "sending" ? t("settings.diagnostics.sendNow.sending") : t("settings.diagnostics.sendNow.button")}
+                </Button>
+                <p role="status" className="text-xs text-fg-muted">
+                  {sendState === "sent" ? t("settings.diagnostics.sendNow.sent") : null}
+                </p>
+                <InlineError id="diag-send-now-error">{sendError}</InlineError>
+              </div>
+            </div>
+          </SettingsCard>
 
           {/* 637 — Master-Schalter: alle Diagnosen auf einen Schlag ein/aus. */}
           <SettingsCard>
