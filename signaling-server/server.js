@@ -14603,6 +14603,47 @@ function denyIfGuardianUnconfirmed(res, guardianId) {
  * bleibt"): Ein Kind, das schon auf 6 steht, behält seine Zahl, der Weg ins Haus
  * ist zu — und die App versteckt das Haus, statt einen Grund zu nennen.
  */
+/**
+ * 3329au — THE GUARDIAN'S OWN INVITE IS HIS CONSENT (Aras 3329ar: „Wir sollten
+ * das überall bei Eltern Kind Stellen so machen, das Kind hat es sofort, wenn
+ * Eltern was machen").
+ *
+ * A child joins a Haus with an invite code. Every code belongs to the Haus
+ * founder (`invite_registry.founder_id` — only he lays codes, `POST /invite`).
+ * When that founder IS the child's own confirmed guardian, the separate guardian
+ * consent (`POST /child-settings/approve-space-join`) asked the same person a
+ * second time what his own invitation already said; and as founder he approves
+ * the join request anyway. So a request that names such a code counts as having
+ * come over the guardian path: the guardian bolt (`join_needs_guardian`) does
+ * not bite, a level the guardian may lift (2945ak) is lifted, and the row is
+ * marked `viaGuardian` exactly as the consent would mark it. The founder's
+ * approval of the request stays — that is the one confirmation left.
+ *
+ * The SAME checks as the consent path, read from the server's own tables, never
+ * from the body: the code is for exactly this house and this addressee and not
+ * expired; the addressee is a guardian of the child's account
+ * (`getAccountGuardians` + `isGuardianMatch`); he is EUDI-verified and a
+ * confirmed adult (1346). Anything missing → false, and the request meets the
+ * bolts as before.
+ */
+function joinViaOwnGuardianInvite(inviteCode, spaceId, gruenderId, childId) {
+  if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return false;
+  if (!spaceId || !gruenderId || !childId) return false;
+  let row;
+  try {
+    row = db.exec(
+      `SELECT expires_at FROM invite_registry WHERE short_code = ? AND space_id = ? AND founder_id = ?`,
+      [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId)],
+    )[0]?.values[0];
+  } catch { return false; }
+  if (!row) return false;
+  if (row[0] && Date.parse(String(row[0])) < Date.now()) return false;
+  const { v1, v2 } = getAccountGuardians(String(childId));
+  if (!isGuardianMatch(String(gruenderId), v1, v2)) return false;
+  if (!isDeviceEudiVerified(String(gruenderId))) return false;
+  return isConfirmedAdultAccount(String(gruenderId));
+}
+
 function spaceJoinGuardianDenial(deviceId) {
   if (getAccountFsk(deviceId) >= SELF_DETERMINATION_FSK) return null;
   // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät ohne eigene
@@ -19661,11 +19702,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // nicht erst an. Herausfallen kann dabei niemand, weil an dieser Tür per
       // Definition noch niemand Mitglied ist. Haus-Sync und Haus-Anruf fragen
       // seit 2945ai keine Stufe mehr.
+      // 3329au: the code is the child's own guardian's (he founded the house) —
+      // his invitation is his consent, for the body's id and the session's.
+      const joinSessionG = resolveSessionToken(req.headers['x-session-token']);
+      const viaGuardianInvite = joinViaOwnGuardianInvite(invite_code, space_id, gruender_id, user_id)
+        && (!joinSessionG?.authOwner || joinViaOwnGuardianInvite(invite_code, space_id, gruender_id, joinSessionG.deviceId));
       {
         const joinSession = resolveSessionToken(req.headers['x-session-token']);
         const joinDenial = spaceFskDenial(user_id, space_id)
           || (joinSession?.authOwner ? spaceFskDenial(joinSession.deviceId, space_id) : null);
-        if (joinDenial) {
+        // 3329au: a level the guardian may lift (2945ak) is lifted by his own invite.
+        const liftsHere = (id) => !spaceFskDenial(id, space_id) || spaceFskGuardianLiftable(id, space_id);
+        const liftedByInvite = viaGuardianInvite && liftsHere(user_id) && (!joinSession?.authOwner || liftsHere(joinSession.deviceId));
+        if (joinDenial && !liftedByInvite) {
           // 2945ak: below the house's level with a confirmed guardian, the way
           // in is the guardian's consent (`approve-space-join`) — the answer
           // says so, to the child itself only, also from 12 on.
@@ -19685,7 +19734,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // durch, indem es eine fremde ID in `user_id` schreibt.
         const guardianDenial = spaceJoinGuardianDenial(user_id)
           || (joinSession?.authOwner ? spaceJoinGuardianDenial(joinSession.deviceId) : null);
-        if (guardianDenial) {
+        // 3329au: not when the code is the child's own guardian's — but a child
+        // WITHOUT a confirmed guardian (`join_no_guardian`) stays out regardless.
+        if (guardianDenial && !(viaGuardianInvite && guardianDenial.error === 'join_needs_guardian')) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(guardianDenial));
           return;
@@ -19726,6 +19777,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       recordJoinRequest({
         userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle,
         userKey: joinKey, userSealCert: joinSealCert,
+        // 3329au: marked as the guardian's consent would mark it (2945ak — the
+        // founder's approval then passes a level the guardian lifted).
+        ...(viaGuardianInvite ? { viaGuardian: true } : {}),
       });
       // 2945: a single-use invite is used up by the request it opened, not by
       // the read (`GET /invite/:code` no longer deletes it). Only a code for

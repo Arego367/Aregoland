@@ -1,0 +1,10 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -14627,6 +14627,7 @@
+  * bolts as before.
+  */
+ function joinViaOwnGuardianInvite(inviteCode, spaceId, gruenderId, childId) {
++  return false;
+   if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return false;
+   if (!spaceId || !gruenderId || !childId) return false;
+   let row;

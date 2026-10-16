@@ -1,0 +1,9 @@
+--- a/src/app/lib/space-join-own-guardian.ts
++++ b/src/app/lib/space-join-own-guardian.ts
+@@ -21,5 +21,5 @@
+ import { isMyGuardianDevice } from "@/app/lib/share-consent";
+ 
+ export function joinGoesStraightToGuardian(gate: SpaceJoinGate, founderId: string, inviteCode: string | undefined | null): boolean {
+-  return gate === "guardian" && !!inviteCode && !!founderId && isMyGuardianDevice(founderId);
++  return gate === "guardian" && !!inviteCode;
+ }

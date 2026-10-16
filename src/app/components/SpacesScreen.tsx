@@ -83,6 +83,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
+import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
 import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
@@ -3865,7 +3866,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // AL-ID) und reist verschlossen über den Verwalter zum Gründer.
     // 2945ak: a house above the own level goes over the guardian at every age.
     const gate = needsGuardian ? spaceJoinGateAboveLevel() : joinGate;
-    if (gate !== 'free') {
+    // 3329au: the code is my own guardian's (he founded the house) — his
+    // invitation is his consent; the request goes straight to him as founder.
+    if (gate !== 'free' && !joinGoesStraightToGuardian(gate, founderId, inviteCode)) {
       setJoinSubmitting(false);
       if (gate === 'blocked') {
         // Ohne Verwalter gibt es niemanden, der zustimmen könnte. Kein „warte
