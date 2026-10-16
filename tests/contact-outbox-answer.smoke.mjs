@@ -62,6 +62,9 @@
 //       server never hands without a reason (the owner has no pair with the
 //       adder), so the owner never heard of it (4:P20). Counter-check: a
 //       target that is neither learned nor saved still waits in the outbox.
+//   W17 (3347j) a saved key that does not certify the target's id (a broken
+//       entry, `{}`, or another device's key) is no key: nothing is posted,
+//       the request waits in the outbox instead of failing.
 //
 // Prüft die ECHTEN Module (`contact-pairing.ts`, `contact-outbox.ts`); gestellt
 // sind nur `localStorage`, `fetch` und `window`.
@@ -609,6 +612,20 @@ reset();
   await pairing.sendContactRequest(me, fremd.deviceId);
   ok(!calls.some((c) => c.url.includes("/contact-request/")) && jobs("contact-request", fremd.deviceId).length === 1,
     "W16 counter-check: no key anywhere → nothing posted, the request waits");
+}
+
+// ── W17 (3347j) ────────────────────────────────────────────────────────────
+for (const [label, keyOf] of [["{}", () => ({})], ["another device's key", (other) => other.publicKeyJwk]]) {
+  reset();
+  antwort = { delivered: true };
+  const owner = await makeDevice("Owner");
+  const other = await makeDevice("Other");
+  localStorage.setItem("aregoland_contacts", JSON.stringify([
+    { deviceId: owner.deviceId, displayName: "Owner", publicKeyJwk: keyOf(other), addedAt: new Date().toISOString() },
+  ]));
+  const r = await pairing.sendContactRequest(me, owner.deviceId);
+  ok(r.ok && !calls.some((c) => c.url.includes(`/contact-request/${owner.deviceId}`)) && jobs("contact-request", owner.deviceId).length === 1,
+    `W17 a saved key that does not certify the id (${label}): nothing posted, the request waits`);
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Pruefung(en) rot`);

@@ -538,9 +538,13 @@ export async function sendContactRequest(
   // owner before asking) brings its key along — checked against its id when it
   // was saved. Without this the request waited in the outbox for a presence key
   // that a page with no reason to watch the owner never learns.
-  const savedKey = (from
+  // 3347j: checked again HERE, like the handed key — a stored entry is not
+  // proof (an old or broken one, e.g. `{}`, is truthy and would seal the
+  // request with garbage: „failed" instead of the outbox wait).
+  const storedKey = (from
     ? findIdentityContact(from, targetDeviceId)?.publicKeyJwk
     : loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk) ?? null;
+  const savedKey = storedKey && await isKeySelfCertifying(targetDeviceId, storedKey) ? storedKey : null;
   const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId) ?? handedKey ?? savedKey;
   const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId, from)
     .find((i) => i.kind === "contact-request")?.spaceId;
