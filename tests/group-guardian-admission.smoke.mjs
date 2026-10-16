@@ -354,6 +354,30 @@ ok(aufnahme.heldGroupInvitation(G3)?.fromInvitation === true && aufnahme.heldGro
   });
   await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
   ok(!gruppeInDerGruppe(G2d) && aufnahme.heldGroupInvitation(G2d) !== null, "2u held from somebody else: still waits for the guardian");
+
+  // 3347q: a held invitation from Papa whose proof no longer holds (here: the
+  // founder proof of ANOTHER group) brings no group — and leaves no yes
+  // behind: the drain stored it before the proof was checked again.
+  alsMia();
+  addGuardianAnchor(PAPA.deviceId);
+  const G2v = await evasGruppe();
+  const fremd = await evasGruppe();
+  aufnahme.holdGroupInvitation({
+    groupId: G2v, name: "Familie", members: mitglieder,
+    founderProof: (await baueEinladung(fremd, mitglieder)).groupMeta.founderProof,
+    senderDeviceId: PAPA.deviceId, fromInvitation: true, heldAt: Date.now(), guardianAsked: true,
+  });
+  await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+  ok(!gruppeInDerGruppe(G2v), "2v [core] Papa's held invitation with a proof that no longer holds: no group");
+  ok(!aufnahme.isGroupAdmittedByGuardian(G2v), "2v [core] …and no yes stays behind for that group (3347q)");
+  aufnahme.holdGroupInvitation({
+    groupId: G2v, name: "Familie", members: mitglieder,
+    founderProof: (await baueEinladung(G2v, mitglieder)).groupMeta.founderProof,
+    senderDeviceId: EVA, fromInvitation: true, heldAt: Date.now(), guardianAsked: true,
+  });
+  await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+  ok(!gruppeInDerGruppe(G2v) && aufnahme.heldGroupInvitation(G2v) !== null,
+    "2w [core] so a later valid invitation to it from somebody else still waits for the guardian (3347q)");
 }
 
 // ── 3) The guardian's yes ──────────────────────────────────────────────────

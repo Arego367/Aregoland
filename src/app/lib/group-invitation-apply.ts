@@ -39,6 +39,7 @@ import {
   isGroupInvitationDismissed,
   loadHeldGroupInvitations,
   mayJoinGroup,
+  clearGroupAdmission,
   undismissGroupInvitation,
   type HeldGroupInvitation,
 } from "@/app/lib/group-guardian-admission";
@@ -327,6 +328,8 @@ async function drainOnce(
     // 3329ar: a held invitation from my own guardian (one parked before this
     // rule) is his yes as well — it goes in now instead of waiting for a
     // second confirmation. The sender was bound to the transport when parked.
+    // 3347q: was the yes already here, or does THIS run store it?
+    const admittedBefore = mayJoinGroup(inv.groupId);
     if (!admitIfInvitedByGuardian(inv.groupId, inv.senderDeviceId, inv.senderDeviceId)) {
       if (groupAdmission() === "guardian" && !inv.guardianAsked) {
         parkGroupInvitation(inv, {
@@ -337,6 +340,11 @@ async function drainOnce(
       continue;
     }
     const result = await applyHeldGroupInvitation(inv, me);
+    // 3347q: the yes was stored (and sent to my other devices) before the
+    // invitation's proof was checked again. If the proof no longer holds, no
+    // group comes of it — and the yes must not stay behind, or a later
+    // invitation to the same group from anybody would find the door open.
+    if (result === null && !admittedBefore) clearGroupAdmission(inv.groupId);
     // 2950e: not written — it stays held, the next drain tries again.
     if (result === INVITATION_NOT_STORED) continue;
     // Dropped either way: applied, or its proof no longer holds — the same
