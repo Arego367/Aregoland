@@ -18,6 +18,18 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The test build names the app the file picker resolves to (cover sheet
+         3338); without these the package filter of Android 11+ hides it. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.provider.action.PICK_IMAGES" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

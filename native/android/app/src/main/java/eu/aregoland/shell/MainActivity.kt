@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.util.Log
 import android.view.Gravity
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -17,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
+import android.widget.Toast
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.NativeHttp
 import java.io.File
@@ -243,6 +246,16 @@ class MainActivity : Activity() {
             }
         }
 
+        /**
+         * A chooser that takes only pictures and videos opens the system photo
+         * picker (MediaStore.ACTION_PICK_IMAGES, built in from Android 13 — the
+         * shell's minimum); everything else keeps the document picker that
+         * createIntent() builds (ACTION_GET_CONTENT). Cover sheet 3338: on a
+         * child phone under Family Link, the document picker is a foreign app
+         * that falls under the expired screen-time limit ("Die Zeit ist um")
+         * while Aregoland itself is always allowed. The test build names the
+         * package the picker resolves to, so the phone shows which app it is.
+         */
         override fun onShowFileChooser(
             webView: WebView,
             filePathCallback: ValueCallback<Array<Uri>>,
@@ -250,10 +263,12 @@ class MainActivity : Activity() {
         ): Boolean {
             fileCallback?.onReceiveValue(null)
             fileCallback = filePathCallback
-            val pick = fileChooserParams.createIntent()
-            if (fileChooserParams.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
-                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
+            val multiple = fileChooserParams.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+            val pick = mediaPickerIntent(fileChooserParams.acceptTypes, multiple)
+                ?: fileChooserParams.createIntent().also {
+                    if (multiple) it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+            if (BuildConfig.DEBUG) showPickerTarget(pick)
             return try {
                 startActivityForResult(pick, FILE_CHOOSER_REQUEST)
                 true
@@ -262,6 +277,27 @@ class MainActivity : Activity() {
                 false
             }
         }
+    }
+
+    /** The photo picker for an accept list of only image and video types, else null. */
+    private fun mediaPickerIntent(acceptTypes: Array<String>, multiple: Boolean): Intent? {
+        val types = acceptTypes.flatMap { it.split(',') }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (types.isEmpty()) return null
+        val images = types.all { it.startsWith("image/") }
+        val videos = types.all { it.startsWith("video/") }
+        if (!types.all { it.startsWith("image/") || it.startsWith("video/") }) return null
+        val intent = Intent(MediaStore.ACTION_PICK_IMAGES)
+        if (images) intent.type = "image/*" else if (videos) intent.type = "video/*"
+        if (multiple) intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
+        return intent
+    }
+
+    /** Test build only: which app the picker intent starts (cover sheet 3338, step 1). */
+    private fun showPickerTarget(intent: Intent) {
+        val target = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+        val line = "picker ${intent.action} -> ${target?.packageName ?: "none"}/${target?.name ?: ""}"
+        Log.i("AregolandShell", line)
+        Toast.makeText(this, line, Toast.LENGTH_LONG).show()
     }
 
     private fun androidPermissionFor(resource: String): String =
