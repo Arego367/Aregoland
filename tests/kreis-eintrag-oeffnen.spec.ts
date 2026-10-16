@@ -24,6 +24,13 @@
  * wird erst aus `invitations` aufgelöst; fällt diese Auflösung weg, bleibt die
  * Zeile stumm, während die drei anderen weiter gehen.
  *
+ * 3347t (after 3336f, 5.66): a appointment set ONLY for the others
+ * (`organizerAttending: false`) stands in no own view — not in the day list,
+ * not in the month, not under the card's „+N weitere" (that opens the
+ * calendar, where it does not stand). The card keeps it as its own row, and
+ * that row is the one way to it: its detail opens and edits. A normal own
+ * appointment of the group goes on as before.
+ *
  * Läuft als:  npx playwright test tests/kreis-eintrag-oeffnen.spec.ts
  */
 
@@ -87,18 +94,18 @@ async function seedGroup(page: Page): Promise<void> {
  * false`) und an drei verschiedenen späteren Tagen liegen — genau der Fall aus
  * dem Befund. Zwei stehen in der Karte, der dritte fällt unter „+1 weiterer".
  */
-async function seedKindTermine(page: Page, tage: string[]): Promise<void> {
-  await page.evaluate(({ tage: t, kind }) => {
+async function seedKindTermine(page: Page, tage: string[], attending: boolean[] = tage.map(() => false), titel = 'Zahnarzt Emi'): Promise<void> {
+  await page.evaluate(({ tage: t, kind, attending: a, titel: tl }) => {
     const me = JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
     localStorage.setItem('aregoland_calendar_events', JSON.stringify(
       t.map((tag, i) => ({
-        id: `ev-1329-${i}`, title: `Zahnarzt Emi ${i + 1}`, date: tag, startTime: '15:00',
+        id: `ev-1329-${i}`, title: `${tl} ${i + 1}`, date: tag, startTime: '15:00',
         duration: '1h', reminder: 'none', color: 'blue',
         invitees: [{ deviceId: kind, displayName: 'Emi', status: 'pending' }],
-        organizerDeviceId: me.deviceId, organizerAttending: false,
+        organizerDeviceId: me.deviceId, organizerAttending: a[i],
       })),
     ));
-  }, { tage, kind: KIND_ID });
+  }, { tage, kind: KIND_ID, attending, titel });
 }
 
 /**
@@ -141,11 +148,11 @@ test('Termin nur fürs Kind: Zeile antippen öffnet den Termin und lässt ihn be
   await oeffneGruppenKarte(page);
 
   await page.locator('button[aria-label="Termin Zahnarzt Emi 1 öffnen"]').click();
+  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+  await expect(page.locator('button', { hasText: 'Zahnarzt Emi 1' })).toHaveCount(0);
 
-  // 1) Der Alltag steht auf dem Tag DES TERMINS, nicht auf heute — sonst stünde
-  //    der Termin gar nicht in der Tages-Blase.
-  const inTagesListe = page.locator('button', { hasText: 'Zahnarzt Emi 1' });
-  await expect(inTagesListe.first()).toBeVisible();
+  // 1) 3347t (3336f, 5.66): nur fürs Kind gestellt — er steht in KEINER eigenen
+  //    Ansicht, auch nicht in der Tages-Liste des Alltags.
 
   // 2) Und das Detail steht offen — mit Bearbeiten UND Entfernen, den beiden
   //    Wegen, die dem Nutzer gefehlt haben. Gemessen wird an den Knöpfen: das
@@ -176,7 +183,9 @@ test('„+1 weiterer Eintrag" springt auf den Tag des ersten verdeckten Termins'
   await bootApp(page);
   await seedGroup(page);
   const tage = [tagIn(2), tagIn(5), tagIn(9)];
-  await seedKindTermine(page, tage);
+  // Eigene Termine (ich bin dabei): nur die stehen auch im Kalender, nur sie
+  // fallen unter „+N weitere" (3347t, 3336f).
+  await seedKindTermine(page, tage, [true, true, true]);
   await oeffneGruppenKarte(page);
 
   // Die Karte zeigt zwei Zeilen; der dritte Termin liegt unter dem Sammel-Link.
@@ -275,4 +284,30 @@ test('Listen-Zeile öffnet den Listen-Editor', async ({ page }) => {
 
   await page.locator('button[aria-label="Liste Schulsachen öffnen"]').click();
   await expect(page.getByRole('dialog', { name: 'Liste bearbeiten' })).toBeVisible();
+});
+
+test('3347t: ein nur fürs Kind gestellter Termin bleibt als eigene Zeile, statt unter „+N weitere" zu verschwinden', async ({ page }) => {
+  await bootApp(page);
+  await seedGroup(page);
+  // Zwei eigene Termine vorne, der nur-fürs-Kind-Termin als dritter.
+  await seedKindTermine(page, [tagIn(2), tagIn(5), tagIn(9)], [true, true, false]);
+  await oeffneGruppenKarte(page);
+  await expect(page.locator('button[aria-label="Termin Zahnarzt Emi 3 öffnen"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: /weiterer? Eintrag|weitere Einträge/ })).toHaveCount(0);
+  // Und die Zeile führt zu ihm: das Detail mit Bearbeiten.
+  await page.locator('button[aria-label="Termin Zahnarzt Emi 3 öffnen"]').click();
+  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+});
+
+test('3347t: die Monats-Ansicht zeigt den eigenen Termin, den nur fürs Kind gestellten nicht', async ({ page }) => {
+  await bootApp(page);
+  await seedGroup(page);
+  // Beide HEUTE, damit sie im sichtbaren Monat stehen.
+  await seedKindTermine(page, [tagIn(0), tagIn(0)], [true, false], 'Monatstermin');
+  await page.goto('/');
+  await page.getByTestId('dashboard-tile-calendar').click();
+  await page.getByRole('button', { name: 'Ansicht: Alltag' }).click();
+  await page.getByRole('menuitem', { name: 'Monat' }).click();
+  await expect(page.getByText('Monatstermin 1').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Monatstermin 2')).toHaveCount(0);
 });

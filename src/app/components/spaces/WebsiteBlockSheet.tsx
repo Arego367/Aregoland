@@ -148,7 +148,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
       { key: "text", label: "Text", form: "multiline", rows: 6,
         hint: "Zeilen bleiben Zeilen — eine nummerierte Anleitung steht so da, wie du sie schreibst." },
       { key: "invite", label: "Einladungslink", inputMode: "url", einladung: true,
-        placeholder: "https://aregoland.de/?invite=…",
+        placeholder: "https://app.aregoland.eu/?invite=…",
         hint: "Erzeuge im Haus eine Einladung und füge ihren Link hier ein. Sie gilt, solange dein Gerät die App mindestens alle 3 Tage öffnet." },
     ],
   },
@@ -290,7 +290,7 @@ export default function WebsiteBlockSheet({
       }
     });
     // 3312ab: eine Einladung wird in die Form gebracht, die der Server nimmt —
-    // die App teilt sie als `aregoland.de/?invite=…`. Was keine Einladung eines
+    // die App teilt sie als `app.aregoland.eu/?invite=…` (3337). Was keine Einladung eines
     // Aregoland-Hauses ist, wird hier schon abgewiesen.
     const bereinigt: Werte = { ...werte };
     for (const f of formular.felder ?? []) {
