@@ -474,9 +474,24 @@ export function activeWishNode(space: Space, nodeId: string): WishNode | null {
   return g && g.moderates && g.byId === space.founderId && !!g.writeProof ? g : null;
 }
 
-/** All nodes that moderate the Wünsche of this house now. */
+/**
+ * All nodes that moderate the Wünsche of this house now — one per node, its
+ * grant as `activeWishNode` reads it.
+ *
+ * 3299u: this used to keep a record only if `activeWishNode(…) === g`. Both
+ * sides come from `readWishRecords`, which parses the list fresh on every
+ * call, so the two were never the same object and the list was always empty:
+ * a member's own wish never went to the node and reached it only with the
+ * founder's next snapshot.
+ */
 export function activeWishNodes(space: Space): WishNode[] {
-  return readWishRecords<WishNode>("node", space.id).filter((g) => activeWishNode(space, g.nodeId) === g);
+  const out = new Map<string, WishNode>();
+  for (const g of readWishRecords<WishNode>("node", space.id)) {
+    if (out.has(g.nodeId)) continue;
+    const active = activeWishNode(space, g.nodeId);
+    if (active) out.set(g.nodeId, active);
+  }
+  return [...out.values()];
 }
 
 /** The member a device writes for: its roster id, or the founder's id. A moderating node writes for itself. */

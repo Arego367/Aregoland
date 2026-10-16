@@ -261,6 +261,31 @@ console.log("\n── the switch-off reaches the node (3004) ──");
   globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
 }
 
+console.log("\n── a member's own wish goes straight to the node (3299u) ──");
+{
+  // Seen on dev (3299u): with the node switched on, a plain member's wish
+  // reached the node only with the founder's next snapshot. Here: Anna holds
+  // the founder's grant and writes a wish — it must be posted to the node.
+  const posted = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/space-node-send")) posted.push(JSON.parse(init.body));
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  store.set("aregoland_session_token", "tok-3299u");
+  await receiveAs(anna, add("node", await signed(founder, "node", grant(true, Date.now()))), founder.deviceId);
+  await actAs(anna);
+  ok(!!activeWishNode(space(), NODE), "Anna holds the founder's grant: the node moderates");
+  const { postWish, readWishRules } = await import("../src/app/lib/space-wishes.ts");
+  const r = await postWish(SPACE, { text: "Mehr Kanäle bitte", category: readWishRules(SPACE).categories[0] });
+  for (let i = 0; i < 200 && posted.length === 0; i++) await new Promise((res) => setTimeout(res, 10));
+  ok(r.ok, `Anna's wish is written (${r.reason ?? "ok"})`);
+  const toNode = posted.find((b) => b.node_id === NODE && b.space_id === SPACE);
+  ok(!!toNode, "… and posted to the node at once, not only with the founder's next snapshot");
+  const opened = toNode ? await openSealed(node.privJwk, NODE, toNode.enc) : null;
+  ok(opened?.op === "add" && opened.record_kind === "wish" && opened.record.text === "Mehr Kanäle bitte", "the node opens it: Anna's wish");
+  globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
+}
+
 console.log("\n── the node decides as the app does (2702y) ──");
 {
   const M = await import("../daemon/wishes-moderation.js");
