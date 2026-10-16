@@ -178,6 +178,7 @@ import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-c
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
+import { mayChangeGroupAreas } from "@/app/lib/group-area-gate";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
@@ -2789,18 +2790,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     // Bereichs-Einschalt-Stand (11.17): geteilte Gruppen-Eigenschaft (LWW).
-    // Nur ein MITGLIED der Gruppe darf ihn setzen — Absender konto-gebunden zum
-    // Transport-Peer UND Mitglied von config.groupId.
+    // Absender konto-gebunden zum Transport-Peer. 3329at (Aras: „Das sollte nur
+    // der Gründer machen können, nicht egal wer"): nur der EIGENTÜMER der Gruppe
+    // (die Rolle `owner` in meinem Spiegel — nach einer Übergabe der neue) darf
+    // ihn setzen; bis 3329at genügte jedes Mitglied.
     manager.onGroupAreaConfig((roomId, msg) => {
       if (!msg?.config?.groupId) return;
       const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      const isMember = loadGroupMembers(msg.config.groupId).some(
-        (m) => m.deviceId === msg.senderDeviceId || isSenderAccountProven(m.deviceId, msg.senderDeviceId),
-      );
-      if (!isMember) return;
+      if (!mayChangeGroupAreas(msg.config.groupId, msg.senderDeviceId)) return;
       // 2950c: `setBy` ist der belegte Absender; der Stempel wird in der Lib geprüft.
       applyIncomingGroupAreaConfig(msg.config, msg.senderDeviceId);
     });

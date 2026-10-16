@@ -1,0 +1,10 @@
+--- a/src/app/lib/group-area-gate.ts
++++ b/src/app/lib/group-area-gate.ts
+@@ -23,6 +23,6 @@
+ export function mayChangeGroupAreas(groupId: string, senderDeviceId: string): boolean {
+   if (!groupId || !senderDeviceId) return false;
+   return loadGroupMembers(groupId).some(
+-    (m) => m.role === "owner" && (m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId)),
++    (m) => (m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId)),
+   );
+ }

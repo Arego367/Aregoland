@@ -4898,8 +4898,11 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
           actionAriaLabel={t("kreis.membersRowAria", { name: group.name })}
           onAction={onOpenMembers}
         />
-        {/* Speaks of switches — a removed member has none (0.1.78). */}
-        {!membershipEnded && <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>}
+        {/* Speaks of switches — a removed member has none (0.1.78). 3329at (Aras:
+            „Das sollte nur der Gründer machen können, nicht egal wer"): only the
+            owner switches the shared areas; a member sees which ones the group
+            has and keeps hiding and sorting for himself. */}
+        {!membershipEnded && <p className="text-xs text-fg-muted">{t(iAmOwner ? "kreis.areaManageHint" : "kreis.areaManageHintMember")}</p>}
         <p className="text-xs text-fg-muted">{t("kreis.areaOrderHint")}</p>
         {/* Steht nur da, wenn es etwas zurückzusetzen gibt — sonst wäre es ein
             Knopf ohne Wirkung. Leichte Aktion → `ghost` (0.1.7). */}
@@ -4927,7 +4930,7 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
                 desc={a.desc}
                 enabled={enabled.has(a.key)}
                 hidden={hidden.has(a.key)}
-                onToggle={membershipEnded ? undefined : (on) => toggle(a.key, on)}
+                onToggle={membershipEnded || !iAmOwner ? undefined : (on) => toggle(a.key, on)}
                 onUnhide={() => unhide(a.key)}
               />
             ))}
