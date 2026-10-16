@@ -7932,6 +7932,15 @@
     "takeName": "Vor- und Nachname",
     "takeStatus": "Info / Status",
     "createFoot": "Eigener Schlüssel, eigene AL-ID.",
-    "createdNotSwapped": "„{{nick}}“ ist angelegt und liegt bereit. Das Haus „{{haus}}“ hat nicht gewechselt — auf der Karte kannst du es noch einmal versuchen."
+    "createdNotSwapped": "„{{nick}}“ ist angelegt und liegt bereit. Das Haus „{{haus}}“ hat nicht gewechselt — auf der Karte kannst du es noch einmal versuchen.",
+    "joinUseMain": "Hauptprofil verwenden",
+    "joinUseMainOn": "Das Haus sieht dein Hauptprofil: {{main}}",
+    "joinUseMainOff": "Aus: Das Haus sieht ein eigenes Profil mit eigener AL-ID, nicht dein Hauptprofil.",
+    "joinWhich": "Mit welchem Profil?",
+    "joinNew": "Neues Profil",
+    "joinNickLabel": "Dein Spitzname in diesem Haus",
+    "joinNickPlaceholder": "z. B. {{nick}}",
+    "joinAlwaysMainNote": "Mit deinem Hauptprofil — so ist es bei deinem Profil eingestellt.",
+    "joinNewFailed": "Das Profil ließ sich nicht anlegen. Es wurde nichts gesendet."
   }
 }

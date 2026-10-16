@@ -27,7 +27,12 @@ import {
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
-import { loadIdentity, isChildAccount, loadAlId, type LinkedChild, type UserIdentity } from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, loadAlId, getEudiHash, type LinkedChild, type UserIdentity } from "@/app/auth/identity";
+import { getDeviceTrust } from "@/app/auth/device-trust";
+import { getIdentity } from "@/app/lib/identities/registry";
+import { loadJoinAlwaysMain } from "@/app/lib/identities/join-main-setting";
+import JoinProfileChoice from "./profile/JoinProfileChoice";
+import { INITIAL_JOIN_CHOICE, bindJoinProfile, effectiveJoinPick, joinChoiceExists, type JoinChoice } from "@/app/lib/identities/join-profile";
 import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
@@ -2951,6 +2956,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     needsGuardian?: boolean;
   } | null>(null);
   const [joinFullNameInput, setJoinFullNameInput] = useState("");
+  // 3301 (U3): which own identity joins (sheet Profile-3217 ways 2/3).
+  const [joinChoice, setJoinChoice] = useState<JoinChoice>(INITIAL_JOIN_CHOICE);
   const [joinSubmitting, setJoinSubmitting] = useState(false);
 
   // ── Space Call State ──
@@ -3813,6 +3820,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Aufgabe 415: Beitritts-Bestätigung öffnen. Zeigt dem Anfragenden die
   // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
   // im Dialog wird die Anfrage tatsächlich gesendet (submitPendingJoin).
+  useEffect(() => { setJoinChoice(INITIAL_JOIN_CHOICE); }, [pendingJoin?.spaceId]);
+
+  /**
+   * 3301 (U3): may this join offer a profile? From 12 (`account:identity-create`),
+   * and only where no guardian stands on the way — a request through the
+   * guardian would show him the profile (CEO 3301ab: a 12–17 profile is never
+   * his to see). The setting „immer mit dem Hauptprofil" leaves only its note.
+   */
+  const joinChoiceShown = (pj: { needsGuardian?: boolean } | null): boolean =>
+    !!pj && hasFskFor("account:identity-create") && !pj.needsGuardian && joinGate === 'free'
+    && (loadJoinAlwaysMain() || joinChoiceExists(!!getEudiHash() && getDeviceTrust()));
+
   const openJoinDialog = useCallback((info: {
     spaceId: string; spaceName: string; founderId: string; requirement?: JoinIdentityRequirement; inviteCode?: string; needsGuardian?: boolean;
   }) => {
@@ -3833,10 +3852,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // immer 'self' (selbst angegeben) — der EUDI-geprüfte Pfad dockt später daran an.
   const submitPendingJoin = useCallback(async () => {
     if (!pendingJoin) return;
-    // 3301 (H1): the join goes out under the identity bound to this house
-    // (3301 U3 binds it before the join); without a binding, the page's.
+    // 3301 (U3): a profile chosen in the dialog is bound to the Haus BEFORE the
+    // request — the request then goes out under it (H1: the join uses the
+    // identity bound to the house), with its key, its name, its bundle. If the
+    // request does not go out, the binding is taken back; a profile made here
+    // stays and lies ready.
+    let undoJoinBinding = () => {};
+    if (joinChoiceShown(pendingJoin) && !loadJoinAlwaysMain()) {
+      setJoinSubmitting(true);
+      setJoinError(null);
+      const bound = await bindJoinProfile(pendingJoin.spaceId, joinChoice, !!getEudiHash() && getDeviceTrust());
+      if (bound.status === "failed") {
+        setJoinSubmitting(false);
+        setJoinError(t('ownProfiles.joinNewFailed'));
+        return;
+      }
+      if (bound.status === "bound") undoJoinBinding = bound.undo;
+    }
+    // 3301 (H1): the join goes out under the identity bound to this house.
     const identity = meIn(pendingJoin.spaceId);
-    if (!identity) return;
+    if (!identity) { undoJoinBinding(); setJoinSubmitting(false); return; }
     const { spaceId, spaceName, founderId, requirement, inviteCode, needsGuardian } = pendingJoin;
     let user_name = "";
     let name_kind: 'none' | 'displayName' | 'fullName' = 'displayName';
@@ -3926,6 +3961,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // of a throw that left the dialog button busy for good.
     const joinAuth = tryOwnerAuth(identity);
     if (!joinAuth) {
+      undoJoinBinding();
       setJoinSubmitting(false);
       setJoinError(t('spaces.joinFailedIdentity'));
       return;
@@ -3956,6 +3992,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setPendingJoin(null);
       setJoinFullNameInput("");
     } else {
+      undoJoinBinding();
       // Jeder Grund bekommt seinen eigenen Satz, und jeder sagt, wer ihn
       // auflösen kann (**P14**). Vorher stand hier für ALLE Fälle „konnte nicht
       // gesendet werden. Bitte versuche es erneut" — ein Rat, der bei einem
@@ -3973,7 +4010,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         t('spaces.joinFailedServer', { code: versuch.code ?? '' })
       );
     }
-  }, [pendingJoin, meIn, joinFullNameInput, t, joinGate]);
+  }, [pendingJoin, meIn, joinFullNameInput, t, joinGate, joinChoice]);
 
   /**
    * 1515: Das Kind nimmt seine eigene Bitte an die Verwalter zurück. Danach
@@ -8989,6 +9026,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!pendingJoin) return null;
     const req = pendingJoin.requirement;
     const fullNameMissing = req === 'fullName' && !joinFullNameInput.trim();
+    // 3301 (U3): the profile part and the name it brings.
+    const choiceShown = joinChoiceShown(pendingJoin);
+    const alwaysMain = loadJoinAlwaysMain();
+    const canCreate = !!getEudiHash() && getDeviceTrust();
+    const asProfile = choiceShown && !alwaysMain && !joinChoice.useMain;
+    const pick = asProfile ? effectiveJoinPick(joinChoice, canCreate) : null;
+    const nickMissing = pick === "neu" && !joinChoice.nick.trim();
+    const joinName = !asProfile ? ownDisplayName()
+      : pick === "neu" ? (joinChoice.nick.trim() || "—")
+      : (getIdentity(pick ?? "")?.nickname ?? "");
     const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); setJoinError(null); } };
     return (
       <AdaptiveSheet open onClose={close} size="md" className="space-y-4">
@@ -8996,6 +9043,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <UserPlus size={18} aria-hidden="true" />
           {t('spaces.joinConfirmTitle', { name: pendingJoin.spaceName })}
         </DialogTitle>
+
+        {choiceShown && (
+          <JoinProfileChoice
+            choice={joinChoice}
+            onChange={setJoinChoice}
+            alwaysMain={alwaysMain}
+            canCreate={canCreate}
+            mainLabel={[ownDisplayName(), loadAlId()].filter(Boolean).join(" · ")}
+            mainNick={ownDisplayName()}
+          />
+        )}
 
         {req === 'none' && (
           <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqNone')}</p>
@@ -9011,7 +9069,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   leeres Feld unter der Beschriftung „Dein Anzeigename" sieht
                   kaputt aus — darum dieselbe Kaskade wie überall sonst:
                   echter Name → lesbare AL-ID → „Unbekannt". */}
-              <p className="text-sm text-fg font-medium">{ownDisplayName()}</p>
+              <p className="text-sm text-fg font-medium">{joinName}</p>
             </div>
           </div>
         )}
@@ -9044,7 +9102,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             size="md"
             className="flex-1"
             onClick={submitPendingJoin}
-            disabled={joinSubmitting || fullNameMissing}
+            disabled={joinSubmitting || fullNameMissing || nickMissing}
             aria-describedby={joinError ? "join-absage" : undefined}
           >
             {t('spaces.joinConfirmButton')}
