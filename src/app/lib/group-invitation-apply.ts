@@ -32,6 +32,7 @@ import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   retireHeldGroupInvitation,
   groupAdmission,
+  markGroupAdmittedByGuardian,
   heldGroupInvitation,
   heldInvitationRosterDigest,
   holdGroupInvitation,
@@ -55,6 +56,35 @@ import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
+import { isSenderMyGuardian } from "@/app/lib/share-consent";
+
+/**
+ * 3329ar — THE GUARDIAN'S OWN INVITATION IS HIS YES (Aras: „wenn ich als
+ * Elternteil das mache, wieso muss ich es nochmal zustimmen? Das sollte sofort
+ * klappen … das Kind hat es sofort, wenn Eltern was machen").
+ *
+ * May this device take the group in now? Yes when it may anyway
+ * (`mayJoinGroup`), and also when the invitation comes from one of its own
+ * guardians: then the question „does my guardian agree?" is answered by the
+ * invitation itself, and asking him again was the double confirmation Aras
+ * found unbearable. The yes is stored like a signed one
+ * (`markGroupAdmittedByGuardian`, it travels to the child's other devices) so
+ * every later way — group message, device sync, a second invitation — finds it.
+ *
+ * WHO COUNTS as the guardian: `isSenderMyGuardian` — an anchored guardian whose
+ * account the sender is PROVEN to belong to (the transport peer, or for a held
+ * invitation the sender that was bound to the transport when it was parked),
+ * any of his devices, any of the child's guardians. The same bar as the
+ * guardian's shares that go in without asking (4.105). Only for the `guardian`
+ * verdict: a child without a confirmed guardian (`none`) is not let in by
+ * anybody's invitation, and from 12 the child decides itself anyway.
+ */
+export function admitIfInvitedByGuardian(groupId: string, senderDeviceId: string, transportPeer: string | null): boolean {
+  if (mayJoinGroup(groupId)) return true;
+  if (groupAdmission() !== "guardian" || !senderDeviceId) return false;
+  if (!isSenderMyGuardian(senderDeviceId, transportPeer)) return false;
+  return markGroupAdmittedByGuardian(groupId);
+}
 
 /**
  * Hold the invitation, and ask the guardians if there are any who may answer.
@@ -266,7 +296,10 @@ async function drainOnce(
 ): Promise<AppliedGroupInvitation[]> {
   const applied: AppliedGroupInvitation[] = [];
   for (const inv of loadHeldGroupInvitations()) {
-    if (!mayJoinGroup(inv.groupId)) {
+    // 3329ar: a held invitation from my own guardian (one parked before this
+    // rule) is his yes as well — it goes in now instead of waiting for a
+    // second confirmation. The sender was bound to the transport when parked.
+    if (!admitIfInvitedByGuardian(inv.groupId, inv.senderDeviceId, inv.senderDeviceId)) {
       if (groupAdmission() === "guardian" && !inv.guardianAsked) {
         parkGroupInvitation(inv, {
           me: me.deviceId,

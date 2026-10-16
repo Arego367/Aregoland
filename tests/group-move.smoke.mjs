@@ -845,7 +845,7 @@ const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
 const entferntModul = await import("../src/app/lib/group-removal.ts");
 // 1730: Wer eine unbekannte Gruppe aufnehmen darf, fragt der Zweig seitdem hier.
 const aufnahmeModul = await import("../src/app/lib/group-guardian-admission.ts");
-const { parkGroupInvitation } = await import("../src/app/lib/group-invitation-apply.ts");
+const { parkGroupInvitation, admitIfInvitedByGuardian } = await import("../src/app/lib/group-invitation-apply.ts");
 
 /** Den Empfangs-Zweig aus dem Hook schneiden — Klammern gezählt, nicht geraten. */
 function schneideEmpfangsWeg() {
@@ -866,7 +866,7 @@ const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
 const empfangsBausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahmeModul,
-  parkGroupInvitation,
+  parkGroupInvitation, admitIfInvitedByGuardian,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs, NO_NAME, isSenderAccountBound, isSenderAccountProven,
@@ -1816,7 +1816,7 @@ warnPoint(umzugsZweig.includes("!isBoundGroupId(movedFrom)"),
 // meinen Bestand — er läge dann unter einer Kennung, zu der es keine Gruppe
 // gibt. Läuft er VOR der Meta, kann er seinen `movedFrom`-Stempel nicht setzen,
 // und das Zweitgerät des Mitglieds erfährt nie vom Umzug.
-const iSchranke = handlerSrc.indexOf("if (!groupKnown && !mayJoinGroup(evt.groupId)) {");
+const iSchranke = handlerSrc.indexOf("if (!groupKnown && !admitIfInvitedByGuardian(evt.groupId, evt.senderDeviceId, transportPeer)) {");
 const iMeta = handlerSrc.indexOf("if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {");
 const iUmzug = handlerSrc.indexOf("if (isMove) followGroupMove(movedFrom, evt.groupId);");
 const iSpiegel = handlerSrc.indexOf("if (loadGroupMembers(evt.groupId).length === 0) {");

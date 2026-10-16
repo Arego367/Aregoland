@@ -45,8 +45,8 @@ import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId, isMemberOfAnyGroup,
 } from "@/app/lib/menschen-group-members";
-import { retireHeldGroupInvitation, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
-import { drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
+import { retireHeldGroupInvitation, heldGroupInvitation } from "@/app/lib/group-guardian-admission";
+import { admitIfInvitedByGuardian, drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { staggerConnects, preferRooms, CONNECT_STAGGER_WINDOW_MS, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
@@ -3309,7 +3309,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         broughtMembers: msg.members,
         matches: isSenderAccountProven,
       };
-      const mayBootstrap = mayJoinGroup(msg.groupId);
+      // 3329ar: the first message coming from my own guardian is his yes too.
+      const mayBootstrap = admitIfInvitedByGuardian(msg.groupId, msg.senderDeviceId ?? '', senderCheck.transportPeer);
       if (!isGroupMessageSenderAuthorized({ ...senderCheck, allowBootstrap: mayBootstrap })) {
         // Nur das Ja fehlt? Dann fragt dieses Gerät den Verwalter — einmal je
         // Gruppe: das Paket kommt wieder, bis es abgelegt ist, und jede
@@ -3896,7 +3897,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // again, his earlier yes ended with the membership.
         const rejoining = !isMove && groupMembershipEnded(evt.groupId, me.deviceId);
         const groupKnown = !rejoining && (members.length > 0 || loadGroupMeta(evt.groupId) !== null || isMove);
-        if (!groupKnown && !mayJoinGroup(evt.groupId)) {
+        // 3329ar: invited by my own guardian → his invitation is his yes, the
+        // group comes into being now (`admitIfInvitedByGuardian`).
+        if (!groupKnown && !admitIfInvitedByGuardian(evt.groupId, evt.senderDeviceId, transportPeer)) {
           // 1950: JEDES Urteil, das nicht `self` ist, wird hier GEPARKT — nicht
           // nur `guardian`. Bis dahin stand an dieser Stelle ein `return`, und
           // für `none` war die Einladung damit weg: kein Spiegel, nichts
@@ -4064,7 +4067,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // guardian like any invitation. The owner's `group_announce` to me
         // carries the whole invitation and is parked there; this event adds
         // nothing then.
-        if (wasEnded && isMyGroupEntry(evt.member.deviceId, me.deviceId) && !mayJoinGroup(evt.groupId)) return FILED;
+        if (wasEnded && isMyGroupEntry(evt.member.deviceId, me.deviceId) && !admitIfInvitedByGuardian(evt.groupId, evt.senderDeviceId, transportPeer)) return FILED;
         addGroupMember(evt.groupId, {
           deviceId: evt.member.deviceId,
           displayName: evt.member.displayName,

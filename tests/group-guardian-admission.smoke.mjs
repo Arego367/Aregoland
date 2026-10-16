@@ -72,7 +72,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL
 const buehne = (cond, msg) => { if (!cond) { console.error("STAGE DOES NOT STAND:", msg); process.exit(1); } };
 
 const aufnahme = await import("../src/app/lib/group-guardian-admission.ts");
-const { parkGroupInvitation, drainHeldGroupInvitations } = await import("../src/app/lib/group-invitation-apply.ts");
+const { parkGroupInvitation, drainHeldGroupInvitations, admitIfInvitedByGuardian } = await import("../src/app/lib/group-invitation-apply.ts");
 const gruppenModul = await import("../src/app/lib/menschen-group-members.ts");
 const chatModul = await import("../src/app/lib/chats.ts");
 const raumModul = await import("../src/app/lib/room-id.ts");
@@ -166,7 +166,7 @@ const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "the event handler could be cut out of the hook");
 const bausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahme,
-  parkGroupInvitation,
+  parkGroupInvitation, admitIfInvitedByGuardian,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs, NO_NAME, isSenderAccountBound, isSenderAccountProven,
@@ -304,6 +304,56 @@ ok(aufnahme.heldGroupInvitation(G3)?.fromInvitation === true && aufnahme.heldGro
   ok(applied.length === 1 && gruppeInDerGruppe(G3d),
     "2n the person goes through a door afterwards: the held invitation becomes the group");
   ok(aufnahme.heldGroupInvitation(G3d) === null, "2o …and is used up");
+}
+
+// 3329ar — THE GUARDIAN'S OWN INVITATION IS HIS YES (Aras: „wenn ich als
+// Elternteil das mache, wieso muss ich es nochmal zustimmen?"). Invited by an
+// anchored guardian over his own line: the group is there at once, nothing is
+// held, nobody is asked. Not confirmed (1346): held as before.
+{
+  const { addGuardianAnchor } = await import("../src/app/lib/guardian-anchors.ts");
+  const papaRaum = `${MIA.deviceId}:${PAPA.deviceId}`;
+  const vonPapa = async (g) => ({ ...(await baueEinladung(g, [...mitglieder, { deviceId: PAPA.deviceId, displayName: "Papa", role: "member" }])), senderDeviceId: PAPA.deviceId, senderName: "Papa" });
+  alsMia();
+  buehne(addGuardianAnchor(PAPA.deviceId), "stage: Papa is anchored on Mia's device");
+  const G = await evasGruppe();
+  await empfange(papaRaum, await vonPapa(G));
+  ok(gruppeInDerGruppe(G), "2p invited by her own guardian: the group is there at once (3329ar)");
+  ok(aufnahme.heldGroupInvitation(G) === null && !loadGuardianRelays().some((i) => i.payload?.t === "group_join_request"),
+    "2q …nothing held and nobody asked — no second confirmation");
+  ok(aufnahme.isGroupAdmittedByGuardian(G), "2r …and his yes is stored like a signed one (it travels to her other devices)");
+
+  alsMia({ confirmed: false });
+  addGuardianAnchor(PAPA.deviceId);
+  const G2b = await evasGruppe();
+  await empfange(papaRaum, await vonPapa(G2b));
+  ok(!gruppeInDerGruppe(G2b) && aufnahme.heldGroupInvitation(G2b) !== null,
+    "2s a guardian the server has not confirmed: his invitation is held like anybody's (1346)");
+
+  // An invitation from Papa parked before this rule (Mia's two in 3329) goes in at the next drain.
+  alsMia();
+  addGuardianAnchor(PAPA.deviceId);
+  const G2c = await evasGruppe();
+  aufnahme.holdGroupInvitation({
+    groupId: G2c, name: "Familie", members: mitglieder,
+    founderProof: (await baueEinladung(G2c, mitglieder)).groupMeta.founderProof,
+    senderDeviceId: PAPA.deviceId, fromInvitation: true, heldAt: Date.now(), guardianAsked: true,
+  });
+  const angewandt = await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+  ok(angewandt.length === 1 && gruppeInDerGruppe(G2c) && aufnahme.heldGroupInvitation(G2c) === null,
+    "2t a held invitation from her guardian becomes the group at the next drain — no waiting for his second yes");
+
+  // Counter-probe: the same held invitation from somebody else stays held.
+  alsMia();
+  addGuardianAnchor(PAPA.deviceId);
+  const G2d = await evasGruppe();
+  aufnahme.holdGroupInvitation({
+    groupId: G2d, name: "Familie", members: mitglieder,
+    founderProof: (await baueEinladung(G2d, mitglieder)).groupMeta.founderProof,
+    senderDeviceId: EVA, fromInvitation: true, heldAt: Date.now(), guardianAsked: true,
+  });
+  await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+  ok(!gruppeInDerGruppe(G2d) && aufnahme.heldGroupInvitation(G2d) !== null, "2u held from somebody else: still waits for the guardian");
 }
 
 // ── 3) The guardian's yes ──────────────────────────────────────────────────
@@ -448,6 +498,18 @@ function kindHandler() {
     await kindHandler().handleChildGroupJoinApproved(ja.message);
     ok(!gruppeInDerGruppe(g), "3m beside a proven roster, a stranger's signed yes still does not count");
   }
+  {
+    // 3329ar: the invitation itself from Papa's PROVEN second device is his yes.
+    store.clear();
+    const g = await evasGruppe();
+    store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA_HANDY.deviceId], guardian_confirmed: true }));
+    FSK(6);
+    buehne(addGuardianAnchor(PAPA_HANDY.deviceId), "3n the linking device is anchored");
+    buehne(await handleIncomingDeviceRoster(PAPA_HANDY.deviceId, papaKonto.msg), "3n Papa's attested roster arrives");
+    const einladung = { ...(await baueEinladung(g, [...mitglieder, { deviceId: PAPA_PC.deviceId, displayName: "Papa", role: "member" }])), senderDeviceId: PAPA_PC.deviceId, senderName: "Papa" };
+    await empfange(`${MIA.deviceId}:${PAPA_PC.deviceId}`, einladung);
+    ok(gruppeInDerGruppe(g) && aufnahme.heldGroupInvitation(g) === null, "3n invited from Papa's PROVEN second device: the group is there at once (3329ar)");
+  }
 }
 
 // 2950e: the yes covers the roster it was asked about, and ends with the membership.
@@ -490,7 +552,7 @@ function kindHandler() {
   ok(!!zweig.node, "4a stage: the message handler is cut out of the hook");
   const echt = await R.importsFor(HOOK, [
     "loadIdentity", "ownIdentityForRoom", "notYetFiled", "neverFiled", "groupRemovedByMe", "getPeerIdFromRoomId", "loadGroupMembers",
-    "isSenderAccountProven", "mayJoinGroup", "isGroupMessageSenderAuthorized", "heldGroupInvitation",
+    "isSenderAccountProven", "admitIfInvitedByGuardian", "isGroupMessageSenderAuthorized", "heldGroupInvitation",
     "evaluateGroupFounderBinding", "parkGroupInvitation", "NO_NAME", "GROUP_WAITS_FOR_GUARDIAN_WHY",
     "GROUP_SENDER_NOT_LINE_WHY", "GROUP_SENDER_NOT_MEMBER_WHY", "GROUP_SENDER_NOT_BROUGHT_WHY", "NO_IDENTITY_WHY",
   ]);
@@ -516,7 +578,7 @@ function kindHandler() {
     FSK(6);
     const vorher = await fahre(g);
     ok(JSON.stringify(vorher.antwort) === JSON.stringify(echt.notYetFiled(echt.GROUP_WAITS_FOR_GUARDIAN_WHY)),
-      "4b BEFORE the yes the first message stops with the guardian's reason (`mayJoinGroup`, the same question as the invitation)");
+      "4b BEFORE the yes the first message stops with the guardian's reason (`admitIfInvitedByGuardian`, the same question as the invitation)");
     ok(!vorher.weiter, "4c …and never reaches the group mirror");
     ok(aufnahme.heldGroupInvitation(g)?.fromInvitation === false, "4c' …and the group is held, not dropped");
     aufnahme.markGroupAdmittedByGuardian(g);

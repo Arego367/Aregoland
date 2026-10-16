@@ -72,7 +72,7 @@ const raeume = await import("../src/app/lib/room-id.ts");
 const anker = await import("../src/app/lib/group-founder-binding.ts");
 const entfernt = await import("../src/app/lib/group-removal.ts");
 const aufnahme = await import("../src/app/lib/group-guardian-admission.ts");
-const { parkGroupInvitation, drainHeldGroupInvitations } = await import("../src/app/lib/group-invitation-apply.ts");
+const { parkGroupInvitation, drainHeldGroupInvitations, admitIfInvitedByGuardian } = await import("../src/app/lib/group-invitation-apply.ts");
 const { createGroupWithCard } = await import("../src/app/lib/group-create-request.ts");
 const helfer = await import("../src/app/lib/app-helpers.ts");
 const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
@@ -234,7 +234,7 @@ buehne(empfangsQuelle.length > 1000, "der Empfangs-Weg konnte aus dem Hook gesch
 const toasts = [];
 const empfange = baue(empfangsQuelle, {
   ...gruppen, ...chats, ...raeume, ...anker, ...entfernt, ...aufnahme,
-  parkGroupInvitation, loadIdentity, ownIdentityForRoom,
+  parkGroupInvitation, admitIfInvitedByGuardian, loadIdentity, ownIdentityForRoom,
   getPeerIdFromRoomId: helfer.getPeerIdFromRoomId,
   resolveGroupSenderName: helfer.resolveGroupSenderName,
   ownShareableName: helfer.ownShareableName,
