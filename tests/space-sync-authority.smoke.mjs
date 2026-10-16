@@ -13,6 +13,11 @@
 //   3. `is_child` never comes from the wire (union path and old-sender path).
 //   4. Join-request quick accept: the server's answer decides — a refused
 //      `respondJoinRequest` writes no roster and sends no house state; a
+//      (3329az: the approval itself moved into `space-join-approve.ts`; here
+//      the handler's part is driven — card, accept through
+//      `approveJoinRequestFromStore`, its refusal said, my own child taken in
+//      without a card. The roster half runs against the real function in
+//      `tests/space-join-approve.smoke.mjs`.) A
 //      repeated accept adds no second entry; a frame without a pending server
 //      row shows no card.
 //
@@ -146,9 +151,9 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
   const SPACE = "S-2945";
   const ME = "FOUNDER-DEV";
   const JOINER = "JOINER-DEV";
-  const mkScope = ({ serverRows, approved }) => {
+  const mkScope = ({ serverRows, approved, ownChild = false }) => {
     let spaces = [{ id: SPACE, founderId: ME, name: "Haus", members: [{ deviceId: ME, role: "founder" }] }];
-    const calls = { writes: 0, syncs: [], toasts: [], respond: 0 };
+    const calls = { writes: 0, syncs: [], toasts: [], respond: 0, approve: [] };
     const scope = {
       admitInboxMessage: () => ({ pass: true }),
       // 3301 (F6): no frame here is another own identity's.
@@ -173,7 +178,10 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
       notifySpacesChanged: () => {},
       sendSpaceSyncTo: async (to) => { calls.syncs.push(to); },
       redistributeFolderKeysToMember: async () => {},
-      joinApprovesInFlight: new Set(), // 2943 C7: one approval at a time per request
+      // 3329az: the approval lives in space-join-approve.ts — recorded here.
+      approveJoinRequestFromStore: async (_id, r) => { calls.respond++; calls.approve.push(r); return approved; },
+      mayAutoApproveOwnChild: () => ownChild,
+      getChildDisplayName: () => "Mia",
       setToast: (t) => calls.toasts.push(t),
       setSpaceDeepLink: () => {},
       setCurrentScreen: () => {},
@@ -195,23 +203,30 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
     ok(!!card, "stage: a pending server row shows the card");
     ok(card && card.text === "spaceInbox.joinRequestFrom", "the card text comes from the language file");
     if (card) { await card.onAction(); await settle(); }
-    ok(calls.respond === 1, "stage: accept asks the server");
-    ok(calls.writes === 0 && !roster().some(m => m.deviceId === JOINER), "a refused accept writes no roster entry");
-    ok(calls.syncs.length === 0, "a refused accept sends no house state");
+    ok(calls.respond === 1, "stage: accept asks the server (through approveJoinRequestFromStore)");
+    ok(calls.approve[0]?.user_name === "Jo", "the accept carries the SERVER row, not the frame (its name is the row's)");
+    ok(calls.writes === 0 && !roster().some(m => m.deviceId === JOINER), "the handler itself writes no roster entry");
     ok(calls.toasts.some(t => t.text === "spaceInbox.joinAcceptFailed"), "a refused accept says so");
   }
-  // b) the server approves: one entry, one sync; a second tap adds no second entry.
+  // b) the server approves: no failure is said, a second tap asks again (the
+  //    function itself adds no second entry — space-join-approve.smoke).
   {
-    const { scope, calls, roster } = mkScope({ serverRows: [row], approved: true });
+    const { scope, calls } = mkScope({ serverRows: [row], approved: true });
     const run = drive(handler.text, scope, { name: LISTENER });
     run.value({ send() {} }, { data: JSON.stringify(frame) }, undefined);
     await settle();
     const card = calls.toasts.find(t => typeof t.onAction === "function");
     if (card) { await card.onAction(); await settle(); await card.onAction(); await settle(); }
-    const entries = roster().filter(m => m.deviceId === JOINER);
-    ok(entries.length === 1, `an approved accept adds exactly one entry, also on a second tap (got ${entries.length})`);
-    ok(entries[0]?.displayName === "Jo", "the roster name comes from the server row, not from the frame");
-    ok(calls.syncs.filter(t => t === JOINER).length === 2, "the joiner gets the house state (again on the second tap)");
+    ok(calls.respond === 2 && !calls.toasts.some(t => t.text === "spaceInbox.joinAcceptFailed"), "an approved accept says no failure; a second tap asks again");
+  }
+  // b2) 3329az: my own child over the guardian path — taken in, no card, one line that it is in.
+  {
+    const { scope, calls } = mkScope({ serverRows: [row], approved: true, ownChild: true });
+    const run = drive(handler.text, scope, { name: LISTENER });
+    run.value({ send() {} }, { data: JSON.stringify(frame) }, undefined);
+    await settle();
+    ok(calls.respond === 1 && !calls.toasts.some(t => typeof t.onAction === "function"), "my own child: approved without a card (3329az)");
+    ok(calls.toasts.some(t => t.text === "spaceInbox.ownChildJoined"), "…and I am told that it is in");
   }
   // c) no pending server row: no card at all.
   {

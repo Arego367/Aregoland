@@ -84,5 +84,23 @@ ok(house().members.some((m) => m.deviceId === MIA && m.role === "guest"), "Mia s
 await approveOwnChildrenJoinRequests(identity);
 ok(house().members.filter((m) => m.deviceId === MIA).length === 1, "a second run adds no second entry");
 
+// Moved here from space-sync-authority part 4 (3329az): the server's answer
+// decides — a refused approval writes no roster; the roster name is the
+// SERVER row's.
+{
+  const { approveJoinRequestFromStore } = await import("../src/app/lib/space-join-approve.ts");
+  world();
+  globalThis.fetch = async (url) => /\/join-request\/respond$/.test(String(url))
+    ? new Response(JSON.stringify({ error: "no_pending_request" }), { status: 403 })
+    : new Response("{}", { status: 200 });
+  const refused = await approveJoinRequestFromStore(identity, row({ user_id: FREMD, user_name: "Jo" }));
+  ok(refused === false && !house().members.some((m) => m.deviceId === FREMD), "a refused approval answers false and writes no roster entry");
+  globalThis.fetch = async (url) => /\/join-request\/respond$/.test(String(url))
+    ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+    : new Response("{}", { status: 200 });
+  ok(await approveJoinRequestFromStore(identity, row({ user_id: FREMD, user_name: "Jo" })), "an approved one answers true");
+  ok(house().members.find((m) => m.deviceId === FREMD)?.displayName === "Jo", "the roster name comes from the server row");
+}
+
 console.log(`\nspace-join-approve.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
