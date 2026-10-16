@@ -396,6 +396,60 @@ function kindHandler() {
   ok(!gruppeInDerGruppe(g), "3j a yes signed for ANOTHER child: outside");
 }
 
+// 3329: the yes given on the guardian's SECOND device (Aras' PC; first seen as
+// 2170 „I confirm on the Windows app and nothing happens"). The child anchored
+// the device that linked it; the PC got the request through the relay like
+// every guardian device and signed with its own key. Until 3329 the child asked
+// `getVerwalter().includes(parent_id)` alone, dropped the yes as
+// `not_my_guardian`, never acknowledged it — „Antwort in Zustellung" for good.
+// Now a device PROVEN to be of the anchored guardian's account carries it (a
+// real attested roster, received the real way); an unproven one still does not.
+{
+  const { attestedAccount } = await import("./harness/attested-roster.mjs");
+  const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
+  const { addGuardianAnchor } = await import("../src/app/lib/guardian-anchors.ts");
+  const papaKonto = await attestedAccount(); // clears the store — before Mia's world
+  const PAPA_HANDY = { ...papaKonto.main, displayName: "Papa", keyType: "jwk" };
+  const PAPA_PC = { ...papaKonto.second, displayName: "Papa", keyType: "jwk" };
+  const miaMitPapasHandy = async ({ roster }) => {
+    store.clear();
+    const g = await evasGruppe();
+    store.set("aregoland_identity", JSON.stringify({
+      ...MIA, is_child: true, guardians: [PAPA_HANDY.deviceId], guardian_confirmed: true,
+    }));
+    FSK(6);
+    buehne(addGuardianAnchor(PAPA_HANDY.deviceId), "3k the linking device is anchored on Mia's device");
+    if (roster) buehne(await handleIncomingDeviceRoster(PAPA_HANDY.deviceId, papaKonto.msg), "3k Papa's attested roster arrives");
+    aufnahme.holdGroupInvitation({
+      groupId: g, name: "Familie", members: mitglieder,
+      founderProof: (await baueEinladung(g, mitglieder)).groupMeta.founderProof,
+      senderDeviceId: EVA, fromInvitation: true, heldAt: Date.now(),
+    });
+    return g;
+  };
+  {
+    const g = await miaMitPapasHandy({ roster: true });
+    const ja = await jaVon(PAPA_PC, MIA.deviceId, g);
+    buehne(ja.held && ja.message?.parent_id === PAPA_PC.deviceId, "3k the PC holds its own signed yes");
+    await kindHandler().handleChildGroupJoinApproved(ja.message);
+    ok(gruppenModul.loadGroupMeta(g)?.name === "Familie" && aufnahme.heldGroupInvitation(g) === null,
+      "3k the yes from the guardian's PROVEN second device takes Mia in (3329)");
+  }
+  {
+    const g = await miaMitPapasHandy({ roster: false });
+    const ja = await jaVon(PAPA_PC, MIA.deviceId, g);
+    await kindHandler().handleChildGroupJoinApproved(ja.message);
+    ok(!gruppeInDerGruppe(g) && aufnahme.heldGroupInvitation(g) !== null,
+      "3l the same yes while nothing PROVES the PC is Papa's: outside, still held");
+  }
+  {
+    const g = await miaMitPapasHandy({ roster: true });
+    const ja = await jaVon(FREMD, MIA.deviceId, g);
+    await kindHandler().handleChildGroupJoinApproved(ja.message);
+    ok(!gruppeInDerGruppe(g), "3m beside a proven roster, a stranger's signed yes still does not count");
+  }
+}
+
 // 2950e: the yes covers the roster it was asked about, and ends with the membership.
 {
   const { g } = await miaMitGehaltenerEinladung();

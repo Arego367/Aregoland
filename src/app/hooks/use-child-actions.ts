@@ -73,6 +73,7 @@ import { savePendingRequest } from "@/app/lib/spaces-api";
 import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
 import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
+import { isMyGuardianDevice } from "@/app/lib/share-consent";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -2095,13 +2096,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
-    if (!getVerwalter().includes(parentId) || !isVerwalterConfirmedByServer()) {
+    // 3329: the guardian's second device carries the yes too (`isMyGuardianDevice`) —
+    // the signature below binds `parentId` to its self-certifying key.
+    if (!isMyGuardianDevice(parentId) || !isVerwalterConfirmedByServer()) {
       console.warn('[1730] child_group_join_approved von Nicht-Verwalter verworfen');
       // Two reasons in one bolt, and a person needs them apart: a yes from
       // somebody who is not a guardian of this child at all, or a yes from a
       // guardian whose bind the server has not confirmed (1346). The second is
       // the one that looks like „nothing happens" while everything else is right.
-      logGuardianAnswerIn(SORTE, getVerwalter().includes(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
+      logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
       return;
     }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
@@ -2227,9 +2230,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
-    if (!getVerwalter().includes(parentId) || !isVerwalterConfirmedByServer()) {
+    if (!isMyGuardianDevice(parentId) || !isVerwalterConfirmedByServer()) { // 3329: as the yes to an invitation
       console.warn('[1730o] child_group_create_approved von Nicht-Verwalter verworfen');
-      logGuardianAnswerIn(SORTE, getVerwalter().includes(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
+      logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
       return;
     }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')

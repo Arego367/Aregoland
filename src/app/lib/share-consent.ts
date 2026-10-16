@@ -308,6 +308,23 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountProven(gid, peerId));
 }
 
+/**
+ * 3329: May the guardian yes signed by `signerDeviceId` count as my guardian's?
+ * The anchored guardian device itself, or a device PROVEN to be of the same
+ * account ({@link isSenderMyGuardian}, the same carriers).
+ *
+ * Only for a yes whose signature is checked against a key self-certifying for
+ * `signerDeviceId` — that signature is what binds the id here, in place of the
+ * transport peer. Until 3329 the group yes asked `getVerwalter().includes`
+ * alone, so a yes given on the guardian's second device (Aras' PC, 2170 and
+ * 3329c) was dropped as `not_my_guardian`, unacknowledged, and stood at
+ * „Antwort in Zustellung" for good.
+ */
+export function isMyGuardianDevice(signerDeviceId: string): boolean {
+  if (!signerDeviceId) return false;
+  return getVerwalter().includes(signerDeviceId) || isSenderMyGuardian(signerDeviceId, signerDeviceId);
+}
+
 // ── Gruppen-Ausnahme (3212j) ─────────────────────────────────────────────────
 
 /**
