@@ -26,7 +26,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useState } from "react";
 import {
   Globe, FileText, Home, Star, MapPin, Newspaper, Calendar, Package,
-  Lock, Pencil, Trash2, Users, Link2,
+  Lock, Pencil, Trash2, Users, Link2, Smartphone,
 } from "lucide-react";
 import Button from "../Button";
 import InlineError from "../InlineError";
@@ -73,8 +73,18 @@ const BAUSTEINE: BausteinDef[] = [
     raus: ["Name des Verantwortlichen", "Anschrift", "Kontakt", "Vertretung, Register und Umsatzsteuer, wenn du sie einträgst"],
   },
   {
+    // 3312o (card 0.1.102): nur der Schalter. Text und Ziel des Knopfs stehen
+    // fest — kein Haus kann ihn woandershin zeigen lassen.
+    id: "app", name: "Zur App", ton: "indigo", icon: Smartphone,
+    raus: ["dass oben auf der Seite der Knopf „App öffnen“ steht — er führt zu app.aregoland.eu"],
+  },
+  {
     id: "willkommen", name: "Willkommen", ton: "teal", icon: Home,
     raus: ["die Überschrift", "deinen Text"],
+  },
+  {
+    id: "links", name: "Links", ton: "blue", icon: Link2,
+    raus: ["Titel und Adresse jedes Links"],
   },
   {
     id: "angebot", name: "Angebot", ton: "amber", icon: Star,
@@ -356,7 +366,7 @@ export default function WebsiteSection({
   function zeile(def: BausteinDef) {
     const an = !!bausteine[def.id]?.enabled;
     const inhalt = standVon(def);
-    const stand = standText(def, inhalt);
+    const stand = standText(def, inhalt, an);
     // Ein Baustein ohne eigene Felder (Kopfzeile, Termine, Dateien) hat nichts
     // zu bearbeiten — dort steht darum KEIN Stift. Lieber kein Knopf als einer,
     // der sich der Sprachausgabe ankündigt und dann schweigt (**R5**/**P14**).
@@ -808,8 +818,9 @@ function datum(iso: string): string {
 }
 
 /** Kurzer Stand einer Zeile — was drinsteht, nicht was möglich wäre. */
-function standText(def: BausteinDef, payload?: SiteBlockPayload): string {
+function standText(def: BausteinDef, payload: SiteBlockPayload | undefined, an: boolean): string {
   if (def.id === "kopf") return "Steht sonst in der Kopfzeile neben dem Namen";
+  if (def.id === "app") return an ? "An · Knopf „App öffnen“ oben auf der Seite" : "Aus";
   if (def.id === "termine") return "Die als öffentlich markierten Termine des Hauses";
   if (def.id === "dateien") return "Die freigegebenen Dateien des Hauses";
   if (!siteBlockHatInhalt(def.id, payload)) return "Noch nichts eingetragen";

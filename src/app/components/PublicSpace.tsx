@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
-  Download, Shield, Fingerprint,
+  Download, Shield, Fingerprint, SquareArrowRight, Link2, ArrowUpRight,
+  Smartphone, Monitor,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
-import Button from "./Button";
+import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
 
 /**
@@ -107,14 +108,17 @@ interface SiteBlock {
   phone?: string;
   email?: string;
   hours?: string;
-  items?: Array<{ title?: string; text?: string; date?: string }>;
+  items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
 }
 
+/** Größe für Menschen, deutsch geschrieben („9,5 MB“) — die Seite spricht nur Deutsch. */
 function formatBytes(n: number): string {
+  const zahl = (wert: number, stellen: number) =>
+    wert.toLocaleString("de-DE", { maximumFractionDigits: stellen });
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (n < 1024 * 1024) return `${zahl(n / 1024, 1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${zahl(n / (1024 * 1024), 1)} MB`;
+  return `${zahl(n / (1024 * 1024 * 1024), 2)} GB`;
 }
 
 /**
@@ -188,6 +192,209 @@ function BlockTitel({ children }: { children: React.ReactNode }) {
   return <h2 className="text-lg font-bold text-fg mb-3">{children}</h2>;
 }
 
+// ── Der Weg in die App (3312o, card 0.1.102) ─────────────────────────────────
+
+/**
+ * Wohin „App öffnen“ führt. Fest, für jedes Haus: der Baustein `app` hat keine
+ * Felder, also kann kein Haus den Knopf woandershin zeigen lassen.
+ */
+const APP_ADRESSE = "https://app.aregoland.eu";
+
+type Plattform = "android" | "windows" | "linux" | "mac";
+type Geraet = Plattform | "iphone" | "ipad";
+
+const PLATTFORM_NAME: Record<Plattform, string> = {
+  android: "Android", windows: "Windows", linux: "Linux", mac: "Mac",
+};
+const GERAET_NAME: Record<Geraet, string> = {
+  android: "Android-Handy", iphone: "iPhone", ipad: "iPad",
+  windows: "Windows-PC", linux: "Linux-PC", mac: "Mac",
+};
+
+/** Für welches System ist diese Datei? Aus der Endung — sonst gehört sie nicht in die App-Karte. */
+function plattformVonDatei(name: string): Plattform | null {
+  const n = name.toLowerCase();
+  if (n.endsWith(".apk")) return "android";
+  if (n.endsWith(".exe") || n.endsWith(".msi")) return "windows";
+  if (n.endsWith(".appimage") || n.endsWith(".deb")) return "linux";
+  if (n.endsWith(".dmg")) return "mac";
+  return null;
+}
+
+/**
+ * Welches Gerät hält der Besucher? Aus der Browser-Kennung. Ein iPad meldet sich
+ * seit iPadOS 13 als Mac — ein „Mac“ mit Touch ist darum ein iPad.
+ */
+function geraetVomBrowser(ua: string, touchPunkte: number): Geraet | null {
+  if (/android/i.test(ua)) return "android";
+  if (/iphone|ipod/i.test(ua)) return "iphone";
+  if (/ipad/i.test(ua) || (/macintosh/i.test(ua) && touchPunkte > 1)) return "ipad";
+  if (/windows/i.test(ua)) return "windows";
+  if (/macintosh|mac os x/i.test(ua)) return "mac";
+  if (/linux|x11|cros/i.test(ua)) return "linux";
+  return null;
+}
+
+type Download = NonNullable<PublicSpaceData["downloads"]>[number];
+
+/** `inert` als Attribut — React 18 kennt es nicht als Prop (Muster aus `LockShield`). */
+const INERT = { inert: "" } as unknown as { inert?: string };
+
+/**
+ * Die Karte „So fängst du an“ und die feste Leiste unten (Aras, 3312k: Karte
+ * UND Leiste). Die Leiste kommt, sobald der Knopf der Karte oben aus dem Bild
+ * ist, und geht wieder, wenn er zurück ist. Versteckt ist sie `inert`: kein
+ * zweiter Tab-Halt, nichts für die Sprachausgabe.
+ *
+ * Der Knopf führt in die APP, nicht ins Haus — ins Haus kommt man nur mit einer
+ * Einladung.
+ */
+function ZurApp({ programme }: { programme: Download[] }) {
+  const knopfRef = useRef<HTMLAnchorElement>(null);
+  const [leiste, setLeiste] = useState(false);
+
+  useEffect(() => {
+    const knopf = knopfRef.current;
+    if (!knopf || typeof IntersectionObserver === "undefined") return;
+    const beobachter = new IntersectionObserver(([eintrag]) => {
+      // Nur nach OBEN hinaus zählt: unter dem Bildrand (beim ersten Laden auf
+      // einem kleinen Bildschirm) steht der Knopf noch vor dem Besucher.
+      setLeiste(!eintrag.isIntersecting && eintrag.boundingClientRect.bottom < 0);
+    });
+    beobachter.observe(knopf);
+    return () => beobachter.disconnect();
+  }, []);
+
+  const geraet = typeof navigator === "undefined"
+    ? null
+    : geraetVomBrowser(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+  const mitPlattform = programme
+    .map((d) => ({ d, plattform: plattformVonDatei(d.file_name) }))
+    .filter((x): x is { d: Download; plattform: Plattform } => x.plattform !== null);
+  const meine = mitPlattform.filter((x) => x.plattform === geraet);
+  const andere = mitPlattform.filter((x) => x.plattform !== geraet);
+  // Zwei Dateien für dasselbe System (AppImage und deb): die Endung unterscheidet sie.
+  const mehrfach = (p: Plattform) => mitPlattform.filter((x) => x.plattform === p).length > 1;
+  const endung = (name: string) => name.slice(name.lastIndexOf("."));
+
+  const appKnopf = (ref?: React.Ref<HTMLAnchorElement>) => (
+    <a
+      ref={ref}
+      href={APP_ADRESSE}
+      className={buttonClasses({ variant: "primary", size: "lg", block: true, className: "gap-2 rounded-full min-h-[52px] text-base" })}
+    >
+      <SquareArrowRight size={18} aria-hidden="true" />
+      App öffnen
+    </a>
+  );
+
+  return (
+    <>
+      <section className="bg-surface border border-line rounded-2xl p-4">
+        <h2 className="text-lg font-bold text-fg mb-1">So fängst du an</h2>
+        <p className="text-sm text-fg-muted mb-3">Aregoland läuft im Browser. Ohne Installation, ohne Namen.</p>
+        {appKnopf(knopfRef)}
+        <p className="text-xs text-fg-muted text-center mt-2">öffnet app.aregoland.eu</p>
+
+        {mitPlattform.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold text-fg-muted mb-1.5">Oder als Programm laden</p>
+            {meine.map(({ d, plattform }) => (
+              <a
+                key={d.entry_id}
+                href={d.public_url!}
+                download={d.file_name}
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 w-full min-h-14 px-2.5 py-2 mb-1.5 rounded-xl border border-accent bg-accent-soft text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <span className="w-10 h-10 rounded-lg bg-accent text-accent-fg flex items-center justify-center shrink-0">
+                  {plattform === "android" ? <Smartphone size={20} aria-hidden="true" /> : <Monitor size={20} aria-hidden="true" />}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="text-sm font-semibold">
+                    {PLATTFORM_NAME[plattform]}{mehrfach(plattform) ? ` (${endung(d.file_name)})` : ""}
+                  </span>{" "}
+                  <span className="inline-block align-middle px-2 py-0.5 text-[10px] font-semibold rounded-full bg-accent text-accent-fg">Für dein Gerät</span>
+                  <span className="block text-xs text-fg-muted break-all">{d.file_name} · {formatBytes(d.size_bytes)}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-sm font-semibold text-accent shrink-0">
+                  <Download size={16} aria-hidden="true" />Laden
+                </span>
+              </a>
+            ))}
+            {meine.length === 0 && geraet && (
+              <p className="text-xs text-fg-muted mb-1.5">
+                Für dein {GERAET_NAME[geraet]} gibt es kein Programm. Im Browser geht alles.
+              </p>
+            )}
+            {andere.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-1.5 mt-2">
+                {andere.map(({ d, plattform }) => (
+                  <a
+                    key={d.entry_id}
+                    href={d.public_url!}
+                    download={d.file_name}
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border border-line-strong text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <Download size={14} aria-hidden="true" />
+                    {PLATTFORM_NAME[plattform]}{mehrfach(plattform) ? ` (${endung(d.file_name)})` : ""} · {formatBytes(d.size_bytes)}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Die feste Leiste. Die Seite hält unten so viel Platz frei, wie sie hoch
+          ist (`pb-24` am Rahmen), damit sie nie die Rechts-Verweise der
+          Fußzeile verdeckt. „Weniger Bewegung“: ohne Gleiten. */}
+      <div
+        {...(leiste ? {} : INERT)}
+        aria-hidden={leiste ? undefined : true}
+        data-app-leiste={leiste ? "an" : "aus"}
+        className={`fixed inset-x-0 bottom-0 z-20 transition-transform duration-200 motion-reduce:transition-none ${leiste ? "translate-y-0" : "translate-y-[110%]"}`}
+      >
+        <div className="mx-auto max-w-[960px] px-3.5 pt-2.5 pb-3.5 bg-gradient-to-t from-background from-70% to-transparent">
+          {appKnopf()}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Die Links des Hauses (3312o) — die einzige Stelle, an der eine Adresse ein Link wird. */
+function LinkListe({ items }: { items: Array<{ title?: string; url?: string }> }) {
+  return (
+    <div className="space-y-1.5">
+      {items.map((l, i) => {
+        let host = "";
+        try { host = new URL(l.url ?? "").hostname.replace(/^www\./, ""); } catch { return null; }
+        return (
+          <a
+            key={i}
+            href={l.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 min-h-14 px-2.5 py-2 bg-surface border border-line rounded-xl text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <span className="w-10 h-10 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
+              <Link2 size={18} aria-hidden="true" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold break-words">{l.title}</span>
+              <span className="block text-xs text-fg-muted break-all">{host}</span>
+            </span>
+            <ArrowUpRight size={16} className="text-accent shrink-0" aria-hidden="true" />
+            <span className="sr-only">(öffnet in einem neuen Tab)</span>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
 function formatDate(iso: string): string {
   if (!iso) return "";
   try {
@@ -207,6 +414,10 @@ function formatDate(iso: string): string {
  */
 const FUSS_LINK =
   'text-[11px] text-fg-muted underline underline-offset-2 inline-flex items-center min-h-[44px]';
+
+/** Telefon und E-Mail im Kontakt (3312o): wie die Fußzeilen-Verweise, in Lesegröße. */
+const KONTAKT_LINK =
+  'text-sm text-fg-muted underline underline-offset-2 inline-flex items-center min-h-[44px]';
 
 /**
  * Der Weg zu AREGOLANDS eigenen Rechtsseiten (1420ar).
@@ -403,6 +614,12 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   // freigegeben ist — ein eingeschalteter, aber leerer Abschnitt wäre wieder
   // die „0 öffentlich"-Kachel, die hier gerade verschwunden ist.
   const zeigeTermine = !!blocks.termine && upcomingEvents.length > 0;
+  // 3312o: „Zur App“ und die Programme darin. Ein Programm steht in der Karte
+  // nur, wenn „Dateien“ an ist und die Datei einen offenen Link hat — sonst ist
+  // die Karte nur der Knopf, nie eine leere Fläche.
+  const zeigeApp = !!blocks.app;
+  const programme = blocks.dateien ? downloads.filter((d) => !!d.public_url) : [];
+  const linkEintraege = (blocks.links?.items ?? []).filter((l) => !!l.title?.trim() && !!l.url);
   const zeigeDateien = !!blocks.dateien && downloads.length > 0;
 
   // Was im Kopf unter dem Namen steht. Beides kann fehlen — dann fällt die
@@ -417,7 +634,9 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   ] as const).filter(([id]) => (blocks[id]?.text ?? "").trim().length > 0);
 
   return (
-    <div className="min-h-screen bg-background text-fg font-sans">
+    // Mit „Zur App“ hält die Seite unten den Platz der festen Leiste frei, damit
+    // sie nie die Rechts-Verweise der Fußzeile verdeckt (card 0.1.102).
+    <div className={`min-h-screen bg-background text-fg font-sans${zeigeApp ? " pb-24" : ""}`}>
       <div className="mx-auto max-w-[960px]">
 
         {/* ── Kopf ────────────────────────────────────────────────── */}
@@ -460,6 +679,15 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
         {/* ── Die Bausteine, in fester Reihenfolge ─────────────────── */}
         <div className="px-4 py-6 space-y-8">
 
+          {/* Die Beschreibung des Hauses (3312o): gespeichert war sie immer, auf
+              der Seite stand sie nie. Erster Absatz unter dem Banner, nie IM
+              Banner — dort würde sie gekappt (Aras, 3312k). Leer: nichts. */}
+          {space.description?.trim() && (
+            <p className="text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</p>
+          )}
+
+          {zeigeApp && <ZurApp programme={programme} />}
+
           {/* Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein
               stuende sonst als leerer Abschnitt bzw. als leere Karte auf der
               Seite. Der Server nimmt das seit 1435 gar nicht mehr an; hier
@@ -468,6 +696,13 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
             <section>
               {blocks.willkommen.heading && <BlockTitel>{blocks.willkommen.heading}</BlockTitel>}
               {blocks.willkommen.text && <Absaetze text={blocks.willkommen.text} />}
+            </section>
+          )}
+
+          {linkEintraege.length > 0 && (
+            <section>
+              <BlockTitel>Links</BlockTitel>
+              <LinkListe items={linkEintraege} />
             </section>
           )}
 
@@ -500,7 +735,11 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                 {blocks.kontakt.phone && (
                   <div>
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Telefon</p>
-                    <p className="text-sm text-fg-muted">{blocks.kontakt.phone}</p>
+                    {/* 3312o: Telefon und E-Mail sind Felder, kein Freitext —
+                        darum ein Link, ohne Ausnahme von „Text bleibt Text“. */}
+                    <a href={`tel:${blocks.kontakt.phone.replace(/[^\d+]/g, "")}`} className={KONTAKT_LINK}>
+                      {blocks.kontakt.phone}
+                    </a>
                   </div>
                 )}
                 {blocks.kontakt.email && (
@@ -508,7 +747,9 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
                       <MessageSquare size={10} aria-hidden="true" />E-Mail
                     </p>
-                    <p className="text-sm text-fg-muted break-all">{blocks.kontakt.email}</p>
+                    <a href={`mailto:${blocks.kontakt.email.trim()}`} className={`${KONTAKT_LINK} break-all`}>
+                      {blocks.kontakt.email}
+                    </a>
                   </div>
                 )}
                 {blocks.kontakt.hours && (

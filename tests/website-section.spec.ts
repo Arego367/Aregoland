@@ -166,7 +166,7 @@ test.describe('Webseite-Sektion — beim Ausschalten die Wahrheit', () => {
 test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
   test('jeder Baustein mit eigenem Inhalt hat einen Stift — die reinen Schalter nicht', async ({ page }) => {
     await mount(page, 'leer');
-    for (const name of ['Impressum', 'Willkommen', 'Angebot', 'Kontakt', 'Neuigkeiten', 'Datenschutz', 'AGB', 'Widerruf']) {
+    for (const name of ['Impressum', 'Willkommen', 'Links', 'Angebot', 'Kontakt', 'Neuigkeiten', 'Datenschutz', 'AGB', 'Widerruf']) {
       await expect(
         page.locator(HOST).getByRole('button', { name: `${name} bearbeiten` }),
         `${name} muss sich füllen lassen — ein Blatt für alle (P5)`,
@@ -175,12 +175,39 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     // Termine, Dateien und die Kopfzeile tragen keinen eigenen Inhalt: sie
     // schalten nur, was im Haus schon freigegeben ist. Lieber KEIN Knopf als
     // einer, der sich der Sprachausgabe ankündigt und dann schweigt (R5/P14).
-    for (const name of ['Termine', 'Dateien', 'Mitglieder-Zahl zeigen']) {
+    for (const name of ['Zur App', 'Termine', 'Dateien', 'Mitglieder-Zahl zeigen']) {
       await expect(
         page.locator(HOST).getByRole('button', { name: `${name} bearbeiten` }),
         `${name} hat nichts zu bearbeiten — dort steht kein Stift`,
       ).toHaveCount(0);
     }
+  });
+
+  test('3312o: „Zur App“ ist ein reiner Schalter, „Links“ nimmt nur https-Adressen', async ({ page }) => {
+    await mount(page, 'leer');
+    await expect(page.locator(HOST).getByRole('button', { name: 'Zur App bearbeiten' })).toHaveCount(0);
+    await expect(page.locator(HOST).getByRole('switch', { name: /Zur App/ })).toHaveAttribute('aria-checked', 'false');
+
+    await page.locator(HOST).getByRole('button', { name: 'Links bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByRole('button', { name: 'Link hinzufügen' }).click();
+    await blatt.getByLabel('Titel').fill('Unser erstes Video');
+    await blatt.getByLabel('Adresse').fill('http://www.youtube.com/watch?v=abc');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    // Die Absage steht unter dem Feld, und nichts ist hinausgegangen.
+    await expect(blatt.getByText('Die Adresse muss mit https:// beginnen.')).toBeVisible();
+    let raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus.filter((r: { url: string }) => r.url.includes('/site-block'))).toHaveLength(0);
+
+    await blatt.getByLabel('Adresse').fill('https://www.youtube.com/watch?v=abc');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await expect(blatt).toBeHidden();
+    raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks).toHaveLength(1);
+    const body = blocks[0].body as { block_id?: string; payload_json?: string };
+    expect(body.block_id).toBe('links');
+    expect(JSON.parse(body.payload_json ?? '{}')).toEqual({ items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }] });
   });
 
   test('kein toter Knopf: der Stift öffnet wirklich etwas', async ({ page }) => {

@@ -37,7 +37,9 @@ import type { TFunction } from "@/i18n/lookup";
 export type SiteBlockId =
   | "kopf"
   | "impressum"
+  | "app"
   | "willkommen"
+  | "links"
   | "angebot"
   | "kontakt"
   | "news"
@@ -54,7 +56,11 @@ export const SITE_LIMITS: Record<SiteBlockId, { felder: Record<string, number>; 
   // kleinen Häusern ist das ein Satz („Kleinunternehmer nach § 19 UStG — keine
   // Umsatzsteuer-Identifikationsnummer"), und der ist länger als 60 Zeichen.
   impressum: { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 200 }, maxEintraege: 0 },
+  // 3312o: „Zur App" — nur der Schalter; Text und Ziel des Knopfs stehen fest.
+  app: { felder: {}, maxEintraege: 0 },
   willkommen: { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 },
+  // 3312o: die einzige Stelle, an der eine Adresse ein Link wird — nur `https:`.
+  links: { felder: { title: 120, url: 2_000 }, maxEintraege: 12 },
   angebot: { felder: { title: 120, text: 400 }, maxEintraege: 12 },
   kontakt: { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 },
   news: { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 },
@@ -93,7 +99,19 @@ export interface SiteBlockPayload {
   phone?: string;
   email?: string;
   hours?: string;
-  items?: Array<{ title?: string; text?: string; date?: string }>;
+  items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
+}
+
+/**
+ * 3312o: Darf diese Adresse auf der Seite ein Link werden? Spiegel von
+ * `siteLinkUrlGueltig` in `signaling-server/server.js` — dort ist der Riegel,
+ * hier steht die Absage schon unter dem Feld, bevor etwas hinausgeht.
+ */
+export function siteLinkUrlGueltig(url: string): boolean {
+  if (url.length > 2_000) return false;
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  return u.protocol === "https:" && !!u.hostname && !u.username && !u.password;
 }
 
 /**
@@ -115,7 +133,7 @@ export function siteBlockHatInhalt(blockId: SiteBlockId, payload?: SiteBlockPayl
 /**
  * Braucht dieser Baustein eigenen Inhalt, bevor er öffentlich stehen darf?
  *
- * Nein bei `kopf`, `termine`, `dateien` — die tragen keinen eigenen Inhalt,
+ * Nein bei `kopf`, `app`, `termine`, `dateien` — die tragen keinen eigenen Inhalt,
  * sondern sind reine Schalter für das, was im Haus schon freigegeben ist. Nein
  * beim `impressum` — es fällt auf den Schnappschuss aus dem Adress-Antrag
  * zurück und steht darum nie leer da. Ja bei allen anderen (**P16**).
@@ -146,7 +164,7 @@ export type SitePublishErrorCode =
   | "no_account" | "no_server" | "sign_failed" | "timestamp_skew"
   // publishSiteBlock
   | "block_not_founder" | "space_suspended" | "impressum_locked" | "body_too_large"
-  | "unknown_block" | "block_empty" | "block_rejected" | "block_network"
+  | "unknown_block" | "block_empty" | "link_invalid" | "block_rejected" | "block_network"
   // activateSite
   | "impressum_required" | "not_public" | "activate_not_founder" | "no_al_h_id"
   | "activate_rejected" | "activate_network"
@@ -242,6 +260,8 @@ export async function publishSiteBlock(
         return { ok: false, code: "unknown_block" };
       case "block_empty":
         return { ok: false, code: "block_empty" };
+      case "link_invalid":
+        return { ok: false, code: "link_invalid" };
       case "timestamp_skew":
         return { ok: false, code: "timestamp_skew" };
       default:

@@ -12238,7 +12238,15 @@ const SITE_BLOCKS = new Map([
   // Umsatzsteuer-Identifikationsnummer", 74 Zeichen). Mit den früheren 60 wäre
   // genau die häufigste Angabe mitten im Wort gekappt worden.
   ['impressum',         { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 200 }, maxEintraege: 0 }],
+  // 3312o (card 0.1.102): „Zur App" — ein reiner Schalter wie Termine/Dateien.
+  // Text und Ziel des Knopfs stehen fest im Leser, darum gibt es nichts, womit
+  // ein Haus den Knopf woandershin zeigen lassen könnte.
+  ['app',               { felder: {}, maxEintraege: 0 }],
   ['willkommen',        { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 }],
+  // 3312o: die einzige Stelle, an der eine Adresse ein Link wird — Text bleibt
+  // überall sonst Text (Aras, 3312k). Nur `https:`, geprüft beim Schreiben
+  // (`siteLinksGueltig`) und beim Lesen (`sanitizeSiteBlockPayload`).
+  ['links',             { felder: { title: 120, url: 2_000 }, maxEintraege: 12 }],
   ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12 }],
   ['kontakt',           { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 }],
   ['news',              { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 }],
@@ -12321,6 +12329,37 @@ function stripKzMarkers(text) {
  * Datei-Push: ein zu langer Absatz soll nicht den ganzen Baustein kosten.
  * Die Oberfläche zeigt die Grenze vorher an, hier ist der letzte Riegel.
  */
+/**
+ * 3312o: Ist das eine Adresse, die auf der Seite ein Link werden darf? Nur
+ * `https:`, sie muss sich als Adresse lesen lassen, und ohne Zugangsdaten
+ * (`https://name:passwort@…` stünde sonst wörtlich im Netz). Was ein Link auf
+ * der öffentlichen Seite wird, entscheidet der Server, nicht das Formular.
+ */
+function siteLinkUrlGueltig(url) {
+  if (typeof url !== 'string' || url.length > 2_000) return false;
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password;
+}
+
+/**
+ * 3312o: Trägt der Rumpf eines `links`-Bausteins nur gültige Einträge? Ein
+ * Eintrag mit irgendeinem Inhalt braucht beides, Titel und `https:`-Adresse.
+ * Geprüft wird der ROHE Rumpf: ein ungültiger Link wird abgewiesen und nicht
+ * still weggelassen — der Gründer bekäme sonst ein 200 für eine Seite ohne den
+ * Link, den er eingetragen hat (**P16**).
+ */
+function siteLinksGueltig(roh) {
+  const items = roh && typeof roh === 'object' && Array.isArray(roh.items) ? roh.items : [];
+  return items.every((e) => {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return true;
+    const title = typeof e.title === 'string' ? e.title.trim() : '';
+    const url = typeof e.url === 'string' ? e.url.trim() : '';
+    if (!title && !url) return true;
+    return !!title && title.length <= 120 && siteLinkUrlGueltig(url);
+  });
+}
+
 function sanitizeSiteBlockPayload(blockId, roh) {
   const spec = SITE_BLOCKS.get(blockId);
   if (!spec) return null;
@@ -12341,7 +12380,14 @@ function sanitizeSiteBlockPayload(blockId, roh) {
       }
       // Ein durchweg leerer Eintrag ist kein Eintrag — er stünde sonst als
       // leere Karte auf der Seite.
-      if (hatInhalt) items.push(sauber);
+      if (!hatInhalt) continue;
+      // 3312o: ein Link ohne gültige Adresse oder ohne Titel geht nie hinaus —
+      // auch nicht aus einer Zeile, die vor einer Regeländerung geschrieben wurde.
+      if (blockId === 'links') {
+        sauber.url = sauber.url.trim();
+        if (!sauber.title.trim() || !siteLinkUrlGueltig(sauber.url)) continue;
+      }
+      items.push(sauber);
     }
     return { items };
   }
@@ -12370,7 +12416,7 @@ function siteBlockHatInhalt(blockId, sauber) {
 /**
  * Bausteine, die auch LEER eingeschaltet werden dürfen (Aufgabe 1435).
  *
- *   * `kopf`, `termine`, `dateien` tragen gar keinen eigenen Inhalt — sie sind
+ *   * `kopf`, `app`, `termine`, `dateien` tragen gar keinen eigenen Inhalt — sie sind
  *     reine Schalter, ihr Inhalt kommt aus dem Haus. „Leer" gibt es dort nicht.
  *   * `impressum` fällt auf den Schnappschuss aus dem Adress-Antrag zurück
  *     (siehe `GET /public-space/<slug>`), steht also nie leer auf der Seite —
@@ -18162,6 +18208,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
       let rohPayload;
       try { rohPayload = JSON.parse(payloadJson); } catch { rohPayload = null; }
+      // 3312o: ein Link, der kein `https:`-Link ist, wird beim Schreiben
+      // abgewiesen — auch beim Ausschalten, damit nichts Ungültiges liegen bleibt.
+      if (blockId === 'links' && !siteLinksGueltig(rohPayload)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'link_invalid' }));
+        return;
+      }
       const sauber = sanitizeSiteBlockPayload(blockId, rohPayload);
 
       // Aufgabe 1435: ein eingeschalteter Baustein ohne Inhalt veröffentlicht

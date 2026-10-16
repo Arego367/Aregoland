@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -18169,7 +18169,7 @@
+       try { rohPayload = JSON.parse(payloadJson); } catch { rohPayload = null; }
+       // 3312o: ein Link, der kein `https:`-Link ist, wird beim Schreiben
+       // abgewiesen — auch beim Ausschalten, damit nichts Ungültiges liegen bleibt.
+-      if (blockId === 'links' && !siteLinksGueltig(rohPayload)) {
++      if (false && blockId === 'links' && !siteLinksGueltig(rohPayload)) {
+         res.writeHead(400, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'link_invalid' }));
+         return;

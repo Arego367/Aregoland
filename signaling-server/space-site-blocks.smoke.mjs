@@ -46,6 +46,9 @@
 //      bei einem ausgeschalteten Baustein leer auf und der nächste
 //      Speichern-Druck überschriebe stillschweigend, was dort liegt. Geprüft
 //      werden dieselben vier Türen wie beim Schreiben.
+//  12. „ZUR APP" UND „LINKS" (3312o). `app` ist ein reiner Schalter ohne Ziel
+//      aus dem Haus; `links` nimmt nur `https:` — abgewiesen beim Schreiben,
+//      herausgefiltert beim Lesen.
 //  11. DIE UMSATZSTEUER-ANGABE IST EIN SATZ, KEINE NUMMER (1435). Die häufigste
 //      wahre Angabe eines kleinen Hauses ist eine Verneinung
 //      („Kleinunternehmer nach § 19 UStG …", 74 Zeichen). Mit der früheren
@@ -518,6 +521,58 @@ seedeHaus();
   check((await setze(mitSatz)).status === 200, 'Impressum mit Umsatzsteuer-Satz: angenommen');
   const { json } = await seite();
   check(json?.impressum?.ustid === SATZ, 'und er steht ungekürzt auf der Seite');
+}
+
+// ── 12. „Zur App" und „Links" (3312o, card 0.1.102) ──────────────────────────
+//
+// `app` ist ein reiner Schalter: er darf leer an, und was ein Haus mitschickt,
+// kommt nicht auf die Seite — sonst könnte ein Haus den Knopf woandershin
+// zeigen lassen. `links` ist die einzige Stelle, an der eine Adresse ein Link
+// wird: nur `https:`, ein ungültiger Link wird beim Schreiben ABGEWIESEN (nicht
+// still weggelassen), und beim Lesen fällt ein ungültiger heraus.
+{
+  const app = await signiere({ blockId: 'app', enabled: true, payload: { url: 'https://boese.example' } });
+  check((await setze(app)).status === 200, 'Zur App: leer einschaltbar wie Termine/Dateien');
+  const nachApp = await seite();
+  const appBlock = nachApp.json?.site?.blocks?.app;
+  check(!!appBlock, 'Zur App steht in den Bausteinen der Seite');
+  check(appBlock && !('url' in appBlock), 'Zur App: ein mitgeschicktes Ziel kommt nicht auf die Seite');
+
+  const gut = await signiere({
+    blockId: 'links', enabled: true,
+    payload: { items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }, { title: '', url: '' }] },
+  });
+  check((await setze(gut)).status === 200, 'Links mit https-Adresse: angenommen');
+  const nachLinks = await seite();
+  const items = nachLinks.json?.site?.blocks?.links?.items ?? [];
+  check(items.length === 1 && items[0].url === 'https://www.youtube.com/watch?v=abc' && items[0].title === 'Unser erstes Video',
+    'der Link steht auf der Seite, der leere Eintrag nicht');
+
+  for (const [url, warum] of [
+    ['http://example.org', 'http statt https'],
+    ['javascript:alert(1)', 'javascript:'],
+    ['example.org', 'keine Adresse'],
+    ['https://name:geheim@example.org', 'Zugangsdaten in der Adresse'],
+  ]) {
+    const r = await setze(await signiere({ blockId: 'links', enabled: true, payload: { items: [{ title: 'X', url }] } }));
+    check(r.status === 400 && r.json?.error === 'link_invalid', `Links: ${warum} wird abgewiesen (link_invalid)`);
+  }
+  const ohneTitel = await setze(await signiere({ blockId: 'links', enabled: true, payload: { items: [{ title: '  ', url: 'https://example.org' }] } }));
+  check(ohneTitel.status === 400 && ohneTitel.json?.error === 'link_invalid', 'Links: ein Link ohne Titel wird abgewiesen');
+  const auchAus = await setze(await signiere({ blockId: 'links', enabled: false, payload: { items: [{ title: 'X', url: 'http://example.org' }] } }));
+  check(auchAus.status === 400, 'Links: auch ausgeschaltet bleibt kein ungültiger Link liegen');
+  const stehtNoch = await seite();
+  check((stehtNoch.json?.site?.blocks?.links?.items ?? [])[0]?.url === 'https://www.youtube.com/watch?v=abc',
+    'nach den Absagen steht der alte, gültige Link unverändert da');
+
+  // Eine Zeile, die an der Prüfung vorbei in die Tabelle kam (alter Stand,
+  // Handarbeit): beim Lesen fällt der ungültige Eintrag heraus.
+  db.run(
+    `UPDATE public_space_site SET payload_json = ? WHERE space_id = ? AND block_id = 'links'`,
+    [JSON.stringify({ items: [{ title: 'Alt', url: 'javascript:alert(1)' }, { title: 'Gut', url: 'https://example.org/' }] }), HAUS],
+  );
+  const gelesen = (await seite()).json?.site?.blocks?.links?.items ?? [];
+  check(gelesen.length === 1 && gelesen[0].title === 'Gut', 'Lesen: ein ungültiger Link aus der Tabelle geht nicht hinaus');
 }
 
 // ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────

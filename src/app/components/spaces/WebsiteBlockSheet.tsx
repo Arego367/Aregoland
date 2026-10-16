@@ -34,7 +34,7 @@ import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
 import {
-  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, SITE_LIMITS, sitePublishErrorText,
+  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteLinkUrlGueltig, SITE_LIMITS, sitePublishErrorText,
   type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
 import { useTranslation } from "@/i18n/react";
@@ -49,7 +49,9 @@ export interface BausteinFeld {
   /** Ohne dieses Feld nimmt das Blatt nichts an. Heute nur das Impressum (§ 5 DDG). */
   pflicht?: boolean;
   rows?: number;
-  inputMode?: "tel" | "email";
+  inputMode?: "tel" | "email" | "url";
+  /** 3312o: nur eine `https:`-Adresse — die Absage steht unter dem Feld, bevor etwas hinausgeht. */
+  httpsAdresse?: boolean;
 }
 
 /** Wie ein Baustein bearbeitet wird — Einzelfelder ODER eine Liste gleichartiger Einträge. */
@@ -112,6 +114,20 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
       felder: [
         { key: "title", label: "Titel", placeholder: "Möbel nach Maß" },
         { key: "text", label: "Text", form: "multiline", rows: 3 },
+      ],
+    },
+  },
+  // 3312o (card 0.1.102): die einzige Stelle, an der eine Adresse ein Link
+  // wird. Text bleibt überall sonst Text (Aras, 3312k).
+  links: {
+    intro: "Steht als Abschnitt „Links“ auf der Seite. Jeder Eintrag wird ein Link, der in einem neuen Tab aufgeht; darunter steht, wohin er führt.",
+    liste: {
+      eintragName: "Link",
+      eintragNamePlural: "Links",
+      felder: [
+        { key: "title", label: "Titel", placeholder: "Unser erstes Video" },
+        { key: "url", label: "Adresse", inputMode: "url", httpsAdresse: true,
+          placeholder: "https://…", hint: "Nur Adressen, die mit https:// beginnen." },
       ],
     },
   },
@@ -237,6 +253,19 @@ export default function WebsiteBlockSheet({
     for (const f of formular.felder ?? []) {
       if (f.pflicht && !(werte[f.key] ?? "").trim()) fehlend[f.key] = "Diese Angabe ist Pflicht.";
     }
+    // 3312o: ein Link braucht Titel UND eine `https:`-Adresse. Der Server weist
+    // ihn sonst ab; hier steht die Absage schon unter dem Feld des Eintrags.
+    eintraege.forEach((e, i) => {
+      if (!irgendwasDrin(e)) return;
+      for (const f of listenFelder) {
+        const wert = (e[f.key] ?? "").trim();
+        if (f.httpsAdresse && !siteLinkUrlGueltig(wert)) {
+          fehlend[`${i}:${f.key}`] = "Die Adresse muss mit https:// beginnen.";
+        } else if (blockId === "links" && f.key === "title" && !wert) {
+          fehlend[`${i}:${f.key}`] = "Ein Link braucht einen Titel.";
+        }
+      }
+    });
     if (Object.keys(fehlend).length) { setFeldFehler(fehlend); return; }
 
     // Aus dem Schalter gekommen und immer noch leer: dann gibt es nichts
@@ -259,7 +288,7 @@ export default function WebsiteBlockSheet({
     onGespeichert({ payload: nutzlast, enabled: neuesEnabled, wollteEinschalten });
   }
 
-  function feld(f: BausteinFeld, wert: string, setze: (v: string) => void) {
+  function feld(f: BausteinFeld, wert: string, setze: (v: string) => void, fehlerKey: string = f.key) {
     const max = grenzen?.felder?.[f.key];
     return (
       <TextField
@@ -273,8 +302,8 @@ export default function WebsiteBlockSheet({
         placeholder={f.placeholder}
         inputMode={f.inputMode}
         maxLength={max}
-        hint={feldFehler[f.key] ? undefined : f.hint}
-        error={feldFehler[f.key]}
+        hint={feldFehler[fehlerKey] ? undefined : f.hint}
+        error={feldFehler[fehlerKey]}
       />
     );
   }
@@ -325,14 +354,19 @@ export default function WebsiteBlockSheet({
                   size="icon"
                   aria-label={`${formular.liste!.eintragName} ${i + 1} entfernen`}
                   className="text-danger hover:text-danger hover:bg-danger-soft focus-visible:ring-danger"
-                  onClick={() => setEintraege((liste) => liste.filter((_, j) => j !== i))}
+                  onClick={() => {
+                    // Die Absagen hängen an der Nummer des Eintrags — nach dem
+                    // Entfernen stünden sie sonst unter dem falschen.
+                    setFeldFehler({});
+                    setEintraege((liste) => liste.filter((_, j) => j !== i));
+                  }}
                 >
                   <Trash2 size={15} aria-hidden="true" />
                 </Button>
               </div>
               {listenFelder.map((f) =>
                 feld(f, eintrag[f.key] ?? "", (v) =>
-                  setEintraege((liste) => liste.map((e, j) => (j === i ? { ...e, [f.key]: v } : e)))))}
+                  setEintraege((liste) => liste.map((e, j) => (j === i ? { ...e, [f.key]: v } : e))), `${i}:${f.key}`))}
             </div>
           ))}
 

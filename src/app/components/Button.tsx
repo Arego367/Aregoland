@@ -106,6 +106,34 @@ const TAP_ZIEL: Record<ButtonSize, string> = {
 };
 
 /**
+ * Das Aussehen des Knopfs als Klassen — für einen LINK, der aussehen muss wie
+ * ein Knopf (3312o, card 0.1.102: „App öffnen" auf der öffentlichen Haus-Seite
+ * führt zu einer anderen Adresse, ist also ein `<a>`, kein `<button>`). Dieselbe
+ * Quelle wie der Knopf selbst, damit kein zweiter Klassen-String von ihm
+ * wegläuft; der Tap-Ziel-Riegel steht auch hier zuletzt.
+ */
+export function buttonClasses({
+  variant = "primary", tone = "accent", size = "md", block, className,
+}: Pick<ButtonProps, "variant" | "tone" | "size" | "block" | "className">): string {
+  return cn(
+    "inline-flex items-center justify-center shrink-0",
+    "font-semibold whitespace-nowrap",
+    "border border-transparent",
+    "transition-colors",
+    "focus-visible:outline-none focus-visible:ring-2",
+    "disabled:cursor-not-allowed disabled:opacity-50",
+    SIZE[size],
+    VARIANT[variant],
+    variant === "soft" && SOFT_TONE[tone],
+    block && "w-full",
+    className,
+    // ZULETZT, mit Absicht: siehe TAP_ZIEL. Nach dem `className` der
+    // Aufrufstelle — nur so ist die 44 eine Untergrenze und keine Bitte.
+    TAP_ZIEL[size],
+  );
+}
+
+/**
  * Aregoland-Standard-Knopf. Aufgabe 1343a: eine Komponente fuer Primary
  * (blau), Sekundaer (grau), Gefahr (rot), Ghost (transparent), Warn
  * (amber, Aufgabe 1356 — FSK-Banner, Hinweise) und Soft (weiche Toenung in
@@ -134,23 +162,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = "primary", tone = "accent", size = "md", block, className, type, children, ...rest },
   ref,
 ) {
-  const classes = cn(
-    "inline-flex items-center justify-center shrink-0",
-    "font-semibold whitespace-nowrap",
-    "border border-transparent",
-    "transition-colors",
-    "focus-visible:outline-none focus-visible:ring-2",
-    "disabled:cursor-not-allowed disabled:opacity-50",
-    SIZE[size],
-    VARIANT[variant],
-    variant === "soft" && SOFT_TONE[tone],
-    block && "w-full",
-    className,
-    // ZULETZT, mit Absicht: siehe TAP_ZIEL. Nach dem `className` der
-    // Aufrufstelle — nur so ist die 44 eine Untergrenze und keine Bitte.
-    TAP_ZIEL[size],
-  );
-
+  const classes = buttonClasses({ variant, tone, size, block, className });
   return (
     <button ref={ref} type={type ?? "button"} className={classes} {...rest}>
       {children}

@@ -6305,6 +6305,7 @@
     "sitePublishErr_body_too_large": "Der Text ist zu lang für einen Zug. Kürze ihn und versuch es noch einmal.",
     "sitePublishErr_unknown_block": "Diesen Baustein kennt der Server nicht — die App ist vermutlich älter als er.",
     "sitePublishErr_block_empty": "Ohne Inhalt kann der Baustein nicht öffentlich stehen. Trag zuerst etwas ein.",
+    "sitePublishErr_link_invalid": "Ein Link braucht einen Titel und eine Adresse, die mit https:// beginnt.",
     "sitePublishErr_block_rejected": "Der Server hat die Änderung nicht angenommen. Bitte versuch es noch einmal.",
     "sitePublishErr_block_network": "Keine Verbindung — die Änderung ist nicht angekommen.",
     "sitePublishErr_impressum_required": "Trag zuerst dein Impressum ein — ohne Verantwortlichen darf die Seite nicht ins Netz (§ 5 DDG).",
