@@ -511,8 +511,6 @@ export type FounderContinueResult =
   | 'done'
   /** Not this way: not the founder, the same identity, or the new one is already in the Haus. */
   | 'not-possible'
-  /** An MLS Haus (from its member threshold on): its group cannot follow yet. */
-  | 'mls'
   /** The server could not be reached — nothing changed. */
   | 'unreachable'
   /** The server or the check said no — nothing changed. */
@@ -524,7 +522,9 @@ export type FounderContinueResult =
  * carrying OUR approval — which the server gives without a person here
  * because it sees that both identities are one person
  * (`POST /space-founder-continue`; it also swings the anchor, with the FSK
- * approval and the invite codes). Members follow through the hand-over: the
+ * approval and the invite codes). In an MLS Haus the group follows (the old
+ * founder adds the new identity, it joins here, it removes the old leaf).
+ * Members follow through the hand-over: the
  * new id's syncs are admitted by it (`space-sync-admission`, reason
  * `founder-transfer`) and `resolveIncomingFounderId` takes the change.
  *
@@ -543,7 +543,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   if (space.founderId !== from.deviceId) return 'not-possible';
   if ((space.members ?? []).some((m) => m.deviceId === to.deviceId)) return 'not-possible';
   const { getActiveEncryptionMode } = await import('@/app/lib/mls/mode');
-  if (getActiveEncryptionMode(space) === 'mls') return 'mls';
+  const isMls = getActiveEncryptionMode(space) === 'mls';
 
   // The new founder signs everything in the Haus afterwards: its account key
   // and cert first (a profile's is made on its first need) — without them
@@ -552,6 +552,33 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   const { createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain } = await import('@/app/lib/space-role-signature');
   const transfer = await createFounderTransfer({ spaceId, newFounderId: to.deviceId, allowTouch: true });
   if (!transfer) return 'not-possible';
+
+  // 3301 (CEO 3301cv): an MLS Haus — the old founder adds the new identity to
+  // the group first (his line, while the house still knows him), the new
+  // identity joins here; the old leaf goes once the house knows the new one.
+  let mls: { from: { deviceId: string; registrationId: number }; to: { deviceId: string; registrationId: number } } | null = null;
+  if (isMls) {
+    try {
+      const { getMlsRegistrationId } = await import('@/app/lib/mls/index');
+      const { initializeSignal } = await import('@/app/lib/signal');
+      const { signalStoreScope } = await import('@/app/lib/identities/haus-identity');
+      const fromReg = await getMlsRegistrationId(spaceId);
+      const toReg = (await initializeSignal(signalStoreScope(to.deviceId))).registrationId;
+      mls = { from: { deviceId: from.deviceId, registrationId: fromReg }, to: { deviceId: to.deviceId, registrationId: toReg } };
+      const { addSuccessorToMlsGroup } = await import('@/app/lib/mls/auto-switch');
+      if (!(await addSuccessorToMlsGroup({ spaceId, from: mls.from, to: mls.to }))) return 'unreachable';
+    } catch (err) {
+      // The group could not be reached (no line, no store): nothing changed.
+      console.warn('[space-continue] MLS hand-over not started', err);
+      return 'unreachable';
+    }
+  }
+  /** Undo the MLS step 1 when the change does not happen after all. */
+  const undoMls = async () => {
+    if (!mls) return;
+    const { removePredecessorFromMlsGroup } = await import('@/app/lib/mls/auto-switch');
+    await removePredecessorFromMlsGroup({ spaceId, to: mls.from, fromDeviceId: mls.to.deviceId, fromRegistrationId: mls.to.registrationId }).catch(() => false);
+  };
 
   const { continueFounderOnServer, initSpaceSubscription } = await import('@/app/lib/spaces-api');
   const fromAuth = { deviceId: from.deviceId, signingKey: getSigningKey(from), publicKeyJwk: from.publicKeyJwk };
@@ -563,7 +590,10 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
     await initSpaceSubscription(spaceId, from.deviceId, fromAuth, space.name).catch(() => null);
     answerOf = await continueFounderOnServer(spaceId, fromAuth, toAuth);
   }
-  if (!answerOf.ok) return answerOf.error === 'network_error' ? 'unreachable' : 'refused';
+  if (!answerOf.ok) {
+    await undoMls();
+    return answerOf.error === 'network_error' ? 'unreachable' : 'refused';
+  }
   const handOver = { ...transfer, approval: answerOf.approval };
   if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: from.deviceId, newFounderId: to.deviceId }))) return 'refused';
 
@@ -592,6 +622,13 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   await resignAsFounder(next, to);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
   await afterApply(next, to, from.deviceId, to.deviceId, { moveRights: false });
+  if (mls) {
+    // The house knows the new founder now (anchor, reader lists): the old
+    // leaf goes. If it does not go out, the group keeps working with it and
+    // the next reconcile removes it.
+    const { removePredecessorFromMlsGroup } = await import('@/app/lib/mls/auto-switch');
+    await removePredecessorFromMlsGroup({ spaceId, to: mls.to, fromDeviceId: mls.from.deviceId, fromRegistrationId: mls.from.registrationId }).catch(() => false);
+  }
   // Every member hears it now; who is not online asks later (any member's
   // answer carries the hand-over).
   try {

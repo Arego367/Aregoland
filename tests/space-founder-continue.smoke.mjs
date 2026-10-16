@@ -2,13 +2,14 @@
 // a Haus founder continues under another of his own identities.
 //
 //   1. The founder's device: a server refusal (not the same person) or no
-//      network changes nothing; an MLS Haus is not swapped (its group cannot
-//      follow yet). With our approval: the Haus is bound to the new identity,
+//      network changes nothing. With our approval: the Haus is bound to the new identity,
 //      its founder id is the new one, the hand-over carries the approval and
 //      sits in the chain, the own entry keeps the founder role and joinedAt
 //      under the new id, the old id is tombstoned, the role grants are signed
 //      anew by the new founder, the reader lists go out as the new founder.
 //      Both identities signed the server request. Another Haus is untouched.
+//      An MLS Haus moves its group first; when it cannot be reached nothing
+//      changes (the group hand-over itself: mls-founder-handover.smoke.mjs).
 //   2. A member's device: a sync from the new id is admitted only by a
 //      hand-over from ITS founder with our approval (not without one, not
 //      from another founder, not without the approval); then the founder
@@ -116,7 +117,11 @@ ok(await cont.startFounderContinuation("space-S", "profile-P") === "refused" && 
 continueAnswer = "network";
 ok(await cont.startFounderContinuation("space-S", "profile-P") === "unreachable" && ls.get("aregoland_spaces") === untouched, "1: without the server nothing changes");
 ls.set("aregoland_spaces", JSON.stringify(houses({ encryptionProtocol: "mls" })));
-ok(await cont.startFounderContinuation("space-S", "profile-P") === "mls", "1: an MLS Haus is not swapped (its group cannot follow yet)");
+const callsBeforeMls = calls.length;
+const mlsHouse = ls.get("aregoland_spaces");
+ok(await cont.startFounderContinuation("space-S", "profile-P") === "unreachable" && ls.get("aregoland_spaces") === mlsHouse && !registry.bindingFor("haus", "space-S")
+  && !calls.some((c) => c.url.endsWith("/space-founder-continue") && c.body.includes('"new_id"') && calls.indexOf(c) >= callsBeforeMls),
+  "1: in an MLS Haus whose group cannot be reached nothing changes, and the server is not asked (the group goes first — tests/mls-founder-handover.smoke.mjs)");
 ls.set("aregoland_spaces", untouched);
 
 // 1. done

@@ -29,6 +29,7 @@ import {
   commitAddMembers,
   commitRemoveMembers,
   hasGroupForSpace,
+  joinFromWelcome,
   listGroupMemberIdentities,
 } from './group-manager';
 import type { MlsWelcomeInner } from './welcome';
@@ -36,7 +37,7 @@ import {
   publishMlsBroadcast,
   encodeBroadcastMessage,
 } from './commit-broadcast';
-import { bytesToBase64 } from './group-store';
+import { bytesToBase64, loadMlsGroupRecord, saveMlsGroupRecord, deleteMlsGroupRecord } from './group-store';
 import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
@@ -245,6 +246,8 @@ async function commitRemovesAndBroadcast(args: {
   registrationId: number;
   spaceId: string;
   removeDeviceIds: string[];
+  /** 3301 (U1b): only for test runs, see {@link addSuccessorToMlsGroup}. */
+  publish?: typeof publishMlsBroadcast;
 }): Promise<{ newEpoch: number; removedCount: number } | null> {
   const result = await commitRemoveMembers({
     spaceId: args.spaceId,
@@ -253,7 +256,7 @@ async function commitRemovesAndBroadcast(args: {
   });
   if (!result) return null;
 
-  await publishMlsBroadcast({
+  await (args.publish ?? publishMlsBroadcast)({
     spaceId: args.spaceId,
     message: encodeBroadcastMessage({
       kind: 'commit',
@@ -460,5 +463,121 @@ export async function reconcileMlsMembershipForSpace(args: {
     });
   } finally {
     reconcileInFlight.delete(args.space.id);
+  }
+}
+
+
+// ── 3301 (U1b, CEO 3301cv): the founder's group goes to his successor ──────
+//
+// A founder who continues under another of his own identities (card 6.137)
+// is the group's committer under the OLD identity's registration. The group
+// itself does not name a founder (no extension, a group id of the house), so
+// the hand-over is plain MLS: the old founder ADDS the new identity — both on
+// this device —, the new identity JOINS from that Welcome locally (a Welcome
+// to oneself cannot go over P2P), and once the house knows the new founder,
+// the new identity REMOVES the old leaf. Members apply two ordinary commits
+// and keep their group; nobody re-joins.
+
+export interface MlsSide { deviceId: string; registrationId: number }
+
+/**
+ * Step 1, as the OLD founder (the house still bound to him, his line the
+ * one the relay takes): add the successor and let it join here. On a failed
+ * broadcast the old founder's group state is put back as it was — members
+ * never saw the commit — and `false` says nothing changed.
+ */
+export async function addSuccessorToMlsGroup(args: {
+  spaceId: string;
+  from: MlsSide;
+  to: MlsSide;
+  /** Only for test runs: the broadcast (the relay line needs a proven session). */
+  publish?: typeof publishMlsBroadcast;
+}): Promise<boolean> {
+  const publish = args.publish ?? publishMlsBroadcast;
+  if (reconcileInFlight.has(args.spaceId)) return false;
+  reconcileInFlight.add(args.spaceId);
+  try {
+    const before = await loadMlsGroupRecord(args.spaceId, args.from.registrationId);
+    if (!before) return false;
+    const [kp] = await generateKeyPackageBatch(args.to.deviceId, 1);
+    if (!kp) return false;
+    storePrivatePackages([kp]);
+    const { welcomeBytes, commitBytes, newEpoch } = await commitAddMembers({
+      spaceId: args.spaceId,
+      registrationId: args.from.registrationId,
+      addKeyPackages: [kp.encodedPublic],
+    });
+    try {
+      if (!welcomeBytes) throw new Error('mls/handover: no Welcome');
+      await publish({
+        spaceId: args.spaceId,
+        message: encodeBroadcastMessage({
+          kind: 'commit',
+          mlsMessageBytes: commitBytes,
+          epoch: newEpoch,
+          senderRegistrationId: args.from.registrationId,
+          senderDeviceId: args.from.deviceId,
+        }),
+      });
+    } catch (err) {
+      // Not out: the old state again, as if nothing had been committed.
+      const { key: _k, updatedAt: _u, ...record } = before;
+      void _k; void _u;
+      await saveMlsGroupRecord(record);
+      console.warn('[mls/handover] add of the successor not published', err);
+      return false;
+    }
+    await joinFromWelcome({
+      myDeviceId: args.to.deviceId,
+      registrationId: args.to.registrationId,
+      spaceId: args.spaceId,
+      welcome: bytesToBase64(welcomeBytes),
+      ownKeyPackage: kp.encodedPublic,
+    });
+    return true;
+  } finally {
+    reconcileInFlight.delete(args.spaceId);
+  }
+}
+
+/**
+ * Step 2, as the NEW founder (the house rebound, the anchor moved): remove the
+ * old founder's leaf and drop his local group state. `false` = the remove did
+ * not go out (the old leaf stays until the next try; the group keeps working).
+ */
+export async function removePredecessorFromMlsGroup(args: {
+  spaceId: string;
+  to: MlsSide;
+  fromDeviceId: string;
+  fromRegistrationId: number;
+  /** Only for test runs: the broadcast (see {@link addSuccessorToMlsGroup}). */
+  publish?: typeof publishMlsBroadcast;
+}): Promise<boolean> {
+  if (reconcileInFlight.has(args.spaceId)) return false;
+  reconcileInFlight.add(args.spaceId);
+  try {
+    const before = await loadMlsGroupRecord(args.spaceId, args.to.registrationId);
+    if (!before) return false;
+    let removed: { newEpoch: number } | null = null;
+    try {
+      removed = await commitRemovesAndBroadcast({
+        myDeviceId: args.to.deviceId,
+        registrationId: args.to.registrationId,
+        spaceId: args.spaceId,
+        removeDeviceIds: [args.fromDeviceId],
+        publish: args.publish,
+      });
+    } catch (err) {
+      const { key: _k, updatedAt: _u, ...record } = before;
+      void _k; void _u;
+      await saveMlsGroupRecord(record);
+      console.warn('[mls/handover] remove of the predecessor not published', err);
+      return false;
+    }
+    if (!removed) return false;
+    await deleteMlsGroupRecord(args.spaceId, args.fromRegistrationId);
+    return true;
+  } finally {
+    reconcileInFlight.delete(args.spaceId);
   }
 }

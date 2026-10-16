@@ -2,6 +2,7 @@ import { listenEarly } from "@/app/lib/early-events";
 import { useEffect, useRef } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
+import { IDENTITIES_CHANGED_EVENT } from "@/app/lib/identities/registry";
 import {
   subscribeMlsBroadcastPersistent,
   publishMlsBroadcast,
@@ -381,8 +382,13 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         if (!active) return;
 
         // Weggefallene Räume (lokaler State gelöscht) abbauen.
+        // 3301 (U1b): ebenso ein Haus, das dieses Gerät jetzt unter einer
+        // ANDEREN Identität kennt (Gründer-Fortsetzung): die alte Aufschaltung
+        // hielte sonst die alte Registrierung fest und die neue bekäme nie
+        // einen Commit.
         for (const [spaceId, entry] of subs) {
-          if (!desired.has(spaceId)) {
+          if (!desired.has(spaceId) || desired.get(spaceId) !== entry.registrationId
+            || entry.myDeviceId !== (hausDeviceId(spaceId) ?? myDeviceId)) {
             teardown(entry);
             subs.delete(spaceId);
           }
@@ -415,6 +421,8 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
     // (Bootstrap/Join) — schließt das Fenster zwischen Join und nächstem Tick.
     const onGroupsChanged = () => void reevaluate();
     listenEarly(window, MLS_GROUPS_CHANGED_EVENT, onGroupsChanged, 'use-mls-commit-receiver');
+    // 3301 (U1b): a Haus rebound to another own identity — look again at once.
+    window.addEventListener(IDENTITIES_CHANGED_EVENT, onGroupsChanged);
 
     void reevaluate();
     const handle = window.setInterval(() => void reevaluate(), REEVAL_INTERVAL_MS);
@@ -422,6 +430,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
     return () => {
       active = false;
       window.removeEventListener(MLS_GROUPS_CHANGED_EVENT, onGroupsChanged);
+      window.removeEventListener(IDENTITIES_CHANGED_EVENT, onGroupsChanged);
       clearInterval(handle);
       for (const [, entry] of subs) teardown(entry);
       subs.clear();

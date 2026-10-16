@@ -168,7 +168,7 @@ import {
   GROUP_WAITS_FOR_GUARDIAN_WHY,
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
-import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { hausIdentity, ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact, listIdentityContacts, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { sendIdentityCardOver } from "@/app/hooks/use-profile-broadcast";
@@ -5040,7 +5040,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onSendMlsWelcome = async (e: Event) => {
       const detail = (e as CustomEvent<{ targetDeviceId: string; inner: MlsWelcomeInner }>).detail;
       if (!detail?.targetDeviceId || !detail?.inner) return;
-      const me = loadIdentity();
+      // 3301 (U1b): from the identity the Haus knows the founder as — a
+      // member takes a Welcome only from its founder, and a founder who is in
+      // the Haus as a profile (or continued as one) is not the page.
+      const me = hausIdentity(detail.inner.spaceId) ?? loadIdentity();
       if (!me || detail.targetDeviceId === me.deviceId) return;
       const roomId = deriveRoomId(me.deviceId, detail.targetDeviceId);
       manager.connect(roomId);

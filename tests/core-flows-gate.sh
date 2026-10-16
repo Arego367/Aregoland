@@ -2197,6 +2197,15 @@ fi
   #   RED `commitAddMembers after persist reload does not throw` got `Cannot read
   #   properties of undefined …
   # ^ tests/mls.clientconfig-reload.smoke.mjs
+  # CHAT — the MLS group follows a founder who continues under another of his
+  #        own identities (3301 U1b, CEO 3301cv): the old founder adds the new
+  #        identity, it joins from the Welcome on the same device, it removes
+  #        the old leaf; the members apply two ordinary commits and keep reading
+  #        and writing. A broadcast that does not go out leaves nothing behind.
+  # Proof (3301cv, measured 2026-10-16): red when src/app/lib/mls/auto-switch.ts
+  #   addSuccessorToMlsGroup: `await saveMlsGroupRecord(record);` in the catch
+  #   replaced by `void record;` -> 'X 2: F's group is as before (epoch, state)'.
+  # ^ tests/mls-founder-handover.smoke.mjs
   # CHAT — fail-closed-Riegel auf ALLEN Inhalts-Sends (886): Nutzer-Inhalt geht nie
   # ueber die ungepruefte (reine ECDH-) Leitung raus. Der Waechter darin ordnet JEDE
   # send*-Methode des P2PManagers ein (Inhalt = Riegel Pflicht, Steuer-Signal = kein
