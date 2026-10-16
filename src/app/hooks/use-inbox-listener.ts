@@ -148,6 +148,7 @@ import { SpaceVersionStore, boundedVersionMeta, sanitizeIncomingVersionMeta } fr
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { claimContactAddedNotice, showContactAddedNotice } from "@/app/lib/contact-added-notice";
+import { answerContactRequest, postContactRequestNotice, requestActionsOn } from "@/app/lib/contact-request-notice";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
@@ -689,18 +690,22 @@ export function useInboxListener(args: InboxListenerArgs) {
       // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
       // beim Antippen nichts).
       const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName });
+      const reqText = i18n.t('contactRequest.incomingToast', { name: reqName });
+      // 3328k: with „Anfragen in der Meldung beantworten" on, the toast carries
+      // Annehmen/Ablehnen (the host adds „Öffnen" for onClick, 0.1.20); off, a
+      // tap opens the request as before. Blockieren stays in the request sheet.
       setToast({
-        text: i18n.t('contactRequest.incomingToast', { name: reqName }),
+        text: reqText,
         type: 'info',
         onClick: () => openContactRequest(anfrageId),
+        ...(requestActionsOn() ? {
+          actions: [
+            { label: i18n.t('common.accept'), onAction: () => answerContactRequest(anfrageId, 'accept') },
+            { label: i18n.t('common.reject'), onAction: () => answerContactRequest(anfrageId, 'reject') },
+          ],
+        } : {}),
       });
-      if (readNotifSettings().push) {
-        postAppNotification(i18n.t('contactRequest.notificationTitle'), {
-          body: i18n.t('contactRequest.incomingToast', { name: reqName }),
-          icon: '/favicon.ico',
-          tag: `aregoland-contact-request-${p.deviceId}`,
-        }, { screen: 'contacts' });
-      }
+      if (readNotifSettings().push) void postContactRequestNotice(anfrageId, reqText);
     };
 
     /**

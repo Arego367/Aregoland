@@ -239,7 +239,8 @@ import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
   registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
 } from "@/app/lib/house-call-guest";
-import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
+import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-target";
+import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, type GroupEventPartial } from "@/app/lib/group-fanout";
@@ -890,10 +891,14 @@ export default function App() {
           setCurrentScreen(messageFallbackScreen() === "kreis" ? "kreis" : "menschen");
           return;
         }
-        case "contacts":
+        case "contacts": {
           // Kontakt-Anfragen leben auf demselben Menschen-Screen.
           setCurrentScreen("menschen");
+          // 3328k: a request's notification opens that request, as its toast does.
+          const req = target.requestId ? getContactRequest(target.requestId) : null;
+          if (req) setContactRequestDetail(req);
           return;
+        }
         case "calendar":
           // Datum/Termin nur setzen, wenn wirklich etwas aufgelöst wurde —
           // sonst bleibt es beim blanken Sprung in den Alltag.
@@ -1884,7 +1889,9 @@ export default function App() {
   // Kontakt, legen den Chat an, verbinden den Pair-Room und schicken per
   // Sym-Pairing (4.17) die eigene Identität zurück, damit auch dessen Liste die
   // Verbindung bekommt.
-  const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest) => {
+  // 3328k: `quiet` — answered from the request's notice: the sheet is not open,
+  // so its result line is not set (it would stand in the next sheet opened).
+  const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest, opts: { quiet?: boolean } = {}) => {
     // 3301 (H4d): a request to a profile is accepted AS that profile — its
     // contact, its conversation, its pairing back. Nothing of the page moves.
     if (req.identityId) {
@@ -1912,6 +1919,7 @@ export default function App() {
       setChatListVersion((v) => v + 1);
       const acceptedNameP = resolveContactRequestName(req);
       const okP = await sendSymPairing(asProfile, req.deviceId, req.publicKeyJwk);
+      if (opts.quiet) return;
       setContactRequestResult(okP
         ? i18n.t('contactRequest.acceptedToast', { name: acceptedNameP })
         : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedNameP }));
@@ -1966,6 +1974,7 @@ export default function App() {
     // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
     // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
     const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk);
+    if (opts.quiet) return;
     setContactRequestResult(ok
       ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
       : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedName }));
@@ -1994,6 +2003,34 @@ export default function App() {
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
   }, []);
+
+  // 3328k: „Annehmen"/„Ablehnen" from a request's toast or system notification
+  // (contact-request-notice.ts). After Annehmen no toast — the standing system
+  // notification turns into „<Name> ist jetzt dein Kontakt"; after Ablehnen
+  // it just goes away.
+  useEffect(() => {
+    const removeBridge = installContactRequestAnswerBridge();
+    const onAnswer = (e: Event) => {
+      const detail = (e as CustomEvent<ContactRequestAnswerDetail>).detail;
+      if (!detail) return;
+      const req = getContactRequest(detail.requestId);
+      if (!req) { void closeContactRequestNotice(detail.requestId); return; }
+      if (detail.answer === 'reject') {
+        handleRejectContactRequest(req);
+        void closeContactRequestNotice(detail.requestId);
+        return;
+      }
+      const name = resolveContactRequestName(req);
+      const chatTarget = req.identityId ? { screen: 'messages' as const } : targetForChat(req.deviceId);
+      void replaceContactRequestNoticeAccepted(detail.requestId, name, chatTarget);
+      void handleAcceptContactRequest(req, { quiet: true });
+    };
+    window.addEventListener(CONTACT_REQUEST_ANSWER_EVENT, onAnswer);
+    return () => {
+      removeBridge();
+      window.removeEventListener(CONTACT_REQUEST_ANSWER_EVENT, onAnswer);
+    };
+  }, [handleAcceptContactRequest, handleRejectContactRequest]);
 
   // 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog.
   const handleOpenContactShare = useCallback((entry: MenschenEntry) => {

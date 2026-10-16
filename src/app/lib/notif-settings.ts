@@ -81,6 +81,12 @@ export interface NotifSettings {
    * Wörter („Termin", „Aufgabe"). Nur lokal — geht nirgends hin.
    */
   widgetTitles: boolean;
+  /**
+   * 3328k: answer a contact request right in its toast and system notification
+   * („Annehmen"/„Ablehnen")? DEFAULT AUS (Aras 3328j): off, a tap opens the
+   * request. See `contact-request-notice.ts`.
+   */
+  requestActions: boolean;
 }
 
 export const NOTIF_SETTINGS_KEY = localKey("aregoland_notifications", {
@@ -105,6 +111,7 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   reminderTitle: false,
   taskNudges: false,
   widgetTitles: false,
+  requestActions: false,
 };
 
 /**

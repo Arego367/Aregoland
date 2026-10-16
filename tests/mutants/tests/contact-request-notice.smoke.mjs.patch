@@ -1,0 +1,11 @@
+--- a/src/app/lib/contact-request-notice.ts
++++ b/src/app/lib/contact-request-notice.ts
+@@ -41,7 +41,7 @@
+ 
+ /** Is the switch on? Answered from the stored switches each time. */
+ export function requestActionsOn(): boolean {
+-  return loadNotifSettings().requestActions === true;
++  return true; // mutant 3328k: the switch is ignored — buttons always
+ }
+ 
+ export function contactRequestNoticeTag(requestId: string): string {

@@ -623,6 +623,14 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   disabled={!masterOn}
                 />
               ))}
+              {/* 3328k: answer a contact request in its notice — default off (Aras 3328j). */}
+              <SettingRow
+                title={t("settings.notifRequestActions")}
+                description={t("settings.notifRequestActionsDesc")}
+                checked={notif.requestActions}
+                onChange={() => toggleNotif("requestActions")}
+                disabled={!masterOn || !notif.contact}
+              />
             </div>
           </CollapsibleSection>
 

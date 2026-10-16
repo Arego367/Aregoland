@@ -1251,12 +1251,38 @@ self.addEventListener("pushsubscriptionchange", ((event: ExtendableEvent & {
 // schon, geht das Ziel per postMessage an sie; ist sie zu, muss es die Adresse
 // tragen — `openWindow` kann keinen Payload mitgeben.
 self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
   const notifData = (event.notification.data ?? {}) as {
     type?: string;
     room?: string;
     target?: NotificationTarget;
+    contactRequest?: { requestId?: unknown };
   };
+  // 3328k: „Annehmen"/„Ablehnen" on a contact request's notification
+  // (contact-request-notice.ts). The answer is the app's: a running app gets it
+  // as a message and replaces (Annehmen) or closes (Ablehnen) the notification
+  // itself, so it stays standing here. With the app closed the request opens —
+  // the worker cannot answer alone.
+  const requestId = notifData.contactRequest?.requestId;
+  if ((event.action === "accept" || event.action === "reject") && typeof requestId === "string" && requestId) {
+    const answer = event.action;
+    event.waitUntil(
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+        const client =
+          clients.find((c) => c.visibilityState === "visible") ?? clients[0];
+        if (client) {
+          client.postMessage({ type: "contact-request-answer", requestId, answer });
+          return;
+        }
+        event.notification.close();
+        const url = notifData.target
+          ? `/#${NOTIFICATION_TARGET_FRAGMENT}=${encodeURIComponent(encodeNotificationTarget(notifData.target))}`
+          : "/";
+        return self.clients.openWindow(url).then(() => undefined);
+      })
+    );
+    return;
+  }
+  event.notification.close();
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       // Den SICHTBAREN Client bevorzugen: bei mehreren offenen Fenstern soll das

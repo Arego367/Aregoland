@@ -30,8 +30,8 @@ export type NotificationTarget =
   | { screen: "messages" }
   /** Ein bestimmter Chat (1:1 oder Gruppe). `chatId` ist die lokale Chat-ID. */
   | { screen: "chat"; chatId: string }
-  /** Kontakt-Anfragen. */
-  | { screen: "contacts" }
+  /** Kontakt-Anfragen. 3328k: `requestId` opens that request's answer sheet. */
+  | { screen: "contacts"; requestId?: string }
   /**
    * Alltag. `date` (YYYY-MM-DD) springt auf den Tag, `eventId` öffnet zusätzlich
    * das Termin-Detail — beide optional, je nachdem was lokal auflösbar war.
@@ -228,8 +228,10 @@ export function decodeNotificationTarget(raw: unknown): NotificationTarget | nul
       // Ohne ID ist „chat" wertlos — dann lieber die Liste als gar nichts.
       return chatId ? { screen: "chat", chatId } : { screen: "messages" };
     }
-    case "contacts":
-      return { screen: "contacts" };
+    case "contacts": {
+      const requestId = str(t.requestId);
+      return requestId ? { screen: "contacts", requestId } : { screen: "contacts" };
+    }
     case "calendar": {
       const date = str(t.date);
       return {

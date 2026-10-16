@@ -2250,6 +2250,8 @@
     "notifTypesDesc": "Für jeden Bereich einzeln steuern, ob bei geschlossener App eine Benachrichtigung erscheint.",
     "notifTypeContact": "Kontakt-Anfragen",
     "notifTypeContactDesc": "Wenn dir jemand eine Kontakt-Anfrage schickt.",
+    "notifRequestActions": "Anfragen in der Meldung beantworten",
+    "notifRequestActionsDesc": "Annehmen und Ablehnen direkt in der Einblendung und der Benachrichtigung, ohne die Anfrage zu öffnen.",
     "notifTypeCalendar": "Termine",
     "notifTypeCalendarDesc": "Bei geteilten Terminen, Einladungen und Antworten.",
     "notifTypeTask": "Aufgaben",
