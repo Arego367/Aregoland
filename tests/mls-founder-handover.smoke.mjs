@@ -7,6 +7,9 @@
 //      same epoch with N in their tree — nobody re-joins.
 //   2. A broadcast that does not go out leaves nothing behind: F's group is as
 //      before, N has none.
+//   2b. The add went out but N cannot join (3347e): F takes N's leaf out again
+//      with a second commit; members applying both have no N in their tree,
+//      and the call says nothing changed.
 //   3. N removes F's leaf; the members apply it; F's local group is gone; the
 //      tree is the members and N.
 //   4. The group keeps working: N encrypts, both members read it; a member
@@ -53,6 +56,22 @@ expect('2: a failed broadcast says nothing changed', await addSuccessorToMlsGrou
 const fAfter = await loadMlsGroupRecord(SPACE, F.registrationId);
 expect('2: F\'s group is as before (epoch, state)', JSON.stringify({ e: fAfter?.epoch, s: fAfter?.encodedState }), JSON.stringify({ e: JSON.parse(fBefore).epoch, s: JSON.parse(fBefore).encodedState }));
 expect('2: N has no group', await loadMlsGroupRecord(SPACE, N.registrationId), null);
+
+// 2b. the add is out, the join fails — the leaf goes again (3347e).
+{
+  const out = [];
+  const keep = async (args) => { out.push(args.message); };
+  const breakJoin = async () => { throw new Error('join failed'); };
+  expect('2b: a failed join after the add says nothing changed', await addSuccessorToMlsGroup({ spaceId: SPACE, from, to, publish: keep, join: breakJoin }), false);
+  expect('2b: two commits went out as F (add, then remove)', out.map((m) => [m.kind, m.senderDeviceId]), [['commit', 'AC-F'], ['commit', 'AC-F']]);
+  for (const m of [A, B]) {
+    for (const c of out) await gm.applyIncomingCommit({ spaceId: SPACE, registrationId: m.registrationId, encodedMessage: c.msg });
+  }
+  expect('2b: no leaf for N in the members\' tree', treeIdentities((await persistedState(A, SPACE)).ratchetTree).sort(), ['AC-A', 'AC-B', 'AC-F']);
+  const e = await epochOf(F);
+  expect('2b: F and the members at the same epoch', [await epochOf(A), await epochOf(B)], [e, e]);
+  expect('2b: N has no group', await loadMlsGroupRecord(SPACE, N.registrationId), null);
+}
 
 // 1.
 const sent = [];

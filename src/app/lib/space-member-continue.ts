@@ -621,6 +621,16 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
     await removePredecessorFromMlsGroup({ spaceId, to: mls.from, fromDeviceId: mls.to.deviceId, fromRegistrationId: mls.to.registrationId }).catch(() => false);
   };
 
+  // 3347e: the re-key is pure — made BEFORE the server swings the anchor, so
+  // it cannot be the reason a change the server already took fails here.
+  const at = new Date().toISOString();
+  const { name, alId } = nameAndAlIdOf(to);
+  const rekeyed = continueMemberInSpace(space, from.deviceId, to.deviceId, { displayName: name || undefined, alId, at });
+  if (!rekeyed) {
+    await undoMls();
+    return 'refused';
+  }
+
   const { continueFounderOnServer, initSpaceSubscription } = await import('@/app/lib/spaces-api');
   const fromAuth = { deviceId: from.deviceId, signingKey: getSigningKey(from), publicKeyJwk: from.publicKeyJwk };
   const toAuth = { deviceId: to.deviceId, signingKey: getSigningKey(to), publicKeyJwk: to.publicKeyJwk };
@@ -635,17 +645,29 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
     await undoMls();
     return answerOf.error === 'network_error' ? 'unreachable' : 'refused';
   }
+  /**
+   * 3347e: the server has swung the anchor, but this device cannot follow.
+   * Left like that, the device stays on the old founder id while the server
+   * knows the new one, and every retry ends on `not_anchor`. The same
+   * continuation backwards (both identities are still one person) swings it
+   * back; the MLS step 1 is undone and the binding put back as it was.
+   */
+  const bindingBefore = bindingFor(HAUS_KIND, spaceId);
+  const rollBack = async (): Promise<'refused'> => {
+    const back = await continueFounderOnServer(spaceId, toAuth, fromAuth);
+    if (!back.ok) console.warn('[space-continue] anchor not swung back', back.error);
+    if (bindingBefore) bindIdentity(bindingBefore.identityId, HAUS_KIND, spaceId);
+    else if (bindingFor(HAUS_KIND, spaceId)) leaveBinding(HAUS_KIND, spaceId, space.name);
+    await undoMls();
+    return 'refused';
+  };
   const handOver = { ...transfer, approval: answerOf.approval };
-  if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: from.deviceId, newFounderId: to.deviceId }))) return 'refused';
+  if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: from.deviceId, newFounderId: to.deviceId }))) return rollBack();
 
   // From here on the Haus knows the founder as the new identity.
-  if (bindingFor(HAUS_KIND, spaceId)) leaveBinding(HAUS_KIND, spaceId, space.name);
+  if (bindingBefore) leaveBinding(HAUS_KIND, spaceId, space.name);
   if (toIdentityId) bindIdentity(toIdentityId, HAUS_KIND, spaceId);
 
-  const at = new Date().toISOString();
-  const { name, alId } = nameAndAlIdOf(to);
-  const rekeyed = continueMemberInSpace(space, from.deviceId, to.deviceId, { displayName: name || undefined, alId, at });
-  if (!rekeyed) return 'refused';
   let next: Space = {
     ...rekeyed,
     founderId: to.deviceId,
@@ -659,7 +681,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
       return rest as SpaceMember;
     }),
   };
-  if (!writeSpace(next)) return 'refused';
+  if (!writeSpace(next)) return rollBack();
   await resignAsFounder(next, to);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
   await afterApply(next, to, from.deviceId, to.deviceId, { moveRights: false });

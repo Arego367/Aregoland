@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-member-continue.ts
++++ b/src/app/lib/space-member-continue.ts
+@@ -640,7 +640,7 @@
+       return rest as SpaceMember;
+     }),
+   };
+-  if (!writeSpace(next)) return rollBack();
++  if (!writeSpace(next)) return 'refused'; // mutant 3347e: no way back after the server's yes
+   await resignAsFounder(next, to);
+   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
+   await afterApply(next, to, from.deviceId, to.deviceId, { moveRights: false });

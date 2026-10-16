@@ -10,6 +10,9 @@
 //      Both identities signed the server request. Another Haus is untouched.
 //      An MLS Haus moves its group first; when it cannot be reached nothing
 //      changes (the group hand-over itself: mls-founder-handover.smoke.mjs).
+//      After the server said yes (3347e): an approval that does not verify,
+//      or a Haus that cannot be written, swings the anchor BACK (the same
+//      continuation reversed) and leaves the device as it was.
 //   2. A member's device: a sync from the new id is admitted only by a
 //      hand-over from ITS founder with our approval (not without one, not
 //      from another founder, not without the approval); then the founder
@@ -18,9 +21,10 @@
 // Runs as:  npx tsx tests/space-founder-continue.smoke.mjs
 
 const ls = new Map();
+let failWrite = null;
 globalThis.localStorage = {
   getItem: (k) => (ls.has(k) ? ls.get(k) : null),
-  setItem: (k, v) => ls.set(k, String(v)),
+  setItem: (k, v) => { if (k === failWrite) throw new Error("QuotaExceededError"); ls.set(k, String(v)); },
   removeItem: (k) => ls.delete(k),
   clear: () => ls.clear(),
   key: (i) => Array.from(ls.keys())[i] ?? null,
@@ -54,8 +58,12 @@ globalThis.fetch = async (url, init) => {
   calls.push({ url: u, body });
   if (u.endsWith("/space-founder-continue")) {
     if (continueAnswer === "network") throw new Error("offline");
-    if (continueAnswer === "refuse") return { ok: false, status: 403, json: async () => ({ error: "not_same_person" }) };
     const b = JSON.parse(body);
+    if (continueAnswer === "refuse") return { ok: false, status: 403, json: async () => ({ error: "not_same_person" }) };
+    if (continueAnswer === "badapproval") {
+      continueAnswer = "approve"; // the way back gets a good one
+      return { ok: true, status: 200, json: async () => ({ ok: true, anchor: b.new_id, approval: { v: 1, request_id: "x", space_id: b.space_id, old_founder_id: b.old_id, new_founder_id: b.new_id, approved_at: new Date().toISOString(), signature: "AAAA" } }) };
+    }
     const approval = await approve({ v: 1, request_id: `continue-${b.timestamp}`, space_id: b.space_id, old_founder_id: b.old_id, new_founder_id: b.new_id, approved_at: new Date().toISOString() });
     return { ok: true, status: 200, json: async () => ({ ok: true, anchor: b.new_id, approval }) };
   }
@@ -123,6 +131,27 @@ ok(await cont.startFounderContinuation("space-S", "profile-P") === "unreachable"
   && !calls.some((c) => c.url.endsWith("/space-founder-continue") && c.body.includes('"new_id"') && calls.indexOf(c) >= callsBeforeMls),
   "1: in an MLS Haus whose group cannot be reached nothing changes, and the server is not asked (the group goes first — tests/mls-founder-handover.smoke.mjs)");
 ls.set("aregoland_spaces", untouched);
+
+// 1. after the server said yes (3347e)
+const continueCalls = () => calls.filter((c) => c.url.endsWith("/space-founder-continue")).map((c) => JSON.parse(c.body));
+const swungBack = (n) => { const back = continueCalls().slice(n); return back.length === 2 && back[1].old_id === P.deviceId && back[1].new_id === F.deviceId; };
+{
+  const n = continueCalls().length;
+  continueAnswer = "badapproval";
+  ok(await cont.startFounderContinuation("space-S", "profile-P") === "refused", "1: an approval that does not verify: refused");
+  ok(swungBack(n), "1: and the anchor is swung back (the same continuation reversed)");
+  ok(ls.get("aregoland_spaces") === untouched && !registry.bindingFor("haus", "space-S"), "1: the device is as it was (Haus, binding)");
+}
+{
+  const n = continueCalls().length;
+  continueAnswer = "approve";
+  failWrite = "aregoland_spaces";
+  const r = await cont.startFounderContinuation("space-S", "profile-P");
+  failWrite = null;
+  ok(r === "refused", "1: a Haus that cannot be written after the server's yes: refused");
+  ok(swungBack(n), "1: and the anchor is swung back");
+  ok(ls.get("aregoland_spaces") === untouched && !registry.bindingFor("haus", "space-S"), "1: the binding is put back, the Haus untouched");
+}
 
 // 1. done
 continueAnswer = "approve";

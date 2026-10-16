@@ -492,6 +492,8 @@ export async function addSuccessorToMlsGroup(args: {
   to: MlsSide;
   /** Only for test runs: the broadcast (the relay line needs a proven session). */
   publish?: typeof publishMlsBroadcast;
+  /** Only for test runs: the local join (to make it fail after the add went out). */
+  join?: typeof joinFromWelcome;
 }): Promise<boolean> {
   const publish = args.publish ?? publishMlsBroadcast;
   if (reconcileInFlight.has(args.spaceId)) return false;
@@ -527,13 +529,39 @@ export async function addSuccessorToMlsGroup(args: {
       console.warn('[mls/handover] add of the successor not published', err);
       return false;
     }
-    await joinFromWelcome({
-      myDeviceId: args.to.deviceId,
-      registrationId: args.to.registrationId,
-      spaceId: args.spaceId,
-      welcome: bytesToBase64(welcomeBytes),
-      ownKeyPackage: kp.encodedPublic,
-    });
+    try {
+      await (args.join ?? joinFromWelcome)({
+        myDeviceId: args.to.deviceId,
+        registrationId: args.to.registrationId,
+        spaceId: args.spaceId,
+        welcome: bytesToBase64(welcomeBytes),
+        ownKeyPackage: kp.encodedPublic,
+      });
+    } catch (err) {
+      // 3347e: the add is already out — members hold a leaf for the successor
+      // that nobody here can use. The old founder takes it out again before
+      // saying „nothing changed"; if that remove does not go out either, the
+      // next membership reconcile removes the leaf (the successor is no member).
+      console.warn('[mls/handover] successor could not join, its leaf goes again', err);
+      const published = await loadMlsGroupRecord(args.spaceId, args.from.registrationId);
+      try {
+        await commitRemovesAndBroadcast({
+          myDeviceId: args.from.deviceId,
+          registrationId: args.from.registrationId,
+          spaceId: args.spaceId,
+          removeDeviceIds: [args.to.deviceId],
+          publish: args.publish,
+        });
+      } catch {
+        // Not out: back to the state the members hold (the add).
+        if (published) {
+          const { key: _k, updatedAt: _u, ...record } = published;
+          void _k; void _u;
+          await saveMlsGroupRecord(record);
+        }
+      }
+      return false;
+    }
     return true;
   } finally {
     reconcileInFlight.delete(args.spaceId);
