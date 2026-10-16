@@ -563,6 +563,12 @@ export interface JoinRequest {
   // weitergereicht hat. UNGEPRÜFT — geprüft wird es gegen `user_id` DIESER Zeile
   // (`learnPeerBundleOffer`), erst dann darf es etwas bewirken (**S17**).
   user_bundle?: unknown;
+  /**
+   * 3329az: the server says this only to a founder who is the requester's own
+   * guardian — the request came over the guardian path (his consent, or his
+   * own invite code, 3329au). His device then takes his child in by itself.
+   */
+  guardian_path?: boolean;
   // 2952c: the requester's identity key and seal certificate as the server
   // passed them on — UNCHECKED; `fetchJoinRequests` learns them only through
   // the fingerprint check and `verifySealCert` against `user_id`.

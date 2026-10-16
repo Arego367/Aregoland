@@ -25,6 +25,7 @@
     "joinRequestFromFullName": "Neue Beitrittsanfrage von {{name}} (voller Name, selbst angegeben)",
     "joinRequestAccept": "Annehmen",
     "joinAcceptFailed": "Die Anfrage konnte nicht angenommen werden. Versuch es im Haus unter Mitglieder noch einmal.",
+    "ownChildJoined": "{{name}} ist jetzt im Haus. Du hattest schon zugestimmt, darum musstest du nichts mehr bestätigen.",
     "joinApproved": "Deine Anfrage für „{{name}}“ wurde angenommen",
     "joinRejected": "Deine Anfrage für „{{name}}“ wurde abgelehnt",
     "successionYou": "Du bist neuer Gründer von {{name}}.",

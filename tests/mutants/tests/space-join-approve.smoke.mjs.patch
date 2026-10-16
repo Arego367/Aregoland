@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-join-approve.ts
++++ b/src/app/lib/space-join-approve.ts
+@@ -122,7 +122,7 @@
+ export function mayAutoApproveOwnChild(row: JoinRequest, myId: string | undefined): boolean {
+   return row.status === "pending"
+     && row.guardian_path === true
+-    && isMyChild(row.user_id)
++    && true
+     && isOwnHouseAsFounder(row.space_id, myId);
+ }
+ 

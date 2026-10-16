@@ -38,7 +38,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, getContactStatus, identityChatRowFor, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
-import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild } from "@/app/lib/guardian-children";
+import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild, loadLinkedChildren, getChildDisplayName } from "@/app/lib/guardian-children";
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
@@ -69,10 +69,10 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
-import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
+import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
@@ -108,7 +108,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -121,6 +121,7 @@ import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotoni
 import { verifyIncomingFolderSharePolicies, combineFolderSharePolicies } from "@/app/lib/space-cloud-folder-share-policy";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
+import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApproveOwnChild } from "@/app/lib/space-join-approve";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
@@ -459,6 +460,11 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       // Inbox-Room joinen nach Auth
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.deviceId}` }));
+      // 3329az: a request of my own child that came over the guardian path while
+      // I was offline is taken in now — only when I have children at all.
+      if (loadLinkedChildren().length > 0 && (identity.keyType ?? 'jwk') === 'jwk') {
+        void approveOwnChildrenJoinRequests(identity);
+      }
 
       // 454cx (Hold-und-Pull, Kind-Seite): Kommt das Kind online, fragt es seine
       // Verwalter aktiv nach offenen Kontakt-Widerrufen. Der Verwalter relayed dann
@@ -2433,6 +2439,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             console.warn('[2945] join_request without a pending server row — no card');
             return;
           }
+          // 3329az: my own child, over the guardian path (my consent or my own
+          // invite code) — taken in without the tap; I only hear that it is in.
+          if (mayAutoApproveOwnChild(reqRow, identity.deviceId)) {
+            if (await approveJoinRequestFromStore(identity, reqRow, (msg as { user_bundle?: unknown }).user_bundle)) {
+              setToast({ text: i18n.t('spaceInbox.ownChildJoined', { name: getChildDisplayName(reqUserId) }), type: 'success' });
+              return;
+            }
+          }
           const reqUserName = typeof reqRow.user_name === 'string' ? reqRow.user_name : '';
           // Aufgabe 415: Art des Namens (Anzeigename vs. selbst angegebener voller Name).
           const reqNameKind: 'displayName' | 'fullName' = reqRow.name_kind === 'fullName' ? 'fullName' : 'displayName';
@@ -2459,89 +2473,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             onAction: async () => {
               if (!identity) return;
               try {
-                // Read only for the sealed names; the store is read AGAIN after
-                // the awaits below — a snapshot taken here and written back
-                // later reverted every space change made in between.
-                const spBefore = (() => {
-                  try {
-                    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-                    return Array.isArray(all) ? all.find((s: any) => s?.id === reqSpaceId) : undefined;
-                  } catch { return undefined; }
-                })();
-                // 185e: Eigentümer-Nachweis — über respondJoinRequest signiert,
-                // sonst weist der Server die Annahme als 401 ab. The answer
-                // decides: only a request the server registered as approved
-                // (it refuses unknown, expired or foreign ones) puts anyone on
-                // the roster or gets the house state and folder keys.
-                const approved = await respondJoinRequest({
-                  user_id: reqUserId, space_id: reqSpaceId,
-                  gruender_id: identity.deviceId, action: 'approve',
-                  space_name: spBefore?.name ?? '', space_template: spBefore?.template ?? 'community',
-                  space_description: spBefore?.description ?? '', gruender_name: identity.displayName,
-                }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                if (!approved) {
-                  setToast({ text: i18n.t('spaceInbox.joinAcceptFailed'), type: 'danger' });
-                  return;
-                }
-                // 1291: Das Pre-Key-Bündel des Anfragenden prüfen und lernen —
-                // VOR dem Sync unten, der sonst vor jedem `fetch` an
-                // `no_session` abbräche. Erwartet wird die Kennung, die hier
-                // gerade ins Haus aufgenommen wird, nie etwas aus dem Bündel
-                // daneben (**S17**).
-                const joinBundleOk = (await learnPeerBundleOffer(
-                  reqUserId, (reqRow.user_bundle ?? (msg as { user_bundle?: unknown }).user_bundle),
-                )).ok;
-                // Fresh read after the awaits, then one synchronous
-                // read-modify-write.
-                const spaces: any[] = (() => {
-                  try {
-                    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-                    return Array.isArray(all) ? all : [];
-                  } catch { return []; }
-                })();
-                const sp = spaces.find((s: any) => s?.id === reqSpaceId);
-                // A second tap or a repeated request must not add a second
-                // entry: an existing member only gets the house state again.
-                if (sp && isSpaceMemberDevice(sp.members, reqUserId)) {
-                  void sendSpaceSyncTo(reqUserId, sp);
-                } else if (sp) {
-                  // `updatedAt` = LWW-Anker des Roster-Merges; ein evtl. alter
-                  // Entfernungs-Tombstone wird abgeräumt (Re-Join überstimmt).
-                  const joinStamp = new Date().toISOString();
-                  // 1101a: `reqUserName` statt `reqDisplay` — in den Roster darf
-                  // nur ein ECHTER Name (Support #89); Platzhalter oder Kennung
-                  // im Namens-Feld reisten sonst per Sync an alle Mitglieder.
-                  // Die Kennung hat ihr eigenes Feld und kommt aus dem
-                  // verschlüsselten Blob der Anfrage.
-                  // 1291: Das geprüfte Bündel gehört in den Roster-Eintrag —
-                  // von dort reist es an die übrigen Mitglieder weiter.
-                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}), ...(joinBundleOk ? { signalBundle: (reqRow.user_bundle ?? (msg as { user_bundle?: unknown }).user_bundle) } : {}) }];
-                  sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
-                  writeLocal(SPACES_KEY, JSON.stringify(spaces));
-                  // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
-                  // (SpacesScreen `updateSpace`) — der Roster hat sich geändert.
-                  // Ohne Bump trüge der Voll-Sync an den Joiner die ALTE Version:
-                  // ein anderes Mitglied mit höherer Version (das den Joiner noch
-                  // nicht kennt) würde ihm per LWW einen Roster ohne ihn (bzw. den
-                  // leeren Nicht-Mitglied-Roster) unterschieben und der korrekte
-                  // Stand des Gründers bliebe abgelehnt.
-                  const approverRole = (sp.members as any[]).find((m: any) => m.deviceId === identity.deviceId)?.role ?? 'founder';
-                  SpaceVersionStore.increment(sp.id, identity.deviceId, approverRole);
-                  notifySpacesChanged();
-                  // 185c: Wie im Mitglieder-Tab (SpacesScreen) nach dem Annehmen den
-                  // vollständigen Space-Sync an den neuen Joiner senden — sonst bleibt
-                  // er im leeren Platzhalter aus der join_response-Nachricht hängen
-                  // (keine Kanäle/Räume/Mitglieder/Rollen).
-                  void sendSpaceSyncTo(reqUserId, sp);
-                  // 418n: geltende raum-weite Ordner-Schlüssel nachreichen
-                  // (Klein-Raum-Pendant zum MLS-Welcome) — sonst bleiben bereits
-                  // abgelegte verschlüsselte Dateien/Namen für den Neuen unlesbar.
-                  redistributeFolderKeysToMember({
-                    spaceId: reqSpaceId,
-                    newMemberDeviceId: reqUserId,
-                    founderDeviceId: identity.deviceId,
-                  }).catch(() => {});
-                }
+                // 3329az: the approval itself lives in `space-join-approve.ts`
+                // (the same steps as before), so the guardian's own child can go
+                // in without this tap.
+                const approved = await approveJoinRequestFromStore(identity, reqRow, (msg as { user_bundle?: unknown }).user_bundle);
+                if (!approved) setToast({ text: i18n.t('spaceInbox.joinAcceptFailed'), type: 'danger' });
               } catch (err) {
                 console.warn('[2945] join_request accept failed', err);
               }

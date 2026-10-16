@@ -20029,6 +20029,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           const parsed = joinBundleValue(r[col]);
           if (parsed) r[col] = parsed; else delete r[col];
         }
+        // 3329az: `via_guardian` says a guardian stood behind this request — an
+        // age statement about a third party the founder must not get (R4; it
+        // went out with `SELECT *` since 2945ak). Only a founder who IS that
+        // requester's guardian learns it, as `guardian_path`: his own device
+        // then takes his own child in without a second tap (Aras 3329ar).
+        if (Number(r.via_guardian) === 1 && typeof r.user_id === 'string') {
+          const { v1, v2 } = getAccountGuardians(r.user_id);
+          if (isGuardianMatch(gruenderId, v1, v2)) r.guardian_path = true;
+        }
+        delete r.via_guardian;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ requests }));

@@ -20,6 +20,11 @@
 //   C6 child asks F's HOUSE with F's code (F is no guardian) → join_needs_guardian
 //   C7 child asks OWNKIDS with a code of ANOTHER house → join_needs_guardian
 //   C8 a child WITHOUT a guardian with G's code → join_no_guardian (nobody to let it in)
+//   C9 (3329az) G's list of open requests marks his own child's guardian-path
+//      request `guardian_path: true` — and carries no raw `via_guardian`
+//   C10 F's list (F no guardian) of a request that came over the guardian's
+//      consent carries neither `guardian_path` nor `via_guardian` (R4: no age
+//      statement about a third party; `SELECT *` sent it since 2945ak)
 //
 // Run: node signaling-server/space-own-guardian-invite.smoke.mjs
 
@@ -28,7 +33,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeChildIdentity, makeIdentity, signChildLink, signGuardianSettingUpdate, signInviteCreate, online,
+  makeChildIdentity, makeIdentity, signChildLink, signGuardianSettingUpdate, signInviteCreate, signApproveSpaceJoin, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -125,6 +130,13 @@ async function mine(ident) {
   const r = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(ident.id)}`, { headers: proof });
   return r.json().catch(() => ({}));
 }
+async function openRequests(ident) {
+  const ts = Date.now();
+  const sig = await sign(ident, `join-requests|${ident.id}|${ts}`);
+  const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(ident.jwk) };
+  const r = await fetch(`${BASE}/join-requests/${encodeURIComponent(ident.id)}`, { headers: proof });
+  return (await r.json().catch(() => ({}))).requests ?? [];
+}
 async function anchorAs(ident, spaceId) {
   const timestamp = Date.now();
   return post(`/spaces/${encodeURIComponent(spaceId)}/subscription`, {
@@ -196,6 +208,24 @@ try {
   {
     const r = await joinRequest(lonely, OWNKIDS, guardian, tokens.lonely, CODE_KIDS);
     ok(r.status === 403 && r.json?.error === 'join_no_guardian', `C8 a child without a guardian, G's code → join_no_guardian (${r.status} ${r.json?.error})`);
+  }
+  {
+    // C9: a fresh guardian-path request to G's house, then G's own list.
+    await ack(kid, OWN18);
+    const r = await joinRequest(kid, OWN18, guardian, tokens.kid, CODE_18);
+    ok(r.status === 200, `C9 setup: a new request to OWN18 with G's code (${r.status})`);
+    const rows = await openRequests(guardian);
+    const row = rows.find((x) => x.user_id === kid.id && x.space_id === OWN18 && x.status === 'pending');
+    ok(row?.guardian_path === true, `C9 G's list marks his own child's request guardian_path (${JSON.stringify(row && { gp: row.guardian_path })})`);
+    ok(row && !('via_guardian' in row), 'C9 …and carries no raw via_guardian');
+  }
+  {
+    // C10: the guardian consents to F's house; F reads his list.
+    const c = await post('/child-settings/approve-space-join', await signApproveSpaceJoin(guardian, kid.id, HOUSE, founder.id));
+    ok(c.status === 200, `C10 setup: G consents to F's house (${c.status} ${c.json?.error ?? ''})`);
+    const rows = await openRequests(founder);
+    const row = rows.find((x) => x.user_id === kid.id && x.space_id === HOUSE);
+    ok(!!row && !('guardian_path' in row) && !('via_guardian' in row), `C10 F's list: neither guardian_path nor via_guardian (${JSON.stringify(row && Object.keys(row))})`);
   }
 } catch (err) {
   failed++;
