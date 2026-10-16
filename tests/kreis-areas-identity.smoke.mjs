@@ -12,6 +12,10 @@
 //   5. The Kreis window speaks as the group's identity: the compose sheets
 //      bind `identity` to `kreisIdentity(group.id)`, and a group nobody here
 //      may speak in is read-only.
+//   6. (3347g) `meInGroup` gives NO id for a profile's group whose keys are
+//      not here — before it fell back to the page, and heart, comment and
+//      moment were stored as page-authored. A task's proof photo goes as the
+//      identity its report goes as, not from the page.
 //
 // Runs as:  npx tsx tests/kreis-areas-identity.smoke.mjs
 
@@ -147,6 +151,48 @@ ok(sheets.every((nm) => {
 }), "5: every compose sheet of a group speaks as the identity the group knows");
 ok(/const ended = endedGroupIds\.has\(chat\.id\) \|\| !gMyId;/.test(ks) && /const gMyId = kreisDeviceId\(chat\.id\) \?\? "";/.test(ks),
   "5: a group nobody here may speak in is read-only in the Kreis window");
+
+// ── 6. (3347g) ─────────────────────────────────────────────────────────────
+{
+  const inUseCallbackOf = (name) => (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.name.getText() === name;
+  const meInGroup = drive(cut("src/app/components/KreisScreen.tsx", inUseCallbackOf("meInGroup")).text,
+    { kreisDeviceId: kreis.kreisDeviceId, identity: PAGE }).value;
+  ok(meInGroup(G_NOKEY) === "", "6: in a profile's group without its keys here I have no id (not the page's)");
+  ok(meInGroup(G_PROF) === P.deviceId && meInGroup(G_PAGE) === K.deviceId && meInGroup(null) === K.deviceId,
+    "6: the profile's group gives the profile, the page's group and no group give the page");
+  const ks6 = readFileSync("src/app/components/KreisScreen.tsx", "utf8");
+  ok(/const me = meInGroup\(moment\.groupId\);[^\n]*\n\s*if \(!me\) return;/.test(ks6)
+    && /const me = meInGroup\(moment\.groupId\);[^\n]*\n\s*if \(!me\) return false;/.test(ks6)
+    && /if \(!author\) \{ setComposeGroup\(null\); return null; \}/.test(ks6),
+    "6: heart, comment and a new moment stop there instead of storing a page-authored entry");
+
+  const selfSide = drive(cut(HOOK, byName("selfSide")).text, {
+    sideOf, identity: PAGE,
+    ownIdentityForDevice: (await import("../src/app/lib/identities/haus-identity.ts")).ownIdentityForDevice,
+    itemSpeaker: (await import("../src/app/lib/identities/item-identity.ts")).itemSpeaker,
+  }).value;
+  const attach = (detail) => {
+    const sent = [];
+    const fn = drive(cut(HOOK, byName("onSendAttachment")).text, {
+      groupSide, selfSide, deriveRoomId,
+      manager: { connect() {}, peerSupportsAttachmentAck: () => false, sendAttachment: async (room, msg) => { sent.push({ room, msg }); return true; } },
+      makeAckId: () => "ob-1", addAttachmentPending: () => true, removeAttachmentPending: () => true,
+      beforeDoorIssuer: { issue: (room) => room }, noteDoorSend() {},
+      console: { log() {}, warn() {}, error() {} },
+    }).value;
+    return fn(ev(detail)).then(() => sent);
+  };
+  const base = { attachmentId: "att-1", dataUrl: "data:image/png;base64,AA", mime: "image/png", recipientDeviceIds: [X.deviceId] };
+  const taskSent = await attach({ ...base, groupId: "task-1", scope: "task", speakerDeviceId: P.deviceId });
+  ok(taskSent.length === 1 && taskSent[0].msg.senderDeviceId === P.deviceId && taskSent[0].room === deriveRoomId(P.deviceId, X.deviceId),
+    "6: a task's proof goes as the identity its report speaks as (the profile), over its room");
+  const groupSent = await attach({ ...base, groupId: G_PROF, scope: "group" });
+  ok(groupSent[0]?.msg.senderDeviceId === P.deviceId, "6: a group's attachment still goes as the identity the group knows");
+  const dv = readFileSync("src/app/components/DayView.tsx", "utf8");
+  ok(/if \(me\) \{\s*announceAttachment\(report\.attachmentId, \{[\s\S]*?\}, recipients, me\);/.test(dv),
+    "6: DayView hands the report's speaker to the proof, and sends none where the report does not go");
+}
 
 await settle();
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

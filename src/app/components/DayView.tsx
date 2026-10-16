@@ -748,6 +748,7 @@ export default function DayView({
     setReportingTask(null);
     if (!updated) return;
     const recipients = approvalRecipients(updated);
+    const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
     if (photo && report.attachmentId) {
       void putAttachment(report.attachmentId, {
         dataUrl: photo.dataUrl,
@@ -755,14 +756,17 @@ export default function DayView({
         groupId: task.id,
         scope: 'task',
       });
-      announceAttachment(report.attachmentId, {
-        dataUrl: photo.dataUrl,
-        mime: photo.mime,
-        groupId: task.id,
-        scope: 'task',
-      }, recipients);
+      // 3347g: the proof goes as the same identity as the report — and not at
+      // all where the report does not go.
+      if (me) {
+        announceAttachment(report.attachmentId, {
+          dataUrl: photo.dataUrl,
+          mime: photo.mime,
+          groupId: task.id,
+          scope: 'task',
+        }, recipients, me);
+      }
     }
-    const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
     if (!me) return;
     const msg: TaskApprovalReportMessage = {
       _t: 'task_approval_report',

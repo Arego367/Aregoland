@@ -1411,10 +1411,13 @@ export function useCalendarSyncOutbox(opts: {
     listenEarly(window, 'aregoland-send-group-areas', onSendGroupAreas, 'use-calendar-sync-outbox');
     // Anhang (11.20): chunked P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendAttachment = async (e: Event) => {
-      const detail = (e as CustomEvent<{ attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; recipientDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; speakerDeviceId?: string; recipientDeviceIds: string[] }>).detail;
       if (!detail?.attachmentId || !detail.dataUrl || !Array.isArray(detail.recipientDeviceIds)) return;
 
-      const side = groupSide(detail.scope === 'task' ? null : detail.groupId); // 3301 (H5c)
+      // 3301 (H5c): a group's attachment as the identity the group knows. 3347g:
+      // a task's proof as the identity its report goes as (`speakerDeviceId`),
+      // not from the page beside a report sent as the profile.
+      const side = detail.scope === 'task' ? selfSide(detail.speakerDeviceId) : groupSide(detail.groupId);
       if (!side) return;
       const { myDeviceId, wakePeer } = side;
      for (const target of detail.recipientDeviceIds) {

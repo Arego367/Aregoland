@@ -224,12 +224,20 @@ export function announceAttachment(
   attachmentId: string,
   blob: AttachmentBlob,
   recipientDeviceIds: string[],
+  /**
+   * 3347g: a task's proof goes as the identity the task speaks as
+   * (`itemSpeakerOf`) — the same one its report goes as. Without it the
+   * attachment went from the page while the report went as the profile, and
+   * the recipient could tie page and profile together.
+   */
+  speakerDeviceId?: string,
 ): void {
   if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-attachment", {
       detail: {
         attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope,
+        ...(speakerDeviceId ? { speakerDeviceId } : {}),
         recipientDeviceIds: deliveryFanOut(recipientDeviceIds),
       },
     }));

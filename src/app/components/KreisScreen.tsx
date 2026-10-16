@@ -900,7 +900,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (!identity) return;
     for (const c of listAllBudgetConfigs()) {
       // 3301 (H5c): my own budget is the one under the identity the group knows.
-      if (c.memberDeviceId !== (kreisDeviceId(c.groupId) ?? identity.deviceId)) continue;
+      // 3347g: no fallback to the page — a group whose identity is not here has no own budget here.
+      const mine = kreisDeviceId(c.groupId);
+      if (!mine || c.memberDeviceId !== mine) continue;
       const migrated = migrateBudgetConfig(c.groupId, c.memberDeviceId);
       if (migrated) announceBudgetForGroup(migrated.groupId, "config", migrated, true);
     }
@@ -945,9 +947,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (identity) ids.add(identity.deviceId);
     return ids;
   }, [identity, rosterRev]);
-  /** 3301 (H5c): my device id in a group — the profile's in a profile's group. */
+  /**
+   * 3301 (H5c): my device id in a group — the profile's in a profile's group.
+   * 3347g: `""` for a profile's group whose keys are not on this device — I
+   * cannot speak in it here, and the page's id would link page and profile
+   * (`kreisIdentity` answers null there on purpose).
+   */
   const meInGroup = useCallback(
-    (groupId: string | null | undefined): string => (groupId ? kreisDeviceId(groupId) : null) ?? identity?.deviceId ?? "",
+    (groupId: string | null | undefined): string => (groupId ? kreisDeviceId(groupId) ?? "" : identity?.deviceId ?? ""),
     [identity],
   );
   /** 3301 (H5c): „my devices" in a group — the profile's devices in a profile's group. */
@@ -1241,6 +1248,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (!identity) return;
       setMomentError(null);
       const me = meInGroup(moment.groupId); // 3301 (H5c)
+      if (!me) return; // 3347g: not under the page in a profile's group
       const result = setOwnMomentHeart(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, on);
       // Nichts gespeichert heißt: nichts gesendet. Ein Herz, das nur bei den
       // anderen ankäme, stünde hier beim nächsten Blick nicht da (1381).
@@ -1263,6 +1271,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (!identity) return false;
       setMomentError(null);
       const me = meInGroup(moment.groupId); // 3301 (H5c)
+      if (!me) return false; // 3347g: not under the page in a profile's group
       const result = addOwnMomentComment(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, text);
       if ("blocked" in result) {
         // `empty` ist kein Fehler — da war schlicht nichts zu senden.
@@ -1284,7 +1293,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   /** Eigenen Moment zurückziehen: Fern-Rückzug an alle Ziel-Geräte + lokal löschen. */
   const revokeOwnMoment = useCallback(
     (moment: Moment) => {
-      if (!identity) return false;
+      // 3347g: a profile's group whose keys are not here — the revoke could not go out.
+      if (!identity || !meInGroup(moment.groupId)) return false;
       const ids = new Set<string>();
       for (const r of moment.recipients ?? []) {
         for (const d of recipientDevicesOf(r.deviceId)) ids.add(d);
@@ -1313,7 +1323,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       );
       return true;
     },
-    [identity, recipientDevicesOf, ownDeviceIds, momentBlockedText],
+    [identity, meInGroup, recipientDevicesOf, ownDeviceIds, momentBlockedText],
   );
 
   /**
@@ -1328,7 +1338,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    */
   const removeForeignMoment = useCallback(
     (moment: Moment) => {
-      if (!identity) return false;
+      if (!identity || !meInGroup(moment.groupId)) return false; // 3347g
       // Wie beim eigenen Rückzug: erst hier weg, dann hinaus (1381).
       setMomentError(null);
       dropMomentFromPending(moment.id);
@@ -2287,7 +2297,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === meInGroup(live.groupId)) : false;
           // 0.1.78: a moment of a group I was taken out of reads; heart,
           // comment, revoking and moderating would all go out — they are gone.
-          const momentGroupEnded = !!live.groupId && endedGroupIds.has(live.groupId);
+          // 3347g: likewise a profile's group whose keys are not here.
+          const momentGroupEnded = !!live.groupId && (endedGroupIds.has(live.groupId) || !meInGroup(live.groupId));
           // Vom Gründer entfernt (1323): der Verfasser behält die Stelle, sieht
           // aber nur noch WER — der Grund bleibt beim Gründer (P11). Kein Herz,
           // keine Kommentare, kein Zurückziehen; nur das eigene Wegräumen.
@@ -2518,6 +2529,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
             // 3301 (H5c): posted as the identity this group knows.
             const author = meInGroup(composeGroup.id);
+            // 3347g: never as the page in a profile's group (the share is off
+            // there, `contribute`; this holds it at the store too).
+            if (!author) { setComposeGroup(null); return null; }
             const result = await addOwnMoment({
               authorDeviceId: author,
               authorName: ownShareableNameAs(author),
