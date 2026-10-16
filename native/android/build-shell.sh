@@ -81,10 +81,10 @@ log "web bundle (vite build → dist/)…"
 ( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
 
 # ── 2. The APK ───────────────────────────────────────────────────────────────
-# 3041n: the NativeHttp guard check runs first in the same Gradle call — red
+# 3041n/3346: the NativeHttp guard and picker checks run first in the same Gradle call — red
 # there, no APK.
-log "checkNativeHttpGuard + assembleDebug…"
-"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard assembleDebug
+log "checkNativeHttpGuard + checkMediaPickerChoice + assembleDebug…"
+"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleDebug
 APK="${PROJECT}/app/build/outputs/apk/debug/app-debug.apk"
 [[ -f "${APK}" ]] || fail "no APK at ${APK}"
 OUT_NAME="aregoland-kotlin-test-${COMMIT:0:12}.apk"

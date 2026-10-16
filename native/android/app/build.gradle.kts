@@ -123,8 +123,22 @@ val checkNativeHttpGuard by tasks.registering(JavaExec::class) {
     )
 }
 
+// 3346: which picker the file chooser opens (3338b) — the same way as above,
+// against the real MediaPickerChoice (no Android class either).
+val checkMediaPickerChoice by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "File chooser picker choice against the real MediaPickerChoice."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.shell.core.MediaPickerChoiceCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        checkRunClasspath,
+    )
+}
+
 dependencies {
-    // Only for checkNativeHttpGuard above — kotlin-stdlib is in the tree anyway
+    // Only for checkNativeHttpGuard and checkMediaPickerChoice above — kotlin-stdlib is in the tree anyway
     // (the Kotlin plugin brings it); this fetches it as a plain file list.
     checkRunClasspath(kotlin("stdlib"))
     implementation(project(":plugin-core"))

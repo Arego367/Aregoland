@@ -21,6 +21,7 @@ import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.Toast
 import eu.aregoland.shell.core.AppStore
+import eu.aregoland.shell.core.MediaPickerChoice
 import eu.aregoland.shell.core.NativeHttp
 import java.io.File
 
@@ -281,13 +282,10 @@ class MainActivity : Activity() {
 
     /** The photo picker for an accept list of only image and video types, else null. */
     private fun mediaPickerIntent(acceptTypes: Array<String>, multiple: Boolean): Intent? {
-        val types = acceptTypes.flatMap { it.split(',') }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        if (types.isEmpty()) return null
-        val images = types.all { it.startsWith("image/") }
-        val videos = types.all { it.startsWith("video/") }
-        if (!types.all { it.startsWith("image/") || it.startsWith("video/") }) return null
+        val choice = MediaPickerChoice.of(acceptTypes)
+        if (choice == MediaPickerChoice.DOCUMENTS) return null
         val intent = Intent(MediaStore.ACTION_PICK_IMAGES)
-        if (images) intent.type = "image/*" else if (videos) intent.type = "video/*"
+        choice.mimeType?.let { intent.type = it }
         if (multiple) intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
         return intent
     }

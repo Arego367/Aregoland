@@ -269,9 +269,12 @@ warnPoint(!/AregolandFcmService"\s*\n?\s*tools:node="remove"/.test(manifest) && 
   'the shell compiles and keeps the FCM service, with the plugin\'s Firebase library (2711p)');
 warnPoint(gradle.includes('implementation(project(":plugin-core"))'), 'the app compiles against plugin-core');
 warnPoint(gradle.includes('native/shared/ipc-shim.js'), 'the Android build embeds the shared shim, not a copy');
-warnPoint(/:app:checkNativeHttpGuard assembleDebug/.test(read('native/android/build-shell.sh'))
+warnPoint(/:app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleDebug/.test(read('native/android/build-shell.sh'))
   && /mainClass\.set\("eu\.aregoland\.shell\.core\.NativeHttpGuardCheck"\)/.test(gradle),
   'the shell build runs the NativeHttp guard check before the APK (3041n)');
+warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.MediaPickerChoiceCheck"\)/.test(gradle)
+  && /MediaPickerChoice\.of\(acceptTypes\)/.test(read('native/android/app/src/main/java/eu/aregoland/shell/MainActivity.kt')),
+  'the file chooser picks its picker through MediaPickerChoice, which the shell build checks before the APK (3346)');
 // 3198: the iOS door carries the same guards as NativeHttp.kt (source only —
 // there is no Mac to compile it on yet).
 const iosHttp = read('native/ios/AregolandShell/NativeHttp.swift');
