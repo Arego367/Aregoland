@@ -289,7 +289,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // ACKED, or the guardian's outbox re-sends and wakes the child until the link
   // ends. Only to one of my own guardians; the ack says "arrived", not "applied".
   const ackSelfDetermined = (parentId: unknown, key: string, deliveryAt: unknown): void => {
-    if (!identity || typeof parentId !== 'string' || !key || !getVerwalter().includes(parentId)) return;
+    if (!identity || typeof parentId !== 'string' || !key || !isMyGuardianDevice(parentId)) return;
     void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt);
   };
 
@@ -339,8 +339,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'unsigned');
       return false;
     }
-    // parent_id muss ein Verwalter dieses Kindes sein.
-    if (!getVerwalter().includes(parentId)) {
+    // parent_id muss ein Verwalter dieses Kindes sein — oder sein bewiesenes Zweitgerät (3329).
+    if (!isMyGuardianDevice(parentId)) {
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return false;
@@ -551,7 +551,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         console.warn('[454z] child_contact_revoked ohne Signatur verworfen');
         return;
       }
-      if (!getVerwalter().includes(parentId)) {
+      if (!isMyGuardianDevice(parentId)) {
         console.warn('[454z] child_contact_revoked von Nicht-Verwalter verworfen');
         return;
       }
@@ -1831,7 +1831,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
-    if (!getVerwalter().includes(parentId)) {
+    if (!isMyGuardianDevice(parentId)) {
       console.warn('[154q] child_calendar_sub_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return;
@@ -1930,7 +1930,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
     if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
     if (!parentId || !signature || !timestamp) { logGuardianAnswerIn(SORTE, 'unsigned'); return; }
-    if (!getVerwalter().includes(parentId)) { logGuardianAnswerIn(SORTE, 'not_my_guardian'); return; }
+    if (!isMyGuardianDevice(parentId)) { logGuardianAnswerIn(SORTE, 'not_my_guardian'); return; }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
       ? msg.parent_public_key_jwk as JsonWebKey : null;
     const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
@@ -1986,7 +1986,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
-    if (!getVerwalter().includes(parentId)) {
+    if (!isMyGuardianDevice(parentId)) {
       console.warn('[1129a] child_space_join_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return;

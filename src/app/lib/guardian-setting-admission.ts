@@ -64,7 +64,8 @@
  * also samt Unterschrift. Der Rückstand heilt sich mit der nächsten Einstellung.
  */
 
-import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
+import { isVerwalterConfirmedByServer } from "@/app/auth/identity";
+import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import {
   guardianSettingSignedData,
@@ -149,8 +150,10 @@ export async function admitGuardianSetting(
     return { ok: false, reason: "no-signature" };
   }
   // Die Kennung muss in MEINEN Verwaltern stehen — einer Liste, die lokal liegt
-  // und nicht aus dem Rahmen kommt.
-  if (!getVerwalter().includes(guardianId)) return { ok: false, reason: "not-a-guardian" };
+  // und nicht aus dem Rahmen kommt. 3329: oder ein Gerät, das nachweislich zum
+  // Konto eines verankerten Verwalters gehört (sein PC); die Unterschrift unten
+  // bindet die Kennung an ihren selbst-zertifizierenden Schlüssel.
+  if (!isMyGuardianDevice(guardianId)) return { ok: false, reason: "not-a-guardian" };
   if (!isVerwalterConfirmedByServer()) return { ok: false, reason: "guardian-not-confirmed" };
 
   // 1979f: which format? Missing is 1; anything that is not a whole number ≥ 1

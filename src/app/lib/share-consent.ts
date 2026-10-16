@@ -318,7 +318,10 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
  * transport peer. Until 3329 the group yes asked `getVerwalter().includes`
  * alone, so a yes given on the guardian's second device (Aras' PC, 2170 and
  * 3329c) was dropped as `not_my_guardian`, unacknowledged, and stood at
- * „Antwort in Zustellung" for good.
+ * „Antwort in Zustellung" for good. Since 3329h every guardian package the
+ * child checks this way asks it: contact approval and revoke, calendar
+ * subscription and revoke, Haus join, the group yeses, the settings
+ * (`guardian-setting-admission.ts`) and the ack of a package from 12 on.
  */
 export function isMyGuardianDevice(signerDeviceId: string): boolean {
   if (!signerDeviceId) return false;

@@ -1,0 +1,11 @@
+--- a/src/app/lib/share-consent.ts
++++ b/src/app/lib/share-consent.ts
+@@ -325,7 +325,7 @@
+  */
+ export function isMyGuardianDevice(signerDeviceId: string): boolean {
+   if (!signerDeviceId) return false;
+-  return getVerwalter().includes(signerDeviceId) || isSenderMyGuardian(signerDeviceId, signerDeviceId);
++  return getVerwalter().includes(signerDeviceId);
+ }
+ 
+ // ── Gruppen-Ausnahme (3212j) ─────────────────────────────────────────────────
