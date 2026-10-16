@@ -161,7 +161,8 @@ export async function sendSpaceDeathTo(
   const message: SpaceDeathMessage = { kind: "space-death", space_id: death.space_id, death };
   await Promise.all(
     recipients.map((target) =>
-      sendSpaceSync(target, message, { allowDead: true }).catch(() => undefined),
+      // 2961an: as a notice, so it also reaches a member the house had banned.
+      sendSpaceSync(target, message, { allowDead: true, notice: true }).catch(() => undefined),
     ),
   );
 }

@@ -1722,6 +1722,7 @@ async function postSpaceSyncEnvelope<T extends { space_id: string }>(
   targetUserId: string,
   payload: T,
   headers: Record<string, string>,
+  notice: boolean,
 ): Promise<void> {
   try {
     const enc = await encryptSpaceSync(myId, targetUserId, payload);
@@ -1729,7 +1730,7 @@ async function postSpaceSyncEnvelope<T extends { space_id: string }>(
     await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc }),
+      body: JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc, ...(notice ? { notice: true } : {}) }),
     });
   } catch { /* offline — nächster Sync holt es nach */ }
 }
@@ -1762,6 +1763,14 @@ export async function sendSpaceSync<T extends { space_id: string }>(
      * libsignal-Kette.
      */
     noFanout?: boolean;
+    /**
+     * 2961an: the packet is a NOTICE — the removal notice (6.98) or the death
+     * notice (6.87). Only such a packet passes a house ban at `/space-sync`,
+     * because it must reach exactly the person the ban is about. The receiving
+     * app takes nothing else out of a marked packet, so nothing but these two
+     * may carry the mark.
+     */
+    notice?: boolean;
   },
 ): Promise<SpaceSyncResult> {
   try {
@@ -1793,7 +1802,7 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     // bekommt seinen eigenen Umschlag (E2E pro Empfänger, wie gehabt).
     if (myId && !opts?.noFanout) {
       for (const sibling of siblingTargetsFor(payload.space_id, targetUserId, myId)) {
-        void postSpaceSyncEnvelope(myId, sibling, payload, headers);
+        void postSpaceSyncEnvelope(myId, sibling, payload, headers, !!opts?.notice);
       }
       // Adressiert der Aufrufer die EIGENE Mitglieds-ID (so erreicht er seine
       // Geschwister, ohne jede Schleife umzubauen), ist das Paket an sich selbst
@@ -1808,7 +1817,7 @@ export async function sendSpaceSync<T extends { space_id: string }>(
       // Empfänger fordert erneut an, der Responder versucht sendSpaceSync neu.
       return { ok: false, reason: 'no_session' };
     }
-    const body = JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc });
+    const body = JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc, ...(opts?.notice ? { notice: true } : {}) });
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers,

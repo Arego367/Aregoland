@@ -12205,6 +12205,12 @@ function readBody(req, maxBytes = 8192) {
 // bevor überhaupt gepuffert wird. Wer diese Grenze ändert, hält den nginx-Wall
 // darüber.
 const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
+// 2961an: the largest envelope that may pass a ban as a NOTICE (`notice: true` at
+// /space-sync). A removal or death notice is a few KiB after libsignal and
+// base64; a full house sync with members and channels is larger. The cap only
+// bounds what a member could push through the lane — what the receiver takes
+// from it is fixed on the device (removal and death only).
+const SPACE_SYNC_NOTICE_MAX_BYTES = 64 * 1024;
 
 // ── Aufgabe 1421: die Bausteine der Haus-Webseite ──────────────────────────
 //
@@ -20212,7 +20218,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { target_user_id, payload, enc, space_id: bodySpaceId } = JSON.parse(body);
+      const { target_user_id, payload, enc, space_id: bodySpaceId, notice } = JSON.parse(body);
       // 366c: Zwei Pfade. Neu: `enc` = opaker E2E-Envelope (libsignal-Ciphertext)
       // + Klartext-`space_id` (Routing/Enforcement) — der Server sieht den
       // Hausstand nie. Legacy: `payload` = Klartext-JSON (Alt-Clients vor 366c).
@@ -20311,7 +20317,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // gebannt / zu jung" wäre eine Auskunft über einen Dritten an jeden mit
       // Sitzungs-Token (R4). Kein Weck-Ruf, kein Knoten-Fan-Out — es geht nichts
       // weiter.
-      if (!hausZielDarf(spaceId, target_user_id)) {
+      //
+      // 2961an — ONE thing passes the ban: a NOTICE. The removal notice (6.98)
+      // and the death notice (6.87) must reach exactly the person the ban is
+      // about; dropping them left a banned-and-removed device holding the house
+      // for good (P42, 16.10.2026: „Beigetreten" instead of „Gesperrt"). The
+      // sender marks such a packet `notice: true`; it passes only encrypted and
+      // small, goes to the target's live sockets (no house-node copy), and the
+      // receiving app takes nothing out of a marked packet but a removal or a
+      // death notice (use-inbox-listener.ts). Honest clients mark nothing else,
+      // so the full syncs stay cut off.
+      const alsHinweis = notice === true && !!enc && typeof enc === 'object'
+        && JSON.stringify(enc).length <= SPACE_SYNC_NOTICE_MAX_BYTES;
+      const zielGebannt = !hausZielDarf(spaceId, target_user_id);
+      if (zielGebannt && !alsHinweis) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
         return;
@@ -20323,7 +20342,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Routing/Enforcement oben und für die Empfänger-Dedup.
       let msg;
       if (enc) {
-        msg = JSON.stringify({ type: 'space_sync_enc', space_id: spaceId, enc });
+        msg = JSON.stringify(alsHinweis
+          ? { type: 'space_sync_enc', space_id: spaceId, enc, notice: true }
+          : { type: 'space_sync_enc', space_id: spaceId, enc });
       } else {
         // 3298: No `is_child` lookup on this path any more. It enriched the
         // members of a plaintext payload from the server's records — and since
@@ -20365,7 +20386,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // des Voll-Snapshots (abgelegt, nicht zurückgespielt, 3279). Scoped Knoten
       // bekommen den Voll-Sync NICHT — sie würden sonst Mitglieder/Aufgaben
       // sehen, die ihren Räumen nicht zugewiesen sind (Disney-Privacy).
-      if (spaceId) {
+      if (spaceId && !zielGebannt) {
         const hausNodes = getHausWeitNodeSocketsForSpace(spaceId);
         for (const nodeWs of hausNodes) {
           // 857: dieselbe Backpressure wie beim Ziel-Fan-Out — ein Knoten, dessen

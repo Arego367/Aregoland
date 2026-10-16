@@ -14,7 +14,8 @@
 //     no `is_child` added or dropped from the server's records.
 //  4. Bad request: weder `payload` noch `enc` → 400.
 //  3b/3c/8. 1294: fester Typ (ein `type` im Payload schreibt den Umschlag nicht
-//     um), `space_id` Pflicht, und ein gebanntes Ziel bekommt nichts.
+//     um), `space_id` Pflicht, und ein gebanntes Ziel bekommt nichts —
+//     außer einem kleinen verschlüsselten Hinweis mit `notice: true` (2961an).
 //  5. GRÖSSE (Befund 814, Fix 815): Bodies in Alltagsgröße gehen DURCH —
 //     ~200 KB (echter Haus-Voll-Sync mit Icon nach E2E-Envelope) und ~470 KB
 //     (ein 256-KiB-Chunk des Haus-Wolke-Relays) werden zugestellt. Vorher warf
@@ -427,6 +428,34 @@ async function run() {
   assertEq(res.status, 200, '1294: gebanntes Ziel, Legacy — status');
   msgs = await received;
   assertTrue(!msgs.find((m) => m.space_id === SPACE_ID), '1294: gebanntes Ziel bekommt nichts aus diesem Haus');
+  // 2961an: Eins geht am Bann vorbei — der HINWEIS (Rauswurf 6.98, Tod 6.87),
+  // als `notice: true`, verschlüsselt und klein. Er kommt beim Ziel mit der
+  // Marke an (die App nimmt aus so einem Paket nur diese zwei Mitteilungen).
+  // Gegenproben: ohne `enc` (Klartext) und über der Grenze kommt nichts.
+  received = collectMessages(targetWs, 600);
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, enc, notice: true }),
+  });
+  assertEq(res.status, 200, '2961an: Hinweis an gebanntes Ziel — status');
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, payload: legacyPayload, notice: true }),
+  });
+  assertEq(res.status, 200, '2961an: Klartext-„Hinweis" — status');
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, enc: { ...enc, pad: 'x'.repeat(70 * 1024) }, notice: true }),
+  });
+  assertEq(res.status, 200, '2961an: zu großer „Hinweis" — status');
+  msgs = await received;
+  const hinweise = msgs.filter((m) => m.space_id === SPACE_ID);
+  assertEq(hinweise.length, 1, '2961an: genau der eine kleine verschlüsselte Hinweis kommt an');
+  assertTrue(hinweise[0].type === 'space_sync_enc' && hinweise[0].notice === true && !hinweise[0].enc?.pad,
+    '2961an: er trägt die Marke `notice` und ist der kleine');
   // Gegenprobe: der Bann gilt dem einen Haus, nicht dem Ziel überhaupt.
   received = collectMessages(targetWs, 600);
   res = await fetch(`${BASE}/space-sync`, {

@@ -177,7 +177,9 @@ export async function sendSpaceRemovalTo(
     removal,
   };
   await Promise.all(
-    recipients.map((target) => sendSpaceSync(target, message).catch(() => undefined)),
+    // 2961an: as a notice — it passes a house ban, and the person removed is
+    // often the person banned (6.71 then 6.98).
+    recipients.map((target) => sendSpaceSync(target, message, { notice: true }).catch(() => undefined)),
   );
 }
 

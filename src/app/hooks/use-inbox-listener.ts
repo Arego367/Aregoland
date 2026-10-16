@@ -2818,6 +2818,15 @@ export function useInboxListener(args: InboxListenerArgs) {
             // klopft sofort. Liefert ein Haus-Knoten (6.73) einen alten Umschlag
             // nach, setzt das zu Unrecht zurück — das kostet Verkehr, nie Wartezeit.
             if (encSender && encSender !== myId) clearMessageWakeupThrottle(encSender, { wakeHeld: true });
+            // 2961an: A packet marked as NOTICE passed a house ban on the server
+            // (`/space-sync`). Out of it this device takes the removal and the
+            // death notice — the two that must reach the banned person — and
+            // nothing else: a full sync, a key or a grant smuggled under the mark
+            // would hand the banned person what the ban cuts off.
+            if ((msg as { notice?: unknown }).notice === true
+              && !isSpaceDeathMessage(payload) && !isSpaceRemovalMessage(payload)) {
+              return;
+            }
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
             // lebenden ankommen (dort tötet sie es). Geprüft wird sie gegen den

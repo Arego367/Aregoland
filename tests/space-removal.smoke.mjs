@@ -752,5 +752,37 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
   }
 }
 
+{
+  // 2961an: Wer gesperrt UND entfernt ist, bekam die Rauswurf-Mitteilung nie —
+  // der Server reicht einem gebannten Ziel keinen Haus-Verkehr durch. Nur ein
+  // als Hinweis markiertes Paket geht vorbei (Server-Seite: space-sync-e2e
+  // Punkt 8), und aus so einem nimmt die App nur Rauswurf und Tod.
+  const removalSync = src("src/app/lib/space-removal-sync.ts");
+  ok(/sendSpaceSync\(target, message, \{ notice: true \}\)/.test(removalSync),
+    "die Rauswurf-Mitteilung reist als Hinweis (am Bann vorbei)");
+  const deathSync = src("src/app/lib/space-death-sync.ts");
+  ok(/sendSpaceSync\(target, message, \{ allowDead: true, notice: true \}\)/.test(deathSync),
+    "… die Todesnachricht ebenso");
+  const api = src("src/app/lib/spaces-api.ts");
+  ok((api.match(/\.\.\.\((?:opts\?\.)?notice \? \{ notice: true \} : \{\}\)/g) ?? []).length === 2,
+    "sendSpaceSync setzt die Marke am Ziel UND an dessen weiteren Geräten");
+  const inbox = src("src/app/hooks/use-inbox-listener.ts");
+  ok(/\.notice === true\s*&& !isSpaceDeathMessage\(payload\) && !isSpaceRemovalMessage\(payload\)\) \{\s*return;/.test(inbox),
+    "aus einem markierten Paket nimmt die App nur Rauswurf und Tod");
+  // Wer sonst die Marke setzt, schöbe einem Gebannten etwas am Bann vorbei.
+  const { readdirSync } = await import("node:fs");
+  const erlaubt = new Set(["src/app/lib/space-removal-sync.ts", "src/app/lib/space-death-sync.ts", "src/app/lib/spaces-api.ts"]);
+  const setzer = [];
+  const gehe = (rel) => {
+    for (const e of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) gehe(r);
+      else if (/\.(ts|tsx)$/.test(e.name) && /notice: true\b(?!\s*&&)/.test(src(r)) && !erlaubt.has(r)) setzer.push(r);
+    }
+  };
+  gehe("src");
+  ok(setzer.length === 0, `die Marke kommt nur aus den beiden Hinweis-Sendern (sonst: ${setzer.join(", ") || "—"})`);
+}
+
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);
