@@ -1,0 +1,21 @@
+--- a/src/app/lib/account-devices.ts
++++ b/src/app/lib/account-devices.ts
+@@ -482,7 +482,8 @@
+   // 3347c: a first look only, to skip learning a bundle off a stale entry. The
+   // map that is WRITTEN is read again after the await below — a sibling merged
+   // in the meantime would otherwise be overwritten by this stale copy.
+-  if (!entryIsNewer(loadRoster()[device.deviceId], device)) return false;
++  const staleMap = loadRoster(); // mutant 3347c: the map read before the await is written back
++  if (!entryIsNewer(staleMap[device.deviceId], device)) return false;
+ 
+   if (device.sealCert) void learnSealCert(device.deviceId, device.publicKeyJwk, device.sealCert);
+   // 3305: the bundle follows the core, and is learned BEFORE the list event
+@@ -502,7 +503,7 @@
+     } catch { /* SSR/Tests */ }
+   }
+ 
+-  const map = loadRoster();
++  const map = staleMap;
+   const existing = map[device.deviceId];
+   const coreNewer = !existing || stampOf(device.updatedAt) > stampOf(existing.updatedAt);
+   const incomingProfile = sanitizeDeviceProfile(device);

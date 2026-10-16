@@ -460,6 +460,13 @@ function stampOf(iso: string | undefined): number {
  */
 const forgottenDevices = new Set<string>();
 
+/** Whether `device` carries a newer core or a newer profile than `existing`. */
+function entryIsNewer(existing: AccountDevice | undefined, device: AccountDevice): boolean {
+  if (!existing || stampOf(device.updatedAt) > stampOf(existing.updatedAt)) return true;
+  const profileAt = sanitizeDeviceProfile(device).profileAt;
+  return !!profileAt && stampOf(profileAt) > stampOf(existing.profileAt);
+}
+
 async function mergeDevice(device: AccountDevice): Promise<boolean> {
   if (!device || !device.deviceId || !device.publicKeyJwk || !device.updatedAt) return false;
   if (forgottenDevices.has(device.deviceId)) return false;
@@ -472,9 +479,31 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
   // own account roster.
   if (!(await isKeySelfCertifying(device.deviceId, device.publicKeyJwk))) return false; // forged/invalid entry
 
+  // 3347c: a first look only, to skip learning a bundle off a stale entry. The
+  // map that is WRITTEN is read again after the await below — a sibling merged
+  // in the meantime would otherwise be overwritten by this stale copy.
+  if (!entryIsNewer(loadRoster()[device.deviceId], device)) return false;
+
+  if (device.sealCert) void learnSealCert(device.deviceId, device.publicKeyJwk, device.sealCert);
+  // 3305: the bundle follows the core, and is learned BEFORE the list event
+  // below — the house reconcile that event starts must find it learned.
+  let bundleLearned = false;
+  if (device.signalBundle && device.deviceId !== loadIdentity()?.deviceId) {
+    const res = await learnPeerBundleOffer(device.deviceId, { publicKeyJwk: device.publicKeyJwk, bundle: device.signalBundle });
+    bundleLearned = res.learned;
+  }
+  // 3347c: the bundle sits in the peer bundle store now, whatever the list
+  // below does. A second copy finds it known (`learned: false`), so this is the
+  // only moment the house push can be started — announce it before the list
+  // can still refuse.
+  if (bundleLearned) {
+    try {
+      window.dispatchEvent(new CustomEvent(OWN_DEVICE_BUNDLE_LEARNED_EVENT, { detail: { deviceId: device.deviceId } }));
+    } catch { /* SSR/Tests */ }
+  }
+
   const map = loadRoster();
   const existing = map[device.deviceId];
-
   const coreNewer = !existing || stampOf(device.updatedAt) > stampOf(existing.updatedAt);
   const incomingProfile = sanitizeDeviceProfile(device);
   const profileNewer = !!incomingProfile.profileAt
@@ -496,18 +525,10 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
   // NICHT weg — ein Alt-Gerät kennt das Feld gar nicht, und die Beglaubigung ist
   // eine dauerhaft wahre Aussage, die niemand für ein anderes Gerät erfinden kann.
   const keptCert = (coreNewer ? device.accountKeyCert : existing?.accountKeyCert) ?? existing?.accountKeyCert;
-  // 2952: die Siegel-Beglaubigung ebenso — und gelernt, damit auch die eigenen
-  // Geräte einander auf den Siegel-Schlüssel siegeln.
+  // 2952: die Siegel-Beglaubigung ebenso — und gelernt (oben), damit auch die
+  // eigenen Geräte einander auf den Siegel-Schlüssel siegeln.
   const keptSealCert = (coreNewer ? device.sealCert : existing?.sealCert) ?? existing?.sealCert;
-  if (device.sealCert) void learnSealCert(device.deviceId, device.publicKeyJwk, device.sealCert);
-  // 3305: the bundle likewise follows the core, and is learned BEFORE the list
-  // event below — the house reconcile that event starts must find it learned.
   const keptBundle = (coreNewer ? device.signalBundle : existing?.signalBundle) ?? existing?.signalBundle;
-  let bundleLearned = false;
-  if (device.signalBundle && device.deviceId !== loadIdentity()?.deviceId) {
-    const res = await learnPeerBundleOffer(device.deviceId, { publicKeyJwk: device.publicKeyJwk, bundle: device.signalBundle });
-    bundleLearned = res.learned;
-  }
   map[device.deviceId] = {
     deviceId: device.deviceId,
     publicKeyJwk: coreNewer ? device.publicKeyJwk : existing!.publicKeyJwk,
@@ -519,11 +540,6 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
     ...stripEmpty(keptProfile),
   };
   if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
-  if (bundleLearned) {
-    try {
-      window.dispatchEvent(new CustomEvent(OWN_DEVICE_BUNDLE_LEARNED_EVENT, { detail: { deviceId: device.deviceId } }));
-    } catch { /* SSR/Tests */ }
-  }
 
   // Wurde DIESES Gerät von einem Geschwister-Gerät umbenannt, den eigenen
   // Steckbrief mitziehen — sonst schriebe ensureSelf() den alten Namen sofort
