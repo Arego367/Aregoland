@@ -46,3 +46,38 @@ export async function mountPlaces(opts: { hidden?: boolean; locked?: boolean } =
     }),
   ));
 }
+
+/**
+ * 3301di: the REAL chat head with the props App really passes — `chatId` the
+ * plain PEER (`chatPeerId`), `roomId` the pair room of the identity this side
+ * of the conversation is (the profile's own device id for a profile chat).
+ */
+export async function mountChatHead(opts: { profileRoom?: boolean; hidden?: boolean } = {}): Promise<void> {
+  await mountPlaces({ hidden: opts.hidden });
+  const { writeIdentityKeys } = await import('@/app/lib/identities/keys');
+  writeIdentityKeys({ identityId: 'pia', deviceId: 'AC-PIA', publicKeyJwk: { kty: 'EC' }, privateKeyJwk: { kty: 'EC', d: 'x' }, eudiHash: 'h', profileRoot: 'AC-PIA', accountSecret: null } as never);
+  const ChatScreen = (await import('@/app/components/ChatScreen')).default;
+  const noop = () => {};
+  const asyncNoop = async () => false as const;
+  const peer = opts.profileRoom ? 'AC-JONAS' : 'AC-MAMA';
+  const mine = opts.profileRoom ? 'AC-PIA' : IDENTITY.deviceId;
+  const props = {
+    chatId: peer, chatName: opts.profileRoom ? 'Jonas Weber' : 'Mama', chatAvatar: '', isGroup: false,
+    roomId: [mine, peer].sort().join(':'), onBack: noop,
+    p2pStatus: 'connected', p2pError: null,
+    sendP2PMessage: asyncNoop, sendP2PFile: asyncNoop, sendP2PEdit: asyncNoop,
+    sendP2PDelete: asyncNoop, sendP2PChatClear: asyncNoop,
+    registerMessageHandler: noop, unregisterMessageHandler: noop,
+    registerStatusHandler: noop, unregisterStatusHandler: noop,
+    registerEditHandler: noop, unregisterEditHandler: noop,
+    registerDeleteHandler: noop, unregisterDeleteHandler: noop,
+    registerClearHandler: noop, unregisterClearHandler: noop,
+    sendCallSignal: asyncNoop, connectCallRoom: asyncNoop,
+    registerCallSignalHandler: noop, unregisterCallSignalHandler: noop,
+    setActiveCallRooms: noop, getCallChannelSecurity: () => null,
+    showToast: noop,
+  };
+  root?.unmount();
+  root = createRoot(document.getElementById(HOST_ID)!);
+  root.render(React.createElement(ChatScreen as never, props as never));
+}

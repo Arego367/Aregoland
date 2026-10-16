@@ -41,3 +41,27 @@ test('hidden profile: no tag, no line; locked without names: no line', async ({ 
   await mount(page, { locked: true });
   await expect(page.locator(HOST).getByText('als Lena B. · über Haus Sonnenweg')).toHaveCount(0);
 });
+
+/**
+ * 3301di: the chat head, mounted with what App really passes — the plain peer
+ * as `chatId`, the profile's pair room as `roomId` (never `<peer>@<identity>`).
+ */
+test('chat head: the line for a profile chat, none for the main profile or a hidden one', async ({ page }) => {
+  test.setTimeout(90_000);
+  const head = async (opts: { profileRoom?: boolean; hidden?: boolean }) => {
+    await page.goto('/');
+    await page.evaluate(async (o) => {
+      const m = await import('/tests/identity-place-ui.mount.ts');
+      await m.mountChatHead(o);
+    }, opts);
+  };
+  await head({ profileRoom: true });
+  await expect(page.locator(HOST).getByRole('heading', { name: 'Jonas Weber' })).toBeVisible();
+  await expect(page.locator(HOST).getByText('als Lena B. · über Haus Sonnenweg')).toBeVisible();
+  await head({ profileRoom: false });
+  await expect(page.locator(HOST).getByRole('heading', { name: 'Mama' })).toBeVisible();
+  await expect(page.locator(HOST).getByText(/über Haus/)).toHaveCount(0);
+  await head({ profileRoom: true, hidden: true });
+  await expect(page.locator(HOST).getByRole('heading', { name: 'Jonas Weber' })).toBeVisible();
+  await expect(page.locator(HOST).getByText(/über Haus/)).toHaveCount(0);
+});

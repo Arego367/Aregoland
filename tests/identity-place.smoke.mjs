@@ -4,8 +4,8 @@
 //      page's conversation and a stranger's suffix name none.
 //   2. Shown only for a profile IN a Haus, never while it is hidden.
 //   3. The Post entry of a profile conversation carries its identity; the
-//      chat head reads the place from the chat id (source — the head is not
-//      mounted in a test).
+//      chat head finds it from the ROOM (App passes the plain peer as chatId —
+//      3301di; the head itself is mounted in identity-place-ui.spec.ts).
 //
 // Runs as:  npx tsx tests/identity-place.smoke.mjs
 
@@ -50,8 +50,13 @@ registry.updateIdentity("pia", { hidden: false });
 // 3.
 ls.set("aregoland_chats", JSON.stringify([{ id: "AC-JONAS@pia", name: "Jonas", avatarUrl: "", isGroup: false, lastMessage: "x", time: "", sortKey: 1, unreadCount: 0, roomId: "r", identityId: "pia", peerId: "AC-JONAS" }]));
 ok(buildMenschenEntries().find((e) => e.id === "AC-JONAS@pia")?.identityId === "pia", "3: the Post entry carries its identity");
+const keys = await import("../src/app/lib/identities/keys.ts");
+ls.set("aregoland_identity", JSON.stringify({ deviceId: "AC-PAGE", displayName: "Lena", publicKeyJwk: { kty: "EC" } }));
+keys.writeIdentityKeys({ identityId: "pia", deviceId: "AC-PIA", publicKeyJwk: { kty: "EC" }, privateKeyJwk: { kty: "EC", d: "x" }, eudiHash: "h", profileRoot: "AC-PIA", accountSecret: null });
+ok(place.identityIdOfChat("AC-JONAS", ["AC-PIA", "AC-JONAS"].sort().join(":")) === "pia", "3: plain peer + the profile's room → the profile");
+ok(place.identityIdOfChat("AC-MAMA", ["AC-PAGE", "AC-MAMA"].sort().join(":")) === null, "3: the main profile's room → none");
 const head = readFileSync("src/app/components/ChatScreen.tsx", "utf8");
-ok(/shownPlaceOf\(identityIdOfConversation\(chatId\)\)/.test(head) && /t\('ownProfiles\.placeLine'/.test(head), "3: the chat head shows the line from the chat id");
+ok(/shownPlaceOf\(identityIdOfChat\(chatId, roomId\)\)/.test(head), "3: the chat head asks with the room it gets");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");

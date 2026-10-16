@@ -1,6 +1,6 @@
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
-import { identityIdOfConversation, shownPlaceOf } from '@/app/lib/identities/identity-place';
+import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home } from "lucide-react";
@@ -2501,7 +2501,8 @@ export default function ChatScreen({
               {/* 3301 (U4): who I am here, first, so it stays readable when narrow —
                   only for a conversation under a Haus profile, never while it is hidden. */}
               {!isGroup && (() => {
-                const place = shownPlaceOf(identityIdOfConversation(chatId));
+                // App passes the plain peer as `chatId` — the profile is known by the room (3301di).
+                const place = shownPlaceOf(identityIdOfChat(chatId, roomId));
                 return place ? (
                   <p className="text-xs text-fg-muted truncate flex items-center gap-1">
                     <Home size={12} aria-hidden="true" className="shrink-0" />

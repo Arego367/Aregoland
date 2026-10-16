@@ -16,7 +16,8 @@
 
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { getIdentity, listBindings } from './registry';
-import { HAUS_KIND } from './haus-identity';
+import { HAUS_KIND, ownIdentityForRoom } from './haus-identity';
+import { furtherIdentityOfDevice } from './keys';
 import { isIdentityHidden } from './hidden-identities';
 
 export interface IdentityPlace {
@@ -70,4 +71,19 @@ export function identityIdOfConversation(id: string | null | undefined): string 
   if (at <= 0) return null;
   const suffix = id.slice(at + 1);
   return getIdentity(suffix) ? suffix : null;
+}
+
+/**
+ * 3301 (U4): the own further identity on THIS side of a pair room — what the
+ * chat head really gets (App passes the plain peer as `chatId` and the room as
+ * `roomId`, never `<peer>@<identity>`). null for the main profile's rooms.
+ */
+export function identityIdOfRoom(roomId: string | null | undefined): string | null {
+  const me = ownIdentityForRoom(roomId);
+  return me ? furtherIdentityOfDevice(me.deviceId) : null;
+}
+
+/** The identity of a chat as the head knows it: its room first, the row id second. */
+export function identityIdOfChat(chatId: string | null | undefined, roomId: string | null | undefined): string | null {
+  return identityIdOfRoom(roomId) ?? identityIdOfConversation(chatId);
 }
