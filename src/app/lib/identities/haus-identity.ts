@@ -19,7 +19,7 @@ import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
 import { getSessionToken, setSessionToken } from '@/app/auth/session-token';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { identityFor } from './resolver';
-import { getIdentity, leaveBinding } from './registry';
+import { getIdentity, leaveBinding, listIdentities } from './registry';
 import { furtherIdentityOfDevice, listIdentityKeyIds, readIdentityKeys } from './keys';
 import { getIdentitySessionToken, setIdentitySessionToken } from './inbox-identities';
 
@@ -145,7 +145,17 @@ export function ownIdentityForRoom(roomId: string | null | undefined): UserIdent
     const me = ownIdentityForDevice(side);
     if (me) return me;
   }
+  // 3301 (H5g): a room of one of the person's own identities whose keys are not
+  // on this device (its conversation travelled here, its keys did not) —
+  // nobody of this device speaks in it, least of all the page.
+  if (sides.some((side) => isOwnIdentityDevice(side))) return null;
   return page;
+}
+
+/** 3301 (H5g): is `deviceId` a device of one of the person's own identities (any device of it)? */
+export function isOwnIdentityDevice(deviceId: string | null | undefined): boolean {
+  if (!deviceId) return false;
+  return listIdentities().some((r) => r.deviceIds.includes(deviceId)) || !!furtherIdentityOfDevice(deviceId);
 }
 
 /**

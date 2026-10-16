@@ -41,7 +41,6 @@
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { logDiag } from '@/app/lib/diagnostics';
 import { signalingWsUrl } from '@/app/lib/server-base';
-import { loadIdentity } from '@/app/auth/identity';
 import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 import { isListening, whenListening } from '@/app/lib/listen-latch';
@@ -591,7 +590,10 @@ export class SignalingMux {
     // 3301 (H4b): a pair room of a further own identity (a profile's 1:1) is
     // joined as that identity, proven with its key — the server keeps it beside
     // the line's own id (H4a).
-    void getLineProof(ws, ownIdentityForRoom(roomId) ?? loadIdentity(), 'join').then((proof) => {
+    // 3301 (H5g): a room nobody of this device may speak in is not joined.
+    const joinAs = ownIdentityForRoom(roomId);
+    if (!joinAs) return;
+    void getLineProof(ws, joinAs, 'join').then((proof) => {
       // Zwischen dem Anfordern und dem Senden liegt eine Unterschrift; die
       // Leitung kann in der Zeit gewechselt oder zugegangen sein. Dann NICHT
       // senden — `onopen` des Nachfolgers holt den Join ohnehin nach.

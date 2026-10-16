@@ -4910,6 +4910,10 @@ export class P2PManager {
   /** Verbindung für einen Room starten (idempotent) */
   connect(roomId: string) {
     if (this.conns.has(roomId)) return;
+    // 3301 (H5g): a pair room of an own identity whose keys are not on this
+    // device (its conversation travelled here) is never connected — it would
+    // run as the page.
+    if (roomId.includes(':') && !ownIdentityForRoom(roomId)) return;
     // 3301 (H4b): a room of a further own identity runs as that identity.
     const side = this.ownSideFor(roomId);
     const conn: Conn = {

@@ -103,8 +103,11 @@ ok(chats.chatPeerId(rowP) === X && chats.chatPeerId({ id: X }) === X, "4: the pe
 // 5.
 chats.saveHistory(roomP, [{ id: "h1", text: "geheim", sender: "me", timestamp: "10:00", at: Date.now() }]);
 chats.saveHistory(roomMain, [{ id: "h2", text: "offen", sender: "me", timestamp: "10:00", at: Date.now() }]);
-const mirrored = mirror.chatMirrorPot.readState().map((i) => i.roomId);
-ok(mirrored.some((r) => r === roomMain || r.includes(X)) && !mirrored.includes(roomP), "5: the mirror carries the page's conversation, never the profile's");
+const mirroredItems = mirror.chatMirrorPot.readState();
+// 3301 (H5g): identity data travel — the profile's conversation too, tagged
+// with its identity (the other device files it under the profile's row).
+ok(mirroredItems.some((i) => i.roomId === roomMain && !i.identityId) && mirroredItems.some((i) => i.roomId === roomP && i.identityId === "profile-P"),
+  "5: the mirror carries the page's conversation untagged and the profile's tagged with its identity");
 
 // 6.
 ok(contacts.saveIdentityContact({ identityId: "profile-P", deviceId: X, displayName: "Xaver", publicKeyJwk: { kty: "EC" }, addedAt: "2026-10-15T00:00:00Z" }),

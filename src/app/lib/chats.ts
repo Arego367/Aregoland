@@ -25,6 +25,7 @@ import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { kreisIdentityId } from "@/app/lib/identities/kreis-identity";
+import { listIdentities } from "@/app/lib/identities/registry";
 import { loadContacts } from "@/app/auth/contacts";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
@@ -223,13 +224,25 @@ export function updateChatLastMessage(id: string, text: string, at?: number): vo
  * {@link applyBackfilledChatPreview}) dieselbe Grenze ziehen müssen — zwei
  * Abschriften derselben Ableitung liefen auseinander, und dann gälte keine.
  */
-function rowForMirroredRoom(roomId: string): PersistedChat | null {
+function rowForMirroredRoom(roomId: string, identityId?: string): PersistedChat | null {
   // 3301 (H4c): a room of a further own identity gets its row only for a peer
   // that is that identity's contact — the same rule as below, its own list.
   const identityRow = identityChatRowFor(roomId);
   if (identityRow) {
     const contact = findIdentityContact(identityRow.identityId!, identityRow.peerId!);
     return contact ? { ...identityRow, name: contact.displayName } : null;
+  }
+  // 3301 (H5g): a profile's conversation that travelled to a device without
+  // its keys — its row all the same (read here, sent from where its keys are).
+  if (identityId) {
+    const own = new Set(listIdentities().find((r) => r.id === identityId)?.deviceIds ?? []);
+    const peerId = roomId.split(":").find((side) => !own.has(side));
+    const contact = peerId ? findIdentityContact(identityId, peerId) : null;
+    if (!peerId || !contact) return null;
+    return {
+      id: identityChatId(identityId, peerId), peerId, identityId,
+      name: contact.displayName, avatarUrl: '', isGroup: false, lastMessage: '', time: '', sortKey: 0, unreadCount: 0, roomId,
+    };
   }
   const me = loadIdentity()?.deviceId;
   const teile = roomId.split(":");
@@ -270,11 +283,11 @@ function timeLabel(at: number): string {
  * Der Ungelesen-Zähler bleibt unberührt (wie beim Live-Spiegel): nachgeladene
  * Geschichte ist nichts Neues, was jemand noch lesen müsste.
  */
-export function applyBackfilledChatPreview(roomId: string, text: string, at: number): void {
+export function applyBackfilledChatPreview(roomId: string, text: string, at: number, identityId?: string): void {
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.roomId === roomId);
   if (idx < 0) {
-    const neu = rowForMirroredRoom(roomId);
+    const neu = rowForMirroredRoom(roomId, identityId);
     if (!neu) return;
     all.push({ ...neu, lastMessage: text, time: timeLabel(at), sortKey: at });
   } else {
@@ -298,11 +311,11 @@ export function applyBackfilledChatPreview(roomId: string, text: string, at: num
  * Fan-out (Phase 4b) ankam. Existiert kein Chat-Eintrag, passiert nichts (der
  * Spiegel legt keine Chats an — die Kontaktliste synct über ihren eigenen Kanal).
  */
-export function applyMirroredChatPreview(roomId: string, text: string): void {
+export function applyMirroredChatPreview(roomId: string, text: string, identityId?: string): void {
   const all = loadPersistedChats();
   let idx = all.findIndex((c) => c.roomId === roomId);
   if (idx < 0) {
-    const neu = rowForMirroredRoom(roomId);
+    const neu = rowForMirroredRoom(roomId, identityId);
     if (!neu) return;
     all.push(neu);
     idx = all.length - 1;

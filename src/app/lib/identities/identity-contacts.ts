@@ -10,12 +10,14 @@
  * peer). The same person may be a contact of the page AND of a profile — two
  * relationships, two conversations (`chats.ts` `identityChatId`).
  *
- * On THIS device only, like the identity's conversations, until the one view
- * lets identity data travel to the person's other devices (3301 H5). A hidden
- * identity's contacts never travel by themselves (2.7.4).
+ * 3301 (H5g): they travel to the person's other devices in a pot of their own
+ * (`identity_contact`, one entry per identity and peer), like the page's
+ * contacts do in theirs; a hidden identity's stay home (the engine's
+ * `homeMatcher` — every entry names its identity).
  */
 
 import { localKey, readLocalList, writeLocalList } from '@/app/lib/local-store';
+import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 
 export interface IdentityContact {
   /** The own identity this is a contact of (its identity id, not a device id). */
@@ -30,15 +32,32 @@ export interface IdentityContact {
   accountKeyCert?: string;
   /** 3301 (H5): the contact's categories, as the profile had sorted it. */
   categories?: string[];
+  /** 3301 (H5g): last change — the pot's LWW anchor. */
+  updatedAt?: string;
 }
 
 /** Name of the key — `profiles.ts` keeps it out of a profile's put-away stand. */
 export const IDENTITY_CONTACTS_KEY_NAME = 'aregoland_identity_contacts';
 
-const KEY = localKey(IDENTITY_CONTACTS_KEY_NAME, {
-  stays: 'device',
-  why: 'Kontakte weiterer eigener Identitäten (Profile in Häusern); reisen erst mit der einen Ansicht (3301 H5), eine versteckte nie von selbst.',
-});
+const KEY = localKey(IDENTITY_CONTACTS_KEY_NAME, { travels: 'pot', pot: 'identity_contact' });
+
+const POT_IDENTITY_CONTACT = definePot<IdentityContact>('identity_contact');
+const idOf = (c: IdentityContact): string => `${c.identityId}|${c.deviceId}`;
+
+let wired = false;
+/** 3301 (H5g): the pot at the device sync — in the start chain (`BackgroundPiece`). */
+export function initIdentityContactsSync(): void {
+  if (wired) return;
+  wired = true;
+  registerJsonArrayPot<IdentityContact>({
+    pot: POT_IDENTITY_CONTACT,
+    storageKey: KEY,
+    idOf,
+    updatedAtOf: (c) => String(c.updatedAt ?? c.addedAt ?? ''),
+    changeEvents: [IDENTITY_CONTACTS_CHANGED_EVENT],
+    accept: (c) => isEntry(c),
+  });
+}
 
 export const IDENTITY_CONTACTS_CHANGED_EVENT = 'aregoland-identity-contacts-changed';
 
@@ -70,11 +89,13 @@ export function saveIdentityContact(contact: IdentityContact, ownDeviceIds: read
   if (!isEntry(contact) || ownDeviceIds.includes(contact.deviceId)) return false;
   const all = listIdentityContacts();
   const idx = all.findIndex((c) => c.identityId === contact.identityId && c.deviceId === contact.deviceId);
-  const next = idx >= 0
-    ? all.map((c, i) => (i === idx ? { ...c, ...contact, addedAt: c.addedAt || contact.addedAt } : c))
-    : [...all, contact];
+  const updatedAt = new Date().toISOString();
+  const entry = idx >= 0
+    ? { ...all[idx], ...contact, addedAt: all[idx].addedAt || contact.addedAt, updatedAt }
+    : { ...contact, updatedAt };
+  const next = idx >= 0 ? all.map((c, i) => (i === idx ? entry : c)) : [...all, entry];
   const ok = writeLocalList(KEY, next);
-  if (ok) changed();
+  if (ok) { changed(); syncUpsert(POT_IDENTITY_CONTACT, entry); }
   return ok;
 }
 
@@ -83,7 +104,7 @@ export function removeIdentityContact(identityId: string, deviceId: string): boo
   const next = all.filter((c) => !(c.identityId === identityId && c.deviceId === deviceId));
   if (next.length === all.length) return true;
   const ok = writeLocalList(KEY, next);
-  if (ok) changed();
+  if (ok) { changed(); syncRemove(POT_IDENTITY_CONTACT, `${identityId}|${deviceId}`); }
   return ok;
 }
 
@@ -93,6 +114,8 @@ export function forgetIdentityContacts(identityId: string): boolean {
   const next = all.filter((c) => c.identityId !== identityId);
   if (next.length === all.length) return true;
   const ok = writeLocalList(KEY, next);
+  // The identity ended here — on the other devices it ends through its own
+  // removal (the identity list, F7), not through one deletion note per contact.
   if (ok) changed();
   return ok;
 }

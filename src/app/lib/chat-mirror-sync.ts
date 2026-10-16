@@ -65,6 +65,8 @@ import {
 } from "@/app/lib/chats";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
+import { listIdentities } from "@/app/lib/identities/registry";
 import { deriveRoomId } from "@/app/auth/share";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -83,6 +85,12 @@ const SNAPSHOT_PER_ROOM = 50;
 interface ChatMirrorItem {
   roomId: string;
   message: StoredMessage;
+  /**
+   * 3301 (H5g): the further own identity the conversation belongs to (a
+   * profile's 1:1) — the receiving device files it under that identity's
+   * conversation, never under the page's with the same peer. Absent = the page's.
+   */
+  identityId?: string;
 }
 
 /** Kurzer Vorschau-Text für die Chat-/Menschen-Liste (analog use-p2p-handlers). */
@@ -179,12 +187,13 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
  */
 export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessage): void {
   if (!isPersistableRoom(canonicalRoomId)) return;
-  // 3301 (H4c): a conversation of a further own identity stays on this device
-  // until identity data travel (3301 H5) — mirrored, the other device would
-  // file it under the page's conversation with the same peer.
-  if (isFurtherIdentityRoom(canonicalRoomId)) return;
+  // 3301 (H5g): a conversation of a further own identity travels too — tagged
+  // with its identity, so the other device files it under that identity's
+  // conversation (and a hidden identity's stays home, `homeMatcher`).
+  const identityId = furtherIdentityOfRoom(canonicalRoomId);
+  const tag = identityId ? { identityId } : {};
   if (!hasMedia(message)) {
-    syncUpsert(POT_CHAT_MESSAGE, { roomId: canonicalRoomId, message } satisfies ChatMirrorItem);
+    syncUpsert(POT_CHAT_MESSAGE, { roomId: canonicalRoomId, message, ...tag } satisfies ChatMirrorItem);
     return;
   }
   // Ohne Bytes wird die Nachricht trotzdem gespiegelt: die Blase bleibt drüben
@@ -198,6 +207,7 @@ export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessag
       syncUpsert(POT_CHAT_MESSAGE, {
         roomId: canonicalRoomId,
         message: dataUrl ? { ...message, fileData: dataUrl } : message,
+        ...tag,
       } satisfies ChatMirrorItem);
     });
 }
@@ -228,7 +238,9 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   // der Bestand, den die Migration noch nicht angefasst hat.
   volatileItem: (item) => !!(item.message?.mediaId ?? item.message?.fileData),
   applyUpsert: async (item, ctx) => {
-    const localRoomId = localizeMirroredRoomId(item.roomId);
+    const localRoomId = item.identityId
+      ? localizeIdentityRoomId(item.roomId, item.identityId)
+      : localizeMirroredRoomId(item.roomId);
     // ERST prüfen, ob die Nachricht überhaupt neu ist, DANN die Bytes ablegen.
     // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Nachricht: eine
     // eingehende Datei erreicht ein Schwestergerät zweimal — direkt über den
@@ -265,8 +277,8 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
     // „—", obwohl die Nachricht darunter lesbar ist. Der Backfill legt sie
     // darum an, mit der Zeit der Nachricht selbst statt mit `Date.now()`; eine
     // bestehende Zeile lässt `applyBackfilledChatPreview` in Ruhe.
-    if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(message));
-    else applyBackfilledChatPreview(localRoomId, previewFor(message), Date.parse(message.timestamp) || 0);
+    if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(message), item.identityId);
+    else applyBackfilledChatPreview(localRoomId, previewFor(message), Date.parse(message.timestamp) || 0, item.identityId);
     window.dispatchEvent(
       new CustomEvent("aregoland-chat-history-changed", {
         detail: { roomId: localRoomId },
@@ -279,12 +291,14 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   // draußen: ohne `mediaId` gäbe es drüben nichts, womit die Blase fragen könnte,
   // und mit den Bytes wäre der Stand nicht mehr klein.
   readState: () =>
-    listHistoryRoomIds().filter((roomId) => !isFurtherIdentityRoom(roomId)).flatMap((roomId) =>
-      loadHistory(roomId)
+    listHistoryRoomIds().flatMap((roomId) => {
+      // 3301 (H5g): a profile's conversation with its identity tag.
+      const identityId = furtherIdentityOfRoom(roomId);
+      return loadHistory(roomId)
         .filter((m) => !m.fileData)
         .slice(-SNAPSHOT_PER_ROOM)
-        .map((message) => ({ roomId, message })),
-    ),
+        .map((message) => (identityId ? { roomId, message, identityId } : { roomId, message }));
+    }),
 };
 
 /**
@@ -312,15 +326,41 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
  */
 function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
   if (message.type === "call" && message.sender !== "me") return;
-  if (isFurtherIdentityRoom(roomId)) return; // 3301 (H4c), see `mirrorChatMessage`
-  mirrorChatMessage(resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId), message);
+  // 3301 (H5g): a profile's room keeps its own side (its canonical form is its own).
+  const own = ownIdentityForRoom(roomId);
+  mirrorChatMessage(resolveCanonicalRoomId(roomId, own?.deviceId ?? loadIdentity()?.deviceId), message);
 }
 
-/** 3301 (H4c): a pair room of a further own identity of this device (a profile's 1:1)? */
-function isFurtherIdentityRoom(roomId: string): boolean {
-  if (!roomId.includes(":")) return false;
-  const me = ownIdentityForRoom(roomId);
-  return !!me && me.deviceId !== loadIdentity()?.deviceId && roomId.split(":").includes(me.deviceId);
+/**
+ * 3301 (H4c/H5g): the further own identity a pair room belongs to (a profile's
+ * 1:1) — by its key here, or by the identity list for a room whose keys are
+ * not here (a conversation that travelled to this device) — or null.
+ */
+function furtherIdentityOfRoom(roomId: string): string | null {
+  if (!roomId.includes(":")) return null;
+  const page = loadIdentity()?.deviceId;
+  const sides = roomId.split(":");
+  if (page && sides.includes(page)) return null;
+  for (const side of sides) {
+    const id = furtherIdentityOfDevice(side) ?? listIdentities().find((r) => r.deviceIds.includes(side))?.id;
+    if (id) return id;
+  }
+  return null;
+}
+
+/**
+ * 3301 (H5g): where a profile's mirrored conversation lies on THIS device —
+ * its room under this device's own id for the identity when its keys are here
+ * (each device has its own key per identity, F3), else the room as it came
+ * (read on this device, never spoken in: `ownIdentityForRoom` says null).
+ */
+function localizeIdentityRoomId(incomingRoomId: string, identityId: string): string {
+  const mine = readIdentityKeys(identityId)?.deviceId;
+  if (!mine || !incomingRoomId.includes(":")) return incomingRoomId;
+  const record = listIdentities().find((r) => r.id === identityId);
+  const sides = incomingRoomId.split(":");
+  const peer = sides.find((s) => s !== mine && !(record?.deviceIds ?? []).includes(s));
+  return peer ? resolveCanonicalRoomId(deriveRoomId(mine, peer), mine) : incomingRoomId;
 }
 
 /**

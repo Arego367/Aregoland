@@ -3608,7 +3608,7 @@ export default function App() {
     const trimmed = text.trim();
     if (!trimmed || !roomId.includes(':')) return;
     // 3301 (H4e): written as the own identity on this side of the room, into its row.
-    const me = ownIdentityForRoom(roomId) ?? identity ?? loadIdentity();
+    const me = ownIdentityForRoom(roomId);
     if (!me) return;
     const callRow = loadPersistedChats().find((c) => c.roomId === roomId);
     const peerId = getPeerIdFromRoomId(roomId, me.deviceId) ?? chatId;
