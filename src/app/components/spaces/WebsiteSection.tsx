@@ -26,7 +26,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useState } from "react";
 import {
   Globe, FileText, Home, Star, MapPin, Newspaper, Calendar, Package,
-  Lock, Pencil, Trash2, Users, Link2, Smartphone,
+  Lock, Pencil, Trash2, Users, Link2, Smartphone, UserPlus,
 } from "lucide-react";
 import Button from "../Button";
 import InlineError from "../InlineError";
@@ -89,6 +89,11 @@ const BAUSTEINE: BausteinDef[] = [
   {
     id: "angebot", name: "Angebot", ton: "amber", icon: Star,
     raus: ["Titel und Text jedes Eintrags"],
+  },
+  {
+    // 3312ab: der Weg von außen ins Haus — über die Einladung des Hauses.
+    id: "beitreten", name: "Haus beitreten", ton: "violet", icon: UserPlus,
+    raus: ["die Überschrift", "deinen Text", "den Einladungslink — wer ihn hat, kann anfragen, ins Haus zu kommen"],
   },
   {
     id: "kontakt", name: "Kontakt", ton: "blue", icon: MapPin,

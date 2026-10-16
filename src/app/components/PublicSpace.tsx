@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
   Download, Shield, Fingerprint, SquareArrowRight, Link2, ArrowUpRight,
-  Smartphone, Monitor,
+  Smartphone, Monitor, UserPlus,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
 import Button, { buttonClasses } from "./Button";
@@ -108,6 +108,7 @@ interface SiteBlock {
   phone?: string;
   email?: string;
   hours?: string;
+  invite?: string;
   items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
 }
 
@@ -620,6 +621,12 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   const zeigeApp = !!blocks.app;
   const programme = blocks.dateien ? downloads.filter((d) => !!d.public_url) : [];
   const linkEintraege = (blocks.links?.items ?? []).filter((l) => !!l.title?.trim() && !!l.url);
+  // 3312ab: „Haus beitreten“ nur mit allen drei Angaben, und nur mit einer
+  // Einladung in unserer Form — der Server filtert schon, hier steht der zweite Riegel.
+  const b = blocks.beitreten;
+  const beitreten = b && b.heading?.trim() && b.text?.trim()
+    && /^https:\/\/app\.aregoland\.eu\/\?invite=[A-HJ-NP-Z2-9]{6}$/.test(b.invite ?? "")
+    ? b : null;
   const zeigeDateien = !!blocks.dateien && downloads.length > 0;
 
   // Was im Kopf unter dem Namen steht. Beides kann fehlen — dann fällt die
@@ -720,6 +727,27 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                   </div>
                 ))}
               </div>
+            </section>
+          )}
+
+          {/* 3312ab (card 0.1.102 piece 5): der Weg ins Haus — nur mit allen
+              drei Angaben. Knopf-Beschriftung und die Zeilen darunter stehen
+              fest: Beitritte nimmt der Gründer immer von Hand an (6.7). */}
+          {beitreten && (
+            <section>
+              <BlockTitel>{beitreten.heading}</BlockTitel>
+              <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-line mb-3">{beitreten.text}</p>
+              <a
+                href={beitreten.invite}
+                className={buttonClasses({ variant: "primary", size: "md", block: true, className: "gap-2" })}
+              >
+                <UserPlus size={16} aria-hidden="true" />
+                Haus beitreten
+              </a>
+              <p className="text-xs text-fg-muted text-center mt-2">
+                Der Gründer nimmt dich von Hand auf. Das kann etwas dauern.
+              </p>
+              <p className="text-[11.5px] text-fg-muted text-center mt-0.5">öffnet app.aregoland.eu</p>
             </section>
           )}
 

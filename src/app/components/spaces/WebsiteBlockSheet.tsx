@@ -34,7 +34,8 @@ import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
 import {
-  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteLinkUrlGueltig, SITE_LIMITS, sitePublishErrorText,
+  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteLinkUrlGueltig, einladungsLinkNormal,
+  SITE_LIMITS, sitePublishErrorText,
   type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
 import { useTranslation } from "@/i18n/react";
@@ -52,6 +53,8 @@ export interface BausteinFeld {
   inputMode?: "tel" | "email" | "url";
   /** 3312o: nur eine `https:`-Adresse — die Absage steht unter dem Feld, bevor etwas hinausgeht. */
   httpsAdresse?: boolean;
+  /** 3312ab: eine Einladung in ein Aregoland-Haus; gespeichert wird sie in der Form, die der Server nimmt. */
+  einladung?: boolean;
 }
 
 /** Wie ein Baustein bearbeitet wird — Einzelfelder ODER eine Liste gleichartiger Einträge. */
@@ -135,6 +138,19 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
           placeholder: "https://…", hint: "Nur Adressen, die mit https:// beginnen." },
       ],
     },
+  },
+  // 3312ab (card 0.1.102 piece 5): der Weg von außen ins Haus — über seine
+  // Einladung. Knopf-Beschriftung und die Zeile darunter stehen fest.
+  beitreten: {
+    intro: "Ein Abschnitt mit dem Knopf „Haus beitreten“. Er führt über deine Einladung in die App; darunter steht immer, dass du Beitritte von Hand annimmst. Öffentlich steht er nur mit allen drei Angaben.",
+    felder: [
+      { key: "heading", label: "Überschrift", placeholder: "Komm dazu" },
+      { key: "text", label: "Text", form: "multiline", rows: 6,
+        hint: "Zeilen bleiben Zeilen — eine nummerierte Anleitung steht so da, wie du sie schreibst." },
+      { key: "invite", label: "Einladungslink", inputMode: "url", einladung: true,
+        placeholder: "https://aregoland.de/?invite=…",
+        hint: "Erzeuge im Haus eine Einladung und füge ihren Link hier ein. Sie gilt, solange dein Gerät die App mindestens alle 3 Tage öffnet." },
+    ],
   },
   kontakt: {
     intro: "Steht als eigener Abschnitt „Kontakt“ auf der Seite. Was du leer lässt, fällt dort weg.",
@@ -229,18 +245,18 @@ export default function WebsiteBlockSheet({
   const istListe = !!formular.liste;
 
   /** Was beim Speichern hinausginge — genau das, was auch geprüft wird. */
-  function baueNutzlast(): SiteBlockPayload {
+  function baueNutzlast(w: Werte = werte): SiteBlockPayload {
     if (istListe) {
       return {
         // 3312x: Felder neben der Liste (die Überschrift von „Angebot“) gehen mit.
-        ...Object.fromEntries((formular.felder ?? []).map((f) => [f.key, werte[f.key] ?? ""])),
+        ...Object.fromEntries((formular.felder ?? []).map((f) => [f.key, w[f.key] ?? ""])),
         items: eintraege
           .filter(irgendwasDrin)
           .map((e) => Object.fromEntries(listenFelder.map((f) => [f.key, e[f.key] ?? ""]))),
       } as SiteBlockPayload;
     }
     return Object.fromEntries(
-      (formular.felder ?? []).map((f) => [f.key, werte[f.key] ?? ""]),
+      (formular.felder ?? []).map((f) => [f.key, w[f.key] ?? ""]),
     ) as SiteBlockPayload;
   }
 
@@ -273,7 +289,28 @@ export default function WebsiteBlockSheet({
         }
       }
     });
+    // 3312ab: eine Einladung wird in die Form gebracht, die der Server nimmt —
+    // die App teilt sie als `aregoland.de/?invite=…`. Was keine Einladung eines
+    // Aregoland-Hauses ist, wird hier schon abgewiesen.
+    const bereinigt: Werte = { ...werte };
+    for (const f of formular.felder ?? []) {
+      const wert = (werte[f.key] ?? "").trim();
+      if (!f.einladung || !wert) continue;
+      const normal = einladungsLinkNormal(wert);
+      if (normal) bereinigt[f.key] = normal;
+      else fehlend[f.key] = "Das ist kein Einladungslink eines Aregoland-Hauses.";
+    }
+    // „Haus beitreten“ steht öffentlich nur mit allen drei Angaben — die Absage
+    // steht unter dem Feld, das fehlt, statt erst vom Server zu kommen.
+    const sollAnSein = blockId === "beitreten" && (wollteEinschalten || enabled);
+    if (sollAnSein && irgendwasDrin(bereinigt)) {
+      for (const f of formular.felder ?? []) {
+        if (!(bereinigt[f.key] ?? "").trim() && !fehlend[f.key]) fehlend[f.key] = "Diese Angabe braucht „Haus beitreten“.";
+      }
+    }
     if (Object.keys(fehlend).length) { setFeldFehler(fehlend); return; }
+    setWerte(bereinigt);
+    const zuSenden = baueNutzlast(bereinigt);
 
     // Aus dem Schalter gekommen und immer noch leer: dann gibt es nichts
     // einzuschalten. Der Grund steht unter dem Knopf, der nicht ging (**P14**).
@@ -289,10 +326,10 @@ export default function WebsiteBlockSheet({
     const neuesEnabled = blockId === "impressum" ? true : schaltetAus ? false : enabled;
 
     setLaeuft(true);
-    const antwort = await publishSiteBlock(spaceId, blockId, neuesEnabled, nutzlast);
+    const antwort = await publishSiteBlock(spaceId, blockId, neuesEnabled, zuSenden);
     setLaeuft(false);
     if (!antwort.ok) { setFehler(sitePublishErrorText(t, antwort)); return; }
-    onGespeichert({ payload: nutzlast, enabled: neuesEnabled, wollteEinschalten });
+    onGespeichert({ payload: zuSenden, enabled: neuesEnabled, wollteEinschalten });
   }
 
   function feld(f: BausteinFeld, wert: string, setze: (v: string) => void, listenEintrag?: number) {

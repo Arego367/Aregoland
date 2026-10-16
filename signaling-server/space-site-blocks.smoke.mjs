@@ -51,6 +51,8 @@
 //      herausgefiltert beim Lesen.
 //  13. „ANGEBOT" TRÄGT EINE EIGENE ÜBERSCHRIFT (3312x) — neben der Liste,
 //      gekappt wie jedes Feld, allein kein Inhalt.
+//  14. „HAUS BEITRETEN" (3312ab): nur `https://app.aregoland.eu/?invite=<Kurzcode>`,
+//      öffentlich nur mit allen drei Angaben.
 //  11. DIE UMSATZSTEUER-ANGABE IST EIN SATZ, KEINE NUMMER (1435). Die häufigste
 //      wahre Angabe eines kleinen Hauses ist eine Verneinung
 //      („Kleinunternehmer nach § 19 UStG …", 74 Zeichen). Mit der früheren
@@ -598,6 +600,42 @@ seedeHaus();
   const nurKopf = await signiere({ blockId: 'angebot', enabled: true, payload: { heading: 'Nur eine Überschrift', items: [] } });
   const r = await setze(nurKopf);
   check(r.status === 400 && r.json?.error === 'block_empty', 'eine Überschrift allein ist kein Inhalt (block_empty)');
+}
+
+// ── 14. „Haus beitreten" (3312ab) ────────────────────────────────────────────
+//
+// Der Baustein trägt eine Einladung — und nur die: `invite` nimmt allein
+// `https://app.aregoland.eu/?invite=<Kurzcode>`. Alles andere wird abgewiesen
+// (`invite_invalid`), sonst wäre er ein freier Link. Öffentlich steht er nur mit
+// allen drei Angaben (`beitreten_incomplete`).
+{
+  const EINLADUNG = 'https://app.aregoland.eu/?invite=AB23CD';
+  const gut = await signiere({ blockId: 'beitreten', enabled: true, payload: { heading: 'Deine Wünsche', text: 'So geht es:\n1. …', invite: EINLADUNG } });
+  check((await setze(gut)).status === 200, 'Haus beitreten mit allen drei Angaben: angenommen');
+  const b = (await seite()).json?.site?.blocks?.beitreten;
+  check(b?.invite === EINLADUNG && b?.heading === 'Deine Wünsche', 'die Einladung steht auf der Seite');
+
+  for (const [invite, warum] of [
+    ['https://boese.example/?invite=AB23CD', 'fremde Adresse'],
+    ['https://aregoland.de/?invite=AB23CD', 'nicht die App-Adresse'],
+    ['https://app.aregoland.eu/?invite=AB23CD&x=1', 'Anhang hinter dem Code'],
+    ['https://app.aregoland.eu/?invite=ABCDEFGHJKLMNPQRSTUVWXYZ23', 'langer Vor-Ort-Token eines Kinder-Hauses'],
+    ['http://app.aregoland.eu/?invite=AB23CD', 'http statt https'],
+  ]) {
+    const r = await setze(await signiere({ blockId: 'beitreten', enabled: false, payload: { heading: 'X', text: 'Y', invite } }));
+    check(r.status === 400 && r.json?.error === 'invite_invalid', `Haus beitreten: ${warum} wird abgewiesen (invite_invalid)`);
+  }
+  const ohneText = await setze(await signiere({ blockId: 'beitreten', enabled: true, payload: { heading: 'X', text: ' ', invite: EINLADUNG } }));
+  check(ohneText.status === 400 && ohneText.json?.error === 'beitreten_incomplete', 'Haus beitreten ohne Text: nicht einschaltbar');
+  const ausOhneLink = await setze(await signiere({ blockId: 'beitreten', enabled: false, payload: { heading: 'X', text: 'Y', invite: '' } }));
+  check(ausOhneLink.status === 200, 'ausgeschaltet darf er unvollständig liegen');
+
+  db.run(
+    `INSERT OR REPLACE INTO public_space_site (space_id, block_id, enabled, payload_json, updated_at) VALUES (?, 'beitreten', 1, ?, ?)`,
+    [HAUS, JSON.stringify({ heading: 'X', text: 'Y', invite: 'https://boese.example/' }), new Date().toISOString()],
+  );
+  const gelesen = (await seite()).json?.site?.blocks?.beitreten;
+  check(gelesen && gelesen.invite === '', 'Lesen: eine fremde Adresse aus der Tabelle geht nicht hinaus');
 }
 
 // ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────

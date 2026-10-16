@@ -41,6 +41,7 @@ export type SiteBlockId =
   | "willkommen"
   | "links"
   | "angebot"
+  | "beitreten"
   | "kontakt"
   | "news"
   | "termine"
@@ -67,6 +68,8 @@ export const SITE_LIMITS: Record<SiteBlockId, {
   // 3312o: die einzige Stelle, an der eine Adresse ein Link wird — nur `https:`.
   links: { felder: { title: 120, url: 2_000 }, maxEintraege: 12 },
   angebot: { felder: { title: 120, text: 400 }, maxEintraege: 12, kopf: { heading: 120 } },
+  // 3312ab: „Haus beitreten" — `invite` nimmt der Server nur in unserer Form.
+  beitreten: { felder: { heading: 120, text: 2_000, invite: 200 }, maxEintraege: 0 },
   kontakt: { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 },
   news: { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 },
   // Kein eigener Inhalt — nur der Schalter. Der Inhalt kommt aus dem Haus
@@ -104,6 +107,8 @@ export interface SiteBlockPayload {
   phone?: string;
   email?: string;
   hours?: string;
+  /** 3312ab: „Haus beitreten" — `https://app.aregoland.eu/?invite=<Kurzcode>`. */
+  invite?: string;
   items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
 }
 
@@ -117,6 +122,29 @@ export function siteLinkUrlGueltig(url: string): boolean {
   let u: URL;
   try { u = new URL(url); } catch { return false; }
   return u.protocol === "https:" && !!u.hostname && !u.username && !u.password;
+}
+
+/**
+ * 3312ab: Aus dem, was ein Gründer als Einladung einfügt, die Form, die der
+ * Server für „Haus beitreten" nimmt — oder `null`. Die App teilt Einladungen
+ * als `https://aregoland.de/?invite=…`; auch das, die anderen Wurzel-Namen,
+ * die `app.`-Namen und der blanke Kurzcode werden zu
+ * `https://app.aregoland.eu/?invite=<KURZCODE>`. Spiegel von
+ * `siteEinladungGueltig` in `signaling-server/server.js`: sechs Zeichen aus dem
+ * Kurzcode-Alphabet — der lange Vor-Ort-Token eines Kinder-Hauses passt nicht.
+ */
+export function einladungsLinkNormal(eingabe: string): string | null {
+  const wert = eingabe.trim();
+  const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+  if (CODE.test(wert.toUpperCase())) return `https://app.aregoland.eu/?invite=${wert.toUpperCase()}`;
+  let u: URL;
+  try { u = new URL(wert); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || u.hash) return null;
+  if (!/^(app\.)?aregoland\.(de|eu|com)$/.test(u.hostname) || (u.pathname !== "/" && u.pathname !== "")) return null;
+  const keys = [...u.searchParams.keys()];
+  const code = (u.searchParams.get("invite") ?? "").toUpperCase();
+  if (keys.length !== 1 || !CODE.test(code)) return null;
+  return `https://app.aregoland.eu/?invite=${code}`;
 }
 
 /**
@@ -169,7 +197,8 @@ export type SitePublishErrorCode =
   | "no_account" | "no_server" | "sign_failed" | "timestamp_skew"
   // publishSiteBlock
   | "block_not_founder" | "space_suspended" | "impressum_locked" | "body_too_large"
-  | "unknown_block" | "block_empty" | "link_invalid" | "block_rejected" | "block_network"
+  | "unknown_block" | "block_empty" | "link_invalid" | "invite_invalid" | "beitreten_incomplete"
+  | "block_rejected" | "block_network"
   // activateSite
   | "impressum_required" | "not_public" | "activate_not_founder" | "no_al_h_id"
   | "activate_rejected" | "activate_network"
@@ -267,6 +296,10 @@ export async function publishSiteBlock(
         return { ok: false, code: "block_empty" };
       case "link_invalid":
         return { ok: false, code: "link_invalid" };
+      case "invite_invalid":
+        return { ok: false, code: "invite_invalid" };
+      case "beitreten_incomplete":
+        return { ok: false, code: "beitreten_incomplete" };
       case "timestamp_skew":
         return { ok: false, code: "timestamp_skew" };
       default:

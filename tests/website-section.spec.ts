@@ -166,7 +166,7 @@ test.describe('Webseite-Sektion — beim Ausschalten die Wahrheit', () => {
 test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
   test('jeder Baustein mit eigenem Inhalt hat einen Stift — die reinen Schalter nicht', async ({ page }) => {
     await mount(page, 'leer');
-    for (const name of ['Impressum', 'Willkommen', 'Links', 'Angebot', 'Kontakt', 'Neuigkeiten', 'Datenschutz', 'AGB', 'Widerruf']) {
+    for (const name of ['Impressum', 'Willkommen', 'Links', 'Angebot', 'Haus beitreten', 'Kontakt', 'Neuigkeiten', 'Datenschutz', 'AGB', 'Widerruf']) {
       await expect(
         page.locator(HOST).getByRole('button', { name: `${name} bearbeiten` }),
         `${name} muss sich füllen lassen — ein Blatt für alle (P5)`,
@@ -227,6 +227,30 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     expect(JSON.parse(body.payload_json ?? '{}')).toEqual({
       heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }],
     });
+  });
+
+  test('3312ab: „Haus beitreten“ nimmt nur eine Aregoland-Einladung und speichert sie in der App-Form', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('button', { name: 'Haus beitreten bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Überschrift').fill('Deine Wünsche');
+    await blatt.getByLabel('Text').fill('So geht es.');
+    await blatt.getByLabel('Einladungslink').fill('https://boese.example/?invite=AB23CD');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await expect(blatt.getByText('Das ist kein Einladungslink eines Aregoland-Hauses.')).toBeVisible();
+    let raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus.filter((r: { url: string }) => r.url.includes('/site-block'))).toHaveLength(0);
+
+    // So teilt die App eine Einladung — klein geschrieben, auf der Wurzel-Adresse.
+    await blatt.getByLabel('Einladungslink').fill('https://aregoland.de/?invite=ab23cd');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await expect(blatt).toBeHidden();
+    raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks).toHaveLength(1);
+    const body = blocks[0].body as { block_id?: string; payload_json?: string };
+    expect(body.block_id).toBe('beitreten');
+    expect(JSON.parse(body.payload_json ?? '{}').invite).toBe('https://app.aregoland.eu/?invite=AB23CD');
   });
 
   test('kein toter Knopf: der Stift öffnet wirklich etwas', async ({ page }) => {

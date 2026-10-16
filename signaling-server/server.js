@@ -12250,6 +12250,10 @@ const SITE_BLOCKS = new Map([
   // 3312x: `kopf` sind Felder des Bausteins NEBEN der Liste — die Überschrift
   // (leer = „Was wir machen", wie bisher). Sie allein ist kein Inhalt.
   ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12, kopf: { heading: 120 } }],
+  // 3312ab (card 0.1.102 piece 5): „Haus beitreten" — der einzige Weg von außen
+  // in ein Haus ist seine Einladung. `invite` nimmt NUR unsere eigene Form
+  // (`siteEinladungGueltig`), sonst würde der Baustein ein freier Link.
+  ['beitreten',         { felder: { heading: 120, text: 2_000, invite: 200 }, maxEintraege: 0 }],
   ['kontakt',           { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 }],
   ['news',              { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 }],
   // Termine und Dateien tragen KEINEN eigenen Inhalt — der kommt aus dem Haus
@@ -12362,6 +12366,17 @@ function siteLinksGueltig(roh) {
   });
 }
 
+/**
+ * 3312ab: Ist das eine Einladung in ein Aregoland-Haus, wie sie auf eine Seite
+ * darf? Genau `https://app.aregoland.eu/?invite=<Kurzcode>` — sechs Zeichen aus
+ * dem Alphabet der Kurzcodes (`INVITE_CODE_CHARSET` in `SpacesScreen.tsx`).
+ * Der lange Vor-Ort-Token eines Kinder-Hauses (1133i) passt mit Absicht nicht:
+ * er darf in keinen Link, schon gar nicht ins offene Netz.
+ */
+function siteEinladungGueltig(url) {
+  return typeof url === 'string' && /^https:\/\/app\.aregoland\.eu\/\?invite=[A-HJ-NP-Z2-9]{6}$/.test(url);
+}
+
 function sanitizeSiteBlockPayload(blockId, roh) {
   const spec = SITE_BLOCKS.get(blockId);
   if (!spec) return null;
@@ -12402,6 +12417,9 @@ function sanitizeSiteBlockPayload(blockId, roh) {
   for (const [feld, max] of felder) {
     sauber[feld] = typeof quelle[feld] === 'string' ? quelle[feld].slice(0, max) : '';
   }
+  // 3312ab: eine Einladung, die nicht unsere Form hat, geht nie hinaus — auch
+  // nicht aus einer Zeile, die an der Schreib-Prüfung vorbei in die Tabelle kam.
+  if (blockId === 'beitreten' && !siteEinladungGueltig(sauber.invite)) sauber.invite = '';
   return sauber;
 }
 
@@ -18220,6 +18238,24 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'link_invalid' }));
         return;
+      }
+      // 3312ab: „Haus beitreten" nimmt nur unsere Einladungs-Form, und
+      // öffentlich steht er nur mit allen drei Angaben — die Seite zeigt ihn
+      // sonst nicht, und ein 200 dafür wäre eine Zusage, die nicht stimmt (P16).
+      if (blockId === 'beitreten') {
+        const roh = rohPayload && typeof rohPayload === 'object' ? rohPayload : {};
+        const invite = typeof roh.invite === 'string' ? roh.invite : '';
+        if (invite && !siteEinladungGueltig(invite)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invite_invalid' }));
+          return;
+        }
+        const alleDa = ['heading', 'text'].every((f) => typeof roh[f] === 'string' && roh[f].trim() !== '') && !!invite;
+        if (enabled === 1 && !alleDa) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'beitreten_incomplete' }));
+          return;
+        }
       }
       const sauber = sanitizeSiteBlockPayload(blockId, rohPayload);
 

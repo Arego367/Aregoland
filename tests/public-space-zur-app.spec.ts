@@ -57,6 +57,7 @@ const ALLES = {
   willkommen: { heading: 'Wir bauen noch', text: 'Aregoland wird gerade gebaut.' },
   links: { items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }] },
   angebot: { heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }] },
+  beitreten: { heading: 'Deine Wünsche', text: 'So geht es:\n1. Auf „Haus beitreten“ tippen.', invite: 'https://app.aregoland.eu/?invite=AB23CD' },
   kontakt: { phone: '0151 / 506 319', email: 'info@aregoland.de' },
   news: { items: Array.from({ length: 8 }, (_, i) => ({ title: `Beitrag ${i}`, text: 'Text '.repeat(80), date: '2026-10-01' })) },
 };
@@ -104,6 +105,12 @@ test.describe('Android-Handy', () => {
     await expect(page.getByRole('heading', { name: 'Das gibt es schon' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Was wir machen' })).toHaveCount(0);
 
+    // 3312ab: „Haus beitreten“ — der Knopf führt über die Einladung, die Zeilen darunter stehen fest.
+    const beitreten = page.locator('section', { has: page.getByRole('heading', { name: 'Deine Wünsche' }) });
+    await expect(beitreten.getByRole('link', { name: 'Haus beitreten' })).toHaveAttribute('href', 'https://app.aregoland.eu/?invite=AB23CD');
+    await expect(beitreten.getByText('Der Gründer nimmt dich von Hand auf. Das kann etwas dauern.')).toBeVisible();
+    await expect(beitreten).toContainText('1. Auf „Haus beitreten“ tippen.');
+
     // Kontakt: antippbar.
     await expect(page.getByRole('link', { name: '0151 / 506 319' })).toHaveAttribute('href', 'tel:0151506319');
     await expect(page.getByRole('link', { name: 'info@aregoland.de' }).first()).toHaveAttribute('href', 'mailto:info@aregoland.de');
@@ -142,6 +149,15 @@ test.describe('Android-Handy', () => {
     await oeffne(page, ohneDateien);
     await expect(page.getByRole('heading', { name: 'So fängst du an' })).toBeVisible();
     await expect(page.getByText('Oder als Programm laden')).toHaveCount(0);
+  });
+});
+
+test.describe('Haus beitreten — Gegenprobe', () => {
+  test('ohne Text oder mit einer fremden Adresse steht der Baustein nicht da', async ({ page }) => {
+    await oeffne(page, { beitreten: { heading: 'Komm dazu', text: '', invite: 'https://app.aregoland.eu/?invite=AB23CD' } });
+    await expect(page.getByRole('link', { name: 'Haus beitreten' })).toHaveCount(0);
+    await oeffne(page, { beitreten: { heading: 'Komm dazu', text: 'Hallo', invite: 'https://boese.example/?invite=AB23CD' } });
+    await expect(page.getByRole('link', { name: 'Haus beitreten' })).toHaveCount(0);
   });
 });
 
