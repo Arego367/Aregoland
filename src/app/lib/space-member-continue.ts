@@ -484,7 +484,7 @@ export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessa
   } catch { /* no MLS here */ }
   // Rebind: the Haus knows the person under the new identity from now on.
   const before = bindingFor(HAUS_KIND, msg.space_id);
-  if (before) leaveBinding(HAUS_KIND, msg.space_id);
+  if (before) leaveBinding(HAUS_KIND, msg.space_id, space.name);
   if (pending.toIdentityId) bindIdentity(pending.toIdentityId, HAUS_KIND, msg.space_id);
   // The own copy follows the founder's at once (the founder's sync agrees).
   const next = continueMemberInSpace(space, msg.old_id, msg.new_id, {
@@ -598,7 +598,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: from.deviceId, newFounderId: to.deviceId }))) return 'refused';
 
   // From here on the Haus knows the founder as the new identity.
-  if (bindingFor(HAUS_KIND, spaceId)) leaveBinding(HAUS_KIND, spaceId);
+  if (bindingFor(HAUS_KIND, spaceId)) leaveBinding(HAUS_KIND, spaceId, space.name);
   if (toIdentityId) bindIdentity(toIdentityId, HAUS_KIND, spaceId);
 
   const at = new Date().toISOString();

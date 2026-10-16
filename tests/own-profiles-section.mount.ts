@@ -21,7 +21,7 @@ export const ANCHOR = 'hash-own-profiles-1';
 
 let root: Root | null = null;
 
-export async function mountOwnProfiles(level: number, pending?: unknown[], opts: { realKeys?: boolean } = {}): Promise<void> {
+export async function mountOwnProfiles(level: number, pending?: unknown[], opts: { realKeys?: boolean; leftProfile?: boolean } = {}): Promise<void> {
   localStorage.clear();
   await i18n.changeLanguage('de');
   const T0 = '2026-10-01T00:00:00.000Z';
@@ -48,6 +48,8 @@ export async function mountOwnProfiles(level: number, pending?: unknown[], opts:
     rec('pia', 'Lena B.', 'AL-3HX9TP'),
     rec('leni', 'Leni', 'AL-5TQ8MZ'),
     rec('geheim', 'Nachtfalter', 'AL-9GHT00', true),
+    // 3301 (U5): left its Haus 7 months ago.
+    ...(opts.leftProfile ? [{ ...rec('garten', 'Lena G.', 'AL-W5N7CJ'), createdAt: new Date(Date.now() - 400 * 864e5).toISOString(), leftAt: new Date(Date.now() - 213 * 864e5).toISOString(), leftPlace: 'Gartenverein Nord' }] : []),
   ]));
   localStorage.setItem('aregoland_identity_bindings', JSON.stringify([
     { identityId: 'pia', kind: 'haus', ref: 'space-sonnenweg' },
@@ -76,7 +78,7 @@ export async function mountOwnProfiles(level: number, pending?: unknown[], opts:
 }
 
 /** What the store says now — read by the spec after an action. */
-export function storeState(): { identities: Array<{ id: string; nickname: string; hidden: boolean; cardAt?: string }>; alwaysMain: string | null } {
+export function storeState(): { identities: Array<{ id: string; nickname: string; hidden: boolean; cardAt?: string; keptAt?: string }>; alwaysMain: string | null } {
   return {
     identities: JSON.parse(localStorage.getItem('aregoland_identities') ?? '[]'),
     alwaysMain: localStorage.getItem('aregoland_join_always_main'),

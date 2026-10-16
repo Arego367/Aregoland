@@ -7943,6 +7943,15 @@
     "joinAlwaysMainNote": "Mit deinem Hauptprofil — so ist es bei deinem Profil eingestellt.",
     "joinNewFailed": "Das Profil ließ sich nicht anlegen. Es wurde nichts gesendet.",
     "placeTag": "über Haus {{haus}}",
-    "placeLine": "als {{nick}} · über Haus {{haus}}"
+    "placeLine": "als {{nick}} · über Haus {{haus}}",
+    "subLeft": "Haus verlassen",
+    "subLeftPlace": "Haus verlassen · {{haus}}",
+    "statusLeftTitle": "Haus verlassen am {{date}}",
+    "statusLeftDesc": "Das Profil bleibt, bis du es löschst.",
+    "askTitle": "Brauchst du „{{nick}}“ noch?",
+    "askTitlePlace": "Brauchst du „{{nick}}“ aus „{{haus}}“ noch?",
+    "askDesc_one": "Seit einem Monat nicht benutzt. Es bleibt, bis du es löschst.",
+    "askDesc_other": "Seit {{count}} Monaten nicht benutzt. Es bleibt, bis du es löschst.",
+    "askKeep": "Behalten"
   }
 }

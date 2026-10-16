@@ -36,6 +36,8 @@ import { JOIN_ALWAYS_MAIN_CHANGED_EVENT, loadJoinAlwaysMain, setJoinAlwaysMain }
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { makeGroupAvatar } from "@/app/lib/group-avatar";
+import { formatDate } from "@/app/lib/clock-format";
+import { dueUnusedProfile } from "@/app/lib/identities/unused-profile";
 import { localImageSrc } from "@/app/lib/safe-image-src";
 
 /** One further identity as its card shows it. */
@@ -47,6 +49,9 @@ interface ProfileCardView {
   hidden: boolean;
   /** The Häuser that know the person as this profile. */
   haeuser: HausRef[];
+  /** 3301 (U5): when it left its last Haus, and that Haus's name. */
+  leftAt: string | null;
+  leftPlace: string | null;
 }
 
 interface HausRef { id: string; name: string }
@@ -70,6 +75,8 @@ function readView(): ProfilesView {
     alId: r.alId,
     hidden: r.hidden,
     haeuser: bindings.filter((b) => b.identityId === r.id).map((b) => ({ id: b.ref, name: nameOf(b.ref) })).filter((h) => h.name),
+    leftAt: r.leftAt ?? null,
+    leftPlace: r.leftPlace ?? null,
   }));
   const bound = new Set(bindings.map((b) => b.ref));
   const mainHaeuser = spaces.filter((s) => !bound.has(s.id) && s.name).map((s) => ({ id: s.id, name: s.name }));
@@ -569,11 +576,40 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
           {error && <NoticeBox tone="danger">{error}</NoticeBox>}
         </LiveRegion>
 
+        {/* 3301 (U5): „Brauchst du dieses Profil noch?" — asked once, never a deletion by itself. */}
+        {(() => {
+          const due = dueUnusedProfile();
+          const card = due ? view.cards.find((x) => x.id === due.identityId) : undefined;
+          if (!due || !card) return null;
+          return (
+            <NoticeBox tone="warning" icon={<Clock size={18} aria-hidden="true" />}>
+              <p className="font-semibold">
+                {due.place
+                  ? t("ownProfiles.askTitlePlace", { nick: due.nickname, haus: due.place })
+                  : t("ownProfiles.askTitle", { nick: due.nickname })}
+              </p>
+              <p className="mt-1">{t("ownProfiles.askDesc", { count: due.months })}</p>
+              <div className="flex gap-2 mt-3">
+                <Button size="sm" variant="secondary" onClick={() => { updateIdentity(due.identityId, { keptAt: new Date().toISOString() }); refresh(); }}>
+                  {t("ownProfiles.askKeep")}
+                </Button>
+                <Button size="sm" variant="soft" tone="danger" disabled={!trusted || !eudi} onClick={() => setDeleteTarget(card)}>
+                  {t("settings.profilesDeleteBtn")}
+                </Button>
+              </div>
+            </NoticeBox>
+          );
+        })()}
+
         {cards.map((c) => {
           const inHaus = c.haeuser.length > 0;
           const names = c.haeuser.map((h) => h.name);
+          // 3301 (U5): a profile that left its Haus says so until it is used again.
+          const left = !inHaus && !!c.leftAt;
           const subtitle = inHaus
             ? t("ownProfiles.subHaus", { haus: names.join(", ") })
+            : left
+            ? (c.leftPlace ? t("ownProfiles.subLeftPlace", { haus: c.leftPlace }) : t("ownProfiles.subLeft"))
             : t("ownProfiles.subReady");
           // 3301 (U1b): a swap of this profile that waits for its Haus, or
           // that the Haus refused — it is what the card says first.
@@ -606,6 +642,8 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
                   : t("ownProfiles.statusHaeuserTitle", { haeuser: quoted(names) }),
                 description: t("ownProfiles.statusHausDesc", { nick: c.nickname }),
               }
+            : left
+            ? { tone: "warning" as const, icon: <Clock size={18} aria-hidden="true" />, title: t("ownProfiles.statusLeftTitle", { date: formatDate(c.leftAt!) }), description: t("ownProfiles.statusLeftDesc") }
             : { tone: "neutral" as const, icon: <User size={18} aria-hidden="true" />, title: t("ownProfiles.statusReadyTitle"), description: t("ownProfiles.statusReadyDesc") };
           return (
             <CollapsibleSection

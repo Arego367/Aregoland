@@ -397,7 +397,7 @@ export async function purgeSpaceData(
   // 3301 (H1/F7): the Haus is gone from this device — left, removed, closed or
   // above the own level. Its binding goes; a profile left without any Haus
   // notes the day (`leftAt`) and stays until the person deletes it.
-  leaveHausBinding(spaceId);
+  leaveHausBinding(spaceId, space?.name);
 
   const order = readJson<string[]>("aregoland_spaces_order", []);
   if (Array.isArray(order) && order.includes(spaceId)) {

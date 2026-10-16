@@ -42,6 +42,9 @@ export interface OwnIdentityItem {
   cardAt?: string | null;
   /** 3301 (U2): its own name and status. */
   fields?: IdentityFields;
+  /** 3301 (U5): the Haus it left, and the „Behalten" answer. */
+  leftPlace?: string | null;
+  keptAt?: string | null;
 }
 
 export const POT_OWN_IDENTITIES = definePot<OwnIdentityItem>('own_identities');
@@ -63,6 +66,8 @@ export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
     leftAt: record.leftAt ?? null,
     ...(record.cardAt ? { cardAt: record.cardAt } : {}),
     ...(record.fields ? { fields: record.fields } : {}),
+    ...(record.leftPlace ? { leftPlace: record.leftPlace } : {}),
+    ...(record.keptAt ? { keptAt: record.keptAt } : {}),
   };
 }
 
@@ -104,6 +109,8 @@ export function applyOwnIdentityItem(item: unknown): boolean {
       leftAt: typeof item.leftAt === 'string' && item.leftAt ? item.leftAt : null,
       ...(typeof item.cardAt === 'string' && item.cardAt ? { cardAt: item.cardAt } : {}),
       ...(cleanIdentityFields(item.fields) ? { fields: cleanIdentityFields(item.fields) } : {}),
+      ...(typeof item.leftPlace === 'string' && item.leftPlace ? { leftPlace: item.leftPlace } : {}),
+      ...(typeof item.keptAt === 'string' && item.keptAt ? { keptAt: item.keptAt } : {}),
     }, { keepStamp: true });
     if (!ok) return false;
     replaceBindingsOf(item.id, item.bindings);

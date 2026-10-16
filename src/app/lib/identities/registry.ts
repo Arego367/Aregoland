@@ -45,6 +45,16 @@ export interface IdentityRecord {
    */
   leftAt?: string | null;
   /**
+   * 3301 (U5): the name of the Haus it left — the card says „Haus verlassen ·
+   * <Haus>" after the Haus itself is gone from this device. null while in use.
+   */
+  leftPlace?: string | null;
+  /**
+   * 3301 (U5, CEO 3301t): when the person answered „Behalten" to „Brauchst du
+   * dieses Profil noch?" — asked once, this ends it for good.
+   */
+  keptAt?: string | null;
+  /**
    * 3301 (U1c): when its outward card (nickname, picture) was last changed —
    * the stamp its contacts and Häuser take it by. Absent = as it was made.
    */
@@ -126,6 +136,8 @@ export function listIdentities(): IdentityRecord[] {
     hidden: r.hidden === true,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
     leftAt: typeof r.leftAt === 'string' && r.leftAt ? r.leftAt : null,
+    ...(typeof r.leftPlace === 'string' && r.leftPlace ? { leftPlace: r.leftPlace.slice(0, 200) } : {}),
+    ...(typeof r.keptAt === 'string' && r.keptAt ? { keptAt: r.keptAt } : {}),
     ...(typeof r.cardAt === 'string' && r.cardAt ? { cardAt: r.cardAt } : {}),
     ...(cleanIdentityFields(r.fields) ? { fields: cleanIdentityFields(r.fields) } : {}),
   }));
@@ -195,7 +207,8 @@ export function bindIdentity(identityId: string, kind: string, ref: string): boo
   // The bindings travel inside their identity's entry — both entries changed.
   // 3301 (F7): an identity in use again is no longer „left".
   const self = getIdentity(identityId);
-  if (self) putIdentity({ ...self, leftAt: null });
+  // In use again: „Haus verlassen" ends, with the left Haus's name (3301 U5).
+  if (self) putIdentity({ ...self, leftAt: null, leftPlace: null });
   if (before && before.identityId !== identityId) touchIdentity(before.identityId);
   return true;
 }
@@ -230,13 +243,14 @@ export function replaceBindingsOf(identityId: string, incoming: { kind: string; 
  * goes, and an identity left without any place notes the day (`leftAt`). The
  * identity itself stays until the person deletes it; nothing is deleted here.
  */
-export function leaveBinding(kind: string, ref: string): boolean {
+export function leaveBinding(kind: string, ref: string, placeName?: string | null): boolean {
   const before = bindingFor(kind, ref);
   if (!unbindIdentity(kind, ref)) return false;
   if (!before) return true;
   const own = getIdentity(before.identityId);
   if (own && !listBindings().some((b) => b.identityId === own.id)) {
-    return putIdentity({ ...own, leftAt: new Date().toISOString() });
+    // 3301 (U5): the place's name stays with it — the card names the Haus it left.
+    return putIdentity({ ...own, leftAt: new Date().toISOString(), leftPlace: placeName?.trim() ? placeName.trim().slice(0, 200) : null });
   }
   return true;
 }

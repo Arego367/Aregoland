@@ -125,8 +125,8 @@ export function keepSessionTokenOf(deviceId: string | null | undefined, token: s
  * identity left without any place notes the day (`leftAt`, 3301 U5). The
  * identity itself stays (F7).
  */
-export function leaveHausBinding(spaceId: string): void {
-  if (spaceId) leaveBinding(HAUS_KIND, spaceId);
+export function leaveHausBinding(spaceId: string, spaceName?: string | null): void {
+  if (spaceId) leaveBinding(HAUS_KIND, spaceId, spaceName);
 }
 
 /**

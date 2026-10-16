@@ -258,6 +258,8 @@ function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): Ide
     // 3301 (U1c/U2): carried as they are, like `leftAt`.
     ...(before?.cardAt ? { cardAt: before.cardAt } : {}),
     ...(before?.fields ? { fields: before.fields } : {}),
+    ...(before?.leftPlace ? { leftPlace: before.leftPlace } : {}),
+    ...(before?.keptAt ? { keptAt: before.keptAt } : {}),
   };
 }
 

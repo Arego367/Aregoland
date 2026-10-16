@@ -21,19 +21,23 @@ import { test, expect, type Page } from '@playwright/test';
  *      choose from (none = ready, a choice shows the link hint), the nickname,
  *      and „Vom Hauptprofil übernehmen" with ONLY picture, name and status
  *      (Aras 3301da) — a field the main profile has not is off; what is taken
- *      lands on the new profile's record.
+ *      lands on the new profile's record;
+ *  10. (3301 U5) a profile that left its Haus says „Haus verlassen · <Haus>"
+ *      and „Haus verlassen am …"; 6 months on, „Brauchst du „<Spitzname>" aus
+ *      „<Haus>" noch?" with „Behalten" (asked once — gone for good) and
+ *      „Löschen" (the two-step delete).
  *
  * Runs against the dev server of THIS work folder (playwright.config.ts).
  */
 
 const HOST = '#own-profiles-host';
 
-async function mount(page: Page, level = 18, pending?: unknown[], realKeys = false): Promise<void> {
+async function mount(page: Page, level = 18, pending?: unknown[], realKeys = false, leftProfile = false): Promise<void> {
   await page.goto('/');
-  await page.evaluate(async ([lv, p, rk]) => {
+  await page.evaluate(async ([lv, p, rk, lp]) => {
     const m = await import('/tests/own-profiles-section.mount.ts');
-    await m.mountOwnProfiles(lv as number, p as unknown[] | undefined, { realKeys: rk as boolean });
-  }, [level, pending, realKeys] as const);
+    await m.mountOwnProfiles(lv as number, p as unknown[] | undefined, { realKeys: rk as boolean, leftProfile: lp as boolean });
+  }, [level, pending, realKeys, leftProfile] as const);
 }
 
 async function store(page: Page) {
@@ -193,4 +197,24 @@ test('new profile sheet: Haus choice, nickname, take-over of picture, name, stat
   expect(rec?.fields).toEqual({ firstName: 'Lena', lastName: 'Brandt', status: 'Gärtnerin' });
   expect(rec?.avatar ?? null).toBeNull();
   expect(rec?.alId).toBe('AL-NEU-3301');
+});
+
+test('left profile: card state, the question once, delete goes through the two steps', async ({ page }) => {
+  test.setTimeout(90_000);
+  await mount(page, 18, undefined, false, true);
+  const host = page.locator(HOST);
+  await expect(host.getByText('Brauchst du „Lena G.“ aus „Gartenverein Nord“ noch?')).toBeVisible();
+  await expect(host.getByText(/^Seit [67] Monaten nicht benutzt\. Es bleibt, bis du es löschst\.$/)).toBeVisible();
+  await expect(host.getByText('Haus verlassen · Gartenverein Nord')).toBeVisible();
+  await host.getByRole('button', { name: /^Lena G\./ }).click();
+  await expect(host.getByText(/^Haus verlassen am /)).toBeVisible();
+  await expect(host.getByText('Das Profil bleibt, bis du es löschst.')).toBeVisible();
+  // „Löschen" opens the ordinary two-step delete; cancel it.
+  await host.getByRole('button', { name: 'Löschen', exact: true }).first().click();
+  await expect(page.getByText('Profil „Lena G.“ löschen?')).toBeVisible();
+  await page.getByRole('button', { name: 'Abbrechen' }).first().click();
+  // „Behalten" ends it for good.
+  await host.getByRole('button', { name: 'Behalten' }).click();
+  await expect(host.getByText(/Brauchst du/)).toHaveCount(0);
+  expect((await store(page)).identities.find((r) => r.id === 'garten')?.keptAt).toBeTruthy();
 });

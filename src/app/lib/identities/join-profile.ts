@@ -3,7 +3,7 @@
  * (sheet Profile-3217 ways 2/3) and the binding it makes before the request.
  */
 
-import { bindIdentity, getIdentity, listBindings, listIdentities, unbindIdentity, updateIdentity } from "@/app/lib/identities/registry";
+import { bindIdentity, getIdentity, listBindings, listIdentities, unbindIdentity } from "@/app/lib/identities/registry";
 import { HAUS_KIND } from "@/app/lib/identities/haus-identity";
 import { getEudiHash, loadIdentity } from "@/app/auth/identity";
 import { createSeparatedProfile } from "@/app/lib/profiles";
@@ -62,7 +62,5 @@ export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCr
     }
   }
   if (!getIdentity(profileId) || !bindIdentity(profileId, HAUS_KIND, spaceId)) return { status: "failed" };
-  // In use again — „Haus verlassen" ends (3301 U5).
-  if (getIdentity(profileId)?.leftAt) updateIdentity(profileId, { leftAt: null });
   return { status: "bound", profileId, undo: () => { unbindIdentity(HAUS_KIND, spaceId); } };
 }
