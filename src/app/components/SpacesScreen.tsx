@@ -380,6 +380,7 @@ import { writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
+import { shareLinkUrl } from "@/app/lib/share-link";
 import i18n, { knowsLanguage, deviceLanguage } from "@/i18n/i18n";
 
 /**
@@ -16133,7 +16134,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   onClick={async () => {
                                     if (navigator.share) {
                                       try {
-                                        await navigator.share({ title: selectedSpace.name, text: t('spaces.inviteShareText', { name: selectedSpace.name }), url: `https://aregoland.de/?invite=${encodeURIComponent(inviteEncoded)}` });
+                                        await navigator.share({ title: selectedSpace.name, text: t('spaces.inviteShareText', { name: selectedSpace.name }), url: shareLinkUrl('invite', inviteEncoded) });
                                       } catch { /* cancelled */ }
                                     } else {
                                       try {

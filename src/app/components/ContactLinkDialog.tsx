@@ -54,7 +54,7 @@ function initial(name: string): string {
 }
 
 /**
- * Dialog auf einen geöffneten Kontakt-Teilen-Link (`https://aregoland.de/?qr=…`,
+ * Dialog auf einen geöffneten Kontakt-Teilen-Link (`https://app.aregoland.eu/?qr=…`,
  * Aufgabe 328). Der Link wird von jemandem über eine andere App (Mail, Messenger)
  * weitergeleitet; tippt der Empfänger drauf, landet er hier und entscheidet selbst,
  * ob er die Person als Kontakt aufnimmt — niemand wird ohne Zustimmung verbunden.

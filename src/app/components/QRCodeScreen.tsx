@@ -8,6 +8,7 @@ import QrCodeTile from "./QrCodeTile";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
+import { shareLinkUrl } from "@/app/lib/share-link";
 import { stampAregoCode } from "@/app/lib/arego-code";
 import { sendAccountAnchorToNewDevice, waitForAccountAnchorAck } from "@/app/lib/device-pairing";
 import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
@@ -260,7 +261,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       setEncoded(shareEncoded);
       setTimeLeft(300);
     }
-    const shareUrl = `https://aregoland.de/?qr=${encodeURIComponent(shareEncoded)}`;
+    const shareUrl = shareLinkUrl("qr", shareEncoded);
     if (navigator.share) {
       try {
         await navigator.share({
@@ -1406,7 +1407,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
                   {/* Unknown */}
                   {/* 1349g — DESIGN-CODE. Er ist eine Web-Adresse
-                      (`https://aregoland.de/?theme=AT1…`), damit auch eine
+                      (`https://app.aregoland.eu/?theme=AT1…`), damit auch eine
                       fremde Kamera-App etwas damit anfangen kann. Genau darum
                       landete er hier bisher als „Link öffnen": der Browser lud
                       die Seite neu, und erst DANN griff der `?theme=`-Weg. Bei

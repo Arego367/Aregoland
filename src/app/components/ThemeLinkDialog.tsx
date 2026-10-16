@@ -13,7 +13,7 @@ interface ThemeLinkDialogProps {
 }
 
 /**
- * Dialog auf einen geöffneten Theme-Teilen-Link (`https://aregoland.de/?theme=…`,
+ * Dialog auf einen geöffneten Theme-Teilen-Link (`https://app.aregoland.eu/?theme=…`,
  * Aufgabe 405f). Der Link ist selbst-enthaltend — alle Stil-Parameter stecken im
  * Code, KEIN Server. Der Empfänger sieht zuerst eine Vorschau und übernimmt das
  * Aussehen mit einem Tippen; seine gespeicherten Themes bleiben unberührt. Es

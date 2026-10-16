@@ -22,7 +22,7 @@
  * ein.
  *
  * **Zwei eigene Codes stehen absichtlich daneben**, und das bleibt so:
- *  - Der **Design-Code** ist eine Web-Adresse (`https://aregoland.de/?theme=AT1…`),
+ *  - Der **Design-Code** ist eine Web-Adresse (`https://app.aregoland.eu/?theme=AT1…`),
  *    damit auch eine fremde Kamera-App etwas damit anfangen kann.
  *  - Der **Überweisungs-Code** ist ein GiroCode/EPC (`epc-code.ts`), damit eine
  *    Bank-App ihn lesen kann.

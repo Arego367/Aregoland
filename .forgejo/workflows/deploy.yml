@@ -752,6 +752,20 @@ jobs:
                   *) echo "$H/ answers $W_CODE — expected 302 (into the app) or 200 (root space)"; exit 1 ;;
                 esac
               done
+              # 3337: share links sent on the root address (`?qr=`, `?invite=`,
+              # `?theme=`) go into the app with the query unchanged, before the
+              # house page swallows it. A plain query stays on the root.
+              for H in aregoland.eu aregoland.de aregoland.com; do
+                for Q in "qr=AB%2Bc%3D" "invite=x1" "theme=AT10000000000" "lang=de&invite=x1"; do
+                  SL=$(curl -sk -o /dev/null -w "%{http_code} %{redirect_url}" "https://$H/?$Q")
+                  [ "$SL" = "302 https://app.aregoland.eu/?$Q" ] || { echo "$H/?$Q answers \"$SL\" instead of 302 to https://app.aregoland.eu/?$Q — is the share-link redirect missing in location = / of deploy/nginx/aregoland.conf?"; exit 1; }
+                done
+                SN=$(curl -sk -o /dev/null -w "%{http_code} %{redirect_url}" "https://$H/?lang=de")
+                case "$SN" in
+                  "200 "|"302 https://app.aregoland.eu/") ;;
+                  *) echo "$H/?lang=de answers \"$SN\" — expected the plain root (200, or 302 into the app without the query)"; exit 1 ;;
+                esac
+              done
               # 2961e/2961h: an invented address is a real 404 — on the root
               # domains and on the app hosts (until 2961: 200 + house page or
               # app shell for anything). Status only: the 404 page itself

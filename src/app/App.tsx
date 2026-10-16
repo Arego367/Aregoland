@@ -951,7 +951,7 @@ export default function App() {
   // 2943 (K LOW 9): `runMenschenMigrationOnce` (1021n) is gone together with
   // its module — it only logged three counts and wrote a marker nothing read.
 
-  // 328: Kontakt-Teilen-Link (`https://aregoland.de/?qr=…`). Wird der Link aus
+  // 328: Kontakt-Teilen-Link (`https://app.aregoland.eu/?qr=…`). Wird der Link aus
   // einer anderen App (Mail, Messenger) geöffnet, lesen wir die Kontaktkarte hier
   // einmalig aus und öffnen den Hinzufügen-Dialog. Den Parameter danach aus der
   // URL streichen, damit ein Reload den Dialog nicht erneut auslöst — andere
@@ -967,7 +967,7 @@ export default function App() {
     if (showOnboarding) return;
     const params = new URLSearchParams(window.location.search);
     const qr = params.get("qr");
-    // 328d: Haus-Einladungs-Link (`https://aregoland.de/?invite=…`). Wie bei `?qr=`
+    // 328d: Haus-Einladungs-Link (`https://app.aregoland.eu/?invite=…`). Wie bei `?qr=`
     // einmalig auslesen, an SpacesScreen geben und den Parameter aus der URL
     // streichen, damit ein Reload den Beitritt nicht erneut anstößt.
     const invite = params.get("invite");
@@ -1021,7 +1021,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appLocked]);
 
-  // 405f: Theme-Teilen-Link (`https://aregoland.de/?theme=…`). Selbst-enthaltend
+  // 405f: Theme-Teilen-Link (`https://app.aregoland.eu/?theme=…`). Selbst-enthaltend
   // (Code steckt im Link, kein Server). Nicht ans Onboarding gebunden — ein Theme
   // ist rein kosmetisch und trägt keine Personendaten. Einmal auslesen, den
   // Vorschau-Dialog öffnen und den Parameter aus der URL streichen.

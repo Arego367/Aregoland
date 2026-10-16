@@ -133,6 +133,9 @@ const themeCfg = loadTheme();
 const themeCode = encodeThemeShare(themeCfg);
 const themeUrl = buildThemeShareUrl(themeCfg);
 pruefe("Vorprobe: der Code hat die erwartete Form", /^AT1\d{10}$/.test(themeCode), themeCode);
+// 3337: the root of aregoland.de shows the house and drops the query — the
+// link has to name the app host itself.
+pruefe("Der Link zeigt auf die App, nicht auf die Wurzel (3337)", themeUrl === `https://app.aregoland.eu/?theme=${themeCode}`, themeUrl);
 await istTyp("Design-Code als Web-Adresse (so steht er im QR)", themeUrl, "theme");
 await istTyp("Design-Code nackt (so fügt man ihn ein)", themeCode, "theme");
 {

@@ -12,6 +12,7 @@
 // Hell/Dunkel die Helligkeit behält und nur der Farbton/die Sättigung wandert.
 
 import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { shareLinkUrl } from "@/app/lib/share-link";
 
 export const DARK_MODE_KEY = localKey("aregoland_dark_mode", {
   stays: "unserved",
@@ -471,11 +472,11 @@ export function decodeThemeShare(input: string): ThemeConfig | null {
 
 /**
  * Selbst-enthaltender Teilen-Link mit dem Code im `theme`-Parameter. Feste
- * Produktiv-Domain wie bei Kontakt-/Haus-Links (QRCodeScreen, SpacesScreen),
- * damit der Link überall auf die echte App zeigt — App.tsx liest `?theme=` aus.
+ * App-Adresse wie bei Kontakt-/Haus-Links (share-link.ts, 3337), damit der
+ * Link überall auf die echte App zeigt — App.tsx liest `?theme=` aus.
  */
 export function buildThemeShareUrl(cfg: ThemeConfig): string {
-  return `https://aregoland.de/?theme=${encodeThemeShare(cfg)}`;
+  return shareLinkUrl("theme", encodeThemeShare(cfg));
 }
 
 // i18n-Schlüssel pro Parameter-Wert — für die Vorschau („was steckt im Theme")
