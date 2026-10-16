@@ -161,6 +161,83 @@ test.describe('Haus beitreten — Gegenprobe', () => {
   });
 });
 
+/**
+ * 3312ae (card 0.1.102 piece 6): Dateien nach Art. Bilder als Raster mit
+ * Vollbild, Videos als Spieler, der Rest zum Laden. Keine Prüfsumme, kein
+ * Siegel, kein „Nur in der App zu laden“ — eine Datei ohne offenen Link steht
+ * gar nicht da.
+ */
+test.describe('Dateien nach Art', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  const DATEIEN = [
+    datei('b1', 'sommerfest.jpg', 300_000, 'https://cloud.example.org/h/b1.jpg'),
+    datei('b2', 'pokal.png', 200_000, 'https://cloud.example.org/h/b2.png'),
+    datei('v1', 'trainingslager.mp4', 9_000_000, 'https://cloud.example.org/h/v1.mp4'),
+    datei('p1', 'aufnahmeantrag.pdf', 180_000, 'https://cloud.example.org/h/p1.pdf'),
+    datei('p2', 'intern.pdf', 1_000, null),
+  ];
+
+  async function oeffneMitDateien(page: Page) {
+    // Die Bilder selbst kommen nicht aus dem Netz — ein 1×1-PNG genügt.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await page.route('https://cloud.example.org/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+    await page.route('**/public-space/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...haus({ dateien: {} }), downloads: DATEIEN }) }));
+    await page.goto('/aregoland');
+    await page.waitForSelector('h1');
+  }
+
+  test('Bilder, Videos und Zum Laden — ohne Prüfsumme, Siegel und tote Zeilen', async ({ page }) => {
+    await oeffneMitDateien(page);
+    const bereich = page.locator('section', { has: page.getByRole('heading', { name: 'Dateien' }) });
+    await expect(bereich.getByText('Bilder', { exact: true })).toBeVisible();
+    await expect(bereich.getByRole('button', { name: /ansehen$/ })).toHaveCount(2);
+
+    const video = bereich.locator('video');
+    await expect(video).toHaveCount(1);
+    await expect(video).toHaveAttribute('preload', 'metadata');
+    await expect(video).toHaveAttribute('controls', '');
+    expect(await video.getAttribute('autoplay'), 'ein Film startet nie von selbst').toBeNull();
+    expect(await video.getAttribute('loop')).toBeNull();
+
+    await expect(bereich.getByText('Zum Laden', { exact: true })).toBeVisible();
+    await expect(bereich.getByRole('link', { name: 'aufnahmeantrag.pdf laden' })).toHaveAttribute('href', 'https://cloud.example.org/h/p1.pdf');
+    await expect(bereich.getByText('intern.pdf')).toHaveCount(0);
+    await expect(bereich.getByText('Die Dateien liegen im Speicher des Hauses. Aregoland prüft ihren Inhalt nicht.')).toBeVisible();
+
+    const text = await bereich.innerText();
+    for (const weg of ['SHA-256', 'Siegel', 'Nur in der App zu laden', 'nachrechnen']) {
+      expect(text, `„${weg}“ steht nicht mehr auf der Seite`).not.toContain(weg);
+    }
+  });
+
+  test('ein Bild groß: blättern, Escape schließt, der Fokus kommt zurück', async ({ page }) => {
+    await oeffneMitDateien(page);
+    const kachel = page.getByRole('button', { name: 'sommerfest.jpg ansehen' });
+    await kachel.click();
+    const gross = page.getByRole('dialog', { name: 'sommerfest.jpg' });
+    await expect(gross).toBeVisible();
+    await expect(gross.getByRole('button', { name: 'Schließen' })).toBeFocused();
+    await expect(gross.getByRole('button', { name: /Zurück/ })).toBeDisabled();
+    await expect(gross.getByRole('link', { name: /Laden/ })).toHaveAttribute('href', 'https://cloud.example.org/h/b1.jpg');
+
+    await gross.getByRole('button', { name: /Weiter/ }).click();
+    await expect(page.getByRole('dialog', { name: 'pokal.png' })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('dialog', { name: 'sommerfest.jpg' })).toBeVisible();
+
+    for (const knopf of await page.getByRole('dialog').locator('button, a').all()) {
+      const box = await knopf.boundingBox();
+      expect(box!.height, 'Tap-Ziel im Vollbild').toBeGreaterThanOrEqual(44);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(kachel).toBeFocused();
+  });
+});
+
 test.describe('iPhone', () => {
   test.use({ userAgent: IPHONE_UA, viewport: { width: 390, height: 844 } });
 

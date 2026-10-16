@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
-  Download, Shield, Fingerprint, SquareArrowRight, Link2, ArrowUpRight,
-  Smartphone, Monitor, UserPlus,
+  Download, SquareArrowRight, Link2, ArrowUpRight,
+  Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
 import Button, { buttonClasses } from "./Button";
@@ -120,30 +120,6 @@ function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${zahl(n / 1024, 1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${zahl(n / (1024 * 1024), 1)} MB`;
   return `${zahl(n / (1024 * 1024 * 1024), 2)} GB`;
-}
-
-/**
- * Ist diese Datei überhaupt gesiegelt? Nur das — WER gesiegelt hat, steht nicht
- * mehr hier drin.
- *
- * Bis 1421 zog diese Stelle die `founder_id` aus dem Siegel und die Seite
- * schrieb sie hin: „Signiert vom Haus <Kennung>". Der Satz sagte „Haus" und
- * zeigte die **Geräte-Kennung eines Menschen** — die einzige Person, die auf
- * dieser Seite überhaupt vorkam. Jetzt steht dort die **AL-H-ID des Hauses**,
- * die der Server nachschlägt (`readSpaceAlId`); er glaubt sie nicht dem Siegel.
- * Die Kennung, die der Satz ohnehin meinte.
- *
- * Wir rechnen die Unterschrift auf dieser Seite NICHT nach — und behaupten es
- * auch nicht (**S7**).
- */
-function hasSeal(sealJson: string | null): boolean {
-  if (!sealJson) return false;
-  try {
-    const seal = JSON.parse(sealJson) as { founder_id?: unknown };
-    return typeof seal.founder_id === 'string' && seal.founder_id.length > 0;
-  } catch {
-    return false;
-  }
 }
 
 /** Ein Absatz-Block aus Klartext — Leerzeilen trennen, Einzelzeilen bleiben. */
@@ -362,6 +338,197 @@ function ZurApp({ programme }: { programme: Download[] }) {
         </div>
       </div>
     </>
+  );
+}
+
+// ── Dateien nach Art (3312ae, card 0.1.102 piece 6) ──────────────────────────
+
+const BILD_ENDUNGEN = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"];
+const VIDEO_ENDUNGEN = [".mp4", ".webm", ".mov"];
+const hatEndung = (name: string, endungen: string[]) => endungen.some((e) => name.toLowerCase().endsWith(e));
+
+/** Länge eines Films für Menschen („1:05“, „1:02:07“). */
+function laenge(sekunden: number): string {
+  const s = Math.round(sekunden);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
+/**
+ * Die freigegebenen Dateien, nach Art sortiert (Aras, 3312y): Bilder als Raster
+ * mit Vollbild, Videos als Spieler, alles andere zum Laden. Prüfsumme und
+ * Siegel stehen nicht mehr auf der Seite — sie bleiben in den Daten und in der
+ * App. Ein Bild auf dieser Seite sieht jeder im Netz; darum gibt der Gründer
+ * weiterhin jede Datei einzeln frei, und nichts geht von selbst hinaus.
+ */
+function DateienBaustein({ dateien }: { dateien: Download[] }) {
+  const bilder = dateien.filter((d) => hatEndung(d.file_name, BILD_ENDUNGEN));
+  const videos = dateien.filter((d) => hatEndung(d.file_name, VIDEO_ENDUNGEN));
+  const zumLaden = dateien.filter((d) => !bilder.includes(d) && !videos.includes(d));
+  const [gross, setGross] = useState<number | null>(null);
+  const kachelRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const unterTitel = "text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-2";
+
+  return (
+    <div className="space-y-5">
+      {bilder.length > 0 && (
+        <div>
+          <p className={unterTitel}>Bilder</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {bilder.map((d, i) => (
+              <button
+                key={d.entry_id}
+                ref={(el) => { kachelRefs.current[i] = el; }}
+                type="button"
+                onClick={() => setGross(i)}
+                aria-label={`${d.title} ansehen`}
+                className="relative aspect-square overflow-hidden rounded-xl bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <img src={d.public_url!} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+                <MediaScrim side="bottom" />
+                <span className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-white text-start line-clamp-2">
+                  {d.title}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {videos.length > 0 && (
+        <div className="space-y-3">
+          <p className={unterTitel}>Videos</p>
+          {videos.map((d) => <VideoKachel key={d.entry_id} datei={d} />)}
+        </div>
+      )}
+
+      {zumLaden.length > 0 && (
+        <div className="space-y-2">
+          <p className={unterTitel}>Zum Laden</p>
+          {zumLaden.map((d) => (
+            <div key={d.entry_id} className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3">
+              <span className="w-10 h-10 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                <FileText size={18} aria-hidden="true" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-sm font-bold break-words">{d.title}</h3>
+                <p className="text-[11px] text-fg-muted break-all">{d.file_name} · {formatBytes(d.size_bytes)}</p>
+              </div>
+              <a
+                href={d.public_url!}
+                download={d.file_name}
+                rel="noopener noreferrer"
+                aria-label={`${d.title} laden`}
+                className={buttonClasses({ variant: "primary", size: "sm", className: "gap-1.5 rounded-xl" })}
+              >
+                <Download size={14} aria-hidden="true" />
+                Laden
+              </a>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <p className="text-xs text-fg-muted">Die Dateien liegen im Speicher des Hauses. Aregoland prüft ihren Inhalt nicht.</p>
+
+      {gross !== null && bilder[gross] && (
+        <Vollbild
+          bilder={bilder}
+          index={gross}
+          onWechsel={setGross}
+          onZu={() => {
+            const zurueck = kachelRefs.current[gross];
+            setGross(null);
+            // Der Fokus geht dorthin zurück, wo er herkam.
+            requestAnimationFrame(() => zurueck?.focus());
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Ein Film auf der Seite: Spieler mit Bedienung, lädt nur die Kopfdaten, startet nie von selbst. */
+function VideoKachel({ datei }: { datei: Download }) {
+  const [dauer, setDauer] = useState<number | null>(null);
+  return (
+    <div className="relative aspect-video overflow-hidden rounded-xl bg-black">
+      <video
+        src={datei.public_url!}
+        controls
+        preload="metadata"
+        playsInline
+        className="absolute inset-0 w-full h-full"
+        aria-label={datei.title}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDauer(d);
+        }}
+      />
+      <MediaScrim side="top" className="h-14 bottom-auto" />
+      <span className="pointer-events-none absolute inset-x-0 top-0 p-2 text-xs font-semibold text-white flex items-center gap-1.5">
+        <Play size={12} aria-hidden="true" />
+        {datei.title}{dauer !== null ? ` · ${laenge(dauer)}` : ""}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Ein Bild groß, auf Schwarz: eingepasst, mit Titel, Zurück, Weiter, Laden und
+ * Schließen (44 px). Escape schließt, die Pfeiltasten blättern; der Fokus steht
+ * beim Öffnen auf „Schließen“ und geht beim Schließen zur Kachel zurück.
+ */
+function Vollbild({ bilder, index, onWechsel, onZu }: {
+  bilder: Download[];
+  index: number;
+  onWechsel: (i: number) => void;
+  onZu: () => void;
+}) {
+  const zuRef = useRef<HTMLButtonElement>(null);
+  const d = bilder[index];
+  const vor = index > 0 ? index - 1 : null;
+  const nach = index < bilder.length - 1 ? index + 1 : null;
+
+  useEffect(() => { zuRef.current?.focus(); }, []);
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onZu();
+      else if (e.key === "ArrowLeft" && vor !== null) onWechsel(vor);
+      else if (e.key === "ArrowRight" && nach !== null) onWechsel(nach);
+    };
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  }, [vor, nach, onWechsel, onZu]);
+
+  const leiseKnopf = "inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-3 rounded-full text-sm font-semibold text-white bg-white/10 hover:bg-white/20 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={d.title} className="fixed inset-0 z-50 bg-black flex flex-col">
+      <div className="flex items-center gap-2 p-2">
+        <p className="flex-1 min-w-0 text-sm font-semibold text-white truncate px-2">{d.title}</p>
+        <button ref={zuRef} type="button" onClick={onZu} aria-label="Schließen" className={leiseKnopf}>
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex-1 min-h-0 flex items-center justify-center p-2">
+        <img src={d.public_url!} alt={d.title} className="max-w-full max-h-full object-contain" />
+      </div>
+      <div className="flex items-center justify-between gap-2 p-3">
+        <button type="button" disabled={vor === null} onClick={() => vor !== null && onWechsel(vor)} className={leiseKnopf}>
+          <ChevronLeft size={18} aria-hidden="true" />Zurück
+        </button>
+        <a href={d.public_url!} download={d.file_name} rel="noopener noreferrer" className={leiseKnopf}>
+          <Download size={16} aria-hidden="true" />Laden
+        </a>
+        <button type="button" disabled={nach === null} onClick={() => nach !== null && onWechsel(nach)} className={leiseKnopf}>
+          Weiter<ChevronRight size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -627,7 +794,10 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   const beitreten = b && b.heading?.trim() && b.text?.trim()
     && /^https:\/\/app\.aregoland\.eu\/\?invite=[A-HJ-NP-Z2-9]{6}$/.test(b.invite ?? "")
     ? b : null;
-  const zeigeDateien = !!blocks.dateien && downloads.length > 0;
+  // 3312ae: eine Datei ohne offenen Link steht gar nicht da — „Nur in der App
+  // zu laden“ war ein Satz, mit dem ein Besucher nichts anfangen kann.
+  const offeneDateien = downloads.filter((d) => !!d.public_url);
+  const zeigeDateien = !!blocks.dateien && offeneDateien.length > 0;
 
   // Was im Kopf unter dem Namen steht. Beides kann fehlen — dann fällt die
   // ganze Zeile weg, statt als leerer Absatz Platz zu nehmen.
@@ -848,80 +1018,12 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
           )}
 
           {/* Dateien — Card 6.94. Was hier steht, hat der GRÜNDER Datei für Datei
-              freigegeben; eine Ableitung aus der Raum-Sicht gibt es nicht. */}
+              freigegeben; eine Ableitung aus der Raum-Sicht gibt es nicht. Seit
+              3312ae nach Art: Bilder, Videos, Zum Laden (card 0.1.102 piece 6). */}
           {zeigeDateien && (
             <section>
               <BlockTitel>Dateien</BlockTitel>
-              <div className="space-y-3">
-                {downloads.map((d) => (
-                  <div key={d.entry_id} className="bg-surface border border-line rounded-xl p-4">
-                    <div className="flex items-start gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-bold">{d.title}</h3>
-                          {d.version && (
-                            <span className="px-2 py-0.5 text-[10px] rounded-full bg-surface-2 text-fg-muted">
-                              {d.version}
-                            </span>
-                          )}
-                        </div>
-                        {d.description && (
-                          <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line mt-1">{d.description}</p>
-                        )}
-                        <p className="text-[11px] text-fg-muted mt-1.5 break-all">
-                          {d.file_name} · {formatBytes(d.size_bytes)}
-                        </p>
-                      </div>
-                      {d.public_url ? (
-                        <a
-                          href={d.public_url}
-                          download={d.file_name}
-                          rel="noopener noreferrer"
-                          className="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-3 rounded-xl bg-accent text-accent-fg text-xs font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                          aria-label={`${d.title} herunterladen`}
-                        >
-                          <Download size={14} aria-hidden="true" />
-                          Laden
-                        </a>
-                      ) : (
-                        <span className="shrink-0 text-[11px] text-fg-muted max-w-[8rem] leading-snug">
-                          Nur in der App zu laden
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Die Prüfsumme steht sichtbar daneben — sie ist das, woran
-                        ein Herunterladender nachrechnet, ob er genau diese Datei
-                        bekommen hat. */}
-                    <div className="mt-3 pt-3 border-t border-line space-y-1.5">
-                      <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider flex items-center gap-1">
-                        <Fingerprint size={10} aria-hidden="true" />SHA-256
-                      </p>
-                      <p className="text-[10px] text-fg-muted font-mono break-all leading-relaxed">{d.content_hash}</p>
-                      {/* The line names the HOUSE (the AL-H-ID the server looks
-                          up), never a person's device ID. It says that a seal is
-                          there, not that it is valid: this page does not verify
-                          it (no green check, no "signed by" claim). */}
-                      {hasSeal(d.seal_json) && space.al_h_id && (
-                        <p className="text-[11px] text-fg-muted flex items-start gap-1.5 pt-1">
-                          <Shield size={12} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
-                          <span>
-                            Trägt ein Siegel für das Haus <span className="font-mono break-all">{space.al_h_id}</span> — diese Seite prüft es nicht nach.
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />} className="mt-3">
-                Diese Dateien liegen im Speicher des Hauses — Aregoland liefert sie nicht aus
-                und prüft ihren Inhalt nicht. Die Unterschrift und die Prüfsumme sagen dir,
-                von wem eine Datei kommt und ob sie unterwegs dieselbe geblieben ist; nachrechnen
-                musst du selbst. Dateien, die das Haus nur an bestimmte Konten gibt, stehen hier
-                gar nicht — die gibt es allein in der App.
-              </NoticeBox>
+              <DateienBaustein dateien={offeneDateien} />
             </section>
           )}
 

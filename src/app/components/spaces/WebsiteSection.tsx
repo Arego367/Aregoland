@@ -122,7 +122,9 @@ const ANHAENGE: BausteinDef[] = [
   { id: "termine", name: "Termine", ton: "pink", icon: Calendar,
     raus: ["Titel, Datum, Uhrzeit und Ort jedes öffentlichen Termins", "NICHT: wer zugesagt hat"] },
   { id: "dateien", name: "Dateien", ton: "indigo", icon: Package,
-    raus: ["Titel, Dateiname, Größe und Prüfsumme jeder freigegebenen Datei", "die Kennung des HAUSES im Siegel — nicht deine Geräte-Kennung"] },
+    // 3312ae: Bilder und Videos stehen als Bild bzw. Film auf der Seite — das
+    // muss der Gründer VOR dem Einschalten lesen (**S6**): jeder im Netz sieht sie.
+    raus: ["Titel, Dateiname und Größe jeder freigegebenen Datei", "Bilder und Videos zeigt die Seite direkt — jeder im Netz sieht sie, auch Kinder", "Prüfsumme und die Kennung des HAUSES im Siegel gehen mit, die Seite zeigt sie nicht"] },
 ];
 
 export interface WebsiteSectionProps {
