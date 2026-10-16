@@ -19,6 +19,11 @@
 //      one person (and past the house's age door): a server no is refused,
 //      no answer is retry-later; the moved entry does not carry the old id's
 //      `is_child` (the founder asks for the new id anew). [core]
+//   3c. (3347n) While the founder applies it, the Haus changes (a sync, a
+//      post) and a second copy of the statement arrives: the change stays
+//      (the Haus is not written back from the copy read at the start) and
+//      the second copy is left to the first (applied once). The member side
+//      likewise keeps a change made while it applies the answer.
 //   4. The member on the confirmation: the Haus is bound to the new identity,
 //      its own copy re-keyed, the pending statement gone — and only from the
 //      Haus's founder; another Haus keeps the main profile. A refusal is kept
@@ -48,6 +53,8 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 const calls = [];
 let blocksAnswer = { ok: true, blocks: [] };
 let verifyAnswer = { status: 200, json: { ok: true } };
+/** 3347n: runs once while the server's „one person" check is in flight. */
+let duringVerify = null;
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   calls.push({ url: u, body: init?.body ? String(init.body) : "" });
@@ -58,6 +65,7 @@ globalThis.fetch = async (url, init) => {
   if (u.endsWith("/space-member-continue/verify")) {
     if (!verifyAnswer) throw new Error("offline");
     const a = verifyAnswer;
+    if (duringVerify) { const hook = duringVerify; duringVerify = null; await hook(); }
     return { ok: a.status === 200, status: a.status, json: async () => a.json };
   }
   return { ok: true, status: 200, json: async () => ({}) };
@@ -180,7 +188,17 @@ verifyAnswer = { status: 200, json: { ok: true } };
 
 // 3. applied
 const aclCallsBefore = calls.filter((c) => c.url.endsWith("/space-channel-acl")).length;
+let secondCopy = null;
+duringVerify = async () => {
+  const all = JSON.parse(localStorage.getItem("aregoland_spaces"));
+  const i = all.findIndex((x) => x.id === "space-S");
+  all[i] = { ...all[i], description: "geändert während des Anwendens" };
+  localStorage.setItem("aregoland_spaces", JSON.stringify(all));
+  secondCopy = cont.applyIncomingSpaceContinuation(message, M.deviceId);
+};
 ok(await cont.applyIncomingSpaceContinuation(message, M.deviceId) === "applied", "3: a valid statement is applied without asking");
+ok(await secondCopy === "ignored", "3c: a second copy that arrives meanwhile is left to the first (applied once) [3347n]");
+ok(spaceNow("space-S").description === "geändert während des Anwendens", "3c: a change made meanwhile stays — the Haus is not written back from the start's copy [3347n]");
 const S = spaceNow("space-S");
 const row = S.members.find((m) => m.deviceId === P.deviceId);
 ok(!!row && row.role === "admin" && JSON.stringify(row.roles) === JSON.stringify(["admin", "Kassenwart"]), "3: the entry keeps its role and roles");
@@ -206,7 +224,18 @@ restore(memberDevice);
 const reply = { kind: "space-member-continued", space_id: "space-S", old_id: M.deviceId, new_id: P.deviceId, at: message.at, status: "done" };
 ok(!(await cont.applyIncomingSpaceContinued(reply, X.deviceId)) && !registry.bindingFor("haus", "space-S"), "4: an answer not from the founder moves nothing");
 ok(!(await cont.applyIncomingSpaceContinued({ ...reply, at: reply.at + 1 }, F.deviceId)), "4: an answer to another statement moves nothing");
-ok(await cont.applyIncomingSpaceContinued(reply, F.deviceId), "4: the founder's confirmation is taken");
+const firstAnswer = cont.applyIncomingSpaceContinued(reply, F.deviceId);
+const secondAnswer = cont.applyIncomingSpaceContinued(reply, F.deviceId); // a copy in flight at the same time
+{
+  // Changed while the answer is applied (the function is parked in its first await now).
+  const all = JSON.parse(localStorage.getItem("aregoland_spaces"));
+  const i = all.findIndex((x) => x.id === "space-S");
+  all[i] = { ...all[i], description: "Mitglied: geändert während des Anwendens" };
+  localStorage.setItem("aregoland_spaces", JSON.stringify(all));
+}
+ok(await firstAnswer, "4: the founder's confirmation is taken");
+ok(await secondAnswer === false, "3c: a second copy of the answer in flight is not applied again [3347n]");
+ok(spaceNow("space-S").description === "Mitglied: geändert während des Anwendens", "3c: the member side keeps a change made meanwhile [3347n]");
 ok(registry.bindingFor("haus", "space-S")?.identityId === "profile-P" && haus.hausIdentity("space-S")?.deviceId === P.deviceId, "4: the Haus knows the person as the profile from now on");
 const own = spaceNow("space-S");
 ok(own.members.some((m) => m.deviceId === P.deviceId && m.role === "admin") && !own.members.some((m) => m.deviceId === M.deviceId), "4: the own copy is re-keyed the same way");

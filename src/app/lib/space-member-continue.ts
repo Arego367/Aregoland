@@ -383,6 +383,9 @@ async function answer(founderSide: SpaceMemberContinueMessage, status: 'done' | 
   await sendSpaceSync(founderSide.old.device_id, reply, { noFanout: true }).catch(() => undefined);
 }
 
+/** 3347n: statements being applied right now (founder and member side). */
+const inFlight = new Set<string>();
+
 export type ApplyContinueResult = 'applied' | 'confirmed-again' | 'refused' | 'ignored' | 'retry-later';
 
 /**
@@ -393,6 +396,21 @@ export type ApplyContinueResult = 'applied' | 'confirmed-again' | 'refused' | 'i
  */
 export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMessage, senderDeviceId: string): Promise<ApplyContinueResult> {
   if (!isSpaceMemberContinueMessage(msg) || !senderDeviceId || msg.old?.device_id !== senderDeviceId) return 'ignored';
+  // 3347n: one copy at a time. `wasApplied` is read at the start and noted
+  // after several awaits — two copies in flight both applied (sender keys
+  // rotated and MLS reconciled twice). The second copy leaves it to the first,
+  // which answers the member.
+  const key = `continue|${appliedKey(msg)}`;
+  if (inFlight.has(key)) return 'ignored';
+  inFlight.add(key);
+  try {
+    return await applyContinuationOnce(msg);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function applyContinuationOnce(msg: SpaceMemberContinueMessage): Promise<ApplyContinueResult> {
   const space = readRawSpaces().find((s) => s?.id === msg.space_id);
   const me = hausIdentity(msg.space_id);
   if (!space || !me || space.founderId !== me.deviceId) return 'ignored';
@@ -428,10 +446,25 @@ export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMes
   // The role the entry carries, proven for the new id (no touch here; the
   // founder's next opening signs what is missing).
   const row = next.members.find((m) => m.deviceId === newId);
-  if (row && memberRoleList(row).some((r) => r !== 'guest' && r !== 'founder')) {
+  const roles = row ? memberRoleList(row) : [];
+  let grant: Awaited<ReturnType<typeof import('@/app/lib/space-role-signature').createRoleGrant>> | null = null;
+  if (row && roles.some((r) => r !== 'guest' && r !== 'founder')) {
     const { createRoleGrant } = await import('@/app/lib/space-role-signature');
-    const grant = await createRoleGrant({ spaceId: next.id, targetDeviceId: newId, roles: memberRoleList(row), allowTouch: false }).catch(() => null);
-    if (grant) next = { ...next, members: next.members.map((m) => (m.deviceId === newId ? { ...m, roleGrant: grant } : m)) };
+    grant = await createRoleGrant({ spaceId: next.id, targetDeviceId: newId, roles, allowTouch: false }).catch(() => null);
+  }
+  // 3347n: the Haus as it stands NOW — the copy read at the start is several
+  // awaits old, and writing it back whole lost what changed meanwhile (a sync,
+  // a post, another member's change). The re-key is pure, so it is made again
+  // on the current state; the grant goes on only if the roles are the same.
+  const latest = readRawSpaces().find((s) => s?.id === msg.space_id);
+  if (!latest || latest.founderId !== me.deviceId) return 'ignored';
+  const current = continueMemberInSpace(latest, oldId, newId, { displayName: name || undefined, alId, at });
+  if (!current) return 'ignored';
+  next = current;
+  const nowRow = next.members.find((m) => m.deviceId === newId);
+  if (grant && nowRow && JSON.stringify(memberRoleList(nowRow)) === JSON.stringify(roles)) {
+    const g = grant;
+    next = { ...next, members: next.members.map((m) => (m.deviceId === newId ? { ...m, roleGrant: g } : m)) };
   }
   if (!writeSpace(next)) return 'retry-later';
   noteApplied(msg);
@@ -506,6 +539,18 @@ async function afterApply(space: Space, me: UserIdentity, oldId: string, newId: 
  */
 export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessage, senderDeviceId: string): Promise<boolean> {
   if (!isSpaceMemberContinuedMessage(msg)) return false;
+  // 3347n: one copy of the founder's answer at a time (see the founder side).
+  const key = `continued|${msg.space_id}|${msg.old_id}|${msg.new_id}|${msg.at}`;
+  if (inFlight.has(key)) return false;
+  inFlight.add(key);
+  try {
+    return await applyContinuedOnce(msg, senderDeviceId);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function applyContinuedOnce(msg: SpaceMemberContinuedMessage, senderDeviceId: string): Promise<boolean> {
   const space = readRawSpaces().find((s) => s?.id === msg.space_id);
   if (!space?.founderId || senderDeviceId !== space.founderId) return false;
   const pending = pendingContinuationOf(msg.space_id);
@@ -528,7 +573,9 @@ export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessa
   if (before) leaveBinding(HAUS_KIND, msg.space_id, space.name);
   if (pending.toIdentityId) bindIdentity(pending.toIdentityId, HAUS_KIND, msg.space_id);
   // The own copy follows the founder's at once (the founder's sync agrees).
-  const next = continueMemberInSpace(space, msg.old_id, msg.new_id, {
+  // 3347n: on the Haus as it stands now, not the copy read before the await.
+  const latest = readRawSpaces().find((s) => s?.id === msg.space_id) ?? space;
+  const next = continueMemberInSpace(latest, msg.old_id, msg.new_id, {
     displayName: m.next_name || undefined,
     alId: normalizeAlId(m.next_al_id ?? null) ?? undefined,
     at: new Date().toISOString(),
