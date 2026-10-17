@@ -1,17 +1,4 @@
-import {
-  Shield,
-  AlertTriangle,
-  Server,
-  Lock,
-  Smartphone,
-  Bell,
-  Cookie,
-  Ban,
-  ScrollText,
-  RefreshCw,
-  Scale,
-  LifeBuoy,
-} from "lucide-react";
+import { Shield, AlertTriangle, Hammer } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 
 type Section = {
@@ -48,160 +35,20 @@ export default function PrivacyPolicy() {
       ),
     },
     {
-      icon: <Server size={14} className="text-accent" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS2Title"),
+      // 3303t (Aras): during the development phase the policy is this section
+      // and the controller above — no section per feature, no update per
+      // change; it is rewritten as a whole when Aregoland is finished.
+      icon: <Hammer size={14} className="text-accent" aria-hidden="true" />,
+      title: t("spaces.officialPrivacyDevTitle"),
       body: (
         <>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS2P1Eu")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS2P2")}
-          </p>
-        </>
-      ),
-    },
-    {
-      icon: <Lock size={14} className="text-accent" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS3Title"),
-      body: (
-        <p className="text-sm text-fg-muted leading-relaxed">
-          {t("spaces.officialPrivacyS3P1")}
-        </p>
-      ),
-    },
-    {
-      icon: <Smartphone size={14} className="text-icon-violet" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS4Title"),
-      body: (
-        <>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS4P1")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS4P2")}
-          </p>
-        </>
-      ),
-    },
-    {
-      icon: <Bell size={14} className="text-warning" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS5Title"),
-      body: (
-        <>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS5P1")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS5P2")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS5P3")}
-          </p>
-        </>
-      ),
-    },
-    {
-      icon: <Cookie size={14} className="text-warning" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS6Title"),
-      body: (
-        <>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS6P1")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS6P2")}
-          </p>
-        </>
-      ),
-    },
-    {
-      icon: <Ban size={14} className="text-danger" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS7Title"),
-      body: (
-        <p className="text-sm text-fg-muted leading-relaxed">
-          {t("spaces.officialPrivacyS7P1")}
-        </p>
-      ),
-    },
-    {
-      icon: <ScrollText size={14} className="text-icon-cyan" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS8Title"),
-      body: (
-        <>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS8P1")}
-          </p>
-          <ul className="text-sm text-fg-muted leading-relaxed list-disc ps-5 mb-2 space-y-1">
-            <li>{t("spaces.officialPrivacyS8Li1")}</li>
-            <li>{t("spaces.officialPrivacyS8Li2")}</li>
-            <li>{t("spaces.officialPrivacyS8Li3")}</li>
-            <li>{t("spaces.officialPrivacyS8Li4")}</li>
-            <li>{t("spaces.officialPrivacyS8Li5")}</li>
-            <li>{t("spaces.officialPrivacyS8Li6")}</li>
-            <li>{t("spaces.officialPrivacyS8Li7")}</li>
-          </ul>
-          <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS8P2")}
-          </p>
-        </>
-      ),
-    },
-    {
-      icon: <RefreshCw size={14} className="text-icon-indigo" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS9Title"),
-      body: (
-        <p className="text-sm text-fg-muted leading-relaxed">
-          {t("spaces.officialPrivacyS9P1Pre")}{" "}
-          <a
-            href="https://aregoland.eu/datenschutz"
-            className="text-accent hover:text-accent underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            aregoland.eu/datenschutz
-          </a>{" "}
-          {t("spaces.officialPrivacyS9P1Post")}
-        </p>
-      ),
-    },
-    {
-      icon: <Scale size={14} className="text-icon-teal" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS10Title"),
-      body: (
-        <>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS10P1")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS10P2")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS10P3")}
-          </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS10P4")}
-          </p>
-        </>
-      ),
-    },
-    {
-      // 2729bg — the support window (Aras 2729av/2729bj): what is kept, with
-      // the AL-ID and the attachments, and when it is finally gone. No
-      // provider or place is named, only that it stays in the EU. 3295x — P4b:
-      // a rough line on the diagnostics switch, the follow-up and „Hast du
-      // gefunden" (Aras: in now, made precise at the rewrite).
-      icon: <LifeBuoy size={14} className="text-icon-teal" aria-hidden="true" />,
-      title: t("spaces.officialPrivacyS11Title"),
-      body: (
-        <>
-          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4", "officialPrivacyS11P4b"] as const).map((key) => (
+          {(["officialPrivacyDevP1", "officialPrivacyDevP2"] as const).map((key) => (
             <p key={key} className="text-sm text-fg-muted leading-relaxed mb-2">
               {t(`spaces.${key}`)}
             </p>
           ))}
           <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyS11P5")}
+            {t("spaces.officialPrivacyDevP3")}
           </p>
         </>
       ),

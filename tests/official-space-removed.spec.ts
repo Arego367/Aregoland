@@ -102,7 +102,8 @@ test.describe('Was am Sonder-Raum hing, hat jetzt einen gewöhnlichen Platz', ()
     // nicht nur der Kopf (der Datenschutz-Reiter zeigte genau diesen Fehler,
     // als ihm sein eigener Zweig fehlte).
     await expect(host.getByText('1. Verantwortlicher')).toBeVisible();
-    await expect(host.getByText('10. Behörden und Gerichte')).toBeVisible();
+    // 3303t: since Aras cut it down, the last section is „2. Wir bauen noch“.
+    await expect(host.getByText('2. Wir bauen noch')).toBeVisible();
   });
 
   test('Hilfe → Sicherheit zeigt den App-Status', async ({ page }) => {
