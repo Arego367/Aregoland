@@ -1,9 +1,10 @@
 #!/bin/bash
 # The Apple app on the real iPhone (cover sheet 3375): build the web bundle,
 # make the Xcode project, sign it for development with the API key, install it
-# on the iPhone at the Mac and run the launch check. The screenshot of the
-# started app comes back as result/iphone-start.png, the test log in the log.
-# No simulator (Aras).
+# on the iPhone at the Mac, start it and take a picture of its screen
+# (devicectl — no UI test: the iPhone's automation mode does not come up over
+# ssh, 3375be). The picture comes back as result/iphone-start.png, the app's
+# start in the log. No simulator (Aras).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 udid=$(iphone_id)
@@ -18,14 +19,19 @@ set +e
 xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	-destination "platform=iOS,id=$udid" -derivedDataPath "$DERIVED/ios" \
 	-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
-	-resultBundlePath "$KZ_RESULT/ios.xcresult" \
 	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-	test 2>&1 | grep -v '^\s*$' | tail -200
+	build 2>&1 | grep -E 'error|warning: |\*\* ' | tail -60
 rc=${PIPESTATUS[0]}
 set -e
-mkdir -p "$KZ_RESULT/shots"
-xcrun xcresulttool export attachments --path "$KZ_RESULT/ios.xcresult" --output-path "$KZ_RESULT/shots" >/dev/null 2>&1 || true
-shot=$(find "$KZ_RESULT/shots" -name '*.png' | head -1)
-[ -n "$shot" ] && mv "$shot" "$KZ_RESULT/iphone-start.png" && echo "screenshot: iphone-start.png"
-rm -rf "$KZ_RESULT/shots" "$KZ_RESULT/ios.xcresult"
-exit "$rc"
+[ "$rc" -eq 0 ] || exit "$rc"
+app="$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app"
+xcrun devicectl device install app --device "$udid" "$app" 2>&1 | tail -5
+xcrun devicectl device process launch --terminate-existing --device "$udid" eu.aregoland.app 2>&1 | tail -5
+sleep 20
+shot="$KZ_RESULT/iphone-start.png"
+if ! xcrun devicectl device capture screenshot --device "$udid" --output "$shot" 2>/dev/null; then
+	xcrun devicectl device capture screenshot --help 2>&1 | sed -n '/USAGE/,/OPTIONS/p'
+	xcrun devicectl device capture screenshot --device "$udid" --destination "$shot" 2>&1 | tail -3 || true
+fi
+[ -f "$shot" ] && echo "screenshot: iphone-start.png"
+xcrun devicectl device info apps --device "$udid" 2>&1 | grep -i aregoland || true

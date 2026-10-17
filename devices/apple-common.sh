@@ -121,15 +121,35 @@ PLIST
 	echo "uploaded $platform $APPLE_VERSION ($APPLE_BUILD)"
 }
 
-# Notarize a file (.zip or .dmg) with the same API key and wait for Apple's
-# answer; on refusal print Apple's log (it names files, never the key).
-notarize() {
-	local out
-	out=$(xcrun notarytool submit "$1" --key "$ASC_KEY_FILE" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait 2>&1)
-	echo "$out" | grep -E 'id:|status:'
-	echo "$out" | grep -q 'status: Accepted' && return 0
-	local sid
-	sid=$(echo "$out" | sed -n 's/^ *id: //p' | head -1)
-	[ -n "$sid" ] && xcrun notarytool log "$sid" --key "$ASC_KEY_FILE" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
-	return 1
+# Notarization never waits inside a run (3375): Apple's first checks of a new
+# account took hours, and one run at a time means a waiting run holds every
+# other job. `notary_submit` hands a file to Apple and remembers it under
+# ~/kz/notary/<id>/ (the file and its name); `notary_check` asks Apple and, once
+# accepted, staples the file there. Apple's log is printed on refusal (it names
+# files, never the key).
+NOTARY=$HOME/kz/notary
+notary() { xcrun notarytool "$@" --key "$ASC_KEY_FILE" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"; }
+notary_submit() {
+	local out sid
+	out=$(notary submit "$1" --output-format plist 2>&1) || { echo "$out"; return 1; }
+	sid=$(echo "$out" | plutil -extract id raw -o - - 2>/dev/null)
+	[ -n "$sid" ] || { echo "$out"; return 1; }
+	mkdir -p "$NOTARY/$sid"
+	cp "$1" "$NOTARY/$sid/"
+	echo "notarization submitted: $sid ($(basename "$1"))"
+}
+# $1 = submission id; prints the status; 0 once accepted and stapled.
+notary_check() {
+	local status file
+	status=$(notary info "$1" --output-format plist 2>/dev/null | plutil -extract status raw -o - - 2>/dev/null)
+	echo "notarization $1: ${status:-unknown}"
+	case "$status" in
+		Accepted)
+			file=$(ls "$NOTARY/$1"/* 2>/dev/null | head -1)
+			[ -n "$file" ] || { echo "no file kept for $1"; return 1; }
+			xcrun stapler staple "$file" && spctl -a -vv -t open --context context:primary-signature "$file" 2>&1
+			;;
+		Invalid | Rejected) notary log "$1"; return 1 ;;
+		*) return 2 ;;
+	esac
 }

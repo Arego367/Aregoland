@@ -1,8 +1,9 @@
 #!/bin/bash
 # The Mac app as a download from our own site (cover sheet 3375, Aras 3375f):
 # the same app as in the store, signed with Developer ID instead, checked by
-# Apple (notarized) and stapled, so macOS opens it without a warning. The
-# disk image comes back as result/Aregoland-<version>.dmg.
+# Apple (notarized) and stapled, so macOS opens it without a warning. This run
+# builds, signs and hands the disk image to Apple; `mac-notary <id>` staples it
+# once Apple accepted (the run never waits for Apple, see apple-common.sh).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 echo "Mac download, version $APPLE_VERSION ($APPLE_BUILD)"
@@ -46,7 +47,5 @@ cp -R "$app" "$work/dmg/"
 ln -s /Applications "$work/dmg/Programme"
 hdiutil create -volname Aregoland -srcfolder "$work/dmg" -ov -format UDZO "$dmg" >/dev/null
 codesign --sign "Developer ID Application" --timestamp "$dmg"
-notarize "$dmg"
-xcrun stapler staple "$dmg"
-spctl -a -vv -t open --context context:primary-signature "$dmg" 2>&1
-echo "download: $(basename "$dmg") ($(du -h "$dmg" | cut -f1))"
+notary_submit "$dmg"
+echo "download built: $(basename "$dmg") ($(du -h "$dmg" | cut -f1)) — Apple checks it now; then: mac-notary <id>"
