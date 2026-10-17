@@ -81,9 +81,12 @@ const VERWALTER = {
 function buehne() {
   speicher = {};
   localStorage.setItem('aregoland_identity', JSON.stringify(VERWALTER));
+  // 3356c: a kind without a signature of its own — an unsigned SETTING is
+  // stale since then and is rebuilt instead of resent; the pull's scope is
+  // the same for every kind.
   localStorage.setItem(GUARDIAN_DELIVERY_KEY, JSON.stringify([
-    { childId: KIND_A, key: 'setting:world', message: { type: 'child_settings_update', child_id: KIND_A, marke: 'fuer-A' }, createdAt: Date.now() },
-    { childId: KIND_B, key: 'setting:world', message: { type: 'child_settings_update', child_id: KIND_B, marke: 'fuer-B' }, createdAt: Date.now() },
+    { childId: KIND_A, key: 'audit:stub', message: { type: 'guardian_audit_note', child_id: KIND_A, marke: 'fuer-A' }, createdAt: Date.now() },
+    { childId: KIND_B, key: 'audit:stub', message: { type: 'guardian_audit_note', child_id: KIND_B, marke: 'fuer-B' }, createdAt: Date.now() },
   ]));
   localStorage.setItem(PENDING_CONTACT_REVOKES_KEY, JSON.stringify([
     { childId: KIND_A, contactId: 'AC-KO-NT-AK-01', createdAt: Date.now() },

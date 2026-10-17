@@ -218,7 +218,11 @@ expect("Kontakt-Zombie (Alt-Format mit Name) fliegt raus", has(contactDeliveryKe
 expect("gültige Alt-Freigabe ohne Name bleibt", has(contactDeliveryKey(cOkOld)), true);
 expect("heutige Kalender-Freigabe bleibt", has(calendarDeliveryKey(sFresh)), true);
 expect("Kalender-Zombie fliegt raus", has(calendarDeliveryKey(sZombie)), false);
-expect("unsignierte Einstellung bleibt (nie selbst-pruning)", has(settingDeliveryKey("language")), true);
+// 3356c: an unsigned setting passes no child of today (`no-signature`) and,
+// left lying, was refused on every start for good (reports 17.10.). It is
+// stale now: it goes, and the device is marked so the held state goes out
+// freshly signed (checked with the 1855 marker below).
+expect("3356c: unsignierte Einstellung fliegt raus (wird frisch unterschrieben nachgeliefert)", has(settingDeliveryKey("language")), false);
 expect("gültiges Paket ohne child_id-Wire-Feld bleibt (item.childId-Härtung)", has(contactDeliveryKey(cNoField)), true);
 expect("1855: Einstellung im heutigen Format bleibt", has(settingDeliveryKey("allow_links")), true);
 expect("1855: Altersfreigabe mit mitsignierter Stufe bleibt", has(settingDeliveryKey("fsk")), true);
@@ -226,15 +230,15 @@ expect("1855: Einstellung im alten Format (ohne Wert) fliegt raus", has(settingD
 const vorgemerkt = JSON.parse(localStorage.getItem(CHILD_RESEND_PENDING_KEY) ?? "[]");
 expect("1855: … und das Gerät steht zum Nachliefern vor", vorgemerkt.includes("dev:" + childId), true);
 expect("1855c: fremder Schlüssel unter eigener Kennung zählt nicht — raus", has(contactDeliveryKey(cFremd)), false);
-expect("nach Prune bleiben genau die 7 gültigen Pakete", loadGuardianDeliveries().length, 7);
+expect("nach Prune bleiben genau die 6 gültigen Pakete", loadGuardianDeliveries().length, 6);
 
 // Idempotenz: erneutes Fluschen ändert nichts mehr (kein Re-Prune gültiger Pakete).
 await flushGuardianDeliveries();
-expect("zweiter Flush lässt die 7 gültigen Pakete stehen", loadGuardianDeliveries().length, 7);
+expect("zweiter Flush lässt die 6 gültigen Pakete stehen", loadGuardianDeliveries().length, 6);
 
 // Gefiltertes Fluschen (Kind-Pull) prüft nur die Pakete dieses Kindes.
 await flushGuardianDeliveries(childId);
-expect("gefilterter Flush (child-pull) hält die 7 gültigen Pakete", loadGuardianDeliveries().length, 7);
+expect("gefilterter Flush (child-pull) hält die 6 gültigen Pakete", loadGuardianDeliveries().length, 6);
 
 if (failed) process.exitCode = 1;
 console.log(process.exitCode ? "\n— Smoke-Test fehlgeschlagen —" : "\n— Alle Smoke-Tests OK —");

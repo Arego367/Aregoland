@@ -1,11 +1,11 @@
 --- a/src/app/lib/guardian-delivery-outbox.ts
 +++ b/src/app/lib/guardian-delivery-outbox.ts
-@@ -566,7 +566,7 @@
+@@ -661,7 +661,7 @@
    const pending = loadGuardianDeliveries().filter(
-     (i) => !forChildId || i.childId === forChildId,
+     (i) => (!forChildId || i.childId === forChildId) && isTrying(i),
    );
 -  for (const item of pending) {
 +  for (const item of pending.slice(0, 1)) {
-     if (await isDeliveryStale(item)) {
-       // 1855: Eine veraltete EINSTELLUNG ist nicht erledigt, nur falsch
-       // unterschrieben — erst nachliefern vormerken, dann räumen. Hält der
+     // 3356c: a YES that carries no signature passes no child of today, and a
+     // child cannot even answer it when it names no signer. Nothing rebuilds a
+     // yes by itself, so the trying ends here — the row shows „Nicht zugestellt"
