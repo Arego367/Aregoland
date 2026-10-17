@@ -1,0 +1,11 @@
+--- a/src/app/components/passwords/AddOtpFlow.tsx
++++ b/src/app/components/passwords/AddOtpFlow.tsx
+@@ -361,7 +361,7 @@
+ }) {
+   const { t } = useTranslation();
+   const [chosen, setChosen] = useState<number[]>(() =>
+-    accounts.map((a, i) => (hasOtpSecret(entries, a.secret) ? -1 : i)).filter((i) => i >= 0),
++    accounts.map((_a, i) => i), // mutant 3372b: codes already in the vault come ticked
+   );
+   const options = accounts.map((a, i) => ({
+     value: i,
