@@ -84,6 +84,14 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   moment_revoke: { row: "group-moment" },
   moment_react: { row: "group-moment" },
   moment_comment: { row: "group-moment" },
+  // 1490af: the receiver's two control frames around a moment medium it did not take in.
+  moment_media_hold: { waits: "never", why: "An answer to a moment head on the same line, like a receipt: it stops the chunks of that one transfer. Lost, the sender sends them to the end and the receiver drops them — nothing is missing, only bytes were spent." },
+  moment_media_request: {
+    waits: "own-queue",
+    queue: "moments.ts (mediaWaiting.asked)",
+    ends: { ends: "event", by: "the medium lies on this device, or the moment is gone", why: "The ask is the person's „laden“ on one moment; it is kept on the moment and asked again on each connect to the device that delivered it (spaced, MOMENT_MEDIA_ASK_SPACING_MS). A clock would take the yes away from someone whose sender is just away longer." },
+    why: "The ask waits on the moment and goes out on the next connect to the device that has the medium.",
+  },
   pinboard_post: { row: "group-area" },
   // 2950q: the attachment queue is a circle receipt queue of the `group-area`
   // row — acknowledged once the bytes lie in the member's store.

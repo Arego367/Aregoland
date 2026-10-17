@@ -79,6 +79,29 @@ const DB_VERSION = 2;
  */
 export type MomentMediaKind = "photo" | "video";
 
+/**
+ * Why a moment's medium was not taken in on arrival (1490af, card 11.9):
+ * `size` — larger than this device's „Große Dateien laden" value; `cellular` —
+ * a video while the device is on mobile data.
+ */
+export type MomentMediaHoldCause = "size" | "cellular";
+
+/**
+ * A medium that is announced but not here: the moment stands, its bytes wait
+ * for the person's yes. Local to this account (it travels to own devices with
+ * the entry, never over the line to a contact).
+ */
+export interface MomentMediaWaiting {
+  kind: MomentMediaKind;
+  /** Size as announced by the sender's head, bounded by its chunk count. */
+  bytes: number;
+  cause: MomentMediaHoldCause;
+  /** The device that delivered the head — it is asked for the bytes. */
+  peer: string;
+  /** The person said „laden": the next head for this moment is taken in. */
+  asked?: true;
+}
+
 /** Ein Medium eines Moments. `id` ist der Primärschlüssel. */
 export interface MomentMedia {
   id: string;

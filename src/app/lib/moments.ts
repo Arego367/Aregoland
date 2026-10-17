@@ -29,7 +29,7 @@ import { writeLocal, readLocal, dropLocal, localWriteFailure, type LocalWriteFai
 import { readStorage, type StorageRead } from "@/app/lib/storage-read";
 import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
-  readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind,
+  readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind, type MomentMediaWaiting, type MomentMediaHoldCause,
 } from "@/app/lib/moment-media";
 import {
   archiveMoments, readArchivedMoment, readAllArchivedMoments, deleteArchivedMoments,
@@ -75,7 +75,7 @@ export interface Moment extends MomentWire {
    * 19 Stück nahm der ~5-MiB-Schlüsselspeicher der ganzen App nichts mehr an.
    */
   photo?: string;
-  /** Kurzvideo-DataURL (≤ 3 MB, reist in Chunks) — TRANSIT wie {@link photo}. */
+  /** Video-DataURL (jede Größe, 1490l; reist in Chunks) — TRANSIT wie {@link photo}. */
   video?: string;
   /**
    * Der Verweis in den Medien-Speicher (`moment-media.ts`) — die SPEICHER-Form
@@ -98,6 +98,14 @@ export interface Moment extends MomentWire {
    * wird, wenn es gebraucht wird).
    */
   mediaKind?: MomentMediaKind;
+  /**
+   * 1490af: the medium is announced but was not taken in (above this device's
+   * „Große Dateien laden" value, or a video on mobile data). The moment stands;
+   * the bytes wait for the person's „laden". Falls away the moment its medium
+   * lies here ({@link settleMediaWaiting}). Never on the wire to a contact
+   * ({@link momentFromWire} does not know it).
+   */
+  mediaWaiting?: MomentMediaWaiting;
   hearts?: MomentHeart[];
   comments?: MomentComment[];
   /**
@@ -743,10 +751,17 @@ function keepRemovedEmpty(moment: Moment): Moment {
   // dort, wo der neue Stand WIRKLICH liegt ({@link markMomentRemoved}), und was
   // dabei durchrutscht, holt der Aufräum-Lauf.
   const {
-    photo: _photo, video: _video, mediaId: _mediaId, mediaKind: _mediaKind,
+    photo: _photo, video: _video, mediaId: _mediaId, mediaKind: _mediaKind, mediaWaiting: _waiting,
     hearts: _hearts, comments: _comments, ...rest
   } = moment;
   return { ...rest, text: "" };
+}
+
+/** 1490af: a medium that lies here waits for nothing any more. */
+function settleMediaWaiting(moment: Moment): Moment {
+  if (!moment.mediaWaiting || !momentHasMedia(moment)) return moment;
+  const { mediaWaiting: _settled, ...rest } = moment;
+  return rest;
 }
 
 function newMomentId(): string {
@@ -1091,7 +1106,40 @@ export function isMomentCovered(incoming: { id?: unknown; updatedAt?: unknown })
   return loadMoments().some((m) => m.id === incoming?.id && (m.updatedAt ?? "") >= at);
 }
 
-export async function applyReceivedMoment(incoming: Moment, transportPeerId: string | null | undefined): Promise<boolean> {
+/**
+ * 1490af: the person said „laden" for a waiting medium. Marks it asked — the
+ * next head for this moment is taken in whatever its size — and reports
+ * whether the mark lies. Local to this device: it is not mirrored, or every
+ * own device would fetch the same bytes.
+ */
+export function askMomentMedia(momentId: string): boolean {
+  const all = loadMoments();
+  const idx = all.findIndex((m) => m.id === momentId);
+  const waiting = idx >= 0 ? all[idx].mediaWaiting : undefined;
+  if (!waiting) return false;
+  if (waiting.asked) return true;
+  all[idx] = { ...all[idx], mediaWaiting: { ...waiting, asked: true } };
+  if (!writeMoments(all)) return false;
+  notify();
+  return true;
+}
+
+/** 1490af: was this moment's medium asked for on this device? (the receive bound reads it) */
+export function isMomentMediaAsked(momentId: string): boolean {
+  return !!loadMoments().find((m) => m.id === momentId)?.mediaWaiting?.asked;
+}
+
+/** 1490af: the moments whose medium waits on this peer device. */
+export function momentsWaitingOn(peerDeviceId: string): Moment[] {
+  return loadMoments().filter((m) => m.mediaWaiting?.peer === peerDeviceId && !momentHasMedia(m));
+}
+
+export async function applyReceivedMoment(
+  incoming: Moment,
+  transportPeerId: string | null | undefined,
+  /** 1490af: the head's medium was not taken in — the moment is filed without it. */
+  held?: { kind: MomentMediaKind; bytes: number; cause: MomentMediaHoldCause },
+): Promise<boolean> {
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (!Array.isArray(incoming.recipients)) return false;
@@ -1143,6 +1191,18 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   // beim einzelnen Paket — das Herz vom Zweitgerät des Autors bleibt. Gefiltert
   // wird nur, was NEU kommt: was hier schon liegt, bleibt unten in der Union.
   vetted = keepSenderOwnReactions(vetted, transportPeerId);
+  // 1490af: a held medium is announced at the moment — with the device to ask.
+  if (held && !vetted.photo && !vetted.video && transportPeerId) {
+    vetted.mediaWaiting = { kind: held.kind, bytes: held.bytes, cause: held.cause, peer: transportPeerId };
+  }
+  // 1490af: the bytes a person asked for come with the SAME stamp as the moment
+  // that waits for them — the stamp check below would turn them away.
+  // Read before the bytes move to the media store (below): after that the
+  // packet carries a `mediaId` instead.
+  const bringsMedia = !!(vetted.photo || vetted.video);
+  const fills = (stored: Moment | undefined) =>
+    bringsMedia && !!stored?.mediaWaiting && !momentHasMedia(stored)
+    && (stored.updatedAt ?? "") === (vetted.updatedAt ?? "");
   // ERST prüfen, ob das Paket überhaupt neu ist, DANN die Bytes ablegen (1461).
   // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Moment: ein Post
   // erreicht mich über den Fan-out des Autors und noch einmal aus seiner Outbox,
@@ -1150,7 +1210,7 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   // seine Bytes aber schon abgelegt — und auf die zeigte dann nie ein Moment.
   // Gleiche Reihenfolge wie im Chat-Spiegel.
   const seen = loadMoments().find((m) => m.id === vetted.id);
-  if (seen && (seen.updatedAt ?? "") >= (vetted.updatedAt ?? "")) return false;
+  if (seen && (seen.updatedAt ?? "") >= (vetted.updatedAt ?? "") && !fills(seen)) return false;
   // Frische Kennung: die des Absenders gilt bei IHM, nicht hier.
   vetted = await externalizeMomentMedia(vetted);
   // Der Bestand wird NACH dem `await` gelesen: dazwischen kann ein anderes Paket
@@ -1165,7 +1225,7 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   // der alte Moment unverändert da und zeigte auf ein Bild, das es nicht mehr gab.
   let replacedMedia: string | undefined;
   if (idx >= 0) {
-    if ((all[idx].updatedAt ?? "") >= (vetted.updatedAt ?? "")) {
+    if ((all[idx].updatedAt ?? "") >= (vetted.updatedAt ?? "") && !fills(all[idx])) {
       dropMomentMedia([vetted.mediaId]);
       return false;
     }
@@ -1189,7 +1249,13 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
       // ein spätes Paket wieder auferstehen.
       ...(all[idx].removedBy ? { removedBy: all[idx].removedBy } : {}),
     };
-    stored = keepRemovedEmpty(stored);
+    // 1490af: a newer stand whose medium was held does not take away the
+    // medium that already lies here — it keeps pointing at it.
+    if (stored.mediaWaiting && all[idx].mediaId) {
+      stored = { ...stored, mediaId: all[idx].mediaId, ...(all[idx].mediaKind ? { mediaKind: all[idx].mediaKind } : {}) };
+      replacedMedia = undefined;
+    }
+    stored = settleMediaWaiting(keepRemovedEmpty(stored));
     all[idx] = stored;
   } else {
     // Auch beim FRISCHEN Einbau (Befund 1323w): eine Marke kann hier seit der
@@ -2276,7 +2342,7 @@ async function applySyncedMoment(raw: Moment): Promise<boolean> {
     // Lösch-Notiz nur bei `true`) und bietet ihn beim nächsten Zustands-Austausch
     // erneut an. Genau die Wiederholung, die wir wollen: eine, die auf das
     // nächste Treffen wartet, statt den vollen Speicher im Takt anzurennen.
-    const fresh = keepRemovedEmpty(incoming);
+    const fresh = settleMediaWaiting(keepRemovedEmpty(incoming));
     if (!writeMoments([fresh, ...all])) {
       dropMomentMedia([incoming.mediaId]);
       return false;
@@ -2291,7 +2357,7 @@ async function applySyncedMoment(raw: Moment): Promise<boolean> {
   const newer = (local.updatedAt ?? "") < (incoming.updatedAt ?? "");
   const hearts = unionHearts(local.hearts, incoming.hearts);
   const comments = unionComments(local.comments, incoming.comments);
-  const merged: Moment = keepRemovedEmpty(newer
+  const merged: Moment = settleMediaWaiting(keepRemovedEmpty(newer
     ? {
         ...incoming,
         hearts,
@@ -2348,7 +2414,7 @@ async function applySyncedMoment(raw: Moment): Promise<boolean> {
         ...(!local.moderators && incoming.moderators
           ? { moderators: sanitizeModerators(incoming.moderators) }
           : {}),
-      });
+      }));
   if (JSON.stringify(merged) === JSON.stringify(local)) {
     // Der Eintrag hat sich nicht gerührt — die BYTES können trotzdem gerade
     // angekommen sein (Nachreiche-Lauf zu einem längst bekannten Moment). Der

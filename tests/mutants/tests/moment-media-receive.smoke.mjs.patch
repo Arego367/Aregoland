@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -6043,7 +6043,7 @@
+         const kind: MomentMediaKind = start.mediaKind === 'video' ? 'video' : 'photo';
+         const bytes = momentHeadBytes(start.totalChunks, start.mediaBytes);
+         const verdict = this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
+-        if (verdict !== 'take') {
++        if (false) {
+           this.momentBuffers.delete(key);
+           this.momentHeld.set(key, { kind, bytes, cause: verdict, ...(typeof start.sendId === 'string' ? { sendId: start.sendId } : {}) });
+           return null;

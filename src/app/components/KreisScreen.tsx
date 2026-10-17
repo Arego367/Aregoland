@@ -53,7 +53,7 @@ import Badge from "./Badge";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ProgressBar from "./ProgressBar";
-import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
+import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MediaLabel } from "./MediaOverlay";
 import {
   AdaptiveSheet,
   ConfirmDialog,
@@ -228,6 +228,7 @@ import {
   loadMoments,
   momentHasMedia,
   momentMediaKind,
+  askMomentMedia,
   mayModerateMoment,
   moderationGroupIdOf,
   removeMomentLocal,
@@ -236,6 +237,9 @@ import {
 } from "@/app/lib/moments";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
+import { MOMENT_MEDIA_ASK_EVENT } from "@/app/lib/moment-media-receive";
+import { isOnCellular } from "@/app/lib/network-type";
+import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { areChildRoomLikesBlocked, isChildLocked, isChildAccount } from "@/app/lib/child-lock";
@@ -2348,7 +2352,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {ownDeviceIds.has(live.authorDeviceId) && <CircleObjectLine object="moment" id={live.id} />}
               </div>
             </div>
-            <MomentFullMedia moment={live} />
+            {live.mediaWaiting && !momentHasMedia(live)
+              ? <MomentWaitingMedia moment={live} failText={momentBlockedText("storage")} />
+              : <MomentFullMedia moment={live} />}
             {live.text && <p className="text-sm text-fg whitespace-pre-wrap">{live.text}</p>}
 
             {/* Herz — Kind-Gate wie im Haus: bei Sperre weder Knopf noch Zähler.
@@ -5443,6 +5449,83 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
 }
 
 /**
+ * 1490af: a medium announced but not taken in — above this device's value, or
+ * a video on mobile data. The full view says what it is and how big, and
+ * offers „laden" (the pattern of the house chat's „Datei laden", 6.85). On
+ * mobile data it asks once more. After the yes the line says what happens
+ * next, not „wird geladen": the bytes come when the device that has them is
+ * reachable, and that can be later (P16).
+ */
+function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: string }) {
+  const { t } = useTranslation();
+  const [confirmCellular, setConfirmCellular] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const waiting = moment.mediaWaiting;
+  if (!waiting) return null;
+  const video = waiting.kind === "video";
+  const size = formatBytes(waiting.bytes);
+  const ask = () => {
+    if (!askMomentMedia(moment.id)) { setError(failText); return; }
+    setError(null);
+    window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: moment.id } }));
+  };
+  return (
+    <div className="w-full rounded-2xl bg-surface-2 px-3 py-3 space-y-1">
+      <div className="flex items-center gap-2">
+        {video
+          ? <Play size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />
+          : <ImageIcon size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-fg">{t(video ? "kreis.momentVideoWaiting" : "kreis.momentPhotoWaiting", { size })}</p>
+          <p className="text-[11px] text-fg-muted">
+            {waiting.asked
+              ? t("kreis.momentMediaAsked")
+              : t(waiting.cause === "cellular" ? "kreis.momentMediaHeldCellular" : "kreis.momentMediaHeldSize")}
+          </p>
+        </div>
+        {!waiting.asked && (
+          <Button variant="soft" size="sm" className="shrink-0" onClick={() => (isOnCellular() ? setConfirmCellular(true) : ask())}>
+            {t(video ? "kreis.momentVideoLoad" : "kreis.momentPhotoLoad")}
+          </Button>
+        )}
+      </div>
+      <InlineError>{error}</InlineError>
+      <ConfirmDialog
+        open={confirmCellular}
+        onOpenChange={setConfirmCellular}
+        layer="stacked"
+        title={t("kreis.momentMediaCellularTitle")}
+        description={t("kreis.momentMediaCellularBody", { size })}
+        confirmLabel={t("kreis.momentMediaCellularConfirm")}
+        cancelLabel={t("common.cancel")}
+        onConfirm={ask}
+      />
+    </div>
+  );
+}
+
+/**
+ * The tile of a moment whose medium waits (1490af): the sign of what it is and
+ * its size, on the media label (0.1.27) — no picture, because none is here.
+ */
+function MomentTileWaiting({ moment }: { moment: Moment }) {
+  const waiting = moment.mediaWaiting;
+  if (!waiting) return null;
+  return (
+    <span className="relative aspect-video bg-surface flex items-center justify-center">
+      {waiting.kind === "video" ? (
+        <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+          <Play size={18} className="ms-0.5" />
+        </span>
+      ) : (
+        <ImagePlaceholder decorative className="w-full h-full" />
+      )}
+      <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatBytes(waiting.bytes)}</MediaLabel>
+    </span>
+  );
+}
+
+/**
  * Die Vorschau-Fläche einer Moment-Kachel. Ein VIDEO wird dabei nie geladen —
  * die Kachel zeigt ohnehin nur das Play-Zeichen, und `mediaKind` steht am
  * Eintrag, damit genau dafür kein Byte angefasst werden muss (**P10**).
@@ -5518,6 +5601,8 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
     >
       {momentHasMedia(moment) ? (
         <MomentTileMedia moment={moment} />
+      ) : moment.mediaWaiting ? (
+        <MomentTileWaiting moment={moment} />
       ) : (
         <span className="aspect-video bg-surface flex items-center justify-center p-2">
           <span className="text-xs text-fg line-clamp-3 text-center">{moment.text}</span>
@@ -5535,7 +5620,7 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
             )}
           </span>
         </span>
-        {momentHasMedia(moment) && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
+        {(momentHasMedia(moment) || moment.mediaWaiting) && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
       </span>
     </button>
   );

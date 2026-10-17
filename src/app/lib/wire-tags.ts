@@ -62,6 +62,8 @@ export type WireTag =
   | "moment_revoke"
   | "moment_react"
   | "moment_comment"
+  | "moment_media_hold"
+  | "moment_media_request"
   | "group_call_ring"
   | "group_call_cancel"
   | "group_call_key"

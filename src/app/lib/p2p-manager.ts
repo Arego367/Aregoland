@@ -159,17 +159,19 @@ import {
   renegotiateNextStep,
   renegotiateReset,
 } from '@/app/lib/renegotiate-ladder';
+import { MOMENT_CHUNK_CHARS, momentHeadBytes } from '@/app/lib/moment-media-receive';
+import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
 /** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
 const ATTACHMENT_BUFFERS_PER_ROOM = 8;
 /** 2944e #2: ein halber Anhang, an dem so lange kein Stück ankam, wird verworfen. */
 const ATTACHMENT_BUFFER_IDLE_MS = 5 * 60_000;
 /**
- * 3005x: moment media travels in chunks of exactly this many chars (the last
+ * 3005x: moment media travels in chunks of exactly MOMENT_CHUNK_CHARS (the last
  * one may be shorter); a longer chunk drops its moment buffer. This bounds
- * each chunk, not the moment — moment media has no size limit (1490l).
+ * each chunk, not the moment — the sender has no size limit (1490l); the
+ * receiver takes in only what its own value admits (1490af, `momentMediaAdmitCb`).
  */
-const MOMENT_CHUNK_CHARS = 14_000;
 /** 3005x: half-received moments one line may hold open at once (as attachments). */
 const MOMENT_BUFFERS_PER_ROOM = ATTACHMENT_BUFFERS_PER_ROOM;
 /** 3005x: a half moment that got no chunk for this long is dropped (as attachments). */
@@ -1039,7 +1041,7 @@ export interface CallSignal {
   restart?: boolean;
 }
 
-/** 448bs: eindeutige Dedup-Kennung pro Anruf-Signal. */
+/** 448bs: eindeutige Dedup-Kennung pro Anruf-Signal (1490af: auch je Moment-Übertragung). */
 function genCallSignalNonce(): string {
   try { return crypto.randomUUID(); }
   catch { return `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
@@ -1449,6 +1451,42 @@ export interface MomentStartMessage {
   totalChunks: number;
   /** Was die Chunks tragen — fehlend = Foto (Teil-1-Pakete). */
   mediaKind?: 'photo' | 'video';
+  /**
+   * 1490af: the medium's size in bytes, so the receiver can show it and decide
+   * before a chunk arrives. Trusted only where `totalChunks` agrees
+   * (`momentHeadBytes`). Absent from senders before 1490af.
+   */
+  mediaBytes?: number;
+  /** 1490af: this transfer's id — a `moment_media_hold` names it to stop the chunks. */
+  sendId?: string;
+}
+
+/**
+ * 1490af: the receiver did not take the medium in (above its value, or a video
+ * on mobile data). The sender stops sending chunks of THIS transfer; the
+ * moment itself was filed and acknowledged without its medium.
+ */
+export interface MomentMediaHoldMessage {
+  _t: 'moment_media_hold';
+  momentId: string;
+  sendId: string;
+}
+
+/**
+ * 1490af: the person said „laden" — whoever holds the medium sends the moment
+ * once more with its bytes. Answered only towards someone the moment was
+ * addressed to.
+ */
+export interface MomentMediaRequestMessage {
+  _t: 'moment_media_request';
+  momentId: string;
+}
+
+/** 1490af: what the receive bound decided about a moment head. */
+export interface MomentMediaHeld {
+  kind: MomentMediaKind;
+  bytes: number;
+  cause: MomentMediaHoldCause;
 }
 
 /** Herz-Reaktion einer Person auf einen Moment (on=false nimmt sie zurück). */
@@ -2330,7 +2368,15 @@ export class P2PManager {
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) | null = null;
   private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) | null = null;
   private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) | null = null;
-  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => ReceiptResult) | null = null;
+  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld) => ReceiptResult) | null = null;
+  /** 1490af: may this head's medium be taken in? No callback = take (tests, old wiring). */
+  private momentMediaAdmitCb: ((roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) | null = null;
+  private momentMediaRequestCb: ((roomId: string, msg: MomentMediaRequestMessage) => void) | null = null;
+  /** 1490af: heads whose medium was not taken in — filed by the `moment_start` branch. */
+  private momentHeld = new Map<string, MomentMediaHeld & { sendId?: string }>();
+  /** 1490af: running `sendMoment` transfers (sendId → room) and the ones a receiver held. */
+  private momentSends = new Map<string, string>();
+  private momentSendsHeld = new Set<string>();
   private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => ReceiptResult) | null = null;
   private momentReactCb: ((roomId: string, msg: MomentReactMessage) => ReceiptResult) | null = null;
   private groupCallRingCb: ((roomId: string, msg: GroupCallRingMessage) => void) | null = null;
@@ -2687,7 +2733,9 @@ export class P2PManager {
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) { this.taskInviteDeclineCb = cb; }
   onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) { this.taskApprovalReportCb = cb; }
   onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) { this.taskApprovalDecisionCb = cb; }
-  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => ReceiptResult) { this.momentPostCb = cb; }
+  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld) => ReceiptResult) { this.momentPostCb = cb; }
+  onMomentMediaAdmit(cb: (roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) { this.momentMediaAdmitCb = cb; }
+  onMomentMediaRequest(cb: (roomId: string, msg: MomentMediaRequestMessage) => void) { this.momentMediaRequestCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => ReceiptResult) { this.momentRevokeCb = cb; }
   onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => ReceiptResult) { this.momentReactCb = cb; }
   onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
@@ -3775,6 +3823,33 @@ export class P2PManager {
    * geriegelt wie Inhalt (3207): die Frage wartet lokal (`restore-ask`) und geht
    * nach der Konvergenz mit dem 'connected'-Flush raus.
    */
+  /**
+   * 1490af: ask for a moment's medium the person wants („laden"). A control
+   * request like the restore ask — it carries no content; the answer is the
+   * moment itself, sent by the holder through the resend door.
+   */
+  async sendMomentMediaRequest(roomId: string, msg: MomentMediaRequestMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_media_request');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** 1490af: tell the sender its transfer was not taken in — answer to a head, like a receipt. */
+  private async sendMomentMediaHold(roomId: string, msg: MomentMediaHoldMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_media_hold');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
   async sendHistoryRestoreRequest(roomId: string, msg: HistoryRestoreRequestMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
@@ -3883,13 +3958,25 @@ export class P2PManager {
       const mediaKind: 'photo' | 'video' = moment.video ? 'video' : 'photo';
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       const { photo: _drop, video: _drop2, ...wire } = moment;
-      const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind, ...(ob ? { _ob: ob } : {}) };
+      // 1490af: size and transfer id ride on the head — the receiver decides
+      // on them before a chunk arrives, and may stop this transfer by its id.
+      const comma = media.indexOf(',');
+      const mediaBytes = media ? Math.floor(((media.length - comma - 1) * 3) / 4) : 0;
+      const sendId = media ? genCallSignalNonce() : '';
+      const start: MomentStartMessage = {
+        _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind,
+        ...(media ? { mediaBytes, sendId } : {}),
+        ...(ob ? { _ob: ob } : {}),
+      };
       const startEncrypted = await this.encryptForConn(c, await groupPacketJson(start, moment.groupId), 'moment_start');
+      if (sendId) this.momentSends.set(sendId, roomId);
       c.channel.send(startEncrypted);
       // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
       const pass = enterTransferGate('kreis', 'send');
       try {
         for (let i = 0; i < totalChunks; i++) {
+          // 1490af: the receiver held the medium — its chunks would only be dropped there.
+          if (this.momentSendsHeld.has(sendId)) break;
           const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
           const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data };
           const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'moment_chunk');
@@ -3907,6 +3994,7 @@ export class P2PManager {
         }
       } finally {
         pass.done();
+        if (sendId) { this.momentSends.delete(sendId); this.momentSendsHeld.delete(sendId); }
       }
       return true;
     } catch (err) {
@@ -4998,7 +5086,7 @@ export class P2PManager {
     // buffers otherwise stayed until the app reloads. (Streaming files keep
     // their pieces on disk; only the map entry goes, a resend resumes.)
     const prefix = `${roomId}|`;
-    for (const map of [this.fileBuffers, this.groupFileBuffers, this.momentBuffers, this.attachmentBuffers, this.streamingFiles] as (Map<string, unknown> | null | undefined)[]) {
+    for (const map of [this.fileBuffers, this.groupFileBuffers, this.momentBuffers, this.momentHeld, this.attachmentBuffers, this.streamingFiles] as (Map<string, unknown> | null | undefined)[]) {
       if (!map) continue;
       for (const k of [...map.keys()]) if (k.startsWith(prefix)) map.delete(k);
     }
@@ -5949,6 +6037,18 @@ export class P2PManager {
       if (start._t === 'moment_start' && t === 'moment_start' && start.momentId
         && isChunkCount(start.totalChunks)) {
         const key = `${c.roomId}|${start.momentId}`;
+        // 1490af: the receive bound — a medium this device does not take in
+        // gets no buffer at all; the `moment_start` branch files the moment
+        // without it, and its chunks find nothing to land in.
+        const kind: MomentMediaKind = start.mediaKind === 'video' ? 'video' : 'photo';
+        const bytes = momentHeadBytes(start.totalChunks, start.mediaBytes);
+        const verdict = this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
+        if (verdict !== 'take') {
+          this.momentBuffers.delete(key);
+          this.momentHeld.set(key, { kind, bytes, cause: verdict, ...(typeof start.sendId === 'string' ? { sendId: start.sendId } : {}) });
+          return null;
+        }
+        this.momentHeld.delete(key);
         // 3005x: idle half moments go first, then a new start beyond the
         // per-line cap is refused (its chunks find no buffer; no receipt, so
         // the sender sends the moment again later).
@@ -6346,7 +6446,17 @@ export class P2PManager {
           try {
             const start = JSON.parse(text) as MomentStartMessage;
             if (start._t === 'moment_start' && start.momentId && isChunkCount(start.totalChunks, true)) {
-              if (start.totalChunks <= 0) {
+              const heldKey = `${c.roomId}|${start.momentId}`;
+              const held = start.totalChunks > 0 ? this.momentHeld.get(heldKey) : undefined;
+              if (held) {
+                // 1490af: filed WITHOUT its medium, and acknowledged — the
+                // moment lies here; the bytes wait for the person's yes.
+                this.momentHeld.delete(heldKey);
+                const { sendId, ...why } = held;
+                const filed = this.momentPostCb?.(c.roomId, start.moment, why);
+                if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
+                if (sendId) void this.sendMomentMediaHold(c.roomId, { _t: 'moment_media_hold', momentId: start.momentId, sendId });
+              } else if (start.totalChunks <= 0) {
                 // 1758l: quittiert wird das Urteil des Handlers (1844).
                 const filed = this.momentPostCb?.(c.roomId, start.moment);
                 if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
@@ -6358,6 +6468,19 @@ export class P2PManager {
         } else if (msg.t === 'moment_chunk') {
           try {
             await this.absorbMomentChunk(c, text);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'moment_media_hold') {
+          try {
+            const hold = JSON.parse(text) as MomentMediaHoldMessage;
+            // Only a transfer of mine that runs on THIS line can be stopped.
+            if (hold._t === 'moment_media_hold' && typeof hold.sendId === 'string' && this.momentSends.get(hold.sendId) === c.roomId) {
+              this.momentSendsHeld.add(hold.sendId);
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'moment_media_request') {
+          try {
+            const req = JSON.parse(text) as MomentMediaRequestMessage;
+            if (req._t === 'moment_media_request' && typeof req.momentId === 'string' && req.momentId) this.momentMediaRequestCb?.(c.roomId, req);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_start') {
           // 2943 (G MED 1, 3004 L3): registered right after the actor proof (`registerStartBuffer`).

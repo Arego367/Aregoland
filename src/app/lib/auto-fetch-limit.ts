@@ -14,9 +14,10 @@
  * (10.12). Der Wert reist darum nirgendwohin.
  *
  * ZENTRAL, nicht Haus-Chat-eigen. Er gilt überall, wo ein Gerät Bytes von sich
- * aus HOLT. Heute ist das nur der Haus-Chat (Card 6.85); im Direkt-Chat schiebt
- * der Absender (Card 4.84), da gibt es gar keinen Punkt zum Fragen. Kommt ein
- * zweiter Holer dazu, hängt er an dieser Einstellung statt an einer eigenen Zahl.
+ * aus HOLT: der Haus-Chat (Card 6.85) und, seit 1490af, die Medien der Momente
+ * (Card 11.9, `moment-media-receive.ts`) — der zweite Holer hängt hier statt an
+ * einer eigenen Zahl. Im Direkt-Chat schiebt der Absender (Card 4.84), da gibt
+ * es gar keinen Punkt zum Fragen.
  *
  * NICHT ZU VERWECHSELN mit der Rückfrage beim SENDEN (`handleFileSelect`, ab
  * 50 MB): die fragt den Absender, ob er eine große Datei wirklich abschicken
@@ -35,12 +36,13 @@ const ALWAYS_ASK = "none";
 export const AUTO_FETCH_LIMIT_CHANGED_EVENT = "aregoland-auto-fetch-limit-changed";
 
 /**
- * Voreinstellung: bis hierher holt das Gerät von selbst. Großzügig genug, dass
+ * Voreinstellung: bis hierher holt das Gerät von selbst. 200 MB seit 1490af
+ * (Aras' Zahl für Videos in Momenten, 1490y); vorher 64 MB. Großzügig genug, dass
  * ein Foto oder ein kurzes Video einfach da ist (wie vor der Einstellung), und
  * klein genug, dass niemandem ungefragt Gigabyte über sein Mobilfunk-Netz auf
  * ein Handy gezogen werden, das den Platz vielleicht gar nicht hat.
  */
-export const AUTO_FETCH_DEFAULT_BYTES = 64 * 1024 * 1024;
+export const AUTO_FETCH_DEFAULT_BYTES = 200 * 1024 * 1024;
 
 /**
  * Die Schwelle in Bytes. Zwei Sonderwerte, die dieselbe Vergleichs-Zeile

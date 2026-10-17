@@ -157,7 +157,10 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, endMomentPostTrying, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { decideMomentMediaReceive, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS } from "@/app/lib/moment-media-receive";
+import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
+import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isOwnContactPeer } from "@/app/lib/contact-added-notice";
@@ -1106,6 +1109,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await flushTaskPendingQueue(manager, roomId);
     }
 
+    /**
+     * 1490af: the asks this device made for a waiting moment medium, towards
+     * the device that delivered the moment. Kept until the medium lies here;
+     * one ask per line and moment within the spacing, so a transfer under way
+     * is not started twice.
+     */
+    const momentMediaAskedAt = new Map<string, number>();
+    async function flushMomentMediaAsks(roomId: string) {
+      const me = ownIdentityForRoom(roomId);
+      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      if (!peerId) return;
+      for (const m of momentsWaitingOn(peerId)) {
+        if (!m.mediaWaiting?.asked) continue;
+        const key = `${roomId}|${m.id}`;
+        if (Date.now() - (momentMediaAskedAt.get(key) ?? 0) < MOMENT_MEDIA_ASK_SPACING_MS) continue;
+        if (await manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId: m.id })) momentMediaAskedAt.set(key, Date.now());
+      }
+    }
+
     // Momente-Outbox (Kreis) — pro Peer-Room nachreichen.
     //
     // 1758l: durch den gemeinsamen Kreis-Lauf (`flushReceiptQueue`): wer
@@ -1868,6 +1890,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const chained: Array<[string, (roomId: string) => Promise<unknown>]> = [
         ['tasks', flushPendingTasks],
         ['moments', flushPendingMoments],
+        ['moment-media-asks', flushMomentMediaAsks],
         ['pocket-money', flushPendingPocketMoney],
         ['family-round', flushPendingFamilyRound],
         ['group-areas', flushPendingGroupAreas],
@@ -2551,7 +2574,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
     // konto-gebunden zum Transport-Peer gehören — Prüfung in moments.ts).
-    manager.onMomentPost(async (roomId, moment) => {
+    manager.onMomentPost(async (roomId, moment, held) => {
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -2559,7 +2582,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // der Eintrag in den Feed. Die Meldung hängt weiter am ECHTEN Ergebnis —
       // 873g/G10: `applyReceivedMoment` liefert true nur bei wirklich
       // neuem/neuerem Moment (ein Re-Delivery desselben gibt false).
-      const applied = await applyReceivedMoment(moment, peerId);
+      const applied = await applyReceivedMoment(moment, peerId, held);
       if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
         setToast({
           text: i18n.t('settings.notifToastNewMoment'),
@@ -2569,6 +2592,34 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       // 1758l: a re-delivery gives `false` and is filed all the same — the moment lies here.
       return applied || isMomentCovered(moment) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+    });
+    // 1490af: the receive bound — this device's own „Große Dateien laden"
+    // value decides, before a single chunk is held; an asked medium is taken.
+    manager.onMomentMediaAdmit((_roomId, head) =>
+      decideMomentMediaReceive({ kind: head.kind, bytes: head.bytes, asked: isMomentMediaAsked(head.momentId) }));
+    // 1490af: someone the moment was addressed to asks for its medium. Sent once
+    // more, with its bytes, through the resend door (answer to an ask, like
+    // the delta). A medium that does not lie here is not answered — the ask
+    // stays open there and goes to whoever has it next time.
+    const momentMediaAnswered = new Map<string, number>();
+    manager.onMomentMediaRequest((roomId, msg) => {
+      void (async () => {
+        const me = ownIdentityForRoom(roomId);
+        const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+        if (!peerId) return;
+        const moment = loadMoments().find((m) => m.id === msg.momentId);
+        if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment)) return;
+        if (!moment.recipients.some((r) => isSenderAccountProven(r.deviceId, peerId))) return;
+        const key = `${roomId}|${moment.id}`;
+        if (Date.now() - (momentMediaAnswered.get(key) ?? 0) < MOMENT_MEDIA_ASK_SPACING_MS) return;
+        const wire = await inlineMomentMedia(moment);
+        if (!wire) return;
+        momentMediaAnswered.set(key, Date.now());
+        await resendFromQueue(
+          { kind: 'group-moment', roomId, receipt: null, unackedBefore: null, via: 'delta' },
+          (room) => manager.sendMoment(room, wire, null),
+        );
+      })().catch((err) => console.warn('[p2p] moment media answer failed', err));
     });
     manager.onMomentRevoke((roomId, msg) => {
       const me = ownIdentityForRoom(roomId);
@@ -5064,6 +5115,35 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     listenEarly(window, RESTORE_FLUSH_EVENT, onRestoreFlush, 'use-p2p-handlers');
 
+    // 1490af: „laden" on a waiting moment medium. The line goes to the device
+    // that delivered the moment, under the identity the group knows me as;
+    // not up yet, its 'connected' flush sends the ask.
+    const onMomentMediaAsk = (e: Event) => {
+      const momentId = (e as CustomEvent<{ momentId?: string }>).detail?.momentId;
+      const moment = momentId ? loadMoments().find((m) => m.id === momentId) : undefined;
+      const peer = moment?.mediaWaiting?.peer;
+      const me = moment ? kreisIdentity(moment.groupId) : null;
+      if (!moment || !peer || !me) return;
+      const roomId = [me.deviceId, peer].sort().join(':');
+      momentMediaAskedAt.delete(`${roomId}|${moment.id}`);
+      if (manager.isConnected(roomId)) void flushMomentMediaAsks(roomId);
+      else manager.connect(roomId);
+    };
+    listenEarly(window, MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk, 'use-p2p-handlers');
+    // 1490af: a video held only for mobile data, and within the value, loads
+    // by itself once the device is off mobile data — that was the only reason.
+    const releaseCellularHolds = () => {
+      if (isOnCellular()) return;
+      for (const m of loadMoments()) {
+        const w = m.mediaWaiting;
+        if (!w || w.asked || w.cause !== 'cellular' || momentHasMedia(m)) continue;
+        if (decideMomentMediaReceive({ kind: w.kind, bytes: w.bytes }, { cellular: false }) !== 'take') continue;
+        if (askMomentMedia(m.id)) window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: m.id } }));
+      }
+    };
+    const offCellularRelease = subscribeNetworkType(releaseCellularHolds);
+    releaseCellularHolds();
+
     // 1834 (Card 0.89): „Erneut senden" hat die Aufträge einer Sendung wieder
     // geöffnet (neue Frist). Hinaus gehen sie über den gewöhnlichen Nachsende-
     // Lauf — stehende Leitung sofort, sonst frisch anstoßen, dessen
@@ -5160,6 +5240,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
+      window.removeEventListener(MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk);
+      offCellularRelease();
       window.removeEventListener(SENDING_RESEND_EVENT, onSendingResend);
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
