@@ -1,0 +1,11 @@
+--- a/src/app/lib/passwords/vault-device-api.ts
++++ b/src/app/lib/passwords/vault-device-api.ts
+@@ -52,7 +52,7 @@
+   const identity = loadIdentity();
+   if (!eudi || !identity) throw new VaultDeviceCallError("no_account");
+   const timestamp = new Date().toISOString();
+-  const action = path === "/identity/link-vault" ? "identity_link_vault" : "identity_unlink_vault";
++  const action = "identity_link_vault"; // mutant 3372d: unlink signs as a link
+   const signature = await signData(getSigningKey(identity), identity.deviceId + action + eudi + target.deviceId + timestamp);
+   const resp = await fetch(path, {
+     method: "POST",

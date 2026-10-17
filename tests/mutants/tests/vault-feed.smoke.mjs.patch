@@ -1,0 +1,11 @@
+--- a/src/app/lib/passwords/vault-feed.ts
++++ b/src/app/lib/passwords/vault-feed.ts
+@@ -111,7 +111,7 @@
+   }
+ 
+   private async onFrame(raw: string, fromPeer: string): Promise<void> {
+-    if (!this.devices.has(fromPeer)) return;
++    // mutant 3372d: frames from devices not on the list are taken
+     // Read-only: `want` is the one thing a vault device may say.
+     if (!acceptFromVaultDevice(raw)) return;
+     this.reachable.add(fromPeer);
