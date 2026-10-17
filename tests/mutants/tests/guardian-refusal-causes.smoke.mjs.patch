@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-delivery-outbox.ts
++++ b/src/app/lib/guardian-delivery-outbox.ts
+@@ -595,7 +595,7 @@
+   // a yes it can be rebuilt from the mirror: stale, so the flush marks the
+   // device and the held state goes out freshly signed.
+   if (type === "child_settings_update" && (!signature || !str("timestamp") || !(str("guardian_id") || str("parent_id")))) {
+-    return true;
++    return false;
+   }
+   if (!signature) return false; // nichts zu prüfen → liegen lassen
+   // 1855c — Welcher Schlüssel gilt, entscheidet die KENNUNG des Unterzeichners,

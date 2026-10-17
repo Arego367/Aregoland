@@ -585,9 +585,18 @@ function deliverySignedData(childId: string, msg: Record<string, unknown>): stri
 async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
   const msg = item.message;
   const str = (k: string): string => (typeof msg[k] === "string" ? (msg[k] as string) : "");
+  const type = str("type");
   const signedData = deliverySignedData(item.childId, msg);
   if (signedData === null) return false; // unsignierter Typ → nie selbst-pruning
   const signature = str("signature");
+  // 3356c: A SETTING with nothing to check (built before 1375h: no signature,
+  // or no time or signer) passes no child of today — the reports of 17.10.
+  // show it refused `no-signature` dozens of times per start, for good. Unlike
+  // a yes it can be rebuilt from the mirror: stale, so the flush marks the
+  // device and the held state goes out freshly signed.
+  if (type === "child_settings_update" && (!signature || !str("timestamp") || !(str("guardian_id") || str("parent_id")))) {
+    return true;
+  }
   if (!signature) return false; // nichts zu prüfen → liegen lassen
   // 1855c — Welcher Schlüssel gilt, entscheidet die KENNUNG des Unterzeichners,
   // nicht das Paket (**S17**). Ein mitgebrachter Schlüssel zählt nur, wenn er
@@ -653,6 +662,16 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
     (i) => (!forChildId || i.childId === forChildId) && isTrying(i),
   );
   for (const item of pending) {
+    // 3356c: a YES that carries no signature passes no child of today, and a
+    // child cannot even answer it when it names no signer. Nothing rebuilds a
+    // yes by itself, so the trying ends here — the row shows „Nicht zugestellt"
+    // and „Erneut senden" signs it ({@link resendRefusedGuardianDelivery}).
+    // The calendar revoke has no row to show it on and keeps trying.
+    if (item.message.type !== "child_settings_update" && item.message.type !== "child_calendar_sub_revoked"
+      && deliverySignedData(item.childId, item.message) !== null && !heldPackageIsSigned(item)) {
+      markRefused(item, "unsigned_held");
+      continue;
+    }
     if (await isDeliveryStale(item)) {
       // 1855: Eine veraltete EINSTELLUNG ist nicht erledigt, nur falsch
       // unterschrieben — erst nachliefern vormerken, dann räumen. Hält der
@@ -992,18 +1011,56 @@ export async function handleGuardianDeliveryRefusal(msg: {
     logGuardianAnswerOut(kind, `refusal_contradicted · ${reason}`);
     return false;
   }
-  // Synchronous from here: only the package that was checked, unchanged.
+  return markRefused(held, `refused · ${reason}`);
+}
+
+/**
+ * Ends the trying of exactly this held package (same `createdAt`), keeping it
+ * as the X at its row. Synchronous — atomic against a parallel enqueue.
+ */
+function markRefused(held: GuardianDeliveryItem, probeWord: string): boolean {
   const list = loadGuardianDeliveries();
   let marked = false;
   const next = list.map((i) => {
-    if (i.childId !== childId || i.key !== key || i.createdAt !== held.createdAt || i.refusedAt) return i;
+    if (i.childId !== held.childId || i.key !== held.key || i.createdAt !== held.createdAt || i.refusedAt) return i;
     marked = true;
     return { ...i, refusedAt: Date.now() };
   });
   if (!marked) return false;
-  logGuardianAnswerOut(kind, `refused · ${reason}`, heldDeviceCount(key));
+  logGuardianAnswerOut(deliveryKind(held.message), probeWord, heldDeviceCount(held.key));
   save(next);
   return true;
+}
+
+/**
+ * 3356c: A sealed package to this child device went to its IDENTITY key while
+ * the guardian did not know its seal key yet (2952 — a device whose identity
+ * key is in hardware opens only with its seal key). The child cannot open it
+ * (`apply_null` on #20), and resending the same bytes changes nothing. Called
+ * when a seal certificate for `childDeviceId` is newly learned: every held
+ * sealed setting for it is rebuilt — the device is marked for re-delivery and
+ * the old packages go — and a held profile is re-sealed with it.
+ *
+ * @returns how many held packages were replaced.
+ */
+export async function resealHeldDeliveries(childDeviceId: string): Promise<number> {
+  const sealed = loadGuardianDeliveries().filter((i) => i.childId === childDeviceId
+    && (typeof i.message.payload_encrypted === "string" || typeof i.message.encrypted_profile === "string"));
+  if (!sealed.length) return 0;
+  const { isMyChild } = await import("@/app/lib/guardian-children");
+  if (!isMyChild(childDeviceId)) return 0;
+  const { markChildDeviceForResend, flushChildSettingsResend } = await import("@/app/lib/child-settings-resend");
+  // The marker first: did the store not take it, the packages stay (**P16**).
+  if (!markChildDeviceForResend(childDeviceId)) return 0;
+  let n = 0;
+  for (const item of sealed) {
+    if (item.message.type !== "child_settings_update") continue; // the profile is rebuilt by the marker and replaces itself
+    removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
+    logGuardianAnswerOut(deliveryKind(item.message), "resealed");
+    n++;
+  }
+  void flushChildSettingsResend();
+  return n || sealed.length;
 }
 
 /**

@@ -118,6 +118,15 @@ export async function learnSealCert(deviceId: string, identityJwk: JsonWebKey | 
     sealAt: verified.at,
   };
   saveMap(map);
+  // 3356c: a NEW seal key means what this guardian holds for that device was
+  // sealed to its identity key, which a hardware-keyed device cannot open. Only
+  // when the seal key itself changed — a newer cert for the same key reseals
+  // nothing. Loaded here: the outbox imports this module.
+  if (!prev?.sealJwk || !sameKey(prev.sealJwk, verified.jwk)) {
+    void import('@/app/lib/guardian-delivery-outbox')
+      .then(({ resealHeldDeliveries }) => resealHeldDeliveries(deviceId))
+      .catch(() => { /* nothing held, or not my child */ });
+  }
   return true;
 }
 

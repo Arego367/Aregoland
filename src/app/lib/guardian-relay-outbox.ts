@@ -149,6 +149,7 @@
  */
 
 import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
@@ -813,6 +814,32 @@ export function pullFromGuardians(
 ): string[] {
   if (!childId) return [];
   const ids = [...currentGuardianDeviceIds()];
+  for (const id of ids) {
+    relay(id, { type: "child_pull_contact_revokes", child_id: childId });
+    relay(id, { type: "child_pull_guardian_settings", child_id: childId });
+  }
+  return ids;
+}
+
+/**
+ * 3356c — PULL AGAIN FROM A GUARDIAN DEVICE THE MOMENT IT IS PROVEN. The proof
+ * of a guardian's device list is this session's and is re-checked after every
+ * start; the pull at connect ({@link pullFromGuardians}) usually brings his
+ * second device's held yes BEFORE that, and it is refused as „not my guardian"
+ * (#20, 17.10.: refused at 10:50, taken only at the 12:26 start). The proof
+ * arriving is exactly when the same yes would pass — so the devices that just
+ * became proven are asked once more. Only for a roster of one of MY guardians,
+ * only from a child account. Returns the devices asked.
+ */
+export function pullFromProvenGuardianDevices(
+  childId: string,
+  detail: { contactDeviceId?: unknown; added?: unknown } | null | undefined,
+  relay: (targetId: string, message: Record<string, unknown>) => void = relayToInbox,
+): string[] {
+  if (!childId || !isChildAccount()) return [];
+  const owner = typeof detail?.contactDeviceId === "string" ? detail.contactDeviceId : "";
+  if (!owner || !getVerwalter().includes(owner)) return [];
+  const ids = Array.isArray(detail?.added) ? detail.added.filter((x): x is string => typeof x === "string" && !!x && x !== childId) : [];
   for (const id of ids) {
     relay(id, { type: "child_pull_contact_revokes", child_id: childId });
     relay(id, { type: "child_pull_guardian_settings", child_id: childId });

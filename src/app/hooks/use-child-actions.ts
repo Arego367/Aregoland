@@ -74,7 +74,7 @@ import { savePendingRequest } from "@/app/lib/spaces-api";
 import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
 import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
-import { isMyGuardianDevice } from "@/app/lib/share-consent";
+import { isMyGuardianDevice, isClaimedGuardianDevice } from "@/app/lib/share-consent";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -294,6 +294,32 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt);
   };
 
+  // 3356c: a genuine yes, checked to the end, that is OLDER than what this
+  // device already took for the same thing (a second guardian device answered
+  // later, or a revoke followed). It can never be taken, and it needs nothing:
+  // the newer state stands. Acknowledged, so that device stops sending it — on
+  // #20 (17.10.) such replays came back on every start. Only after the
+  // signature and the guardian gate held (the callers stand behind both).
+  const ackSuperseded = (kind: string, parentId: string, key: string, deliveryAt: unknown): void => {
+    if (!identity) return;
+    logGuardianAnswerIn(kind, 'acked', 'superseded');
+    void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt);
+  };
+
+  // 3356c: the final „not my guardian" (3356b) only for a signer no roster of
+  // my guardians names. A device the roster names but no proof has reached yet
+  // can still turn — the proof is this session's and is re-checked after every
+  // start (`contact-device-rosters.ts`), and the guardian's yes often arrives
+  // before it (#20, 17.10.: refused at 10:50, taken at 12:26). It is pulled
+  // again once the proof stands (`pullFromProvenGuardianDevices`).
+  const refuseUnknownSigner = (kind: string, args: { guardianId: string; key: string; deliveryAt: unknown; proof: { jwk: unknown; signature: unknown; signedData: string } }): void => {
+    if (isClaimedGuardianDevice(args.guardianId)) {
+      logGuardianAnswerIn(kind, 'not_my_guardian', 'roster_unproven');
+      return;
+    }
+    void refuseGuardianDelivery(identity, { ...args, reason: 'not_my_guardian' });
+  };
+
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
     // 2170: every exit below writes its name. Until then they were all
     // `console.warn`, and the production build drops `console.*` — so on the
@@ -346,8 +372,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
-      void refuseGuardianDelivery(identity, {
-        guardianId: parentId, key: contactDeliveryKey(contactId), deliveryAt: payload.delivery_at, reason: 'not_my_guardian',
+      refuseUnknownSigner(SORTE, {
+        guardianId: parentId, key: contactDeliveryKey(contactId), deliveryAt: payload.delivery_at,
         proof: {
           jwk: payload.parent_public_key_jwk, signature,
           signedData: contactApprovalSignedData(identity.deviceId, contactId, timestamp, typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : ''),
@@ -398,6 +424,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
       console.warn('[835] child_contact_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
+      ackSuperseded(SORTE, parentId, contactDeliveryKey(contactId), payload.delivery_at);
       return false;
     }
     // 1375h: Ab hier ist die Freigabe echt — die Unterschrift des Verwalters ist
@@ -1326,9 +1353,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // signed; the others (unconfirmed guardian, no key, replay …) can turn.
         if (urteil.reason === 'no-signature') {
           void refuseGuardianDelivery(identity, { guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at, reason: 'unsigned' });
+        } else if (urteil.reason === 'replay') {
+          // 3356c: an older setting of this category than the one that stands.
+          ackSuperseded(SORTE, guardianId, settingDeliveryKey(kategorie), msg.delivery_at);
         } else if (urteil.reason === 'not-a-guardian') {
-          void refuseGuardianDelivery(identity, {
-            guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+          refuseUnknownSigner(SORTE, {
+            guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at,
             proof: {
               jwk: msg.guardian_public_key_jwk, signature: sigVerw,
               signedData: guardianSettingSignedData(identity.deviceId, kategorie, tsVerw, guardianSettingFskField(msg.fsk_level), payload),
@@ -1875,8 +1905,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[154q] child_calendar_sub_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
-      void refuseGuardianDelivery(identity, { // 3356b
-        guardianId: parentId, key: calendarDeliveryKey(spaceId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+      refuseUnknownSigner(SORTE, { // 3356b
+        guardianId: parentId, key: calendarDeliveryKey(spaceId), deliveryAt: msg.delivery_at,
         proof: {
           jwk: msg.parent_public_key_jwk, signature,
           signedData: calendarApprovalSignedData(identity.deviceId, spaceId, timestamp, typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : ''),
@@ -1916,6 +1946,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(calendarGrantSubject(spaceId), timestamp)) {
       console.warn('[835] child_calendar_sub_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
+      ackSuperseded(SORTE, parentId, calendarDeliveryKey(spaceId), msg.delivery_at);
       return;
     }
     // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
@@ -2038,8 +2069,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[1129a] child_space_join_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
-      void refuseGuardianDelivery(identity, { // 3356b
-        guardianId: parentId, key: spaceJoinDeliveryKey(spaceId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+      refuseUnknownSigner(SORTE, { // 3356b
+        guardianId: parentId, key: spaceJoinDeliveryKey(spaceId), deliveryAt: msg.delivery_at,
         proof: {
           jwk: msg.parent_public_key_jwk, signature,
           signedData: spaceJoinApprovalSignedData(
@@ -2078,6 +2109,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(spaceJoinGrantSubject(spaceId), timestamp)) {
       console.warn('[835] child_space_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
+      ackSuperseded(SORTE, parentId, spaceJoinDeliveryKey(spaceId), msg.delivery_at);
       return;
     }
     // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
@@ -2168,8 +2200,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
       // 3356b: not a guardian of mine is final; an unconfirmed one can still turn.
       if (!isMyGuardianDevice(parentId)) {
-        void refuseGuardianDelivery(identity, {
-          guardianId: parentId, key: groupJoinDeliveryKey(groupId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+        refuseUnknownSigner(SORTE, {
+          guardianId: parentId, key: groupJoinDeliveryKey(groupId), deliveryAt: msg.delivery_at,
           proof: {
             jwk: msg.parent_public_key_jwk, signature,
             signedData: groupJoinApprovalSignedData(identity.deviceId, groupId, typeof msg.roster_digest === 'string' ? msg.roster_digest : '', timestamp),
@@ -2212,6 +2244,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(groupJoinGrantSubject(groupId), timestamp)) {
       console.warn('[835] child_group_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
+      ackSuperseded(SORTE, parentId, groupJoinDeliveryKey(groupId), msg.delivery_at);
       return;
     }
     // 2950e: the held invitation must be the roster he said yes to. Another
@@ -2306,8 +2339,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[1730o] child_group_create_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
       if (!isMyGuardianDevice(parentId)) { // 3356b
-        void refuseGuardianDelivery(identity, {
-          guardianId: parentId, key: groupCreateDeliveryKey(requestId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+        refuseUnknownSigner(SORTE, {
+          guardianId: parentId, key: groupCreateDeliveryKey(requestId), deliveryAt: msg.delivery_at,
           proof: { jwk: msg.parent_public_key_jwk, signature, signedData: groupCreateApprovalSignedData(identity.deviceId, requestId, digest, timestamp) },
         });
       }
@@ -2330,6 +2363,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(groupCreateGrantSubject(requestId), timestamp)) {
       console.warn('[835] child_group_create_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
+      ackSuperseded(SORTE, parentId, groupCreateDeliveryKey(requestId), msg.delivery_at);
       return;
     }
     const held = heldGroupCreation(requestId);

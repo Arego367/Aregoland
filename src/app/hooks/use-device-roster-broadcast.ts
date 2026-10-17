@@ -5,6 +5,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { buildMyDeviceRosterMessage, isRosterPeer, pairRoomsForProvenDevices } from "@/app/lib/device-roster-share";
 import { CONTACT_DEVICES_PROVEN_EVENT, type ContactDevicesProvenDetail } from "@/app/lib/contact-device-rosters";
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
+import { pullFromProvenGuardianDevices } from "@/app/lib/guardian-relay-outbox";
 
 /**
  * Multi-Device Phase 2 (Aufgabe 506): Teilt die eigene Konto-Geräte-Liste an alle
@@ -48,6 +49,9 @@ export function useDeviceRosterBroadcast(manager: P2PManager, myDeviceId: string
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     const staggers: ConnectStagger[] = [];
     const joinProven = (e: Event) => {
+      // 3356c: a guardian device proven just now is asked again for what it
+      // holds — its yes came before the proof and was refused for a moment.
+      pullFromProvenGuardianDevices(myDeviceId, (e as CustomEvent<ContactDevicesProvenDetail>).detail);
       const rooms = pairRoomsForProvenDevices(myDeviceId, (e as CustomEvent<ContactDevicesProvenDetail>).detail);
       if (!rooms.length) return;
       pending.push(...rooms);

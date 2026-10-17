@@ -26,6 +26,7 @@
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
+import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked, isChildAccount } from "@/app/lib/child-lock";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
@@ -326,6 +327,23 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
 export function isMyGuardianDevice(signerDeviceId: string): boolean {
   if (!signerDeviceId) return false;
   return getVerwalter().includes(signerDeviceId) || isSenderMyGuardian(signerDeviceId, signerDeviceId);
+}
+
+/**
+ * 3356c: Does a roster of one of my guardians NAME this device, proven or not?
+ * Not a permission — {@link isMyGuardianDevice} stays the only door. It tells
+ * „not proven yet" from „nobody I know": the proof of a guardian's device list
+ * is this session's and is re-checked after every start, so a package from his
+ * second device can arrive before it and be refused for a moment. Such a
+ * refusal must not be answered as final.
+ */
+export function isClaimedGuardianDevice(deviceId: string): boolean {
+  if (!deviceId) return false;
+  for (const g of getVerwalter()) {
+    if (g === deviceId) return true;
+    if (getContactDevices(g).some((d) => d?.deviceId === deviceId)) return true;
+  }
+  return false;
 }
 
 // ── Gruppen-Ausnahme (3212j) ─────────────────────────────────────────────────
