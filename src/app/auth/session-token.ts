@@ -88,3 +88,24 @@ export function dropRefusedSessionToken(token: string | null | undefined): void 
   cached = null;
   try { window.dispatchEvent(new CustomEvent(SESSION_TOKEN_REFUSED_EVENT)); } catch { /* SSR/Tests */ }
 }
+
+/**
+ * 2957dk: The token of this run, waiting for the handshake if it has not come
+ * yet — at most `timeoutMs`, then `null`. For a token-only call made right at
+ * the start: an invitation link opened on a device that already has an account
+ * ran its lookup before `auth_ok`, went out without a token and read the
+ * server's 404 as „Einladungscode ungültig".
+ */
+export function waitForSessionToken(timeoutMs: number): Promise<string | null> {
+  const now = getSessionToken();
+  if (now || typeof window === 'undefined') return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener(SESSION_TOKEN_CHANGED_EVENT, done);
+      resolve(getSessionToken());
+    };
+    const timer = setTimeout(done, timeoutMs);
+    window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, done);
+  });
+}

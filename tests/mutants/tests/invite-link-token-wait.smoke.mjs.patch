@@ -1,0 +1,10 @@
+--- a/src/app/auth/session-token.ts
++++ b/src/app/auth/session-token.ts
+@@ -106,6 +106,6 @@
+       resolve(getSessionToken());
+     };
+     const timer = setTimeout(done, timeoutMs);
+-    window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, done);
++    void done;
+   });
+ }

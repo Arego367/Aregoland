@@ -371,7 +371,7 @@ import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
-import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
+import { getSessionToken, waitForSessionToken, SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, purgeChannelData } from "@/app/lib/space-purge";
@@ -887,6 +887,9 @@ const JOIN_REQUEST_POLL_MS = 20_000;
 
 /** 2957cl: how often an open house that still awaits its founder asks him (server cap: 30/min). */
 const AWAITING_FOUNDER_ASK_MS = 20_000;
+
+/** 2957dk: how long an invite lookup waits for this run's session token (the handshake). */
+const INVITE_TOKEN_WAIT_MS = 15_000;
 
 /**
  * 1684: The rebuild cap FOR THE CHANNEL LINE — one minute instead of the five
@@ -4055,7 +4058,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // 2945t: the lookup needs a proven caller — the server answers only an
       // account whose level the house admits (a too-young one gets the same
       // 404 as an unknown code), so the house name is never even loaded.
-      const inviteToken = getSessionToken();
+      // 2957dk: right after a start the handshake may not be through yet —
+      // without the token the server's answer is the same 404 as a bad code.
+      const inviteToken = getSessionToken() ?? await waitForSessionToken(INVITE_TOKEN_WAIT_MS);
       const res = await fetch(apiUrl(`/invite/${encodeURIComponent(clean)}`), inviteToken ? { headers: { 'x-session-token': inviteToken } } : undefined);
       if (!res.ok) {
         if (res.status === 404) refuseInvite(t('spaces.inviteCodeInvalid'));
