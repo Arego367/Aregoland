@@ -236,6 +236,17 @@ function startScreenLabel(t: TranslateFn, id: string): string {
 // deutsches Datum „TT.MM.JJJJ". Die Verwalter-Sicht ist „Entscheiden + Historie
 // statt Mitlesen" — jede Zeile sagt, WANN das Kind etwas getan/gewünscht hat,
 // nie WAS es geschrieben hat. Quelle ist der lokal gemerkte Unix-ms-Zeitstempel.
+/**
+ * 2822y: Eine Verwalter-Freigabe (Kontakt, Kalender, Haus-Beitritt) nimmt der
+ * Server nur von einem bestätigten Gerät (`device_not_verified`). Auf einem
+ * unbestätigten steht der Grund unter dem gesperrten Knopf — sonst scheiterte
+ * „Annehmen" mit einem Satz, der nach Zustell-Fehler klingt.
+ */
+function FreigabeGesperrt({ id, trusted, t }: { id?: string; trusted: boolean; t: TranslateFn }) {
+  if (trusted) return null;
+  return <p id={id} className="text-xs text-fg-muted mt-1">{t('deviceTrust.actionLockedHint')}</p>;
+}
+
 function formatActivityDate(ts: number): string {
   const d = new Date(ts);
   return `${d.getDate().toString().padStart(2, "0")}.${(d.getMonth() + 1).toString().padStart(2, "0")}.${d.getFullYear()}`;
@@ -2837,6 +2848,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </NoticeBox>
                       )}
                     </LiveRegion>
+                    {/* 2822y: Freigeben braucht ein bestätigtes Gerät (Zurückziehen nicht). */}
+                    {releaseRows.length > 0 && <FreigabeGesperrt trusted={trusted} t={t} />}
                     {releaseRows.length === 0 ? (
                       <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
@@ -2850,7 +2863,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
                           // wie bisher zum Freigeben.
                           <div key={deviceId}>
-                            <button onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
+                            <button onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy || (!already && !trusted)}
                               aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })}
                               className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                               <div className="flex items-center gap-3 min-w-0">
@@ -3896,8 +3909,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </>
                       ) : (
                       <div className="flex gap-2">
+                        {/* 2822y: Annehmen ist eine Verwalter-Freigabe — der Server nimmt sie
+                            nur von einem bestätigten Gerät (device_not_verified). Gesperrt mit
+                            dem Grund, statt als Zustell-Fehler zu scheitern. */}
                         <Button variant="primary" size="sm" className="flex-1" onClick={() => void handleAcceptRequest(req)}
-                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}>
+                          disabled={!trusted}
+                          aria-describedby={!trusted ? `inbox-gesperrt-${req.id}` : inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}>
                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                         </Button>
                         <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectRequest(req)}>
@@ -3905,6 +3922,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </Button>
                       </div>
                       )}
+                      {!childSelfDetermined && <FreigabeGesperrt id={`inbox-gesperrt-${req.id}`} trusted={trusted} t={t} />}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
@@ -3953,20 +3971,21 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           geht erst, wenn die Quittung kommt. */}
                       {req.answeredAt
                         ? <AnswerMark childId={req.childId} deliveryKey={calendarDeliveryKey(req.spaceId)} />
-                        : <div className="flex gap-2">
+                        : <><div className="flex gap-2">
                           <Button
                             variant="primary"
                             size="sm"
                             className="flex-1"
                             onClick={() => void handleAcceptCalendarRequest(req)}
-                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                            disabled={!trusted}
+                            aria-describedby={!trusted ? `inbox-gesperrt-${req.id}` : inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
                           >
                             <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                           </Button>
                           <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarRequest(req)}>
                             <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                           </Button>
-                        </div>}
+                        </div><FreigabeGesperrt id={`inbox-gesperrt-${req.id}`} trusted={trusted} t={t} /></>}
                       {/* 1979ag: Der Grund stand gesetzt und wurde nie gezeigt — der
                           Griff oben setzt `inboxError`, gerendert hat es hier nichts.
                           Der Verwalter tippte, und es geschah gar nichts (**P14**: ein
@@ -4033,20 +4052,21 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           geht erst, wenn die Quittung kommt. */}
                       {req.answeredAt
                         ? <AnswerMark childId={req.childId} deliveryKey={spaceJoinDeliveryKey(req.spaceId)} />
-                        : <div className="flex gap-2">
+                        : <><div className="flex gap-2">
                           <Button
                             variant="primary"
                             size="sm"
                             className="flex-1"
                             onClick={() => void handleAcceptSpaceJoinRequest(req)}
-                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                            disabled={!trusted}
+                            aria-describedby={!trusted ? `inbox-gesperrt-${req.id}` : inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
                           >
                             <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                           </Button>
                           <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectSpaceJoinRequest(req)}>
                             <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                           </Button>
-                        </div>}
+                        </div><FreigabeGesperrt id={`inbox-gesperrt-${req.id}`} trusted={trusted} t={t} /></>}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>

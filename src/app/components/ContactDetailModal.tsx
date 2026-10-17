@@ -40,6 +40,7 @@ import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyPinAmbiguous } from "@/a
 import { sendContactShare } from "@/app/lib/contact-pairing";
 import { resolveShareableSenderName } from "@/app/lib/app-helpers";
 import { isChildLocked } from "@/app/lib/child-lock";
+import { useDeviceTrust } from "@/app/auth/device-trust";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -88,6 +89,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [sharedProfile, setSharedProfile] = useState<StoredSharedProfile | null>(null);
   // 81: „Beim Kind einfügen" — vom Verwalter betreute Kinder (lokaler Cache, kein Extra-Signieren).
   const [managedChildren, setManagedChildren] = useState<CachedLinkedChild[]>([]);
+  const trusted = useDeviceTrust();
   const [insertOpen, setInsertOpen] = useState(false);
   const [insertingChildId, setInsertingChildId] = useState<string | null>(null);
   const [insertDoneChild, setInsertDoneChild] = useState<string | null>(null);
@@ -973,7 +975,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   <button
                     key={child.childId}
                     onClick={() => handleInsertAtChild(child)}
-                    disabled={!!insertingChildId}
+                    disabled={!!insertingChildId || !trusted}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
                     aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: childLabel(child) })}
                   >
@@ -994,6 +996,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
             {hasOlderChildren && (
               <p className="text-[11px] text-fg-muted px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
+            )}
+            {/* 2822y: Einfügen ist eine Verwalter-Freigabe — nur von einem bestätigten
+                Gerät (Server: device_not_verified). Der Grund steht da, kein Scheitern. */}
+            {!trusted && (
+              <p className="text-[11px] text-fg-muted px-1">{t('deviceTrust.actionLockedHintFamily')}</p>
             )}
 
             {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
