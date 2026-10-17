@@ -1,0 +1,11 @@
+--- a/src/app/lib/date-field-format.ts
++++ b/src/app/lib/date-field-format.ts
+@@ -89,7 +89,7 @@
+  * ist, bleibt, wie er ist — lieber roh als leer.
+  */
+ export function formatIsoDateIn(iso: string, locale: string): string {
+-  return formatIsoDate(iso, dateMask(locale)) || iso;
++  return formatIsoDate(iso, dateMask(locale)); // mutant 3385f: a non-ISO value goes empty
+ }
+ 
+ /**
