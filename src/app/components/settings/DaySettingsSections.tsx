@@ -541,7 +541,9 @@ export function BirthdaysSection() {
         open={removing !== null}
         onOpenChange={(open) => { if (!open) setRemoving(null); }}
         title={t("daySettings.ownRemoveTitle", { name: removing?.name ?? "" })}
-        confirmLabel={t("common.delete")}
+        // 0.1.8: a delete question says „Löschen“ (stage 2 „Ja, löschen“);
+        // `common.delete` reads „Entfernen“ (3200g, P47).
+        confirmLabel={t("daySettings.ownRemoveConfirm")}
         cancelLabel={t("common.cancel")}
         variant="delete"
         onConfirm={() => { if (removing) removeOwnBirthday(removing.id); setRemoving(null); }}

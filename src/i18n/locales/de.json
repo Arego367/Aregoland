@@ -7857,6 +7857,7 @@
     "ownNone": "Noch niemand.",
     "ownRemove": "{{name}} entfernen",
     "ownRemoveTitle": "Geburtstag von „{{name}}“ löschen?",
+    "ownRemoveConfirm": "Löschen",
     "ownName": "Name",
     "ownNamePlaceholder": "z. B. Opa Heinz",
     "ownDate": "Datum",
