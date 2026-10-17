@@ -1257,8 +1257,11 @@ class NestByteTransport {
    * this device in" (401 — after a device was removed, the Nest still holds the
    * old account secret). The Nest card shows the second as its own state with
    * „Schlüssel übergeben".
+   *
+   * 3361: `force` — the person opened the card; ask even while the Nest waits
+   * out its unreachable backoff (`nest-auth.ts`).
    */
-  async fetchNestSettingsState(url: string): Promise<
+  async fetchNestSettingsState(url: string, opts: { force?: boolean } = {}): Promise<
     { kind: "ok"; settings: NestSettings } | { kind: "unauthorized" } | { kind: "unreachable" }
   > {
     const mat = await this.ensureMaterial();
@@ -1266,7 +1269,7 @@ class NestByteTransport {
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, opts);
       if (res.status === 401) {
         const body = await res.json().catch(() => null) as { error?: unknown } | null;
         if (body?.error === "unauthorized") return { kind: "unauthorized" };

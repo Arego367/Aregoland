@@ -3,7 +3,7 @@
 @@ -1267,10 +1267,6 @@
        const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
          signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-       }, mat.authToken);
+       }, mat.authToken, opts);
 -      if (res.status === 401) {
 -        const body = await res.json().catch(() => null) as { error?: unknown } | null;
 -        if (body?.error === "unauthorized") return { kind: "unauthorized" };

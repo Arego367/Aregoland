@@ -1,0 +1,13 @@
+--- a/src/app/lib/nest/nest-auth.ts
++++ b/src/app/lib/nest/nest-auth.ts
+@@ -208,10 +208,6 @@
+ ): Promise<Response> {
+   const origin = new URL(url).origin;
+   const held = unreachable.get(origin);
+-  if (held && !opts.force && Date.now() < held.retryAt) {
+-    held.skipped++;
+-    throw new NestUnreachableError(origin, held.retryAt);
+-  }
+   try {
+     const res = await signedFetch(url, init, authToken);
+     markReachable(origin);

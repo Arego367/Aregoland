@@ -226,7 +226,7 @@ function NestStorageDeviceCard({
     if (!isOpen) return;
     let alive = true;
     setLoading(true);
-    transport.fetchNestSettingsState(endpoint.url).then((r) => {
+    transport.fetchNestSettingsState(endpoint.url, { force: true }).then((r) => {
       if (!alive) return;
       setLoading(false);
       const first = !loadedRef.current;

@@ -37,7 +37,7 @@ import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/ne
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag } from "@/app/lib/diagnostics";
-import { nestFetch } from "@/app/lib/nest/nest-auth";
+import { nestFetch, nestUnreachable } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
@@ -200,6 +200,7 @@ class NestSyncBridge {
     if (this.stopped || !this.material) return;
     await this.refreshMaterial();
     for (const ep of this.endpoints()) {
+      if (nestUnreachable(ep.url)) continue; // 3361: waits out its backoff (nest-auth.ts)
       await this.pushTo(ep).catch(() => { /* nächster Flush/Heiltakt versucht erneut */ });
     }
   }
@@ -235,6 +236,7 @@ class NestSyncBridge {
   private async pullAll(): Promise<void> {
     if (this.stopped || !this.material) return;
     for (const ep of this.endpoints()) {
+      if (nestUnreachable(ep.url)) continue; // 3361: waits out its backoff (nest-auth.ts)
       await this.pullFrom(ep).catch(() => { /* nächster Heiltakt versucht erneut */ });
     }
   }

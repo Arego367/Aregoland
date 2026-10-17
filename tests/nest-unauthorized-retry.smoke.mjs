@@ -59,6 +59,9 @@ store.aregoland_identity = JSON.stringify({
 store.aregoland_eudi_hash = "e".repeat(64);
 store.aregoland_account_secret = "secret-after-rotation-3041k";
 store.aregoland_account_secret_rotated_at = new Date(Date.now() - 60_000).toISOString();
+// The registry check (`readOwnClusterDevices`) asks only with a session token,
+// and that lives in memory only (session-token.ts) — without one it never asks.
+(await import("../src/app/auth/session-token.ts")).setSessionToken("session-3041k");
 
 // ── The Nest(s) and the registry, behind `fetch` ─────────────────────────────
 /** origin → { settings: [answers in order, last one repeats], rotatePost: status } */

@@ -35,9 +35,21 @@
  * trägt die erste Anfrage oft noch eine tote Keep-Alive-Leitung (Netz-Fehler).
  * Jede Nest-Anfrage ist wiederholbar — öffnen liefert denselben Upload, ein
  * gehaltenes Stück wird nicht neu geschrieben, der Rest sind Abfragen.
+ *
+ * 3361: An unreachable Nest is remembered per origin. Before, every call ran
+ * the health fetch, the request and one more try — and the sync bridge, the
+ * heal tick and every focus fired such calls, so a LAN Nest that was off came
+ * back as bursts of „Failed to fetch". Now a call that reaches nothing puts
+ * the Nest into an „unreachable" state with a growing wait (30 s doubling up
+ * to 15 min); until that wait is over, a call fails at once with
+ * {@link NestUnreachableError} and touches no network. Any answer from the
+ * Nest (any status) ends the state, so does the device going online. A call
+ * the person started (the Nest card opening) passes `{ force: true }` and asks
+ * anyway. One diag line when the state goes down and one when it comes back.
  */
 
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { logDiag } from "@/app/lib/diagnostics";
 
 /** Nester (Origin), die schon einmal `sig: 1` gesagt haben — nie zurück auf Bearer. */
 const SIGNED_KEY = localKey("aregoland_nest_signed_origins", {
@@ -49,6 +61,67 @@ const UNSIGNED_RECHECK_MS = 10 * 60_000;
 const HEALTH_TIMEOUT_MS = 10_000;
 /** Origin → Zeitpunkt der letzten Antwort „kann nicht unterschreiben". */
 const unsignedSeen = new Map<string, number>();
+
+/** 3361: first wait after a Nest stopped answering; doubles per failed try. */
+const UNREACHABLE_BASE_MS = 30_000;
+const UNREACHABLE_MAX_MS = 15 * 60_000;
+
+/** Thrown by {@link nestFetch} while a Nest waits out its backoff — no request went. */
+export class NestUnreachableError extends Error {
+  constructor(readonly origin: string, readonly retryAt: number) {
+    super(`nest unreachable: ${origin}`);
+    this.name = "NestUnreachableError";
+  }
+}
+
+type Unreachable = { since: number; failures: number; retryAt: number; skipped: number };
+/** Origin → why and until when calls to it are held back (3361). */
+const unreachable = new Map<string, Unreachable>();
+
+function hostOf(origin: string): string {
+  try { return new URL(origin).host; } catch { return origin; }
+}
+
+/** A call reached nothing (network error or timeout): start or grow the wait. */
+function markUnreachable(origin: string): void {
+  const now = Date.now();
+  const prev = unreachable.get(origin);
+  // Calls already in flight when the first one failed do not grow the wait.
+  if (prev && now < prev.retryAt) return;
+  const failures = (prev?.failures ?? 0) + 1;
+  const wait = Math.min(UNREACHABLE_BASE_MS * 2 ** (failures - 1), UNREACHABLE_MAX_MS);
+  unreachable.set(origin, { since: prev?.since ?? now, failures, retryAt: now + wait, skipped: prev?.skipped ?? 0 });
+  if (!prev) logDiag("sync", "nest unreachable", `host=${hostOf(origin)} retry=${Math.round(wait / 1000)}s`);
+}
+
+/** The Nest answered (any status): the state ends. */
+function markReachable(origin: string): void {
+  const prev = unreachable.get(origin);
+  if (!prev) return;
+  unreachable.delete(origin);
+  logDiag("sync", "nest reachable", `host=${hostOf(origin)} down=${Math.round((Date.now() - prev.since) / 1000)}s tries=${prev.failures} held=${prev.skipped}`);
+}
+
+/** Is this Nest (any URL on it) in its backoff right now? */
+export function nestUnreachable(url: string): boolean {
+  const u = unreachable.get(new URL(url).origin);
+  return !!u && Date.now() < u.retryAt;
+}
+
+/** Back online: every Nest gets asked again at once. */
+export function resetNestReachability(): void {
+  unreachable.clear();
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", resetNestReachability);
+}
+
+/** A failure that says „nothing answered" — not a caller who cancelled. */
+function isUnreachableFailure(err: unknown, signal: AbortSignal | null | undefined): boolean {
+  if (signal?.aborted) return (signal.reason as { name?: unknown } | undefined)?.name === "TimeoutError";
+  return !(err instanceof DOMException && err.name === "AbortError");
+}
 
 function signedOrigins(): Set<string> {
   try {
@@ -66,28 +139,34 @@ function signedOrigins(): Set<string> {
  * remembered), never the clear token.
  */
 export async function nestSigns(url: string): Promise<boolean> {
+  return (await probeSigns(url)).signs;
+}
+
+/** {@link nestSigns}, also saying whether the health call itself reached nothing. */
+async function probeSigns(url: string): Promise<{ signs: boolean; healthDown: boolean }> {
+  const answer = (signs: boolean) => ({ signs, healthDown: false });
   const origin = new URL(url).origin;
   const known = signedOrigins();
-  if (known.has(origin)) return true;
+  if (known.has(origin)) return answer(true);
   const seen = unsignedSeen.get(origin);
-  if (seen !== undefined && Date.now() - seen < UNSIGNED_RECHECK_MS) return false;
+  if (seen !== undefined && Date.now() - seen < UNSIGNED_RECHECK_MS) return answer(false);
   try {
     const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
-    if (!res.ok) return true; // 3005: no readable "no" → sign
+    if (!res.ok) return answer(true); // 3005: no readable "no" → sign
     const body = await res.json().catch(() => null) as { sig?: unknown } | null;
-    if (!body || typeof body !== "object") return true; // 3005: unreadable → sign
+    if (!body || typeof body !== "object") return answer(true); // 3005: unreadable → sign
     if (body.sig === 1) {
       known.add(origin);
       writeLocal(SIGNED_KEY, JSON.stringify([...known]));
       unsignedSeen.delete(origin);
-      return true;
+      return answer(true);
     }
     unsignedSeen.set(origin, Date.now());
-    return false;
+    return answer(false);
   } catch {
     // 3005: nicht erreichbar — unterschreiben, nie das Token; die eigentliche
     // Anfrage sagt, ob das Nest da ist.
-    return true;
+    return { signs: true, healthDown: true };
   }
 }
 
@@ -120,10 +199,32 @@ export async function nestSignature(authToken: string, method: string, url: stri
 /**
  * `fetch` an das eigene Nest — unterschrieben, wenn das Nest es kann
  * ({@link nestSigns}), sonst mit dem Bearer-Token wie vor 2916f.
+ *
+ * 3361: while the Nest waits out its backoff this throws
+ * {@link NestUnreachableError} without a request; `force` asks anyway.
  */
-export async function nestFetch(url: string, init: RequestInit, authToken: string): Promise<Response> {
+export async function nestFetch(
+  url: string, init: RequestInit, authToken: string, opts: { force?: boolean } = {},
+): Promise<Response> {
+  const origin = new URL(url).origin;
+  const held = unreachable.get(origin);
+  if (held && !opts.force && Date.now() < held.retryAt) {
+    held.skipped++;
+    throw new NestUnreachableError(origin, held.retryAt);
+  }
+  try {
+    const res = await signedFetch(url, init, authToken);
+    markReachable(origin);
+    return res;
+  } catch (err) {
+    if (isUnreachableFailure(err, init.signal)) markUnreachable(origin);
+    throw err;
+  }
+}
+
+async function signedFetch(url: string, init: RequestInit, authToken: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
-  const signs = await nestSigns(url);
+  const { signs, healthDown } = await probeSigns(url);
   const once = async () => fetch(url, {
     ...init,
     headers: {
@@ -135,7 +236,9 @@ export async function nestFetch(url: string, init: RequestInit, authToken: strin
   try {
     res = await once();
   } catch (err) {
-    if (init.signal?.aborted) throw err;
+    // 3361: the health call already went first — when it reached nothing too,
+    // the Nest is gone, not a dead keep-alive line.
+    if (init.signal?.aborted || healthDown) throw err;
     return once(); // tote Keep-Alive-Leitung nach einem Nest-Neustart
   }
   if (signs && res.status === 401) {
