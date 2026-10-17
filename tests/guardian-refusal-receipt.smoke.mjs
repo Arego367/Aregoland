@@ -19,7 +19,8 @@
 //      yes → the child refuses → the receipt reaches the PC → the entry is
 //      refused, nothing is resent, the row reads it as refused, not waiting
 //   2) the child does not answer before its guardian state is confirmed, nor
-//      a frame whose own signature does not hold
+//      a frame whose own signature does not hold, nor an unsigned frame
+//      naming a stranger's device as its guardian (3384d)
 //   3) unsigned setting, round trip → refused; „Erneut senden" takes it out
 //      and marks the device for a fresh, signed re-delivery
 //   4) unreadable: a genuine setting sealed to another key → `unreadable`
@@ -209,6 +210,11 @@ const sent = await refuseGuardianDelivery(loadIdentity(), {
 ok(sent === false, "2b a frame whose key does not certify itself for the named id gets no answer");
 const sent2 = await refuseGuardianDelivery(loadIdentity(), { guardianId: PAPA_PC.deviceId, key: CKEY, deliveryAt: undefined, reason: "unsigned" });
 ok(sent2 === false, "2c an unstamped package (a guardian too old to read it) gets no receipt");
+frames.length = 0;
+const sent3 = await refuseGuardianDelivery(loadIdentity(), { guardianId: FREMD.deviceId, key: CKEY, deliveryAt: "123", reason: "unsigned" });
+const sent4 = await refuseGuardianDelivery(loadIdentity(), { guardianId: FREMD.deviceId, key: CKEY, deliveryAt: "123", reason: "unreadable" });
+ok(sent3 === false && sent4 === false && (await framesOf("guardian_delivery_refused", () => true, 150)).length === 0,
+  "2d an unsigned frame naming a device that is none of my guardians gets no receipt (3384d)");
 leave("mia2");
 
 // ── 3) unsigned setting, round trip, and „Erneut senden" ────────────────────

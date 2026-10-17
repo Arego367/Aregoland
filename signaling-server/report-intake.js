@@ -245,10 +245,17 @@ export function reportFingerprint(value, mediaHashes, createHash) {
   return createHash('sha256').update(reportCanonical(value, (name) => mediaHashes.get(name)), 'utf8').digest('hex');
 }
 
-/** The issue's line about the proof — or none when the app named no fingerprint. */
-export function reportProofLine({ claimed, computed, row }) {
+/**
+ * The issue's line about the proof — or none when the app named no fingerprint.
+ * 3384g: the confirmation is keyed on the fingerprint alone and the first one
+ * stands, so two people holding the same messages share it — a confirmation
+ * for another AL-ID than the reporter's is said as such, not as theirs.
+ */
+export function reportProofLine({ claimed, computed, row, reporterAlId = null }) {
   if (!claimed) return '';
   if (claimed !== computed) return 'Echtheit: weicht vom gespeicherten Stand ab (Prüfwert stimmt nicht)';
   if (!row) return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… ohne Bestätigung bei uns`;
-  return `Echtheit: unverändert seit ${new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19)} UTC — bestätigt für AL-ID ${row.alId}`;
+  const since = new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19);
+  if (row.alId !== reporterAlId) return `Echtheit: unverändert seit ${since} UTC — aber bestätigt für eine andere AL-ID (${row.alId}), nicht für die meldende`;
+  return `Echtheit: unverändert seit ${since} UTC — bestätigt für AL-ID ${row.alId}`;
 }

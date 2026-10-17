@@ -125,3 +125,45 @@ export async function mountHelp(): Promise<void> {
   root.render(React.createElement(HelpScreen, { onBack: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop }));
   await new Promise((r) => setTimeout(r, 600));
 }
+
+/**
+ * 3384f: a „sent" that lands while the proof's confirmation is still on its
+ * way. Saves a report, starts the proof, holds its confirmation (a stand-in
+ * for `/support/report-proof`), marks the report sent meanwhile, then lets the
+ * confirmation through. Returns the kept report.
+ */
+export async function proofDuringSend(): Promise<{ sentAt: number | null; ticket: string | null; confirmedAt: number | null }> {
+  setSessionToken('test-session-token');
+  const { loadIdentity, createIdentity } = await import('@/app/auth/identity');
+  if (!loadIdentity()) await createIdentity('Test');
+  const { saveReport, ensureSavedReportProof, markSavedReportSent, getSavedReport } = await import('@/app/lib/saved-reports');
+  let asked!: () => void;
+  const wasAsked = new Promise<void>((r) => { asked = r; });
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  const realFetch = window.fetch;
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).endsWith('/support/report-proof')) return realFetch(input, init);
+    asked();
+    await held;
+    return new Response(JSON.stringify({ ok: true, alId: 'AL-TEST-1', confirmedAt: Date.UTC(2026, 9, 17, 20, 0, 0) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const rep = await saveReport({
+      target: { kind: 'message', name: 'Jonas Bauer', deviceId: 'AC-1111-2222-3333-4444-5555-6666' } as never,
+      targetAlId: null, reasons: ['insult'] as never, note: '',
+      items: [{ mine: false, name: 'Jonas Bauer', deviceId: 'AC-1111-2222-3333-4444-5555-6666', at: Date.UTC(2026, 9, 17, 18, 0, 0), kind: 'text', text: 'Du bist dumm', reported: true }] as never,
+      alIdOf: () => null, reporter: { alId: null, deviceId: null }, device: 'test',
+    });
+    const proving = ensureSavedReportProof(rep);
+    const first = await Promise.race([wasAsked.then(() => 'asked'), proving.then(() => 'done'), new Promise((r) => setTimeout(() => r('timeout'), 5000))]);
+    if (first !== 'asked') throw new Error(`the confirmation was never asked (${first})`);
+    await markSavedReportSent(rep.id, 'e'.repeat(32), Date.UTC(2026, 9, 17, 20, 5, 0));
+    release();
+    await proving;
+    const kept = await getSavedReport(rep.id);
+    return { sentAt: kept?.sentAt ?? null, ticket: kept?.ticket ?? null, confirmedAt: kept?.proof?.confirmedAt ?? null };
+  } finally {
+    window.fetch = realFetch;
+  }
+}

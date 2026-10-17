@@ -33,5 +33,6 @@ if ! xcrun devicectl device capture screenshot --device "$udid" --output "$shot"
 	xcrun devicectl device capture screenshot --help 2>&1 | sed -n '/USAGE/,/OPTIONS/p'
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$shot" 2>&1 | tail -3 || true
 fi
-[ -f "$shot" ] && echo "screenshot: iphone-start.png"
 xcrun devicectl device info apps --device "$udid" 2>&1 | grep -i aregoland || true
+[ -s "$shot" ] || { echo "error: no screen picture from devicectl (3384c)"; exit 3; }
+echo "screenshot: iphone-start.png"

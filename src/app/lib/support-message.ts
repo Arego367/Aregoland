@@ -224,9 +224,10 @@ export async function sendSupportFollowup(
 /**
  * 3303o — the person closes their own request (Aras 3303n), waiting or
  * answered: its issue is closed (`POST /support/done`) — CC then stops the
- * agent and the draft for it — and signaling forgets the ticket. A 404 means
- * nothing of it stands any more (its issue went after 90 days): closed is what
- * is left, so that is no refusal.
+ * agent and the draft for it — and signaling forgets the ticket. A 404 with
+ * `issue_gone` means nothing of it stands any more (its issue went after 90
+ * days): closed is what is left, so that is no refusal. Any other 404 (a wrong
+ * issue, another's ticket) is one — the request stays open here (3384i).
  */
 export async function closeSupportRequest(
   ticket: string, issue: number,
@@ -249,7 +250,7 @@ export async function closeSupportRequest(
 
 /** The server's answer to a close — exported so the mapping can be checked without a network. */
 export function supportDoneResult(status: number, error: unknown): { ok: true } | { ok: false; reason: SupportSendFailure } {
-  if ((status >= 200 && status < 300) || status === 404) return { ok: true };
+  if ((status >= 200 && status < 300) || (status === 404 && error === "issue_gone")) return { ok: true };
   if (status === 401 || error === "no_al_id") return { ok: false, reason: "no-session" };
   if (status === 429) return { ok: false, reason: "rate-limited" };
   return { ok: false, reason: "unavailable" };

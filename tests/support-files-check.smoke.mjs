@@ -3,7 +3,7 @@
 // Dialoge reichen ein gültiges JPEG ohne Typ herein, und der Server prüft ohnehin die Bytes.
 //
 // Läuft als:  npx tsx tests/support-files-check.smoke.mjs
-import { checkSupportFiles } from "../src/app/lib/support-message.ts";
+import { checkSupportFiles, supportDoneResult } from "../src/app/lib/support-message.ts";
 
 let failed = 0;
 function check(name, actual, expected) {
@@ -16,6 +16,10 @@ check("JPEG mit Typ", checkSupportFiles([{ type: "image/jpeg", size: 1000 }]), n
 check("Datei ohne Typ geht an den Server", checkSupportFiles([{ type: "", size: 1000 }]), null);
 check("fremder Typ bleibt abgewiesen", checkSupportFiles([{ type: "application/zip", size: 1000 }]), "file-type");
 check("ohne Typ gilt die Größe weiter", checkSupportFiles([{ type: "", size: 11 * 1024 * 1024 }]), "file-too-large");
+// 3384i: closing a request — only a gone issue counts as closed among the 404s.
+check("Schließen: 200 ist zu", JSON.stringify(supportDoneResult(200, undefined)), JSON.stringify({ ok: true }));
+check("Schließen: Issue weg ist zu", JSON.stringify(supportDoneResult(404, "issue_gone")), JSON.stringify({ ok: true }));
+check("Schließen: falsches Issue bleibt offen", JSON.stringify(supportDoneResult(404, "ticket_unknown")), JSON.stringify({ ok: false, reason: "unavailable" }));
 
 if (failed) {
   console.error(`\n${failed} Prüfung(en) rot.`);

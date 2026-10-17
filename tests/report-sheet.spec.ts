@@ -266,3 +266,15 @@ print('Prüfwert (SHA-256):' in z.read('echtheit.txt').decode('utf-8'))
   expect(listing[2]).toBe('True True');
   expect(listing[3]).toBe('True');
 });
+
+test('a send while the proof is being confirmed stays sent (3384f)', async ({ page }) => {
+  await page.goto('/');
+  const kept = await page.evaluate(async () => {
+    const m = await import('/tests/report-sheet.mount.ts');
+    await m.clearSaved();
+    return m.proofDuringSend();
+  });
+  expect(kept.confirmedAt).toBe(Date.UTC(2026, 9, 17, 20, 0, 0));
+  expect(kept.sentAt).toBe(Date.UTC(2026, 9, 17, 20, 5, 0));
+  expect(kept.ticket).toBe('e'.repeat(32));
+});

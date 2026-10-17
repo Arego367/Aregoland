@@ -82,6 +82,8 @@ let cleanupFn: (() => void) | null = null;
 let activeDeviceId: string | null = null;
 /** 3363a: does this manager hold the shared observer right now? */
 let observerHeld = false;
+/** The last acquire did not start the observer (3384e) — the next change tries again. */
+let observerFailed = false;
 let processing = false;
 const queue: PhotoBackupItem[] = [];
 
@@ -209,14 +211,18 @@ function enqueue(items: PhotoBackupItem[]): void {
 function reconcileObserver(cause: "start" | "change"): void {
   if (!activeDeviceId) return;
   const needs = nestCaptureNeedsObserver(activeDeviceId);
-  if (needs === observerHeld) return;
+  // 3384e: a hold whose start failed is tried again on the next change, as
+  // before 3363a — the flag alone would wait for a toggle-off that never comes.
+  if (needs === observerHeld && !(needs && observerFailed)) return;
   observerHeld = needs;
+  observerFailed = false;
   if (needs) {
     void acquireMediaObserver(OBSERVER_OWNER).then((res) => {
       if (cause === "change") logDiag("cloud", "nest auto-capture observer acquired");
       // Desktop shells have no gallery observer ("unavailable") — nothing to
       // say there. Only known codes pass; a native message stays out of the log.
       if (res.ok || res.error === "unavailable") return;
+      if (observerHeld) observerFailed = true;
       const why = res.error === "no_media_permission" ? res.error : "enable_failed";
       logDiag("cloud", `nest auto-capture observer not running (${why})`);
     });
@@ -282,6 +288,7 @@ export function initNestCaptureManager(deviceId: string): () => void {
     offPolicy();
     void releaseMediaObserver(OBSERVER_OWNER);
     observerHeld = false;
+    observerFailed = false;
     activeDeviceId = null;
     queue.length = 0;
   };

@@ -245,6 +245,14 @@ try {
     truthy(issues.at(-1).body.includes('Echtheit: weicht vom gespeicherten Stand ab'), issues.at(-1).body);
     await send('/support/report', me, { ...body });
     truthy(!issues.at(-1).body.includes('Echtheit'), 'no fingerprint, no line');
+    // 3384g: the same messages, confirmed first by another person — not the reporter's confirmation.
+    const other = { ...body, note: 'gleich, anderer Mensch' };
+    const readO = readReportPayload(other).value;
+    const fpO = reportFingerprint(readO, zipEntryHashes(readO.media, createHash), createHash);
+    const sigBad = async (data) => Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, bad.priv, new TextEncoder().encode(data))).toString('base64');
+    eq((await send('/support/report-proof', bad, { fingerprint: fpO, signature: await sigBad(reportProofSignedString(bad.id, fpO)), public_key_jwk: bad.jwk })).status, 200, 'confirmed for the other');
+    await send('/support/report', me, { ...other, proof: fpO });
+    truthy(issues.at(-1).body.includes(`aber bestätigt für eine andere AL-ID (${alIds[bad.id]}), nicht für die meldende`), issues.at(-1).body);
   });
 } catch (err) {
   fail++;

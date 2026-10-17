@@ -54,6 +54,7 @@ import {
   guardianSettingFskField,
 } from "@/app/lib/guardian-grant-signing";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { isMyGuardianDevice, isClaimedGuardianDevice } from "@/app/lib/share-consent";
 import { forgetReportedCalendarSubs } from "@/app/lib/guardian-child-calendar-subs";
 
 /**
@@ -896,7 +897,8 @@ const refusalsSent = new Map<string, number>();
  * against the key it carries, which must certify itself for `guardianId` —
  * and a guardian state the server has confirmed („after the guardian pull").
  * Without both no receipt goes: an unconfirmed state can still turn, and a
- * stranger's frame must not make this device answer to any id it names.
+ * stranger's frame must not make this device answer to any id it names. The
+ * other reasons go only to a device of my guardians (3384d).
  *
  * @returns whether a receipt went out.
  */
@@ -914,7 +916,12 @@ export async function refuseGuardianDelivery(
   const guardianId = typeof args.guardianId === "string" ? args.guardianId : "";
   const deliveryAt = typeof args.deliveryAt === "string" && DELIVERY_AT_RE.test(args.deliveryAt) ? args.deliveryAt : "";
   if (!identity?.deviceId || !guardianId || !key || !deliveryAt) return false;
-  if (reason === "not_my_guardian") {
+  if (reason !== "not_my_guardian") {
+    // 3384d: `unsigned`/`unreadable` name the guardian from the frame itself,
+    // which nothing authenticates — only a device of my guardians gets one,
+    // or a stranger's frame makes this device sign to any id it names.
+    if (!isMyGuardianDevice(guardianId) && !isClaimedGuardianDevice(guardianId)) return false;
+  } else {
     if (!isVerwalterConfirmedByServer()) return false;
     const jwk = args.proof?.jwk && typeof args.proof.jwk === "object" ? (args.proof.jwk as JsonWebKey) : null;
     const sig = typeof args.proof?.signature === "string" ? args.proof.signature : "";

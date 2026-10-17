@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-capture-manager.ts
++++ b/src/app/lib/nest/nest-capture-manager.ts
+@@ -213,7 +213,7 @@
+   const needs = nestCaptureNeedsObserver(activeDeviceId);
+   // 3384e: a hold whose start failed is tried again on the next change, as
+   // before 3363a — the flag alone would wait for a toggle-off that never comes.
+-  if (needs === observerHeld && !(needs && observerFailed)) return;
++  if (needs === observerHeld) return;
+   observerHeld = needs;
+   observerFailed = false;
+   if (needs) {

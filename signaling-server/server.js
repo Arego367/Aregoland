@@ -23456,7 +23456,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           const r = db.exec(`SELECT al_id, confirmed_at FROM report_proofs WHERE fingerprint = ?`, [read.value.proof]);
           if (r[0]?.values.length) row = { alId: r[0].values[0][0], confirmedAt: r[0].values[0][1] };
         } catch {}
-        proofLine = reportProofLine({ claimed: read.value.proof, computed, row });
+        proofLine = reportProofLine({ claimed: read.value.proof, computed, row, reporterAlId: alId });
       }
       const made = await createSupportIssue({
         base: FORGEJO_BASE,
@@ -23701,8 +23701,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
     // The issue must carry the ticket — also with the row: a row from before
     // 3295n knows no issue, and the issue is what gets closed.
-    const carries = await issueCarriesTicket({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket });
+    // 3384i: an issue that is gone (deleted after 90 days) is closed — `issue_gone`,
+    // the one 404 the app counts as done; a wrong pair stays `ticket_unknown`.
+    const carries = await issueCarriesTicket({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket, missing: 'gone' });
     if (carries === null) return reply(502, { error: 'support_unreachable' });
+    if (carries === 'gone') {
+      try { db.run(`DELETE FROM support_tickets WHERE ticket = ?`, [ticket]); } catch {}
+      return reply(404, { error: 'issue_gone' });
+    }
     if (!carries) return reply(404, { error: 'ticket_unknown' });
     const closed = await closeSupportIssue({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, timeoutMs: 30_000 });
     if (!closed.ok) {

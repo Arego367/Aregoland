@@ -219,11 +219,29 @@ async function rewrite(rep: SavedReport): Promise<void> {
   changed();
 }
 
+/**
+ * 3384f: every change of a kept report reads it fresh and writes it back in
+ * one queue per report — a write from a copy read before a slow wait (the
+ * confirmation takes up to 20 s) would undo what landed meanwhile, e.g. the
+ * „sent" of a tap in that window. A report deleted meanwhile stays deleted.
+ */
+const writing = new Map<string, Promise<unknown>>();
+function updateSaved(id: string, change: (rep: SavedReport) => SavedReport): Promise<SavedReport | null> {
+  const run = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const rep = await getSavedReport(id);
+    if (!rep) return null;
+    const next = change(rep);
+    await rewrite(next);
+    return next;
+  });
+  writing.set(id, run);
+  void run.finally(() => { if (writing.get(id) === run) writing.delete(id); }).catch(() => {});
+  return run;
+}
+
 /** It went to us: when, under which ticket. */
 export async function markSavedReportSent(id: string, ticket: string | null, at = Date.now()): Promise<void> {
-  const rep = await getSavedReport(id);
-  if (!rep) return;
-  await rewrite({ ...rep, sentAt: at, ticket });
+  await updateSaved(id, (rep) => ({ ...rep, sentAt: at, ticket }));
 }
 
 /**
@@ -253,15 +271,16 @@ async function proveOnce(rep: SavedReport, items?: ReadonlyArray<ReportItem>): P
     });
     const signed = await signReportProof(fingerprint);
     if (!signed) return rep;
-    proof = { ...signed, confirmedAt: null, confirmedAlId: null };
-    rep = { ...rep, proof };
-    await rewrite(rep);
+    const fresh: ReportProof = { ...signed, confirmedAt: null, confirmedAlId: null };
+    proof = fresh;
+    rep = (await updateSaved(rep.id, (r) => ({ ...r, proof: r.proof ?? fresh }))) ?? rep;
+    proof = rep.proof ?? fresh;
   }
   if (proof.confirmedAt === null) {
     const c = await confirmReportProof(proof);
     if (c) {
-      rep = { ...rep, proof: { ...proof, confirmedAt: c.confirmedAt, confirmedAlId: c.alId } };
-      await rewrite(rep);
+      const confirmed: ReportProof = { ...proof, confirmedAt: c.confirmedAt, confirmedAlId: c.alId };
+      rep = (await updateSaved(rep.id, (r) => ({ ...r, proof: confirmed }))) ?? rep;
     }
   }
   return rep;

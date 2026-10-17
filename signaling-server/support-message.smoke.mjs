@@ -680,7 +680,9 @@ try {
     eq((await done(null, { ticket, issue }, '10.0.8.2')).status, 401, 'no session');
     eq((await done(k, { ticket: 'zz', issue }, '10.0.8.3')).status, 400, 'a broken ticket');
     eq((await done(g, { ticket, issue }, '10.0.8.4')).status, 404, 'another person');
-    eq((await done(k, { ticket, issue: issue + 1 }, '10.0.8.5')).status, 404, 'the wrong issue');
+    const wrong = await done(k, { ticket, issue: issue + 1 }, '10.0.8.5');
+    eq(wrong.status, 404, 'the wrong issue');
+    eq((await wrong.json()).error, 'ticket_unknown', 'the wrong issue is no „gone" (3384i)');
     eq(closes.length, 0, 'nothing closed by a refusal');
     eq((await done(k, { ticket, issue }, '10.0.8.6')).status, 200, 'closed');
     const c = closes.at(-1);
@@ -691,6 +693,13 @@ try {
     eq((await handOver({ ticket, text: 'zu spät' })).status, 404, 'a reply to the closed request finds no ticket');
     eq((await done(k, { ticket, issue }, '10.0.8.7')).status, 200, 'closing twice is closed');
     eq((await followUp(k, { ticket, issue, text: 'doch noch' }, '10.0.8.8', rid(20))).status, 404, 'no follow-up on a closed request');
+    // 3384i: its issue deleted (after 90 days) — `issue_gone`, the one 404 the app takes as closed.
+    const r2 = await send(k, { text: 'Längst weg' }, '10.0.8.9');
+    const old = await r2.json();
+    issues.delete(old.issue);
+    const gone = await done(k, { ticket: old.ticket, issue: old.issue }, '10.0.8.10');
+    eq(gone.status, 404, 'a deleted issue');
+    eq((await gone.json()).error, 'issue_gone', 'said as gone');
   });
 
   // ── 3295o: „Hast du gefunden, was du suchst?" ─────────────────────────────

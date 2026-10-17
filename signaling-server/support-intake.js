@@ -419,7 +419,7 @@ export function readSupportFollowup(payload) {
  * only the sending device ever held — together with its issue is the proof
  * that the caller wrote it. `true`, `false`, or `null` when Forgejo did not answer.
  */
-export async function issueCarriesTicket({ base, repo, token, issue, ticket, requireOpen = false, fetchFn = fetch, timeoutMs = 15_000 }) {
+export async function issueCarriesTicket({ base, repo, token, issue, ticket, requireOpen = false, missing = false, fetchFn = fetch, timeoutMs = 15_000 }) {
   if (!token || !repo) return null;
   let res;
   try {
@@ -430,7 +430,8 @@ export async function issueCarriesTicket({ base, repo, token, issue, ticket, req
   } catch {
     return null;
   }
-  if (res.status === 404) return false;
+  // 3384i: `missing` is what a deleted issue answers — `false` unless the caller tells it apart.
+  if (res.status === 404) return missing;
   if (!res.ok) return null;
   let it = null;
   try { it = await res.json(); } catch { return null; }
