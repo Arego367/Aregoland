@@ -1,0 +1,11 @@
+--- a/src/app/components/settings/FamilyTab.tsx
++++ b/src/app/components/settings/FamilyTab.tsx
+@@ -3913,7 +3913,7 @@
+                             nur von einem bestätigten Gerät (device_not_verified). Gesperrt mit
+                             dem Grund, statt als Zustell-Fehler zu scheitern. */}
+                         <Button variant="primary" size="sm" className="flex-1" onClick={() => void handleAcceptRequest(req)}
+-                          disabled={!trusted}
++                          disabled={false /* mutant 3385d: unconfirmed device not locked */}
+                           aria-describedby={!trusted ? `inbox-gesperrt-${req.id}` : inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}>
+                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                         </Button>

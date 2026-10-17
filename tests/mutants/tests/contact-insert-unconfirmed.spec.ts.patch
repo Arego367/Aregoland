@@ -1,0 +1,11 @@
+--- a/src/app/components/ContactDetailModal.tsx
++++ b/src/app/components/ContactDetailModal.tsx
+@@ -1005,7 +1005,7 @@
+                   <button
+                     key={child.childId}
+                     onClick={() => handleInsertAtChild(child)}
+-                    disabled={!!insertingChildId || !trusted}
++                    disabled={!!insertingChildId} // mutant 3385d: unconfirmed device not locked
+                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
+                     aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: childLabel(child) })}
+                   >
