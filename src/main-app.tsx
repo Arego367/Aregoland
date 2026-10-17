@@ -296,13 +296,19 @@
     // die Shell liegt lokal, ein Precache/Netz-first-Navigations-SW ist unnötig
     // und der Push läuft nativ (FCM), nicht über den Web-Push-SW.
     if (isAppDomain && "serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        // A failed registration (private mode, blocked SW, 404) must not become
-        // an unhandled rejection; the push probe notes it (web push needs the SW).
+      // A failed registration (private mode, blocked SW, 404) must not become
+      // an unhandled rejection; the push probe notes it (web push needs the SW).
+      const registerSw = () => {
         navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err: unknown) => {
           logDiag("push", "sw_register_failed", err instanceof Error ? err.message : String(err));
         });
-      });
+      };
+      // 3192h: main.tsx loads this module only after the mirror restore, the
+      // device vault and the IDB restore — by then `load` has usually fired,
+      // and a bare load listener never ran: no service worker, so no reminder
+      // with the app closed on any device that had not registered one before.
+      if (document.readyState === "complete") registerSw();
+      else window.addEventListener("load", registerSw, { once: true });
     }
     // 799: Den Browser bitten, unseren Origin-Speicher NICHT bei Platznot zu
     // räumen (localStorage + IndexedDB sind der einzige Stand — der Server

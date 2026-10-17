@@ -242,6 +242,22 @@ const statischeImporte = (inhalt) =>
         `${icon} steht im Manifest, wird von keiner Quelldatei angefordert und ist NICHT in globIgnores — es liegt dann umsonst im Vorrat jedes Erstbesuchers`);
     }
   }
+  // 3192h: eine Seite, die nginx als `error_page` ausliefert, kommt IMMER mit
+  // ihrem Fehler-Status — auch auf direkte Anfrage. Im Vorrat liesse sie jede
+  // Installation des Service Workers scheitern (`bad-precaching-response`):
+  // kein Service Worker, keine Erinnerung bei geschlossener App. Nach der Form
+  // gefragt: jede `error_page`-Seite aus deploy/, die in public/ liegt.
+  {
+    const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
+    const confs = ["deploy/nginx/aregoland.conf", "deploy/space-domains/seite.conf.vorlage"].map(lies).join("\n");
+    const fehlerSeiten = [...new Set([...confs.matchAll(/^\s*error_page\s+[\d\s]+\/([\w.-]+\.html);/gm)].map((m) => m[1]))];
+    warnPoint(fehlerSeiten.length > 0, "In deploy/ steht keine error_page-Zeile mehr — das Muster passt nicht mehr");
+    const oeffentlich = new Set(readdirSync(path.join(root, "public")));
+    for (const seite of fehlerSeiten) {
+      warnPoint(!oeffentlich.has(seite) || globIgnores.includes(`'${seite}'`),
+        `${seite} ist eine nginx-Fehlerseite (Status 404) und fehlt in globIgnores — der Service Worker liesse sich dann nirgends installieren`);
+    }
+  }
   // Dasselbe fuer die Teil-Vorschaubilder (`og:image`/`twitter:image`, Deckblatt
   // 1787). Ein Sammler, der sie beim Teilen eines Links holt, benutzt keinen
   // Service Worker — kein Nutzer der App fordert sie je an, sie gehoeren also

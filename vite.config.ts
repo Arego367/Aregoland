@@ -1607,6 +1607,11 @@ export default defineConfig(({ command }) => ({
         // Festgehalten ist die Zusicherung in `tests/bundle-split.smoke.mjs`
         // (Paarung Teil-Bild <-> Vorrat), nicht in dieser Zeile allein.
         globIgnores: [
+          // 3192h: nginx liefert die 404-Seite (2961h) mit Status 404 aus —
+          // auch auf direkte Anfrage. Im Vorrat liess sie jede Installation des
+          // Service Workers scheitern (`bad-precaching-response`), und ohne ihn
+          // kam keine Erinnerung bei geschlossener App.
+          '404.html',
           '**/locale-*.js',
           'pwa-512x512.png', 'maskable-512x512.png',
           'og-image.jpg', 'twitter-card.jpg',
