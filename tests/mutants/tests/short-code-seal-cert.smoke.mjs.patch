@@ -1,0 +1,11 @@
+--- a/src/app/auth/share.ts
++++ b/src/app/auth/share.ts
+@@ -540,7 +540,7 @@
+       // the proof, and dropped the pairing as one without evidence.
+       if (parsed.seal_cert) {
+         const { learnSealCert } = await import('@/app/lib/learned-identity-keys');
+-        await learnSealCert(p.deviceId, p.publicKeyJwk, parsed.seal_cert).catch(() => false);
++        void learnSealCert; /* mutant 3202ab: the code's seal cert is not learned */
+       }
+     } catch {
+       /* Blob unlesbar (falscher/abweichender Code) → Payload-Werte behalten. */

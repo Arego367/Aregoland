@@ -28,6 +28,7 @@ import { isDeviceId } from '@/app/auth/crypto';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
+import type { SealCert } from '@/app/lib/device-seal-key';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
 import { getAccountKeyCertSig, getAccountDeviceBindingSig } from '@/app/lib/account-key-cert';
 // 1057c: Der Kurzcode trägt eine Altersstufe (zeigen ab 12, einlösen ab 16). Der
@@ -40,6 +41,23 @@ import { isFieldVisibleTo, NEW_CONTACT_CATEGORIES } from '@/app/lib/privacy-visi
 // lifetime, and the outbox chain leads back to this file (a static import made
 // `contact-outbox` evaluate before `delivery-pipeline` had its constants).
 const loadPairingOffers = () => import('@/app/lib/pairing-offers');
+
+/**
+ * 3202ab: the seal-key certificate of the device a code is made for, or null.
+ * A device whose identity key lives in the Android keystore cannot open a blob
+ * sealed to that key — only one sealed to its seal key. The redeemer learns that
+ * key from nowhere else before its pairing goes out, so the code carries it.
+ * Only for the device's own identity (a profile's code has no seal key here).
+ */
+async function ownSealCertFor(deviceId: string): Promise<SealCert | null> {
+  if (loadIdentity()?.deviceId !== deviceId) return null;
+  try {
+    const { ensureSealCert } = await import('@/app/lib/device-seal-key');
+    return await ensureSealCert();
+  } catch {
+    return null;
+  }
+}
 
 // Zeichenvorrat des 6-Zeichen-Kurzcodes — identisch zum CHARSET des Servers
 // (server.js: ohne verwechselbare Zeichen I/O/0/1). 366x: der Client erzeugt den
@@ -388,6 +406,8 @@ export class ShortCodeRegisterError extends Error {
 
 export async function registerShortCode(payload: ContactSharePayload): Promise<RegisteredShortCode> {
   const { mintIssuedPairingKey } = await loadPairingOffers();
+  // 3202ab: on a keystore device, the key the redeemer seals my pairing to.
+  const sealCert = await ownSealCertFor(payload.deviceId);
   const sealedContent = {
     displayName: payload.displayName,
     // The short AL-ID always travels (it is public; a recommendation carries it too).
@@ -396,6 +416,7 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<R
     // in his pairing, and only then does this device connect (`pairing-offers.ts`).
     // Sealed with the code like the name — the server never sees it.
     pairing_key: mintIssuedPairingKey(),
+    ...(sealCert ? { seal_cert: sealCert } : {}),
   };
   // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (+ Signal-Bundle).
   const publicPayload: ContactSharePayload = { ...payload, displayName: '' };
@@ -506,7 +527,7 @@ export async function redeemShortCode(
   if (typeof sealed === 'string' && sealed) {
     try {
       const json = await decryptStringWithCode(normalized, sealed);
-      const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_key?: unknown };
+      const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_key?: unknown; seal_cert?: unknown };
       if (typeof parsed.displayName === 'string' && parsed.displayName) p.displayName = parsed.displayName;
       // 2943 (H MED 4): same normalisation as the decode door (a claim, see there).
       const sealedAlId = normalizeAlId(parsed.al_id);
@@ -514,6 +535,13 @@ export async function redeemShortCode(
       // 1859: kept for the issuer — the pairing sent to him proves it. A code of
       // an older app has none; the pairing then arrives there without proof.
       (await loadPairingOffers()).rememberRedeemedPairingKey(p.deviceId, parsed.pairing_key);
+      // 3202ab: learned (checked against the issuer's own key) BEFORE the pairing
+      // goes out — sealed to the identity key, a keystore issuer could not open
+      // the proof, and dropped the pairing as one without evidence.
+      if (parsed.seal_cert) {
+        const { learnSealCert } = await import('@/app/lib/learned-identity-keys');
+        await learnSealCert(p.deviceId, p.publicKeyJwk, parsed.seal_cert).catch(() => false);
+      }
     } catch {
       /* Blob unlesbar (falscher/abweichender Code) → Payload-Werte behalten. */
     }
