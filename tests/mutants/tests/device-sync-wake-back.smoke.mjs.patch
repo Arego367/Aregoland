@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync.ts
++++ b/src/app/lib/device-sync.ts
+@@ -1166,7 +1166,7 @@
+     // + (gedrosselt) die Geräte-Liste auffrischen, um neu verknüpfte Geräte zu finden.
+     this.mesh?.nudgeAll();
+     this.maybeReseed();
+-    if (opts.wakeBack !== false) this.wakeOwnDevices();
++    this.wakeOwnDevices();
+   }
+ 
+   // ── Bekannte eigene Geräte (für den Weckruf) ─────────────────────────────────

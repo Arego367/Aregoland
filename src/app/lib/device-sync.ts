@@ -701,7 +701,7 @@ class DeviceSyncManager {
   private readonly onOnline = () => this.nudge();
   private readonly onSwMessage = (ev: MessageEvent) => {
     if (ev?.data && typeof ev.data === "object" && (ev.data as any).type === "push-device-sync") {
-      this.nudge();
+      this.nudge({ wakeBack: false });
     }
   };
   /**
@@ -720,7 +720,7 @@ class DeviceSyncManager {
   private readonly onSessionToken = () => this.refreshOwnDevices();
   private readonly onNativeWakeup = (ev: Event) => {
     const detail = (ev as CustomEvent<{ kind?: string }>).detail;
-    if (detail?.kind === "sync") this.nudge();
+    if (detail?.kind === "sync") this.nudge({ wakeBack: false });
   };
 
   /** Startet Sync wenn EUDI-Hash + Identität verfügbar sind. Idempotent. */
@@ -1145,8 +1145,16 @@ class DeviceSyncManager {
    * stillen Sync-Weckruf hin: die device-sync-WS unverzüglich (ohne Backoff-
    * Wartezeit) wieder aufbauen UND die anderen Geräte ihrerseits wecken, damit
    * sich beide im Raum treffen. Outbox/Snapshot ziehen dann das Wartende nach.
+   *
+   * 3358: A received sync wake-up (`wakeBack: false`) never wakes back. Its
+   * sender is awake — it just sent — and the pair room meets without a second
+   * push. Waking back made two siblings ping-pong (each wake-up thawed the other,
+   * whose nudge woke the first again, bounded only by WAKE_THROTTLE_MS): 25-90
+   * wake-ups per start in the diagnose reports. The same rule as the silent
+   * message wake-ups (`shouldWakeBack` in use-p2p-handlers.ts). What is still
+   * owed to a sibling goes out on the heal tick (pending outbox / first snapshot).
    */
-  private nudge(): void {
+  private nudge(opts: { wakeBack?: boolean } = {}): void {
     if (this.stopped) {
       // 607g (Befund 1): Der Anker kam evtl. erst nach dem Boot-Versuch (Selbst-
       // Verifikation ohne Reload / verspätet persistierter Anker) — beim nächsten
@@ -1158,7 +1166,7 @@ class DeviceSyncManager {
     // + (gedrosselt) die Geräte-Liste auffrischen, um neu verknüpfte Geräte zu finden.
     this.mesh?.nudgeAll();
     this.maybeReseed();
-    this.wakeOwnDevices();
+    if (opts.wakeBack !== false) this.wakeOwnDevices();
   }
 
   // ── Bekannte eigene Geräte (für den Weckruf) ─────────────────────────────────
