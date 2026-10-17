@@ -3,8 +3,11 @@ import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
   Download, SquareArrowRight, Link2, ArrowUpRight,
   Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText,
+  ArrowLeft, Home, Star, Newspaper, Package, type LucideIcon,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
+import SectionTile, { type SectionTileTone } from "./SectionTile";
+import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
 import { mailtoHref } from "../lib/mailto-href";
 import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
@@ -110,6 +113,8 @@ interface SiteBlock {
   email?: string;
   hours?: string;
   invite?: string;
+  /** 3312az: oben offen statt als Kachel — fehlt es, steht nur Willkommen offen. */
+  open?: boolean;
   items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
 }
 
@@ -255,16 +260,7 @@ function ZurApp({ programme }: { programme: Download[] }) {
   const mehrfach = (p: Plattform) => mitPlattform.filter((x) => x.plattform === p).length > 1;
   const endung = (name: string) => name.slice(name.lastIndexOf("."));
 
-  const appKnopf = (ref?: React.Ref<HTMLAnchorElement>) => (
-    <a
-      ref={ref}
-      href={APP_ADRESSE}
-      className={buttonClasses({ variant: "primary", size: "lg", block: true, className: "gap-2 rounded-full min-h-[52px] text-base" })}
-    >
-      <SquareArrowRight size={18} aria-hidden="true" />
-      App öffnen
-    </a>
-  );
+  const appKnopf = (ref?: React.Ref<HTMLAnchorElement>) => <AppKnopf knopfRef={ref} />;
 
   return (
     <>
@@ -325,22 +321,62 @@ function ZurApp({ programme }: { programme: Download[] }) {
         )}
       </section>
 
-      {/* Die feste Leiste. Die Seite hält unten so viel Platz frei, wie sie hoch
-          ist (`pb-24` am Rahmen), damit sie nie die Rechts-Verweise der
-          Fußzeile verdeckt. „Weniger Bewegung“: ohne Gleiten. */}
-      <div
-        {...(leiste ? {} : INERT)}
-        aria-hidden={leiste ? undefined : true}
-        data-app-leiste={leiste ? "an" : "aus"}
-        className={`fixed inset-x-0 bottom-0 z-20 transition-transform duration-200 motion-reduce:transition-none ${leiste ? "translate-y-0" : "translate-y-[110%]"}`}
-      >
-        <div className="mx-auto max-w-[960px] px-3.5 pt-2.5 pb-3.5 bg-gradient-to-t from-background from-70% to-transparent">
-          {appKnopf()}
-        </div>
-      </div>
+      <AppLeiste sichtbar={leiste} />
     </>
   );
 }
+
+/** Der Link „App öffnen“ im Aussehen des Knopfs (0.1.7) — in der Karte und in der Leiste derselbe. */
+function AppKnopf({ knopfRef }: { knopfRef?: React.Ref<HTMLAnchorElement> }) {
+  return (
+    <a
+      ref={knopfRef}
+      href={APP_ADRESSE}
+      className={buttonClasses({ variant: "primary", size: "lg", block: true, className: "gap-2 rounded-full min-h-[52px] text-base" })}
+    >
+      <SquareArrowRight size={18} aria-hidden="true" />
+      App öffnen
+    </a>
+  );
+}
+
+/**
+ * Die feste Leiste unten. Versteckt ist sie `inert`; „weniger Bewegung“: ohne
+ * Gleiten. Sie MISST ihre eigene Höhe und legt sie als `--app-leiste-h` an die
+ * Seite — der Rahmen hält unten genau so viel plus 16 px frei (3312az, card
+ * 0.1.102 piece 7). Bis dahin stand dort fest `pb-24` (96 px) gegen eine
+ * Leiste von 106 px; dass die Fußzeile frei blieb, lag nur an ihrem eigenen
+ * Innenabstand. Mit größerer Schrift wächst die Leiste — der Platz jetzt mit.
+ */
+function AppLeiste({ sichtbar }: { sichtbar: boolean }) {
+  const leisteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = leisteRef.current;
+    if (!el) return;
+    const setze = () => document.documentElement.style.setProperty("--app-leiste-h", `${el.offsetHeight}px`);
+    setze();
+    if (typeof ResizeObserver === "undefined") return;
+    const beobachter = new ResizeObserver(setze);
+    beobachter.observe(el);
+    return () => beobachter.disconnect();
+  }, []);
+  return (
+    <div
+      ref={leisteRef}
+      {...(sichtbar ? {} : INERT)}
+      aria-hidden={sichtbar ? undefined : true}
+      data-app-leiste={sichtbar ? "an" : "aus"}
+      className={`fixed inset-x-0 bottom-0 z-20 transition-transform duration-200 motion-reduce:transition-none ${sichtbar ? "translate-y-0" : "translate-y-[110%]"}`}
+    >
+      <div className="mx-auto max-w-[960px] px-3.5 pt-2.5 pb-3.5 bg-gradient-to-t from-background from-70% to-transparent">
+        <AppKnopf />
+      </div>
+    </div>
+  );
+}
+
+/** Der Platz unten, den die Leiste braucht: ihre gemessene Höhe plus 16 px. */
+const LEISTEN_PLATZ = { paddingBottom: "calc(var(--app-leiste-h, 106px) + 16px)" } as const;
 
 // ── Dateien nach Art (3312ae, card 0.1.102 piece 6) ──────────────────────────
 
@@ -645,8 +681,14 @@ function Fusszeile({
             Abschnitt, den es nicht gibt, wäre ein „geht nicht" ohne Grund
             (**P14**) — und auf einer Seite, an der fast nichts an ist, wären
             das die meisten. */}
+        {/* 3312az: Impressum und Rechtstexte des Hauses stehen in „Rechtliches“
+            (`#recht`). Das Impressum ist damit von jeder Seite aus einen Tipp
+            weit — auch aus jedem Fenster (§ 5 DDG: unmittelbar erreichbar). */}
+        <a href="#recht" className={FUSS_LINK}>
+          Impressum dieses Hauses
+        </a>
         {hatDatenschutz && (
-          <a href="#recht-datenschutz" className={FUSS_LINK}>
+          <a href="#recht" className={FUSS_LINK}>
             Datenschutz dieses Hauses
           </a>
         )}
@@ -665,6 +707,94 @@ function Fusszeile({
         ))}
       </div>
     </div>
+  );
+}
+
+// ── Die erste Seite bleibt kurz (3312az, card 0.1.102 piece 7) ──────────────
+
+/**
+ * Wie der Besucher die Kacheln sehen will — groß mit Vorschau oder klein.
+ * Nur in diesem Browser: kein Konto, kein Server, kein Cookie.
+ */
+const KACHEL_GROESSE_KEY = localKey("aregoland_public_kachel_groesse", {
+  stays: "device",
+  why: "Eine Ansichts-Wahl des Besuchers einer öffentlichen Haus-Seite — nur in diesem Browser, ohne Konto, nichts geht an einen Server.",
+});
+
+/** Ein Bereich der Seite: oben offen, als Kachel, oder allein in seinem Fenster. */
+interface Bereich {
+  /** Zugleich die Adresse des Fensters: `#<id>`. */
+  id: string;
+  titel: string;
+  /** Die Überschrift, wenn er oben offen steht — `null`: keine (Willkommen ohne eigene). */
+  ueberschrift: string | null;
+  ton: SectionTileTone;
+  icon: LucideIcon;
+  vorschau: string;
+  anzahl?: number;
+  offen: boolean;
+  inhalt: React.ReactNode;
+}
+
+/** Welches Fenster die Adresse verlangt. Alte Anker der Rechtstexte führen nach „Rechtliches“. */
+function fensterAusAdresse(): string {
+  if (typeof location === "undefined") return "";
+  let roh = "";
+  try { roh = decodeURIComponent(location.hash.slice(1)); } catch { return ""; }
+  return roh.startsWith("recht") ? "recht" : roh;
+}
+
+/** Die zugeklappten Bereiche als Kacheln — so viele je Reihe, wie Platz ist. */
+function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
+  bereiche: Bereich[];
+  gross: boolean;
+  onGroesse: (gross: boolean) => void;
+  onOeffne: (id: string) => void;
+  kachelRefs: React.MutableRefObject<Record<string, HTMLButtonElement | null>>;
+}) {
+  // Sichtbar 36 px hoch, getroffen 44 px: der unsichtbare Rand oben und unten
+  // liegt über nichts anderem (0.3).
+  // Kein `overflow-hidden` an der Gruppe: es schnitte genau diesen Rand ab.
+  const wahl = (an: boolean, seite: "s" | "e") =>
+    `relative min-h-9 px-3 text-xs ${seite === "s" ? "rounded-s-full" : "rounded-e-full"} before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent font-semibold" : "text-fg-muted"}`;
+  return (
+    <section aria-label="Bereiche">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs text-fg-muted">Bereiche</p>
+        <div role="group" aria-label="Größe der Kacheln" className="inline-flex border border-line-strong rounded-full">
+          <button type="button" aria-pressed={gross} onClick={() => onGroesse(true)} className={wahl(gross, "s")}>Groß</button>
+          <button type="button" aria-pressed={!gross} onClick={() => onGroesse(false)} className={wahl(!gross, "e")}>Klein</button>
+        </div>
+      </div>
+      <div
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${gross ? 150 : 104}px, 1fr))` }}
+      >
+        {bereiche.map((b) => (
+          <button
+            key={b.id}
+            ref={(el) => { kachelRefs.current[b.id] = el; }}
+            type="button"
+            onClick={() => onOeffne(b.id)}
+            data-kachel={b.id}
+            className={`flex flex-col items-start text-start bg-surface border border-line rounded-2xl p-3 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${gross ? "min-h-28" : "min-h-[84px]"}`}
+          >
+            <SectionTile icon={b.icon} tone={b.ton} className={gross ? "w-[34px] h-[34px] rounded-lg" : "w-[30px] h-[30px] rounded-lg"} />
+            <span className={`mt-2 font-semibold break-words ${gross ? "text-sm" : "text-[13px]"}`}>
+              {b.titel}
+              {b.anzahl !== undefined && (
+                <span className="ms-1.5 inline-block align-middle px-2 py-0.5 text-[10px] font-semibold rounded-full bg-surface-2 text-fg-muted">
+                  {b.anzahl}
+                </span>
+              )}
+            </span>
+            {gross && b.vorschau && (
+              <span className="mt-0.5 text-xs text-fg-muted leading-snug line-clamp-2 break-words">{b.vorschau}</span>
+            )}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -701,6 +831,55 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [slug]);
+
+  // 3312az: ein Bereich als eigenes Fenster — die Adresse `#<bereich>` sagt
+  // welches. Zurück im Browser führt auf die erste Seite, ein Gründer kann
+  // direkt auf `…#termine` verweisen.
+  const [fenster, setFenster] = useState(fensterAusAdresse);
+  const [gross, setGross] = useState(() => readLocal(KACHEL_GROESSE_KEY) !== "klein");
+  const vonDerSeite = useRef(false);
+  const seitenScroll = useRef(0);
+  const zuletztOffen = useRef("");
+  const kachelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const fensterTitelRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const folge = () => setFenster(fensterAusAdresse());
+    window.addEventListener("hashchange", folge);
+    return () => window.removeEventListener("hashchange", folge);
+  }, []);
+
+  // Ins Fenster: nach oben, der Fokus auf seinen Titel. Zurück: dorthin, wo
+  // man war, und der Fokus wieder auf die Kachel, von der man kam.
+  useEffect(() => {
+    if (fenster) {
+      zuletztOffen.current = fenster;
+      window.scrollTo(0, 0);
+      fensterTitelRef.current?.focus();
+    } else if (zuletztOffen.current) {
+      const id = zuletztOffen.current;
+      zuletztOffen.current = "";
+      if (vonDerSeite.current) window.scrollTo(0, seitenScroll.current);
+      vonDerSeite.current = false;
+      kachelRefs.current[id]?.focus({ preventScroll: true });
+    }
+  }, [fenster]);
+
+  const oeffne = (id: string) => {
+    vonDerSeite.current = true;
+    seitenScroll.current = window.scrollY;
+    window.location.hash = id;
+  };
+  const zurueck = () => {
+    if (vonDerSeite.current) { window.history.back(); return; }
+    // Direkt über `…#bereich` gekommen: es gibt kein „davor“ auf dieser Seite.
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setFenster("");
+  };
+  const setzeGroesse = (g: boolean) => {
+    setGross(g);
+    writeLocalBackground(KACHEL_GROESSE_KEY, g ? "gross" : "klein");
+  };
 
   if (loading) {
     return (
@@ -811,10 +990,333 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
     ["recht:widerruf", "Widerruf"],
   ] as const).filter(([id]) => (blocks[id]?.text ?? "").trim().length > 0);
 
+  // 3312az: „oben offen“ entscheidet der Gründer je Baustein; ohne Angabe steht
+  // nur Willkommen offen. Spiegel von `siteBlockOffen` (space-site-publish.ts).
+  const offen = (id: string) =>
+    typeof blocks[id]?.open === "boolean" ? !!blocks[id]!.open : id === "willkommen";
+
+  // ── Die Bereiche, in fester Reihenfolge ────────────────────────────────────
+  // Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein steht
+  // weder offen noch als Kachel da.
+  const bereiche: Bereich[] = [];
+
+  if (blocks.willkommen?.heading || blocks.willkommen?.text) {
+    bereiche.push({
+      id: "willkommen", titel: blocks.willkommen.heading || "Willkommen",
+      ueberschrift: blocks.willkommen.heading || null, ton: "teal", icon: Home,
+      vorschau: blocks.willkommen.text ?? "", offen: offen("willkommen"),
+      inhalt: blocks.willkommen.text ? <Absaetze text={blocks.willkommen.text} /> : null,
+    });
+  }
+
+  if (linkEintraege.length > 0) {
+    bereiche.push({
+      id: "links", titel: "Links", ueberschrift: "Links", ton: "blue", icon: Link2,
+      vorschau: linkEintraege.map((l) => l.title).join(" · "), offen: offen("links"),
+      inhalt: <LinkListe items={linkEintraege} />,
+    });
+  }
+
+  if (blocks.angebot && (blocks.angebot.items?.length ?? 0) > 0) {
+    // 3312x: die eigene Überschrift des Hauses, sonst wie bisher.
+    const titel = blocks.angebot.heading?.trim() || "Was wir machen";
+    bereiche.push({
+      id: "angebot", titel, ueberschrift: titel, ton: "amber", icon: Star,
+      vorschau: blocks.angebot.items!.map((e) => e.title).filter(Boolean).join(" · "), offen: offen("angebot"),
+      inhalt: (
+        <div className="space-y-2">
+          {blocks.angebot.items!.map((eintrag, i) => (
+            <div key={i} className="bg-surface border border-line rounded-xl p-4">
+              {eintrag.title && <h3 className="text-sm font-bold mb-1">{eintrag.title}</h3>}
+              {eintrag.text && (
+                <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{eintrag.text}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      ),
+    });
+  }
+
+  // 3312ab (card 0.1.102 piece 5): der Weg ins Haus — nur mit allen drei
+  // Angaben. Knopf-Beschriftung und die Zeilen darunter stehen fest:
+  // Beitritte nimmt der Gründer immer von Hand an (6.7).
+  if (beitreten) {
+    bereiche.push({
+      id: "beitreten", titel: beitreten.heading!, ueberschrift: beitreten.heading!, ton: "violet", icon: UserPlus,
+      vorschau: "Haus beitreten", offen: offen("beitreten"),
+      inhalt: (
+        <>
+          <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-line mb-3">{beitreten.text}</p>
+          <a
+            href={beitreten.invite}
+            className={buttonClasses({ variant: "primary", size: "md", block: true, className: "gap-2" })}
+          >
+            <UserPlus size={16} aria-hidden="true" />
+            Haus beitreten
+          </a>
+          <p className="text-xs text-fg-muted text-center mt-2">
+            Der Gründer nimmt dich von Hand auf. Das kann etwas dauern.
+          </p>
+          <p className="text-[11.5px] text-fg-muted text-center mt-0.5">öffnet app.aregoland.eu</p>
+        </>
+      ),
+    });
+  }
+
+  const k = blocks.kontakt;
+  if (k && (k.address || k.phone || k.email || k.hours)) {
+    bereiche.push({
+      id: "kontakt", titel: "Kontakt", ueberschrift: "Kontakt", ton: "blue", icon: MapPin,
+      vorschau: [k.address?.split("\n")[0], k.phone, k.email].filter(Boolean).join(" · "), offen: offen("kontakt"),
+      inhalt: (
+        <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
+          {k.address && (
+            <div>
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
+              <p className="text-sm text-fg-muted whitespace-pre-line">{k.address}</p>
+            </div>
+          )}
+          {k.phone && (
+            <div>
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Telefon</p>
+              {/* 3312o: Telefon und E-Mail sind Felder, kein Freitext —
+                  darum ein Link, ohne Ausnahme von „Text bleibt Text“. */}
+              <a href={`tel:${k.phone.replace(/[^\d+]/g, "")}`} className={KONTAKT_LINK}>
+                {k.phone}
+              </a>
+            </div>
+          )}
+          {k.email && (
+            <div>
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+                <MessageSquare size={10} aria-hidden="true" />E-Mail
+              </p>
+              {/* 3347r: linked only as ONE plain address — a field with
+                  `?cc=…` or a second recipient stays text (mailto-href.ts). */}
+              {mailtoHref(k.email) ? (
+                <a href={mailtoHref(k.email)!} className={`${KONTAKT_LINK} break-all`}>
+                  {k.email}
+                </a>
+              ) : (
+                <p className="text-sm text-fg-muted break-all">{k.email}</p>
+              )}
+            </div>
+          )}
+          {k.hours && (
+            <div>
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+                <Clock size={10} aria-hidden="true" />Öffnungszeiten
+              </p>
+              <p className="text-sm text-fg-muted whitespace-pre-line">{k.hours}</p>
+            </div>
+          )}
+        </div>
+      ),
+    });
+  }
+
+  if (blocks.news && (blocks.news.items?.length ?? 0) > 0) {
+    const erster = blocks.news.items![0];
+    bereiche.push({
+      id: "news", titel: "Neuigkeiten", ueberschrift: "Neuigkeiten", ton: "violet", icon: Newspaper,
+      anzahl: blocks.news.items!.length,
+      vorschau: [erster.title, erster.date && formatDate(erster.date)].filter(Boolean).join(" · "), offen: offen("news"),
+      inhalt: (
+        <div className="space-y-3">
+          {blocks.news.items!.map((beitrag, i) => (
+            <article key={i} className="bg-surface border border-line rounded-xl p-4">
+              {beitrag.date && (
+                <p className="text-[11px] text-accent mb-1.5 flex items-center gap-1.5">
+                  <Calendar size={11} aria-hidden="true" />
+                  {formatDate(beitrag.date)}
+                </p>
+              )}
+              {beitrag.title && <h3 className="text-sm font-bold mb-1">{beitrag.title}</h3>}
+              {beitrag.text && (
+                <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{beitrag.text}</p>
+              )}
+            </article>
+          ))}
+        </div>
+      ),
+    });
+  }
+
+  if (zeigeTermine) {
+    const naechster = upcomingEvents[0];
+    bereiche.push({
+      id: "termine", titel: "Termine", ueberschrift: "Termine", ton: "pink", icon: Calendar,
+      anzahl: upcomingEvents.length,
+      vorschau: `Nächster: ${naechster.title} · ${formatDate(naechster.event_date)}`, offen: offen("termine"),
+      inhalt: (
+        <div className="space-y-3">
+          {upcomingEvents.map((ev) => (
+            <div key={ev.post_id} className="bg-surface border border-line rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1.5 text-xs text-icon-pink">
+                <Calendar size={12} aria-hidden="true" />
+                <span>{formatDate(ev.event_date)}</span>
+                {ev.event_time && (
+                  <>
+                    <span className="mx-1 text-fg-muted">·</span>
+                    <Clock size={11} aria-hidden="true" />
+                    <span>{ev.event_time}{ev.event_end_time ? ` – ${ev.event_end_time}` : ""}</span>
+                  </>
+                )}
+              </div>
+              <h3 className="text-sm font-bold mb-1">{ev.title}</h3>
+              {ev.event_location && (
+                <p className="text-[11px] text-fg-muted mb-2 flex items-center gap-1">
+                  <MapPin size={10} aria-hidden="true" />{ev.event_location}
+                </p>
+              )}
+              {ev.description && (
+                <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{ev.description}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      ),
+    });
+  }
+
+  // Dateien — Card 6.94. Was hier steht, hat der GRÜNDER Datei für Datei
+  // freigegeben; eine Ableitung aus der Raum-Sicht gibt es nicht. Seit 3312ae
+  // nach Art: Bilder, Videos, Zum Laden (card 0.1.102 piece 6).
+  if (zeigeDateien) {
+    const nBilder = offeneDateien.filter((d) => hatEndung(d.file_name, BILD_ENDUNGEN)).length;
+    const nVideos = offeneDateien.filter((d) => hatEndung(d.file_name, VIDEO_ENDUNGEN)).length;
+    const nLaden = offeneDateien.length - nBilder - nVideos;
+    bereiche.push({
+      id: "dateien", titel: "Dateien", ueberschrift: "Dateien", ton: "indigo", icon: Package,
+      vorschau: [
+        nBilder > 0 && `${nBilder} ${nBilder === 1 ? "Bild" : "Bilder"}`,
+        nVideos > 0 && `${nVideos} ${nVideos === 1 ? "Video" : "Videos"}`,
+        nLaden > 0 && `${nLaden} zum Laden`,
+      ].filter(Boolean).join(" · "),
+      offen: offen("dateien"),
+      inhalt: <DateienBaustein dateien={offeneDateien} />,
+    });
+  }
+
+  // „Rechtliches“ (Aras, 3312aw): Impressum und die Rechtstexte in EINER Kachel,
+  // nie oben offen. Das Impressum steht IMMER — eine Seite unter unserer Domain
+  // ohne Verantwortlichen gibt es nicht (§ 5 DDG); es ist damit auch das, was
+  // von einer Seite übrig bleibt, an der sonst nichts an ist.
+  const impressumKasten = (
+    <>
+      <div className="bg-surface border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Verantwortlich</p>
+          <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.name}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
+          <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.address}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+            <MessageSquare size={10} aria-hidden="true" />Kontakt
+          </p>
+          <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.contact}</p>
+        </div>
+        {impressum.vertretung && (
+          <div>
+            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Vertreten durch</p>
+            <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.vertretung}</p>
+          </div>
+        )}
+        {impressum.register && (
+          <div>
+            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Register</p>
+            <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.register}</p>
+          </div>
+        )}
+        {/* „Umsatzsteuer", nicht „USt-IdNr." (1435): die haeufigste wahre
+            Angabe kleiner Haeuser ist eine VERNEINUNG — „Kleinunternehmer
+            nach § 19 UStG, keine Umsatzsteuer-Identifikationsnummer".
+            Unter einer Ueberschrift, die eine Nummer ankuendigt, stuende
+            sie schief. Die neutrale Ueberschrift traegt beides. */}
+        {impressum.ustid && (
+          <div>
+            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Umsatzsteuer</p>
+            <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.ustid}</p>
+          </div>
+        )}
+      </div>
+      <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />} className="mt-3">
+        Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und
+        Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
+      </NoticeBox>
+    </>
+  );
+  bereiche.push({
+    id: "recht", titel: "Rechtliches", ueberschrift: "Rechtliches", ton: "green", icon: FileText,
+    vorschau: ["Impressum", ...rechtstexte.map(([, titel]) => titel)].join(" · "), offen: false,
+    inhalt: (
+      <div className="space-y-8">
+        <section>
+          <BlockTitel>Impressum</BlockTitel>
+          {impressumKasten}
+        </section>
+        {rechtstexte.map(([id, titel]) => (
+          <section key={id} id={id.replace(":", "-")}>
+            <BlockTitel>{titel}</BlockTitel>
+            <LangerText text={blocks[id]!.text!} titel={titel} />
+          </section>
+        ))}
+      </div>
+    ),
+  });
+
+  const fussZeile = (
+    // Die Fußzeile steht auf JEDER Seite und in jedem Fenster: der Verweis auf
+    // unsere Rechtsseiten ist unsere Pflicht, nicht die des Gründers, und hängt
+    // darum an keiner Bedingung.
+    <Fusszeile
+      hausName={space.name}
+      hatDatenschutz={rechtstexte.some(([id]) => id === "recht:datenschutz")}
+    />
+  );
+
+  // ── Ein Bereich allein, in seinem Fenster ──────────────────────────────────
+  const imFenster = bereiche.find((b) => b.id === fenster);
+  if (imFenster) {
+    return (
+      <div className="min-h-screen bg-background text-fg font-sans" style={zeigeApp ? LEISTEN_PLATZ : undefined}>
+        <div className="mx-auto max-w-[960px]">
+          <div className="sticky top-0 z-10 bg-background border-b border-line flex items-center gap-1 px-1.5 py-1">
+            <button
+              type="button"
+              onClick={zurueck}
+              aria-label="Zurück"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />
+            </button>
+            <h1 ref={fensterTitelRef} tabIndex={-1} className="text-lg font-bold text-fg truncate focus:outline-none">
+              {imFenster.titel}
+            </h1>
+          </div>
+          <div className="px-4 py-6">
+            {imFenster.inhalt}
+          </div>
+          {fussZeile}
+        </div>
+        {/* In einem Fenster steht die Leiste von Anfang an (card 0.1.102 piece 7). */}
+        {zeigeApp && <AppLeiste sichtbar />}
+      </div>
+    );
+  }
+
+  const oben = bereiche.filter((b) => b.offen);
+  const zu = bereiche.filter((b) => !b.offen);
+
   return (
-    // Mit „Zur App“ hält die Seite unten den Platz der festen Leiste frei, damit
-    // sie nie die Rechts-Verweise der Fußzeile verdeckt (card 0.1.102).
-    <div className={`min-h-screen bg-background text-fg font-sans${zeigeApp ? " pb-24" : ""}`}>
+    // Mit „Zur App“ hält die Seite unten den Platz der festen Leiste frei —
+    // ihre gemessene Höhe plus 16 px —, damit sie nie die Rechts-Verweise der
+    // Fußzeile verdeckt (card 0.1.102).
+    <div className="min-h-screen bg-background text-fg font-sans" style={zeigeApp ? LEISTEN_PLATZ : undefined}>
       <div className="mx-auto max-w-[960px]">
 
         {/* ── Kopf ────────────────────────────────────────────────── */}
@@ -854,7 +1356,6 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
           </div>
         </div>
 
-        {/* ── Die Bausteine, in fester Reihenfolge ─────────────────── */}
         <div className="px-4 py-6 space-y-8">
 
           {/* Die Beschreibung des Hauses (3312o): gespeichert war sie immer, auf
@@ -866,241 +1367,22 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
 
           {zeigeApp && <ZurApp programme={programme} />}
 
-          {/* Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein
-              stuende sonst als leerer Abschnitt bzw. als leere Karte auf der
-              Seite. Der Server nimmt das seit 1435 gar nicht mehr an; hier
-              steht der Riegel fuer die Zeilen, die es vorher schon gab. */}
-          {(blocks.willkommen?.heading || blocks.willkommen?.text) && (
-            <section>
-              {blocks.willkommen.heading && <BlockTitel>{blocks.willkommen.heading}</BlockTitel>}
-              {blocks.willkommen.text && <Absaetze text={blocks.willkommen.text} />}
-            </section>
-          )}
-
-          {linkEintraege.length > 0 && (
-            <section>
-              <BlockTitel>Links</BlockTitel>
-              <LinkListe items={linkEintraege} />
-            </section>
-          )}
-
-          {blocks.angebot && (blocks.angebot.items?.length ?? 0) > 0 && (
-            <section>
-              {/* 3312x: die eigene Überschrift des Hauses, sonst wie bisher. */}
-              <BlockTitel>{blocks.angebot.heading?.trim() || "Was wir machen"}</BlockTitel>
-              <div className="space-y-2">
-                {blocks.angebot.items!.map((eintrag, i) => (
-                  <div key={i} className="bg-surface border border-line rounded-xl p-4">
-                    {eintrag.title && <h3 className="text-sm font-bold mb-1">{eintrag.title}</h3>}
-                    {eintrag.text && (
-                      <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{eintrag.text}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 3312ab (card 0.1.102 piece 5): der Weg ins Haus — nur mit allen
-              drei Angaben. Knopf-Beschriftung und die Zeilen darunter stehen
-              fest: Beitritte nimmt der Gründer immer von Hand an (6.7). */}
-          {beitreten && (
-            <section>
-              <BlockTitel>{beitreten.heading}</BlockTitel>
-              <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-line mb-3">{beitreten.text}</p>
-              <a
-                href={beitreten.invite}
-                className={buttonClasses({ variant: "primary", size: "md", block: true, className: "gap-2" })}
-              >
-                <UserPlus size={16} aria-hidden="true" />
-                Haus beitreten
-              </a>
-              <p className="text-xs text-fg-muted text-center mt-2">
-                Der Gründer nimmt dich von Hand auf. Das kann etwas dauern.
-              </p>
-              <p className="text-[11.5px] text-fg-muted text-center mt-0.5">öffnet app.aregoland.eu</p>
-            </section>
-          )}
-
-          {blocks.kontakt && (blocks.kontakt.address || blocks.kontakt.phone || blocks.kontakt.email || blocks.kontakt.hours) && (
-            <section>
-              <BlockTitel>Kontakt</BlockTitel>
-              <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
-                {blocks.kontakt.address && (
-                  <div>
-                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
-                    <p className="text-sm text-fg-muted whitespace-pre-line">{blocks.kontakt.address}</p>
-                  </div>
-                )}
-                {blocks.kontakt.phone && (
-                  <div>
-                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Telefon</p>
-                    {/* 3312o: Telefon und E-Mail sind Felder, kein Freitext —
-                        darum ein Link, ohne Ausnahme von „Text bleibt Text“. */}
-                    <a href={`tel:${blocks.kontakt.phone.replace(/[^\d+]/g, "")}`} className={KONTAKT_LINK}>
-                      {blocks.kontakt.phone}
-                    </a>
-                  </div>
-                )}
-                {blocks.kontakt.email && (
-                  <div>
-                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-                      <MessageSquare size={10} aria-hidden="true" />E-Mail
-                    </p>
-                    {/* 3347r: linked only as ONE plain address — a field with
-                        `?cc=…` or a second recipient stays text (mailto-href.ts). */}
-                    {mailtoHref(blocks.kontakt.email) ? (
-                      <a href={mailtoHref(blocks.kontakt.email)!} className={`${KONTAKT_LINK} break-all`}>
-                        {blocks.kontakt.email}
-                      </a>
-                    ) : (
-                      <p className="text-sm text-fg-muted break-all">{blocks.kontakt.email}</p>
-                    )}
-                  </div>
-                )}
-                {blocks.kontakt.hours && (
-                  <div>
-                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-                      <Clock size={10} aria-hidden="true" />Öffnungszeiten
-                    </p>
-                    <p className="text-sm text-fg-muted whitespace-pre-line">{blocks.kontakt.hours}</p>
-                  </div>
-                )}
-              </div>
-            </section>
-          )}
-
-          {blocks.news && (blocks.news.items?.length ?? 0) > 0 && (
-            <section>
-              <BlockTitel>Neuigkeiten</BlockTitel>
-              <div className="space-y-3">
-                {blocks.news.items!.map((beitrag, i) => (
-                  <article key={i} className="bg-surface border border-line rounded-xl p-4">
-                    {beitrag.date && (
-                      <p className="text-[11px] text-accent mb-1.5 flex items-center gap-1.5">
-                        <Calendar size={11} aria-hidden="true" />
-                        {formatDate(beitrag.date)}
-                      </p>
-                    )}
-                    {beitrag.title && <h3 className="text-sm font-bold mb-1">{beitrag.title}</h3>}
-                    {beitrag.text && (
-                      <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{beitrag.text}</p>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {zeigeTermine && (
-            <section>
-              <BlockTitel>Termine</BlockTitel>
-              <div className="space-y-3">
-                {upcomingEvents.map((ev) => (
-                  <div key={ev.post_id} className="bg-surface border border-line rounded-xl p-4">
-                    <div className="flex items-center gap-2 mb-1.5 text-xs text-icon-pink">
-                      <Calendar size={12} aria-hidden="true" />
-                      <span>{formatDate(ev.event_date)}</span>
-                      {ev.event_time && (
-                        <>
-                          <span className="mx-1 text-fg-muted">·</span>
-                          <Clock size={11} aria-hidden="true" />
-                          <span>{ev.event_time}{ev.event_end_time ? ` – ${ev.event_end_time}` : ""}</span>
-                        </>
-                      )}
-                    </div>
-                    <h3 className="text-sm font-bold mb-1">{ev.title}</h3>
-                    {ev.event_location && (
-                      <p className="text-[11px] text-fg-muted mb-2 flex items-center gap-1">
-                        <MapPin size={10} aria-hidden="true" />{ev.event_location}
-                      </p>
-                    )}
-                    {ev.description && (
-                      <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{ev.description}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Dateien — Card 6.94. Was hier steht, hat der GRÜNDER Datei für Datei
-              freigegeben; eine Ableitung aus der Raum-Sicht gibt es nicht. Seit
-              3312ae nach Art: Bilder, Videos, Zum Laden (card 0.1.102 piece 6). */}
-          {zeigeDateien && (
-            <section>
-              <BlockTitel>Dateien</BlockTitel>
-              <DateienBaustein dateien={offeneDateien} />
-            </section>
-          )}
-
-          {rechtstexte.map(([id, titel]) => (
-            <section key={id} id={id.replace(":", "-")}>
-              <BlockTitel>{titel}</BlockTitel>
-              <LangerText text={blocks[id]!.text!} titel={titel} />
+          {/* Oben offen: was der Gründer so gewählt hat, in fester Reihenfolge. */}
+          {oben.map((b) => (
+            <section key={b.id} id={`bereich-${b.id}`}>
+              {b.ueberschrift && <BlockTitel>{b.ueberschrift}</BlockTitel>}
+              {b.inhalt}
             </section>
           ))}
 
-          {/* Das Impressum steht IMMER — eine Seite unter unserer Domain ohne
-              Verantwortlichen gibt es nicht (§ 5 DDG). Es ist damit auch das,
-              was von einer Seite übrig bleibt, an der sonst nichts an ist: kurz,
-              vollständig, und kein Hinweis auf etwas, das fehlt. */}
-          <section>
-            <BlockTitel>Impressum</BlockTitel>
-            <div className="bg-surface border border-line rounded-xl p-5 space-y-4">
-              <div>
-                <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Verantwortlich</p>
-                <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.name}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
-                <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.address}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-                  <MessageSquare size={10} aria-hidden="true" />Kontakt
-                </p>
-                <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.contact}</p>
-              </div>
-              {impressum.vertretung && (
-                <div>
-                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Vertreten durch</p>
-                  <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.vertretung}</p>
-                </div>
-              )}
-              {impressum.register && (
-                <div>
-                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Register</p>
-                  <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.register}</p>
-                </div>
-              )}
-              {/* „Umsatzsteuer", nicht „USt-IdNr." (1435): die haeufigste wahre
-                  Angabe kleiner Haeuser ist eine VERNEINUNG — „Kleinunternehmer
-                  nach § 19 UStG, keine Umsatzsteuer-Identifikationsnummer".
-                  Unter einer Ueberschrift, die eine Nummer ankuendigt, stuende
-                  sie schief. Die neutrale Ueberschrift traegt beides. */}
-              {impressum.ustid && (
-                <div>
-                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Umsatzsteuer</p>
-                  <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.ustid}</p>
-                </div>
-              )}
-            </div>
-            <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />} className="mt-3">
-              Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und
-              Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
-            </NoticeBox>
-          </section>
+          {/* Alles andere zugeklappt — eine Kachel öffnet den Bereich als Fenster. */}
+          {zu.length > 0 && (
+            <Kacheln bereiche={zu} gross={gross} onGroesse={setzeGroesse} onOeffne={oeffne} kachelRefs={kachelRefs} />
+          )}
 
         </div>
 
-        {/* Die Fußzeile steht auf JEDER Seite, auch auf der fast leeren: der
-            Verweis auf unsere Rechtsseiten ist unsere Pflicht, nicht die des
-            Gründers, und hängt darum an keiner Bedingung. */}
-        <Fusszeile
-          hausName={space.name}
-          hatDatenschutz={rechtstexte.some(([id]) => id === "recht:datenschutz")}
-        />
+        {fussZeile}
       </div>
     </div>
   );

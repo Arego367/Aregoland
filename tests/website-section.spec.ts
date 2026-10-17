@@ -253,6 +253,45 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     expect(JSON.parse(body.payload_json ?? '{}').invite).toBe('https://app.aregoland.eu/?invite=AB23CD');
   });
 
+  test('3312az: „oben offen / zugeklappt“ je Baustein — der Schalter schickt nur das, das Blatt behält es', async ({ page }) => {
+    await mount(page, 'teils');
+    // Willkommen ist an und steht ohne Angabe offen; Kontakt ist aus — dort kein Schalter.
+    const offen = page.locator(HOST).getByRole('button', { name: 'Willkommen: oben offen' });
+    await expect(offen).toHaveAttribute('aria-pressed', 'true');
+    await expect(offen).toHaveText('oben offen');
+    await expect(page.locator(HOST).getByRole('button', { name: 'Kontakt: oben offen' })).toHaveCount(0);
+    // Das Impressum hat keinen — es steht immer in „Rechtliches“.
+    await expect(page.locator(HOST).getByRole('button', { name: 'Impressum: oben offen' })).toHaveCount(0);
+
+    await offen.click();
+    await page.waitForTimeout(400);
+    let raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    let blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks, 'ohne Rückfrage: es ändert nicht, WAS hinausgeht').toHaveLength(1);
+    const body = blocks[0].body as { block_id?: string; enabled?: boolean; payload_json?: string };
+    expect(body.block_id).toBe('willkommen');
+    expect(body.enabled).toBe(true);
+    expect(JSON.parse(body.payload_json ?? '{}')).toEqual({ heading: 'Holz, das bleibt', text: 'Seit 1998.', open: false });
+
+    // Den Stand nachladen, wie es der echte `onGeaendert` beim Server tut: jetzt „zugeklappt“.
+    await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).nachladen());
+    const zu = page.locator(HOST).getByRole('button', { name: 'Willkommen: oben offen' });
+    await expect(zu).toHaveAttribute('aria-pressed', 'false');
+    await expect(zu).toHaveText('zugeklappt');
+
+    // Das Blatt speichert den Text — und lässt „zugeklappt“, wie es war.
+    await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Text').fill('Seit 1998. Und weiter.');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await expect(blatt).toBeHidden();
+    raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks).toHaveLength(2);
+    const gespeichert = JSON.parse((blocks[1].body as { payload_json: string }).payload_json);
+    expect(gespeichert).toEqual({ heading: 'Holz, das bleibt', text: 'Seit 1998. Und weiter.', open: false });
+  });
+
   test('kein toter Knopf: der Stift öffnet wirklich etwas', async ({ page }) => {
     await mount(page, 'leer');
     await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();

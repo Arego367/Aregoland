@@ -48,11 +48,14 @@ const HAUS = {
     blocks: {
       kopf: {},
       willkommen: { heading: 'Holz, das bleibt', text: 'Seit 1998 bauen wir Möbel nach Maß.' },
-      angebot: { items: [{ title: 'Möbel nach Maß', text: 'Geplant für Ihren Raum.' }] },
-      kontakt: { address: 'Am Mühlgraben 14', phone: '05624 / 91 44 08', email: 'kontakt@example.org', hours: 'Mo–Do 7:30–17:00' },
-      news: { items: [{ title: 'Betriebsurlaub', text: 'Die Werkstatt bleibt zu.', date: '2026-08-18' }] },
-      termine: {},
-      dateien: {},
+      // 3312az: alles „oben offen“, damit der Lauf dieselben Stellen misst wie
+      // vor dem Zuklappen; „Rechtliches“ steht immer als Kachel (und wird unten
+      // zusätzlich in seinem Fenster gemessen).
+      angebot: { items: [{ title: 'Möbel nach Maß', text: 'Geplant für Ihren Raum.' }], open: true },
+      kontakt: { address: 'Am Mühlgraben 14', phone: '05624 / 91 44 08', email: 'kontakt@example.org', hours: 'Mo–Do 7:30–17:00', open: true },
+      news: { items: [{ title: 'Betriebsurlaub', text: 'Die Werkstatt bleibt zu.', date: '2026-08-18' }], open: true },
+      termine: { open: true },
+      dateien: { open: true },
       'recht:datenschutz': { text: 'Kurzer Datenschutz-Text zum Anriss.' },
       impressum: { name: 'Tischlerei Vogt', address: 'Am Mühlgraben 14', contact: 'kontakt@example.org' },
     },
@@ -63,11 +66,11 @@ const HAUS = {
 // sieht statt nur den ersten Bildschirm.
 test.use({ viewport: { width: 1280, height: 2400 } });
 
-async function oeffne(page: Page, schema: 'dark' | 'light' | 'no-preference'): Promise<void> {
+async function oeffne(page: Page, schema: 'dark' | 'light' | 'no-preference', fenster = ''): Promise<void> {
   await page.emulateMedia({ colorScheme: schema });
   await page.route('**/public-space/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HAUS) }));
-  await page.goto('/tischlerei-vogt');
+  await page.goto(`/tischlerei-vogt${fenster}`);
   await page.waitForSelector('h1');
   await page.waitForTimeout(150);
 }
@@ -224,8 +227,8 @@ test('Jede Farbe der Seite kommt aus einer Theme-Variablen (P3)', async ({ page 
  * der steht in keinem Vorfahren. Er wird darum an echten Bildpunkten gemessen —
  * genau darum steht das Verfahren unten und nicht bloss ein Vermerk.
  */
-async function textKontraste(page: Page) {
-  return page.evaluate(() => {
+async function textKontraste(page: Page, mitBanner = true) {
+  return page.evaluate((mitBanner) => {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 1;
     const ctx = cv.getContext('2d', { willReadFrequently: true })!;
@@ -258,7 +261,9 @@ async function textKontraste(page: Page) {
       return grund;
     };
 
-    const banner = document.querySelector('h1')!.parentElement!.parentElement!;
+    // Der Banner wird eigens gemessen (kopfKontraste). Im Fenster eines
+    // Bereichs (3312az) steht kein Banner — dort zählt alles.
+    const banner = mitBanner ? document.querySelector('h1')!.parentElement!.parentElement! : document.createElement('div');
     const out: { text: string; ratio: number; size: number; bold: boolean; noetig: number }[] = [];
     for (const el of [...document.querySelectorAll('#root p, #root span, #root h1, #root h2, #root h3, #root h4, #root button, #root a, #root label')]) {
       if (banner.contains(el)) continue;
@@ -285,7 +290,7 @@ async function textKontraste(page: Page) {
       });
     }
     return out;
-  });
+  }, mitBanner);
 }
 
 /**
@@ -408,5 +413,18 @@ for (const schema of ['dark', 'light'] as const) {
     expect(risse, `unter WCAG-AA: ${JSON.stringify(risse, null, 1)}`).toEqual([]);
     const kopfRisse = kopf.filter((k) => k.ratio < k.noetig);
     expect(kopfRisse, `Kopf unter WCAG-AA: ${JSON.stringify(kopfRisse, null, 1)}`).toEqual([]);
+  });
+}
+
+/* 3312az: Impressum und Rechtstexte stehen jetzt im Fenster „Rechtliches“
+ * (`#recht`) — dort wird dieselbe Messung gefahren. */
+for (const schema of ['dark', 'light'] as const) {
+  test(`Kontrast WCAG-AA im Fenster „Rechtliches“ — Fassung „${schema}"`, async ({ page }) => {
+    await oeffne(page, schema, '#recht');
+    await expect(page.getByRole('heading', { name: 'Rechtliches', level: 1 })).toBeVisible();
+    const texte = await textKontraste(page, false);
+    expect(texte.length, 'im Fenster nichts zu messen').toBeGreaterThan(8);
+    const risse = texte.filter((t) => t.ratio < t.noetig);
+    expect(risse, `unter WCAG-AA: ${JSON.stringify(risse, null, 1)}`).toEqual([]);
   });
 }

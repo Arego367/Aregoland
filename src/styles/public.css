@@ -48,3 +48,16 @@
 /* Aufgabe 3347r — der E-Mail-Link der Kontakt-Zeile (`mailtoHref`). Traegt
  * keine Klassen; steht hier, weil der Waechter jede Buendel-Datei verlangt. */
 @source '../app/lib/mailto-href.ts';
+/* Aufgabe 3312az — die Kacheln der zugeklappten Bereiche: `SectionTile` mit den
+ * Palette-Klassen (palette-color.ts). Die Speicher-Tür (local-store.ts) hält die
+ * Wahl „Groß/Klein“ des Besuchers; sie zieht die Tresor-Dateien mit ins Bündel
+ * (gemessen: +0,2 kB, der Tresor selbst läuft auf dieser Seite nie an). Keine
+ * davon trägt Klassen für die Seite — sie stehen hier, weil der Wächter jede
+ * Bündel-Datei verlangt. */
+@source '../app/components/SectionTile.tsx';
+@source '../app/lib/palette-color.ts';
+@source '../app/lib/local-store.ts';
+@source '../app/lib/vault/local-vault.ts';
+@source '../app/lib/vault/header.ts';
+@source '../app/lib/vault/dense.ts';
+@source '../app/lib/vault/sync-crypto.ts';

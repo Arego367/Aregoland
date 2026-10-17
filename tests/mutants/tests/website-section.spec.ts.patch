@@ -1,0 +1,12 @@
+diff --git a/src/app/components/spaces/WebsiteBlockSheet.tsx b/src/app/components/spaces/WebsiteBlockSheet.tsx
+--- a/src/app/components/spaces/WebsiteBlockSheet.tsx
++++ b/src/app/components/spaces/WebsiteBlockSheet.tsx
+@@ -247,7 +247,7 @@
+   /** Was beim Speichern hinausginge — genau das, was auch geprüft wird. */
+   function baueNutzlast(w: Werte = werte): SiteBlockPayload {
+     // 3312az: „oben offen" ist kein Feld des Blatts — es bleibt, wie es war.
+-    const offen = typeof payload.open === "boolean" ? { open: payload.open } : {};
++    const offen = {};
+     if (istListe) {
+       return {
+         ...offen,

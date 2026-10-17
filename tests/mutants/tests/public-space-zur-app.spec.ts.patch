@@ -1,12 +1,12 @@
 diff --git a/src/app/components/PublicSpace.tsx b/src/app/components/PublicSpace.tsx
 --- a/src/app/components/PublicSpace.tsx
 +++ b/src/app/components/PublicSpace.tsx
-@@ -686,7 +686,7 @@
+@@ -1365,7 +1365,7 @@
              <p className="text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</p>
            )}
  
 -          {zeigeApp && <ZurApp programme={programme} />}
 +          {false && zeigeApp && <ZurApp programme={programme} />}
  
-           {/* Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein
-               stuende sonst als leerer Abschnitt bzw. als leere Karte auf der
+           {/* Oben offen: was der Gründer so gewählt hat, in fester Reihenfolge. */}
+           {oben.map((b) => (

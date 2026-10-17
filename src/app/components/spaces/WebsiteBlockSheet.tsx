@@ -246,8 +246,11 @@ export default function WebsiteBlockSheet({
 
   /** Was beim Speichern hinausginge — genau das, was auch geprüft wird. */
   function baueNutzlast(w: Werte = werte): SiteBlockPayload {
+    // 3312az: „oben offen" ist kein Feld des Blatts — es bleibt, wie es war.
+    const offen = typeof payload.open === "boolean" ? { open: payload.open } : {};
     if (istListe) {
       return {
+        ...offen,
         // 3312x: Felder neben der Liste (die Überschrift von „Angebot“) gehen mit.
         ...Object.fromEntries((formular.felder ?? []).map((f) => [f.key, w[f.key] ?? ""])),
         items: eintraege
@@ -255,9 +258,10 @@ export default function WebsiteBlockSheet({
           .map((e) => Object.fromEntries(listenFelder.map((f) => [f.key, e[f.key] ?? ""]))),
       } as SiteBlockPayload;
     }
-    return Object.fromEntries(
-      (formular.felder ?? []).map((f) => [f.key, w[f.key] ?? ""]),
-    ) as SiteBlockPayload;
+    return {
+      ...offen,
+      ...Object.fromEntries((formular.felder ?? []).map((f) => [f.key, w[f.key] ?? ""])),
+    } as SiteBlockPayload;
   }
 
   const nutzlast = baueNutzlast();

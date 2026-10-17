@@ -53,6 +53,8 @@
 //      gekappt wie jedes Feld, allein kein Inhalt.
 //  14. „HAUS BEITRETEN" (3312ab): nur `https://app.aregoland.eu/?invite=<Kurzcode>`,
 //      öffentlich nur mit allen drei Angaben.
+//  15. „OBEN OFFEN" (3312az): `open` nur als Wahrheitswert und nur bei den
+//      Bausteinen, die oben stehen können.
 //  11. DIE UMSATZSTEUER-ANGABE IST EIN SATZ, KEINE NUMMER (1435). Die häufigste
 //      wahre Angabe eines kleinen Hauses ist eine Verneinung
 //      („Kleinunternehmer nach § 19 UStG …", 74 Zeichen). Mit der früheren
@@ -636,6 +638,27 @@ seedeHaus();
   );
   const gelesen = (await seite()).json?.site?.blocks?.beitreten;
   check(gelesen && gelesen.invite === '', 'Lesen: eine fremde Adresse aus der Tabelle geht nicht hinaus');
+}
+
+// ── 15. „oben offen" je Baustein (3312az) ────────────────────────────────────
+//
+// Der Gründer wählt, welche Bausteine oben offen stehen. Das Feld kommt nur als
+// Wahrheitswert durch und nur bei den Bausteinen, die oben stehen können — ein
+// Impressum oder ein Rechtstext bekommt es nicht, ein Text statt `true` auch nicht.
+{
+  check((await setze(await signiere({ blockId: 'termine', enabled: true, payload: { open: true } }))).status === 200,
+    'Termine „oben offen": angenommen (reiner Schalter mit open)');
+  check((await setze(await signiere({ blockId: 'kontakt', enabled: true, payload: { email: 'a@example.org', open: false } }))).status === 200,
+    'Kontakt „zugeklappt": angenommen');
+  check((await setze(await signiere({ blockId: 'recht:agb', enabled: true, payload: { text: 'AGB', open: true } }))).status === 200,
+    'AGB mit open: angenommen, aber …');
+  check((await setze(await signiere({ blockId: 'news', enabled: true, payload: { items: [{ title: 'X', text: '', date: '' }], open: 'ja' } }))).status === 200,
+    'Neuigkeiten mit open als Text: angenommen, aber …');
+  const bl = (await seite()).json?.site?.blocks ?? {};
+  check(bl.termine?.open === true, 'Termine trägt open: true auf der Seite');
+  check(bl.kontakt?.open === false, 'Kontakt trägt open: false auf der Seite');
+  check(!('open' in (bl['recht:agb'] ?? {})), '… ein Rechtstext bekommt kein open (er steht immer in „Rechtliches")');
+  check(!('open' in (bl.news ?? {})), '… ein Text statt Wahrheitswert kommt nicht durch');
 }
 
 // ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────

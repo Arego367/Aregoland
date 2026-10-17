@@ -109,7 +109,25 @@ export interface SiteBlockPayload {
   hours?: string;
   /** 3312ab: „Haus beitreten" — `https://app.aregoland.eu/?invite=<Kurzcode>`. */
   invite?: string;
+  /** 3312az: steht der Baustein oben offen statt als Kachel? Fehlt es, gilt {@link siteBlockOffen}. */
+  open?: boolean;
   items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
+}
+
+/**
+ * 3312az (card 0.1.102 piece 7): die Bausteine, die „oben offen" stehen
+ * können. Spiegel von `SITE_OFFEN_BLOCKS` in `signaling-server/server.js`.
+ * Impressum, Zur App, die Kopfzeile und die Rechtstexte haben ihren festen
+ * Platz und darum keinen Schalter.
+ */
+export const SITE_OFFEN_BAUSTEINE: readonly SiteBlockId[] = [
+  "willkommen", "links", "angebot", "beitreten", "kontakt", "news", "termine", "dateien",
+];
+
+/** Steht dieser Baustein oben offen? Ohne Angabe nur Willkommen (Aras, 3312aw). */
+export function siteBlockOffen(blockId: SiteBlockId, payload?: SiteBlockPayload): boolean {
+  if (!SITE_OFFEN_BAUSTEINE.includes(blockId)) return false;
+  return typeof payload?.open === "boolean" ? payload.open : blockId === "willkommen";
 }
 
 /**

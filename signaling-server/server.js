@@ -12396,6 +12396,15 @@ function siteEinladungGueltig(url) {
   return typeof url === 'string' && /^https:\/\/app\.aregoland\.eu\/\?invite=[A-HJ-NP-Z2-9]{6}$/.test(url);
 }
 
+/**
+ * 3312az (card 0.1.102 piece 7): Bausteine, die „oben offen" stehen dürfen —
+ * der Gründer wählt je Baustein `open: true/false`. Alle anderen stehen als
+ * Kachel. Impressum, Zur App, Kopfzeile und die Rechtstexte sind nicht dabei:
+ * sie haben ihren festen Platz (oben bzw. in der Kachel „Rechtliches").
+ * Fehlt die Angabe, entscheidet die Seite (nur Willkommen steht dann offen).
+ */
+const SITE_OFFEN_BLOCKS = new Set(['willkommen', 'links', 'angebot', 'beitreten', 'kontakt', 'news', 'termine', 'dateien']);
+
 function sanitizeSiteBlockPayload(blockId, roh) {
   const spec = SITE_BLOCKS.get(blockId);
   if (!spec) return null;
@@ -12429,6 +12438,7 @@ function sanitizeSiteBlockPayload(blockId, roh) {
     for (const [feld, max] of Object.entries(spec.kopf ?? {})) {
       ergebnis[feld] = typeof quelle[feld] === 'string' ? quelle[feld].slice(0, max) : '';
     }
+    if (SITE_OFFEN_BLOCKS.has(blockId) && typeof quelle.open === 'boolean') ergebnis.open = quelle.open;
     return ergebnis;
   }
 
@@ -12439,6 +12449,8 @@ function sanitizeSiteBlockPayload(blockId, roh) {
   // 3312ab: eine Einladung, die nicht unsere Form hat, geht nie hinaus — auch
   // nicht aus einer Zeile, die an der Schreib-Prüfung vorbei in die Tabelle kam.
   if (blockId === 'beitreten' && !siteEinladungGueltig(sauber.invite)) sauber.invite = '';
+  // 3312az: „oben offen" — nur ein Wahrheitswert, nur bei den Bausteinen, die es kennen.
+  if (SITE_OFFEN_BLOCKS.has(blockId) && typeof quelle.open === 'boolean') sauber.open = quelle.open;
   return sauber;
 }
 

@@ -51,15 +51,17 @@ function haus(blocks: Record<string, unknown>) {
   };
 }
 
+// 3312az: die Bausteine stehen hier „oben offen“ — dieser Lauf prüft ihren
+// Inhalt auf der ersten Seite; Kacheln und Fenster prüft public-space-zuklappen.spec.ts.
 const ALLES = {
   app: {},
   dateien: {},
   willkommen: { heading: 'Wir bauen noch', text: 'Aregoland wird gerade gebaut.' },
-  links: { items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }] },
-  angebot: { heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }] },
-  beitreten: { heading: 'Deine Wünsche', text: 'So geht es:\n1. Auf „Haus beitreten“ tippen.', invite: 'https://app.aregoland.eu/?invite=AB23CD' },
-  kontakt: { phone: '0151 / 506 319', email: 'info@aregoland.de' },
-  news: { items: Array.from({ length: 8 }, (_, i) => ({ title: `Beitrag ${i}`, text: 'Text '.repeat(80), date: '2026-10-01' })) },
+  links: { items: [{ title: 'Unser erstes Video', url: 'https://www.youtube.com/watch?v=abc' }], open: true },
+  angebot: { heading: 'Das gibt es schon', items: [{ title: 'Chat und Anrufe', text: '' }], open: true },
+  beitreten: { heading: 'Deine Wünsche', text: 'So geht es:\n1. Auf „Haus beitreten“ tippen.', invite: 'https://app.aregoland.eu/?invite=AB23CD', open: true },
+  kontakt: { phone: '0151 / 506 319', email: 'info@aregoland.de', open: true },
+  news: { items: Array.from({ length: 8 }, (_, i) => ({ title: `Beitrag ${i}`, text: 'Text '.repeat(80), date: '2026-10-01' })), open: true },
 };
 
 async function oeffne(page: Page, blocks: Record<string, unknown>) {
@@ -154,10 +156,12 @@ test.describe('Android-Handy', () => {
 
 test.describe('Haus beitreten — Gegenprobe', () => {
   test('ohne Text oder mit einer fremden Adresse steht der Baustein nicht da', async ({ page }) => {
-    await oeffne(page, { beitreten: { heading: 'Komm dazu', text: '', invite: 'https://app.aregoland.eu/?invite=AB23CD' } });
+    await oeffne(page, { beitreten: { heading: 'Komm dazu', text: '', invite: 'https://app.aregoland.eu/?invite=AB23CD', open: true } });
     await expect(page.getByRole('link', { name: 'Haus beitreten' })).toHaveCount(0);
-    await oeffne(page, { beitreten: { heading: 'Komm dazu', text: 'Hallo', invite: 'https://boese.example/?invite=AB23CD' } });
+    await oeffne(page, { beitreten: { heading: 'Komm dazu', text: 'Hallo', invite: 'https://boese.example/?invite=AB23CD', open: true } });
     await expect(page.getByRole('link', { name: 'Haus beitreten' })).toHaveCount(0);
+    // … und auch nicht als Kachel (3312az).
+    await expect(page.locator('[data-kachel="beitreten"]')).toHaveCount(0);
   });
 });
 
@@ -183,7 +187,7 @@ test.describe('Dateien nach Art', () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
     await page.route('https://cloud.example.org/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
     await page.route('**/public-space/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...haus({ dateien: {} }), downloads: DATEIEN }) }));
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...haus({ dateien: { open: true } }), downloads: DATEIEN }) }));
     await page.goto('/aregoland');
     await page.waitForSelector('h1');
   }

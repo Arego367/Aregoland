@@ -39,7 +39,7 @@ import { adresseText, type HausAdresse } from "@/app/lib/space-site-publish";
 import ActionRow from "../ActionRow";
 import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
-  publishSiteBlock, renewSite, siteBlockBrauchtInhalt, siteBlockHatInhalt,
+  publishSiteBlock, renewSite, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteBlockOffen, SITE_OFFEN_BAUSTEINE,
   claimEigeneAdresse, dropEigeneAdresse, fetchEigeneAdressen, verifyEigeneAdresse,
   SITE_LIMITS, SITE_WARN_DAYS, sitePublishErrorText,
   type EigeneAdresse, type SiteBlockId, type SiteBlockPayload, type SitePublishError,
@@ -389,6 +389,25 @@ export default function WebsiteSection({
               {stand}
             </p>
           </div>
+          {/* 3312az (card 0.1.102 piece 7): steht der Baustein oben offen oder
+              als Kachel? Nur an eingeschalteten Bausteinen, die oben stehen
+              können. Ändert nicht, WAS hinausgeht — darum ohne Rückfrage. */}
+          {an && SITE_OFFEN_BAUSTEINE.includes(def.id) && (() => {
+            const offen = siteBlockOffen(def.id, inhalt);
+            return (
+              <Button
+                variant={offen ? "soft" : "secondary"}
+                size="sm"
+                aria-pressed={offen}
+                aria-label={`${def.name}: oben offen`}
+                disabled={laeuft === def.id}
+                onClick={() => void schalte(def, true, { ...inhalt, open: !offen })}
+                className="text-[11px] px-2.5"
+              >
+                {offen ? "oben offen" : "zugeklappt"}
+              </Button>
+            );
+          })()}
           {formular && (
             <Button
               variant="ghost"

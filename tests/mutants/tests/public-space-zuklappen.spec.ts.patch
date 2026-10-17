@@ -1,0 +1,12 @@
+diff --git a/src/app/components/PublicSpace.tsx b/src/app/components/PublicSpace.tsx
+--- a/src/app/components/PublicSpace.tsx
++++ b/src/app/components/PublicSpace.tsx
+@@ -993,7 +993,7 @@
+   // 3312az: „oben offen“ entscheidet der Gründer je Baustein; ohne Angabe steht
+   // nur Willkommen offen. Spiegel von `siteBlockOffen` (space-site-publish.ts).
+   const offen = (id: string) =>
+-    typeof blocks[id]?.open === "boolean" ? !!blocks[id]!.open : id === "willkommen";
++    typeof blocks[id]?.open === "boolean" ? !!blocks[id]!.open : true;
+ 
+   // ── Die Bereiche, in fester Reihenfolge ────────────────────────────────────
+   // Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein steht
