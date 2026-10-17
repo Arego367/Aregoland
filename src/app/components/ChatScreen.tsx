@@ -13,6 +13,7 @@ import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import RadioCardGroup from "./RadioCardGroup";
+import { replyForWire, type WireReply } from "@/app/lib/reply-quote";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, type StoredMessage } from "@/app/lib/chats";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
@@ -117,7 +118,7 @@ interface ChatScreenProps {
   p2pStatus: P2PStatus;
   p2pError: string | null;
   /** `sentAt` — the message's `at`; it travels as the send time (`message-time.ts`). */
-  sendP2PMessage: (text: string, msgId: string, sentAt?: number) => Promise<'delivered' | 'pending' | false>;
+  sendP2PMessage: (text: string, msgId: string, sentAt?: number, reply?: WireReply) => Promise<'delivered' | 'pending' | false>;
   sendP2PFile: (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string, sentAt?: number) => Promise<boolean>;
   sendP2PEdit: (msgId: string, newText: string) => Promise<boolean>;
   sendP2PDelete: (msgId: string) => Promise<boolean>;
@@ -2221,12 +2222,14 @@ export default function ChatScreen({
         at: sentAt,
         status: "sent",
         type: "text",
-        replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? "Du" : chatName } : undefined,
+        // In a circle the quoted message's author is its member, not the circle's name.
+        replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? "Du" : (replyTo.senderLabel || chatName) } : undefined,
       };
       appendOwnMessage(newMessage); // 896: sofort persistent, nicht erst im Effekt
       onLastMessageRef.current?.(inputText);
 
-      const result = await sendP2PMessage(inputText, newMessage.id, sentAt);
+      // 3382y: the quote travels with the text — the receiver shows it too.
+      const result = await sendP2PMessage(inputText, newMessage.id, sentAt, replyTo ? replyForWire(replyTo) : undefined);
       // 802 (4.77): kein optimistisches 'delivered' mehr — send()==true beweist keine
       // Zustellung. Nur bei Warten auf 'pending' setzen; auf 'delivered' schaltet erst
       // die Empfangs-Quittung (onDeliveryAck → registerStatusHandler unten).

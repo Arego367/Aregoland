@@ -1,3 +1,4 @@
+import { replyFromWire, replyOfStored } from "@/app/lib/reply-quote";
 import { clockStamp } from "@/app/lib/clock-format";
 import { clampSentAt, lastShownAt } from "@/app/lib/message-time";
 import { acceptGroupAvatar, acceptGroupName } from "@/app/lib/group-avatar";
@@ -691,6 +692,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         fileMime: msg.fileMime,
         relatedTaskId: msg.relatedTaskId,
         relatedTaskTitle: msg.relatedTaskTitle,
+        // 3382y: a reply's quote; in a 1:1 chat a quote not of the sender is mine.
+        replyTo: msg.reply ? replyFromWire(msg.reply, loadHistory(roomId), chat?.name ?? '', () => true, () => chat?.name ?? '') : undefined,
       }, 'direct');
       // Read the floor only now: a second message that arrived while the media
       // was stored is already in the history, so the times do not run backwards.
@@ -1615,6 +1618,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   groupMeta: groupWireMeta(item.groupId!),
                   members,
                   sentAt: item.sentAt, // the ORIGINAL send moment, as for 1:1
+                  re: item.reply, // 3382y: the reply's quote travels on every resend
                 }))[0]?.delivered === true,
               );
               // 2148b: the door's own spacing said not yet — the packet throttle above
@@ -1658,7 +1662,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               { kind: 'message', roomId, receipt: item.msgId, unackedBefore: item.attempts ?? 0, via: 'queue' },
               (raum) => item.relatedTaskId
                 ? manager.sendTaskDiscussion(raum, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '', item.sentAt)
-                : manager.send(raum, item.text, item.msgId, item.sentAt),
+                : manager.send(raum, item.text, item.msgId, item.sentAt, item.reply),
             );
             // 2148b: the door's own spacing said not yet — the packet throttle above
             // was set a moment before the door's record; skip it, as the throttle would.
@@ -3534,6 +3538,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         fileMime: msg.fileMime,
         senderLabel,
         senderDeviceId: msg.senderDeviceId,
+        // 3382y: a reply's quote, its author named as this circle names them.
+        replyTo: msg.reply ? replyFromWire(
+          msg.reply, loadHistory(groupRoomId), senderLabel,
+          (id) => id === me.deviceId,
+          (id) => resolveGroupSenderName({ groupId: msg.groupId, senderDeviceId: id, myDeviceId: me.deviceId }),
+        ) : undefined,
       }, 'direct');
       // Read the floor only now: a second message that arrived while the media
       // was stored is already in the history, so the times do not run backwards.
@@ -4673,7 +4683,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         { kind: 'message', roomId, receipt: m.id, unackedBefore: null, via: 'delta' },
         (raum) => m.relatedTaskId
           ? manager.sendTaskDiscussion(raum, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '', sentAt)
-          : manager.send(raum, m.text, m.id, sentAt),
+          : manager.send(raum, m.text, m.id, sentAt, parked?.reply ?? replyOfStored(m, loadHistory(canonical), meId)),
       );
       if (!ok) unmarkPacketSent(pkey);
       return ok ? 'sent' : 'failed';

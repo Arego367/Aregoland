@@ -1,0 +1,11 @@
+--- a/src/app/lib/reply-quote.ts
++++ b/src/app/lib/reply-quote.ts
+@@ -51,7 +51,7 @@
+   const r = raw as Record<string, unknown>;
+   if (typeof r.id !== "string" || !r.id || r.id.length > 200) return null;
+   if (typeof r.text !== "string" || typeof r.mine !== "boolean") return null;
+-  const re: WireReply = { id: r.id, text: r.text.slice(0, REPLY_TEXT_MAX), mine: r.mine };
++  const re: WireReply = { id: r.id, text: r.text.slice(0, REPLY_TEXT_MAX), mine: true }; // mutant 3382y: every quote reads as the sender's own
+   if (typeof r.by === "string" && r.by && r.by.length <= 200) re.by = r.by;
+   return re;
+ }

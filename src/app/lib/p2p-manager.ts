@@ -13,6 +13,7 @@
 
 import { clockStamp } from "@/app/lib/clock-format";
 import { readSentAt } from "@/app/lib/message-time";
+import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   generateEphemeralKeyPair,
@@ -298,6 +299,8 @@ export interface P2PIncomingMessage {
    * (`message-time.ts`). Missing from older clients.
    */
   sentAt?: number;
+  /** 3382y: the quote of a reply (`re` of `msg`/`group_msg`), read through `readWireReply`. */
+  reply?: WireReply;
 }
 
 /**
@@ -3160,15 +3163,16 @@ export class P2PManager {
    * receiver can show the send time instead of its arrival (`message-time.ts`).
    * A resend passes the original moment, never its own. Older clients ignore it.
    */
-  async send(room: SendRoom, text: string, msgId?: string, sentAt?: number): Promise<boolean> {
+  async send(room: SendRoom, text: string, msgId?: string, sentAt?: number, re?: WireReply): Promise<boolean> {
     const roomId = this.ausweis(room, 'send');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
+      // 3382y: `re` — the quote of a reply (`reply-quote.ts`); older clients ignore it.
       const payload = msgId
-        ? JSON.stringify(readSentAt(sentAt) !== null ? { _t: 'msg', id: msgId, text, at: sentAt } : { _t: 'msg', id: msgId, text })
+        ? JSON.stringify({ _t: 'msg', id: msgId, text, ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}), ...(re ? { re } : {}) })
         : text;
       const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
@@ -4620,6 +4624,8 @@ export class P2PManager {
     members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
     /** When the text was FIRST sent — goes out as `at` (see {@link send}); resends pass the original. */
     sentAt?: number;
+    /** 3382y: the quote of a reply (`reply-quote.ts`). */
+    re?: WireReply;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     const payload = await groupPacketJson({
@@ -4633,6 +4639,7 @@ export class P2PManager {
       groupMeta: args.groupMeta,
       members: args.members,
       ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
+      ...(args.re ? { re: args.re } : {}),
     }, args.groupId);
     for (const target of args.perMemberRoomIds) {
       const roomId = this.ausweis(target.room, 'sendGroupText');
@@ -6947,6 +6954,7 @@ export class P2PManager {
                 members: parsed.members,
                 // The sender's send time — clamped by the handler, as for `msg`.
                 sentAt: readSentAt(parsed.at) ?? undefined,
+                reply: readWireReply(parsed.re) ?? undefined,
               });
               // 1758: DIE KREIS-QUITTUNG. Bis hierher echote dieser Zweig
               // NICHTS zurück (gemessen 1758a) — der Absender räumte seinen
@@ -6972,6 +6980,8 @@ export class P2PManager {
               // device's clock and the chat's previous message.
               const sentAt = readSentAt(parsed.at);
               if (sentAt !== null) incoming.sentAt = sentAt;
+              const reply = readWireReply(parsed.re);
+              if (reply) incoming.reply = reply;
               if (parsed.relatedTaskId) {
                 incoming.type = 'task_discussion_marker';
                 incoming.relatedTaskId = parsed.relatedTaskId;

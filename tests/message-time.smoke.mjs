@@ -64,27 +64,27 @@ eq(lastShownAt([{ at: 5 }, {}]), null, "letzter Eintrag ohne Zeit → keine Unte
 
 // ── Draht und Nachsenden (Quelltext) ─────────────────────────────────────────
 const mgr = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
-ok(/\{ _t: 'msg', id: msgId, text, at: sentAt \}/.test(mgr), "send() legt `at` ins msg-Paket");
+ok(/\{ _t: 'msg', id: msgId, text, \.\.\.\(readSentAt\(sentAt\) !== null \? \{ at: sentAt \} : \{\}\)/.test(mgr), "send() legt `at` ins msg-Paket");
 ok(/relatedTaskTitle,\s*\.\.\.\(readSentAt\(sentAt\) !== null \? \{ at: sentAt \} : \{\}\)/.test(mgr), "sendTaskDiscussion() legt `at` ins msg-Paket");
 ok(/const sentAt = readSentAt\(parsed\.at\);\s*if \(sentAt !== null\) incoming\.sentAt = sentAt;/.test(mgr), "Empfang reicht `at` als sentAt weiter");
 
 const hook = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
-ok(hook.includes("manager.send(raum, item.text, item.msgId, item.sentAt)"), "Outbox-Flush schickt die ursprüngliche Zeit");
+ok(hook.includes("manager.send(raum, item.text, item.msgId, item.sentAt, item.reply)"), "Outbox-Flush schickt die ursprüngliche Zeit");
 ok(hook.includes("item.relatedTaskTitle ?? '', item.sentAt)"), "Outbox-Flush (Kommentar) schickt die ursprüngliche Zeit");
-ok(hook.includes("const sentAt = m.at ?? parked?.sentAt;") && hook.includes("manager.send(raum, m.text, m.id, sentAt)"), "Delta-Nachlieferung schickt die ursprüngliche Zeit");
+ok(hook.includes("const sentAt = m.at ?? parked?.sentAt;") && hook.includes("manager.send(raum, m.text, m.id, sentAt, "), "Delta-Nachlieferung schickt die ursprüngliche Zeit");
 ok(/clampSentAt\(msg\.sentAt, Date\.now\(\), lastShownAt\(loadHistory\(roomId\)\)\)/.test(hook), "Empfang klemmt gegen jetzt und die vorige Nachricht");
 ok(/timestamp: msg\.sentAt !== undefined \? clockStamp\(shownAt\) : msg\.timestamp,\s*at: shownAt,/.test(hook), "Empfang zeigt die geklemmte Zeit und legt sie ab");
 
 const fanout = readFileSync(new URL("../src/app/lib/message-fanout.ts", import.meta.url), "utf8");
-ok(fanout.includes("savePendingMessage(t.roomId, msgId, text, undefined, undefined, sentAt)"), "Outbox merkt sich die Sendezeit");
-ok(fanout.includes("manager.send(t.room, text, msgId, sentAt)"), "Erstversand trägt dieselbe Zeit");
+ok(fanout.includes("savePendingMessage(t.roomId, msgId, text, undefined, undefined, sentAt, reply)"), "Outbox merkt sich die Sendezeit");
+ok(fanout.includes("manager.send(t.room, text, msgId, sentAt, reply)"), "Erstversand trägt dieselbe Zeit");
 
 const chats = readFileSync(new URL("../src/app/lib/chats.ts", import.meta.url), "utf8");
 ok(chats.includes("if (typeof sentAt === 'number') entry.sentAt = sentAt;"), "Outbox-Eintrag trägt sentAt");
 ok(chats.includes("typeof ord.sentAt === 'number' ? ord.sentAt : Date.parse(o.queuedAt)"), "alter Outbox-Eintrag fällt auf queuedAt zurück");
 
 // ── Kreis-Text und Dateien (Quelltext) ──────────────────────────────────────
-ok(/kind: 'text',[\s\S]{0,200}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{ at: args\.sentAt \} : \{\}\),\s*\}, args\.groupId\);/.test(mgr), "sendGroupText() legt `at` ins group_msg-Paket");
+ok(/kind: 'text',[\s\S]{0,200}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{ at: args\.sentAt \} : \{\}\),\s*\.\.\.\(args\.re \? \{ re: args\.re \} : \{\}\),\s*\}, args\.groupId\);/.test(mgr), "sendGroupText() legt `at` ins group_msg-Paket");
 ok(/_t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob\.size,\s*\.\.\.\(readSentAt\(sentAt\) !== null \? \{ at: sentAt \} : \{\}\),/.test(mgr), "sendFile() legt `at` auf file_start");
 ok(/_t: 'group_file_start',[\s\S]{0,400}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{ at: args\.sentAt \} : \{\}\),/.test(mgr), "sendGroupFile() legt `at` auf group_file_start");
 ok(!/_t: '(group_)?file_chunk'[^}]*\bat\b/.test(mgr), "Datei-Stücke tragen kein `at`");
@@ -105,12 +105,12 @@ ok(fanout.includes("{ mediaId, fileName, fileMime, sentAt }") && fanout.includes
 ok(fanout.includes("manager.sendFile(t.room, fileData, fileName, fileMime, msgId, sentAt)"), "Datei-Erstversand trägt dieselbe Zeit");
 
 const app = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
-ok(app.includes("savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt)"), "Kreis-Text-Outbox merkt sich die Sendezeit");
+ok(app.includes("savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt, reply)"), "Kreis-Text-Outbox merkt sich die Sendezeit");
 ok(app.includes("{ mediaId, fileName, fileMime, groupId: data.roomId, sentAt }"), "Kreis-Datei-Queue merkt sich die Sendezeit");
-ok(app.includes("}, mediaId, sentAt);") && /signingKey: getSigningKey\((me|speaker)\),\s*\}, sentAt\);/.test(app), "1:1 Text und Datei bekommen die Zeit der Nachricht");
+ok(app.includes("}, mediaId, sentAt);") && /signingKey: getSigningKey\((me|speaker)\),\s*\}, sentAt, reply\);/.test(app), "1:1 Text und Datei bekommen die Zeit der Nachricht");
 
 const screen = readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8");
-ok(screen.includes("sendP2PMessage(inputText, newMessage.id, sentAt)"), "Chat schickt das `at` des Textes");
+ok(screen.includes("sendP2PMessage(inputText, newMessage.id, sentAt, "), "Chat schickt das `at` des Textes");
 ok((screen.match(/sendP2PFile\([^)]*sentAt\)/g) ?? []).length === 3, "Foto, Datei und Sprachnachricht schicken ihr `at`");
 
 // ── Menschen-Zeile (verhalten) ───────────────────────────────────────────────

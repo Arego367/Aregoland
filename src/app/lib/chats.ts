@@ -5,6 +5,7 @@ import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file
 import { isMovedAwayGroupId } from '@/app/lib/group-move-log';
 import { groupRemovedByMe } from '@/app/lib/group-removal';
 import { isGroupRoomId } from '@/app/lib/room-id';
+import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
@@ -842,6 +843,8 @@ function asPendingMessage(o: DeliveryOrder): PendingMessage {
   if (typeof o.triesUntil === 'number') out.triesUntil = o.triesUntil;
   const sentAt = typeof ord.sentAt === 'number' ? ord.sentAt : Date.parse(o.queuedAt);
   if (Number.isFinite(sentAt) && sentAt > 0) out.sentAt = sentAt;
+  const reply = readWireReply(ord.reply);
+  if (reply) out.reply = reply;
   return out;
 }
 
@@ -991,6 +994,8 @@ export interface PendingMessage {
    * order parked before the field existed falls back to its `queuedAt`.
    */
   sentAt?: number;
+  /** 3382y: the quote of a reply — every resend carries it (`reply-quote.ts`). */
+  reply?: WireReply;
 }
 
 /** Lädt die Pending-Queue für einen Room — aus dem reisenden Topf (1817). */
@@ -1015,6 +1020,8 @@ export function savePendingMessage(
   discussion?: { relatedTaskId: string; relatedTaskTitle?: string },
   /** When the text was first sent — see {@link PendingMessage.sentAt}. */
   sentAt?: number,
+  /** The quote of a reply — see {@link PendingMessage.reply}. */
+  reply?: WireReply,
 ): boolean {
   const target = targetOfRoom(roomId);
   if (!target) {
@@ -1032,6 +1039,7 @@ export function savePendingMessage(
     entry.relatedTaskTitle = discussion.relatedTaskTitle;
   }
   if (typeof sentAt === 'number') entry.sentAt = sentAt;
+  if (reply) entry.reply = reply;
   // `enqueueOrder` ist selbst idempotent je (Ziel, Kennung) — die
   // Outbox-first-Ablage und ein Zeitablauf-Wiederaufruf legen kein Doppel an,
   // und der Zähler eines schon stehenden Eintrags bleibt stehen.

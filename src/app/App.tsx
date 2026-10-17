@@ -1,3 +1,4 @@
+import type { WireReply } from "@/app/lib/reply-quote";
 import { clockStamp } from "@/app/lib/clock-format";
 import { createRingGiveUp } from "@/app/lib/group-ring-give-up";
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
@@ -3199,7 +3200,7 @@ export default function App() {
    * `sentAt` — the message's own send moment (its `at`); it goes out as `at` and
    * stays with the parked entry for every resend (`message-time.ts`).
    */
-  const sendP2PMessage = useCallback(async (text: string, msgId: string, sentAt: number = Date.now()): Promise<'delivered' | 'pending' | false> => {
+  const sendP2PMessage = useCallback(async (text: string, msgId: string, sentAt: number = Date.now(), reply?: WireReply): Promise<'delivered' | 'pending' | false> => {
     const data = activeChatDataRef.current;
     if (!data) return false;
     const me = identity ?? loadIdentity();
@@ -3240,6 +3241,7 @@ export default function App() {
         groupMeta: groupWireMeta(data.roomId),
         members,
         sentAt,
+        re: reply, // 3382y: the quote of a reply
       };
       // 1758: `receiptId` — die Gegenseite quittiert den Kreis-Text auf die
       // msgId (`msg_ack`, seit 1758 auch im `group_msg`-Zweig), nicht auf die
@@ -3255,7 +3257,7 @@ export default function App() {
           const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
-        park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt),
+        park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt, reply),
         unpark: (t) => { removePendingMessages(t.roomId, [msgId]); },
         wake: (t, how) => sendDeliveryWake(waker(speaker), t, how),
       });
@@ -3278,7 +3280,7 @@ export default function App() {
     if (!speaker) return false;
     const { delivered } = await fanOutText(manager, speaker.deviceId, chatPeerId(data), text, msgId, {
       deviceId: speaker.deviceId, publicKeyJwk: speaker.publicKeyJwk, signingKey: getSigningKey(speaker),
-    }, sentAt);
+    }, sentAt, reply);
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
 
