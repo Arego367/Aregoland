@@ -17,10 +17,9 @@ for t in node npm xcodebuild xcrun adb java rustc cargo; do
 done
 command -v xcrun >/dev/null && xcrun devicectl list devices
 command -v adb >/dev/null && adb devices -l
-if [ "$(uname -s)" = Darwin ]; then
-	# the Mac's own screen — needs „Bildschirmaufnahme" for sshd once
-	screencapture -x "$KZ_RESULT/mac-screen.png" && echo "screenshot: mac-screen.png"
-fi
+# No screenshot of the Mac's own screen here: `screencapture` over ssh needs
+# „Bildschirmaufnahme" for sshd, which Aras does not grant (3273ao). A Mac
+# screenshot comes from a UI test (XCUITest, automation mode) instead.
 for a in $(command -v adb >/dev/null && adb devices | awk 'NR>1 && $2=="device"{print $1}'); do
 	adb -s "$a" exec-out screencap -p >"$KZ_RESULT/android-$a.png" && echo "screenshot: android-$a.png"
 done
