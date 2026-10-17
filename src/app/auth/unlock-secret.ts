@@ -53,7 +53,7 @@ import {
   formatReadableSecret,
   normalizeReadableSecret,
 } from "@/app/auth/readable-secret";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 /** Der Wert selbst. Profil-lokal (`profiles.ts` tauscht alle `aregoland_*`-Schlüssel). */
 const UNLOCK_SECRET_KEY = localKey("aregoland_unlock_secret", { travels: "pot", pot: "unlock_secret" });
@@ -79,11 +79,12 @@ let memoryFallbackSecret: string | null = null;
 
 /** Das Entsperr-Geheimnis dieses Kontos auf diesem Gerät, oder null. */
 export function getUnlockSecret(): string | null {
-  try {
-    const raw = localStorage.getItem(UNLOCK_SECRET_KEY);
-    const normalized = normalizeReadableSecret(raw ?? "");
-    if (normalized) return normalized;
-  } catch { /* Storage nicht lesbar → Sitzungs-Fallback */ }
+  // Through the door, not `localStorage` directly (3372i): a value the full
+  // store refused lies on the door's shelf, and only `readLocal` sees it there.
+  // Read raw, the OLD secret still on the disk won — the new one, just shown
+  // and written down, did not open, and the old one still did.
+  const normalized = normalizeReadableSecret(readLocal(UNLOCK_SECRET_KEY) ?? "");
+  if (normalized) return normalized;
   return memoryFallbackSecret;
 }
 
