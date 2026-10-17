@@ -1,0 +1,11 @@
+--- a/src/app/components/ShoppingListBlock.tsx
++++ b/src/app/components/ShoppingListBlock.tsx
+@@ -59,7 +59,7 @@
+   }, [scope]);
+ 
+   const groups = useMemo(() => groupByStore(items), [items]);
+-  const open = items.filter((i) => !isBought(i)).length;
++  const open = items.length; void isBought; // mutant 3372f: bought entries count as open
+ 
+   return (
+     <div>

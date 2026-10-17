@@ -1,0 +1,11 @@
+--- a/src/app/lib/days-config.ts
++++ b/src/app/lib/days-config.ts
+@@ -30,7 +30,7 @@
+       // Stunden-Fenster: clampen + sicherstellen, dass end > start (sonst Default 0–24).
+       let startHour = typeof raw.startHour === "number" ? Math.max(0, Math.min(23, Math.round(raw.startHour))) : 0;
+       let endHour = typeof raw.endHour === "number" ? Math.max(1, Math.min(24, Math.round(raw.endHour))) : 24;
+-      if (endHour <= startHour) { startHour = 0; endHour = 24; }
++      // mutant 3372f: an inverted window is kept
+       // Ganze Zahl 1–5 und nur echte Wochentage 0–6, je einmal (2944b #24) —
+       // ein fremder oder kaputter Stand ließe sonst die Tage-Ansicht leer laufen.
+       const count = Number.isFinite(raw.count) ? Math.max(1, Math.min(5, Math.round(raw.count))) : DEFAULT_DAYS_CONFIG.count;

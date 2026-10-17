@@ -1,0 +1,11 @@
+--- a/src/app/components/settings/DaySettingsSections.tsx
++++ b/src/app/components/settings/DaySettingsSections.tsx
+@@ -301,7 +301,7 @@
+           <SelectField<number>
+             ariaLabel={t("calendar.from")}
+             value={cfg.startHour}
+-            onChange={(startHour) => save({ ...cfg, startHour, endHour: Math.max(startHour + 1, cfg.endHour) })}
++            onChange={(startHour) => save({ ...cfg, startHour })} /* mutant 3372f: the end is not pushed past a later start */
+             size="sm"
+             className="flex-1 min-w-0"
+             options={Array.from({ length: 24 }, (_, h) => ({ value: h, label: hour(h) }))}
