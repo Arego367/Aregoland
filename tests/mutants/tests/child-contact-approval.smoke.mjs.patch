@@ -1,0 +1,20 @@
+--- a/src/app/hooks/use-child-actions.ts
++++ b/src/app/hooks/use-child-actions.ts
+@@ -24,7 +24,7 @@
+ import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
+ import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
+ import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
+-import { sendSymPairing } from "@/app/lib/contact-pairing";
++import { sendContactRequest } from "@/app/lib/contact-pairing";
+ import { applyApprovedCalendarSubscription, dropRevokedCalendarSubscription, loadSubscriptions } from "@/app/lib/calendar-subscriptions";
+ import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
+ import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
+@@ -547,7 +547,7 @@
+       // the server says a request would get through (`request_allowed`: block
+       // and switch) — the same switch as before (Aras 2943cs). Retries go
+       // through the contact outbox (448bw).
+-      void sendSymPairing(identity, contactId, publicKeyJwk).catch(() => {});
++      void sendContactRequest(identity, contactId).catch(() => {});
+     }
+     const rid = deriveRoomId(identity.deviceId, contactId);
+     const existingChat = loadPersistedChats().find(c => c.id === contactId);

@@ -24,7 +24,7 @@ import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChild
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
-import { sendContactRequest } from "@/app/lib/contact-pairing";
+import { sendSymPairing } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription, dropRevokedCalendarSubscription, loadSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
@@ -489,7 +489,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       }
       // 478: Schlüssel↔ID ist hier self-zertifizierend bestätigt → als gelernten
       // Identitäts-Schlüssel ablegen. Sonst findet die Rück-Anfrage unten
-      // (sendContactRequest → getLearnedIdentityKey) keinen Empfänger-Schlüssel,
+      // (since 3357 a pairing) keinen Empfänger-Schlüssel,
       // kann den Namen nicht sealen und landet nur blind in der Outbox — sie würde
       // erst zugestellt, wenn das Kind die Gegenseite zufällig online-werden sieht.
       // Mit dem gelernten Schlüssel sealt+liefert die Rück-Anfrage sofort.
@@ -536,10 +536,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // Kontakt-Anfrage zurück. Auf der Gegenseite greift dann ihre eigene
       // FSK-Treppe: ist die Gegenseite ein gelocktes Kind, landet die Anfrage bei
       // DEREN Verwalter zur Ja/Nein-Entscheidung (Bridge, 302/437); sonst sieht
-      // die Person die Anfrage selbst. Robuste Zustellung (Outbox + Presence) über
-      // sendContactRequest. Nur beim ERSTEN Verbinden (alreadyKnown bricht das
-      // Echo nach dem beidseitigen Verbinden ab). Best-effort, Fehler ignoriert.
-      void sendContactRequest(identity, contactId).catch(() => {});
+      // die Person die Anfrage selbst. Nur beim ERSTEN Verbinden (alreadyKnown
+      // bricht das Echo nach dem beidseitigen Verbinden ab). Best-effort.
+      // 3357: as a PAIRING, not a request. If the other side asked the child
+      // and the guardian said yes, this is the answer to it: it connects,
+      // because it asked exactly this id (`pairing-offers.ts`). As a request
+      // it met its switch „Anfragen erlauben" (off from 12) and bounced with
+      // 403 — the approved contact never got the child. If it did not ask
+      // („Beim Kind einfügen"), the pairing becomes a request there only when
+      // the server says a request would get through (`request_allowed`: block
+      // and switch) — the same switch as before (Aras 2943cs). Retries go
+      // through the contact outbox (448bw).
+      void sendSymPairing(identity, contactId, publicKeyJwk).catch(() => {});
     }
     const rid = deriveRoomId(identity.deviceId, contactId);
     const existingChat = loadPersistedChats().find(c => c.id === contactId);

@@ -47,6 +47,14 @@
 //  16) 1588/2708: alle Einstellungs-Sätze (je Kategorie + Standard): ganzer Satz, Mensch vorn, ohne Rollenwort
 //  17) 1588: der echte Einstellungs-Weg zeigt überhaupt einen Hinweis (Anker)
 //  18) 1588: und er nennt den Verwalter beim Namen
+//  19) 3357: das Kind antwortet dem freigegebenen Kontakt mit einer Kopplung
+//      (`/sym-pairing`), nie mit einer Anfrage — die prallte am Schalter
+//      „Anfragen erlauben" der Gegenseite ab (403), auch wenn sie das Kind
+//      selbst angefragt hatte
+//  20) 3357: auf der Gegenseite (echtes `pairing-offers.ts`): hat sie das Kind
+//      angefragt, gilt die Kopplung als Antwort (`asked` → verbindet); hat sie
+//      nicht gefragt, ist es `none` — dann entscheidet ihr Schalter über den
+//      Server (`request_allowed`, Fälle B/C in test-contact-route-cases.mjs)
 //
 // Gegenproben am ECHTEN Code gefahren: siehe Gate-Eintrag.
 //
@@ -72,7 +80,9 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 // Kein Netz im Test: die Best-effort-Nachläufer (Rück-Anfrage, Verwalter-Quittung)
 // dürfen nichts tun und nichts werfen.
-globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => '' });
+// 3357: every URL is noted — the request back has to be a pairing.
+const posted = [];
+globalThis.fetch = async (url) => { posted.push(String(url)); return { ok: true, status: 200, json: async () => ({}), text: async () => '' }; };
 
 const enc = new TextEncoder();
 const KEY_ALGO = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -168,6 +178,21 @@ expect('Echte Verwalter-Freigabe wird akzeptiert', await apply({
   parent_public_key_jwk: guardian.publicKeyJwk,
   signature: await signAs(guardian.privateKey, canonical(CONTACT, TS)), timestamp: TS,
 }), true);
+{
+  // ── 19) 3357: the answer to the contact is a pairing, not a request ───────
+  const frist = Date.now() + 5000;
+  while (!posted.some((u) => u.includes(`/sym-pairing/${CONTACT}`)) && Date.now() < frist) await new Promise((r) => setTimeout(r, 10));
+  expect('3357: das Kind koppelt den freigegebenen Kontakt (/sym-pairing)', posted.some((u) => u.includes(`/sym-pairing/${CONTACT}`)), true);
+  expect('3357: keine Kontakt-Anfrage an ihn (/contact-request)', posted.some((u) => u.includes('/contact-request/')), false);
+}
+{
+  // ── 20) 3357: the contact's side judges the child's pairing ──────────────
+  const { noteAskedContact, judgePairing } = await import('../src/app/lib/pairing-offers.ts');
+  store.clear();
+  expect('3357: nicht gefragt → die Kopplung des Kindes ist kein Nachweis (none)', await judgePairing(CHILD, CONTACT, null), 'none');
+  noteAskedContact(CHILD);
+  expect('3357: das Kind angefragt → die Kopplung ist die Antwort (asked)', await judgePairing(CHILD, CONTACT, null), 'asked');
+}
 
 // ── 2) Fremder signiert, behauptet Verwalter zu sein → verworfen ────────────
 resetChild();
