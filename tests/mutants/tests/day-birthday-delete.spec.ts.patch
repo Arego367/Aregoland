@@ -1,0 +1,11 @@
+--- a/src/app/components/settings/DaySettingsSections.tsx
++++ b/src/app/components/settings/DaySettingsSections.tsx
+@@ -543,7 +543,7 @@
+         title={t("daySettings.ownRemoveTitle", { name: removing?.name ?? "" })}
+         // 0.1.8: a delete question says „Löschen“ (stage 2 „Ja, löschen“);
+         // `common.delete` reads „Entfernen“ (3200g, P47).
+-        confirmLabel={t("daySettings.ownRemoveConfirm")}
++        confirmLabel={t("common.delete")} // mutant 3385e: shared „Entfernen“
+         cancelLabel={t("common.cancel")}
+         variant="delete"
+         onConfirm={() => { if (removing) removeOwnBirthday(removing.id); setRemoving(null); }}
