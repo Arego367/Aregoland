@@ -1,0 +1,9 @@
+--- a/src/app/lib/task-cancel.ts
++++ b/src/app/lib/task-cancel.ts
+@@ -23,5 +23,5 @@
+   const dates = { ...(task.cancelledDates ?? {}) };
+   if (mark.lifted) delete dates[key];
+   else dates[key] = mark.at;
+-  return { ...task, cancelledDates: Object.keys(dates).length > 0 ? dates : undefined };
++  return { ...task, cancelledDates: dates /* mutant 3372g: an empty map stays */ };
+ }

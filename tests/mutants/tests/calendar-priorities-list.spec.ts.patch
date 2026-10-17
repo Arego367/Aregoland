@@ -1,0 +1,11 @@
+--- a/src/app/components/CalendarPrioritiesList.tsx
++++ b/src/app/components/CalendarPrioritiesList.tsx
+@@ -75,7 +75,7 @@
+     // Schlüssel ohne Zeile (ein vom Verwalter ausgeblendetes Haus) behalten
+     // ihren Platz im Speicher — die Liste zeigt nur, sie vergisst nichts.
+     const shown = new Set(rows.map((r) => r.key));
+-    const moved = [...moveItem(rows, from, to).map((r) => r.key), ...order.filter((k) => !shown.has(k))];
++    const moved = moveItem(rows, from, to).map((r) => r.key); void shown; // mutant 3372g: a hidden key is forgotten
+     setOrder(moved);
+     saveCalendarPriorities(moved);
+   };
