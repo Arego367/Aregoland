@@ -126,7 +126,7 @@ import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApp
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
-import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
+import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, proveMissingIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
 import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
@@ -4609,6 +4609,11 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     registerFurtherIdentities();
     window.addEventListener(IDENTITIES_CHANGED_EVENT, registerFurtherIdentities);
+    // 2702fo: an identity made or bound after the line's login (a new Haus
+    // profile from the join dialog) is proven on the open line at once — before,
+    // it had no token and no routing until the next login.
+    const proveNewIdentities = () => { void proveMissingIdentitiesOnLine().catch(() => 0); };
+    window.addEventListener(IDENTITIES_CHANGED_EVENT, proveNewIdentities);
 
     const scheduleReconnect = () => {
       if (unmounted) return;
@@ -4823,6 +4828,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     return () => {
       unmounted = true;
       window.removeEventListener(IDENTITIES_CHANGED_EVENT, registerFurtherIdentities);
+      window.removeEventListener(IDENTITIES_CHANGED_EVENT, proveNewIdentities);
       for (const unregister of identityInboxes.values()) unregister();
       identityInboxes.clear();
       clearTimeout(sendingSweepTimer);

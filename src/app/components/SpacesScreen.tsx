@@ -9789,7 +9789,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   const requestClosed = !alreadyJoined && !requestOpen && wishState === 'none' && !!ownRequest?.closed_at;
                   // 3299: this house bans me (over all my profiles) — the row
                   // says so in place of „Beitreten" (Aras 3217 Q113).
-                  const banNotice = !alreadyJoined && ps.ban ? spaceBanNoticeFrom(ps.ban) : null;
+                  // 2702fo: the server's word wins over this device's memory of
+                  // being a member — a removal notice that never arrived must
+                  // not leave „Beigetreten" on a banned person's card.
+                  const banNotice = ps.ban ? spaceBanNoticeFrom(ps.ban) : null;
                   // 1207: umbrechende Reihe statt starrer Spalten. Die Knopf-
                   // Spalte rechts ist `shrink-0` und `Button` bringt
                   // `whitespace-nowrap` mit — auf einem Handy-Schirm nahm ihr
@@ -9855,10 +9858,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                       </div>
                       <div className="flex flex-col items-end gap-1.5 shrink-0 ms-auto">
-                        {alreadyJoined ? (
-                          <Badge tone="accent">{t('spaces.discoverJoined')}</Badge>
-                        ) : banNotice ? (
+                        {banNotice ? (
                           <Badge tone="danger">{t('spaces.discoverBanned')}</Badge>
+                        ) : alreadyJoined ? (
+                          <Badge tone="accent">{t('spaces.discoverJoined')}</Badge>
                         ) : requestOpen ? (
                           <Badge tone="warning">{t('spaces.discoverRequested')}</Badge>
                         ) : waitingGuardian ? (

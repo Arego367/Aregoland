@@ -1,0 +1,10 @@
+--- a/src/app/lib/identities/inbox-identities.ts
++++ b/src/app/lib/identities/inbox-identities.ts
+@@ -183,6 +183,7 @@
+  * Called on every change of the identity list and after a refused token.
+  */
+ export async function proveMissingIdentitiesOnLine(): Promise<number> {
++  return 0;
+   const ws = currentLine;
+   const own = currentOwnDeviceId;
+   if (!ws || !own || ws.readyState !== WebSocket.OPEN) return 0;

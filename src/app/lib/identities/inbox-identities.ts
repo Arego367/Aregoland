@@ -81,7 +81,10 @@ export function setIdentitySessionToken(identityId: string, token: string): void
  */
 export function dropRefusedIdentitySessionToken(token: string | null | undefined): void {
   if (!token) return;
-  for (const [id, held] of tokens) if (held === token) tokens.delete(id);
+  let dropped = false;
+  for (const [id, held] of tokens) if (held === token) { tokens.delete(id); dropped = true; }
+  // 2702fo: prove it again on the open line instead of waiting for the next login.
+  if (dropped) void proveMissingIdentitiesOnLine().catch(() => 0);
 }
 
 /**
@@ -116,6 +119,16 @@ const provenOnLine = new Map<string, string>();
 /** Answers this line still waits for: device id → identity id. */
 const awaited = new WeakMap<WebSocket, Map<string, string>>();
 let currentLine: WebSocket | null = null;
+/** The page's own device id on {@link currentLine} — never proven as a further identity. */
+let currentOwnDeviceId: string | null = null;
+/**
+ * 2702fo: how often each identity was proven on a line. An identity made or
+ * bound after the line's login, or whose token the server refused (3359), is
+ * proven again on the same line — at most {@link PROOFS_PER_LINE} times, so a
+ * server that keeps refusing cannot turn this into a loop.
+ */
+const proofsOnLine = new WeakMap<WebSocket, Map<string, number>>();
+const PROOFS_PER_LINE = 3;
 
 function joinInbox(ws: WebSocket, deviceId: string): void {
   try { ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${deviceId}` })); } catch { /* line gone */ }
@@ -128,22 +141,58 @@ function joinInbox(ws: WebSocket, deviceId: string): void {
  */
 export async function proveIdentitiesOnLine(ws: WebSocket, ownDeviceId: string): Promise<number> {
   currentLine = ws;
+  currentOwnDeviceId = ownDeviceId;
   provenOnLine.clear();
-  const active = activeSignalIdentityId();
   let sent = 0;
   for (const identityId of listIdentityKeyIds()) {
-    if (identityId === active) continue;
+    if (await proveOne(ws, identityId, ownDeviceId)) sent++;
+  }
+  return sent;
+}
+
+/** Prove one further identity on `ws` — false when it is the page's own, unknown here, or the line is gone. */
+async function proveOne(ws: WebSocket, identityId: string, ownDeviceId: string): Promise<boolean> {
+  if (identityId === activeSignalIdentityId()) return false;
+  const keys = readIdentityKeys(identityId);
+  if (!keys || keys.deviceId === ownDeviceId) return false;
+  let counts = proofsOnLine.get(ws);
+  if (!counts) { counts = new Map(); proofsOnLine.set(ws, counts); }
+  const n = counts.get(identityId) ?? 0;
+  if (n >= PROOFS_PER_LINE) return false;
+  const proof = await getIdentityLineProof(ws, keys);
+  if (!proof || ws.readyState !== WebSocket.OPEN) return false;
+  let waiting = awaited.get(ws);
+  if (!waiting) { waiting = new Map(); awaited.set(ws, waiting); }
+  waiting.set(keys.deviceId, identityId);
+  try {
+    ws.send(JSON.stringify({ type: 'auth_identity', ...proof }));
+    counts.set(identityId, n + 1);
+    return true;
+  } catch {
+    return false; /* line gone */
+  }
+}
+
+/**
+ * 2702fo: prove, on the line that is open now, every further identity that has
+ * no token and no proof under way — one made or bound AFTER the line's login
+ * (a new Haus profile from the join dialog, 3301w: until 2702fo it stayed
+ * tokenless until the next login, so its every /space-sync came back 401 and
+ * nothing for it was routed, the removal notice included), one that arrived
+ * from another own device, and one whose token the server refused (3359).
+ * Called on every change of the identity list and after a refused token.
+ */
+export async function proveMissingIdentitiesOnLine(): Promise<number> {
+  const ws = currentLine;
+  const own = currentOwnDeviceId;
+  if (!ws || !own || ws.readyState !== WebSocket.OPEN) return 0;
+  const waiting = awaited.get(ws);
+  let sent = 0;
+  for (const identityId of listIdentityKeyIds()) {
+    if (tokens.has(identityId)) continue;
     const keys = readIdentityKeys(identityId);
-    if (!keys || keys.deviceId === ownDeviceId) continue;
-    const proof = await getIdentityLineProof(ws, keys);
-    if (!proof || ws.readyState !== WebSocket.OPEN) continue;
-    let waiting = awaited.get(ws);
-    if (!waiting) { waiting = new Map(); awaited.set(ws, waiting); }
-    waiting.set(keys.deviceId, identityId);
-    try {
-      ws.send(JSON.stringify({ type: 'auth_identity', ...proof }));
-      sent++;
-    } catch { /* line gone */ }
+    if (!keys || waiting?.has(keys.deviceId)) continue;
+    if (await proveOne(ws, identityId, own)) sent++;
   }
   return sent;
 }
