@@ -1,0 +1,294 @@
+/**
+ * „Weitere Anliegen" — the reports of this device (3375bj, card 0.1.104),
+ * behind the lock (ReportsGate). Every report stands here: the ones kept
+ * („Für mich speichern" / „Meldung speichern", saved-reports.ts) and the ones
+ * sent without a copy (only their ticket, support-tickets.ts). A row names the
+ * reported, the date and what it holds, and a badge „Noch nicht gesendet" or
+ * „Gesendet"; a new answer of ours puts the unread dot on it.
+ *
+ * A kept report opens in full: who was reported and their AL-ID, from whom,
+ * the device and app state, when it was saved (to the second), the reasons,
+ * the note, and the messages in their original look — each with sender,
+ * sender's AL-ID and time to the second. „Jetzt an Aregoland senden" while it
+ * is not sent; „Löschen" with the two-stage delete (0.1.8).
+ */
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Flag, Send, Trash2, FileText } from "lucide-react";
+import { useTranslation } from "@/i18n/react";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import SettingsCard from "./SettingsCard";
+import ListRow from "./ListRow";
+import Badge from "./Badge";
+import Button from "./Button";
+import InlineError from "./InlineError";
+import StatusDot from "./StatusDot";
+import { ConfirmDialog } from "./ui/AppDialog";
+import { appLocale } from "@/app/lib/clock-format";
+import {
+  deleteSavedReport, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
+  SAVED_REPORTS_EVENT, type SavedReport, type SavedReportMessage,
+} from "@/app/lib/saved-reports";
+import {
+  hideSupportTicket, loadReportTickets, markSupportTicketRead, supportWhen, SUPPORT_TICKETS_EVENT, type SupportTicket,
+} from "@/app/lib/support-tickets";
+import { postReport, REPORT_REASONS } from "@/app/lib/report-send";
+import { newSupportRequestId } from "@/app/lib/support-message";
+
+type Entry =
+  | { kind: "saved"; id: string; at: number; rep: SavedReport; ticket: SupportTicket | null }
+  | { kind: "sent"; id: string; at: number; ticket: SupportTicket };
+
+function useEntries(): Entry[] | null {
+  const [entries, setEntries] = useState<Entry[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const read = async () => {
+      const saved = await listSavedReports().catch(() => []);
+      const tickets = loadReportTickets();
+      const byTicket = new Map(tickets.map((x) => [x.ticket, x]));
+      const out: Entry[] = saved.map((rep) => ({ kind: "saved", id: rep.id, at: rep.savedAt, rep, ticket: rep.ticket ? byTicket.get(rep.ticket) ?? null : null }));
+      const kept = new Set(saved.map((r) => r.ticket).filter(Boolean));
+      for (const tk of tickets) if (!kept.has(tk.ticket)) out.push({ kind: "sent", id: tk.ticket, at: tk.sentAt, ticket: tk });
+      out.sort((a, b) => b.at - a.at);
+      if (alive) setEntries(out);
+    };
+    void read();
+    window.addEventListener(SAVED_REPORTS_EVENT, read);
+    window.addEventListener(SUPPORT_TICKETS_EVENT, read);
+    return () => {
+      alive = false;
+      window.removeEventListener(SAVED_REPORTS_EVENT, read);
+      window.removeEventListener(SUPPORT_TICKETS_EVENT, read);
+    };
+  }, []);
+  return entries;
+}
+
+/** Date and time to the second, in the app language (0.1.84). */
+function fullTime(ms: number): string {
+  return new Date(ms).toLocaleString(appLocale(), { dateStyle: "medium", timeStyle: "medium" });
+}
+
+function useContentLine() {
+  const { t } = useTranslation();
+  return (rep: SavedReport): string => {
+    const n = (k: SavedReportMessage["kind"]) => rep.messages.filter((m) => m.kind === k).length;
+    const parts = [t("help.reportCountMessages", { count: rep.messages.length })];
+    for (const [k, key] of [["photo", "reportCountPhotos"], ["voice", "reportCountVoice"], ["video", "reportCountVideos"], ["file", "reportCountFiles"]] as const) {
+      if (n(k) > 0) parts.push(t(`help.${key}`, { count: n(k) }));
+    }
+    return parts.join(", ");
+  };
+}
+
+export interface SavedReportsTabProps {
+  onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+}
+
+export default function SavedReportsTab({ onBack, ...slots }: SavedReportsTabProps) {
+  const { t } = useTranslation();
+  const entries = useEntries();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const contentLine = useContentLine();
+  const open = useMemo(() => entries?.find((e) => e.id === openId) ?? null, [entries, openId]);
+
+  if (open) return <ReportView entry={open} onBack={() => setOpenId(null)} {...slots} />;
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader title={t("help.moreRequests")} onBack={onBack} {...slots} />
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
+        <div className="max-w-lg mx-auto space-y-4">
+          {entries && entries.length === 0 && (
+            <p className="py-8 text-center text-sm text-fg">{t("help.moreRequestsEmpty")}</p>
+          )}
+          {entries && entries.length > 0 && (
+            <SettingsCard padding="none">
+              {entries.map((e) => {
+                const ticket = e.kind === "saved" ? e.ticket : e.ticket;
+                const sent = e.kind === "sent" || e.rep.sentAt !== null;
+                const name = e.kind === "saved" ? e.rep.target.name : e.ticket.report?.name ?? "";
+                return (
+                  <ListRow
+                    key={e.id}
+                    onClick={() => setOpenId(e.id)}
+                    icon={
+                      <span className="relative shrink-0 w-9 h-9 rounded-lg bg-danger-soft text-danger flex items-center justify-center">
+                        <Flag size={18} aria-hidden="true" />
+                        {ticket?.unread && (
+                          <span className="absolute -top-0.5 -end-0.5 block w-3 h-3">
+                            <StatusDot size="sm" tone="bg-accent" ariaLabel={t("help.requestUnread")} />
+                          </span>
+                        )}
+                      </span>
+                    }
+                    label={t("help.reportRowTitle", { name })}
+                    sublabel={[supportWhen(e.at), e.kind === "saved" ? contentLine(e.rep) : null].filter(Boolean).join(" · ")}
+                    right={
+                      <Badge tone={sent ? "green" : "warning"}>{sent ? t("help.reportSent") : t("help.reportNotSent")}</Badge>
+                    }
+                  />
+                );
+              })}
+            </SettingsCard>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MediaOf({ rep, m }: { rep: SavedReport; m: SavedReportMessage }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!m.media) return;
+    let made: string | null = null;
+    let alive = true;
+    void savedReportMedia(rep.id, m.media.n).then((b) => {
+      if (!alive || !b) return;
+      made = URL.createObjectURL(b);
+      setUrl(made);
+    });
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [rep.id, m.media]);
+  if (m.missing || !m.media) return <p className="text-xs text-fg-muted italic">{t("help.reportMediaMissing", { kind: t(`chat.report.kind.${m.kind}`) })}</p>;
+  if (!url) return <p className="text-xs text-fg-muted">{t("common.loading")}</p>;
+  if (m.kind === "photo") return <img src={url} alt={t("chat.report.kind.photo")} className="rounded-lg max-h-64 w-auto" />;
+  if (m.kind === "video") return <video src={url} controls className="rounded-lg max-h-64 w-full" aria-label={t("chat.report.kind.video")} />;
+  if (m.kind === "voice") return <audio src={url} controls className="w-full" aria-label={t("chat.report.kind.voice")} />;
+  return (
+    <a href={url} download={m.media.fileName ?? undefined} className="flex items-center gap-2 text-sm text-accent underline">
+      <FileText size={16} aria-hidden="true" />{m.media.fileName ?? t("chat.report.kind.file")}
+    </a>
+  );
+}
+
+function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => void } & Omit<SavedReportsTabProps, "onBack">) {
+  const { t, i18n } = useTranslation();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [requestId] = useState(() => newSupportRequestId());
+  const ticket = entry.ticket;
+  const rep = entry.kind === "saved" ? entry.rep : null;
+  const sentAt = rep ? rep.sentAt : entry.at;
+
+  useEffect(() => { if (ticket?.unread) markSupportTicketRead(ticket.ticket); }, [ticket]);
+
+  const sendNow = async () => {
+    if (!rep || busy) return;
+    setBusy(true);
+    setRefusal(null);
+    const r = await postReport({
+      target: rep.target, reasons: rep.reasons.filter((x) => REPORT_REASONS.includes(x)), note: rep.note,
+      items: await savedReportItems(rep), locale: i18n.language, requestId,
+    });
+    if (r.ok) await markSavedReportSent(rep.id, r.ticket).catch(() => undefined);
+    else setRefusal(r.reason === "too-large" ? t("chat.report.refusalTooLarge") : t("chat.report.refusalOffline"));
+    setBusy(false);
+  };
+
+  const remove = async () => {
+    if (rep) await deleteSavedReport(rep.id);
+    if (ticket) hideSupportTicket(ticket.ticket);
+    onBack();
+  };
+
+  const kv = (k: string, v: string | null | undefined, mono = false) => (
+    <div className="grid grid-cols-[7rem_1fr] gap-2 py-1 text-sm">
+      <span className="text-fg-muted">{k}</span>
+      <span className={mono ? "font-mono break-all" : "break-words"}>{v || "—"}</span>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader title={t("help.reportViewTitle")} onBack={onBack} {...slots} />
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
+        <div className="max-w-lg mx-auto space-y-4">
+          <div>
+            <Badge tone={sentAt !== null ? "green" : "warning"}>
+              {sentAt !== null ? t("help.reportSentAt", { when: fullTime(sentAt) }) : t("help.reportNotSent")}
+            </Badge>
+          </div>
+
+          {rep ? (
+            <SettingsCard>
+              {kv(t("help.reportReported"), rep.target.name)}
+              {kv(t("help.reportTheirAlId"), rep.target.alId, true)}
+              {kv(t("help.reportFrom"), t("chat.report.you"))}
+              {kv(t("help.reportOwnAlId"), rep.reporter.alId, true)}
+              {kv(t("help.reportDevice"), rep.device)}
+              {kv(t("help.reportSavedAt"), fullTime(rep.savedAt))}
+              {kv(t("help.reportReasons"), rep.reasons.map((r) => t(`chat.report.reason.${r}`)).join(", "))}
+              {kv(t("help.reportNote"), rep.note)}
+            </SettingsCard>
+          ) : (
+            <SettingsCard>
+              {kv(t("help.reportReported"), ticket?.report?.name)}
+              <p className="text-sm text-fg-muted mt-2">{t("help.reportNoCopy")}</p>
+            </SettingsCard>
+          )}
+
+          {ticket?.answer && (
+            <SettingsCard>
+              <p className="text-sm font-semibold text-fg mb-1">{t("help.reportAnswer")}</p>
+              <p className="text-sm text-fg whitespace-pre-line">{ticket.answer.text}</p>
+            </SettingsCard>
+          )}
+
+          {rep && rep.messages.length > 0 && (
+            <section className="flex flex-col gap-2" aria-label={t("help.reportMessages")}>
+              {rep.messages.map((m, i) => (
+                <div key={i} className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.mine ? "self-end bg-accent-soft" : "self-start bg-surface border border-line"} ${m.reported ? "ring-2 ring-danger" : ""}`}>
+                  <p className="text-[11px] text-fg-muted">
+                    {m.mine ? t("chat.report.you") : m.name}
+                    {m.alId ? ` · ${m.alId}` : ""} · {fullTime(m.at)}
+                  </p>
+                  {m.kind !== "text" && <div className="mt-1"><MediaOf rep={rep} m={m} /></div>}
+                  {m.text && <p className="text-sm text-fg whitespace-pre-line break-words mt-0.5">{m.text}</p>}
+                </div>
+              ))}
+            </section>
+          )}
+
+          <div className="flex flex-col gap-2 pt-2">
+            {rep && rep.sentAt === null && (
+              <>
+                <Button block onClick={() => void sendNow()} disabled={busy}>
+                  <Send size={18} aria-hidden="true" />
+                  {busy ? t("chat.report.sending") : t("help.reportSendNow")}
+                </Button>
+                <InlineError>{refusal}</InlineError>
+              </>
+            )}
+            <Button variant="soft" tone="danger" block onClick={() => setConfirmDelete(true)}>
+              <Trash2 size={18} aria-hidden="true" />
+              {t("help.reportDelete")}
+            </Button>
+            <Button variant="ghost" block onClick={onBack}>
+              <ArrowLeft size={18} aria-hidden="true" />
+              {t("common.back")}
+            </Button>
+          </div>
+        </div>
+      </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t("help.reportDeleteTitle")}
+        description={t("help.reportDeleteDesc")}
+        confirmLabel={t("help.reportDelete")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("help.reportDeleteFinal")}
+        onConfirm={() => void remove()}
+      />
+    </div>
+  );
+}

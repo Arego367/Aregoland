@@ -100,3 +100,101 @@ test('the chat ⋮ menu carries „Melden" and opens the window', async ({ page 
   await item.click();
   await expect(page.getByRole('dialog').getByText('Testkontakt melden')).toBeVisible();
 });
+
+test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht gesendet", sends later, deletes in two steps', async ({ page }) => {
+  const sent: Sent[] = [];
+  await page.route('**/support/report', async (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: 'c'.repeat(32) }) });
+  });
+  await page.goto('/');
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
+  await mountSheet(page);
+  let dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('switch', { name: /Für mich speichern/ })).toHaveAttribute('aria-checked', 'true');
+  await dialog.getByRole('button', { name: 'Meldung speichern' }).click();
+  await expect(dialog.getByText('Gespeichert. Noch nichts ging an uns.')).toBeVisible();
+  expect(sent).toHaveLength(0);
+
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
+  const host = page.locator('#report-host');
+  await expect(host.getByText('Lege eine PIN fest', { exact: false })).toBeVisible();
+  await host.getByLabel('PIN', { exact: true }).fill('123456');
+  await host.getByLabel('PIN wiederholen').fill('123456');
+  await host.getByRole('button', { name: 'PIN festlegen' }).click();
+  await expect(host.getByText('Meldung: Jonas Bauer')).toBeVisible();
+  await expect(host.getByText('Noch nicht gesendet')).toBeVisible();
+  await expect(host.getByText('6 Nachrichten', { exact: false })).toBeVisible();
+  await host.getByText('Meldung: Jonas Bauer').click();
+  await expect(host.getByText('Du bist dumm')).toBeVisible();
+  await host.getByRole('button', { name: 'Jetzt an Aregoland senden' }).click();
+  await expect(host.getByText(/^Gesendet /)).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].messages.map((m) => m.text).at(-1)).toBe('Du bist dumm');
+
+  await host.getByRole('button', { name: 'Löschen' }).click();
+  // Two stages (0.1.8): „Löschen" in the first, „Ja, löschen" in „Bist du sicher?".
+  dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('alertdialog', { name: 'Bist du sicher?' }).getByRole('button', { name: 'Ja, löschen' }).click();
+  await expect(host.getByText('Hier liegt nichts mehr.')).toBeVisible();
+});
+
+test('with the toggle on, a sent report is kept with its ticket; the PIN then asks', async ({ page }) => {
+  await page.route('**/support/report', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: 'd'.repeat(32) }) }));
+  await page.goto('/');
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
+  await mountSheet(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Meldung senden' }).click();
+  await expect(dialog.getByText('Eine Kopie mit allen Fotos', { exact: false })).toBeVisible();
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
+  const host = page.locator('#report-host');
+  const pinField = host.getByLabel('PIN', { exact: true });
+  await expect(pinField).toBeVisible();
+  // the PIN of the test before stands on this origin — or none: set one either way
+  if (await host.getByLabel('PIN wiederholen').count()) {
+    await pinField.fill('123456');
+    await host.getByLabel('PIN wiederholen').fill('123456');
+    await host.getByRole('button', { name: 'PIN festlegen' }).click();
+  } else {
+    await pinField.fill('000000');
+    await host.getByRole('button', { name: 'Entsperren' }).click();
+    await expect(host.getByText('Falsche PIN', { exact: false })).toBeVisible();
+    await pinField.fill('123456');
+    await host.getByRole('button', { name: 'Entsperren' }).click();
+  }
+  await expect(host.getByText('Meldung: Jonas Bauer')).toBeVisible();
+  await expect(host.getByText('Gesendet', { exact: true })).toBeVisible();
+});
+
+test('with an app lock the gate is that lock, titled „Weitere Anliegen", with a way back', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/report-sheet.mount.ts');
+    await m.enableAppLock('246813');
+    await m.mountMore();
+  });
+  const lock = page.getByRole('dialog').filter({ hasText: 'Weitere Anliegen' });
+  await expect(lock.getByText('Bestätige dich, um sie zu öffnen.')).toBeVisible();
+  await expect(lock.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
+});
+
+test('Hilfe › „Meine Anliegen": no row without a report, one plain row „Weitere Anliegen" with one', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); await m.mountHelp(); });
+  const host = page.locator('#report-host');
+  await expect(host.getByRole('button', { name: 'Hilfe-Suche' }).or(host.getByText('Wie können wir helfen?', { exact: false })).first()).toBeVisible();
+  await expect(host.getByText('Weitere Anliegen')).toHaveCount(0);
+  await mountSheet(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Meldung speichern' }).click();
+  await expect(page.getByRole('dialog').getByText('Gespeichert. Noch nichts ging an uns.')).toBeVisible();
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountHelp(); });
+  await expect(host.getByText('Meine Anliegen')).toBeVisible();
+  const row = host.getByRole('button', { name: /Weitere Anliegen/ });
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(/\d/);
+  await row.click();
+  await expect(host.getByText('Weitere Anliegen').first()).toBeVisible();
+  await expect(host.getByLabel('PIN', { exact: true })).toBeVisible();
+});

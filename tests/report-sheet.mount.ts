@@ -76,3 +76,46 @@ export async function mountChat(): Promise<void> {
   } as never));
   await new Promise((r) => setTimeout(r, 400));
 }
+
+/** „Weitere Anliegen": the gate, then the list (3375bj). */
+export async function mountMore(): Promise<void> {
+  await i18n.changeLanguage('de');
+  setSessionToken('test-session-token');
+  root?.unmount();
+  const { default: ReportsGate } = await import('@/app/components/ReportsGate');
+  const { default: SavedReportsTab } = await import('@/app/components/SavedReportsTab');
+  const noop = () => {};
+  const el = host();
+  root = createRoot(el);
+  const Shell = () => {
+    const [open, setOpen] = React.useState(false);
+    return open
+      ? React.createElement(SavedReportsTab, { onBack: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop })
+      : React.createElement(ReportsGate, { onOpen: () => setOpen(true), onCancel: noop });
+  };
+  root.render(React.createElement(Shell));
+  await new Promise((r) => setTimeout(r, 300));
+}
+
+/** Empties the saved reports between tests. */
+export async function clearSaved(): Promise<void> {
+  const { listSavedReports, deleteSavedReport } = await import('@/app/lib/saved-reports');
+  for (const r of await listSavedReports()) await deleteSavedReport(r.id);
+}
+
+/** Turns the app lock on with a PIN (test seam for the gate's app-lock way). */
+export async function enableAppLock(pin: string): Promise<void> {
+  const { enablePin } = await import('@/app/auth/app-lock');
+  await enablePin(pin);
+}
+
+/** Hilfe, its menu — where „Meine Anliegen" carries the „Weitere Anliegen" row. */
+export async function mountHelp(): Promise<void> {
+  await i18n.changeLanguage('de');
+  root?.unmount();
+  const { default: HelpScreen } = await import('@/app/components/HelpScreen');
+  const noop = () => {};
+  root = createRoot(host());
+  root.render(React.createElement(HelpScreen, { onBack: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop }));
+  await new Promise((r) => setTimeout(r, 600));
+}

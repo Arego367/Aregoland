@@ -65,6 +65,15 @@ check("anderswo gefragt: kein Titel", supportTicketTitle({ ticket: T(1), text: n
   check("ohne offene Nachfrage überschreibt eine dritte nichts als neu", mergeAnswers(r.list, [zweite]).neu === 0);
 }
 
+// ── 3375bi: eine Meldung — ihre Antwort ist ungelesen, öffnet aber kein Anliegen ──
+{
+  const list = [{ ticket: T(7), text: null, sentAt: 1, report: { name: "Bob" } }];
+  const r = mergeAnswers(list, [answer(T(7), "Wir haben es angesehen")]);
+  const t7 = r.list[0];
+  check("die Antwort auf eine Meldung steht bei ihr, ungelesen", t7.answer?.text === "Wir haben es angesehen" && t7.unread === true);
+  check("sie ist kein neues Anliegen (kein Hinweis, der das Support-Fenster öffnet)", r.neuTickets.length === 0 && r.neu === 0);
+}
+
 // ── Auf dem Gerät ───────────────────────────────────────────────────────────
 recordSupportTicket(T(4), "Erste Zeile\nRest", { files: ["a.png"], diag: true, filesMissing: 1 });
 let t4 = loadSupportTickets().find((t) => t.ticket === T(4));

@@ -1,0 +1,240 @@
+/**
+ * Saved reports — „Für mich speichern" / „Meldung speichern" (3375bj, card
+ * 0.1.104). A report kept on this device: what was reported, the reasons, the
+ * note, and every chosen message with sender, time and its media as the
+ * ORIGINAL — the copy stays when the other side deletes „für beide". A saved
+ * report is sent later or never; one that was sent carries its ticket, so our
+ * answer finds it.
+ *
+ * WHERE: IndexedDB `aregoland-saved-reports`, sealed under the device's
+ * at-rest key (media-at-rest.ts) — the description as one sealed text, each
+ * medium as one sealed blob. Nothing of it travels: no backup, no other
+ * device, no server (the report itself goes to us only when the person sends
+ * it). The database goes with the account (`deleteDatabasesExcept`).
+ *
+ * WHO OPENS IT: the list stands behind the app lock (ReportsGate). This module
+ * does not ask — the gate in front of the screen does.
+ */
+import { openBlob, openText, sealBlob, sealText, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
+import type { ReportItem, ReportKindWord, ReportReason, ReportTarget } from "@/app/lib/report-send";
+
+const DB_NAME = "aregoland-saved-reports";
+const DB_VERSION = 1;
+const REPORTS = "reports";
+const MEDIA = "media";
+
+/** Fired after a report was saved, sent or deleted. */
+export const SAVED_REPORTS_EVENT = "aregoland-saved-reports-changed";
+
+export interface SavedReportMessage {
+  mine: boolean;
+  name: string;
+  deviceId: string | null;
+  /** The sender's AL-ID as this device knew it when saving; null when unknown. */
+  alId: string | null;
+  at: number;
+  kind: ReportKindWord;
+  text: string;
+  reported: boolean;
+  /** The medium, when its original was kept: its place in the media store and what it is. */
+  media: { n: number; mime: string; fileName: string | null; size: number } | null;
+  /** A media message whose original was not to be had (only a preview here, cloud away). */
+  missing: boolean;
+}
+
+export interface SavedReport {
+  id: string;
+  savedAt: number;
+  /** When it went to us, and its ticket — null while it is not sent. */
+  sentAt: number | null;
+  ticket: string | null;
+  target: ReportTarget & { alId: string | null };
+  reasons: ReportReason[];
+  note: string;
+  reporter: { alId: string | null; deviceId: string | null };
+  /** „Gerät und App-Stand": the system and the app version this was saved on. */
+  device: string;
+  messages: SavedReportMessage[];
+}
+
+interface ReportRow { id: string; meta: SealedBytes }
+interface MediaRow { key: string; reportId: string; blob: Blob; mime: string }
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(REPORTS)) db.createObjectStore(REPORTS, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(MEDIA)) {
+        const s = db.createObjectStore(MEDIA, { keyPath: "key" });
+        s.createIndex("reportId", "reportId");
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      // Account deletion deletes this database: let it, instead of blocking it.
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => { dbPromise = null; reject(req.error); };
+    req.onblocked = () => { dbPromise = null; reject(new Error("saved_reports_db_blocked")); };
+  });
+  return dbPromise;
+}
+
+function tx<T>(stores: string[], mode: IDBTransactionMode, run: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T | undefined> {
+  return openDb().then((db) => new Promise<T | undefined>((resolve, reject) => {
+    const t = db.transaction(stores, mode);
+    let result: T | undefined;
+    const req = run(t);
+    if (req) req.onsuccess = () => { result = req.result; };
+    t.oncomplete = () => resolve(result);
+    t.onabort = () => reject(t.error ?? new Error("transaction aborted"));
+    t.onerror = () => reject(t.error);
+  }));
+}
+
+function changed(): void {
+  try { window.dispatchEvent(new CustomEvent(SAVED_REPORTS_EVENT)); } catch { /* tests */ }
+}
+
+const aadMeta = (id: string) => `saved-report:${id}`;
+const aadMedia = (key: string) => `saved-report-media:${key}`;
+
+function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Keeps one report. The items are the ones `reportItems` built for sending —
+ * the media originals among them are sealed one by one.
+ */
+export async function saveReport(input: {
+  target: ReportTarget;
+  targetAlId: string | null;
+  reasons: ReadonlyArray<ReportReason>;
+  note: string;
+  items: ReadonlyArray<ReportItem>;
+  alIdOf: (deviceId: string | null) => string | null;
+  reporter: { alId: string | null; deviceId: string | null };
+  device: string;
+}): Promise<SavedReport> {
+  const id = newId();
+  const media: MediaRow[] = [];
+  const messages: SavedReportMessage[] = [];
+  for (const it of input.items) {
+    let kept: SavedReportMessage["media"] = null;
+    if (it.kind !== "text" && it.blob) {
+      const n = media.length + 1;
+      const key = `${id}/${n}`;
+      const mime = it.mime || it.blob.type || "application/octet-stream";
+      media.push({ key, reportId: id, mime, blob: await sealBlob(it.blob, aadMedia(key)) });
+      kept = { n, mime, fileName: it.fileName ?? null, size: it.blob.size };
+    }
+    messages.push({
+      mine: it.mine, name: it.name, deviceId: it.deviceId, alId: it.mine ? input.reporter.alId : input.alIdOf(it.deviceId),
+      at: it.at, kind: it.kind, text: it.text, reported: it.reported,
+      media: kept, missing: it.kind !== "text" && !it.blob,
+    });
+  }
+  const report: SavedReport = {
+    id, savedAt: Date.now(), sentAt: null, ticket: null,
+    target: { ...input.target, alId: input.targetAlId },
+    reasons: [...input.reasons], note: input.note.trim(),
+    reporter: input.reporter, device: input.device, messages,
+  };
+  const row: ReportRow = { id, meta: await sealText(JSON.stringify(report), aadMeta(id)) };
+  // One transaction: the report stands with all its media, or not at all.
+  await tx([REPORTS, MEDIA], "readwrite", (t) => {
+    for (const m of media) t.objectStore(MEDIA).put(m);
+    t.objectStore(REPORTS).put(row);
+  });
+  changed();
+  return report;
+}
+
+async function readRow(row: ReportRow): Promise<SavedReport | null> {
+  try {
+    if (!isSealedBytes(row.meta)) return null;
+    return JSON.parse(await openText(row.meta, aadMeta(row.id))) as SavedReport;
+  } catch {
+    // Sealed under a key this device no longer has: unreadable, not shown.
+    return null;
+  }
+}
+
+/** Every saved report, newest first. */
+export async function listSavedReports(): Promise<SavedReport[]> {
+  const rows = (await tx<ReportRow[]>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).getAll())) ?? [];
+  const out: SavedReport[] = [];
+  for (const r of rows) {
+    const rep = await readRow(r);
+    if (rep) out.push(rep);
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** Whether any report is kept — the „Weitere Anliegen" row asks this without opening one. */
+export async function hasSavedReports(): Promise<boolean> {
+  const n = await tx<number>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).count());
+  return (n ?? 0) > 0;
+}
+
+export async function getSavedReport(id: string): Promise<SavedReport | null> {
+  const row = await tx<ReportRow>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).get(id));
+  return row ? readRow(row) : null;
+}
+
+/** The original of one kept medium, opened. */
+export async function savedReportMedia(id: string, n: number): Promise<Blob | null> {
+  const key = `${id}/${n}`;
+  const row = await tx<MediaRow>([MEDIA], "readonly", (t) => t.objectStore(MEDIA).get(key));
+  if (!row) return null;
+  try { return await openBlob(row.blob, aadMedia(key), row.mime); } catch { return null; }
+}
+
+/** The kept report as the items it was saved from — to send it later. */
+export async function savedReportItems(rep: SavedReport): Promise<ReportItem[]> {
+  const items: ReportItem[] = [];
+  for (const m of rep.messages) {
+    items.push({
+      mine: m.mine, name: m.name, deviceId: m.deviceId, at: m.at, kind: m.kind, text: m.text, reported: m.reported,
+      ...(m.kind !== "text"
+        ? { mime: m.media?.mime, fileName: m.media?.fileName ?? undefined, blob: m.media ? await savedReportMedia(rep.id, m.media.n) : null }
+        : {}),
+    });
+  }
+  return items;
+}
+
+async function rewrite(rep: SavedReport): Promise<void> {
+  const row: ReportRow = { id: rep.id, meta: await sealText(JSON.stringify(rep), aadMeta(rep.id)) };
+  await tx([REPORTS], "readwrite", (t) => { t.objectStore(REPORTS).put(row); });
+  changed();
+}
+
+/** It went to us: when, under which ticket. */
+export async function markSavedReportSent(id: string, ticket: string | null, at = Date.now()): Promise<void> {
+  const rep = await getSavedReport(id);
+  if (!rep) return;
+  await rewrite({ ...rep, sentAt: at, ticket });
+}
+
+/** Deletes the report and every medium it kept. */
+export async function deleteSavedReport(id: string): Promise<void> {
+  await tx([REPORTS, MEDIA], "readwrite", (t) => {
+    t.objectStore(REPORTS).delete(id);
+    const range = IDBKeyRange.only(id);
+    const cur = t.objectStore(MEDIA).index("reportId").openKeyCursor(range);
+    cur.onsuccess = () => {
+      const c = cur.result;
+      if (!c) return;
+      t.objectStore(MEDIA).delete(c.primaryKey);
+      c.continue();
+    };
+  });
+  changed();
+}

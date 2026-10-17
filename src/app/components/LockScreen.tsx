@@ -56,9 +56,17 @@ import LockEmergencyPanel, {
  */
 interface Props {
   onUnlock: () => void;
+  /**
+   * 3375bj — the same lock asked on demand in front of one place („Weitere
+   * Anliegen", 0.1.104): its own title and line, and a way back. Without
+   * them it is the app's lock at start, which has no way back.
+   */
+  title?: string;
+  subtitle?: string;
+  onCancel?: () => void;
 }
 
-export default function LockScreen({ onUnlock }: Props) {
+export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Props) {
   const { t } = useTranslation();
   const pinEnabled = isPinEnabled();
   const bioEnabled = isBiometricEnabled();
@@ -355,10 +363,10 @@ export default function LockScreen({ onUnlock }: Props) {
               <Lock size={26} />
             </div>
             <h2 id="app-lock-title" className="text-lg font-bold text-fg">
-              {t("appLock.title")}
+              {title ?? t("appLock.title")}
             </h2>
             <p className="text-sm text-fg-muted mt-1">
-              {t("appLock.subtitle")}
+              {subtitle ?? t("appLock.subtitle")}
             </p>
           </div>
 
@@ -470,6 +478,11 @@ export default function LockScreen({ onUnlock }: Props) {
           </Button>
 
           <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
+          {onCancel && (
+            <Button variant="secondary" onClick={onCancel} block className="mt-2">
+              {t("common.cancel")}
+            </Button>
+          )}
         </div>
       )}
       </div>

@@ -5,6 +5,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import FoundFeedback from "./FoundFeedback";
 import ListRow from "./ListRow";
+import { useReportsPresence } from "@/app/hooks/use-reports-presence";
 import SettingsCard from "./SettingsCard";
 import StatusDot from "./StatusDot";
 import SupportRequestRow from "./SupportRequestRow";
@@ -22,10 +23,14 @@ const SupportNewRequestTab = lazy(() => import("./SupportNewRequestTab"));
 const SupportRequestsTab = lazy(() => import("./SupportRequestsTab"));
 const SupportThreadTab = lazy(() => import("./SupportThreadTab"));
 const PrivacyPolicyTab = lazy(() => import("./PrivacyPolicyTab"));
+// 3375bj — „Weitere Anliegen": the reports, behind the lock (0.1.104).
+const ReportsGate = lazy(() => import("./ReportsGate"));
+const SavedReportsTab = lazy(() => import("./SavedReportsTab"));
 const TermsOfServiceTab = lazy(() => import("./TermsOfServiceTab"));
 
 type HelpSubmenu =
-  | "main" | "newRequest" | "requests" | "thread" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms";
+  | "main" | "newRequest" | "requests" | "thread" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms"
+  | "moreGate" | "moreRequests";
 
 /** How many chapter hits the search card on the menu shows (design 3295, variant C). */
 const MENU_HITS = 3;
@@ -141,6 +146,20 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
       </Suspense>
     );
   }
+  if (active === "moreGate") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <ReportsGate onOpen={() => setActive("moreRequests")} onCancel={goMain} />
+      </Suspense>
+    );
+  }
+  if (active === "moreRequests") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <SavedReportsTab onBack={goMain} {...accountSlots} />
+      </Suspense>
+    );
+  }
   if (active === "requests") {
     return (
       <Suspense fallback={<TabLoading />}>
@@ -229,7 +248,7 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
           {/* 3295m — variant C (Aras 3295i): first look in the manual, or write. */}
           <HelpCard onOpenChapter={openChapter} onNewRequest={() => setActive("newRequest")} />
 
-          <MyRequests onOpen={(ticket) => openThread(ticket, "main")} onAll={() => setActive("requests")} />
+          <MyRequests onOpen={(ticket) => openThread(ticket, "main")} onAll={() => setActive("requests")} onMore={() => setActive("moreGate")} />
 
           <MenuGroup title={t("help.groupSelf")}>
             <MenuRow icon={<BookOpen size={20} aria-hidden="true" />} tone="bg-accent-soft text-accent" label={t("help.usage")} sub={t("help.usageSub")} onClick={() => setActive("usage")} />
@@ -330,10 +349,13 @@ function HelpCard({ onOpenChapter, onNewRequest }: { onOpenChapter: (file: strin
 }
 
 /** „Meine Anliegen" on the menu — only when this device holds a request. */
-function MyRequests({ onOpen, onAll }: { onOpen: (ticket: string) => void; onAll: () => void }) {
+function MyRequests({ onOpen, onAll, onMore }: { onOpen: (ticket: string) => void; onAll: () => void; onMore: () => void }) {
   const { t } = useTranslation();
   const tickets = newestFirst(useSupportTickets());
-  if (tickets.length === 0) return null;
+  // 3375bj — the reports live behind one plain row at the end of this card:
+  // no count, no name; absent with no report; the dot for an unread answer.
+  const reports = useReportsPresence();
+  if (tickets.length === 0 && !reports.any) return null;
   const shown = tickets.slice(0, MENU_REQUESTS);
   const restUnread = unreadSupportCount(tickets.slice(MENU_REQUESTS)) > 0;
   return (
@@ -348,6 +370,22 @@ function MyRequests({ onOpen, onAll }: { onOpen: (ticket: string) => void; onAll
             right={
               <span className="flex items-center gap-3">
                 {restUnread && (
+                  <span className="relative block w-3 h-3">
+                    <StatusDot size="sm" tone="bg-accent" ariaLabel={t("help.requestUnread")} />
+                  </span>
+                )}
+                <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+              </span>
+            }
+          />
+        )}
+        {reports.any && (
+          <ListRow
+            onClick={onMore}
+            label={<span className="font-normal text-fg-muted">{t("help.moreRequests")}</span>}
+            right={
+              <span className="flex items-center gap-3">
+                {reports.unread && (
                   <span className="relative block w-3 h-3">
                     <StatusDot size="sm" tone="bg-accent" ariaLabel={t("help.requestUnread")} />
                   </span>

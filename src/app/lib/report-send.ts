@@ -120,14 +120,62 @@ export type ReportSendResult =
   | { ok: false; reason: SupportSendFailure | "too-large" };
 
 /**
+ * One chosen message as the report carries it — its words, whose it is and
+ * when, and the ORIGINAL bytes of its media (`blob`, `null` when no original
+ * was to be had). Built once (`reportItems`) and then sent (`postReport`)
+ * and/or kept on the device (saved-reports.ts, 3375bj) — the same items both ways.
+ */
+export interface ReportItem {
+  mine: boolean;
+  name: string;
+  deviceId: string | null;
+  at: number;
+  kind: ReportKindWord;
+  text: string;
+  reported: boolean;
+  mime?: string;
+  fileName?: string;
+  blob?: Blob | null;
+}
+
+/** The chosen messages as items, oldest first, their media originals fetched. */
+export async function reportItems(chosen: ReadonlyArray<ReportMessage>): Promise<ReportItem[]> {
+  const sorted = [...chosen].sort((a, b) => reportTimeOf(a.msg) - reportTimeOf(b.msg));
+  const items: ReportItem[] = [];
+  for (const m of sorted) {
+    const kind = reportKindOf(m.msg);
+    const mine = m.msg.sender === "me";
+    items.push({
+      mine,
+      name: mine ? "" : m.senderName,
+      deviceId: mine ? null : (m.senderDeviceId ?? null),
+      at: reportTimeOf(m.msg),
+      kind,
+      // A media message's text is its caption or file name — never the bytes.
+      text: kind === "voice" ? "" : (m.msg.text || (kind === "file" ? m.msg.fileName ?? "" : "")),
+      reported: !!m.reported,
+      ...(kind !== "text"
+        ? { mime: m.msg.fileMime, fileName: m.msg.fileName, blob: await reportMediaBytes(m.msg) }
+        : {}),
+    });
+  }
+  return items;
+}
+
+/** The name an item's media has inside the zip — `medien/<n>.<ext>`, n from 1. */
+export function reportMediaName(n: number, item: Pick<ReportItem, "mime" | "fileName" | "blob">): string {
+  return `medien/${n}.${extOf(item.mime || item.blob?.type, item.fileName)}`;
+}
+
+/**
  * Sends one report. `requestId` stays the same while the same report is
  * retried, so a retry after a timeout gets the ticket that already stands.
  */
-export async function sendReport(input: {
+export async function postReport(input: {
   target: ReportTarget;
   reasons: ReadonlyArray<ReportReason>;
   note: string;
-  messages: ReadonlyArray<ReportMessage>;
+  items: ReadonlyArray<ReportItem>;
   locale: string;
   requestId?: string;
 }): Promise<ReportSendResult> {
@@ -138,33 +186,22 @@ export async function sendReport(input: {
   let mediaMissing = 0;
   let total = 0;
   const messages = [];
-  // Oldest first: the issue reads like the chat.
-  const chosen = [...input.messages].sort((a, b) => reportTimeOf(a.msg) - reportTimeOf(b.msg));
-  for (const m of chosen) {
-    const kind = reportKindOf(m.msg);
+  for (const it of input.items) {
     let file: string | null = null;
-    if (kind !== "text") {
-      const blob = await reportMediaBytes(m.msg);
-      if (blob) {
-        const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (it.kind !== "text") {
+      if (it.blob) {
+        const bytes = new Uint8Array(await it.blob.arrayBuffer());
         total += bytes.length;
         if (total > REPORT_MEDIA_MAX) return { ok: false, reason: "too-large" };
-        file = `medien/${entries.length + 1}.${extOf(m.msg.fileMime || blob.type, m.msg.fileName)}`;
-        entries.push({ name: file, bytes, date: new Date(reportTimeOf(m.msg) || Date.now()) });
+        file = reportMediaName(entries.length + 1, it);
+        entries.push({ name: file, bytes, date: new Date(it.at || Date.now()) });
       } else {
         mediaMissing++;
       }
     }
     messages.push({
-      mine: m.msg.sender === "me",
-      name: m.msg.sender === "me" ? "" : m.senderName,
-      deviceId: m.msg.sender === "me" ? null : (m.senderDeviceId ?? null),
-      at: reportTimeOf(m.msg),
-      kind,
-      // A media message's text is its caption or file name — never the bytes.
-      text: kind === "voice" ? "" : (m.msg.text || (kind === "file" ? m.msg.fileName ?? "" : "")),
-      ...(file ? { file } : {}),
-      reported: !!m.reported,
+      mine: it.mine, name: it.name, deviceId: it.deviceId, at: it.at, kind: it.kind, text: it.text,
+      ...(file ? { file } : {}), reported: it.reported,
     });
   }
   const requestId = input.requestId ?? newSupportRequestId();
@@ -195,4 +232,17 @@ export async function sendReport(input: {
   if (!r.ok) return r;
   if (r.ticket) recordReportTicket(r.ticket, input.target.name, r.issue ?? null);
   return { ok: true, ticket: r.ticket, mediaMissing: mediaMissing + (r.filesMissing ?? 0) };
+}
+
+/** Collects and sends in one move — the window's way when nothing is kept. */
+export async function sendReport(input: {
+  target: ReportTarget;
+  reasons: ReadonlyArray<ReportReason>;
+  note: string;
+  messages: ReadonlyArray<ReportMessage>;
+  locale: string;
+  requestId?: string;
+}): Promise<ReportSendResult> {
+  const items = await reportItems(input.messages);
+  return postReport({ ...input, items });
 }

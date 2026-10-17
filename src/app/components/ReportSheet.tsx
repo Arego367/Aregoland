@@ -13,11 +13,12 @@
  * scroll area, never scrolled away. A refusal stands under „Meldung senden"
  * (0.1.56); a sent report gives way to the confirmation (no toast).
  *
- * „Für mich speichern" and „Meldung speichern" come with the saved reports
- * (3375bj).
+ * „Für mich speichern" (on by default) keeps the report on this device with
+ * every original (saved-reports.ts, 3375bj); „Meldung speichern" keeps it
+ * without sending — to send later from „Weitere Anliegen", or never.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Ban, Check, CheckCircle2, Flag, Send, TriangleAlert, X } from "lucide-react";
+import { Ban, Check, CheckCircle2, Flag, Lock, Send, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
@@ -30,9 +31,13 @@ import type { StoredMessage } from "@/app/lib/chats";
 import { blockContact } from "@/app/auth/contacts";
 import { newSupportRequestId } from "@/app/lib/support-message";
 import {
-  REPORT_NOTE_MAX, REPORT_REASONS, reportKindOf, sendReport,
-  type ReportMessage, type ReportReason, type ReportSendResult, type ReportTarget,
+  REPORT_NOTE_MAX, REPORT_REASONS, postReport, reportItems, reportKindOf,
+  type ReportItem, type ReportMessage, type ReportReason, type ReportSendResult, type ReportTarget,
 } from "@/app/lib/report-send";
+import { markSavedReportSent, saveReport } from "@/app/lib/saved-reports";
+import { resolveContactAlId } from "@/app/lib/app-helpers";
+import { loadAlId, loadIdentity } from "@/app/auth/identity";
+import { getEditionInfo } from "@/app/lib/edition-version";
 
 /** How many messages before a reported one are ticked at the start (0.1.104). */
 const EARLIER_TICKED = 5;
@@ -55,7 +60,11 @@ export interface ReportSheetProps {
   onBlocked?: () => void;
 }
 
-type Phase = { kind: "form" } | { kind: "sending" } | { kind: "sent"; blocked: boolean };
+type Phase =
+  | { kind: "form" }
+  | { kind: "sending" }
+  | { kind: "sent"; blocked: boolean; saved: boolean }
+  | { kind: "saved"; blocked: boolean };
 
 /** A message as one line of the list: its text, or its kind („Foto", „Sprachnachricht"). */
 function useMessageLine() {
@@ -114,10 +123,13 @@ export default function ReportSheet(props: ReportSheetProps) {
   const [reasons, setReasons] = useState<Set<ReportReason>>(new Set());
   const [note, setNote] = useState("");
   const [block, setBlock] = useState(false);
+  const [keep, setKeep] = useState(true);
   const [phase, setPhase] = useState<Phase>({ kind: "form" });
   const [refusal, setRefusal] = useState<string | null>(null);
   // The same report retried keeps its id: a retry after a timeout gets the ticket that stands.
   const requestId = useRef(newSupportRequestId());
+  // A report kept before a refused send is not kept twice on a retry.
+  const savedId = useRef<string | null>(null);
 
   // Every opening starts fresh: the 5 before a reported message ticked, nothing else.
   useEffect(() => {
@@ -127,9 +139,11 @@ export default function ReportSheet(props: ReportSheetProps) {
     setReasons(new Set());
     setNote("");
     setBlock(false);
+    setKeep(true);
     setPhase({ kind: "form" });
     setRefusal(null);
     requestId.current = newSupportRequestId();
+    savedId.current = null;
     // Only on opening — later changes of the chat do not reset a half-filled report.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -157,25 +171,58 @@ export default function ReportSheet(props: ReportSheetProps) {
     return t("chat.report.refusalOffline");
   };
 
+  /** The ticked messages and the reported one, as the report carries them. */
+  const chosen = (): ReportMessage[] => {
+    const out: ReportMessage[] = [];
+    for (const m of earlier) {
+      if (!ticked.has(m.id)) continue;
+      const who = m.sender === "me" ? { name: "", deviceId: null } : senderOf(m);
+      out.push({ msg: m, senderName: who.name, senderDeviceId: who.deviceId });
+    }
+    if (reported) {
+      const who = senderOf(reported);
+      out.push({ msg: reported, senderName: who.name, senderDeviceId: who.deviceId, reported: true });
+    }
+    return out;
+  };
+
+  const keepOnDevice = async (items: ReportItem[]): Promise<string> => {
+    if (savedId.current) return savedId.current;
+    const edition = await getEditionInfo().catch(() => null);
+    const saved = await saveReport({
+      target,
+      targetAlId: target.deviceId ? resolveContactAlId(target.deviceId) : null,
+      reasons: REPORT_REASONS.filter((x) => reasons.has(x)),
+      note,
+      items,
+      alIdOf: (id) => (id ? resolveContactAlId(id) : null),
+      reporter: { alId: loadAlId(), deviceId: loadIdentity()?.deviceId ?? null },
+      device: [edition?.system ?? "Web", edition?.version].filter(Boolean).join(" · "),
+    });
+    savedId.current = saved.id;
+    return saved.id;
+  };
+
+  const blockNow = (): boolean => {
+    const blocked = blockOffered && block && !!target.deviceId;
+    if (blocked) blockContact(target.deviceId!);
+    return blocked;
+  };
+
   const send = async () => {
     if (phase.kind === "sending") return;
     setRefusal(null);
     setPhase({ kind: "sending" });
-    const messages: ReportMessage[] = [];
-    for (const m of earlier) {
-      if (!ticked.has(m.id)) continue;
-      const who = m.sender === "me" ? { name: "", deviceId: null } : senderOf(m);
-      messages.push({ msg: m, senderName: who.name, senderDeviceId: who.deviceId });
+    const items = await reportItems(chosen());
+    let id: string | null = null;
+    if (keep) {
+      try { id = await keepOnDevice(items); } catch { id = null; }
     }
-    if (reported) {
-      const who = senderOf(reported);
-      messages.push({ msg: reported, senderName: who.name, senderDeviceId: who.deviceId, reported: true });
-    }
-    const r = await sendReport({
+    const r = await postReport({
       target,
       reasons: REPORT_REASONS.filter((x) => reasons.has(x)),
       note,
-      messages,
+      items,
       locale: i18n.language,
       requestId: requestId.current,
     });
@@ -184,14 +231,28 @@ export default function ReportSheet(props: ReportSheetProps) {
       setPhase({ kind: "form" });
       return;
     }
+    if (id) await markSavedReportSent(id, r.ticket).catch(() => undefined);
     // Blocked only once the report stands — a failed send blocks nobody.
-    const blocked = blockOffered && block && !!target.deviceId;
-    if (blocked) blockContact(target.deviceId!);
-    setPhase({ kind: "sent", blocked });
+    setPhase({ kind: "sent", blocked: blockNow(), saved: !!id });
+  };
+
+  /** „Meldung speichern": kept on this device, nothing goes to us. */
+  const saveOnly = async () => {
+    if (phase.kind === "sending") return;
+    setRefusal(null);
+    setPhase({ kind: "sending" });
+    try {
+      await keepOnDevice(await reportItems(chosen()));
+    } catch {
+      setRefusal(t("chat.report.refusalSave"));
+      setPhase({ kind: "form" });
+      return;
+    }
+    setPhase({ kind: "saved", blocked: blockNow() });
   };
 
   const finish = () => {
-    const blocked = phase.kind === "sent" && phase.blocked;
+    const blocked = (phase.kind === "sent" || phase.kind === "saved") && phase.blocked;
     onClose();
     if (blocked) onBlocked?.();
   };
@@ -199,7 +260,7 @@ export default function ReportSheet(props: ReportSheetProps) {
   return (
     <AdaptiveSheet
       open={open}
-      onClose={phase.kind === "sent" ? finish : onClose}
+      onClose={phase.kind === "sent" || phase.kind === "saved" ? finish : onClose}
       dismissable={phase.kind !== "sending"}
       size="md"
       padding="none"
@@ -216,6 +277,18 @@ export default function ReportSheet(props: ReportSheetProps) {
             {target.kind === "group" ? t("chat.report.sentBodyGroup") : t("chat.report.sentBody", { name: firstName })}
           </p>
           <p className="text-sm text-fg-muted">{t("chat.report.sentWhere")}</p>
+          {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentCopy")}</p>}
+          {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
+          <Button block className="mt-2" onClick={finish}>{t("chat.report.done")}</Button>
+        </div>
+      ) : phase.kind === "saved" ? (
+        <div className="flex flex-col items-center text-center gap-3 px-6 py-8">
+          <span className="w-14 h-14 rounded-full bg-warning-soft text-warning flex items-center justify-center" aria-hidden="true">
+            <Lock size={28} />
+          </span>
+          <DialogTitle className="text-lg font-bold text-fg">{t("chat.report.savedTitle")}</DialogTitle>
+          <p className="text-sm text-fg-muted">{t("chat.report.savedWhere")}</p>
+          <p className="text-sm text-fg-muted">{t("chat.report.savedLock")}</p>
           {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
           <Button block className="mt-2" onClick={finish}>{t("chat.report.done")}</Button>
         </div>
@@ -309,6 +382,25 @@ export default function ReportSheet(props: ReportSheetProps) {
               maxLength={REPORT_NOTE_MAX}
             />
 
+            <button
+              type="button"
+              role="switch"
+              aria-checked={keep}
+              onClick={() => setKeep((k) => !k)}
+              className="w-full flex items-center gap-3 min-h-[56px] px-3 py-2 rounded-xl border border-line bg-surface text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span className="shrink-0 w-9 h-9 rounded-lg bg-warning-soft text-warning flex items-center justify-center" aria-hidden="true">
+                <Lock size={18} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-fg">{t("chat.report.keep")}</span>
+                <span className="block text-xs text-fg-muted">
+                  {target.kind === "group" ? t("chat.report.keepHintGroup") : t("chat.report.keepHint", { name: firstName })}
+                </span>
+              </span>
+              <ToggleTrack checked={keep} />
+            </button>
+
             {blockOffered && (
               <button
                 type="button"
@@ -335,9 +427,15 @@ export default function ReportSheet(props: ReportSheetProps) {
               {phase.kind === "sending" ? t("chat.report.sending") : t("chat.report.send")}
             </Button>
             <InlineError>{refusal}</InlineError>
-            <Button variant="secondary" block onClick={onClose} disabled={phase.kind === "sending"}>
-              {t("common.cancel")}
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="soft" tone="warning" onClick={() => void saveOnly()} disabled={phase.kind === "sending"}>
+                <Lock size={18} aria-hidden="true" />
+                {t("chat.report.save")}
+              </Button>
+              <Button variant="secondary" onClick={onClose} disabled={phase.kind === "sending"}>
+                {t("common.cancel")}
+              </Button>
+            </div>
           </footer>
         </>
       )}
