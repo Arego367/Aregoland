@@ -33,19 +33,36 @@
 
 import { getIdentityLineProof } from '@/app/auth/ownership-proof';
 import type { InboxProofContext } from '@/app/lib/inbox-sender-proof';
-import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
+import { dropLocal, listLocalKeys } from '@/app/lib/local-store';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { IDENTITY_SESSION_TOKEN_PREFIX, listIdentityKeyIds, readIdentityKeys } from './keys';
 
-const TOKEN_PREFIX = IDENTITY_SESSION_TOKEN_PREFIX;
-const tokenKey = localKeyFamily(TOKEN_PREFIX, {
-  stays: 'device',
-  why: 'Sitzungs-Token, das der Server einer weiteren eigenen Identität auf der Leitung dieses Geräts ausstellt.',
-});
+/**
+ * 3359: like the page's token (`session-token.ts`), a further identity's token
+ * counts only once this run's line has been handed it — kept in memory, never
+ * read back from an earlier run (the server forgets its tokens on a restart and
+ * after 12 h). Versions before 3359 stored it under this prefix; those copies
+ * are dropped once.
+ */
+const RETIRED_TOKEN_PREFIX = IDENTITY_SESSION_TOKEN_PREFIX;
+const tokens = new Map<string, string>();
+let retiredDropped = false;
 
-/** The session token of a further identity (by its identity id), or null. */
+function dropRetiredTokens(): void {
+  if (retiredDropped) return;
+  retiredDropped = true;
+  for (const key of listLocalKeys(RETIRED_TOKEN_PREFIX)) dropLocal(key);
+}
+
+/**
+ * The session token of a further identity (by its identity id), or null. It
+ * goes with the identity's keys: an identity forgotten here has none.
+ */
 export function getIdentitySessionToken(identityId: string): string | null {
-  return identityId ? readLocal(TOKEN_PREFIX + identityId) : null;
+  dropRetiredTokens();
+  if (!identityId) return null;
+  if (!readIdentityKeys(identityId)) { tokens.delete(identityId); return null; }
+  return tokens.get(identityId) ?? null;
 }
 
 /**
@@ -53,7 +70,18 @@ export function getIdentitySessionToken(identityId: string): string | null {
  * (a Haus call line logged in as that identity) — never into the page's slot.
  */
 export function setIdentitySessionToken(identityId: string, token: string): void {
-  if (identityId && token) writeLocal(tokenKey(identityId), token);
+  dropRetiredTokens();
+  if (identityId && token) tokens.set(identityId, token);
+}
+
+/**
+ * 3359: a token-only call as a further identity came back 401 — that token no
+ * longer counts. The main line's next login proves the identity again
+ * (`auth_identity_ok`) and brings a fresh one.
+ */
+export function dropRefusedIdentitySessionToken(token: string | null | undefined): void {
+  if (!token) return;
+  for (const [id, held] of tokens) if (held === token) tokens.delete(id);
 }
 
 /**
@@ -163,7 +191,7 @@ export function routeIdentityFrame(
     }
     if (msg.type === 'auth_identity_ok') {
       if (typeof msg.session_token === 'string' && msg.session_token) {
-        writeLocal(tokenKey(identityId), msg.session_token);
+        setIdentitySessionToken(identityId, msg.session_token);
       }
       provenOnLine.set(deviceId, identityId);
       if (handlers.has(identityId)) joinInbox(ws, deviceId);

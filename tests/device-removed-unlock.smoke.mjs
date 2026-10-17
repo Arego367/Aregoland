@@ -133,8 +133,7 @@ store.set(IDENTITY_STORAGE_KEY, JSON.stringify({
   keyType: "jwk",
 }));
 store.set(ROSTER_KEY, JSON.stringify({ [A.id]: { deviceId: A.id, publicKeyJwk: A.publicKeyJwk } }));
-const TOKEN_KEY = "aregoland_session_token";
-store.set(TOKEN_KEY, "token-b");
+(await import("../src/app/auth/session-token.ts")).setSessionToken("token-b");
 
 /** Ein Flag, wie `reportDeviceRevoked` es signiert. */
 async function flagFrom(issuer, issuedAt) {
@@ -216,6 +215,10 @@ const n6b = checks().length;
 await forceCheck();
 ok("6b nach 401 ein zweiter Abruf", checks().length === n6b + 2);
 ok("6b … mit eigener Signatur", await verifiesAsB(checks().at(-1)?.body ?? {}));
+// 3359: der abgewiesene Token gilt danach nicht mehr — der nächste Abruf fragt
+// nicht wieder mit ihm, bis ein neuer `auth_ok` einen bringt.
+ok("6b … und der abgewiesene Token gilt nicht mehr",
+  (await import("../src/app/auth/session-token.ts")).getSessionToken() === null);
 tokenRejected = false;
 
 // 6c: gar kein Token → eigene Signatur (Software-Schlüssel signiert still).

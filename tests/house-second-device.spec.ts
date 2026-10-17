@@ -161,7 +161,8 @@ async function koppeln(alt: Geraet, neu: Geraet): Promise<void> {
   });
   // Der Umschlag reist live über den Inbox-Relay — erst senden, wenn das neue
   // Gerät angemeldet ist (sein `auth_ok` stellt den Sitzungs-Token aus).
-  await neu.page.waitForFunction(() => !!localStorage.getItem('aregoland_session_token'), undefined, { timeout: 30_000 });
+  await expect.poll(() => neu.page.evaluate(async () => !!(await import('/src/app/auth/session-token.ts')).getSessionToken()),
+    { timeout: 30_000 }).toBe(true);
   const bestaetigt = alt.page.evaluate(async (code) => {
     const pairing = await import('/src/app/lib/device-pairing.ts');
     const target = await pairing.parseDeviceAddQrPayload(code);

@@ -27,7 +27,7 @@ import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
 import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
-import { setSessionToken } from "@/app/auth/session-token";
+import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
 import { checkSupportAnswers } from "@/app/lib/support-tickets";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
@@ -332,6 +332,8 @@ export function useInboxListener(args: InboxListenerArgs) {
     if (gehoben > 0) console.info(`[1817] ${gehoben} wartende Nachricht(en) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
+    // 3359: how long a refused session token waits before it may trigger the next fresh login.
+    const TOKEN_RELOGIN_GAP_MS = 5 * 60_000;
     let unmounted = false;
     let currentWs: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4729,6 +4731,19 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     listenEarly(window, IDENTITY_REPROVE_EVENT, onReprove, 'use-inbox-listener');
 
+    // 3359: the server refused this run's token on a token-only call (expired
+    // after its 12 h, or revoked) while the line stayed open — no `auth_ok`
+    // would come by itself. A fresh login brings a new one. At most once in
+    // five minutes: a server that keeps refusing must not make the line spin.
+    let lastTokenRelogin = 0;
+    const onTokenRefused = () => {
+      if (Date.now() - lastTokenRelogin < TOKEN_RELOGIN_GAP_MS) return;
+      lastTokenRelogin = Date.now();
+      reconnectAttempt = 0;
+      connect();
+    };
+    listenEarly(window, SESSION_TOKEN_REFUSED_EVENT, onTokenRefused, 'use-inbox-listener');
+
     // 371c: Wird ein neuer Kontakt-Sender-Outbox-Auftrag eingereiht (Ziel war
     // offline), muss der Server dieses Ziel ab sofort mit-beobachten — sonst
     // bliebe der Presence-Weckruf aus. Wir schicken die volle Watch-Liste
@@ -4812,6 +4827,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       }
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
+      window.removeEventListener(SESSION_TOKEN_REFUSED_EVENT, onTokenRefused);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
       window.removeEventListener(HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged);
       window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);

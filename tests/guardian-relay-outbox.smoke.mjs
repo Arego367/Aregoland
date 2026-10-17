@@ -112,6 +112,9 @@ globalThis.fetch = async (url, init) => {
   }
   return { ok: true, status: 200, json: async () => ({}) };
 };
+// 3359: the device asks its cluster only with this run's session token — the
+// real server answers a call without one 401.
+(await import("../src/app/auth/session-token.ts")).setSessionToken("tok-1989f");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Waits for the STATE, not the clock: sealing and wake calls are asynchronous,
 // and under gate load a fixed 80 ms is sometimes not enough (2490e).

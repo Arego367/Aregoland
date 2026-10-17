@@ -75,12 +75,12 @@ try {
     deviceId: K.id, displayName: "Anna", publicKeyJwk: K.jwk,
     privateKeyJwk: await crypto.subtle.exportKey("jwk", K.priv), createdAt: "2026-10-15T00:00:00Z", keyType: "jwk",
   }));
-  localStorage.setItem("aregoland_session_token", "token-main");
+  (await import("../src/app/auth/session-token.ts")).setSessionToken("token-main");
   keysStore.writeIdentityKeys({
     identityId: "profile-P", deviceId: P.id, publicKeyJwk: P.jwk,
     privateKeyJwk: await crypto.subtle.exportKey("jwk", P.priv), eudiHash: HASH, profileRoot: P.id, accountSecret: null,
   });
-  localStorage.setItem("aregoland_identity_session_token_profile-P", "token-P");
+  (await import("../src/app/lib/identities/inbox-identities.ts")).setIdentitySessionToken("profile-P", "token-P");
   registry.putIdentity({ id: "profile-P", deviceIds: [P.id], alId: null, nickname: "Lena B.", avatar: null, createdAt: "2026-10-15T00:00:00Z", hidden: false });
   ok(registry.bindIdentity("profile-P", "haus", "S1"), "setup: Haus S1 bound to P");
 

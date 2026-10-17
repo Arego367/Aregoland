@@ -27,7 +27,7 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: "aa11bb22cc33", displayName: "Aras" }));
 // 2941e: the flag checks prove the device with its session token.
-store.set("aregoland_session_token", "token-test");
+(await import("../src/app/auth/session-token.ts")).setSessionToken("token-test");
 
 // Scale the 3 s floor (and only it) down to 60 ms.
 const realSetTimeout = globalThis.setTimeout;

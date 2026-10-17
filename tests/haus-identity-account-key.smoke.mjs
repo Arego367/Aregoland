@@ -87,7 +87,7 @@ localStorage.setItem("aregoland_identity", JSON.stringify({
   createdAt: "2026-10-15T00:00:00Z", keyType: "jwk", isMainDevice: true,
 }));
 localStorage.setItem("aregoland_eudi_hash", "hash-3301");
-localStorage.setItem("aregoland_session_token", "token-main");
+(await import("../src/app/auth/session-token.ts")).setSessionToken("token-main");
 const mainAccount = await accountKey.ensureAccountKey();
 const mainCert = await cert.ensureAccountKeyCert({ allowTouch: true });
 ok(!!mainAccount && !!mainCert, "setup: the main account key is certified");

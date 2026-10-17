@@ -171,7 +171,7 @@ async function createDevice(browser: Browser): Promise<{ ctx: BrowserContext; pa
   // 2961e: den TURN-Abruf (Route oben) macht der Client nur mit Sitzung. Der
   // Mux legt den Token nicht ab; ohne ihn käme der Abruf nie, und Runde 2
   // wartete vergeblich auf ihn. Der Server dahinter ist ohnehin die Route.
-  await page.evaluate(() => localStorage.setItem('aregoland_session_token', 'e2e-session'));
+  await page.evaluate(async () => (await import('/src/app/auth/session-token.ts')).setSessionToken('e2e-session'));
   // Echte Identität mit echtem Schlüssel: der Mux unterschreibt seit 1378 jeden
   // `join`, und der Paar-Raum kommt ohne diese Unterschrift nicht zustande.
   const deviceId = await page.evaluate(async () => {

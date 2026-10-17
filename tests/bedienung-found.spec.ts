@@ -24,10 +24,12 @@ async function openHelp(page: Page): Promise<Array<Record<string, unknown>>> {
     localStorage.setItem('aregoland_fsk', JSON.stringify({
       level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi', eudiHash: 'found-test',
     }));
-    localStorage.setItem('aregoland_session_token', 'found-test');
   });
   await page.reload();
   await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 30_000 });
+  // 3359: a session token counts only once this run has it (the app's own
+  // `auth_ok` would bring it; here there is no server line).
+  await page.evaluate(async (t) => (await import('/src/app/auth/session-token.ts')).setSessionToken(t), 'found-test');
   await page.click('[aria-label="Menü"]');
   await page.getByText('Hilfe', { exact: true }).last().click();
   await expect(page.getByText('Wie können wir helfen?')).toBeVisible();

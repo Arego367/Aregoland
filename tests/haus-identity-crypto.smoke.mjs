@@ -106,7 +106,7 @@ localStorage.setItem("aregoland_identity", JSON.stringify({
   deviceId: K.deviceId, displayName: "Anna", publicKeyJwk: K.publicKeyJwk, privateKeyJwk: K.privateKeyJwk,
   createdAt: "2026-10-15T00:00:00Z", keyType: "jwk",
 }));
-localStorage.setItem("aregoland_session_token", "token-main");
+(await import("../src/app/auth/session-token.ts")).setSessionToken("token-main");
 const further = {};
 for (const [id, space] of [["profile-P", "space-P"], ["profile-Q", "space-Q"]]) {
   const k = await makeKeys();

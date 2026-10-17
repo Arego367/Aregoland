@@ -34,7 +34,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { getSessionToken } from '@/app/auth/session-token';
+import { dropRefusedSessionToken, getSessionToken } from '@/app/auth/session-token';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { PUSH_SIG_V2, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 
@@ -156,9 +156,19 @@ async function resolveOnce(
     // `auth_ok`: der Start-Effekt und der Anruf-Weg auf einem frisch gekoppelten
     // Gerät. Vor 1606 wurde immer unterschrieben; die Ersparnis darf den
     // ehrlichen Weg nicht kosten (**P16**).
+    //
+    // 3359: … and without a token, a key that signs for free (no touch) signs
+    // at once: the unsigned probe could only come back 401, and that 401 stood
+    // as an error in every cold start's diagnose (#15/#20/#21). The probe stays
+    // for a touch key, where it spares the touch when there is no network.
     const token = getSessionToken();
-    let resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, token, null);
-    if (resp?.status === 401 || resp?.status === 400) {
+    const signsFree = !!signingKey && signingKey.keyType !== 'webauthn' && signingKey.keyType !== 'android-keystore';
+    let resp = token || !signsFree
+      ? await askServer(deviceId, contactDeviceId, publicKeyJwk, token, null)
+      : null;
+    // 3359: a token-only ask that came back 401 — the server no longer knows it.
+    if (token && resp?.status === 401) dropRefusedSessionToken(token);
+    if ((!token && signsFree) || resp?.status === 401 || resp?.status === 400) {
       // Der Nachweis trug nicht — genau EINMAL unterschrieben nachfassen. Drei
       // Lagen, und alle drei sind echt:
       //   kein Token — das Gerät hatte noch keinen `auth_ok` (frisch gekoppelt,

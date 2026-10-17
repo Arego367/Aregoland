@@ -61,7 +61,7 @@ import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { isDeviceLocked, isRevocationLifted, lockDevice } from "@/app/auth/device-lock";
 import { recordContact } from "@/app/auth/security-lock";
-import { getSessionToken } from "@/app/auth/session-token";
+import { dropRefusedSessionToken, getSessionToken } from "@/app/auth/session-token";
 import { localKey } from "@/app/lib/local-store";
 
 /**
@@ -175,6 +175,8 @@ export async function postFlagCheck(url: string, identity: UserIdentity, domain:
   if (token) {
     const resp = await send({ "x-session-token": token }, {});
     if (resp.status !== 401) return resp;
+    // 3359: token-only, so the 401 can only mean the token.
+    dropRefusedSessionToken(token);
   }
   if (!identity.publicKeyJwk || requiresTouchToSign(identity)) return null;
   const timestamp = new Date().toISOString();

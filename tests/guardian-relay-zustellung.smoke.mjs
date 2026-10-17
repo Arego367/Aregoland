@@ -164,7 +164,7 @@ const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
 const { requestSpaceJoinApproval, notifyGuardiansIfChildCloudService } = await import("../src/app/lib/parent-inbox.ts");
 const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
-const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
+const { setSessionToken, clearSessionToken, getSessionToken } = await import("../src/app/auth/session-token.ts");
 const { ensureEudiHashRegistered } = await import("../src/app/auth/identity.ts");
 
 // Kurze Wartezeit auf die Quittung, wo der Lauf den Weck-Ruf abwartet. In den
@@ -346,7 +346,7 @@ class GuardianDevice {
       identity: localStorage.getItem("aregoland_identity"),
       roster: localStorage.getItem("aregoland_account_devices"),
       eudi: localStorage.getItem("aregoland_eudi_hash"),
-      token: localStorage.getItem("aregoland_session_token"),
+      token: getSessionToken(),
     };
     localStorage.setItem("aregoland_identity", JSON.stringify(this.keys.identity));
     localStorage.setItem("aregoland_account_devices", JSON.stringify(Object.fromEntries(

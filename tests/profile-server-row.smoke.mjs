@@ -187,11 +187,19 @@ ok("C Verstecken eines inaktiven Profils reist in den Schnappschuss",
 
 // ── D. Registry: „du stehst nicht drin" kommt an; unlinkDevice scheitert laut
 seedTwoProfiles();
-store.set("aregoland_session_token", "tok");
+(await import("../src/app/auth/session-token.ts")).setSessionToken("tok");
 answer = { "/identity/list": res(403, { error: "caller_not_linked_under_eudi" }) };
 ok("D 403 caller_not_linked_under_eudi → missing", (await readOwnClusterDevices()).self === "missing");
 answer = { "/identity/list": res(401, { error: "auth_required" }) };
 ok("D 401 (kein Ausweis) → unanswered", (await readOwnClusterDevices()).self === "unanswered");
+// 3359: the refused token stops counting; without one nothing goes out.
+const { getSessionToken } = await import("../src/app/auth/session-token.ts");
+ok("D 401 → der Token gilt nicht mehr", getSessionToken() === null);
+answer = { "/identity/list": res(200, { linked_identities: [{ device_id: "main-device", is_separated: 0 }] }) };
+const askedBefore = calls.length;
+ok("D ohne Token → unanswered, keine Anfrage",
+  (await readOwnClusterDevices()).self === "unanswered" && calls.length === askedBefore);
+(await import("../src/app/auth/session-token.ts")).setSessionToken("tok");
 answer = { "/identity/list": res(403, { error: "anderes" }) };
 ok("D 403 aus anderem Grund → unanswered", (await readOwnClusterDevices()).self === "unanswered");
 answer = { "/identity/list": () => "network" };
@@ -201,7 +209,7 @@ ok("D eigene Zeile drin → listed", (await readOwnClusterDevices()).self === "l
 
 // 3301 (F2): a separated profile is a cluster of its own (`profile_root`).
 switchProfile("sep-device");
-store.set("aregoland_session_token", "tok-sep");
+(await import("../src/app/auth/session-token.ts")).setSessionToken("tok-sep");
 store.set(EUDI_HASH_KEY, HASH);
 answer = { "/identity/list": res(200, { linked_identities: [
   { device_id: "sep-device", is_separated: 1, profile_root: "sep-device" },

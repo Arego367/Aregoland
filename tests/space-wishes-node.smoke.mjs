@@ -207,7 +207,7 @@ console.log("\n── the switch-off reaches the node (3004) ──");
     if (String(url).includes("/space-node-send")) posted.push(JSON.parse(init.body));
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
   };
-  store.set("aregoland_session_token", "tok-3004");
+  (await import("../src/app/auth/session-token.ts")).setSessionToken("tok-3004");
   const settle = async (n) => { for (let i = 0; i < 200 && posted.length < n; i++) await new Promise((r) => setTimeout(r, 10)); await new Promise((r) => setTimeout(r, 30)); };
   const makeNode = () => {
     const out = [];
@@ -271,7 +271,7 @@ console.log("\n── a member's own wish goes straight to the node (3299u) ─�
     if (String(url).includes("/space-node-send")) posted.push(JSON.parse(init.body));
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
   };
-  store.set("aregoland_session_token", "tok-3299u");
+  (await import("../src/app/auth/session-token.ts")).setSessionToken("tok-3299u");
   await receiveAs(anna, add("node", await signed(founder, "node", grant(true, Date.now()))), founder.deviceId);
   await actAs(anna);
   ok(!!activeWishNode(space(), NODE), "Anna holds the founder's grant: the node moderates");

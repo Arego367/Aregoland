@@ -48,7 +48,7 @@ test.describe('TURN-Abruf im Anruf-Aufbau', () => {
     await page.goto('/e2e-turn-blank');
     // 2961e: der Abruf läuft nur mit Sitzung (`x-session-token`) — ohne Token
     // fragt der Client gar nicht erst. Der Server ist hier ohnehin gemockt.
-    await page.evaluate(() => localStorage.setItem('aregoland_session_token', 'e2e-session'));
+    await page.evaluate(async () => (await import('/src/app/auth/session-token.ts')).setSessionToken('e2e-session'));
   });
 
   test('Abruf hängt → Aufbau baut begrenzt später OHNE TURN weiter', async ({ page }) => {

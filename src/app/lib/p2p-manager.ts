@@ -64,7 +64,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
-import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
+import { dropRefusedSessionToken, getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
 import { readLocal } from '@/app/lib/local-store';
 import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room';
 // Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
@@ -590,6 +590,8 @@ async function runTurnFetch(): Promise<TurnCredentials | null> {
       signal: ctrl.signal,
       headers: { 'x-session-token': token },
     });
+    // 3359: the route answers 401 only for the token — it no longer counts.
+    if (res.status === 401) dropRefusedSessionToken(token);
     if (!res.ok) throw new Error(`turn-credentials HTTP ${res.status}`);
     const creds = (await res.json()) as TurnCredentials;
     if (!Array.isArray(creds.urls)) throw new Error('turn-credentials malformed');

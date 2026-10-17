@@ -115,7 +115,7 @@ export function writeIdentityKeys(keys: IdentityKeys): boolean {
  * outside every profile's put-away stand, gone with the keys.
  */
 export const IDENTITY_MLS_POOL_PREFIX = 'aregoland_identity_mls_pool_';
-/** 3301 (F6): the session token the server issues a further identity (`inbox-identities.ts`). */
+/** 3301 (F6): where versions before 3359 kept a further identity's session token — now held in memory only (`inbox-identities.ts`). */
 export const IDENTITY_SESSION_TOKEN_PREFIX = 'aregoland_identity_session_token_';
 export const IDENTITY_SIGNAL_BUNDLE_PREFIX = 'aregoland_identity_signal_bundle_';
 /** Every per-identity device family (`profiles.ts` keeps them out of a put-away stand). */

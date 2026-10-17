@@ -11,7 +11,7 @@ import {
 } from "./crypto";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
-import { getSessionToken } from "./session-token";
+import { dropRefusedSessionToken, getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { setChildStatusUnsaved } from "@/app/lib/child-lock";
@@ -2236,20 +2236,26 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
  * kommen: genau einem entfernten Gerät antwortet der Server seit 1171 so.
  * 401 (kein/abgelaufener Token) bleibt „unbeantwortet" — da wurde nicht
  * gefragt, wer wir sind.
+ *
+ * 3359: Without a token nothing goes out — the answer would be that 401, and
+ * the list is asked again on `SESSION_TOKEN_CHANGED_EVENT`. A 401 on the token
+ * drops it: the server no longer knows it.
  */
 async function fetchOwnCluster(as?: OwnClusterReader): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   const eudi = getEudiHash();
   if (!eudi) return { linked: [], notLinked: false };
   try {
     const token = as ? as.sessionToken : getSessionToken();
+    if (!token) return { linked: [], notLinked: false };
     const resp = await fetch('/identity/list', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'x-session-token': token } : {}),
-      },
+      headers: { 'Content-Type': 'application/json', 'x-session-token': token },
       body: JSON.stringify({ eudi_hash: eudi }),
     });
+    if (resp.status === 401) {
+      if (!as) dropRefusedSessionToken(token);
+      else void import('@/app/lib/identities/inbox-identities').then((m) => m.dropRefusedIdentitySessionToken(token)).catch(() => undefined);
+    }
     if (resp.status === 403) {
       const err = await resp.json().catch(() => null) as { error?: unknown } | null;
       return { linked: [], notLinked: err?.error === 'caller_not_linked_under_eudi' };

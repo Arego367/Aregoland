@@ -10,13 +10,13 @@ import ProfileScreen from '@/app/components/ProfileScreen';
 import AppToastHost from '@/app/components/AppToast';
 import { subscribeAppToast } from '@/app/lib/app-toast';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
+import { clearSessionToken, setSessionToken } from '@/app/auth/session-token';
 import i18n from '@/i18n/i18n';
 
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
 const AL_ID_KEY = 'aregoland_al_id';
 const FSK_KEY = 'aregoland_fsk';
-const SESSION_TOKEN_KEY = 'aregoland_session_token';
 
 const EMPTY_PROFILE = {
   firstName: 'Test', lastName: 'Mensch', nickname: '', status: '',
@@ -91,8 +91,8 @@ export async function mountAlIdSection(
   localStorage.setItem(FSK_KEY, JSON.stringify({
     level: fskLevel, verified: fskLevel > 0, verifiedAt: null, method: fskLevel > 0 ? 'eudi' : null,
   }));
-  if (sessionToken) localStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
-  else localStorage.removeItem(SESSION_TOKEN_KEY);
+  if (sessionToken) setSessionToken(sessionToken);
+  else clearSessionToken();
 
   document.getElementById('al-id-host')?.remove();
   const host = document.createElement('div');
