@@ -7,6 +7,7 @@ set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 echo "Mac, version $APPLE_VERSION ($APPLE_BUILD)"
 web_bundle
+app_icon
 xcode_project
 signing_keychain
 cd "$KZ_SRC/native/ios"

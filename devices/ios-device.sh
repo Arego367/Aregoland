@@ -10,6 +10,7 @@ udid=$(iphone_id)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; xcrun devicectl list devices; exit 2; }
 echo "iPhone: $udid, version $APPLE_VERSION ($APPLE_BUILD)"
 web_bundle
+app_icon
 xcode_project
 signing_keychain
 cd "$KZ_SRC/native/ios"

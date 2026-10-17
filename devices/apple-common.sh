@@ -4,6 +4,8 @@
 #
 # What it gives the job:
 #   web_bundle        the repo's dist/ (generate + vite build), as Tauri gets it
+#   app_icon          the asset catalog from desktop/src-tauri/icons/icon.png,
+#                     the one icon source of every shell (icon/README.md)
 #   xcode_project     native/ios/Aregoland.xcodeproj from native/ios/project.yml
 #   signing_keychain  a keychain of the jobs' own, unlocked: a job runs over
 #                     ssh, where the login keychain stays locked for codesign
@@ -36,6 +38,27 @@ web_bundle() {
 	npx --yes pnpm@10.33.2 exec vite build --outDir dist --emptyOutDir
 }
 
+app_icon() {
+	local src=$KZ_SRC/desktop/src-tauri/icons/icon.png
+	local set=$KZ_SRC/native/ios/AregolandShell/Assets.xcassets/AppIcon.appiconset
+	local flat=$KZ_RESULT/.icon-flat.jpg
+	mkdir -p "$set"
+	printf '{"info":{"author":"xcode","version":1}}\n' >"$set/../Contents.json"
+	# The store refuses an icon with an alpha channel: flatten once through JPEG.
+	sips -s format jpeg -s formatOptions 100 "$src" --out "$flat" >/dev/null
+	sips -s format png -z 1024 1024 "$flat" --out "$set/icon-1024.png" >/dev/null
+	local images='{"idiom":"universal","platform":"ios","size":"1024x1024","filename":"icon-1024.png"}'
+	for s in 16 32 128 256 512; do
+		for m in 1 2; do
+			local px=$((s * m)) name="mac-${s}@${m}x.png"
+			sips -z "$px" "$px" "$set/icon-1024.png" --out "$set/$name" >/dev/null
+			images="$images,{\"idiom\":\"mac\",\"size\":\"${s}x${s}\",\"scale\":\"${m}x\",\"filename\":\"$name\"}"
+		done
+	done
+	printf '{"images":[%s],"info":{"author":"xcode","version":1}}\n' "$images" >"$set/Contents.json"
+	rm -f "$flat"
+}
+
 xcode_project() {
 	(cd "$KZ_SRC/native/ios" && xcodegen generate --quiet)
 }
@@ -64,4 +87,49 @@ for d in json.load(open(sys.argv[1]))["result"]["devices"]:
     if d["hardwareProperties"].get("platform") == "iOS" and d["connectionProperties"].get("transportType") == "wired":
         print(d["hardwareProperties"]["udid"]); break' "$out"
 	rm -f "$out"
+}
+
+# Archive for one platform and hand it to App Store Connect (TestFlight
+# processing; nothing goes public by this). $1: iOS | macOS. The export signs
+# with the cloud-managed distribution certificate — that is why the key has
+# the Admin role (3375b).
+store_upload() {
+	local platform=$1 work=$HOME/kz/upload-$1
+	rm -rf "$work"; mkdir -p "$work"
+	cat >"$work/export.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>method</key><string>app-store-connect</string>
+	<key>destination</key><string>upload</string>
+	<key>signingStyle</key><string>automatic</string>
+	<key>teamID</key><string>X76H4B3YAG</string>
+	<key>manageAppVersionAndBuildNumber</key><false/>
+	<key>uploadSymbols</key><true/>
+</dict></plist>
+PLIST
+	cd "$KZ_SRC/native/ios"
+	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Release \
+		-destination "generic/platform=$platform" -derivedDataPath "$DERIVED/$platform-release" \
+		-archivePath "$work/Aregoland.xcarchive" "${ASC_AUTH[@]}" \
+		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+		archive 2>&1 | grep -E 'error|warning: |\*\* ' | tail -80
+	[ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+	xcodebuild -exportArchive -archivePath "$work/Aregoland.xcarchive" \
+		-exportOptionsPlist "$work/export.plist" -exportPath "$work/export" "${ASC_AUTH[@]}" 2>&1 | tail -40
+	[ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+	echo "uploaded $platform $APPLE_VERSION ($APPLE_BUILD)"
+}
+
+# Notarize a file (.zip or .dmg) with the same API key and wait for Apple's
+# answer; on refusal print Apple's log (it names files, never the key).
+notarize() {
+	local out
+	out=$(xcrun notarytool submit "$1" --key "$ASC_KEY_FILE" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait 2>&1)
+	echo "$out" | grep -E 'id:|status:'
+	echo "$out" | grep -q 'status: Accepted' && return 0
+	local sid
+	sid=$(echo "$out" | sed -n 's/^ *id: //p' | head -1)
+	[ -n "$sid" ] && xcrun notarytool log "$sid" --key "$ASC_KEY_FILE" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+	return 1
 }
