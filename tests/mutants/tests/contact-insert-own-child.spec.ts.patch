@@ -1,0 +1,11 @@
+--- a/src/app/components/ContactDetailModal.tsx
++++ b/src/app/components/ContactDetailModal.tsx
+@@ -293,7 +293,7 @@
+   // gilt das Kind als unter 12 (Default 0), bis der nächste auth_ok sie nachträgt.
+   // 2822u: Ist der offene Kontakt selbst eines meiner Kinder, steht er nicht zur
+   // Wahl — ein Kind bei sich selbst einfügen ergibt nichts.
+-  const otherChildren = managedChildren.filter((c) => c.childId !== contact.id);
++  const otherChildren = managedChildren; // mutant 3385c: the open contact is offered at itself
+   const insertableChildren = otherChildren.filter((c) => (c.fsk_stufe ?? 0) < 12);
+   const hasOlderChildren = otherChildren.length > insertableChildren.length;
+   const canInsertAtChild = !isGroup && insertableChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
