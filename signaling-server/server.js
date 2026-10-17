@@ -130,6 +130,7 @@ import {
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
+import { loadApnsConfig, sendApns, isApnsProvider, isValidApnsToken } from './apns.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
   canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode, openVoucherLeadSql,
@@ -2396,11 +2397,12 @@ async function initDb() {
   db.run(`DROP TABLE IF EXISTS livekit_nodes`);
   // Push-Tokens für Wakeup-Service (ARE-345). Aufgabe 350a: zweiter Provider
   // 'webpush' (VAPID-Web-Push für Browser/PWA) neben 'fcm' (native Android-Hülle).
+  // 3375aa: 'apns' / 'apns-dev' — the Apple app (production / development builds).
   db.run(`
     CREATE TABLE IF NOT EXISTS push_tokens (
       device_id TEXT NOT NULL,
       token        TEXT NOT NULL,
-      provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
+      provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev')),
       updated_at   INTEGER NOT NULL,
       PRIMARY KEY (device_id, token)
     )
@@ -2411,12 +2413,13 @@ async function initDb() {
   try {
     const ptSchema = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_tokens'`);
     const ptSql = ptSchema.length && ptSchema[0].values.length ? String(ptSchema[0].values[0][0] || '') : '';
-    if (ptSql && !/webpush/.test(ptSql)) {
+    // 3375aa: the same rebuild once more when the Apple providers are missing.
+    if (ptSql && !/apns-dev/.test(ptSql)) {
       db.run(`
         CREATE TABLE push_tokens_mig (
           device_id TEXT NOT NULL,
           token        TEXT NOT NULL,
-          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
+          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev')),
           updated_at   INTEGER NOT NULL,
           PRIMARY KEY (device_id, token)
         );
@@ -2442,7 +2445,7 @@ async function initDb() {
         CREATE TABLE push_tokens_slim (
           device_id TEXT NOT NULL,
           token        TEXT NOT NULL,
-          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
+          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev')),
           updated_at   INTEGER NOT NULL,
           PRIMARY KEY (device_id, token)
         );
@@ -7496,6 +7499,10 @@ async function sendReminderWakeup(deviceId, now) {
           const fr = await sendFcmWakeup(token, 'reminder');
           if (fr && fr.ok) delivered = true;
           if (fr && fr.gone) db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id = ?`, [token, deviceId]);
+        } else if (isApnsProvider(provider)) {
+          const ar = await sendApns(apnsConfig, provider, token, { kind: 'reminder' });
+          if (ar.ok) delivered = true;
+          if (ar.gone) db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id = ?`, [token, deviceId]);
         } else if (provider === 'webpush' && vapidKeys) {
           // 2944d #7: TTL ≥ 1 h — ein Gerät in Doze / kurz offline bekommt den
           // Weckruf noch, statt ihn nach 60 s beim Push-Dienst zu verlieren.
@@ -7893,6 +7900,13 @@ async function sendCallSignalPush(req, res, { senderId, targetId, room, action, 
       if (provider === 'fcm') {
         const r = await sendFcmCall(token, room, action);
         if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+      } else if (isApnsProvider(provider)) {
+        // 3375aa: until the Apple app rings through CallKit (3375ad) only the
+        // ring is a line; cancel/reject/accept have nothing on the device to end.
+        if (action === 'ring') {
+          const r = await sendApns(apnsConfig, provider, token, { kind: 'call' });
+          if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+        }
       } else if (provider === 'webpush' && vapidKeys) {
         const r = await sendWebPush(JSON.parse(token), { _t: webPushType, room: String(room) }, vapidKeys);
         if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
@@ -12130,6 +12144,9 @@ function wakeupTargetDevices(targetDeviceId, gate = null) {
           // eine Identität, die es auf keinem Gerät mehr gibt.
           const r = await sendFcmWakeup(token, null, false, null, quiet);
           if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
+        } else if (isApnsProvider(provider)) {
+          const r = await sendApns(apnsConfig, provider, token, { quiet });
+          if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (provider === 'webpush' && vapidKeys) {
           const r = await sendWebPush(JSON.parse(token), quiet ? { _t: 'wakeup', quiet: true } : { _t: 'wakeup' }, vapidKeys);
           // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
@@ -16486,6 +16503,16 @@ try {
   console.error('[fcm] Service-Account-Laden fehlgeschlagen:', e.message);
   fcmServiceAccount = null;
 }
+
+// 3375aa: APNs for the Apple app — key only on live (data/apns-auth-key.p8,
+// 3375m); off (null) wherever it is missing, like FCM on dev.
+const apnsConfig = loadApnsConfig({
+  keyPath: process.env.APNS_KEY_PATH || '/home/node/app/data/apns-auth-key.p8',
+  keyId: process.env.APNS_KEY_ID,
+  teamId: process.env.APNS_TEAM_ID,
+  // the smoke's local stand-in for Apple — never outside a test run
+  origin: process.env.NODE_ENV === 'test' ? (process.env.APNS_ORIGIN || null) : null,
+});
 
 function base64Url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -32465,6 +32492,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // ── POST /push/register — Push-Token registrieren (ECDSA-signiert) (ARE-345) ──
+  // 3375aa: 'apns' / 'apns-dev' (Apple app, token = hex device token).
   // Provider 'fcm' (native Hülle, token = FCM-Token) oder 'webpush' (Browser/PWA,
   // token = JSON.stringify der PushSubscription { endpoint, keys:{p256dh,auth} }) (350a).
   if (req.method === 'POST' && req.url === '/push/register') {
@@ -32477,9 +32505,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      if (provider !== 'fcm' && provider !== 'webpush') {
+      if (provider !== 'fcm' && provider !== 'webpush' && !isApnsProvider(provider)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_provider' }));
+        return;
+      }
+      // 3375aa: an APNs device token is hex — anything else never reaches Apple.
+      if (isApnsProvider(provider) && !isValidApnsToken(token)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_token' }));
         return;
       }
       // Web-Push: token muss ein gültiges Subscription-Objekt sein.
@@ -32929,6 +32963,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
               // längst tun. Dieser Zweig warf das Ergebnis weg: die Leiche blieb
               // liegen und wurde bei jedem Weckruf erneut angeschrieben.
               else if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
+            } else if (isApnsProvider(provider)) {
+              // 3375aa: the kind only — no pair room (the Apple app cannot wake
+              // the sender back from the background; it catches up when opened).
+              const r = await sendApns(apnsConfig, provider, token, { kind: wakeKind, test: isTest, quiet });
+              if (r.ok) pushed++;
+              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
             } else if (provider === 'webpush' && vapidKeys) {
               const r = await sendWebPush(
                 JSON.parse(token),
@@ -33107,6 +33147,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             const fr = await sendFcmWakeup(token, 'sync');
             if (fr.ok) pushed++;
             else if (fr.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
+          } else if (isApnsProvider(provider)) {
+            const ar = await sendApns(apnsConfig, provider, token, { kind: 'sync' });
+            if (ar.ok) pushed++;
+            else if (ar.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'sync' }, vapidKeys);
             if (r.ok) pushed++;
@@ -33325,6 +33369,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             else fails.push(`fcm:${r ? r.status : '?'}`);
             // 2912v: a dead FCM token (404 UNREGISTERED) is cleared like a gone web-push.
             if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+          } else if (isApnsProvider(provider)) {
+            const r = await sendApns(apnsConfig, provider, token, { kind: callType === 'video' ? 'videocall' : 'call' });
+            if (r.ok) pushed++;
+            else fails.push(`apns:${r.status}${r.reason ? `/${r.reason}` : ''}`);
+            if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room), callType }, vapidKeys);
             if (r.ok) pushed++;

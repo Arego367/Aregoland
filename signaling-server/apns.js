@@ -1,0 +1,175 @@
+// APNs — the wake-up channel of the Apple app (cover sheet 3375, step 3375aa).
+//
+// The counterpart of the FCM sender in server.js for iPhone, iPad and Mac:
+// token-based APNs over HTTP/2 with Node's own `http2` and `crypto`, no
+// library. The key (`.p8`) lies only on the live server (data/apns-auth-key.p8,
+// 3375m); key id and team id come from the environment. Without them every
+// send answers `{ ok: false }` and nothing else changes.
+//
+// CONTENT-FREE, like every wake-up (350a): the payload names the KIND of the
+// event and nothing about it — no sender, no text, no room. The visible line is
+// a localisation key the app resolves itself (`wakeup_text_<kind>`,
+// `call_incoming_title[_video]` — the names of the Android strings in the
+// plugin's res/values, which the Apple build turns into its Localizable.strings);
+// `mutable-content` lets the app's notification extension put in the text of
+// the person's language (3375ac).
+//
+// Two providers in push_tokens: `apns` (store/TestFlight builds → production
+// host) and `apns-dev` (development builds signed on the Mac → sandbox host).
+// A token only works against the host its build was made for, so the provider
+// is what the app reported, never guessed.
+
+import { connect } from 'node:http2';
+import { createPrivateKey, sign as cryptoSign } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+
+export const APNS_TOPIC = 'eu.aregoland.app';
+export const APNS_PROVIDERS = Object.freeze(['apns', 'apns-dev']);
+const HOSTS = Object.freeze({
+  apns: 'https://api.push.apple.com',
+  'apns-dev': 'https://api.sandbox.push.apple.com',
+});
+/** Same deadline as every other push request (web-push.js PUSH_FETCH_TIMEOUT_MS). */
+const SEND_TIMEOUT_MS = 5000;
+/** Apple refuses a provider token older than 60 min and one renewed more often than every 20. */
+const JWT_REUSE_SEC = 40 * 60;
+
+/** The kinds that get a visible line; everything else is a silent background wake-up. */
+const ALERT_KINDS = new Set([
+  'message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian',
+  'reminder', 'moment', 'space', 'family', 'call', 'videocall',
+]);
+
+export function isApnsProvider(provider) {
+  return APNS_PROVIDERS.includes(provider);
+}
+
+/** A device token is 32 bytes, sent as hex; Apple reserves the right to grow it. */
+export function isValidApnsToken(token) {
+  return typeof token === 'string' && /^[0-9a-f]{64,200}$/i.test(token);
+}
+
+/**
+ * Reads the key once at start. `origin` replaces Apple's host — only the smoke
+ * passes one (server.js reads it under NODE_ENV=test alone). Returns null (APNs off) when anything is
+ * missing — logged without the key or its path content.
+ */
+export function loadApnsConfig({ keyPath, keyId, teamId, origin = null, log = console }) {
+  if (!keyId || !teamId) {
+    log.log('[apns] APNS_KEY_ID / APNS_TEAM_ID not set — APNs wake-ups off');
+    return null;
+  }
+  if (!keyPath || !existsSync(keyPath)) {
+    log.log('[apns] no key file — APNs wake-ups off');
+    return null;
+  }
+  try {
+    const key = createPrivateKey(readFileSync(keyPath, 'utf8'));
+    log.log(`[apns] key loaded (key id ${keyId})`);
+    return { key, keyId, teamId, origin, jwt: null, jwtAt: 0 };
+  } catch (e) {
+    log.error('[apns] key file unreadable:', e?.message || e);
+    return null;
+  }
+}
+
+function b64url(buf) {
+  return Buffer.from(buf).toString('base64url');
+}
+
+/** The provider token (ES256 JWT), reused for JWT_REUSE_SEC. */
+export function providerToken(cfg, nowSec = Math.floor(Date.now() / 1000)) {
+  if (cfg.jwt && nowSec - cfg.jwtAt < JWT_REUSE_SEC) return cfg.jwt;
+  const head = b64url(JSON.stringify({ alg: 'ES256', kid: cfg.keyId }));
+  const claims = b64url(JSON.stringify({ iss: cfg.teamId, iat: nowSec }));
+  const sig = cryptoSign('sha256', Buffer.from(`${head}.${claims}`), { key: cfg.key, dsaEncoding: 'ieee-p1363' });
+  cfg.jwt = `${head}.${claims}.${b64url(sig)}`;
+  cfg.jwtAt = nowSec;
+  return cfg.jwt;
+}
+
+/**
+ * The payload of one wake-up. `kind` from the FCM call sites; `call` with
+ * `callType` 'video' becomes 'videocall'. Nothing but the kind travels.
+ */
+export function apnsPayload({ kind = null, test = false, quiet = false } = {}) {
+  if (!kind || !ALERT_KINDS.has(kind)) {
+    // Sync and the plain relay wake-up: no line, just a chance for the app.
+    return { pushType: 'background', priority: '5', body: { aps: { 'content-available': 1 }, _t: 'wakeup', ...(kind ? { kind } : {}) } };
+  }
+  // The names of the Android strings (and of notif-text-table.ts) — one table.
+  const locKey = kind === 'call' ? 'call_incoming_title'
+    : kind === 'videocall' ? 'call_incoming_title_video'
+      : `wakeup_text_${kind}`;
+  const aps = {
+    alert: test ? { 'title-loc-key': 'wakeup_test_title', 'loc-key': locKey } : { 'loc-key': locKey },
+    'mutable-content': 1,
+  };
+  if (!quiet) aps.sound = 'default';
+  return { pushType: 'alert', priority: '10', body: { aps, _t: 'wakeup', kind, ...(test ? { test: 1 } : {}) } };
+}
+
+// One HTTP/2 session per host, opened on demand and dropped on any error.
+const sessions = new Map();
+function session(origin) {
+  const open = sessions.get(origin);
+  if (open && !open.closed && !open.destroyed) return open;
+  const s = connect(origin);
+  s.on('error', () => sessions.delete(origin));
+  s.on('close', () => sessions.delete(origin));
+  s.on('goaway', () => sessions.delete(origin));
+  s.setTimeout(10 * 60 * 1000, () => s.close());
+  s.unref();
+  sessions.set(origin, s);
+  return s;
+}
+
+/**
+ * Sends one wake-up. Answers like the FCM sender: `ok` when Apple accepted it,
+ * `gone` when the token is dead (410, or a token Apple calls bad for this
+ * topic/host) so the caller clears the row; `status`/`reason` for the log.
+ *
+ * @param opts.origin only for the smoke test (a local HTTP/2 stand-in).
+ */
+export async function sendApns(cfg, provider, token, what = {}, opts = {}) {
+  if (!cfg || !isApnsProvider(provider) || !isValidApnsToken(token)) return { ok: false, gone: false, status: 0 };
+  const origin = opts.origin || cfg.origin || HOSTS[provider];
+  const { pushType, priority, body } = apnsPayload(what);
+  const headers = {
+    ':method': 'POST',
+    ':path': `/3/device/${token}`,
+    authorization: `bearer ${providerToken(cfg)}`,
+    'apns-topic': APNS_TOPIC,
+    'apns-push-type': pushType,
+    'apns-priority': priority,
+    // An undelivered wake-up older than an hour is worth nothing (the app
+    // catches up when it opens) — the same horizon as the reminder TTL.
+    'apns-expiration': String(Math.floor(Date.now() / 1000) + 3600),
+    'content-type': 'application/json',
+  };
+  let s;
+  try { s = session(origin); } catch (e) { return { ok: false, gone: false, status: 0, reason: String(e?.message || e) }; }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; resolve(r); } };
+    let req;
+    try { req = s.request(headers); } catch (e) { sessions.delete(origin); finish({ ok: false, gone: false, status: 0, reason: String(e?.message || e) }); return; }
+    const timer = setTimeout(() => { req.close(); finish({ ok: false, gone: false, status: 0, reason: 'timeout' }); }, opts.timeoutMs || SEND_TIMEOUT_MS);
+    let status = 0;
+    let text = '';
+    req.setEncoding('utf8');
+    req.on('response', (h) => { status = Number(h[':status']) || 0; });
+    req.on('data', (c) => { if (text.length < 1000) text += c; });
+    req.on('error', (e) => { clearTimeout(timer); sessions.delete(origin); finish({ ok: false, gone: false, status: 0, reason: String(e?.message || e) }); });
+    req.on('end', () => {
+      clearTimeout(timer);
+      let reason;
+      try { reason = text ? JSON.parse(text).reason : undefined; } catch { reason = undefined; }
+      // A provider token Apple no longer takes: build a fresh one next time.
+      if (status === 403 && (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken')) cfg.jwt = null;
+      const gone = status === 410 || (status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'));
+      finish({ ok: status === 200, gone, status, reason });
+    });
+    req.end(JSON.stringify(body));
+  });
+}

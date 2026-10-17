@@ -1,0 +1,11 @@
+--- a/signaling-server/apns.js
++++ b/signaling-server/apns.js
+@@ -164,7 +164,7 @@
+       try { reason = text ? JSON.parse(text).reason : undefined; } catch { reason = undefined; }
+       // A provider token Apple no longer takes: build a fresh one next time.
+       if (status === 403 && (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken')) cfg.jwt = null;
+-      const gone = status === 410 || (status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'));
++      const gone = (status === 400 && (reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic'));
+       finish({ ok: status === 200, gone, status, reason });
+     });
+     req.end(JSON.stringify(body));
