@@ -419,7 +419,7 @@ export function readSupportFollowup(payload) {
  * only the sending device ever held — together with its issue is the proof
  * that the caller wrote it. `true`, `false`, or `null` when Forgejo did not answer.
  */
-export async function issueCarriesTicket({ base, repo, token, issue, ticket, fetchFn = fetch, timeoutMs = 15_000 }) {
+export async function issueCarriesTicket({ base, repo, token, issue, ticket, requireOpen = false, fetchFn = fetch, timeoutMs = 15_000 }) {
   if (!token || !repo) return null;
   let res;
   try {
@@ -432,9 +432,11 @@ export async function issueCarriesTicket({ base, repo, token, issue, ticket, fet
   }
   if (res.status === 404) return false;
   if (!res.ok) return null;
-  let body = '';
-  try { body = String((await res.json())?.body ?? ''); } catch { return null; }
-  return body.split('\n').includes(`Ticket: ${ticket}`);
+  let it = null;
+  try { it = await res.json(); } catch { return null; }
+  // 3303o — a request its writer closed takes no follow-up any more.
+  if (requireOpen && it?.state === 'closed') return false;
+  return String(it?.body ?? '').split('\n').includes(`Ticket: ${ticket}`);
 }
 
 /** Writes the follow-up as a comment on the issue. `{ ok: true, id }` or `{ ok: false, error }`. */
@@ -455,6 +457,37 @@ export async function createSupportComment({ base, repo, token, issue, body, fet
   let c = null;
   try { c = await res.json(); } catch { /* the comment stands */ }
   return { ok: true, id: Number.isInteger(c?.id) ? c.id : null };
+}
+
+// ── The writer closes the request (3303o) ──────────────────────────────────
+//
+// Aras (3303n): a person closes their own request in the app — waiting or
+// answered. On Forgejo that closes the request's issue; CC reads the closed
+// state and stops the agent and the draft for it (server/supportIntake.ts).
+
+/** `{ ticket, issue }` into a request to close, or the error code. Pure. */
+export function readSupportDone(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  if (!isTicketId(payload.ticket)) return { ok: false, error: 'ticket_invalid' };
+  if (!Number.isInteger(payload.issue) || payload.issue < 1) return { ok: false, error: 'issue_invalid' };
+  return { ok: true, value: { ticket: payload.ticket, issue: payload.issue } };
+}
+
+/** Closes the issue. `{ ok: true }` or `{ ok: false, error }`; an issue already closed is closed. */
+export async function closeSupportIssue({ base, repo, token, issue, fetchFn = fetch, timeoutMs = 15_000 }) {
+  if (!token || !repo) return { ok: false, error: 'support_not_configured' };
+  let res;
+  try {
+    res = await fetchFn(`${base}/api/v1/repos/${repo}/issues/${issue}`, {
+      method: 'PATCH',
+      headers: { Authorization: `token ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'closed' }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return { ok: false, error: 'support_unreachable' };
+  }
+  return res.ok ? { ok: true } : { ok: false, error: 'support_unreachable' };
 }
 
 // ── „Hast du gefunden, was du suchst?" (3295o) ─────────────────────────────

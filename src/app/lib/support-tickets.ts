@@ -65,7 +65,7 @@ export interface SupportTicket {
   filesMissing?: number;
   /** 3295m — an answer this device has not shown yet. */
   unread?: boolean;
-  /** 3295m — when the person said „Ja, erledigt"; read-only from then on. */
+  /** 3295m — when the person said „Ja, erledigt" (since 3303o also „Anliegen schließen"); read-only from then on. */
   doneAt?: number;
   /** 3295m — taken out of the list; kept so a late answer is not shown either. */
   hidden?: boolean;
@@ -166,7 +166,7 @@ export function markSupportTicketRead(ticket: string): void {
   if (hit?.unread) change(ticket, ({ unread: _u, ...t }) => t);
 }
 
-/** „Ja, erledigt": the request is closed on this device. */
+/** „Ja, erledigt" / „Anliegen schließen" (3303o): the request is closed on this device — after its issue was closed. */
 export function markSupportTicketDone(ticket: string, at = Date.now()): void {
   change(ticket, (t) => ({ ...t, doneAt: at, unread: false }));
 }

@@ -220,3 +220,37 @@ export async function sendSupportFollowup(
   const r = supportResultFromResponse(res.status, body?.error);
   return r.ok ? { ok: true } : r;
 }
+
+/**
+ * 3303o — the person closes their own request (Aras 3303n), waiting or
+ * answered: its issue is closed (`POST /support/done`) — CC then stops the
+ * agent and the draft for it — and signaling forgets the ticket. A 404 means
+ * nothing of it stands any more (its issue went after 90 days): closed is what
+ * is left, so that is no refusal.
+ */
+export async function closeSupportRequest(
+  ticket: string, issue: number,
+): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure }> {
+  const token = getSessionToken();
+  if (!token) return { ok: false, reason: "no-session" };
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/support/done`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-session-token": token },
+      body: JSON.stringify({ ticket, issue }),
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+  return supportDoneResult(res.status, ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error);
+}
+
+/** The server's answer to a close — exported so the mapping can be checked without a network. */
+export function supportDoneResult(status: number, error: unknown): { ok: true } | { ok: false; reason: SupportSendFailure } {
+  if ((status >= 200 && status < 300) || status === 404) return { ok: true };
+  if (status === 401 || error === "no_al_id") return { ok: false, reason: "no-session" };
+  if (status === 429) return { ok: false, reason: "rate-limited" };
+  return { ok: false, reason: "unavailable" };
+}

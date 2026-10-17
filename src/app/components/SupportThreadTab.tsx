@@ -20,9 +20,16 @@
  * waits again — the next answer lands under it. Opening the thread
  * reads its answer (the dot in the lists goes). „Aus der Liste entfernen" asks
  * twice (0.1.8) and hides the request; an answer still coming is dropped.
+ *
+ * 3303o (Aras 3303n): a waiting request has „Anliegen schließen" — one
+ * confirm, then its issue is closed on the server (`closeSupportRequest`; CC
+ * stops the agent and the draft) and it stands as „Erledigt", readable. „Ja,
+ * erledigt" closes the issue the same way. A request from before 3295n knows
+ * no issue: it is closed on this device only. A refusal keeps it open and
+ * says why.
  */
 import { useEffect, useRef, useState } from "react";
-import { Activity, Check, Info, Paperclip, Plus, Send } from "lucide-react";
+import { Activity, Check, CircleCheck, Info, Paperclip, Plus, Send } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Badge from "./Badge";
@@ -40,7 +47,7 @@ import {
   supportTicketTitle, supportWhen, type SupportAnswer,
 } from "@/app/lib/support-tickets";
 import {
-  SUPPORT_FAILURE_KEY, SUPPORT_TEXT_MAX, newSupportRequestId, sendSupportFollowup, type SupportSendFailure,
+  SUPPORT_FAILURE_KEY, SUPPORT_TEXT_MAX, closeSupportRequest, newSupportRequestId, sendSupportFollowup, type SupportSendFailure,
 } from "@/app/lib/support-message";
 
 interface SupportThreadTabProps {
@@ -107,6 +114,25 @@ export default function SupportThreadTab({
   const [failure, setFailure] = useState<SupportSendFailure | null>(null);
   // 2786d — the same follow-up retried keeps its id: the server writes one comment.
   const attempt = useRef<{ what: string; id: string } | null>(null);
+  // 3303o — „Anliegen schließen" (the confirm) and closing on the server.
+  const [askClose, setAskClose] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeFailure, setCloseFailure] = useState<SupportSendFailure | null>(null);
+
+  /** Closes the request: its issue first, then here. `true` when it is closed. */
+  const close = async (): Promise<boolean> => {
+    if (closing || !ticket) return false;
+    setClosing(true);
+    setCloseFailure(null);
+    const r = ticket.issue ? await closeSupportRequest(id, ticket.issue) : { ok: true as const };
+    setClosing(false);
+    if (!r.ok) {
+      setCloseFailure(r.reason);
+      return false;
+    }
+    markSupportTicketDone(id);
+    return true;
+  };
 
   const sendFollowup = async () => {
     const text = (followup ?? "").trim();
@@ -218,7 +244,7 @@ export default function SupportThreadTab({
               <SettingsCard>
                 <p className="text-sm font-semibold mb-2">{t("help.requestHelpedQuestion")}</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" onClick={() => markSupportTicketDone(id)}>
+                  <Button variant="primary" onClick={() => void close()} disabled={closing} aria-describedby="support-close-refusal">
                     <Check size={16} aria-hidden="true" />
                     {t("help.requestHelpedYes")}
                   </Button>
@@ -227,6 +253,7 @@ export default function SupportThreadTab({
                     {t("help.requestHelpedNo")}
                   </Button>
                 </div>
+                <InlineError id="support-close-refusal">{closeFailure && !askClose ? t(SUPPORT_FAILURE_KEY[closeFailure === "too-long" ? "unavailable" : closeFailure]) : null}</InlineError>
               </SettingsCard>
             ) : (
               <div className="space-y-2">
@@ -273,6 +300,15 @@ export default function SupportThreadTab({
             </NoticeBox>
           )}
 
+          {status === "waiting" && (
+            <div className="pt-2 text-center">
+              <Button variant="secondary" onClick={() => { setCloseFailure(null); setAskClose(true); }}>
+                <CircleCheck size={16} aria-hidden="true" />
+                {t("help.requestClose")}
+              </Button>
+            </div>
+          )}
+
           <div className="pt-2 text-center">
             <Button variant="ghost" onClick={() => setAsking(true)}>
               {t("help.requestRemove")}
@@ -290,6 +326,18 @@ export default function SupportThreadTab({
         finalDescription={t("help.requestRemoveFinal")}
         variant="delete"
         onConfirm={() => hideSupportTicket(id)}
+      />
+
+      <ConfirmDialog
+        open={askClose}
+        onOpenChange={(o) => { setAskClose(o); if (!o) setCloseFailure(null); }}
+        title={t("help.requestCloseTitle")}
+        description={t("help.requestCloseBody")}
+        confirmLabel={t("help.requestCloseConfirm")}
+        busy={closing}
+        closeOnConfirm={false}
+        error={closeFailure ? t(SUPPORT_FAILURE_KEY[closeFailure === "too-long" ? "unavailable" : closeFailure]) : null}
+        onConfirm={() => { void close().then((ok) => { if (ok) setAskClose(false); }); }}
       />
     </div>
   );

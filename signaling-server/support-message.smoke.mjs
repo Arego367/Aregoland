@@ -64,6 +64,7 @@ const assets = [];
 // 3295n — the issues as created (to answer a GET), and the follow-up comments.
 const issues = new Map();
 const comments = [];
+const closes = [];
 let forgejoStatus = 201;
 let assetStatus = 201;
 let assetDelayMs = 0;
@@ -84,7 +85,16 @@ const forgejo = createServer((req, res) => {
     if (req.method === 'GET' && one) {
       const it = issues.get(Number(one[1]));
       res.writeHead(it ? 200 : 404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(it ? { number: Number(one[1]), body: it.body } : {}));
+      res.end(JSON.stringify(it ? { number: Number(one[1]), body: it.body, state: it.state ?? 'open' } : {}));
+      return;
+    }
+    // 3303o — closing an issue.
+    if (req.method === 'PATCH' && one) {
+      const it = issues.get(Number(one[1]));
+      closes.push({ issue: Number(one[1]), auth: req.headers.authorization, body: JSON.parse(buf.toString('utf8')) });
+      if (it) it.state = JSON.parse(buf.toString('utf8')).state;
+      res.writeHead(it ? 201 : 404, { 'Content-Type': 'application/json' });
+      res.end('{}');
       return;
     }
     const com = /\/issues\/(\d+)\/comments$/.exec(req.url);
@@ -653,6 +663,34 @@ try {
     } finally { sdb3.close(); }
     const third = await send(h, { text: 'dritte' }, '10.0.6.5');
     eq(third.status, 200, `h: the third request of the day — the revived row did not count (${JSON.stringify(await third.clone().json())})`);
+  });
+
+  // ── 3303o: the writer closes the request ─────────────────────────────────
+  await check('the writer closes the request: the issue is closed, the row goes; nobody else can, a follow-up cannot reopen it (3303o)', async () => {
+    const done = (who, body, ip) => fetch(`${BASE}/support/done`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-real-ip': ip, ...(who ? { 'x-session-token': tokens[who.id] } : {}) },
+      body: JSON.stringify(body),
+    });
+    const k = await makeIdentity();
+    await bring(k);
+    const r = await send(k, { text: 'Bitte schließen' }, '10.0.8.1');
+    eq(r.status, 200, 'k sends');
+    const { ticket, issue } = await r.json();
+    eq((await done(null, { ticket, issue }, '10.0.8.2')).status, 401, 'no session');
+    eq((await done(k, { ticket: 'zz', issue }, '10.0.8.3')).status, 400, 'a broken ticket');
+    eq((await done(g, { ticket, issue }, '10.0.8.4')).status, 404, 'another person');
+    eq((await done(k, { ticket, issue: issue + 1 }, '10.0.8.5')).status, 404, 'the wrong issue');
+    eq(closes.length, 0, 'nothing closed by a refusal');
+    eq((await done(k, { ticket, issue }, '10.0.8.6')).status, 200, 'closed');
+    const c = closes.at(-1);
+    truthy(c && c.issue === issue && c.auth === `token ${TOKEN}` && c.body.state === 'closed', `close: ${JSON.stringify(c)}`);
+    eq(issues.get(issue)?.state, 'closed', 'the issue is closed');
+    const sdb = new Database(TEST_DB);
+    try { eq(sdb.prepare(`SELECT COUNT(*) AS n FROM support_tickets WHERE ticket = ?`).get(ticket).n, 0, 'the row is gone'); } finally { sdb.close(); }
+    eq((await handOver({ ticket, text: 'zu spät' })).status, 404, 'a reply to the closed request finds no ticket');
+    eq((await done(k, { ticket, issue }, '10.0.8.7')).status, 200, 'closing twice is closed');
+    eq((await followUp(k, { ticket, issue, text: 'doch noch' }, '10.0.8.8', rid(20))).status, 404, 'no follow-up on a closed request');
   });
 
   // ── 3295o: „Hast du gefunden, was du suchst?" ─────────────────────────────

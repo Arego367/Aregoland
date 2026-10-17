@@ -163,7 +163,7 @@ import {
   SUPPORT_DIAG_AUTO_BODY_MAX_BYTES, SUPPORT_DIAG_AUTO_LIMITS, SUPPORT_DIAG_MANUAL_LIMITS, SUPPORT_DIAG_TITLES, SUPPORT_DIAG_NAME,
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
   ticketIdForRequest, readDiagnosticsReport, diagnosticsReportBody, diagnosticsDeviceTag,
-  createSupportComment, issueCarriesTicket, readSupportFollowup, supportFollowupBody,
+  createSupportComment, issueCarriesTicket, readSupportFollowup, supportFollowupBody, readSupportDone, closeSupportIssue,
   FOUND_LIMITS, FOUND_RETENTION_DAYS, readFoundFeedback,
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
@@ -23411,7 +23411,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const refuse = (status, body) => { for (const x of slots) x.release(); return reply(status, body); };
     if (!row) {
       const carries = await issueCarriesTicket({
-        base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket,
+        base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket, requireOpen: true,
       });
       if (carries === null) return refuse(502, { error: 'support_unreachable' });
       if (!carries) return refuse(404, { error: 'followup_unknown' });
@@ -23436,6 +23436,54 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       console.error(`[support] follow-up row not stored for issue #${issue}: ${e?.message || e}`);
     }
     console.log(`[support] follow-up on issue #${issue}`);
+    return reply(200, { ok: true });
+  }
+
+  // ── POST /support/done — the writer closes their request (3303o) ────────
+  // Body `{ ticket, issue }`. Whose request: as for a follow-up — the proven
+  // caller's account devices while the ticket's row stands, else the ticket
+  // with its issue (`issueCarriesTicket`). The issue is closed on Forgejo (CC
+  // then stops its agent and its draft), and the row goes: nothing is left to
+  // deliver, and it no longer counts among the ten unanswered. Closing twice
+  // is closed. Only the IP brake — closing makes nothing new.
+  if (req.method === 'POST' && req.url === '/support/done') {
+    const reply = (status, body) => {
+      if (!req.complete) req.resume();
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
+    if (!ipSlot) return reply(429, { error: 'rate_limited' });
+    if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req, 4 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    const read = readSupportDone(payload);
+    if (!read.ok) return reply(400, { error: read.error });
+    const { ticket, issue } = read.value;
+    const owners = supportOwnerDevices(deviceId);
+    const row = db.exec(`SELECT issue FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params])[0]?.values[0] ?? null;
+    if (row && row[0] !== null && row[0] !== issue) return reply(404, { error: 'ticket_unknown' });
+    if (!row) {
+      // Another account's live row under this ticket is never touched.
+      const fremd = db.exec(`SELECT 1 FROM support_tickets WHERE ticket = ?`, [ticket])[0]?.values.length;
+      if (fremd) return reply(404, { error: 'ticket_unknown' });
+    }
+    // The issue must carry the ticket — also with the row: a row from before
+    // 3295n knows no issue, and the issue is what gets closed.
+    const carries = await issueCarriesTicket({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket });
+    if (carries === null) return reply(502, { error: 'support_unreachable' });
+    if (!carries) return reply(404, { error: 'ticket_unknown' });
+    const closed = await closeSupportIssue({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, timeoutMs: 30_000 });
+    if (!closed.ok) {
+      console.warn(`[support] issue #${issue} not closed: ${closed.error}`);
+      return reply(502, { error: closed.error });
+    }
+    try { db.run(`DELETE FROM support_tickets WHERE ticket = ?`, [ticket]); } catch (e) {
+      console.error(`[support] row of closed issue #${issue} not removed: ${e?.message || e}`);
+    }
+    console.log(`[support] issue #${issue} closed by its writer`);
     return reply(200, { ok: true });
   }
 

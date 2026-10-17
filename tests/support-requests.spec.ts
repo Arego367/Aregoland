@@ -15,6 +15,11 @@ import { test, expect, type Page } from '@playwright/test';
  * Drives the real `SupportRequestsTab.tsx` (Offen/Erledigt), its rows
  * `SupportRequestRow.tsx` (dot, title, status line) and the list hook
  * `use-support-tickets.ts` (a late answer lands unread) — 3372e.
+ *
+ * 3303o (Aras 3303n: „Ich will … ein Ticket selber schließen können"): a
+ * waiting request has „Anliegen schließen" — one confirm, `POST /support/done`
+ * with ticket and issue, then „Erledigt", readable, in the closed list; a
+ * refusal keeps it open and says why. „Ja, erledigt" closes the issue too.
  */
 
 test.use({ viewport: { width: 390, height: 800 } });
@@ -163,4 +168,59 @@ test('ein Anliegen ohne Issue (vor 3295n) fragt mit einem neuen Anliegen nach', 
   await page.getByRole('button', { name: /Geburtstage stehen doppelt/ }).click();
   await page.getByRole('button', { name: 'Nein, nachfragen' }).click();
   await expect(page.getByLabel('Dein Anliegen')).toHaveValue('');
+});
+
+test('„Anliegen schließen" schließt ein wartendes Anliegen auch auf dem Server (3303o)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const mitIssue = TICKETS.map((x) => (x.ticket === T('3') ? { ...x, issue: 77 } : x));
+  await openHelp(page, mitIssue);
+  const bodies: unknown[] = [];
+  let status = 502;
+  await page.route('**/support/done', async (route) => {
+    bodies.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status, contentType: 'application/json', body: status === 200 ? '{"ok":true}' : '{"error":"support_unreachable"}' });
+  });
+  await page.getByRole('button', { name: /Diagnose lässt sich nicht senden/ }).click();
+  await expect(page.getByText('Wartet auf Antwort', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Anliegen schließen' }).click();
+  await expect(page.getByRole('heading', { name: 'Anliegen schließen?' })).toBeVisible();
+  await expect(page.getByText(/Wir beantworten es dann nicht mehr\./)).toBeVisible();
+
+  // Der Server sagt nein: das Anliegen bleibt offen, der Grund steht im Fenster.
+  await page.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(page.getByText(/Der Support ist gerade nicht erreichbar/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Anliegen schließen?' })).toBeVisible();
+  let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_support_tickets') ?? '[]'));
+  expect(stored.find((x: { ticket: string }) => x.ticket === '3'.repeat(32)).doneAt).toBeUndefined();
+
+  status = 200;
+  await page.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Anliegen schließen?' })).toHaveCount(0);
+  await expect(page.getByText(/Dieses Anliegen kannst du nur noch lesen\./)).toBeVisible();
+  await expect(page.getByRole('paragraph').filter({ hasText: 'Diagnose lässt sich nicht senden' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Anliegen schließen' })).toHaveCount(0);
+  expect(bodies.at(-1)).toEqual({ ticket: T('3'), issue: 77 });
+  stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_support_tickets') ?? '[]'));
+  expect(typeof stored.find((x: { ticket: string }) => x.ticket === '3'.repeat(32)).doneAt).toBe('number');
+
+  // In der Liste steht es jetzt unter „Erledigt".
+  await page.getByRole('button', { name: 'Zurück' }).first().click();
+  await page.getByRole('button', { name: /Alle Anliegen \(3\)/ }).click();
+  await expect(page.getByText(/Wartet auf Antwort · seit/)).toHaveCount(0);
+});
+
+test('„Ja, erledigt" schließt auch das Issue (3303o)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const mitIssue = TICKETS.map((x) => (x.ticket === T('2') ? { ...x, issue: 42 } : x));
+  await openHelp(page, mitIssue);
+  const bodies: unknown[] = [];
+  await page.route('**/support/done', async (route) => {
+    bodies.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
+  await page.getByRole('button', { name: /Geburtstage stehen doppelt/ }).click();
+  await expect(page.getByRole('button', { name: 'Anliegen schließen' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ja, erledigt' }).click();
+  await expect(page.getByText(/Dieses Anliegen kannst du nur noch lesen\./)).toBeVisible();
+  expect(bodies).toEqual([{ ticket: T('2'), issue: 42 }]);
 });
