@@ -57,6 +57,8 @@ const COMMANDS: &[&str] = &[
     "set_autofill_items",
     "autofill_status",
     "open_autofill_settings",
+    // 597ay: the vault's show view lights the screen fully while a code is held up.
+    "set_full_brightness",
 ];
 
 fn main() {

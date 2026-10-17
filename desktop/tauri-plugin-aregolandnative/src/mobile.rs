@@ -54,6 +54,12 @@ struct AutofillItemsPayload {
     items_json: String,
 }
 
+// 597ay: the show view's light.
+#[derive(Serialize)]
+struct BrightnessPayload {
+    on: bool,
+}
+
 // 2958: Notification texts of the page's language — interface texts only.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -503,6 +509,11 @@ impl<R: Runtime> AregolandNative<R> {
 
     pub fn open_autofill_settings(&self) -> crate::Result<bool> {
         let r: BoolResult = self.0.run_mobile_plugin("openAutofillSettings", ())?;
+        Ok(r.value)
+    }
+
+    pub fn set_full_brightness(&self, on: bool) -> crate::Result<bool> {
+        let r: BoolResult = self.0.run_mobile_plugin("setFullBrightness", BrightnessPayload { on })?;
         Ok(r.value)
     }
 

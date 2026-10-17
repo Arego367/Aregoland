@@ -14,6 +14,10 @@ import LetterTile from "./passwords/LetterTile";
 import PasswordForm from "./passwords/PasswordForm";
 import AddOtpFlow from "./passwords/AddOtpFlow";
 import AutofillSettingsSheet from "./passwords/AutofillSettingsSheet";
+import ShowView from "./passwords/ShowView";
+import { CardForm, TicketForm, TicketScanPage } from "./passwords/CardForms";
+import Badge from "./Badge";
+import CollapsibleSection from "./CollapsibleSection";
 import { useAutofillStatus } from "@/app/hooks/use-autofill-status";
 import { dismissAutofillHint, isAutofillHintDismissed } from "@/app/lib/passwords/autofill-prefs";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -32,6 +36,23 @@ import {
   type PasswordEntryInput,
   type PasswordFilter,
 } from "@/app/lib/passwords/entries";
+import {
+  VAULT_CARDS_CHANGED_EVENT,
+  addVaultCard,
+  addVaultTicket,
+  countVaultCards,
+  loadVaultCards,
+  localToday,
+  removeVaultCard,
+  shortDay,
+  updateVaultCard,
+  updateVaultTicket,
+  vaultCardSections,
+  type VaultCard,
+  type VaultCardItem,
+  type VaultCode,
+  type VaultTicket,
+} from "@/app/lib/passwords/cards";
 
 /**
  * Der Passwort-Tresor (Aufgabe 597, `Tresor-597.html`): Passwörter und
@@ -49,6 +70,15 @@ interface PasswordsScreenProps {
 }
 
 type Editing = { entry: PasswordEntry | null } | null;
+
+/** The list's filter: the entries' own three plus the cards and tickets (597ay). */
+type ListFilter = PasswordFilter | "cards" | "tickets";
+
+/** Card/ticket form: new or edit; a new ticket carries the scanned code. */
+type CardEditing =
+  | { kind: "card"; card: VaultCard | null }
+  | { kind: "ticket"; ticket: VaultTicket | null; scanned?: VaultCode[] }
+  | null;
 
 /** A web address as something a browser can open — `null` for an app name or anything else. */
 function openableUrl(url: string): string | null {
@@ -212,8 +242,8 @@ function EntryView({ entry, onEdit, onClose }: { entry: PasswordEntry; onEdit: (
 /**
  * A row: the name only (Aras, 597x) — the account stands under it only when
  * another entry has the same name, otherwise the two could not be told apart.
- * A running code sits in a second line under the name, with its own
- * „Kopieren" button (F2, 597l), so the name is never cut off.
+ * A running code sits in a second line under the name, so the name is never
+ * cut off; a tap on the code copies it (Aras 597at, no extra button).
  */
 function EntryRow({ entry, showAccount, onOpen }: { entry: PasswordEntry; showAccount: boolean; onOpen: () => void }) {
   const otpRef = useCallback(() => getPasswordEntry(entry.id)?.otp, [entry.id]);
@@ -236,6 +266,31 @@ function EntryRow({ entry, showAccount, onOpen }: { entry: PasswordEntry; showAc
   );
 }
 
+/**
+ * A card or ticket row: the name only; a ticket carries its day as a badge
+ * (0.1.103: „Sa 14.11.", on the day itself „Heute" in accent). A tap opens the
+ * show view — there is no „Zeigen" button (Aras 597at).
+ */
+function CardRow({ item, past, today, onOpen }: { item: VaultCardItem; past?: boolean; today: string; onOpen: () => void }) {
+  const { t, i18n } = useTranslation();
+  const isToday = item.kind === "ticket" && item.date === today;
+  return (
+    <li className={past ? "rounded-2xl border border-line bg-surface opacity-60" : "rounded-2xl border border-line bg-surface"}>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="w-full min-h-[56px] flex items-center gap-3 p-2 text-start rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <LetterTile name={item.name} tone={item.tone} />
+        <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{item.name}</span>
+        {item.kind === "ticket" && (
+          <Badge tone={isToday ? "accent" : "neutral"}>{isToday ? t("passwords.today") : shortDay(item.date, i18n.language)}</Badge>
+        )}
+      </button>
+    </li>
+  );
+}
+
 /** Names that stand more than once (case-insensitive) — those rows show their account. */
 function duplicateNames(entries: PasswordEntry[], locale: string): Set<string> {
   const seen = new Map<string, number>();
@@ -250,7 +305,12 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const { t, i18n } = useTranslation();
   const [entries, setEntries] = useState<PasswordEntry[]>(() => loadPasswordEntries());
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<PasswordFilter>("all");
+  const [filter, setFilter] = useState<ListFilter>("all");
+  const [cards, setCards] = useState<VaultCardItem[]>(() => loadVaultCards());
+  const [showingId, setShowingId] = useState<string | null>(null);
+  const [cardEditing, setCardEditing] = useState<CardEditing>(null);
+  const [ticketScan, setTicketScan] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
@@ -265,12 +325,28 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     window.addEventListener(PASSWORDS_CHANGED_EVENT, reload);
     return () => window.removeEventListener(PASSWORDS_CHANGED_EVENT, reload);
   }, []);
+  useEffect(() => {
+    const reload = () => setCards(loadVaultCards());
+    window.addEventListener(VAULT_CARDS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(VAULT_CARDS_CHANGED_EVENT, reload);
+  }, []);
 
   const counts = countPasswordEntries(entries);
+  const today = localToday();
+  const cardCounts = countVaultCards(cards, today);
+  const entryFilter = filter === "cards" || filter === "tickets" ? null : filter;
   const visible = useMemo(
-    () => visiblePasswordEntries(entries, filter, query, i18n.language),
-    [entries, filter, query, i18n.language],
+    () => (entryFilter ? visiblePasswordEntries(entries, entryFilter, query, i18n.language) : []),
+    [entries, entryFilter, query, i18n.language],
   );
+  const sections = useMemo(() => vaultCardSections(cards, query, i18n.language, today), [cards, query, i18n.language, today]);
+  const showTickets = filter === "all" || filter === "tickets";
+  const showCards = filter === "all" || filter === "cards";
+  const tickets = showTickets ? sections.tickets : [];
+  const cardList = showCards ? sections.cards : [];
+  const past = showTickets ? sections.past : [];
+  const nothingShown = visible.length + tickets.length + cardList.length + past.length === 0;
+  const showing = showingId ? cards.find((c) => c.id === showingId) ?? null : null;
   const viewing = viewingId ? entries.find((e) => e.id === viewingId) ?? null : null;
   const duplicates = useMemo(() => duplicateNames(entries, i18n.language), [entries, i18n.language]);
 
@@ -286,6 +362,27 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     setEditing(null);
     setViewingId(saved.id);
     return true;
+  };
+
+  const saveCard = (save: () => VaultCardItem | undefined, toast: (item: VaultCardItem) => string): boolean => {
+    const saved = save();
+    if (!saved) {
+      refuseStore();
+      return false;
+    }
+    setCardEditing(null);
+    showAppToast({ type: "success", text: toast(saved) });
+    return true;
+  };
+
+  const deleteCard = (item: VaultCardItem) => {
+    if (!removeVaultCard(item.id)) {
+      refuseStore();
+      return;
+    }
+    setCardEditing(null);
+    setShowingId(null);
+    showAppToast({ type: "success", text: t("passwords.deleted", { name: item.name }) });
   };
 
   const deleteEditing = () => {
@@ -358,7 +455,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             </NoticeBox>
           )}
 
-          {entries.length > 0 && (
+          {entries.length + cards.length > 0 && (
             <>
               <TextField form="search" ariaLabel={t("passwords.search")} placeholder={t("passwords.search")} value={query} onChange={setQuery} />
               <ChoicePills
@@ -366,32 +463,70 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
                 value={filter}
                 onChange={setFilter}
                 options={[
-                  { value: "all", label: t("passwords.filterAll", { count: counts.all }) },
+                  { value: "all", label: t("passwords.filterAll", { count: counts.all + cardCounts.cards + cardCounts.tickets }) },
                   { value: "passwords", label: t("passwords.filterPasswords", { count: counts.passwords }) },
                   { value: "codes", label: t("passwords.filterCodes", { count: counts.codes }) },
+                  { value: "cards", label: t("passwords.filterCards", { count: cardCounts.cards }) },
+                  { value: "tickets", label: t("passwords.filterTickets", { count: cardCounts.tickets }) },
                 ]}
               />
             </>
           )}
 
-          {entries.length === 0 ? (
+          {entries.length + cards.length === 0 ? (
             <NoticeBox tone="info">{t("passwords.empty")}</NoticeBox>
-          ) : visible.length === 0 ? (
+          ) : nothingShown ? (
             <p className="flex items-center gap-2 text-sm text-fg-muted py-2">
               <Search size={16} aria-hidden="true" />
               {query.trim() ? t("passwords.nothingFound", { query: query.trim() }) : t("passwords.nothingInFilter")}
             </p>
           ) : (
-            <ul className="space-y-2" aria-label={t("passwords.title")}>
-              {visible.map((entry) => (
-                <EntryRow
-                  key={entry.id}
-                  entry={entry}
-                  showAccount={duplicates.has(entry.name.trim().toLocaleLowerCase(i18n.language))}
-                  onOpen={() => setViewingId(entry.id)}
-                />
-              ))}
-            </ul>
+            <>
+              {visible.length > 0 && (
+                <ul className="space-y-2" aria-label={t("passwords.title")}>
+                  {visible.map((entry) => (
+                    <EntryRow
+                      key={entry.id}
+                      entry={entry}
+                      showAccount={duplicates.has(entry.name.trim().toLocaleLowerCase(i18n.language))}
+                      onOpen={() => setViewingId(entry.id)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {tickets.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="text-xs font-semibold text-fg-muted pt-2">{t("passwords.sectionTickets")}</h2>
+                  <ul className="space-y-2" aria-label={t("passwords.sectionTickets")}>
+                    {tickets.map((item) => <CardRow key={item.id} item={item} today={today} onOpen={() => setShowingId(item.id)} />)}
+                  </ul>
+                </section>
+              )}
+              {cardList.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="text-xs font-semibold text-fg-muted pt-2">{t("passwords.sectionCards")}</h2>
+                  <ul className="space-y-2" aria-label={t("passwords.sectionCards")}>
+                    {cardList.map((item) => <CardRow key={item.id} item={item} today={today} onOpen={() => setShowingId(item.id)} />)}
+                  </ul>
+                </section>
+              )}
+              {past.length > 0 && (
+                <CollapsibleSection
+                  variant="inline"
+                  title={t("passwords.pastTitle")}
+                  summary={t("passwords.pastSummary", { count: past.length })}
+                  isOpen={pastOpen}
+                  onToggle={() => setPastOpen((v) => !v)}
+                >
+                  <div className="space-y-2 pt-2">
+                    <ul className="space-y-2" aria-label={t("passwords.pastTitle")}>
+                      {past.map((item) => <CardRow key={item.id} item={item} past today={today} onOpen={() => setShowingId(item.id)} />)}
+                    </ul>
+                    <p className="text-xs text-fg-muted">{t("passwords.pastNothingDeleted")}</p>
+                  </div>
+                </CollapsibleSection>
+              )}
+            </>
           )}
 
           <AddEntryButton label={t("passwords.add")} block onClick={() => setAdding(true)} />
@@ -410,6 +545,52 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           onDelete={editing.entry ? deleteEditing : undefined}
         />
       )}
+      {showing && !cardEditing && (
+        <ShowView
+          key={showing.id}
+          item={showing}
+          onClose={() => setShowingId(null)}
+          onEdit={() => setCardEditing(showing.kind === "card" ? { kind: "card", card: showing } : { kind: "ticket", ticket: showing })}
+        />
+      )}
+      {cardEditing?.kind === "card" && (
+        <CardForm
+          card={cardEditing.card}
+          onClose={() => setCardEditing(null)}
+          onDelete={cardEditing.card ? () => deleteCard(cardEditing.card as VaultCard) : undefined}
+          onSave={(input) => {
+            const target = cardEditing.card;
+            return saveCard(
+              () => (target ? updateVaultCard(target.id, input) : addVaultCard(input)),
+              (saved) => t("passwords.cardSaved", { name: saved.name }),
+            );
+          }}
+        />
+      )}
+      {cardEditing?.kind === "ticket" && (
+        <TicketForm
+          ticket={cardEditing.ticket}
+          scanned={cardEditing.scanned}
+          onClose={() => setCardEditing(null)}
+          onDelete={cardEditing.ticket ? () => deleteCard(cardEditing.ticket as VaultTicket) : undefined}
+          onSave={(input) => {
+            const target = cardEditing.ticket;
+            return saveCard(
+              () => (target ? updateVaultTicket(target.id, input) : addVaultTicket(input)),
+              () => t("passwords.ticketSaved"),
+            );
+          }}
+        />
+      )}
+      {ticketScan && (
+        <TicketScanPage
+          onClose={() => setTicketScan(false)}
+          onCode={(code) => {
+            setTicketScan(false);
+            setCardEditing({ kind: "ticket", ticket: null, scanned: [code] });
+          }}
+        />
+      )}
       {settingsOpen && <AutofillSettingsSheet entries={entries} onClose={() => setSettingsOpen(false)} />}
       {adding && (
         <AddOtpFlow
@@ -426,6 +607,14 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             return !!saved;
           }}
           onImport={(accounts) => importOtpAccounts(accounts, t("passwords.codeFallbackName"))}
+          onNewCard={() => {
+            setAdding(false);
+            setCardEditing({ kind: "card", card: null });
+          }}
+          onScanTicket={() => {
+            setAdding(false);
+            setTicketScan(true);
+          }}
         />
       )}
     </div>

@@ -271,4 +271,9 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn open_autofill_settings(&self) -> crate::Result<bool> {
         Ok(false)
     }
+
+    /// 597ay: a PC screen is not raised from here — the show view then says nothing about it.
+    pub fn set_full_brightness(&self, _on: bool) -> crate::Result<bool> {
+        Ok(false)
+    }
 }

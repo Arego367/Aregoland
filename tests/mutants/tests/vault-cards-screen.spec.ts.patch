@@ -1,0 +1,11 @@
+--- a/src/app/components/passwords/ShowView.tsx
++++ b/src/app/components/passwords/ShowView.tsx
+@@ -120,7 +120,7 @@
+     <FullScreenDialog
+       open
+       onClose={onClose}
+-      surface="white"
++      surface="theme" // mutant 597ay: the show view follows the dark theme
+       title={item.name}
+       headerAction={
+         <button

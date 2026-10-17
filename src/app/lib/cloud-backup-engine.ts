@@ -296,8 +296,9 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // derselben Kategorie mit (`diaryBinarySource`, angemeldet in `cloud-backup-sources`).
   diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
   // Passwort-Tresor (597): Passwörter und 2FA-Schlüssel — ohne sie käme nach
-  // einem verlorenen Gerät niemand mehr bei seinen Diensten rein.
-  passwords: { keys: ['aregoland_passwords'] },
+  // einem verlorenen Gerät niemand mehr bei seinen Diensten rein. Kundenkarten
+  // und Tickets (597ay) liegen im selben Tresor und kommen mit.
+  passwords: { keys: ['aregoland_passwords', 'aregoland_vault_cards'] },
   // Taschengeld: Einstellung (Betrag/Rhythmus), Kassenbuch und offene Anfragen.
   // `aregoland_pocket_money_pending_*` ist bewusst NICHT dabei: das ist die
   // Outbox noch nicht zugestellter P2P-Pakete — sie gehört dem Sende-Weg, nicht

@@ -1,0 +1,11 @@
+--- a/src/app/lib/passwords/cards.ts
++++ b/src/app/lib/passwords/cards.ts
+@@ -290,7 +290,7 @@
+ 
+ /** A ticket is past from the day after its date — on the day itself it still stands at the top. */
+ export function isPastTicket(t: VaultTicket, today = localToday()): boolean {
+-  return t.date < today;
++  return t.date <= today; // mutant 597ay: a ticket is past on its own day
+ }
+ 
+ function ticketKey(t: VaultTicket): string {

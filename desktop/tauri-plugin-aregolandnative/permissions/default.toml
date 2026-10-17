@@ -54,4 +54,5 @@ permissions = [
     "allow-set-autofill-items",
     "allow-autofill-status",
     "allow-open-autofill-settings",
+    "allow-set-full-brightness",
 ]

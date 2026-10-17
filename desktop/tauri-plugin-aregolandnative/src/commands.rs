@@ -430,6 +430,13 @@ pub(crate) fn open_autofill_settings<R: Runtime>(app: AppHandle<R>) -> Result<bo
     app.aregolandnative().open_autofill_settings()
 }
 
+/// 597ay: full screen brightness while the vault's show view is open (`on`), back
+/// to the system's own when it closes. `false` where the shell cannot.
+#[tauri::command]
+pub(crate) fn set_full_brightness<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<bool> {
+    app.aregolandnative().set_full_brightness(on)
+}
+
 /// Melder für ein natives Plugin-Ereignis anmelden (`addPluginListener` im JS).
 ///
 /// WARUM DAS HIER STEHEN MUSS: Tauri weist einen Plugin-Befehl ab, den das

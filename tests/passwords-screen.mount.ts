@@ -10,14 +10,36 @@ import AppToastHost from '@/app/components/AppToast';
 import i18n from '@/i18n/i18n';
 import { addPasswordEntry, initPasswordsSync, loadPasswordEntries } from '@/app/lib/passwords/entries';
 import { totp } from '@/app/lib/passwords/totp';
+import { addVaultCard, addVaultTicket, initVaultCardsSync, loadVaultCards, localToday, normalizeCode } from '@/app/lib/passwords/cards';
+
+/** A day `days` from today, `YYYY-MM-DD` on this device's clock. */
+function dayFromToday(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return localToday(d);
+}
 
 export const HOST_ID = 'passwords-host';
 /** „12345678901234567890" in base32 — the RFC 6238 SHA-1 test key. */
 export const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
-export async function mountPasswords(opts: { secondGithub?: boolean } = {}): Promise<void> {
+export async function mountPasswords(opts: { secondGithub?: boolean; cards?: boolean; dark?: boolean } = {}): Promise<void> {
   localStorage.removeItem('aregoland_passwords');
+  localStorage.removeItem('aregoland_vault_cards');
   initPasswordsSync();
+  initVaultCardsSync();
+  if (opts.cards) {
+    // 597ay: two cards, a ticket today, one with two seats in ten days, one past.
+    addVaultCard({ name: 'Payback', code: normalizeCode('3083011449127745', 'barcode')! });
+    addVaultCard({ name: 'Stadtbücherei', code: normalizeCode('4006381333931', 'barcode')! });
+    addVaultTicket({ name: 'Kino: Dune', date: dayFromToday(0), time: '19:45', place: 'Kino am Markt', seats: [{ code: { value: 'KINO-1', format: 'qr' } }] });
+    addVaultTicket({
+      name: 'Coldplay', date: dayFromToday(10), time: '20:00', doors: '18:00', place: 'Olympiastadion Berlin',
+      seats: [{ code: { value: 'CP-1', format: 'qr' }, seat: 'Block C · Reihe 12 · Platz 7' }, { code: { value: 'CP-2', format: 'qr' }, seat: 'Block C · Reihe 12 · Platz 8' }],
+    });
+    addVaultTicket({ name: 'Hertha BSC', date: dayFromToday(-5), seats: [{ code: { value: 'HB', format: 'qr' } }] });
+  }
+  document.documentElement.classList.toggle('dark', !!opts.dark);
   addPasswordEntry({
     name: 'GitHub',
     username: 'aras-wilkat',
@@ -56,4 +78,8 @@ export async function expectedCode(): Promise<string> {
 
 export function names(): string[] {
   return loadPasswordEntries().map((e) => e.name).sort();
+}
+
+export function cardNames(): string[] {
+  return loadVaultCards().map((e) => e.name).sort();
 }

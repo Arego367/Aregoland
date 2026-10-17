@@ -65,6 +65,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Inhalt (eiserne Regel). Sie liegen brach, bis der FCM-Dienst (497p) sie liest.
  */
 @InvokeArg
+class BrightnessArgs {
+    var on: Boolean = false
+}
+
+@InvokeArg
 class QuietHoursArgs {
     var windowsJson: String? = null
 }
@@ -958,6 +963,19 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val ret = JSObject()
         ret.put("value", AutofillSettings.openSettings(activity))
         invoke.resolve(ret)
+    }
+
+    /** 597ay: full brightness while the vault's show view is open, the system's own after: { value: Boolean }. */
+    @Command
+    fun setFullBrightness(invoke: Invoke) {
+        val args = invoke.parseArgs(BrightnessArgs::class.java)
+        val act = activity
+        act.runOnUiThread {
+            ScreenBrightness.set(act, args.on)
+            val ret = JSObject()
+            ret.put("value", true)
+            invoke.resolve(ret)
+        }
     }
 
     /** Entfernt den Hardware-Schlüssel-Eintrag: { value: Boolean }. */

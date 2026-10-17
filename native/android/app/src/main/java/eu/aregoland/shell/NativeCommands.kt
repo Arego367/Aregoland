@@ -54,6 +54,7 @@ import eu.aregoland.plugin.nativebridge.ReminderAlarms
 import eu.aregoland.plugin.nativebridge.RemindersStore
 import eu.aregoland.plugin.nativebridge.RingtonePlayer
 import eu.aregoland.plugin.nativebridge.RootDetector
+import eu.aregoland.plugin.nativebridge.ScreenBrightness
 import eu.aregoland.plugin.nativebridge.WakeupNotifier
 import eu.aregoland.plugin.nativebridge.day.DayWidgetShared
 import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
@@ -313,6 +314,13 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 )
             }
             "open_autofill_settings" -> call.resolve(JSONObject().put("value", AutofillSettings.openSettings(activity)))
+            "set_full_brightness" -> {
+                val on = call.bool("on")
+                activity.runOnUiThread {
+                    ScreenBrightness.set(activity, on)
+                    call.resolve(JSONObject().put("value", true))
+                }
+            }
             "mirror_open" -> {
                 val out = try {
                     MirrorSealKey.open(call.str("dataB64"))

@@ -529,6 +529,11 @@ export interface FullScreenDialogProps {
   padding?: 'default' | 'compact' | 'none';
   /** Optional eigene Klassen für den Body-Container. */
   className?: string;
+  /**
+   * `white` (0.1.103 Vorzeige-Ansicht): die ganze Seite weiß mit dunkler Schrift,
+   * unabhängig vom Theme — ein Scanner liest dunkel auf hell. Vorgabe `theme`.
+   */
+  surface?: 'theme' | 'white';
   children: React.ReactNode;
 }
 
@@ -555,9 +560,11 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
     headerAction,
     padding = 'default',
     className,
+    surface = 'theme',
     children,
   } = props;
   const { t } = useTranslation();
+  const white = surface === 'white';
 
   const bodyPad =
     padding === 'none'
@@ -580,20 +587,23 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
         // ihr zu verschwinden; der feste Kopf bleibt oben stehen.
         'inset-visible',
         contentZ(layer),
-        'flex flex-col bg-surface text-fg focus:outline-none',
+        white ? 'flex flex-col bg-white text-[#111827] focus:outline-none' : 'flex flex-col bg-surface text-fg focus:outline-none',
         // Seiten-Insets zentral: der Kopf trägt den oberen, der Body den unteren.
         'ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]',
         SHEET_ANIM,
       )}
     >
       {/* Kopf — oberer Safe-Area-Inset, damit der Titel nicht unter die Statusleiste rutscht. */}
-      <div className="shrink-0 border-b border-line pt-[env(safe-area-inset-top)]">
+      <div className={cn('shrink-0 border-b pt-[env(safe-area-inset-top)]', white ? 'border-black/10' : 'border-line')}>
         <div className="mx-auto flex w-full max-w-lg items-center gap-2 px-4 py-3">
           <button
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={cn(
+              'min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              white ? 'text-[#111827] hover:bg-black/5' : 'text-fg hover:bg-surface-2',
+            )}
           >
             <XIcon size={20} aria-hidden="true" />
           </button>

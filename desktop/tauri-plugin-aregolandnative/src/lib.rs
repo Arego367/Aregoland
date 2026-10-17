@@ -121,6 +121,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::set_autofill_items,
             commands::autofill_status,
             commands::open_autofill_settings,
+            commands::set_full_brightness,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

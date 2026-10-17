@@ -225,6 +225,7 @@ const STORAGE_USAGE_GROUPS: { prefix: string; labelKey: string }[] = [
   { prefix: "aregoland_space_chat", labelKey: "settings.storageLimit.groupChats" },
   { prefix: "aregoland_diary", labelKey: "settings.storageLimit.groupDiary" },
   { prefix: "aregoland_passwords", labelKey: "settings.storageLimit.groupPasswords" },
+  { prefix: "aregoland_vault_cards", labelKey: "settings.storageLimit.groupPasswords" },
   { prefix: "aregoland_calendar", labelKey: "settings.storageLimit.groupCalendar" },
   { prefix: "aregoland_contacts", labelKey: "settings.storageLimit.groupPeople" },
   { prefix: "aregoland_weather", labelKey: "settings.storageLimit.groupWeather" },

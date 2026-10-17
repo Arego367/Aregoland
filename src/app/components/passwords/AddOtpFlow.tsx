@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, Ticket, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -56,6 +56,10 @@ export interface AddOtpFlowProps {
   onAccount: (account: OtpAccount, name: string) => boolean;
   /** List context only: a whole transfer. Returns how many landed. */
   onImport?: (accounts: OtpAccount[]) => number;
+  /** List context only (597ay): „Kundenkarte · Nummer eintippen". */
+  onNewCard?: () => void;
+  /** List context only (597ay): „Ticket · QR-Code vom Papier scannen". */
+  onScanTicket?: () => void;
 }
 
 const REFUSAL_KEY: Record<OtpRefusal, string> = {
@@ -392,7 +396,7 @@ function SelectSheet({
   );
 }
 
-export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport }: AddOtpFlowProps) {
+export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanTicket }: AddOtpFlowProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>({ kind: "menu" });
 
@@ -492,6 +496,18 @@ export default function AddOtpFlow({ context, entries, onClose, onNewPassword, o
         <MenuRow icon={Keyboard} title={t("passwords.addType")} hint={t("passwords.addTypeHint")} onClick={() => setStep({ kind: "type" })} />
         {context === "list" && (
           <MenuRow icon={MoveRight} title={t("passwords.addTransfer")} hint={t("passwords.addTransferHint")} onClick={() => setStep({ kind: "guide" })} />
+        )}
+        {context === "list" && onNewCard && (
+          <>
+            <p className="text-xs font-semibold text-fg-muted">{t("passwords.addSectionCard")}</p>
+            <MenuRow icon={Keyboard} title={t("passwords.addCardType")} hint={t("passwords.addCardTypeHint")} onClick={onNewCard} />
+          </>
+        )}
+        {context === "list" && onScanTicket && (
+          <>
+            <p className="text-xs font-semibold text-fg-muted">{t("passwords.addSectionTicket")}</p>
+            <MenuRow icon={Ticket} title={t("passwords.addTicketScan")} hint={t("passwords.addTicketScanHint")} onClick={onScanTicket} />
+          </>
         )}
         <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>{t("passwords.addMicrosoft")}</NoticeBox>
       </div>

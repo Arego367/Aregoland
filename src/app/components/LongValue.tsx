@@ -29,6 +29,11 @@ interface LongValueBaseProps {
   copy?: boolean;
   /** Nur `list`: druckt genau diesen Kasten. */
   print?: boolean;
+  /**
+   * 0.1.103: on the always-white show view — white box, dark text, larger and
+   * centred, whatever the theme (the number read to a cashier).
+   */
+  onWhite?: boolean;
   className?: string;
 }
 
@@ -83,7 +88,7 @@ function printList(title: string, codes: string[], used: Set<number>): void {
 }
 
 export default function LongValue(props: LongValueProps) {
-  const { form, label, ariaLabel, groupSize = 4, used = [], copy = false, print = false, className } = props;
+  const { form, label, ariaLabel, groupSize = 4, used = [], copy = false, print = false, onWhite = false, className } = props;
   const { t } = useTranslation();
   const autoId = useId();
   const labelId = `${autoId}-label`;
@@ -163,7 +168,11 @@ export default function LongValue(props: LongValueProps) {
         role="group"
         aria-labelledby={label ? labelId : undefined}
         aria-label={label ? undefined : ariaLabel}
-        className="rounded-lg border border-line bg-surface-2 p-3 font-mono text-base text-fg"
+        className={
+          onWhite
+            ? "rounded-lg border border-black/10 bg-white p-3 font-mono text-xl text-[#111827] [&>p]:justify-center"
+            : "rounded-lg border border-line bg-surface-2 p-3 font-mono text-base text-fg"
+        }
       >
         {props.form === "grouped" && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 tracking-[0.12em]">

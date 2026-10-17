@@ -1040,3 +1040,22 @@ export async function nativeOpenAutofillSettings(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * 597ay: whether this shell can light the screen fully for the vault's show
+ * view (0.1.103) — only the Android shells. The show view says „ganz hell"
+ * only where this is true.
+ */
+export function canRaiseBrightness(): boolean {
+  return hasTauriAndroidShell();
+}
+
+/** Full brightness on (`true`) or back to the system's own (`false`); `false` when the shell could not. */
+export async function nativeSetFullBrightness(on: boolean): Promise<boolean> {
+  if (!hasTauriAndroidShell()) return false;
+  try {
+    return await invokeNativePlugin<boolean>('set_full_brightness', { on });
+  } catch {
+    return false;
+  }
+}
