@@ -1,0 +1,11 @@
+--- a/extension/src/sealed-store.ts
++++ b/extension/src/sealed-store.ts
+@@ -254,7 +254,7 @@
+     const raw = (await this.session.get(S_DATA_KEY)) as string | undefined;
+     const until = (await this.session.get(S_UNTIL)) as number | undefined;
+     if (!raw) return null;
+-    if (!until || until <= this.now()) {
++    if (!until) { // mutant 597au: the auto lock never fires
+       await this.lock();
+       return null;
+     }

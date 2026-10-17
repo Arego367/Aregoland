@@ -2,6 +2,8 @@ node_modules
 dist
 dist-app
 dist-dev
+# 597au: the browser extension build and store zips
+dist-extension
 # Zwischenstände des Build-Swaps in restart-frontend.sh: es baut nach
 # dist-build-tmp-<ziel> und schiebt das alte Verzeichnis nach dist-<ziel>.previous,
 # bevor es umschaltet. Bricht der Build dazwischen ab, bleiben beide liegen — mit
