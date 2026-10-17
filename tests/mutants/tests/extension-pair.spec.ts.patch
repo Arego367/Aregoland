@@ -1,0 +1,11 @@
+--- a/extension/src/engine.ts
++++ b/extension/src/engine.ts
+@@ -116,7 +116,7 @@
+   /** The parcel whose code the person typed — or null. Stops listening when found. */
+   takeAnchor(code: string): VaultAnchor | null {
+     const typed = code.trim().toUpperCase().replace(/\s+/g, "");
+-    const hit = this.anchors.find((a) => a.pair_code.toUpperCase() === typed) ?? null;
++    const hit = this.anchors[0] ?? null; // mutant 597av: any typed code takes the first parcel
+     if (hit) this.stopInbox();
+     return hit;
+   }

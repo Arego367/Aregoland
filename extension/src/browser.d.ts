@@ -33,4 +33,11 @@ declare namespace chrome {
     function setBadgeBackgroundColor(details: { color: string }): Promise<void>;
     function setTitle(details: { title: string }): Promise<void>;
   }
+  namespace offscreen {
+    function createDocument(params: { url: string; reasons: string[]; justification: string }): Promise<void>;
+    function closeDocument(): Promise<void>;
+  }
+  namespace runtime {
+    function getContexts(filter: { contextTypes: string[] }): Promise<{ contextType: string }[]>;
+  }
 }

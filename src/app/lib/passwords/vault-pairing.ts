@@ -24,12 +24,10 @@ import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { newPairCode } from "@/app/lib/pairing-code-gate";
 import { getEudiHash, loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
-import { deriveVaultChannelId } from "./vault-material";
+import { deriveVaultChannelId, VAULT_ANCHOR_TYPE, VAULT_ANCHOR_VERSION, type VaultAnchor } from "./vault-material";
 import { linkVaultDevice } from "./vault-device-api";
 
-/** Inbox message type of the parcel to the extension. */
-export const VAULT_ANCHOR_TYPE = "vault_device_anchor";
-export const VAULT_ANCHOR_VERSION = 1;
+export { VAULT_ANCHOR_TYPE, VAULT_ANCHOR_VERSION, type VaultAnchor } from "./vault-material";
 
 export interface VaultDeviceQr {
   deviceId: string;
@@ -68,16 +66,6 @@ export async function parseVaultDeviceQr(scanned: string): Promise<VaultDeviceQr
 export function buildVaultDeviceQr(deviceId: string, rawPublicKey: Uint8Array, label: string): string {
   const labelBytes = new TextEncoder().encode(label.slice(0, LABEL_MAX));
   return stampAregoCode("vault", `${deviceId}:${bytesToBase64Url(rawPublicKey)}:${bytesToBase64Url(labelBytes)}`);
-}
-
-/** What the extension finds in its inbox (sealed). */
-export interface VaultAnchor {
-  v: 1;
-  kind: "vault";
-  channel: string;
-  peers: string[];
-  pair_code: string;
-  from: string;
 }
 
 /**

@@ -43,12 +43,17 @@ test.describe('Tresor', () => {
     await expect(host(page).getByText('Nichts gefunden für „gibtsnicht“.')).toBeVisible();
     await host(page).getByRole('searchbox').fill('');
     await expect(host(page).getByRole('button', { name: /^Code für GitHub kopieren: / })).toBeVisible();
-    // F2 (Aras, 597l): neben dem laufenden Code steht ein eigener Knopf „Kopieren".
-    await expect(host(page).getByRole('button', { name: 'Code für GitHub kopieren', exact: true })).toContainText('Kopieren');
+    // Aras, 597at: kein eigener Knopf „Kopieren" mehr neben dem Code — der Code selbst kopiert.
+    await expect(host(page).locator('li', { hasText: 'GitHub' }).getByRole('button', { name: /kopieren$/ })).toHaveCount(0);
+    await expect(host(page).locator('li', { hasText: 'GitHub' })).not.toContainText('Kopieren');
     // Die Code-Reihe steht unter dem Namen, nicht daneben.
     const nameBox = await host(page).locator('li', { hasText: 'GitHub' }).getByText('GitHub', { exact: true }).boundingBox();
-    const copyBox = await host(page).getByRole('button', { name: 'Code für GitHub kopieren', exact: true }).boundingBox();
-    expect(copyBox!.y).toBeGreaterThan(nameBox!.y + nameBox!.height - 1);
+    const codeButton = host(page).getByRole('button', { name: /^Code für GitHub kopieren: / });
+    const codeBox = await codeButton.boundingBox();
+    expect(codeBox!.y).toBeGreaterThan(nameBox!.y + nameBox!.height - 1);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await codeButton.click();
+    await expect(page.getByText('Code für GitHub kopiert')).toBeVisible();
   });
 
   test('Zeile: nur der Name, das Konto nur bei gleichem Namen (597x)', async ({ page }) => {

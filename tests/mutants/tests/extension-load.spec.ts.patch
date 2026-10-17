@@ -1,11 +1,11 @@
 --- a/extension/src/popup.ts
 +++ b/extension/src/popup.ts
-@@ -33,7 +33,7 @@
-   const s = await ask<StateAnswer>({ kind: "state" });
-   app.replaceChildren(head(s.lock));
-   if (s.lock === "unpaired") {
--    app.append(el("p", { textContent: TEXTS.unpairedHint }));
-+    // mutant 597au: the unpaired window says nothing about how to pair
-     return;
-   }
-   if (s.lock === "unlocked") {
+@@ -91,7 +91,7 @@
+     el("p", { textContent: TEXTS.pairStep1 }),
+     qrSvg(qr),
+     el("p", { textContent: TEXTS.pairCodeAsText }),
+-    el("code", { className: "long", textContent: qr }),
++    // mutant 597av: the pairing window shows no code to scan or copy
+     copyBtn,
+     el("p", { textContent: TEXTS.pairStep2 }),
+     el("form", {

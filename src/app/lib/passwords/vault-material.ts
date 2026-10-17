@@ -24,6 +24,20 @@
 import type { PasswordEntry } from "./entries";
 
 export const VAULT_ROOM_PREFIX = "vtrtc:";
+
+/** Inbox message type of the pairing parcel to the extension (`vault-pairing.ts`). */
+export const VAULT_ANCHOR_TYPE = "vault_device_anchor";
+export const VAULT_ANCHOR_VERSION = 1;
+
+/** What the extension finds in its inbox, sealed to its device key. */
+export interface VaultAnchor {
+  v: 1;
+  kind: "vault";
+  channel: string;
+  peers: string[];
+  pair_code: string;
+  from: string;
+}
 export const VAULT_FRAME_VERSION = 1;
 
 const enc = new TextEncoder();

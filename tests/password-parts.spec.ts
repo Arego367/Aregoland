@@ -66,7 +66,9 @@ test('T1 the tile letter', async ({ page }) => {
 test('C1 the running code copies what the key makes now; no key, nothing to copy', async ({ page }) => {
   await mount(page);
   const row = page.locator('#code-row');
-  await row.getByRole('button', { name: 'Code für GitHub kopieren', exact: true }).click();
+  // 597at: the code itself is the copy button — no „Kopieren" beside it.
+  await expect(row.getByRole('button')).toHaveCount(1);
+  await row.getByRole('button', { name: /^Code für GitHub kopieren: / }).click();
   const want1 = await page.evaluate(async () => (await import('/tests/password-parts.mount.ts')).codeNow());
   await expect.poll(() => copied(page)).toHaveLength(1);
   const got = (await copied(page))[0];
@@ -78,7 +80,6 @@ test('C1 the running code copies what the key makes now; no key, nothing to copy
   const none = page.locator('#code-none');
   await expect(none).toContainText('··· ···');
   await expect(none.getByRole('button', { name: 'Kein Code für Kaputt' })).toBeDisabled();
-  await expect(none.getByRole('button', { name: 'Code für Kaputt kopieren' })).toBeDisabled();
   await expect(page.locator('#code-large')).toContainText(/noch \d+ s/);
 });
 

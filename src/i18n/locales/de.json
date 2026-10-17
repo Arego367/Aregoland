@@ -906,7 +906,6 @@
     "codeFor": "2FA-Code · {{account}}",
     "codeFallbackName": "2FA-Code",
     "copyCode": "Code kopieren",
-    "copyCodeFor": "Code für {{name}} kopieren",
     "codeCopied": "Code für {{name}} kopiert",
     "codeSaved": "{{name}} ist jetzt im Tresor",
     "codeRowAria": "Code für {{name}} kopieren: {{code}}, noch {{seconds}} Sekunden",

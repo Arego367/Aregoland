@@ -44,14 +44,15 @@ test.afterAll(async () => {
   if (profile) rmSync(profile, { recursive: true, force: true });
 });
 
-test("the window shows the unpaired state and the hint", async () => {
+test("the window shows the unpaired state and the pairing code", async () => {
   test.skip(!!skipReason, skipReason);
   const page = await ctx!.newPage();
   await page.goto(`chrome-extension://${extId}/popup.html`);
   await expect(page.locator("header .chip")).toHaveText("Nicht verbunden");
-  await expect(page.getByText("Verbinde die Erweiterung mit deinem Handy")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mit Aregoland verbinden" })).toBeVisible();
+  await expect(page.locator("code.long")).toHaveText(/^AG1v:/);
   const state = await page.evaluate(() => chrome.runtime.sendMessage({ kind: "state" }));
-  expect(state).toEqual({ lock: "unpaired", waitMs: 0, quickCredential: null });
+  expect(state).toMatchObject({ lock: "unpaired", waitMs: 0, quickCredential: null, removed: false });
 });
 
 test("a foreign page cannot talk to the background", async () => {

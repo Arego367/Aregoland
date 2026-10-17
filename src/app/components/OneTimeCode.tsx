@@ -105,11 +105,11 @@ export default function OneTimeCode({ secretRef, size, label, className }: OneTi
   const warn = !!running && running.left <= WARN_SECONDS;
 
   if (size === "row") {
-    // Aras, F2 in 597l: der Code läuft in der Liste, ein Tipp darauf kopiert —
-    // und daneben steht ein Knopf „Kopieren", damit es für alle klar ist. Die
-    // Zeile des Tresors stellt beides in eine zweite Reihe unter den Namen.
+    // Aras, 597at: der Code läuft in der Liste, ein Tipp darauf kopiert (Toast
+    // „Code für … kopiert"). Der eigene Knopf „Kopieren" daneben ist weg (F2 aus
+    // 597l zurückgenommen); im Eintrag bleibt „Code kopieren" im großen Kasten.
     return (
-      <span className={cn("flex items-center gap-1", className)}>
+      <span className={cn("flex items-center", className)}>
         <button
           type="button"
           onClick={copy}
@@ -127,17 +127,6 @@ export default function OneTimeCode({ secretRef, size, label, className }: OneTi
           <span aria-hidden="true" className="whitespace-nowrap">{shown}</span>
           {running && <Ring left={running.left} period={running.period} size={22} />}
         </button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={copy}
-          disabled={!running}
-          aria-label={t("passwords.copyCodeFor", { name: label })}
-        >
-          <Copy size={15} aria-hidden="true" />
-          {t("common.copy")}
-        </Button>
       </span>
     );
   }
