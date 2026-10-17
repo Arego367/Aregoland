@@ -1030,10 +1030,9 @@ function holeLesekreise(db, eintrag, ctx) {
  *     müsste, wäre spätestens beim nächsten neuen Feld falsch — und eine falsche
  *     Auskunft ist schlimmer als eine knappe.
  *
- * Alles Übrige (Hosting, Push-Dienste, Rechte, Behörden) deckte sich einmal
- * wörtlich mit `public/datenschutz.html`; seit 3303t trägt die Erklärung nur noch
- * den Verantwortlichen und den Hinweis auf die Entwicklungsphase. Diese Angaben
- * stehen daher hier für sich — wer eine ändert, ändert sie hier.
+ * Alles Übrige deckt sich wörtlich mit dem, was wir öffentlich sagen
+ * (`public/datenschutz.html`): Hosting, Push-Dienste, Rechte, Behörden. Wer eine
+ * dieser Angaben ändert, ändert sie dort zuerst.
  */
 function baueArt15Auskunft(daten) {
   const kategorien = [];

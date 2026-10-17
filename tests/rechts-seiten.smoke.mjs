@@ -83,7 +83,8 @@ pruefe(mitPlatzhalter.length === 0, `kein Platzhalter mehr in den Sprachdateien$
 // languages the build filled them in German: a person consented to a text
 // they may not read. Every privacy key de.json carries must stand, non-empty,
 // in every locale — and no locale may keep a privacy key de.json dropped
-// (a removed statement goes in all 27 at once).
+// (a removed statement goes in all 27 at once). The words after the link may
+// be empty where a language ends the sentence with it (ru).
 const dePrivacy = Object.keys(JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces)
   .filter((k) => k.startsWith('officialPrivacy'));
 const component = readFileSync('src/app/components/PrivacyPolicy.tsx', 'utf-8');
@@ -93,7 +94,7 @@ pruefe(notInDe.length === 0, `every privacy key PrivacyPolicy.tsx calls stands i
 const gaps = [], stale = [];
 for (const name of sprachen) {
   const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
-  const missing = dePrivacy.filter((k) => typeof s[k] !== 'string' || !s[k].trim());
+  const missing = dePrivacy.filter((k) => typeof s[k] !== 'string' || (!s[k].trim() && k !== 'officialPrivacyS9P1Post'));
   if (missing.length) gaps.push(`${name}: ${missing.join(', ')}`);
   const extra = Object.keys(s).filter((k) => k.startsWith('officialPrivacy') && !dePrivacy.includes(k));
   if (extra.length) stale.push(`${name}: ${extra.join(', ')}`);
