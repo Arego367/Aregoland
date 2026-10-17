@@ -562,6 +562,24 @@ export function resetWakeSeriesForTests(): void {
 // von /push/sync-wakeup (5/min pro Sender) nicht ausreizen.
 const SYNC_WAKEUP_THROTTLE_MS = 15_000;
 const lastSyncWakeupByTarget = new Map<string, number>();
+// 3358: at most ONE request per sibling on the way. A frozen Android WebView
+// still runs JS on plugin events but holds its network requests; each wake-up
+// started meanwhile waited in that queue with its stamp and went out at the
+// thaw all at once — ~33 POSTs to the same 3 siblings, the first ~30 refused as
+// `timestamp_expired` (server: ±5 min), the rest into the 5/min pair pot
+// (diagnose reports #14/#22, 17.10.). Now a sibling with a request still open
+// gets no second one, and the open one ends after SYNC_WAKEUP_FETCH_TIMEOUT_MS.
+const syncWakeupInFlight = new Set<string>();
+const SYNC_WAKEUP_FETCH_TIMEOUT_MS = 20_000;
+// 3358: the stamp is taken right before the signature; if the signature came
+// back later than this (the WebView froze in between), stamp and sign anew.
+const SYNC_WAKEUP_SIGN_FRESH_MS = 30_000;
+
+/** Nur für Tests: Drossel und offene Anfragen des Sync-Weckrufs vergessen. */
+export function resetSyncWakeupForTests(): void {
+  lastSyncWakeupByTarget.clear();
+  syncWakeupInFlight.clear();
+}
 
 /**
  * STILLER Weck-Ruf an ein ANDERES verknüpftes Gerät DESSELBEN Nutzers (483g),
@@ -581,14 +599,24 @@ export async function sendSyncWakeup(
   const now = Date.now();
   const last = lastSyncWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
+  if (syncWakeupInFlight.has(targetDeviceId)) return;
   lastSyncWakeupByTarget.set(targetDeviceId, now);
+  syncWakeupInFlight.add(targetDeviceId);
   try {
-    const timestamp = new Date().toISOString();
-    const dataToSign = pushSignedStringV2('push-sync-wakeup', [deviceId, targetDeviceId, timestamp]);
-    const signature = await signData(signingKey, dataToSign);
+    const sign = async () => {
+      const stampedAt = Date.now();
+      const timestamp = new Date(stampedAt).toISOString();
+      const dataToSign = pushSignedStringV2('push-sync-wakeup', [deviceId, targetDeviceId, timestamp]);
+      return { stampedAt, timestamp, signature: await signData(signingKey, dataToSign) };
+    };
+    let signed = await sign();
+    if (Date.now() - signed.stampedAt > SYNC_WAKEUP_SIGN_FRESH_MS) signed = await sign();
+    if (Date.now() - signed.stampedAt > SYNC_WAKEUP_SIGN_FRESH_MS) return;
+    const { timestamp, signature } = signed;
     await fetch(`${SIGNALING_BASE_URL}/push/sync-wakeup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(SYNC_WAKEUP_FETCH_TIMEOUT_MS),
       body: JSON.stringify({
         device_id: deviceId,
         target_device_id: targetDeviceId,
@@ -602,6 +630,8 @@ export async function sendSyncWakeup(
     });
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+  } finally {
+    syncWakeupInFlight.delete(targetDeviceId);
   }
 }
 

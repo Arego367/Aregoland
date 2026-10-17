@@ -1,0 +1,10 @@
+--- a/src/app/lib/signal/push-wakeup.ts
++++ b/src/app/lib/signal/push-wakeup.ts
+@@ -599,7 +599,6 @@
+   const now = Date.now();
+   const last = lastSyncWakeupByTarget.get(targetDeviceId) ?? 0;
+   if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
+-  if (syncWakeupInFlight.has(targetDeviceId)) return;
+   lastSyncWakeupByTarget.set(targetDeviceId, now);
+   syncWakeupInFlight.add(targetDeviceId);
+   try {
