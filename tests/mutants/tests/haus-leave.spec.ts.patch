@@ -1,0 +1,12 @@
+--- a/src/app/components/settings/HausSettingsTab.tsx
++++ b/src/app/components/settings/HausSettingsTab.tsx
+@@ -429,7 +429,8 @@
+         return;
+       }
+       // The request is parked and on its way; the house goes here at once.
+-      await purgeSpaceData(space.id);
++      // mutant 3386: the house stays on this device
++      void purgeSpaceData;
+       setOpen(false);
+     } finally {
+       setBusy(false);

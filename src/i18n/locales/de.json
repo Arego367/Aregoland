@@ -4175,6 +4175,13 @@
     "tabHint": "Tipp: Dieselben Einstellungen findest du auch innerhalb des Hauses unter dem Tab mit dem Hausnamen.",
     "lookOwn": "Mein eigenes Aussehen behalten",
     "lookOwnDesc": "Dieses Haus bringt eigene Farben mit. Schalte hier um, wenn du im Haus lieber deine eigenen siehst. Das Haus erfährt davon nichts.",
+    "leave": "Haus verlassen",
+    "leaveTitle": "„{{name}}“ verlassen?",
+    "leaveDesc": "Das Haus ist danach sofort von diesem Gerät weg – mit Chats, Terminen, Dateien und Schlüsseln. Der Gründer oder ein Verwalter nimmt dich aus der Mitgliederliste, sobald einer von ihnen erreichbar ist; dann ist das Haus auch auf deinen anderen Geräten weg, und die anderen sehen dich nicht mehr. Zurück kommst du nur mit einer neuen Einladung.",
+    "leaveFinal": "„{{name}}“ ist danach von diesem Gerät weg, mit allem, was darin war.",
+    "leaveFailed": "Das Verlassen ließ sich auf diesem Gerät nicht unterschreiben. Es ist nichts passiert – versuch es noch einmal.",
+    "leaveNotMember": "Du bist in diesem Haus nicht mehr Mitglied.",
+    "leaveFounder": "Als Gründer kannst du das Haus nicht verlassen. Übertrage die Gründer-Rolle zuerst an einen deiner Admins: im Haus unter Einstellungen → „Gründer-Übertragung beantragen“.",
     "attachmentStorage": {
       "label": "Anhang-Speicher",
       "desc": "Wohin die Anhänge der Haus-Aufgaben (Fotos, PDFs) gehen. Wählst du hier einen eigenen Haus-Speicher, laufen die Dateien direkt von Gerät zu Speicher – nicht mehr über unseren Server.",
