@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, Ticket, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, Ticket, TriangleAlert, Wallet, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -24,6 +24,7 @@ import {
 } from "@/app/lib/passwords/otpauth";
 import { TOTP_DEFAULTS, type OtpAlgorithm } from "@/app/lib/passwords/totp";
 import { entryNameFor, hasOtpSecret, type PasswordEntry } from "@/app/lib/passwords/entries";
+import { MAX_PKPASS_BYTES, readWalletFile, type PkpassRefusal, type PkpassResult } from "@/app/lib/passwords/pkpass";
 
 /**
  * The ways a 2FA code comes into the vault (`Tresor-597.html` 5): one add
@@ -60,7 +61,16 @@ export interface AddOtpFlowProps {
   onNewCard?: () => void;
   /** List context only (597ay): „Ticket · QR-Code vom Papier scannen". */
   onScanTicket?: () => void;
+  /** List context only (597bg): a wallet file was read — fill the card or ticket form with it. */
+  onWallet?: (result: Extract<PkpassResult, { ok: true }>) => void;
 }
+
+const WALLET_REFUSAL: Record<PkpassRefusal, string> = {
+  not_a_pass: "passwords.walletNotAPass",
+  no_code: "passwords.walletNoCode",
+  code_not_shown: "passwords.walletCodeNotShown",
+  mixed_bundle: "passwords.walletMixed",
+};
 
 const REFUSAL_KEY: Record<OtpRefusal, string> = {
   not_otp: "passwords.refusedNotOtp",
@@ -396,9 +406,20 @@ function SelectSheet({
   );
 }
 
-export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanTicket }: AddOtpFlowProps) {
+export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanTicket, onWallet }: AddOtpFlowProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>({ kind: "menu" });
+  const walletInput = useRef<HTMLInputElement>(null);
+  const [walletRefusal, setWalletRefusal] = useState<string | null>(null);
+
+  const pickWallet = async (file: File | undefined) => {
+    if (!file || !onWallet) return;
+    setWalletRefusal(null);
+    // Too big is no pass — not even read into memory.
+    const result = file.size > MAX_PKPASS_BYTES ? ({ ok: false, reason: "not_a_pass" } as const) : await readWalletFile(new Uint8Array(await file.arrayBuffer()));
+    if (result.ok) onWallet(result);
+    else setWalletRefusal(t(WALLET_REFUSAL[result.reason]));
+  };
 
   // Not stored (device store full): the sheet stays open with what was typed,
   // the toast says why and the storage card on the vault page stays (0.1.13).
@@ -507,6 +528,25 @@ export default function AddOtpFlow({ context, entries, onClose, onNewPassword, o
           <>
             <p className="text-xs font-semibold text-fg-muted">{t("passwords.addSectionTicket")}</p>
             <MenuRow icon={Ticket} title={t("passwords.addTicketScan")} hint={t("passwords.addTicketScanHint")} onClick={onScanTicket} />
+            {onWallet && (
+              <>
+                <MenuRow icon={Wallet} title={t("passwords.addTicketWallet")} hint={t("passwords.addTicketWalletHint")} onClick={() => walletInput.current?.click()} />
+                {/* verstecktes Datei-Feld, ausgelöst über die Zeile */}
+                <input
+                  ref={walletInput}
+                  type="file"
+                  accept=".pkpass,.pkpasses,application/vnd.apple.pkpass,application/vnd.apple.pkpasses"
+                  className="hidden"
+                  data-testid="wallet-file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    void pickWallet(file);
+                  }}
+                />
+                <InlineError>{walletRefusal}</InlineError>
+              </>
+            )}
           </>
         )}
         <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>{t("passwords.addMicrosoft")}</NoticeBox>

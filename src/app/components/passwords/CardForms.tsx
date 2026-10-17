@@ -69,21 +69,25 @@ type CardKind = "barcode" | "qr";
 /** New or edit customer card: name, number, kind of code. */
 export function CardForm({
   card,
+  prefill,
   onSave,
   onDelete,
   onClose,
 }: {
   /** `null` = new card. */
   card: VaultCard | null;
+  /** A new card from a wallet file (597bg): name and code already filled. */
+  prefill?: { name: string; code: VaultCode };
   /** Returns false if the store did not take it — the sheet then stays open. */
   onSave: (input: VaultCardInput) => boolean;
   onDelete?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState(card?.name ?? "");
-  const [number, setNumber] = useState(card?.code.value ?? "");
-  const [kind, setKind] = useState<CardKind>(card?.code.format === "qr" ? "qr" : "barcode");
+  const initial = card ?? prefill ?? null;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [number, setNumber] = useState(initial?.code.value ?? "");
+  const [kind, setKind] = useState<CardKind>(initial?.code.format === "qr" ? "qr" : "barcode");
   const [nameError, setNameError] = useState<string | undefined>();
   const [numberError, setNumberError] = useState<string | undefined>();
 
@@ -95,8 +99,8 @@ export function CardForm({
       return;
     }
     // An unchanged number keeps the format it was read in; a changed one gets the one that fits.
-    const unchanged = card && card.code.value === number.replace(/\s+/g, "") && (card.code.format === "qr") === (kind === "qr");
-    const code: VaultCode | null = unchanged ? card.code : normalizeCode(number, kind === "qr" ? "qr" : "barcode");
+    const unchanged = initial && initial.code.value === number.replace(/\s+/g, "") && (initial.code.format === "qr") === (kind === "qr");
+    const code: VaultCode | null = unchanged ? initial.code : normalizeCode(number, kind === "qr" ? "qr" : "barcode");
     setNumberError(code ? undefined : t("passwords.cardNumberNoBarcode"));
     if (!nameOk || !code) return;
     onSave({ name, code });
@@ -106,6 +110,9 @@ export function CardForm({
     <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
       <div className="p-6 pt-2 space-y-4">
         <SheetHead title={t("passwords.cardFormTitle")} onClose={onClose} />
+        {!card && prefill && (
+          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>{t("passwords.walletTaken")}</NoticeBox>
+        )}
         <TextField
           label={t("passwords.cardName")}
           value={name}
@@ -149,29 +156,34 @@ export function CardForm({
 }
 
 /**
- * New or edit ticket. New: the codes come from the scan (`seats`), the person
- * writes what and when. Doors (`doors`) are only kept, never asked here.
+ * New or edit ticket. New: the codes come from the scan or a wallet file, the
+ * person writes or checks what and when. Doors (`doors`) are only kept, never
+ * asked here.
  */
 export function TicketForm({
   ticket,
   scanned,
+  wallet,
   onSave,
   onDelete,
   onClose,
 }: {
-  /** `null` = new ticket from `scanned`. */
+  /** `null` = new ticket from `scanned` or `wallet`. */
   ticket: VaultTicket | null;
   scanned?: VaultCode[];
+  /** A new ticket from a wallet file (597bg): what the pass said, codes and seats included. */
+  wallet?: Partial<VaultTicketInput> & { seats: TicketSeat[] };
   onSave: (input: VaultTicketInput) => boolean;
   onDelete?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState(ticket?.name ?? "");
-  const [date, setDate] = useState(ticket?.date ?? "");
-  const [time, setTime] = useState(ticket?.time ?? "");
-  const [place, setPlace] = useState(ticket?.place ?? "");
-  const [seats, setSeats] = useState<TicketSeat[]>(() => ticket?.seats ?? (scanned ?? []).map((code) => ({ code })));
+  const from = ticket ?? wallet;
+  const [name, setName] = useState(from?.name ?? "");
+  const [date, setDate] = useState(from?.date ?? "");
+  const [time, setTime] = useState(from?.time ?? "");
+  const [place, setPlace] = useState(from?.place ?? "");
+  const [seats, setSeats] = useState<TicketSeat[]>(() => from?.seats ?? (scanned ?? []).map((code) => ({ code })));
   const [nameError, setNameError] = useState<string | undefined>();
   const [dateError, setDateError] = useState<string | undefined>();
 
@@ -181,7 +193,7 @@ export function TicketForm({
     setNameError(nameOk ? undefined : t("passwords.ticketWhatMissing"));
     setDateError(dateOk ? undefined : t("passwords.ticketDateMissing"));
     if (!nameOk || !dateOk) return;
-    onSave({ name, date, time: time || undefined, doors: ticket?.doors, place, seats });
+    onSave({ name, date, time: time || undefined, doors: from?.doors, place, seats });
   };
 
   return (
@@ -189,7 +201,9 @@ export function TicketForm({
       <div className="p-6 pt-2 space-y-4">
         <SheetHead title={t("passwords.ticketFormTitle")} onClose={onClose} />
         {!ticket && (
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>{t("passwords.ticketScanned")}</NoticeBox>
+          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+            {wallet ? t("passwords.walletTaken") : t("passwords.ticketScanned")}
+          </NoticeBox>
         )}
         <TextField
           label={t("passwords.ticketWhat")}

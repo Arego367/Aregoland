@@ -122,3 +122,39 @@ export function readStoredEntry(bytes: Uint8Array, entry: ZipEntry): Uint8Array 
   const dataStart = off + 30 + nameLen + extraLen;
   return bytes.subarray(dataStart, dataStart + entry.compressedSize);
 }
+
+/**
+ * Wie {@link readStoredEntry}, nimmt aber auch „deflate" (Methode 8) — für
+ * fremde Archive, die so gepackt sind (eine Wallet-Datei `.pkpass`, 597bg).
+ * Entpackt wird mit dem Entpacker der Plattform (`DecompressionStream`), keiner
+ * Fremd-Bibliothek. `maxBytes` begrenzt das Ergebnis: ein Eintrag, der größer
+ * auspackt als angesagt oder als erlaubt, wird abgelehnt, statt den Speicher zu
+ * füllen.
+ */
+export async function readZipEntry(bytes: Uint8Array, entry: ZipEntry, maxBytes: number): Promise<Uint8Array> {
+  if (entry.uncompressedSize > maxBytes) throw new Error("zip_entry_too_large");
+  if (entry.method === 0) return readStoredEntry(bytes, { ...entry, method: 0 });
+  if (entry.method !== 8) throw new Error(`zip_unsupported_method_${entry.method}`);
+  const raw = readStoredEntry(bytes, { ...entry, method: 0 });
+  const stream = new Blob([raw as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("zip_entry_too_large");
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+}

@@ -1,0 +1,11 @@
+--- a/src/app/lib/passwords/pkpass.ts
++++ b/src/app/lib/passwords/pkpass.ts
+@@ -81,7 +81,7 @@
+     const message = o && typeof o.message === "string" ? o.message : undefined;
+     if (!o || !message) continue;
+     any = true;
+-    if (o.format === "PKBarcodeFormatQR") return { value: message, format: "qr" };
++    if (o.format !== "PKBarcodeFormatCode128") return { value: message, format: "qr" }; // mutant 597bg: Aztec/PDF417 taken as QR
+     if (o.format === "PKBarcodeFormatCode128" && encodeBarcode(message, "code128")) return { value: message, format: "code128" };
+   }
+   return any ? "code_not_shown" : "no_code";

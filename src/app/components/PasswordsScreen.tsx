@@ -50,8 +50,10 @@ import {
   vaultCardSections,
   type VaultCard,
   type VaultCardItem,
+  type TicketSeat,
   type VaultCode,
   type VaultTicket,
+  type VaultTicketInput,
 } from "@/app/lib/passwords/cards";
 
 /**
@@ -76,8 +78,8 @@ type ListFilter = PasswordFilter | "cards" | "tickets";
 
 /** Card/ticket form: new or edit; a new ticket carries the scanned code. */
 type CardEditing =
-  | { kind: "card"; card: VaultCard | null }
-  | { kind: "ticket"; ticket: VaultTicket | null; scanned?: VaultCode[] }
+  | { kind: "card"; card: VaultCard | null; prefill?: { name: string; code: VaultCode } }
+  | { kind: "ticket"; ticket: VaultTicket | null; scanned?: VaultCode[]; wallet?: Partial<VaultTicketInput> & { seats: TicketSeat[] } }
   | null;
 
 /** A web address as something a browser can open — `null` for an app name or anything else. */
@@ -556,6 +558,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
       {cardEditing?.kind === "card" && (
         <CardForm
           card={cardEditing.card}
+          prefill={cardEditing.prefill}
           onClose={() => setCardEditing(null)}
           onDelete={cardEditing.card ? () => deleteCard(cardEditing.card as VaultCard) : undefined}
           onSave={(input) => {
@@ -571,6 +574,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
         <TicketForm
           ticket={cardEditing.ticket}
           scanned={cardEditing.scanned}
+          wallet={cardEditing.wallet}
           onClose={() => setCardEditing(null)}
           onDelete={cardEditing.ticket ? () => deleteCard(cardEditing.ticket as VaultTicket) : undefined}
           onSave={(input) => {
@@ -614,6 +618,14 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           onScanTicket={() => {
             setAdding(false);
             setTicketScan(true);
+          }}
+          onWallet={(result) => {
+            setAdding(false);
+            setCardEditing(
+              result.kind === "card"
+                ? { kind: "card", card: null, prefill: result.card }
+                : { kind: "ticket", ticket: null, wallet: result.ticket },
+            );
           }}
         />
       )}

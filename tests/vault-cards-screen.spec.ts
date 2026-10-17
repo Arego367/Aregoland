@@ -1,4 +1,23 @@
 import { test, expect, type Page } from '@playwright/test';
+import { deflateRawSync } from 'node:zlib';
+
+/** A one-file `.pkpass` (pass.json deflated, as issuers pack it). */
+function pkpass(pass: object): Buffer {
+  const data = Buffer.from(JSON.stringify(pass));
+  const packed = deflateRawSync(data);
+  const name = Buffer.from('pass.json');
+  const lh = Buffer.alloc(30);
+  lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(8, 8);
+  lh.writeUInt32LE(packed.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26);
+  const ch = Buffer.alloc(46);
+  ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(8, 10);
+  ch.writeUInt32LE(packed.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(name.length, 28);
+  const cd = Buffer.concat([ch, name]);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(30 + name.length + packed.length, 16);
+  return Buffer.concat([lh, name, packed, cd, end]);
+}
 
 /**
  * Kundenkarten und Tickets im Tresor (597ay, `Tickets-Karten-597.html`,
@@ -15,6 +34,8 @@ import { test, expect, type Page } from '@playwright/test';
  *     ein Ticket behält beim Bearbeiten seine Codes und den Einlass
  *   - Neue Karte: Pflichtfelder am Feld, ein Umlaut passt in keinen
  *     Strichcode, als QR-Code geht es
+ *   - Wallet-Datei (597bg): ein Konzert-Pass füllt das Ticket, eine
+ *     Kundenkarte die Karte; ein Pass nur mit Aztec wird klar abgesagt
  */
 
 const MODUL = '/tests/passwords-screen.mount.ts';
@@ -143,5 +164,36 @@ test.describe('Tresor: Karten und Tickets', () => {
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(() => cardNames(page)).toContain('Bücherei Süd');
     await expect(host(page).getByRole('radio', { name: 'Karten · 3' })).toBeVisible();
+  });
+
+  test('Wallet-Datei: Ticket und Karte ausgefüllt, Aztec abgesagt', async ({ page }) => {
+    await mount(page);
+    const pick = async (pass: object) => {
+      await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+      await page.getByTestId('wallet-file').setInputFiles({ name: 'ticket.pkpass', mimeType: 'application/vnd.apple.pkpass', buffer: pkpass(pass) });
+    };
+    await pick({ organizationName: 'DB', boardingPass: {}, barcodes: [{ format: 'PKBarcodeFormatAztec', message: 'x' }] });
+    await expect(page.getByText('Diese Wallet-Datei trägt einen Code, den Aregoland noch nicht zeigen kann (Aztec oder PDF417). Behalte sie dort, wo sie herkommt.')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await pick({
+      barcodes: [{ format: 'PKBarcodeFormatQR', message: 'AERZTE-1' }],
+      semantics: { eventName: 'Die Ärzte', eventStartDate: '2026-12-05T19:30:00+01:00', venueName: 'Uber Arena Berlin' },
+      eventTicket: {},
+    });
+    const form = page.getByRole('dialog', { name: 'Ticket' });
+    await expect(form.getByText('Aus der Wallet-Datei übernommen. Prüfen, dann speichern.')).toBeVisible();
+    await expect(form.getByLabel('Was')).toHaveValue('Die Ärzte');
+    await expect(form.getByLabel('Ort (freiwillig)')).toHaveValue('Uber Arena Berlin');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(() => cardNames(page)).toContain('Die Ärzte');
+    await expect(host(page).getByRole('list', { name: 'Tickets · nach Datum' })).toContainText('Die Ärzte');
+
+    await pick({ organizationName: 'Fitnessstudio', storeCard: {}, barcodes: [{ format: 'PKBarcodeFormatCode128', message: 'FIT-0042' }] });
+    const card = page.getByRole('dialog', { name: 'Kundenkarte' });
+    await expect(card.getByText('Aus der Wallet-Datei übernommen. Prüfen, dann speichern.')).toBeVisible();
+    await expect(card.getByLabel('Nummer')).toHaveValue('FIT-0042');
+    await card.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(() => cardNames(page)).toContain('Fitnessstudio');
   });
 });
