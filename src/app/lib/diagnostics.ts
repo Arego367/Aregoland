@@ -79,6 +79,7 @@ import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { NOTIFICATION_TAP_PROBE_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import { writeLocal, readLocal, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { clockTime, entryLines } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
@@ -259,16 +260,6 @@ export function probeCount(id: ProbeId, since = 0): number {
   return since > 0 ? b.filter((e) => e.t > since).length : b.length;
 }
 
-function two(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-function three(n: number): string {
-  return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n);
-}
-function clockTime(ms: number): string {
-  const dt = new Date(ms);
-  return `${two(dt.getHours())}:${two(dt.getMinutes())}:${two(dt.getSeconds())}.${three(dt.getMilliseconds())}`;
-}
 
 /**
  * Den Mitschnitt einer Sonde als teilbaren Text bauen — mit Versions-/Plattform-
@@ -301,14 +292,7 @@ export function getProbeText(id: ProbeId, title: string, since = 0): string {
     return lines.join("\n");
   }
 
-  let prev = entries[0].t;
-  for (const e of entries) {
-    const sincePrev = e.t - prev;
-    prev = e.t;
-    const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
-    const detail = e.d ? `  ${e.d}` : "";
-    lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}`);
-  }
+  lines.push(...entryLines(entries));
   return lines.join("\n");
 }
 
@@ -501,9 +485,16 @@ const NATIVE_PUSH_WATERMARK_KEY = localKey("aregoland_diag_native_push_seen", {
  *
  * Inhaltsfrei: die native Zeile trägt nur Typ, gekürzten Raum und ob die App
  * sichtbar war — keine Kennung, kein Inhalt.
+ *
+ * 3360: Jede Zeile behält die Zeit, zu der die Hülle den Push bekam (`e.t`,
+ * dieselbe Epoch-ms-Uhr wie Date.now()), und wird an ihrer Stelle einsortiert.
+ * Vorher bekam sie die Zeit der Übernahme — ein Rückstand von bis zu 120 Pushes
+ * stand dann in derselben Millisekunde (Support #15/#21: „25–90 gleiche Zeilen
+ * auf einmal"), als wäre ein Sturm gekommen. Und der Wasserstand rückt auch bei
+ * ausgeschalteter Sonde vor: sonst lud das Einschalten den ganzen nativen Ring
+ * auf einmal nach — lauter Pushes von vor dem Einschalten.
  */
 function mirrorNativePushEntries(raw: unknown): void {
-  if (!isProbeEnabled("push")) return;
   let entries: { t?: unknown; ev?: unknown; d?: unknown }[];
   try {
     const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -512,14 +503,23 @@ function mirrorNativePushEntries(raw: unknown): void {
   } catch {
     return;
   }
+  const enabled = isProbeEnabled("push");
   const seenUpTo = Number(readLocal(NATIVE_PUSH_WATERMARK_KEY) ?? 0) || 0;
   let newest = seenUpTo;
+  let added = false;
   for (const e of entries) {
     if (typeof e?.t !== "number" || typeof e?.ev !== "string") continue;
     if (e.t <= seenUpTo) continue;
     if (e.ev !== "fcm:push") continue; // nur die Push-Ankünfte, nicht der Anruf-Rest
-    logDiag("push", "［nativ］ Push angekommen", typeof e.d === "string" ? e.d : undefined);
     if (e.t > newest) newest = e.t;
+    if (!enabled) continue;
+    getBuffer("push").push({ t: e.t, ev: "［nativ］ Push angekommen", d: typeof e.d === "string" ? e.d : undefined });
+    added = true;
+  }
+  if (added) {
+    const b = getBuffer("push").sort((a, b2) => a.t - b2.t);
+    buffers.push = b.length > MAX_ENTRIES ? b.slice(-MAX_ENTRIES) : b;
+    scheduleWrite("push");
   }
   if (newest > seenUpTo) {
     writeLocal(NATIVE_PUSH_WATERMARK_KEY, String(newest));

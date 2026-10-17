@@ -30,6 +30,7 @@ import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { appStateLabel } from "@/app/lib/app-state";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { clockTime, entryLines } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
@@ -213,13 +214,6 @@ export function callDiagnosticsCount(since = 0): number {
   return since > 0 ? buffer.filter((e) => e.t > since).length : buffer.length;
 }
 
-function two(n: number): string { return n < 10 ? `0${n}` : String(n); }
-function three(n: number): string { return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n); }
-
-function clockTime(ms: number): string {
-  const dt = new Date(ms);
-  return `${two(dt.getHours())}:${two(dt.getMinutes())}:${two(dt.getSeconds())}.${three(dt.getMilliseconds())}`;
-}
 
 /**
  * Den Mitschnitt als teilbaren Text bauen — mit Versions-/Plattform-Kopf, damit
@@ -251,14 +245,7 @@ export function getCallDiagnosticsText(since = 0): string {
     return lines.join("\n");
   }
 
-  let prev = entries[0].t;
-  for (const e of entries) {
-    const sincePrev = e.t - prev;
-    prev = e.t;
-    const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
-    const detail = e.d ? `  ${e.d}` : "";
-    lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}`);
-  }
+  lines.push(...entryLines(entries));
   return lines.join("\n");
 }
 
