@@ -1,4 +1,4 @@
-# The laptop's tools and what runs on it — the first job on a new device
+# The laptop's tools and what runs on it - the first job on a new device
 # (cover sheet 3273); env.sh is the same for the Mac and the Linux VM.
 $ErrorActionPreference = 'Continue'
 "device $env:KZ_DEVICE, run $env:KZ_RUN, $([Environment]::OSVersion.VersionString)"
