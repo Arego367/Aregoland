@@ -51,6 +51,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { handFamilyCardAtLink } from "@/app/lib/family-card";
 import {
   sendGuardianDeliveryAck,
+  refuseGuardianDelivery,
   settingDeliveryKey,
   contactDeliveryKey,
   calendarDeliveryKey,
@@ -61,7 +62,7 @@ import {
   childProfileReportDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
-import { contactApprovalSignedData, calendarApprovalSignedData, calendarRevokeSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { contactApprovalSignedData, calendarApprovalSignedData, calendarRevokeSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData, guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/guardian-grant-signing";
 import { dropHeldGroupCreation, retireHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, heldInvitationRosterDigest, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { applyHeldGroupInvitation, INVITATION_NOT_STORED, reaskGuardianForHeldInvitation } from "@/app/lib/group-invitation-apply";
@@ -337,12 +338,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!parentId || !signature || !timestamp) {
       console.warn('[297] child_contact_approved ohne Signatur verworfen');
       logGuardianAnswerIn(SORTE, 'unsigned');
+      // 3356b: this package can never pass — said back, so it is not sent again for good.
+      void refuseGuardianDelivery(identity, { guardianId: parentId, key: contactDeliveryKey(contactId), deliveryAt: payload.delivery_at, reason: 'unsigned' });
       return false;
     }
     // parent_id muss ein Verwalter dieses Kindes sein — oder sein bewiesenes Zweitgerät (3329).
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
+      void refuseGuardianDelivery(identity, {
+        guardianId: parentId, key: contactDeliveryKey(contactId), deliveryAt: payload.delivery_at, reason: 'not_my_guardian',
+        proof: {
+          jwk: payload.parent_public_key_jwk, signature,
+          signedData: contactApprovalSignedData(identity.deviceId, contactId, timestamp, typeof payload.display_name_encrypted === 'string' ? payload.display_name_encrypted : ''),
+        },
+      });
       return false;
     }
     // 2943 D4: an unconfirmed guardian (1346) approves nothing — same bolt as
@@ -1312,6 +1322,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (!urteil.ok) {
         console.warn('[1301i] child_settings_update nicht übernommen —', urteil.reason);
         logGuardianAnswerIn(SORTE, 'refused', urteil.reason);
+        // 3356b: the two of these that can never pass on this package go back
+        // signed; the others (unconfirmed guardian, no key, replay …) can turn.
+        if (urteil.reason === 'no-signature') {
+          void refuseGuardianDelivery(identity, { guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at, reason: 'unsigned' });
+        } else if (urteil.reason === 'not-a-guardian') {
+          void refuseGuardianDelivery(identity, {
+            guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+            proof: {
+              jwk: msg.guardian_public_key_jwk, signature: sigVerw,
+              signedData: guardianSettingSignedData(identity.deviceId, kategorie, tsVerw, guardianSettingFskField(msg.fsk_level), payload),
+            },
+          });
+        }
         return;
       }
       // 1979f: Der Verlaufs-Eintrag steht erst NACH der Übernahme, und nur wenn
@@ -1350,7 +1373,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
             if (applyGuardianSafeState(kategorie, guardianId)?.applied) markSafeStateApplied(kategorie);
             return;
           }
-          logGuardianAnswerIn('child_settings_update', result.applied ? 'applied' : 'apply_null');
+          logGuardianAnswerIn('child_settings_update', result.applied ? 'applied' : result.unopened ? 'apply_null · unopened' : 'apply_null');
+          // 3356b: sealed to a key this device does not hold — the same bytes
+          // will never open here, so the guardian is told to stop sending them.
+          if (result.unopened && identity && guardianId) {
+            void refuseGuardianDelivery(identity, { guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at, reason: 'unreadable' });
+          }
           if (result.applied && !result.ignored) {
             // 1375h: der Verlaufs-Eintrag des Kindes — jetzt erst, wo die
             // Einstellung wirklich gilt (1979f). Und was hier für diese Kategorie
@@ -1841,11 +1869,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!parentId || !signature || !timestamp) {
       console.warn('[154q] child_calendar_sub_approved ohne Signatur verworfen');
       logGuardianAnswerIn(SORTE, 'unsigned');
+      void refuseGuardianDelivery(identity, { guardianId: parentId, key: calendarDeliveryKey(spaceId), deliveryAt: msg.delivery_at, reason: 'unsigned' }); // 3356b
       return;
     }
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[154q] child_calendar_sub_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
+      void refuseGuardianDelivery(identity, { // 3356b
+        guardianId: parentId, key: calendarDeliveryKey(spaceId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+        proof: {
+          jwk: msg.parent_public_key_jwk, signature,
+          signedData: calendarApprovalSignedData(identity.deviceId, spaceId, timestamp, typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : ''),
+        },
+      });
       return;
     }
     if (!isVerwalterConfirmedByServer()) { logGuardianAnswerIn(SORTE, 'guardian_not_confirmed'); return; } // 2943 D4
@@ -1996,11 +2032,23 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!parentId || !signature || !timestamp) {
       console.warn('[1129a] child_space_join_approved ohne Signatur verworfen');
       logGuardianAnswerIn(SORTE, 'unsigned');
+      void refuseGuardianDelivery(identity, { guardianId: parentId, key: spaceJoinDeliveryKey(spaceId), deliveryAt: msg.delivery_at, reason: 'unsigned' }); // 3356b
       return;
     }
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[1129a] child_space_join_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
+      void refuseGuardianDelivery(identity, { // 3356b
+        guardianId: parentId, key: spaceJoinDeliveryKey(spaceId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+        proof: {
+          jwk: msg.parent_public_key_jwk, signature,
+          signedData: spaceJoinApprovalSignedData(
+            identity.deviceId, spaceId, gruenderId, timestamp,
+            typeof msg.sealed === 'string' ? msg.sealed : '',
+            typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '',
+          ),
+        },
+      });
       return;
     }
     if (!isVerwalterConfirmedByServer()) { logGuardianAnswerIn(SORTE, 'guardian_not_confirmed'); return; } // 2943 D4
@@ -2106,6 +2154,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!parentId || !signature || !timestamp) {
       console.warn('[1730] child_group_join_approved ohne Signatur verworfen');
       logGuardianAnswerIn(SORTE, 'unsigned');
+      void refuseGuardianDelivery(identity, { guardianId: parentId, key: groupJoinDeliveryKey(groupId), deliveryAt: msg.delivery_at, reason: 'unsigned' }); // 3356b
       return;
     }
     // 3329: the guardian's second device carries the yes too (`isMyGuardianDevice`) —
@@ -2117,6 +2166,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // guardian whose bind the server has not confirmed (1346). The second is
       // the one that looks like „nothing happens" while everything else is right.
       logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
+      // 3356b: not a guardian of mine is final; an unconfirmed one can still turn.
+      if (!isMyGuardianDevice(parentId)) {
+        void refuseGuardianDelivery(identity, {
+          guardianId: parentId, key: groupJoinDeliveryKey(groupId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+          proof: {
+            jwk: msg.parent_public_key_jwk, signature,
+            signedData: groupJoinApprovalSignedData(identity.deviceId, groupId, typeof msg.roster_digest === 'string' ? msg.roster_digest : '', timestamp),
+          },
+        });
+      }
       return;
     }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
@@ -2240,11 +2299,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!parentId || !signature || !timestamp) {
       console.warn('[1730o] child_group_create_approved ohne Signatur verworfen');
       logGuardianAnswerIn(SORTE, 'unsigned');
+      void refuseGuardianDelivery(identity, { guardianId: parentId, key: groupCreateDeliveryKey(requestId), deliveryAt: msg.delivery_at, reason: 'unsigned' }); // 3356b
       return;
     }
     if (!isMyGuardianDevice(parentId) || !isVerwalterConfirmedByServer()) { // 3329: as the yes to an invitation
       console.warn('[1730o] child_group_create_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
+      if (!isMyGuardianDevice(parentId)) { // 3356b
+        void refuseGuardianDelivery(identity, {
+          guardianId: parentId, key: groupCreateDeliveryKey(requestId), deliveryAt: msg.delivery_at, reason: 'not_my_guardian',
+          proof: { jwk: msg.parent_public_key_jwk, signature, signedData: groupCreateApprovalSignedData(identity.deviceId, requestId, digest, timestamp) },
+        });
+      }
       return;
     }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')

@@ -56,7 +56,7 @@ import {
   applyIncomingChildLinkConsentDecline,
 } from "@/app/lib/child-link-consent";
 import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
-import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
+import { flushGuardianDeliveries, handleGuardianDeliveryAck, handleGuardianDeliveryRefusal } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend } from "@/app/lib/child-settings-resend";
 import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import {
@@ -2253,6 +2253,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // (signiert) → gehaltenen Outbox-Eintrag prüfen und löschen.
         if (msg.type === 'guardian_delivery_ack' && typeof msg.child_id === 'string') {
           void handleGuardianDeliveryAck(msg);
+          return;
+        }
+
+        // Verwalter (3356b): Das Kind lehnt ein Paket endgültig ab (signiert) →
+        // nicht mehr nachstellen; die Zeile zeigt „Nicht zugestellt".
+        if (msg.type === 'guardian_delivery_refused' && typeof msg.child_id === 'string') {
+          void handleGuardianDeliveryRefusal(msg);
           return;
         }
 

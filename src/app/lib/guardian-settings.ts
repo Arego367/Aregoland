@@ -117,11 +117,21 @@ export interface GuardianApplyResult {
    * told that an update resolves it.
    */
   unknown?: boolean;
+  /**
+   * 3356b: NOT applied because the envelope does not open with this device's
+   * key — sealed to another key (an old key of this device, or another
+   * device's). The signature over it was checked before, so it is the
+   * guardian's genuine package; sending the same bytes again cannot change
+   * the outcome. The child refuses it for good (`unreadable`).
+   */
+  unopened?: boolean;
 }
 
 const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
 /** 1979f: not applied because not understood (see `unknown`). */
 const NOT_UNDERSTOOD: GuardianApplyResult = { applied: false, changed: false, unknown: true };
+/** 3356b: not applied because the envelope is not ours (see `unopened`). */
+const NOT_OPENED: GuardianApplyResult = { applied: false, changed: false, unopened: true };
 
 /**
  * 1979f: What stands while a guardian setting of this category is waiting that
@@ -549,7 +559,7 @@ export async function applyGuardianSettingEncrypted(
     );
   } catch {
     // Entschlüsselung fehlgeschlagen (fremder Sender / beschädigt) — nicht anwenden.
-    return NOT_APPLIED;
+    return NOT_OPENED;
   }
   return applyGuardianSetting(kategorie, plaintext, guardianId);
 }

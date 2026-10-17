@@ -366,6 +366,11 @@ export const INBOX_SENDER_PROOF = {
     why: 'Raeumt eine gehaltene Zustellung erst ab, wenn der mitgeschickte Schluessel sich selbst auf die Kind-Kennung zertifiziert, die Unterschrift ueber Kind, Schluessel und Zeit aufgeht und der Zeitstempel nicht vor der Zustellung liegt.',
     where: 'handleGuardianDeliveryAck (guardian-delivery-outbox.ts)',
   },
+  guardian_delivery_refused: {
+    kind: 'branch-verifies',
+    why: 'Die endgueltige Absage des Kindes (3356b). Sie raeumt nichts weg, sie beendet nur das Nachstellen eines gehaltenen Pakets — und auch das erst, wenn der mitgeschickte Schluessel sich selbst auf die Kind-Kennung zertifiziert, die Unterschrift ueber Kind, Schluessel, Zeit, Paket-Stempel und Grund aufgeht, der Stempel genau das gehaltene Paket nennt und der Grund dem gehaltenen Paket nicht widerspricht (eine „unsigniert"-Absage fuer ein signiertes Paket zaehlt nicht).',
+    where: 'handleGuardianDeliveryRefusal (guardian-delivery-outbox.ts)',
+  },
   child_calendar_sub_approved: {
     kind: 'branch-verifies',
     why: 'Verwalter-Kette wie bei der Kontakt-Freigabe.',

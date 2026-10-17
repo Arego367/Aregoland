@@ -38,7 +38,7 @@ import {
   verifyAnyIdentitySignature,
   type SigningKey,
 } from "@/app/auth/crypto";
-import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, isVerwalterConfirmedByServer, type UserIdentity } from "@/app/auth/identity";
 import { readLocalList, placeLocalList, localKey, type LocalPlacement } from "@/app/lib/local-store";
 import { deliveryKind, logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -70,7 +70,7 @@ import { forgetReportedCalendarSubs } from "@/app/lib/guardian-child-calendar-su
  */
 export const GUARDIAN_DELIVERY_EXPIRY: ExpiryRule = {
   ends: "event",
-  by: "Die signierte Quittung des Kindes (`guardian_delivery_ack`) — ersatzweise der Selbst-Check des Verwalters (ein Paket, dessen eigene Unterschrift nach einer Format-Änderung nicht mehr verifiziert) und das Lösen der Verknüpfung, das die ganze gehaltene Outbox dieses Kindes räumt.",
+  by: "Die signierte Quittung des Kindes (`guardian_delivery_ack`) — ersatzweise der Selbst-Check des Verwalters (ein Paket, dessen eigene Unterschrift nach einer Format-Änderung nicht mehr verifiziert) und das Lösen der Verknüpfung, das die ganze gehaltene Outbox dieses Kindes räumt. Die signierte endgültige Absage des Kindes (`guardian_delivery_refused`, 3356b) beendet nur das Versuchen: das Paket bleibt als „Nicht zugestellt“ an seiner Zeile stehen, bis der Verwalter „Erneut senden“ drückt.",
   why: "Das Ende hängt an der Beziehung, nicht an einer Woche: solange die Verwalterschaft besteht, soll ankommen, was der Verwalter eingestellt oder freigegeben hat. Eine Uhr nähme und gäbe hier nichts — eine verfallende FREIGABE ließe den sicheren Zustand stehen (das wäre in Ordnung), eine verfallende VERLAUFS-NOTIZ nähme dem KIND, was es erfahren soll (**R2**), und eine Frist über die ganze Schlange träfe beide gleich. Dazu: ein Kind-Gerät ist wochenlang weg (Ferien, kaputtes Display, eingezogenes Telefon) — genau der Fall, für den die sieben Tage ausdrücklich NICHT gegriffen wurden. Und niemand sieht diese Schlange: eine Frist wäre hier lautloser Verlust ohne Weg zurück (**P16**).",
 };
 
@@ -110,6 +110,20 @@ export interface GuardianDeliveryItem {
   message: Record<string, unknown>;
   /** Unix-ms, wann zuletzt eingereiht — Replay-Schutz für die Quittung. */
   createdAt: number;
+  /**
+   * 3356b: Unix-ms, when the child refused exactly this package for good
+   * (signed `guardian_delivery_refused`, {@link handleGuardianDeliveryRefusal}).
+   * The trying ends — no resend, no wake-up — but the entry stays: it is what
+   * the guardian's row reads as „Nicht zugestellt" with „Erneut senden"
+   * (0.1.88 → 0.1.68's X). Gone only by „Erneut senden", a newer state of the
+   * same key, or the end of the link.
+   */
+  refusedAt?: number;
+}
+
+/** 3356b: Is the outbox still trying this one? A refused package waits for a person, not for the child. */
+function isTrying(item: GuardianDeliveryItem): boolean {
+  return !item.refusedAt;
 }
 
 export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
@@ -184,7 +198,7 @@ export function waitingGuardianDeliveries(
   const devices = new Set<string>();
   let nextChangeInMs: number | null = null;
   for (const item of loadGuardianDeliveries()) {
-    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix)) continue;
+    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix) || !isTrying(item)) continue;
     const age = now - (Number.isFinite(item.createdAt) ? item.createdAt : 0);
     if (age >= GUARDIAN_DELIVERY_WAIT_GRACE_MS) {
       devices.add(item.childId);
@@ -215,9 +229,25 @@ export function waitingDeliveryKeys(
   const ids = new Set(childDeviceIds);
   const keys = new Set<string>();
   for (const item of loadGuardianDeliveries()) {
-    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix)) continue;
+    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix) || !isTrying(item)) continue;
     const age = now - (Number.isFinite(item.createdAt) ? item.createdAt : 0);
     if (age >= GUARDIAN_DELIVERY_WAIT_GRACE_MS) keys.add(item.key);
+  }
+  return keys;
+}
+
+/**
+ * 3356b: WHICH held deliveries of these child devices the child refused for
+ * good — the X of 0.1.68 at the row that made them (0.1.88: „it is 0.1.68's X
+ * with „Erneut senden", at this same line"). Several devices fold like the
+ * clock: one refused device is the X of the one Sendung. No reason travels to
+ * the screen (**P18**); the reason stays in the probe line.
+ */
+export function refusedDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = ""): Set<string> {
+  const ids = new Set(childDeviceIds);
+  const keys = new Set<string>();
+  for (const item of loadGuardianDeliveries()) {
+    if (ids.has(item.childId) && item.key.startsWith(keyPrefix) && !isTrying(item)) keys.add(item.key);
   }
   return keys;
 }
@@ -242,8 +272,9 @@ export function heldDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = 
   return keys;
 }
 
+/** Is anything still being tried? The backoff driver's question — a refused package is not (3356b). */
 export function hasGuardianDeliveries(): boolean {
-  return loadGuardianDeliveries().length > 0;
+  return loadGuardianDeliveries().some(isTrying);
 }
 
 /**
@@ -465,6 +496,67 @@ function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
 }
 
 /**
+ * 3356b: What the guardian signed for this package — the one place per kind,
+ * read by the self-check below and by the re-signing of „Erneut senden".
+ * `null` = a kind that carries no signature.
+ *
+ * Die Kind-ID im signierten String ist die Zustell-Ziel-ID (`item.childId`, beim
+ * Einreihen gesetzt = die ID, über die der Verwalter signiert hat) — NICHT das
+ * Wire-Feld `msg.child_id`. Sonst hinge der Check daran, dass das Paketformat die
+ * Kind-ID mitschickt; fiele sie je weg, würde der String abweichen und gültige
+ * Pakete false-prunen.
+ */
+function deliverySignedData(childId: string, msg: Record<string, unknown>): string | null {
+  const str = (k: string): string => (typeof msg[k] === "string" ? (msg[k] as string) : "");
+  const type = str("type");
+  if (type === "child_contact_approved") {
+    return contactApprovalSignedData(
+      childId,
+      str("contact_device_id"),
+      str("timestamp"),
+      str("display_name_encrypted"),
+    );
+  }
+  if (type === "child_calendar_sub_revoked") {
+    return calendarRevokeSignedData(childId, str("space_id"), str("timestamp")); // 2944c #20
+  }
+  if (type === "child_calendar_sub_approved") {
+    return calendarApprovalSignedData(
+      childId,
+      str("space_id"),
+      str("timestamp"),
+      str("space_name_encrypted"),
+    );
+  }
+  if (type === "child_group_create_approved") {
+    return groupCreateApprovalSignedData(childId, str("request_id"), str("content_digest"), str("timestamp"));
+  }
+  if (type === "child_group_join_approved") {
+    return groupJoinApprovalSignedData(childId, str("group_id"), str("roster_digest"), str("timestamp"));
+  }
+  if (type === "child_space_join_approved") {
+    return spaceJoinApprovalSignedData(
+      childId,
+      str("space_id"),
+      str("gruender_id"),
+      str("timestamp"),
+      str("sealed"),
+      str("space_name_encrypted"),
+    );
+  }
+  if (type === "child_settings_update") {
+    return guardianSettingSignedData(
+      childId,
+      str("kategorie"),
+      str("timestamp"),
+      guardianSettingFskField(msg.fsk_level),
+      str("payload_encrypted"),
+    );
+  }
+  return null;
+}
+
+/**
  * 836 — Selbst-Check des Verwalters: Ist eine gehaltene Zustellung nach einer
  * Format-Änderung veraltet? ENTSCHEIDER über das Löschen ist allein der
  * Verwalter (nie eine — evtl. server-untergeschobene — Kind-Ablehnung, 836b/c):
@@ -493,51 +585,7 @@ function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
 async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
   const msg = item.message;
   const str = (k: string): string => (typeof msg[k] === "string" ? (msg[k] as string) : "");
-  const type = str("type");
-  // Die Kind-ID im signierten String ist die Zustell-Ziel-ID (`item.childId`, beim
-  // Einreihen gesetzt = die ID, über die der Verwalter signiert hat) — NICHT das
-  // Wire-Feld `msg.child_id`. Sonst hinge der Check daran, dass das Paketformat die
-  // Kind-ID mitschickt; fiele sie je weg, würde der String abweichen und gültige
-  // Pakete false-prunen.
-  let signedData: string | null = null;
-  if (type === "child_contact_approved") {
-    signedData = contactApprovalSignedData(
-      item.childId,
-      str("contact_device_id"),
-      str("timestamp"),
-      str("display_name_encrypted"),
-    );
-  } else if (type === "child_calendar_sub_revoked") {
-    signedData = calendarRevokeSignedData(item.childId, str("space_id"), str("timestamp")); // 2944c #20
-  } else if (type === "child_calendar_sub_approved") {
-    signedData = calendarApprovalSignedData(
-      item.childId,
-      str("space_id"),
-      str("timestamp"),
-      str("space_name_encrypted"),
-    );
-  } else if (type === "child_group_create_approved") {
-    signedData = groupCreateApprovalSignedData(item.childId, str("request_id"), str("content_digest"), str("timestamp"));
-  } else if (type === "child_group_join_approved") {
-    signedData = groupJoinApprovalSignedData(item.childId, str("group_id"), str("roster_digest"), str("timestamp"));
-  } else if (type === "child_space_join_approved") {
-    signedData = spaceJoinApprovalSignedData(
-      item.childId,
-      str("space_id"),
-      str("gruender_id"),
-      str("timestamp"),
-      str("sealed"),
-      str("space_name_encrypted"),
-    );
-  } else if (type === "child_settings_update") {
-    signedData = guardianSettingSignedData(
-      item.childId,
-      str("kategorie"),
-      str("timestamp"),
-      guardianSettingFskField(msg.fsk_level),
-      str("payload_encrypted"),
-    );
-  }
+  const signedData = deliverySignedData(item.childId, msg);
   if (signedData === null) return false; // unsignierter Typ → nie selbst-pruning
   const signature = str("signature");
   if (!signature) return false; // nichts zu prüfen → liegen lassen
@@ -599,8 +647,10 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
     ]);
     if (isMyChild(forChildId)) handFamilyCardOnPull(forChildId);
   }
+  // 3356b: a package the child refused for good is not tried again — it waits
+  // for the guardian's „Erneut senden", not for the next pull.
   const pending = loadGuardianDeliveries().filter(
-    (i) => !forChildId || i.childId === forChildId,
+    (i) => (!forChildId || i.childId === forChildId) && isTrying(i),
   );
   for (const item of pending) {
     if (await isDeliveryStale(item)) {
@@ -769,6 +819,262 @@ export async function handleGuardianDeliveryAck(msg: {
   // number says how many devices were still waiting when this one answered.
   logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
   removeGuardianDelivery(childId, key);
+}
+
+// ── 3356b: the child's refusal receipt ─────────────────────────────────────
+//
+// Until 3356 a refusal went back as nothing: the child dropped the package
+// without an ack, the guardian kept it and sent it again on every pull and
+// every backoff tick, and the child refused it again — measured in the
+// diagnose reports of 17.10. (support-intake #15/#17/#20/#22): the same five
+// kinds every 1-4 minutes, for good, while the guardian's row said „In
+// Zustellung" about a yes that could never arrive.
+//
+// Now a refusal that can never succeed ON THIS PACKAGE goes back signed, and
+// the guardian ends the trying — but keeps the entry, so its row says what
+// happened: 0.1.68's X with „Erneut senden", which 0.1.88 names as the one
+// form such an end takes (**P16**: never an end the mark reads as arrival).
+
+/** Signature domain of the refusal receipt — shared by both sides. */
+const REFUSAL_ACTION = "guardian_delivery_refused";
+
+/**
+ * Why the child refused for good — a closed set, and it never reaches a screen
+ * (**P18**). What stays a retry is not in it: an unconfirmed guardian
+ * (`guardian_not_confirmed`, the server has not answered yet), a missing key,
+ * a full store, a replay — all of those can still turn.
+ *  - `unsigned`        — the package carries no guardian signature (built before 1375h).
+ *  - `not_my_guardian` — the signing device is none of my guardians, with my guardian state confirmed.
+ *  - `unreadable`      — a setting whose envelope does not open with my key.
+ */
+export const GUARDIAN_REFUSAL_REASONS = ["unsigned", "not_my_guardian", "unreadable"] as const;
+export type GuardianRefusalReason = (typeof GUARDIAN_REFUSAL_REASONS)[number];
+
+function isRefusalReason(v: unknown): v is GuardianRefusalReason {
+  return typeof v === "string" && (GUARDIAN_REFUSAL_REASONS as readonly string[]).includes(v);
+}
+
+export function guardianDeliveryRefusalSignedData(
+  childId: string,
+  key: string,
+  timestamp: string,
+  deliveryAt: string,
+  reason: GuardianRefusalReason,
+): string {
+  return childId + REFUSAL_ACTION + key + timestamp + "|" + deliveryAt + "|" + reason;
+}
+
+/** One receipt per package and reason within this span — a burst of pulls brings the same package several times. */
+const REFUSAL_REPEAT_MS = 60_000;
+const refusalsSent = new Map<string, number>();
+
+/**
+ * Child side: tell the guardian device that this package is refused for good.
+ * Only for a STAMPED package (`delivery_at`, 2943 D11): the receipt names
+ * exactly that package, and a guardian too old to stamp would not read it.
+ *
+ * `not_my_guardian` needs `proof` — the package's own signature, checked
+ * against the key it carries, which must certify itself for `guardianId` —
+ * and a guardian state the server has confirmed („after the guardian pull").
+ * Without both no receipt goes: an unconfirmed state can still turn, and a
+ * stranger's frame must not make this device answer to any id it names.
+ *
+ * @returns whether a receipt went out.
+ */
+export async function refuseGuardianDelivery(
+  identity: UserIdentity | null | undefined,
+  args: {
+    guardianId: unknown;
+    key: string;
+    deliveryAt: unknown;
+    reason: GuardianRefusalReason;
+    proof?: { jwk: unknown; signature: unknown; signedData: string };
+  },
+): Promise<boolean> {
+  const { key, reason } = args;
+  const guardianId = typeof args.guardianId === "string" ? args.guardianId : "";
+  const deliveryAt = typeof args.deliveryAt === "string" && DELIVERY_AT_RE.test(args.deliveryAt) ? args.deliveryAt : "";
+  if (!identity?.deviceId || !guardianId || !key || !deliveryAt) return false;
+  if (reason === "not_my_guardian") {
+    if (!isVerwalterConfirmedByServer()) return false;
+    const jwk = args.proof?.jwk && typeof args.proof.jwk === "object" ? (args.proof.jwk as JsonWebKey) : null;
+    const sig = typeof args.proof?.signature === "string" ? args.proof.signature : "";
+    if (!jwk || !sig || !(await isKeySelfCertifying(guardianId, jwk))) return false;
+    if (!(await verifyAnyIdentitySignature(jwk, sig, args.proof!.signedData).catch(() => false))) return false;
+  }
+  const once = `${guardianId}|${key}|${deliveryAt}|${reason}`;
+  const last = refusalsSent.get(once);
+  if (last !== undefined && Date.now() - last < REFUSAL_REPEAT_MS) return false;
+  let signingKey: SigningKey;
+  try {
+    signingKey = getSigningKey(identity);
+  } catch {
+    return false;
+  }
+  const timestamp = new Date().toISOString();
+  let signature: string;
+  try {
+    signature = await signData(signingKey, guardianDeliveryRefusalSignedData(identity.deviceId, key, timestamp, deliveryAt, reason));
+  } catch {
+    return false;
+  }
+  refusalsSent.set(once, Date.now());
+  relayToInbox(guardianId, {
+    type: "guardian_delivery_refused",
+    child_id: identity.deviceId,
+    key,
+    reason,
+    child_public_key_jwk: identity.publicKeyJwk,
+    signature,
+    timestamp,
+    delivery_at: deliveryAt,
+  });
+  return true;
+}
+
+/** Does the held package itself carry what an `unsigned` refusal says it lacks? */
+function heldPackageIsSigned(item: GuardianDeliveryItem): boolean {
+  const m = item.message;
+  const has = (k: string) => typeof m[k] === "string" && (m[k] as string).length > 0;
+  return has("signature") && has("timestamp") && (has("parent_id") || has("guardian_id"));
+}
+
+/**
+ * Guardian side: the child's refusal receipt. Checked like the ack — the key
+ * must certify itself for the child id, the signature must hold, the stamp
+ * must be the held package's own — and then once more against what THIS
+ * device holds (836b/c: the guardian decides, never a refusal alone): an
+ * `unsigned` refusal of a package that IS signed means somebody stripped the
+ * signature on the way, and the delivery keeps trying; `unreadable` exists
+ * only for a setting.
+ *
+ * Nothing is removed. The entry is marked refused and stays as the X at its
+ * row until „Erneut senden" ({@link resendRefusedGuardianDelivery}), a newer
+ * state of the same thing, or the end of the link.
+ */
+export async function handleGuardianDeliveryRefusal(msg: {
+  child_id?: unknown;
+  key?: unknown;
+  reason?: unknown;
+  child_public_key_jwk?: unknown;
+  signature?: unknown;
+  timestamp?: unknown;
+  delivery_at?: unknown;
+}): Promise<boolean> {
+  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
+  const key = typeof msg?.key === "string" ? msg.key : null;
+  const deliveryAt = typeof msg?.delivery_at === "string" && DELIVERY_AT_RE.test(msg.delivery_at) ? msg.delivery_at : "";
+  const childJwk =
+    msg?.child_public_key_jwk && typeof msg.child_public_key_jwk === "object"
+      ? (msg.child_public_key_jwk as JsonWebKey)
+      : null;
+  const signature = typeof msg?.signature === "string" ? msg.signature : null;
+  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
+  if (!childId || !key) return false;
+  const held = loadGuardianDeliveries().find((i) => i.childId === childId && i.key === key);
+  const kind = held ? deliveryKind(held.message) : "?";
+  if (!isRefusalReason(msg.reason) || !childJwk || !signature || !timestamp || !deliveryAt) {
+    logGuardianAnswerOut(kind, "refusal_malformed");
+    return false;
+  }
+  const reason = msg.reason;
+  if (!held) { logGuardianAnswerOut(kind, "refusal_unknown"); return false; }
+  if (deliveryAt !== String(held.createdAt)) { logGuardianAnswerOut(kind, "refusal_other_package"); return false; }
+  if (!(await isKeySelfCertifying(childId, childJwk))) { logGuardianAnswerOut(kind, "refusal_foreign_key"); return false; }
+  const valid = await verifyAnyIdentitySignature(
+    childJwk,
+    signature,
+    guardianDeliveryRefusalSignedData(childId, key, timestamp, deliveryAt, reason),
+  ).catch(() => false);
+  if (!valid) { logGuardianAnswerOut(kind, "refusal_bad_signature"); return false; }
+  if ((reason === "unsigned" && heldPackageIsSigned(held))
+    || (reason === "unreadable" && held.message.type !== "child_settings_update")) {
+    logGuardianAnswerOut(kind, `refusal_contradicted · ${reason}`);
+    return false;
+  }
+  // Synchronous from here: only the package that was checked, unchanged.
+  const list = loadGuardianDeliveries();
+  let marked = false;
+  const next = list.map((i) => {
+    if (i.childId !== childId || i.key !== key || i.createdAt !== held.createdAt || i.refusedAt) return i;
+    marked = true;
+    return { ...i, refusedAt: Date.now() };
+  });
+  if (!marked) return false;
+  logGuardianAnswerOut(kind, `refused · ${reason}`, heldDeviceCount(key));
+  save(next);
+  return true;
+}
+
+/**
+ * „Erneut senden" at a refused row (0.1.68's way out, 0.1.88). Takes the
+ * refused entries of this key for these child devices and starts them again —
+ * a person pressed, so a fresh try is what is asked (and a fresh stamp).
+ *
+ *  - A SETTING is not sent as it was: its package is what the child could not
+ *    take (unsigned, or sealed to a key it no longer has). The entry goes and
+ *    the device is marked for re-delivery — the held state goes out freshly
+ *    signed and sealed to the key known now (`child-settings-resend.ts`).
+ *  - Every other package goes again, and one without a signature is signed
+ *    now — only when it names this device as its signer.
+ *
+ * @returns how many entries were started again.
+ */
+export async function resendRefusedGuardianDelivery(
+  childDeviceIds: readonly string[],
+  key: string,
+): Promise<number> {
+  const ids = new Set(childDeviceIds);
+  const refused = loadGuardianDeliveries().filter((i) => ids.has(i.childId) && i.key === key && !isTrying(i));
+  if (!refused.length) return 0;
+  if (key.startsWith("setting:")) {
+    const { markChildDeviceForResend, flushChildSettingsResend } = await import("@/app/lib/child-settings-resend");
+    let n = 0;
+    for (const item of refused) {
+      // The marker first: did the store not take it, the X stays (**P16**).
+      if (!markChildDeviceForResend(item.childId)) continue;
+      removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
+      logGuardianAnswerOut(deliveryKind(item.message), "resend_pressed", heldDeviceCount(key));
+      n++;
+    }
+    if (n) void flushChildSettingsResend();
+    return n;
+  }
+  let n = 0;
+  for (const item of refused) {
+    const message = await resignedIfUnsigned(item);
+    const list = loadGuardianDeliveries();
+    const at = list.findIndex((i) => i.childId === item.childId && i.key === item.key && i.createdAt === item.createdAt);
+    if (at < 0) continue;
+    const fresh: GuardianDeliveryItem = { childId: item.childId, key: item.key, message, createdAt: Date.now() };
+    list[at] = fresh;
+    save(list);
+    logGuardianAnswerOut(deliveryKind(message), "resend_pressed", heldDeviceCount(key));
+    relayDelivery(fresh);
+    n++;
+  }
+  return n;
+}
+
+/** An unsigned approval this device sent is signed now, under a fresh time; anything else stays as it is. */
+async function resignedIfUnsigned(item: GuardianDeliveryItem): Promise<Record<string, unknown>> {
+  if (heldPackageIsSigned(item)) return item.message;
+  const me = loadIdentity();
+  const signer = typeof item.message.parent_id === "string" ? item.message.parent_id : "";
+  if (!me?.deviceId || (signer && signer !== me.deviceId)) return item.message;
+  const message: Record<string, unknown> = {
+    ...item.message,
+    parent_id: me.deviceId,
+    parent_public_key_jwk: me.publicKeyJwk,
+    timestamp: new Date().toISOString(),
+  };
+  const signedData = deliverySignedData(item.childId, message);
+  if (signedData === null) return item.message;
+  try {
+    return { ...message, signature: await signData(getSigningKey(me), signedData) };
+  } catch {
+    return item.message;
+  }
 }
 
 // ── Schlüssel-Helfer (eine Stelle für Sender und Empfänger) ──────────────────

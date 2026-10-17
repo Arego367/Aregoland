@@ -65,7 +65,7 @@ import { approveCalendarSubscriptionForChild, guardianCalendarSubRows, revokeCal
 import { GUARDIAN_CHILD_CALENDAR_SUBS_EVENT } from "@/app/lib/guardian-child-calendar-subs";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, contactDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, calendarDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildCloudLog,
   removeChildCloudNotice,
@@ -90,7 +90,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
-import DeliveryMark from "./DeliveryMark";
+import DeliveryMark, { AnswerMark } from "./DeliveryMark";
 
 /**
  * 1979e (0.1.88): Wie viele Bitten noch eine ANTWORT wollen — eine
@@ -1396,6 +1396,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const profilWartet = profileWaiting(groupId, kindGeraeteIds);
     // Eine Freigabe hängt an IHRER Zeile — `contact:<kontakt>`, eine je Zeile.
     const freigabeWartet = (contactId: string) => antwortenUnterwegs.has(contactDeliveryKey(contactId));
+    // 3356b: what the child refused for good — 0.1.68's X at the same row,
+    // with „Erneut senden" (0.1.88). Folded like the clock: any X → X.
+    const abgelehnt = refusedDeliveryKeys(kindGeraeteIds, '');
+    const zustellMarke = (key: string, wartet: boolean, className?: string) =>
+      abgelehnt.has(key)
+        ? <DeliveryMark state="refused" className={className} onResend={() => void resendRefusedGuardianDelivery(kindGeraeteIds, key)} />
+        : wartet ? <DeliveryMark className={className} /> : null;
+    const einstellungsMarke = (kategorie: string, className?: string) =>
+      zustellMarke(settingDeliveryKey(kategorie), wartetAufZustellung(kategorie), className);
     // 0.1.88: EINE Erklär-Zeile an der Karte, solange mindestens eine Zeile
     // unterwegs ist — der Zustand steht an jeder Zeile, die Erklärung einmal
     // (die Form von 0.1.65, wörtlich). Sie nennt keinen Grund, den sie nicht
@@ -1850,7 +1859,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         <p className="text-xs text-fg-muted mt-2">
           {row.value === null ? t('settings.childValueUnknown') : row.value ? row.stateOn : row.stateOff}
         </p>
-        {wartetAufZustellung(row.kategorie) && <DeliveryMark className="mt-1" />}
+        {einstellungsMarke(row.kategorie, 'mt-1')}
       </div>
     );
 
@@ -2600,7 +2609,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {/* 0.1.88: Die Stufe ist eine Sendung wie jede andere, und
                           ihre Zeile ist diese Auswahl. Die Auswahl selbst bleibt
                           stehen, wo sie steht — der Wert weicht der Marke nie. */}
-                      {wartetAufZustellung('fsk') && <DeliveryMark />}
+                      {einstellungsMarke('fsk')}
                       </>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
@@ -2621,7 +2630,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         />
                         {/* 1764: no pill lit is „unknown" — the sentence tells it apart from a real choice (0.1.65). */}
                         {childWorldMode === null && <p className="text-xs text-fg-muted mt-2">{t('settings.childValueUnknown')}</p>}
-                        {wartetAufZustellung('world') && <DeliveryMark className="mt-2" />}
+                        {einstellungsMarke('world', 'mt-2')}
                       </div>
                       {/* 1979ah: Diese Karte erklärt ihre EIGENEN Zeilen (0.1.88 §5). */}
                       {wartenIn('fsk', 'world') && (
@@ -2677,7 +2686,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         actionAriaLabel={t('settings.childNotifChangeAria', { name: childDisplayName })}
                         onAction={() => setSettingDialog('notifications')}
                       />
-                      {wartetAufZustellung('notifications') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                      {einstellungsMarke('notifications', 'px-4 pb-3 -mt-2')}
                     </div>
                     <div>
                       <ActionRow
@@ -2691,7 +2700,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         actionAriaLabel={t('settings.childQuietHoursChangeAria', { name: childDisplayName })}
                         onAction={() => setSettingDialog('quiet_hours')}
                       />
-                      {wartetAufZustellung('quiet_hours') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                      {einstellungsMarke('quiet_hours', 'px-4 pb-3 -mt-2')}
                     </div>
                     <div>
                       <ActionRow
@@ -2703,7 +2712,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         actionAriaLabel={t('settings.childLanguageChangeAria', { name: childDisplayName })}
                         onAction={() => { setLangQuery(''); setSettingDialog('language'); }}
                       />
-                      {wartetAufZustellung('language') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                      {einstellungsMarke('language', 'px-4 pb-3 -mt-2')}
                     </div>
                     <div>
                       <ActionRow
@@ -2715,7 +2724,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         actionAriaLabel={t('settings.childStartScreenChangeAria', { name: childDisplayName })}
                         onAction={() => setSettingDialog('start_screen')}
                       />
-                      {wartetAufZustellung('start_screen') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                      {einstellungsMarke('start_screen', 'px-4 pb-3 -mt-2')}
                     </div>
                   </SettingsCard>
                   {/* 1764: An/Aus as a choice, not a switch. A switch only knows the
@@ -2835,24 +2844,31 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {releaseRows.map(({ deviceId, name: nm, contact: c }) => {
                         const already = releasedContactIds.has(deviceId);
                         const busy = releaseBusyId === deviceId;
+                        const freigabeAbgelehnt = abgelehnt.has(contactDeliveryKey(deviceId));
                         return (
                           // 478: Schon freigegebene Kontakte sind jetzt antippbar zum
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
                           // wie bisher zum Freigeben.
-                          <button key={deviceId} onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
-                            aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })}
-                            className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
-                              <div className="min-w-0">
-                                <p className="text-sm font-medium truncate">{nm}</p>
-                                {already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}
-                                {/* 0.1.88: unter allem, was die Zeile über den Wert sagt. */}
-                                {freigabeWartet(deviceId) && <DeliveryMark className="mt-0.5" />}
+                          <div key={deviceId}>
+                            <button onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
+                              aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })}
+                              className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium truncate">{nm}</p>
+                                  {already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}
+                                  {/* 0.1.88: unter allem, was die Zeile über den Wert sagt. */}
+                                  {!freigabeAbgelehnt && freigabeWartet(deviceId) && <DeliveryMark className="mt-0.5" />}
+                                </div>
                               </div>
-                            </div>
-                            {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
-                          </button>
+                              {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
+                            </button>
+                            {/* 3356b: the X of a refused release, with its way out
+                                OUTSIDE the row button — a button in a button is no
+                                control (0.1.68's X with „Erneut senden", 0.1.88). */}
+                            {freigabeAbgelehnt && zustellMarke(contactDeliveryKey(deviceId), false, 'px-4 pb-3 -mt-2')}
+                          </div>
                         );
                       })}
                       </SettingsCard>
@@ -2909,7 +2925,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       />
                       {/* 0.1.88: „N von M Kalendern" bleibt stehen — die Uhr
                           kommt darunter, nicht an ihre Stelle. */}
-                      {wartetAufZustellung('visible_spaces') && <DeliveryMark className="mt-2" />}
+                      {einstellungsMarke('visible_spaces', 'mt-2')}
                     </SettingsCard>
                   )}
                   {/* 1979ah: … und diese ihre eine (0.1.88 §5). */}
@@ -3936,7 +3952,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
                           geht erst, wenn die Quittung kommt. */}
                       {req.answeredAt
-                        ? <DeliveryMark variant="answer" />
+                        ? <AnswerMark childId={req.childId} deliveryKey={calendarDeliveryKey(req.spaceId)} />
                         : <div className="flex gap-2">
                           <Button
                             variant="primary"
@@ -4016,7 +4032,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
                           geht erst, wenn die Quittung kommt. */}
                       {req.answeredAt
-                        ? <DeliveryMark variant="answer" />
+                        ? <AnswerMark childId={req.childId} deliveryKey={spaceJoinDeliveryKey(req.spaceId)} />
                         : <div className="flex gap-2">
                           <Button
                             variant="primary"
@@ -4094,7 +4110,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
                           geht erst, wenn die Quittung kommt. */}
                       {req.answeredAt
-                        ? <DeliveryMark variant="answer" />
+                        ? <AnswerMark childId={req.childId} deliveryKey={groupJoinDeliveryKey(req.groupId)} />
                         : <div className="flex gap-2">
                           <Button
                             variant="primary"
@@ -4170,7 +4186,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
                           geht erst, wenn die Quittung kommt. */}
                       {req.answeredAt
-                        ? <DeliveryMark variant="answer" />
+                        ? <AnswerMark childId={req.childId} deliveryKey={groupCreateDeliveryKey(req.requestId)} />
                         : <div className="flex gap-2">
                           <Button
                             variant="primary"
