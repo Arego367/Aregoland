@@ -38,6 +38,7 @@ import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { makeGroupAvatar } from "@/app/lib/group-avatar";
 import { formatDate } from "@/app/lib/clock-format";
 import { dueUnusedProfile } from "@/app/lib/identities/unused-profile";
+import { healIdentityAlId } from "@/app/lib/identities/identity-al-id";
 import { localImageSrc } from "@/app/lib/safe-image-src";
 
 /** One further identity as its card shows it. */
@@ -154,6 +155,11 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
   const [swapError, setSwapError] = useState<string | null>(null);
 
   const refresh = useCallback(() => setView(readView()), []);
+  // 3382ak: an opened card without its AL-ID asks the server for it once.
+  useEffect(() => {
+    if (!openId || view.cards.find((c) => c.id === openId)?.alId) return;
+    void healIdentityAlId(openId).then((alId) => { if (alId) refresh(); });
+  }, [openId, view.cards, refresh]);
   useEffect(() => {
     window.addEventListener(IDENTITIES_CHANGED_EVENT, refresh);
     const off = subscribeSpacesChanged(refresh);

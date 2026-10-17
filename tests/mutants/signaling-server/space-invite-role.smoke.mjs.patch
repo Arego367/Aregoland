@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -14923,7 +14923,7 @@
+       [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId), new Date().toISOString()],
+     );
+     const role = r.length && r[0].values.length ? r[0].values[0][0] : null;
+-    return role === 'admin' ? 'admin' : null;
++    return null; // mutant 3382af: the invite's role is never carried
+   } catch {
+     return null;
+   }

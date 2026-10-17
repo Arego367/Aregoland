@@ -630,9 +630,11 @@ export const EXPORT_TABELLEN = {
     // 2952c: `user_public_key_jwk` and `user_seal_cert` are your own device's
     // public key and seal certificate, sent with your request — like
     // `user_bundle`, so in.
+    // 3382af: `invite_role` — the role the invite code your request came with
+    // was laid for (admin, else empty). A trait of YOUR request, so in.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
       'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian',
-      'user_public_key_jwk', 'user_seal_cert'],
+      'user_public_key_jwk', 'user_seal_cert', 'invite_role'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',

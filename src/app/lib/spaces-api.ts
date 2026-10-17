@@ -582,6 +582,17 @@ export interface JoinRequest {
   // kein Blob, oder Konto ohne vergebene AL-ID), zeigt die Oberfläche keine
   // Kennung — auf die Geräte-ID fällt sie NIE zurück.
   al_id?: string;
+  /**
+   * 3382af: the role the founder chose on the invite code this request came
+   * with („Einladen als: Admin"), read by the server from the founder's own
+   * code row. `null`/absent = guest. See {@link joinRequestRole}.
+   */
+  invite_role?: string | null;
+}
+
+/** 3382af: the role a request is taken in with — admin only when its invite said so, else guest. */
+export function joinRequestRole(row: Pick<JoinRequest, 'invite_role'>): 'admin' | 'guest' {
+  return row.invite_role === 'admin' ? 'admin' : 'guest';
 }
 
 /**

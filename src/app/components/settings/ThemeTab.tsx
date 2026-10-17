@@ -68,6 +68,7 @@ import {
   type HeaderProfileSize,
 } from "@/app/lib/header-appearance";
 import {
+  DASHBOARD_COLUMNS_DEFAULT,
   loadDashboardColumns,
   saveDashboardColumns,
   type DashboardColumns,
@@ -1052,7 +1053,11 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
           icon={<RotateCcw size={18} aria-hidden="true" />}
           title={t("settings.themeReset")}
           actionLabel={t("settings.themeResetAction")}
-          onAction={() => update(DEFAULT_THEME)}
+          onAction={() => {
+            update(DEFAULT_THEME);
+            // 3382aj: the tiles per row belong to the appearance as well.
+            changeDashColumns(DASHBOARD_COLUMNS_DEFAULT);
+          }}
         />
       </SettingsCard>
 

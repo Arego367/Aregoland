@@ -1662,6 +1662,10 @@ async function initDb() {
   // checks the key's fingerprint and the cert's signature. They go with the row.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN user_public_key_jwk TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE join_requests ADD COLUMN user_seal_cert TEXT DEFAULT NULL`); } catch {}
+  // 3382af: the role the founder chose on the invite code the request came
+  // with („Einladen als: Admin"). Read from the founder's own code row, never
+  // from the requester; NULL = guest (no code, an unknown or foreign code).
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN invite_role TEXT DEFAULT NULL`); } catch {}
   // 2952jl: the public people directory is gone (nobody should be findable by
   // strangers; contact sharing is the way in). Its table held real names, so it
   // is dropped on start — nothing below touches it any more.
@@ -14824,7 +14828,7 @@ async function joinKeyText(userId, jwk) {
   return text;
 }
 
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false }) {
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -14882,6 +14886,14 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
       [userKey, userSealCert ?? null, userId, spaceId],
     );
   }
+  // 3382af: the invite's role on the pending row — a second knock with an
+  // admin code raises it, a knock without one leaves what lies there.
+  if (inviteRole) {
+    db.run(
+      `UPDATE join_requests SET invite_role = ? WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id = ?`,
+      [inviteRole, userId, spaceId, gruenderId],
+    );
+  }
 
   // Wenn Gründer online → sofort per WebSocket benachrichtigen
   const founderSockets = onlineUsers.get(gruenderId);
@@ -14897,6 +14909,24 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
   // client takes `join_request` as `server-attested` — a frame a stranger
   // relays into `inbox:<founder>` carries no `srv` and is dropped there.
   sendToProvenSessions(gruenderId, notify, { attest: true });
+}
+
+// 3382af: The role an invite code was laid for, when it is a live code of
+// exactly this house and addressee — else null (= guest). Only 'admin' is
+// carried: a member role is given in the house, not by a code.
+function inviteRoleForJoin(inviteCode, spaceId, gruenderId) {
+  if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return null;
+  try {
+    const r = db.exec(
+      `SELECT role FROM invite_registry
+        WHERE short_code = ? AND space_id = ? AND founder_id = ? AND (expires_at IS NULL OR expires_at > ?)`,
+      [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId), new Date().toISOString()],
+    );
+    const role = r.length && r[0].values.length ? r[0].values[0][0] : null;
+    return role === 'admin' ? 'admin' : null;
+  } catch {
+    return null;
+  }
 }
 
 // 2945: Uses up a single-use invite when the join request that carries it
@@ -19933,6 +19963,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       recordJoinRequest({
         userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle,
         userKey: joinKey, userSealCert: joinSealCert,
+        // 3382af: read before the single-use code is used up below.
+        inviteRole: inviteRoleForJoin(invite_code, space_id, gruender_id),
         // 3329au: marked as the guardian's consent would mark it (2945ak — the
         // founder's approval then passes a level the guardian lifted).
         ...(viaGuardianInvite ? { viaGuardian: true } : {}),
@@ -30982,6 +31014,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const sepTarget = action === 'create' ? (new_device_id || '') : (target_device_id || '');
+      let createdAlId = null; // 3382ak: set by the create branch
       const sepKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
       if (sepKeyErr) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -31149,6 +31182,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           const notifyParent = JSON.stringify({ type: 'child_linked', child_id: newId, role: 'parent' });
           for (const gId of profileGuardians) pushToGuardianDevices(gId, notifyParent);
         }
+        // 3382ak: the new profile's own AL-ID, at once — its card shows it.
+        // Until now it was drawn only when the profile first spoke on its own
+        // line (a Haus, a contact), and a profile in no Haus stood on
+        // „Wird geladen …" for good. The profile is its own anchor
+        // (`profile_root`), so this draws a fresh one, never the account's.
+        try { createdAlId = assignAlIdIfAbsent(newId, 'person'); } catch {}
       } else {
         res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_action' })); return;
       }
@@ -31156,7 +31195,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // darum NICHT mehr in der Antwort — es ist ab dem Schreiben ein eigenes
       // Konto, und der Client führt seine Profil-Liste ohnehin rein lokal (2.7.3).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listClusterForCaller(normalized, device_id) }));
+      res.end(JSON.stringify({
+        ok: true,
+        linked_identities: listClusterForCaller(normalized, device_id),
+        ...(createdAlId ? { al_id: createdAlId } : {}),
+      }));
     } catch {
       res.writeHead(400); res.end();
     }

@@ -22,7 +22,7 @@
  */
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
-import { fetchJoinRequests, respondJoinRequest, type JoinRequest } from "@/app/lib/spaces-api";
+import { fetchJoinRequests, joinRequestRole, respondJoinRequest, type JoinRequest } from "@/app/lib/spaces-api";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { clearRemovedMember, isSpaceMemberDevice, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -92,7 +92,8 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
   // 1101a: only a REAL name goes into the roster (Support #89); the AL-ID has
   // its own field and comes from the request's sealed blob.
   sp.members = [...(sp.members ?? []), {
-    deviceId: reqUserId, displayName: reqUserName, role: "guest", joinedAt: joinStamp, updatedAt: joinStamp,
+    // 3382af: an „Einladen als: Admin" code makes the joiner admin; else guest.
+    deviceId: reqUserId, displayName: reqUserName, role: joinRequestRole(row), joinedAt: joinStamp, updatedAt: joinStamp,
     ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}),
     ...(joinBundleOk ? { signalBundle: bundle } : {}),
   }];

@@ -13,6 +13,7 @@ import {
   PALETTE_RING_CLASS,
   PALETTE_TEXT_CLASS,
   toPaletteTone,
+  isPaletteTone,
   type PaletteTone,
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
@@ -1094,11 +1095,16 @@ function loadSpaceEvents(): SpaceEventData[] {
 /** Map space color to a CalendarEvent-compatible color (hex pass-through). */
 function mapSpaceColor(spaceColor: string): string {
   if (spaceColor.startsWith("#")) return spaceColor;
+  // 3382ar: a palette id (the house colour and the layer's own pick, e.g.
+  // „violet") is the event's colour as it is — the pill resolves it through
+  // `toPaletteTone`. Only the old colour names keep their old mapping; before,
+  // every palette id fell through to blue.
+  if (isPaletteTone(spaceColor)) return spaceColor;
   const map: Record<string, string> = {
     blue: "blue", red: "pink", green: "green", purple: "purple",
     orange: "orange", teal: "teal", yellow: "orange", pink: "pink",
   };
-  return map[spaceColor] || "blue";
+  return map[spaceColor] || spaceColor || "blue";
 }
 
 /**
@@ -1809,6 +1815,13 @@ export default function CalendarScreen({
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, expansionRange, shownLayers, spaceEvents, invitations, shownSubscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
+
+  // 3382as: house layers and subscribed calendars for the Alltag day — the same
+  // builder as eventsMap, so the day lists what „Monat" and „Tage" show.
+  const dayLayerEvents = useMemo(
+    () => buildSpaceSubEvents(spaceEvents, shownSubscriptions, subscribedEvents, shownLayers),
+    [spaceEvents, shownSubscriptions, subscribedEvents, shownLayers],
+  );
 
   // ── Konflikt-Management (Welle D / 1080b) ──────────────────────────────────
   // Erkennt überlappende eigene/persönliche Termine pro Tag. Allday, Spaces-
@@ -3470,6 +3483,7 @@ export default function CalendarScreen({
           openListId={pendingOpenListId}
           onOpenListConsumed={() => setPendingOpenListId(null)}
           onOpenDaySettings={() => setSettingsOpen({ section: "dayLayout" })}
+          layerEvents={dayLayerEvents}
         />
         </SwipeArea>
       ) : view === "days" ? (

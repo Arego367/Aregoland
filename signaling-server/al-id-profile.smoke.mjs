@@ -12,6 +12,8 @@
 //   3. Abgespaltenes Gerät (mark separated) → /whoami liefert eine ANDERE AL-ID
 //      (Anonymität der Abspaltung).
 //   4. Ein eigenständiges zweites Profil (anderer Hash) → andere AL-ID.
+//   5. 3382ak: ein neu angelegtes Profil (create) bekommt seine eigene AL-ID
+//      gleich mit der Antwort.
 //
 // Lauf: node signaling-server/al-id-profile.smoke.mjs
 
@@ -19,7 +21,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signEudiRegister, signIdentityLink, signIdentitySeparate, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityLink, signFskSelfSet, signIdentitySeparate, signWhoamiQuery } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -117,6 +119,18 @@ try {
   assert(regB.status === 200, '4 /eudi/register Profil B → 200');
   const b1AlId = await whoamiAlId(b1);
   assert(b1AlId !== a1AlId && b1AlId !== a2SepAlId, `4b Profil B hat eigene AL-ID (${b1AlId})`);
+
+  // ── 3382ak: ein neu ANGELEGTES Profil bekommt seine AL-ID sofort ─────────
+  // Vorher zog es sie erst beim ersten eigenen Auftritt (Haus, Kontakt); seine
+  // Karte stand bis dahin auf „Wird geladen …".
+  assert((await post('/fsk/self-set', await signFskSelfSet(a1, 12))).status === 200, '5 setup: Gerät 1 auf FSK 12 (Anlegen ab 12)');
+  const a3 = await makeIdentity();
+  const created = await post('/identity/separate', await signIdentitySeparate(a1, HASH_A, 'create', a3));
+  assert(created.status === 200, `5 /identity/separate create → 200 (${created.status} ${JSON.stringify(created.json)})`);
+  const createdAlId = created.json?.al_id;
+  assert(typeof createdAlId === 'string' && createdAlId.startsWith('AL-'), `5b Antwort trägt die AL-ID des neuen Profils (${createdAlId})`);
+  assert(createdAlId !== a1AlId && createdAlId !== a2SepAlId, `5c sie ist seine eigene, nicht die des Kontos (${createdAlId})`);
+  assert((await whoamiAlId(a3)) === createdAlId, '5d /whoami des neuen Profils liefert dieselbe AL-ID');
 
   console.log('\nALLE CHECKS BESTANDEN ✓');
 } catch (err) {

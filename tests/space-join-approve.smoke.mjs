@@ -10,7 +10,8 @@
 // Driven: `mayAutoApproveOwnChild` across its four conditions, and
 // `approveOwnChildrenJoinRequests` against a recording fetch — the signed answer
 // goes to the server only for the eligible row, the child lands on the roster
-// once, a second run adds no second entry.
+// once, a second run adds no second entry. 3382af: an approval takes the
+// joiner in with the invite code's role (`invite_role` → `joinRequestRole`).
 //
 // Runs as:  npx tsx tests/space-join-approve.smoke.mjs
 const store = new Map();
@@ -100,6 +101,22 @@ ok(house().members.filter((m) => m.deviceId === MIA).length === 1, "a second run
     : new Response("{}", { status: 200 });
   ok(await approveJoinRequestFromStore(identity, row({ user_id: FREMD, user_name: "Jo" })), "an approved one answers true");
   ok(house().members.find((m) => m.deviceId === FREMD)?.displayName === "Jo", "the roster name comes from the server row");
+  ok(house().members.find((m) => m.deviceId === FREMD)?.role === "guest", "a request without invite_role goes in as guest");
+}
+
+// 3382af: „Einladen als: Admin" — the server keeps the invite code's role on
+// the request (`invite_role`); the approval takes the joiner in with it.
+{
+  const { approveJoinRequestFromStore } = await import("../src/app/lib/space-join-approve.ts");
+  const { joinRequestRole } = await import("../src/app/lib/spaces-api.ts");
+  ok(joinRequestRole({ invite_role: "admin" }) === "admin", "invite_role admin → admin");
+  ok(joinRequestRole({ invite_role: "founder" }) === "guest" && joinRequestRole({}) === "guest", "anything else → guest (no code ever makes a founder)");
+  world();
+  globalThis.fetch = async (url) => /\/join-request\/respond$/.test(String(url))
+    ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+    : new Response("{}", { status: 200 });
+  ok(await approveJoinRequestFromStore(identity, row({ user_id: FREMD, user_name: "Jo", invite_role: "admin" })), "an admin-code request is approved");
+  ok(house().members.find((m) => m.deviceId === FREMD)?.role === "admin", "…and stands on the roster as admin");
 }
 
 console.log(`\nspace-join-approve.smoke: ${pass} ok, ${fail} fail`);

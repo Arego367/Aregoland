@@ -89,7 +89,7 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
-import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged, notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -105,7 +105,8 @@ import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, ty
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { sendPendingContinuation } from "@/app/lib/space-member-continue";
 import { founderAclsOf } from "@/app/lib/space-acl";
-import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
+import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
+import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval } from "@/app/lib/calendar-subscriptions";
 import { askGuardiansForCalendar } from "@/app/lib/guardian-bitte-state";
@@ -1893,7 +1894,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [absenceType, setAbsenceType] = useState<AbsenceStatusType>("sick");
   const [absenceLabel, setAbsenceLabel] = useState("");
   const [absenceNote, setAbsenceNote] = useState("");
-  const [absenceStartDate, setAbsenceStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [absenceStartDate, setAbsenceStartDate] = useState(() => todayLocal());
   const [absenceEndDate, setAbsenceEndDate] = useState("");
   const [absenceRangeMode, setAbsenceRangeMode] = useState<"today" | "range">("today");
   // Eigene noch aktive Meldungen (von mir gemeldet — auch für meine Kinder), zum Zurücknehmen
@@ -1903,7 +1904,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showBookingWizard, setShowBookingWizard] = useState(false);
   const [bookingStep, setBookingStep] = useState(0);
   const [bookingTitle, setBookingTitle] = useState("");
-  const [bookingDate, setBookingDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [bookingDate, setBookingDate] = useState(() => todayLocal());
   const [bookingStartTime, setBookingStartTime] = useState("08:00");
   const [bookingEndTime, setBookingEndTime] = useState("12:00");
   const [bookingSlotDuration, setBookingSlotDuration] = useState(15);
@@ -1936,7 +1937,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const openBookingWizard = useCallback(() => {
     setBookingStep(0);
     setBookingTitle("");
-    setBookingDate(new Date().toISOString().slice(0, 10));
+    setBookingDate(todayLocal());
     setBookingStartTime("08:00");
     setBookingEndTime("12:00");
     setBookingSlotDuration(15);
@@ -2070,7 +2071,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     return subscribeAbsenceChanged(() => {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = todayLocal();
       setMyAbsenceReports(
         getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
       );
@@ -2231,20 +2232,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [selectedSpace, identity, deleteTemplateId]);
 
   const openAbsenceModal = useCallback(() => {
-    // Determine if user is a parent (has linked children)
+    // Determine if user is a parent (has linked children).
+    // 3382ai: the linked children are the server's list (`loadLinkedChildPersons`,
+    // one entry per child, not per device) — the guardian-side profile store
+    // (`aregoland_child_profiles`) only exists once a profile was edited, and
+    // a guardian without one never got the parent step.
     try {
       const profiles = JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}");
-      const childIds = Object.keys(profiles);
-      if (childIds.length > 0) {
+      const children = loadLinkedChildPersons();
+      if (children.length > 0) {
         setAbsenceIsParent(true);
-        setAbsenceLinkedChildren(childIds.map(id => ({
-          child_id: id,
-          fsk_stufe: 0,
-          // Nur der Schnappschuss aus dem Kind-Profil. Aufgelöst wird dort, wo
-          // der Name gebraucht wird — angezeigt über `resolvePeerLabel`, in die
-          // Meldung über `resolvePeerName` (0.1.60): die reist an alle im Haus.
-          displayName: profiles[id]?.displayName || profiles[id]?.nickname || "",
-          firstName: profiles[id]?.firstName,
+        setAbsenceLinkedChildren(children.map(c => ({
+          child_id: c.childId,
+          fsk_stufe: c.fsk_stufe ?? 0,
+          // Nur der Schnappschuss (Kind-Profil, sonst die Server-Liste).
+          // Aufgelöst wird dort, wo der Name gebraucht wird — angezeigt über
+          // `resolvePeerLabel`, in die Meldung über `resolvePeerName` (0.1.60):
+          // die reist an alle im Haus.
+          displayName: profiles[c.childId]?.displayName || profiles[c.childId]?.nickname || c.displayName || "",
+          firstName: profiles[c.childId]?.firstName ?? c.firstName,
         })));
       } else {
         setAbsenceIsParent(false);
@@ -2259,13 +2265,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setAbsenceType("sick");
     setAbsenceLabel("");
     setAbsenceNote("");
-    setAbsenceStartDate(new Date().toISOString().slice(0, 10));
+    setAbsenceStartDate(todayLocal());
     setAbsenceEndDate("");
     setAbsenceRangeMode("today");
     setAbsenceError(null);
     setAbsenceDone(false);
     if (selectedSpace && identity) {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = todayLocal();
       setMyAbsenceReports(
         getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
       );
@@ -2277,7 +2283,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const submitAbsenceReport = useCallback(() => {
     if (!selectedSpace || !identity) return;
-    const startDate = absenceRangeMode === "today" ? new Date().toISOString().slice(0, 10) : absenceStartDate;
+    const startDate = absenceRangeMode === "today" ? todayLocal() : absenceStartDate;
     const endDate = absenceRangeMode === "range" && absenceEndDate ? absenceEndDate : undefined;
     // Bug 3: End-Datum darf nicht vor dem Start-Datum liegen, sonst filtert
     // getActiveAbsences die Meldung dauerhaft raus, obwohl der Toast Erfolg meldet.
@@ -2324,7 +2330,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Tage, die noch kommen — auf dem Bildschirm dahinter ändert sich nichts,
       // woran man sie ablesen könnte.
       setAbsenceDone(true);
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = todayLocal();
       setMyAbsenceReports(
         getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
       );
@@ -11416,7 +11422,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
 
               const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId));
-              const todayStr = new Date().toISOString().slice(0, 10);
+              const todayStr = todayLocal();
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
               const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; tile: string; label: string; desc: string; activity?: string; onClick?: () => void; badge?: React.ReactNode }> = {
                 wishes: {
@@ -11452,7 +11458,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 events: (() => {
                   // 6.62: dieselbe gast-gefilterte Basis wie der Events-Tab (canSeeContent).
                   const eventPosts = visiblePosts.filter(p => p.badge === "event" && p.eventDate);
-                  const today = new Date().toISOString().slice(0, 10);
+                  const today = todayLocal();
                   const upcomingEvents = eventPosts.filter(p => (p.eventDate ?? "") >= today).length;
                   return {
                     icon: Calendar, color: "text-icon-violet", tile: "bg-icon-violet-solid",
@@ -13640,7 +13646,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       // ihn dann lokal auf (memberNameInfo) und ein später
                                       // ankommendes Profil füllt ihn nach.
                                       displayName: wireName(reqNameIsOwn ? reqOwnName : ""),
-                                      role: "guest" as SpaceRole,
+                                      // 3382af: „Einladen als: Admin" makes the joiner admin.
+                                      role: joinRequestRole(req) as SpaceRole,
                                       joinedAt: joinStamp,
                                       updatedAt: joinStamp,
                                       // 1101a: Die Kennung, die der Anfragende in

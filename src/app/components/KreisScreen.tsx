@@ -779,16 +779,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     lists: { items: TaskList[]; more: number };
     total: number;
   };
-  const buildRoundContent = useCallback((deviceIds: Set<string>): RoundContent => {
+  const buildRoundContent = useCallback((deviceIds: Set<string>, mine: ReadonlySet<string> = new Set()): RoundContent => {
     // 2950f: the LOCAL day — the UTC day hid tonight's entries after midnight UTC.
     const today = familyRewardToday();
     const horizonDate = new Date();
     horizonDate.setDate(horizonDate.getDate() + 60);
     const horizon = toDateStr(horizonDate);
     const events: CircleEventItem[] = [];
+    // 3382aq: an entry belongs to a round when ALL its people are in it — the
+    // entries hang on people, not on a group id, and „any of them" showed a
+    // task for A, B and C also in a group of only A and B. My own devices
+    // are not in the round (11.2) and do not count either way.
+    const allIn = (ids: string[]) => {
+      const others = ids.filter((id) => !mine.has(id));
+      return others.length > 0 && others.every((id) => deviceIds.has(id));
+    };
     for (const ev of snapshot.events) {
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
-      if (!inviteeIds.some((id) => deviceIds.has(id))) continue;
+      if (!allIn(inviteeIds)) continue;
       // Wiederholung UND Spanne (5.4.4) in einem: ein mehrtägiger Termin, der
       // gestern begann und heute noch läuft, gehört weiter in die Liste.
       const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
@@ -807,7 +815,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
     events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
     const tasks: CircleTaskItem[] = snapshot.tasks
-      .filter((task) => (task.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
+      .filter((task) => allIn((task.invitedMembers ?? []).map((m) => m.deviceId)))
       .map((task) => ({
         key: `task-${task.id}`,
         taskId: task.id,
@@ -821,7 +829,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
       });
     const lists = snapshot.taskLists
-      .filter((l) => (l.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
+      .filter((l) => allIn((l.invitedMembers ?? []).map((m) => m.deviceId)))
       .sort((a, b) => a.title.localeCompare(b.title));
     // 3336: „Weitere" schlägt den Kalender auf — ein nur für andere gestellter
     // Termin steht dort nicht (5.66). Er bleibt darum hier immer als eigene
@@ -930,9 +938,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const groupSharedById = useMemo(() => {
     const map: Record<string, RoundContent> = {};
-    for (const chat of allGroups) map[chat.id] = buildRoundContent(groupSharedDevicesById[chat.id] ?? new Set());
+    const mine = new Set(identity ? foldedDevicesOfPerson(identity.deviceId) : []);
+    for (const chat of allGroups) map[chat.id] = buildRoundContent(groupSharedDevicesById[chat.id] ?? new Set(), mine);
     return map;
-  }, [allGroups, groupSharedDevicesById, buildRoundContent]);
+  }, [allGroups, groupSharedDevicesById, buildRoundContent, identity, foldedDevicesOfPerson]);
 
   /**
    * Alle Geräte MEINES Kontos (Konto-Liste + dieses Gerät). 2950f: neu gelesen,

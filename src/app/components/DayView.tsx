@@ -383,6 +383,12 @@ interface DayViewProps {
   onDialogOpenChange?: (open: boolean) => void;
   /** Settings → Alltag → Alltag-Ansicht — the way back when every card is off (3300e). */
   onOpenDaySettings?: () => void;
+  /**
+   * 3382as: the shown house layers and subscribed calendars, built by the
+   * calendar with the same builder as „Monat" and „Tage"
+   * (`buildSpaceSubEvents`) — the day lists them beside its own events.
+   */
+  layerEvents?: CalendarEvent[];
 }
 
 export default function DayView({
@@ -403,6 +409,7 @@ export default function DayView({
   onOpenListConsumed,
   onDialogOpenChange,
   onOpenDaySettings,
+  layerEvents,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -566,6 +573,9 @@ export default function DayView({
     const refreshInvitations = () => setInvitations(loadInvitations());
     window.addEventListener("storage", refresh);
     window.addEventListener("storage", refreshInvitations);
+    // 3382as: an invitation received or answered in this tab (the calendar's
+    // own listener) — `storage` only fires for OTHER tabs.
+    window.addEventListener("aregoland-calendar-invitations-changed", refreshInvitations);
     window.addEventListener(REWARD_EVENT, refreshReward);
     window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("storage", refreshBlocks);
@@ -590,6 +600,7 @@ export default function DayView({
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("storage", refreshInvitations);
+      window.removeEventListener("aregoland-calendar-invitations-changed", refreshInvitations);
       window.removeEventListener(REWARD_EVENT, refreshReward);
       window.removeEventListener("storage", refreshFromSpaces);
       window.removeEventListener("storage", refreshBlocks);
@@ -875,8 +886,8 @@ export default function DayView({
   const keepDeclinedKey = declinedOnTheirWay.eventIds.join(",");
   const dayEvents = useMemo(() => {
     const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
-    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id))], day);
-  }, [events, invitations, keepDeclinedKey, day]);
+    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id)), ...(layerEvents ?? [])], day);
+  }, [events, invitations, keepDeclinedKey, day, layerEvents]);
 
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 

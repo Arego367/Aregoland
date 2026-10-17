@@ -270,3 +270,20 @@ export async function askChildNicknameSelfEdit(identity: UserIdentity, childId: 
     return null;
   }
 }
+
+/**
+ * 3382ak: the identity's own AL-ID as the server names it to the proven owner
+ * — the signed `/whoami` draws it if the identity has none yet
+ * (`assignAlIdIfAbsent` in the owner branch). `null` → nothing reliable
+ * learned (network, server error, an answer without proof).
+ */
+export async function askOwnAlId(identity: UserIdentity): Promise<string | null> {
+  try {
+    const r = await fetch(await buildWhoamiUrl(identity));
+    if (!r.ok) return null;
+    const alId = ((await r.json()) as { al_id?: unknown } | null)?.al_id;
+    return typeof alId === "string" && alId.trim() ? alId : null;
+  } catch {
+    return null;
+  }
+}
