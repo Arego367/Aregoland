@@ -392,6 +392,23 @@ export function maskDiagPath(path: string): string {
  * uns als äußerste Schicht darüber und reichen an ihn durch.
  */
 /**
+ * 3359: The `error` code of a refused answer, read from a copy (the caller
+ * still reads the body). Only a plain code (`invalid_signature`,
+ * `fsk_zu_niedrig`) is taken — never a message text, which could carry a name
+ * or an id. `null` when there is none.
+ */
+export async function refusalCode(res: Response): Promise<string | null> {
+  try {
+    if (!(res.headers.get("content-type") ?? "").includes("application/json")) return null;
+    const body = (await res.clone().json()) as { error?: unknown } | null;
+    const code = body?.error;
+    return typeof code === "string" && /^[a-z][a-z0-9_]{0,47}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 3360 — Ist das ein Aufruf über die IPC-Brücke der PC-App statt ins Netz?
  *
  * Tauri reicht jedes `invoke` als fetch durch: unter Windows an
@@ -456,11 +473,15 @@ function installNetworkProbe(): void {
 
     return orig(input as RequestInfo, init).then(
       (res) => {
-        logDiag(
-          "network",
-          `${method} ${res.status}`,
-          `host=${host} path=${path}${sentNote} +${Date.now() - t0}ms`,
-        );
+        const line = `host=${host} path=${path}${sentNote} +${Date.now() - t0}ms`;
+        // 3359: a refusal names its reason code (`err=invalid_signature`) — a
+        // bare „403" left the cause to guessing (#15 /push/reminders).
+        if (res.status >= 400 && res.status < 500) {
+          void refusalCode(res).then((code) =>
+            logDiag("network", `${method} ${res.status}`, code ? `${line} err=${code}` : line));
+        } else {
+          logDiag("network", `${method} ${res.status}`, line);
+        }
         return res;
       },
       (err: unknown) => {

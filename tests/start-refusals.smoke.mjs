@@ -1,6 +1,8 @@
 // 3359b — three refusals that stood in every start's diagnosis (17.10, 3354b):
 //   1. /invite/heartbeat 403 `fsk_zu_niedrig` below `space:create`: the
 //      answer counts as settled ('below-level'), only a real failure is retried;
+//   2. a refused answer names its reason code in the network line (#15
+//      /push/reminders 403 stood there without one); a message text never;
 //   3. guardian targets are asked only for a contact that can have them.
 //
 // Runs as:  npx tsx tests/start-refusals.smoke.mjs
@@ -49,6 +51,28 @@ answer = () => json(401, { error: "invalid_signature" });
 ok(await sendInviteHeartbeat("dev-1", auth) === "failed", "1 401 → failed");
 answer = () => { throw new TypeError("Failed to fetch"); };
 ok(await sendInviteHeartbeat("dev-1", auth) === "failed", "1 no network → failed");
+
+// 2.
+const { refusalCode } = await import("../src/app/lib/diagnostics.ts");
+const refused = json(403, { error: "invalid_signature" });
+ok(await refusalCode(refused) === "invalid_signature", "2 the reason code is read");
+ok((await refused.json()).error === "invalid_signature", "2 … from a copy: the caller still reads the body");
+ok(await refusalCode(json(401, { error: "auth_required", message: "Wer fragt, muss sich ausweisen" })) === "auth_required", "2 a message beside the code is left out");
+ok(await refusalCode(json(400, { error: "Anna Muster ist gesperrt" })) === null, "2 a sentence in place of a code is never taken");
+ok(await refusalCode(new Response("nope", { status: 404 })) === null, "2 no JSON → no code");
+
+// 2b. Through the real wrapper: the network line carries the code.
+const diag = await import("../src/app/lib/diagnostics.ts");
+diag.initDiagnosticsProbes();
+diag.setProbeEnabled("network", true);
+answer = () => json(403, { error: "invalid_signature" });
+await fetch("https://app.aregoland.eu/push/reminders", { method: "POST", body: "{}" });
+answer = () => json(200, { ok: true });
+await fetch("https://app.aregoland.eu/version");
+await new Promise((r) => setTimeout(r, 30));
+const text = diag.getProbeText("network", "net");
+ok(/POST 403[^\n]*path=\/push\/reminders[^\n]*err=invalid_signature/.test(text), "2b the 403 line names err=invalid_signature");
+ok(/GET 200[^\n]*path=\/version/.test(text) && !/GET 200[^\n]*err=/.test(text), "2b a 200 line carries no err");
 
 // 3.
 const { mayHaveGuardianTargets } = await import("../src/app/lib/signal/guardian-targets.ts");
