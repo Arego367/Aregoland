@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-capture-manager.ts
++++ b/src/app/lib/nest/nest-capture-manager.ts
+@@ -213,7 +213,7 @@
+   observerHeld = needs;
+   if (needs) {
+     void acquireMediaObserver(OBSERVER_OWNER).then((res) => {
+-      if (cause === "change") logDiag("cloud", "nest auto-capture observer acquired");
++      logDiag("cloud", "nest auto-capture observer acquired"); // mutant 3385b: every start writes the line again
+       // Desktop shells have no gallery observer ("unavailable") — nothing to
+       // say there. Only known codes pass; a native message stays out of the log.
+       if (res.ok || res.error === "unavailable") return;
