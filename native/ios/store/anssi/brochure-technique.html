@@ -1,0 +1,41 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Aregoland — brochure technique</title><link rel="stylesheet" href="style.css"></head><body>
+<h1>Aregoland — brochure technique</h1>
+<p class="sub">Fonctions cryptographiques de l'application Aregoland (logiciel) — octobre 2026</p>
+<h2>1. Nature du moyen</h2>
+<p>Aregoland est une application logicielle de messagerie, d'appels et d'organisation (agenda, listes, espaces partagés). Elle fonctionne sur les terminaux des utilisateurs (iPhone, iPad, Mac, Android, Windows, Linux, navigateur). Les mêmes fonctions cryptographiques sont présentes sur toutes les plateformes. La cryptographie sert exclusivement à protéger les communications et les données de l'utilisateur ; l'application n'offre pas de fonction de chiffrement générique de fichiers arbitraires à la demande de l'utilisateur.</p>
+<h2>2. Services de cryptologie fournis</h2>
+<ul>
+<li><b>Confidentialité</b> — chiffrement de bout en bout des messages, fichiers, appels et sauvegardes ; chiffrement des données stockées sur le terminal.</li>
+<li><b>Authentification</b> — chaque appareil possède une paire de clés ECDSA P-256 ; les requêtes au serveur et les liens entre appareils sont signés.</li>
+<li><b>Intégrité</b> — modes authentifiés (AES-GCM, HMAC), empreintes SHA-256.</li>
+<li><b>Signature</b> — signatures ECDSA et Ed25519 (identité, groupes MLS, mises à jour de l'application de bureau).</li>
+</ul>
+<p>Les clés sont générées et conservées sur les terminaux des utilisateurs (sur Android dans le Keystore matériel lorsqu'il existe). Les serveurs d'Aregoland ne détiennent aucune clé permettant de déchiffrer les contenus. Aucune clé n'est déposée chez un tiers.</p>
+<h2>3. Protocoles</h2>
+<table>
+<tr><th>Protocole</th><th>Usage</th></tr>
+<tr><td>TLS 1.2 / 1.3 (HTTPS, WSS)</td><td>Transport entre terminal et serveurs (pile du système / du navigateur)</td></tr>
+<tr><td>Protocole Signal (X3DH, Double Ratchet)</td><td>Messages de personne à personne, chiffrés de bout en bout</td></tr>
+<tr><td>MLS — Messaging Layer Security (RFC 9420)</td><td>Groupes de grande taille</td></tr>
+<tr><td>WebRTC DTLS-SRTP</td><td>Appels audio et vidéo (pile du système / du navigateur), avec chiffrement de bout en bout supplémentaire des trames (AES-GCM-256)</td></tr>
+<tr><td>Web Push (RFC 8291, VAPID RFC 8292)</td><td>Notifications de réveil sans contenu</td></tr>
+</table>
+<h2>4. Algorithmes</h2>
+<table>
+<tr><th>Algorithme</th><th>Mode</th><th>Taille de clé</th><th>Fonction dans le produit</th></tr>
+<tr><td>AES</td><td>GCM</td><td>256</td><td>Chiffrement des fichiers et médias, des trames d'appel, des sauvegardes, du coffre de mots de passe, des échanges entre appareils, des messages de groupe (clés d'émetteur)</td></tr>
+<tr><td>AES</td><td>CBC + HMAC-SHA-256</td><td>256</td><td>Chiffrement des messages (protocole Signal)</td></tr>
+<tr><td>AES</td><td>GCM</td><td>128</td><td>Groupes MLS (suite MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519) ; chiffrement des notifications Web Push (RFC 8291)</td></tr>
+<tr><td>ECDSA (courbe P-256)</td><td>SHA-256</td><td>256</td><td>Identité des appareils, authentification, signature des requêtes</td></tr>
+<tr><td>ECDH (courbe P-256)</td><td>—</td><td>256</td><td>Accord de clés entre appareils et pour les messages scellés</td></tr>
+<tr><td>X25519</td><td>—</td><td>256</td><td>Accord de clés du protocole Signal et de MLS</td></tr>
+<tr><td>Ed25519</td><td>—</td><td>256</td><td>Signatures MLS ; vérification des mises à jour de l'application de bureau (minisign)</td></tr>
+<tr><td>HKDF</td><td>SHA-256</td><td>NA</td><td>Dérivation de clés</td></tr>
+<tr><td>PBKDF2</td><td>HMAC-SHA-256, 200 000 itérations</td><td>NA</td><td>Dérivation de clé à partir du code PIN de verrouillage et des codes d'appairage</td></tr>
+<tr><td>HMAC</td><td>SHA-1 / SHA-256 / SHA-512</td><td>NA</td><td>Codes à usage unique (TOTP, RFC 6238) du gestionnaire de mots de passe</td></tr>
+<tr><td>SHA-256</td><td>—</td><td>NA</td><td>Empreintes, contrôle d'intégrité</td></tr>
+</table>
+<h2>5. Mise en œuvre</h2>
+<p>Les primitives proviennent des interfaces cryptographiques du système et du navigateur (Web Crypto API, Android Keystore, Apple) et de bibliothèques publiques à code ouvert (implémentation TypeScript du protocole Signal, ts-mls, livekit-client). Aucun algorithme propriétaire ou non normalisé n'est utilisé ; seule leur combinaison est propre au produit.</p>
+<p class="meta">Contact technique : Aras Wilkat — info@aregoland.de — Lärchenweg 2, 51570 Windeck, Allemagne</p>
+</body></html>

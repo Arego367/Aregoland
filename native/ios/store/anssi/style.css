@@ -1,0 +1,8 @@
+body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: #111; margin: 0; }
+h1 { font-size: 20pt; margin: 0 0 4pt; color: #1e3a8a; }
+h2 { font-size: 13pt; margin: 16pt 0 4pt; color: #1e3a8a; }
+p.sub { color: #555; margin: 0 0 14pt; }
+table { border-collapse: collapse; width: 100%; font-size: 9.5pt; }
+th, td { border: 1px solid #bbb; padding: 4pt 5pt; text-align: left; vertical-align: top; }
+th { background: #eef2ff; }
+.meta { margin-top: 18pt; color: #555; font-size: 9pt; }
