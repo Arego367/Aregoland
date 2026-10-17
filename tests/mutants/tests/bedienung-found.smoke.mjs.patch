@@ -1,0 +1,11 @@
+--- a/src/app/lib/bedienung-found.ts
++++ b/src/app/lib/bedienung-found.ts
+@@ -22,7 +22,7 @@
+ export async function sendFoundFeedback(args: { chapter: string | null; query: string | null; found: boolean }): Promise<boolean> {
+   const token = getSessionToken();
+   if (!token) return false;
+-  const query = args.query?.trim().slice(0, FOUND_QUERY_MAX) || null;
++  const query = args.query?.trim() || null; // mutant 3372e: the word goes uncut
+   if (!args.chapter && !query) return false;
+   try {
+     const res = await fetch(`${BASE}/support/found`, {

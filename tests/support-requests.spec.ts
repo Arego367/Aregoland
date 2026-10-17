@@ -11,6 +11,10 @@ import { test, expect, type Page } from '@playwright/test';
  * ihn, „Aus der Liste entfernen" fragt zweimal, und eine neue Antwort vom
  * Server landet als ungelesen am richtigen Anliegen. Der Server ist durch
  * `page.route` ersetzt.
+ *
+ * Drives the real `SupportRequestsTab.tsx` (Offen/Erledigt), its rows
+ * `SupportRequestRow.tsx` (dot, title, status line) and the list hook
+ * `use-support-tickets.ts` (a late answer lands unread) — 3372e.
  */
 
 test.use({ viewport: { width: 390, height: 800 } });

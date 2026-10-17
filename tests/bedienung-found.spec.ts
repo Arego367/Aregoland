@@ -7,6 +7,9 @@ import { test, expect, type Page } from '@playwright/test';
  * Kapitel aus einer Suche kam) und Ja/Nein — kein Name, keine Kennung im Körper.
  * Der Server ist durch `page.route` ersetzt; was er zählt, prüft
  * signaling-server/support-message.smoke.mjs.
+ *
+ * Drives the real `FoundFeedback.tsx` in the Help card and at a chapter's end;
+ * the sender's guards (`bedienung-found.ts`) are bedienung-found.smoke.mjs (3372e).
  */
 
 test.use({ viewport: { width: 390, height: 800 } });
