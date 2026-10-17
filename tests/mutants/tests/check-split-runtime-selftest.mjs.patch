@@ -1,0 +1,11 @@
+--- a/scripts/check-split-runtime.mjs
++++ b/scripts/check-split-runtime.mjs
+@@ -129,7 +129,7 @@
+     }));
+     if (errs.length) fatal.push(`${screen}: ${errs[0]}`);
+     else if (ort !== screen) fatal.push(`${screen}: nicht geoeffnet — die App steht auf ${ort ?? 'keinem Ort'}`);
+-    else if (vollbild) fatal.push(`${screen}: verdeckt (${vollbild})`);
++    // mutant 3372j: a covered screen counts as open
+     else if (!body) fatal.push(`${screen}: Bildschirm bleibt leer`);
+     else ok++;
+   } catch (e) {

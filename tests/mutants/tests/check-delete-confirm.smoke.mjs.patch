@@ -1,0 +1,11 @@
+--- a/scripts/check-delete-confirm.mjs
++++ b/scripts/check-delete-confirm.mjs
+@@ -58,7 +58,7 @@
+ const SRC = path.join(ROOT, 'src');
+ const MARKER = 'delete-confirm-ok:';
+ const MARKER_REASON_MIN = 20;
+-const MARKER_LOOKBACK = 6;
++const MARKER_LOOKBACK = 10; // mutant 3372j: a marker reaches too far
+ const FRAMES = new Set(['CenteredAlertDialog', 'CenteredDialog', 'AdaptiveSheet', 'BottomSheet', 'FullScreenDialog']);
+ const ARM_STATE = /(^|[^a-z])(confirm\w*|\w*Confirm\w*|armed|isArmed)$/;
+ 
