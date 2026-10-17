@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-leave.ts
++++ b/src/app/lib/space-leave.ts
+@@ -142,7 +142,7 @@
+   if (l.left_at > now + FUTURE_TOLERANCE_MS) return false;
+   if (expected.row) {
+     if (expected.row.deviceId !== l.member_id) return false;
+-    if (!memberHasDevice(expected.row, l.device_id)) return false;
++    // mutant 3386: any signing device may leave for any row
+     if (memberRoleList(expected.row).includes('founder')) return false;
+   }
+   return verifyStoredAccountKeyChain({

@@ -166,6 +166,7 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   call: "Anruf",
   "group-call": "Kreis-Klingeln",
   space: "Haus-Beitrag",
+  "space-leave": "Haus-Austritt",
   "group-message": "Kreis-Nachricht",
   "group-file": "Kreis-Datei",
   "group-timeline": "Kreis-Lebenslauf",

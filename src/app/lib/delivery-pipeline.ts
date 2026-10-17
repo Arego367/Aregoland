@@ -279,6 +279,8 @@ export type DeliveryKind =
   | "call"
   | "group-call"
   | "space"
+  // 3386: the member's signed leave request to the founder and the admins.
+  | "space-leave"
   | "group-message"
   | "group-file"
   | "group-timeline"
@@ -1547,6 +1549,37 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       stops: "never",
       why: `${NO_MIRROR_SPREAD_WHY} Und diese Sorte fächert beim Absender gar nicht auf (\`server-relay\`) — es gibt kein zweites Ziel, das ein Halt auslassen könnte.`,
     },
+  },
+
+  /**
+   * 3386: a member's leave request (`space-leave-sync.ts`). Its own row, not
+   * the house's: it differs in durability — the house parks nothing, the
+   * leave waits at the member until the founder or an admin answered.
+   */
+  "space-leave": {
+    targets: {
+      how: "server-relay",
+      why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`.",
+    },
+    // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
+    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
+    mirror: {
+      via: "none",
+      why: "The leave is made on one device. The member's other devices learn it from the applier: the signed removal notice goes to every device of the member (card 6.99) and each clears the house there.",
+    },
+    offline: { then: "queue-and-wake" },
+    ask: {
+      asks: "never",
+      why: "The applier keeps no receipt memory to ask; it answers every repeated request with the same `space-leave-done`, which is the receipt.",
+    },
+    expiry: {
+      ends: "deadline",
+      afterMs: SEVEN_DAYS_MS,
+      quietAfter: UNACKED_SEND_CAP,
+      why: `${SEVEN_DAYS_WHY} \`/space-sync\` answers ok whether a target is online or not, so one post is no sign of a run that was taken; a run is therefore one DAY with tries, and the cap counts days, not posts.`,
+    },
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**

@@ -706,6 +706,7 @@ export default tseslint.config(
       "src/app/lib/space-admission.ts", // `/space-admission` — the node admission ticket (3299)
       "src/app/lib/space-bans.ts", // `/space-ban`
       "src/app/lib/space-download-publish.ts", // `/spaces/<id>/downloads-broadcast`
+      "src/app/lib/space-leave-sync.ts", // `/space-sync` as the identity that signed a parked leave request (3386) — its Haus binding is gone by then
       "src/app/lib/space-nodes.ts", // `/space-node`, and since 2702x `/space-node-label` and the sealed `/space-node-send`
       "src/app/lib/space-site-publish.ts", // `/spaces/<id>/site-*`
       "src/app/lib/space-truth.ts", // `/spaces/<id>/subscription`

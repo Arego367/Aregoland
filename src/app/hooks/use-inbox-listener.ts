@@ -99,6 +99,11 @@ import {
   currentSpaceRemoval,
   type SpaceRemovalMessage,
 } from "@/app/lib/space-removal-sync";
+// 3386: a member's leave request (applier side) and the answer to it (member side).
+import {
+  isSpaceLeaveMessage, isSpaceLeaveDoneMessage, applyIncomingSpaceLeave, applyIncomingSpaceLeaveDone,
+  startSpaceLeaveResends, stopSpaceLeaveResends,
+} from "@/app/lib/space-leave-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
 import { listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
@@ -1078,6 +1083,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           // on a backoff (software-key accounts only) — a target that comes
           // online in between gets them without waiting for our next connect.
           startContactRequestResends(identity);
+          // 3386: parked leave requests go out again once the line stands.
+          startSpaceLeaveResends();
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
           // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
           // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld
@@ -2817,6 +2824,20 @@ export function useInboxListener(args: InboxListenerArgs) {
               applyIncomingSpaceRemoval(payload, encSpaceId, myId, encSender).then((outcome) => {
                 if (outcome === "purged") notifySpacesChanged();
               }).catch(() => {});
+              return;
+            }
+            // 3386: a member leaves — applied here only by a device that may
+            // remove members (founder, admin). Before the removal-proof gate
+            // below: once applied, the leaver's repeat must get its answer and
+            // not the removal proof. And the answer to my own leave arrives for
+            // a house this device has already cleared, so it comes before
+            // anything that asks for the house. Both against `encSender`.
+            if (isSpaceLeaveMessage(payload)) {
+              if (encSender) void applyIncomingSpaceLeave(payload, encSpaceId, encSender).catch(() => undefined);
+              return;
+            }
+            if (isSpaceLeaveDoneMessage(payload)) {
+              if (encSender) applyIncomingSpaceLeaveDone(payload, encSpaceId, encSender);
               return;
             }
             if (isSpaceDead(encSpaceId)) {
@@ -4849,6 +4870,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // das noch gar nicht angemeldet ist.
       resetIdentityProofState();
       stopContactRequestResends();
+      stopSpaceLeaveResends();
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
