@@ -20,50 +20,86 @@ enum ShellOrigin {
     }
 }
 
+/// One view for iPhone, iPad and Mac (3375): the WebView and everything around
+/// it is shared; only the SwiftUI wrapper and opening a link outside differ.
+#if os(iOS)
 struct ShellWebView: UIViewRepresentable {
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: ShellOrigin.scheme)
-        // Calls start audio and video without a tap on the element.
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-
-        // The shim: main frame only, at document start, in the page's world.
-        if let shimURL = Bundle.main.url(forResource: "ipc-shim", withExtension: "js"),
-           let shim = try? String(contentsOf: shimURL, encoding: .utf8) {
-            config.userContentController.addUserScript(
-                WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
-        }
-        config.userContentController.addScriptMessageHandler(
-            context.coordinator.ipc, contentWorld: .page, name: IpcHandler.name)
-
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.navigationDelegate = context.coordinator
-        view.load(URLRequest(url: ShellOrigin.startURL))
-        return view
-    }
-
+    func makeCoordinator() -> ShellCoordinator { ShellCoordinator() }
+    func makeUIView(context: Context) -> WKWebView { makeShellWebView(context.coordinator) }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+#else
+struct ShellWebView: NSViewRepresentable {
+    func makeCoordinator() -> ShellCoordinator { ShellCoordinator() }
+    func makeNSView(context: Context) -> WKWebView { makeShellWebView(context.coordinator) }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+#endif
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        let ipc = IpcHandler()
+private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
+    let config = WKWebViewConfiguration()
+    config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: ShellOrigin.scheme)
+    // Calls start audio and video without a tap on the element.
+    #if os(iOS)
+    config.allowsInlineMediaPlayback = true
+    #endif
+    config.mediaTypesRequiringUserActionForPlayback = []
 
-        /// The main frame stays on the bundle's origin; any other link opens outside.
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            let url = navigationAction.request.url
-            let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-            if !mainFrame || ShellOrigin.matches(url) {
-                decisionHandler(.allow)
-                return
-            }
-            if let url, ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
-                UIApplication.shared.open(url)
-            }
-            decisionHandler(.cancel)
-        }
+    // The shim: main frame only, at document start, in the page's world.
+    if let shimURL = Bundle.main.url(forResource: "ipc-shim", withExtension: "js"),
+       let shim = try? String(contentsOf: shimURL, encoding: .utf8) {
+        config.userContentController.addUserScript(
+            WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
     }
+    config.userContentController.addScriptMessageHandler(
+        coordinator.ipc, contentWorld: .page, name: IpcHandler.name)
+
+    let view = WKWebView(frame: .zero, configuration: config)
+    view.navigationDelegate = coordinator
+    view.uiDelegate = coordinator
+    view.load(URLRequest(url: ShellOrigin.startURL))
+    return view
+}
+
+final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let ipc = IpcHandler()
+
+    /// The main frame stays on the bundle's origin; any other link opens outside.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url
+        let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        if !mainFrame || ShellOrigin.matches(url) {
+            decisionHandler(.allow)
+            return
+        }
+        if let url, ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
+            #if os(iOS)
+            UIApplication.shared.open(url)
+            #else
+            NSWorkspace.shared.open(url)
+            #endif
+        }
+        decisionHandler(.cancel)
+    }
+
+    /// Camera and microphone only for the bundle's own page (calls, photos);
+    /// the system still asks the person once with the texts of Info.plist.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(frame.isMainFrame && ShellOrigin.matches(origin) ? .grant : .deny)
+    }
+
+    #if os(macOS)
+    /// The Mac's WebView shows no file picker by itself for <input type=file>.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        panel.begin { completionHandler($0 == .OK ? panel.urls : nil) }
+    }
+    #endif
 }

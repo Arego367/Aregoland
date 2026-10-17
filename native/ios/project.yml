@@ -1,0 +1,68 @@
+# The Xcode project of the Apple shell — one app for iPhone, iPad and Mac
+# (cover sheet 3375, Aras 3375f: everything Apple, no Tauri). The project file
+# itself is never committed: `xcodegen generate` makes it from this file on
+# the Mac, inside the job (devices/ios-device.sh, devices/mac-build.sh).
+#
+# Signing is automatic with the App Store Connect API key the job reads from
+# $KZ_CONFIG; the team is Aras' individual Apple account.
+name: Aregoland
+options:
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: X76H4B3YAG
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    # The visible version comes from versions.json → .apple, the build number
+    # from the job (UTC minute), so every upload counts up.
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Aregoland:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: AregolandShell
+        excludes: ["*.entitlements"]
+    preBuildScripts:
+      - name: Embed web bundle
+        script: '"${SRCROOT}/scripts/embed-web-bundle.sh"'
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_NAME: Aregoland
+        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app
+        INFOPLIST_FILE: AregolandShell/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_CFBundleDisplayName: Aregoland
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.social-networking
+        "INFOPLIST_KEY_LSRequiresIPhoneOS[sdk=iphoneos*]": YES
+        "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]": YES
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone[sdk=iphoneos*]": UIInterfaceOrientationPortrait
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad[sdk=iphoneos*]": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": AregolandShell/Aregoland-macOS.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+  AregolandUITests:
+    type: bundle.ui-testing
+    supportedDestinations: [iOS, macOS]
+    sources: [AregolandUITests]
+    dependencies:
+      - target: Aregoland
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Aregoland
+schemes:
+  Aregoland:
+    build:
+      targets:
+        Aregoland: all
+        AregolandUITests: [test]
+    test:
+      targets: [AregolandUITests]

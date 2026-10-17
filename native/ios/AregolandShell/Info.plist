@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  iOS shell, stage 1 skeleton (cover sheet 2711). Only what loading the page
-  needs. Camera, microphone, photo library, location and push come with
-  stage 3 together with the commands that use them — each with its German
-  usage text, written then.
+  The Apple shell for iPhone, iPad and Mac (cover sheets 2711, 3375). The keys
+  that differ per platform (iPhone-only, orientations) are build settings in
+  project.yml, so this file holds for all three. Camera and microphone: calls
+  and photos in the page. Photo library, location and push come together with
+  the commands that use them.
   NSPinnedDomains: the same pin set as Android's network_security_config.xml
   (Let's Encrypt E5/E6/E7 + ISRG Root X1/X2), for the backend calls the shell
   makes through URLSession.
@@ -26,17 +27,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.0.1</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>UILaunchScreen</key>
-	<dict/>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-	</array>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Aregoland braucht die Kamera für Videoanrufe und Fotos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Aregoland braucht das Mikrofon für Anrufe und Sprachnachrichten.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSPinnedDomains</key>
