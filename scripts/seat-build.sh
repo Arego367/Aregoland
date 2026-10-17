@@ -86,6 +86,9 @@ web() {
 }
 
 kind_rust() {
+	# generate_context!() embeds the icon set, which the repo holds only as
+	# icons/icon.png — release.sh makes it before its tests too.
+	( cd "$TAURI_DIR" && cargo tauri icon icons/icon.png ) || return 1
 	"$REPO_ROOT/desktop/rust-tests.sh"
 }
 
