@@ -1,0 +1,198 @@
+/**
+ * „Melden" — a report to Aregoland (3375bi, card 0.1.104) — `POST /support/report`.
+ *
+ * What the window chose goes to our server, the server opens one issue
+ * „Meldung" in the private support repo (signaling-server/report-intake.js)
+ * and keeps a ticket; our answer comes back like a support answer
+ * (support-tickets.ts) and stands with the report, never in the support list.
+ *
+ * WHAT TRAVELS — readable to us, the window says so: the reported target (its
+ * kind, the name this device shows for it, its Aregoland-ID — the server turns
+ * it into the AL-ID), the ticked reasons, the note, and every message the
+ * person chose with its sender's name and Aregoland-ID, its time and its text;
+ * the media of those messages as their ORIGINALS in one zip (report-zip.ts).
+ * The reporter is named by the session, never by a field. The reported person
+ * learns nothing.
+ *
+ * NOT A ROW IN `DELIVERY_RULES` — for the reason support-message.ts gives: it
+ * goes to our server, not to a person. The ticket kept on the device goes
+ * through the storage door in support-tickets.ts.
+ */
+import { getSessionToken } from "@/app/auth/session-token";
+import { getEditionInfo } from "@/app/lib/edition-version";
+import type { StoredMessage } from "@/app/lib/chats";
+import { chatMediaKindOf, getChatMediaBlob, fetchChatMediaOriginal } from "@/app/lib/chat-media";
+import { buildZip, type ZipEntry } from "@/app/lib/report-zip";
+import { recordReportTicket } from "@/app/lib/support-tickets";
+import { newSupportRequestId, supportResultFromResponse, type SupportSendFailure } from "@/app/lib/support-message";
+
+declare const __GIT_HASH__: string;
+
+const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
+
+/** The reasons of the window, as the server knows them (`REPORT_REASONS`). */
+export const REPORT_REASONS = ["insult", "spam", "inappropriate", "threat", "mobbing", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+/** The note's length — `REPORT_NOTE_MAX` in report-intake.js. */
+export const REPORT_NOTE_MAX = 4000;
+/** The media zip — `REPORT_MEDIA_MAX` in report-intake.js. */
+export const REPORT_MEDIA_MAX = 80 * 1024 * 1024;
+
+export type ReportTargetKind = "message" | "person" | "group";
+
+export interface ReportTarget {
+  kind: ReportTargetKind;
+  /** The name this device shows for the person or group. */
+  name: string;
+  /** The person's Aregoland-ID (not for a group). */
+  deviceId?: string | null;
+}
+
+/** One message the person chose, with whose it is. */
+export interface ReportMessage {
+  msg: StoredMessage;
+  /** The name of its sender as this device shows it; empty for the person's own. */
+  senderName: string;
+  senderDeviceId?: string | null;
+  /** The message that was reported (a message report marks exactly one). */
+  reported?: boolean;
+}
+
+export type ReportKindWord = "text" | "photo" | "voice" | "video" | "file";
+
+/** What kind of message it is for the report — voice, photo, video, file or text. */
+export function reportKindOf(msg: StoredMessage): ReportKindWord {
+  if (msg.type === "text" || msg.type === "call" || msg.type === "task_discussion_marker") return "text";
+  if (msg.fileMime?.startsWith("video/")) return "video";
+  const k = chatMediaKindOf(msg.type, msg.fileMime);
+  return k === "voice" ? "voice" : k === "photo" ? "photo" : "file";
+}
+
+/** When it was written, in ms — `at`, else the stored timestamp, else 0. */
+export function reportTimeOf(msg: StoredMessage): number {
+  if (typeof msg.at === "number" && Number.isFinite(msg.at)) return msg.at;
+  const t = Date.parse(msg.timestamp);
+  return Number.isFinite(t) ? t : 0;
+}
+
+const EXT: Record<string, string> = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic",
+  "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
+  "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/aac": "aac", "audio/mpeg": "mp3", "audio/wav": "wav",
+  "application/pdf": "pdf",
+};
+function extOf(mime: string | undefined, name: string | undefined): string {
+  const m = (mime ?? "").split(";")[0].trim().toLowerCase();
+  if (EXT[m]) return EXT[m];
+  const fromName = /\.([A-Za-z0-9]{1,8})$/.exec(name ?? "")?.[1];
+  return fromName ? fromName.toLowerCase() : "bin";
+}
+
+/**
+ * The ORIGINAL bytes of a message's media: from this device's store, else
+ * (a preview-only device) from the person's own cloud, else the old inline
+ * form. `null` when no original is to be had — the report then says so.
+ */
+export async function reportMediaBytes(msg: StoredMessage): Promise<Blob | null> {
+  if (msg.mediaId) {
+    const held = await getChatMediaBlob(msg.mediaId).catch(() => null);
+    if (held) return held;
+    const url = await fetchChatMediaOriginal(msg.mediaId, "direct").catch(() => null);
+    if (url) {
+      try { return await (await fetch(url)).blob(); } catch { /* falls through */ }
+      finally { if (url.startsWith("blob:")) URL.revokeObjectURL(url); }
+    }
+  }
+  if (msg.fileData?.startsWith("data:")) {
+    try { return await (await fetch(msg.fileData)).blob(); } catch { return null; }
+  }
+  return null;
+}
+
+function base64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export type ReportSendResult =
+  | { ok: true; ticket: string | null; mediaMissing: number }
+  | { ok: false; reason: SupportSendFailure | "too-large" };
+
+/**
+ * Sends one report. `requestId` stays the same while the same report is
+ * retried, so a retry after a timeout gets the ticket that already stands.
+ */
+export async function sendReport(input: {
+  target: ReportTarget;
+  reasons: ReadonlyArray<ReportReason>;
+  note: string;
+  messages: ReadonlyArray<ReportMessage>;
+  locale: string;
+  requestId?: string;
+}): Promise<ReportSendResult> {
+  const token = getSessionToken();
+  if (!token) return { ok: false, reason: "no-session" };
+  if (input.note.trim().length > REPORT_NOTE_MAX) return { ok: false, reason: "too-long" };
+  const entries: ZipEntry[] = [];
+  let mediaMissing = 0;
+  let total = 0;
+  const messages = [];
+  // Oldest first: the issue reads like the chat.
+  const chosen = [...input.messages].sort((a, b) => reportTimeOf(a.msg) - reportTimeOf(b.msg));
+  for (const m of chosen) {
+    const kind = reportKindOf(m.msg);
+    let file: string | null = null;
+    if (kind !== "text") {
+      const blob = await reportMediaBytes(m.msg);
+      if (blob) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        total += bytes.length;
+        if (total > REPORT_MEDIA_MAX) return { ok: false, reason: "too-large" };
+        file = `medien/${entries.length + 1}.${extOf(m.msg.fileMime || blob.type, m.msg.fileName)}`;
+        entries.push({ name: file, bytes, date: new Date(reportTimeOf(m.msg) || Date.now()) });
+      } else {
+        mediaMissing++;
+      }
+    }
+    messages.push({
+      mine: m.msg.sender === "me",
+      name: m.msg.sender === "me" ? "" : m.senderName,
+      deviceId: m.msg.sender === "me" ? null : (m.senderDeviceId ?? null),
+      at: reportTimeOf(m.msg),
+      kind,
+      // A media message's text is its caption or file name — never the bytes.
+      text: kind === "voice" ? "" : (m.msg.text || (kind === "file" ? m.msg.fileName ?? "" : "")),
+      ...(file ? { file } : {}),
+      reported: !!m.reported,
+    });
+  }
+  const requestId = input.requestId ?? newSupportRequestId();
+  const edition = await getEditionInfo().catch(() => null);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/support/report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": requestId },
+      body: JSON.stringify({
+        target: { kind: input.target.kind, name: input.target.name, ...(input.target.deviceId ? { deviceId: input.target.deviceId } : {}) },
+        reasons: input.reasons,
+        note: input.note.trim(),
+        messages,
+        ...(entries.length ? { media: base64(buildZip(entries)) } : {}),
+        version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
+        platform: edition?.system ?? (edition ? "" : "web"),
+        locale: input.locale,
+      }),
+      signal: AbortSignal.timeout(entries.length ? 400_000 : 30_000),
+    });
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+  const body = (await res.json().catch(() => null)) as { error?: unknown; ticket?: unknown; attachmentsMissing?: unknown; issue?: unknown } | null;
+  if (res.status === 413 || body?.error === "attachments_too_large") return { ok: false, reason: "too-large" };
+  const r = supportResultFromResponse(res.status, body?.error, body?.ticket, body?.attachmentsMissing, body?.issue);
+  if (!r.ok) return r;
+  if (r.ticket) recordReportTicket(r.ticket, input.target.name, r.issue ?? null);
+  return { ok: true, ticket: r.ticket, mediaMissing: mediaMissing + (r.filesMissing ?? 0) };
+}

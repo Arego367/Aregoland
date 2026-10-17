@@ -1,0 +1,78 @@
+/**
+ * Test helper for `report-sheet.spec.ts` (3375bi). Served and transformed by
+ * the Vite dev server like the other *.mount.ts helpers; never part of a build.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import ReportSheet from '@/app/components/ReportSheet';
+import ChatScreen from '@/app/components/ChatScreen';
+import { setSessionToken } from '@/app/auth/session-token';
+import type { StoredMessage } from '@/app/lib/chats';
+import i18n from '@/i18n/i18n';
+
+let root: Root | null = null;
+
+function host(): HTMLElement {
+  document.getElementById('report-host')?.remove();
+  const el = document.createElement('div');
+  el.id = 'report-host';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;';
+  document.body.appendChild(el);
+  return el;
+}
+
+const msg = (id: string, sender: 'me' | 'them', text: string, at: number, extra: Partial<StoredMessage> = {}): StoredMessage => ({
+  id, text, sender, timestamp: new Date(at).toISOString().slice(11, 16), at, status: 'read', type: 'text', ...extra,
+});
+
+/** The sheet alone, for a reported message with 8 messages before it. */
+export async function mountSheet(opts: { canBlock: boolean }): Promise<void> {
+  await i18n.changeLanguage('de');
+  setSessionToken('test-session-token');
+  root?.unmount();
+  const t0 = Date.UTC(2026, 9, 17, 18, 0, 0);
+  const history: StoredMessage[] = [];
+  for (let i = 1; i <= 8; i++) history.push(msg(`m${i}`, i % 2 ? 'them' : 'me', `Nachricht ${i}`, t0 + i * 60_000));
+  const reported = msg('bad', 'them', 'Du bist dumm', t0 + 9 * 60_000);
+  history.push(reported);
+  (window as unknown as { __reportBlocked: number }).__reportBlocked = 0;
+  root = createRoot(host());
+  root.render(React.createElement(ReportSheet, {
+    open: true,
+    onClose: () => { (window as unknown as { __reportClosed: boolean }).__reportClosed = true; },
+    target: { kind: 'message', name: 'Jonas Bauer', deviceId: 'AC-1111-2222-3333-4444-5555-6666' },
+    firstName: 'Jonas',
+    history,
+    reported,
+    senderOf: () => ({ name: 'Jonas Bauer', deviceId: 'AC-1111-2222-3333-4444-5555-6666' }),
+    canBlock: opts.canBlock,
+    onBlocked: () => { (window as unknown as { __reportBlocked: number }).__reportBlocked++; },
+  }));
+  await new Promise((r) => setTimeout(r, 300));
+}
+
+/** A 1:1 chat, to reach „Melden" through its ⋮ menu. */
+export async function mountChat(): Promise<void> {
+  await i18n.changeLanguage('de');
+  root?.unmount();
+  const noop = () => {};
+  const asyncNoop = async () => false as const;
+  root = createRoot(host());
+  root.render(React.createElement(ChatScreen as never, {
+    chatId: 'AC-TEST-1', chatName: 'Testkontakt', chatAvatar: '', isGroup: false,
+    roomId: 'AC-TEST-1:AC-TEST-2', onBack: noop,
+    p2pStatus: 'connected', p2pError: null,
+    sendP2PMessage: asyncNoop, sendP2PFile: asyncNoop, sendP2PEdit: asyncNoop,
+    sendP2PDelete: asyncNoop, sendP2PChatClear: asyncNoop,
+    registerMessageHandler: noop, unregisterMessageHandler: noop,
+    registerStatusHandler: noop, unregisterStatusHandler: noop,
+    registerEditHandler: noop, unregisterEditHandler: noop,
+    registerDeleteHandler: noop, unregisterDeleteHandler: noop,
+    registerClearHandler: noop, unregisterClearHandler: noop,
+    sendCallSignal: asyncNoop, connectCallRoom: asyncNoop,
+    registerCallSignalHandler: noop, unregisterCallSignalHandler: noop,
+    setActiveCallRooms: noop, getCallChannelSecurity: () => null,
+    showToast: noop,
+  } as never));
+  await new Promise((r) => setTimeout(r, 400));
+}

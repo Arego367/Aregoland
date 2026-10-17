@@ -1427,7 +1427,9 @@
       "unmute": "Stummschaltung aufheben",
       "clearHistory": "Chatverlauf löschen",
       "block": "Blockieren",
-      "deleteContact": "Kontakt löschen"
+      "deleteContact": "Kontakt löschen",
+      "report": "Melden",
+      "reportGroup": "Gruppe melden"
     },
     "actions": {
       "reply": "Antworten",
@@ -1435,7 +1437,8 @@
       "edit": "Bearbeiten",
       "deleteForMe": "Für mich löschen",
       "deleteForBoth": "Für beide löschen",
-      "resend": "Erneut senden"
+      "resend": "Erneut senden",
+      "report": "Nachricht melden"
     },
     "delivery": {
       "inDelivery": "in Zustellung",
@@ -1548,6 +1551,59 @@
       "appOnlyUnknown": "Keines deiner Geräte meldet diese Datei. Ob eines sie doch hat, kann nur die Aregoland-App nachsehen.",
       "none": "Die Datei liegt auf keinem deiner Geräte.",
       "failed": "Kein Gerät hat die Datei geschickt."
+    },
+    "report": {
+      "titleMessage": "Nachricht melden",
+      "titlePerson": "{{name}} melden",
+      "titleGroup": "Gruppe melden",
+      "intro": "Geht direkt an das Aregoland-Team. {{name}} erfährt nicht, dass du gemeldet hast. Alles unten ist freiwillig.",
+      "introGroup": "Geht direkt an das Aregoland-Team. Niemand in der Gruppe erfährt, dass du gemeldet hast. Alles unten ist freiwillig.",
+      "reportedLabel": "Gemeldete Nachricht",
+      "earlierLabel": "Nachrichten davor mitschicken",
+      "messagesLabel": "Nachrichten mitschicken",
+      "you": "Du",
+      "showOlder_one": "Ältere Nachrichten zeigen ({{count}})",
+      "showOlder_other": "Ältere Nachrichten zeigen ({{count}})",
+      "readableMessage_zero": "Diese Nachricht geht lesbar an uns. Sonst nichts aus eurem Chat.",
+      "readableMessage_one": "Diese Nachricht und {{count}} weitere gehen lesbar an uns. Sonst nichts aus eurem Chat.",
+      "readableMessage_other": "Diese Nachricht und {{count}} weitere gehen lesbar an uns. Sonst nichts aus eurem Chat.",
+      "readableMessages_one": "{{count}} Nachricht geht lesbar an uns. Sonst nichts aus eurem Chat.",
+      "readableMessages_other": "{{count}} Nachrichten gehen lesbar an uns. Sonst nichts aus eurem Chat.",
+      "readableNone": "Keine Nachricht geht an uns. Aus eurem Chat nur Name und AL-ID.",
+      "readableNoneGroup": "Keine Nachricht geht an uns. Aus eurem Chat nur der Name der Gruppe.",
+      "reasonsLabel": "Warum meldest du?",
+      "reasonsHint": "(freiwillig, mehrere möglich)",
+      "reason": {
+        "insult": "Beleidigung oder Belästigung",
+        "spam": "Spam oder Betrug",
+        "inappropriate": "Nacktbilder, Gewalt oder anderes Unangemessenes",
+        "threat": "Drohung oder Gefahr",
+        "mobbing": "Mobbing",
+        "other": "Etwas anderes"
+      },
+      "dangerTitle": "Ist jemand gerade in Gefahr?",
+      "dangerBody": "Ruf sofort 110 (Polizei) oder 112. Wir lesen deine Meldung, aber nicht sofort.",
+      "noteLabel": "Möchtest du noch etwas sagen? (freiwillig)",
+      "alsoBlock": "{{name}} auch blockieren",
+      "alsoBlockHint": "Kann dir dann nicht mehr schreiben oder anrufen.",
+      "send": "Meldung senden",
+      "sending": "Wird gesendet …",
+      "refusalOffline": "Server nicht erreichbar. Bitte versuche es später.",
+      "refusalTooLarge": "Zu viele Fotos und Videos auf einmal. Wähle weniger Nachrichten aus.",
+      "refusalTooLong": "Deine Notiz ist zu lang.",
+      "refusalLimit": "Du hast heute schon viele Meldungen geschickt. Bitte versuche es morgen wieder.",
+      "sentTitle": "Danke. Deine Meldung ist bei uns.",
+      "sentBody": "Wir schauen sie uns an. {{name}} erfährt nicht, dass du gemeldet hast.",
+      "sentBodyGroup": "Wir schauen sie uns an. Niemand in der Gruppe erfährt, dass du gemeldet hast.",
+      "sentWhere": "Unsere Antwort findest du unter Hilfe › Meine Anliegen › Weitere Anliegen.",
+      "sentBlocked": "{{name}} ist blockiert.",
+      "done": "Fertig",
+      "kind": {
+        "photo": "Foto",
+        "voice": "Sprachnachricht",
+        "video": "Video",
+        "file": "Datei"
+      }
     }
   },
   "people": {
@@ -1556,7 +1612,8 @@
     "blockContact": "Blockieren",
     "removeConfirmTitle": "{{name}} entfernen?",
     "removeConfirmFinal": "{{name}} ist danach von deinen Geräten weg, euer Chat- und Anrufverlauf auf diesem Gerät auch.",
-    "removeConfirmDesc": "Der Kontakt verschwindet von deinen Geräten. Auf diesem Gerät werden dabei auch euer Chatverlauf und der Anrufverlauf gelöscht — das lässt sich nicht rückgängig machen. Bei der anderen Person ändert sich nichts, sie erfährt es auch nicht. Willst du wieder chatten, füge sie einfach erneut hinzu."
+    "removeConfirmDesc": "Der Kontakt verschwindet von deinen Geräten. Auf diesem Gerät werden dabei auch euer Chatverlauf und der Anrufverlauf gelöscht — das lässt sich nicht rückgängig machen. Bei der anderen Person ändert sich nichts, sie erfährt es auch nicht. Willst du wieder chatten, füge sie einfach erneut hinzu.",
+    "reportContact": "{{name}} melden"
   },
   "addContact": {
     "title": "Kontakt hinzufügen",
@@ -5385,6 +5442,7 @@
     "officialPrivacyS11P3": "Damit die Antwort dich erreicht, merkt sich unser App-Server zu deinem Anliegen eine zufällige Ticket-Nummer und deine Aregoland-ID. Die Antwort wird gelöscht, sobald dein Gerät sie abgeholt hat; Ticket-Nummer und Aregoland-ID einen Tag danach, spätestens nach 30 Tagen. Aus den Sicherungen des App-Servers verschwinden sie spätestens 7 Tage später. Außerdem zählt der Server je Tag, wie viele Anliegen eingehen — ohne zu speichern, von wem.",
     "officialPrivacyS11P4": "Wer dein Anliegen liest: ein KI-Modell, das auf einem eigenen Rechner von Aregoland läuft — kein externer KI-Anbieter, keine Weitergabe, kein Training fremder Modelle. Es liest nur deinen Text, nicht deine Anhänge und nicht deine Aregoland-ID, ordnet dein Anliegen ein und entwirft eine Antwort aus der Bedienungsanleitung. Jede Antwort liest ein Mensch aus unserem Team und gibt sie frei, bevor sie dich erreicht; ohne diese Freigabe geht nichts an dich. Deine Anhänge sieht nur unser Team. An Dritte geben wir nichts weiter.",
     "officialPrivacyS11P4b": "Neu und noch nicht ausführlich beschrieben — wird bei der Überarbeitung dieser Erklärung genauer gefasst: Schaltest du beim Schreiben „Diagnose mitsenden“ ein, geht mit diesem einen Anliegen der Diagnose-Mitschnitt deines Geräts mit (technische Schritte, gekürzte Kennungen, App-Version und Gerätemodell, kein Inhalt deiner Nachrichten); er wird wie ein Anhang behandelt. Eine Nachfrage zu einer Antwort hängen wir an dasselbe Anliegen; sie wird genauso gespeichert und gelöscht wie das Anliegen. Tippst du in der Hilfe bei „Hast du gefunden, was du suchst?“ auf Ja oder Nein, zählen wir dein Suchwort, das Kapitel und deine Antwort — ohne Namen und ohne Kennung, nach 90 Tagen gelöscht.",
+    "officialPrivacyS11P4c": "„Melden“: Meldest du eine Nachricht, eine Person oder eine Gruppe, geht an uns, was du dabei auswählst — die gemeldete Nachricht und die Nachrichten, die du mitschickst, mit Fotos, Sprachnachrichten und Videos im Original, mit Absender, Uhrzeit und AL-IDs —, dazu deine Gründe und deine Notiz. Das lesen wir; die gemeldete Person erfährt davon nichts. Die Meldung liegt wie ein Anliegen im Ticket-System und wird wie dieses gelöscht.",
     "officialPrivacyS11P5": "Deine Rechte aus Abschnitt 8 gelten auch hier. Was der App-Server zu deinen Anliegen gespeichert hat, ist Teil des Datenexports, den du in der App anfordern kannst.",
     "officialPrivacyDate": "Stand: 15. Oktober 2026",
     "officialPrivacyDevTitle": "12. Wir bauen noch",

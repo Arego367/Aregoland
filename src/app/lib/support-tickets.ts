@@ -73,6 +73,13 @@ export interface SupportTicket {
   issue?: number;
   /** 3295n — „Nein, nachfragen": the follow-ups in the same request, each with its answer once it came. */
   followups?: SupportFollowup[];
+  /**
+   * 3375bi — a „Melden" ticket (POST /support/report), named by whom it
+   * reported. It never stands in the support list: reports live behind
+   * „Weitere Anliegen" (card 0.1.104), and an answer to one brings no toast
+   * that would open the support window on it.
+   */
+  report?: { name: string };
 }
 
 export interface SupportFollowup {
@@ -119,7 +126,18 @@ function isTicket(v: unknown): v is SupportTicket {
 
 /** The requests the list shows — removed ones left out. */
 export function loadSupportTickets(): SupportTicket[] {
-  return loadAllSupportTickets().filter((t) => !t.hidden);
+  return loadAllSupportTickets().filter((t) => !t.hidden && !t.report);
+}
+
+/** 3375bi — the report tickets, newest last (they are shown behind „Weitere Anliegen", 0.1.104). */
+export function loadReportTickets(): SupportTicket[] {
+  return loadAllSupportTickets().filter((t) => !t.hidden && t.report);
+}
+
+/** 3375bi — a report went out and has its ticket: its answer comes back to it, out of the support list. */
+export function recordReportTicket(ticket: string, name: string, issue: number | null = null): void {
+  const rest = loadAllSupportTickets().filter((t) => t.ticket !== ticket);
+  save([...rest, { ticket, text: null, sentAt: Date.now(), report: { name }, ...(issue ? { issue } : {}) }]);
 }
 
 function loadAllSupportTickets(): SupportTicket[] {
@@ -244,6 +262,12 @@ export function mergeAnswers(
         hit.followups = hit.followups!.map((f) => (f === pending ? { ...f, answer } : f));
       } else {
         hit.answer = answer;
+      }
+      // 3375bi: a report's answer stays unread for „Weitere Anliegen", but it
+      // opens no support thread — it is no request of the support list.
+      if (hit.report) {
+        const i = neuTickets.indexOf(a.ticket);
+        if (i >= 0) neuTickets.splice(i, 1);
       }
     } else {
       next.push({ ticket: a.ticket, text: null, sentAt: a.answeredAt, answer, unread: true });

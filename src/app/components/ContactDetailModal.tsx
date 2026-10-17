@@ -12,8 +12,11 @@ import {
 } from "@/app/components/ui/AppDialog";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink
+  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink, Flag
 } from "lucide-react";
+import ReportSheet from "@/app/components/ReportSheet";
+import { loadHistory } from "@/app/lib/chats";
+import { deriveRoomId } from "@/app/auth/share";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
 import { SCREEN_EDGE } from "@/app/components/AppHeader";
@@ -72,6 +75,8 @@ function childLabel(child: Pick<CachedLinkedChild, 'childId' | 'displayName' | '
 
 export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, onStartChat, onStartCall, onRemoveContact, onBlockContact }: ContactDetailModalProps) {
   const { t } = useTranslation();
+  // 3375bi — the report window for this contact (0.1.104).
+  const [reportOpen, setReportOpen] = useState(false);
   const [showListSelector, setShowListSelector] = useState(false);
   const [comingSoon, setComingSoon] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
@@ -896,7 +901,32 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     <span>{t('people.blockContact')}</span>
                   </Button>
                 )}
+                {/* 3375bi — „<Vorname> melden" under „Blockieren" (0.1.104). */}
+                <Button
+                  variant="soft"
+                  tone="danger"
+                  block
+                  onClick={() => setReportOpen(true)}
+                >
+                  <Flag size={18} aria-hidden="true" />
+                  <span>{t('people.reportContact', { name: sharedName.split(' ')[0] })}</span>
+                </Button>
               </div>
+            )}
+            {reportOpen && (
+              <ReportSheet
+                open
+                onClose={() => setReportOpen(false)}
+                target={{ kind: "person", name: sharedName, deviceId: contact.id }}
+                firstName={sharedName.split(' ')[0]}
+                history={(() => {
+                  const me = loadIdentity()?.deviceId;
+                  return me ? loadHistory(deriveRoomId(me, contact.id)) : [];
+                })()}
+                senderOf={() => ({ name: sharedName, deviceId: contact.id })}
+                canBlock={!isBlocked(contact.id)}
+                onBlocked={() => { onBlockContact?.(contact.id); onClose(); }}
+              />
             )}
           </div>
 

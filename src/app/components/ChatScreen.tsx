@@ -3,7 +3,7 @@ import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
@@ -69,6 +69,8 @@ import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
+import ReportSheet from './ReportSheet';
+import type { ReportTarget } from '@/app/lib/report-send';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
@@ -951,6 +953,10 @@ export default function ChatScreen({
     if (!raw) return null;
     return isDeviceId(raw) ? t('menschen.unknownLabel') : raw;
   }, [isGroup, groupSenderNames, t]);
+
+  // 3375bi — „Melden" (0.1.104): the chat menu reports the person or the
+  // group, the message menu one message of somebody else.
+  const [reportOpen, setReportOpen] = useState<{ reported: Message | null } | null>(null);
 
   // 68: Chat-Kopf nutzt dieselbe geteilte Profil-Quelle wie das Kontakt-Detail
   // (63a/63c) — Name, Bild und Status-Text aus getSharedContactProfile, Fallback
@@ -2559,6 +2565,13 @@ export default function ChatScreen({
             onClick: () => openClearDialog(),
             separatorBefore: true,
           },
+          // 3375bi: above „Blockieren"; in a group (no „Blockieren") under „Chatverlauf löschen".
+          {
+            id: "report",
+            label: isGroup ? t('chat.menu.reportGroup') : t('chat.menu.report'),
+            icon: Flag,
+            onClick: () => setReportOpen({ reported: null }),
+          },
           ...(!isGroup && !isBlocked(chatId)
             ? [{ id: "block", label: t('chat.menu.block'), icon: Ban, onClick: () => { blockContact(chatId); onBack(); } }]
             : []),
@@ -2985,6 +2998,10 @@ export default function ChatScreen({
                 ...(msg.sender === 'me' && !membershipEnded
                   ? [{ id: 'edit', label: t('chat.actions.edit'), icon: Pencil, onClick: () => handleEdit(msg) }]
                   : []),
+                // 3375bi — only a message of somebody else can be reported (0.1.104).
+                ...(msg.sender === 'them'
+                  ? [{ id: 'report', label: t('chat.actions.report'), icon: Flag, onClick: () => setReportOpen({ reported: msg }) }]
+                  : []),
                 // Löschen flach statt seitlichem Untermenü — Flyouts werden auf
                 // schmalen Handy-Schirmen am Rand abgeschnitten (der Menü-Baustein
                 // 0.1.33 kennt darum gar keine seitlichen Untermenüs).
@@ -3327,6 +3344,32 @@ export default function ChatScreen({
         />
       )}
 
+
+      {/* 3375bi — „Melden" (0.1.104). */}
+      {reportOpen && (() => {
+        const reported = reportOpen.reported;
+        const senderOf = (m: Message) => isGroup
+          ? { name: groupSenderLabelFor(m) ?? t('menschen.unknownLabel'), deviceId: m.senderDeviceId ?? null }
+          : { name: displayName, deviceId: chatId };
+        const person = reported ? senderOf(reported) : null;
+        const target: ReportTarget = reported
+          ? { kind: 'message', name: person!.name, deviceId: person!.deviceId }
+          : isGroup ? { kind: 'group', name: displayName } : { kind: 'person', name: displayName, deviceId: chatId };
+        const firstName = target.kind === 'group' ? target.name : target.name.split(' ')[0];
+        return (
+          <ReportSheet
+            open
+            onClose={() => setReportOpen(null)}
+            target={target}
+            firstName={firstName}
+            history={messages}
+            reported={reported}
+            senderOf={senderOf}
+            canBlock={!!target.deviceId && !isBlocked(target.deviceId)}
+            onBlocked={() => { if (!isGroup) onBack(); }}
+          />
+        );
+      })()}
 
       {/* Kamera-Capture Overlay */}
       <AnimatePresence>
