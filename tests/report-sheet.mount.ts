@@ -26,13 +26,19 @@ const msg = (id: string, sender: 'me' | 'them', text: string, at: number, extra:
 });
 
 /** The sheet alone, for a reported message with 8 messages before it. */
-export async function mountSheet(opts: { canBlock: boolean }): Promise<void> {
+/** A tiny real JPEG (1×1, white) as the photo of a message — its original travels as these bytes. */
+export const TINY_JPEG_B64 = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+export async function mountSheet(opts: { canBlock: boolean; withPhoto?: boolean }): Promise<void> {
   await i18n.changeLanguage('de');
   setSessionToken('test-session-token');
   root?.unmount();
   const t0 = Date.UTC(2026, 9, 17, 18, 0, 0);
   const history: StoredMessage[] = [];
   for (let i = 1; i <= 8; i++) history.push(msg(`m${i}`, i % 2 ? 'them' : 'me', `Nachricht ${i}`, t0 + i * 60_000));
+  if (opts.withPhoto) {
+    history[history.length - 1] = msg('m8', 'them', '', t0 + 8 * 60_000, { type: 'image', fileMime: 'image/jpeg', fileName: 'bild.jpg', fileData: `data:image/jpeg;base64,${TINY_JPEG_B64}` });
+  }
   const reported = msg('bad', 'them', 'Du bist dumm', t0 + 9 * 60_000);
   history.push(reported);
   (window as unknown as { __reportBlocked: number }).__reportBlocked = 0;

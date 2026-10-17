@@ -13,7 +13,7 @@
  * is not sent; „Löschen" with the two-stage delete (0.1.8).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Flag, Send, Trash2, FileText, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Flag, Send, Trash2, FileText, ShieldCheck, Share2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -33,6 +33,7 @@ import {
 } from "@/app/lib/support-tickets";
 import { postReport, REPORT_REASONS } from "@/app/lib/report-send";
 import { newSupportRequestId } from "@/app/lib/support-message";
+import { buildReportFiles, shareReportFiles } from "@/app/lib/report-share";
 
 type Entry =
   | { kind: "saved"; id: string; at: number; rep: SavedReport; ticket: SupportTicket | null }
@@ -174,6 +175,8 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [requestId] = useState(() => newSupportRequestId());
+  const [sharing, setSharing] = useState(false);
+  const [shareRefusal, setShareRefusal] = useState<string | null>(null);
   const ticket = entry.ticket;
   const rep = entry.kind === "saved" ? entry.rep : null;
   const sentAt = rep ? rep.sentAt : entry.at;
@@ -195,6 +198,21 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
     if (r.ok) await markSavedReportSent(rep.id, r.ticket).catch(() => undefined);
     else setRefusal(r.reason === "too-large" ? t("chat.report.refusalTooLarge") : t("chat.report.refusalOffline"));
     setBusy(false);
+  };
+
+  /** 3375bl — „Als Datei teilen": a PDF and a ZIP of the originals (report-share.ts). */
+  const share = async () => {
+    if (!rep || sharing) return;
+    setSharing(true);
+    setShareRefusal(null);
+    try {
+      const files = await buildReportFiles(rep, t as never, appLocale());
+      await shareReportFiles(files, t("help.reportRowTitle", { name: rep.target.name }));
+    } catch {
+      setShareRefusal(t("help.reportShareFailed"));
+    } finally {
+      setSharing(false);
+    }
   };
 
   const remove = async () => {
@@ -291,6 +309,15 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                   {busy ? t("chat.report.sending") : t("help.reportSendNow")}
                 </Button>
                 <InlineError>{refusal}</InlineError>
+              </>
+            )}
+            {rep && (
+              <>
+                <Button variant="secondary" block onClick={() => void share()} disabled={sharing}>
+                  <Share2 size={18} aria-hidden="true" />
+                  {sharing ? t("help.reportSharing") : t("help.reportShare")}
+                </Button>
+                <InlineError>{shareRefusal}</InlineError>
               </>
             )}
             <Button variant="soft" tone="danger" block onClick={() => setConfirmDelete(true)}>

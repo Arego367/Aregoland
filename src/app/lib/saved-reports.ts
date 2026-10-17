@@ -233,7 +233,19 @@ export async function markSavedReportSent(id: string, ticket: string | null, at 
  * as it stands; a confirmation that does not reach us is asked again the next
  * time (the report's view does). Returns the report as it stands now.
  */
-export async function ensureSavedReportProof(rep: SavedReport, items?: ReadonlyArray<ReportItem>): Promise<SavedReport> {
+const proving = new Map<string, Promise<SavedReport>>();
+export function ensureSavedReportProof(rep: SavedReport, items?: ReadonlyArray<ReportItem>): Promise<SavedReport> {
+  // One at a time per report: the window and the view may both ask.
+  const running = proving.get(rep.id);
+  if (running) return running;
+  const run = proveOnce(rep, items).finally(() => proving.delete(rep.id));
+  proving.set(rep.id, run);
+  return run;
+}
+
+async function proveOnce(rep: SavedReport, items?: ReadonlyArray<ReportItem>): Promise<SavedReport> {
+  // Read again: an earlier run may have finished since the caller read it.
+  rep = (await getSavedReport(rep.id)) ?? rep;
   let proof = rep.proof ?? null;
   if (!proof) {
     const fingerprint = await reportFingerprint({

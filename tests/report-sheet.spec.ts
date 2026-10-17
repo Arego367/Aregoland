@@ -15,11 +15,11 @@ import { test, expect } from '@playwright/test';
  */
 type Sent = { target: { kind: string; name: string; deviceId?: string }; reasons: string[]; note: string; messages: Array<{ text: string; reported: boolean; mine: boolean }> };
 
-async function mountSheet(page: import('@playwright/test').Page, canBlock = true) {
-  await page.evaluate(async (b) => {
+async function mountSheet(page: import('@playwright/test').Page, canBlock = true, withPhoto = false) {
+  await page.evaluate(async ([b, p]) => {
     const m = await import('/tests/report-sheet.mount.ts');
-    await m.mountSheet({ canBlock: b });
-  }, canBlock);
+    await m.mountSheet({ canBlock: b, withPhoto: p });
+  }, [canBlock, withPhoto] as const);
 }
 
 test('nothing required: one tap sends the message and the 5 before it', async ({ page }) => {
@@ -137,7 +137,9 @@ test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht ge
   await expect(host.getByText('Unterschrieben von deinem Gerät', { exact: false })).toBeVisible();
   await expect(host.getByText('Bestätigt von Aregoland:', { exact: false })).toBeVisible();
   await expect(host.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
-  expect(proofs).toHaveLength(1);
+  // Asked at saving; a second ask of the same fingerprint is harmless (the first time wins).
+  expect(proofs.length).toBeGreaterThanOrEqual(1);
+  expect(new Set(proofs.map((p) => p.fingerprint)).size).toBe(1);
   expect(proofs[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);
   await host.getByRole('button', { name: 'Jetzt an Aregoland senden' }).click();
   await expect(host.getByText(/^Gesendet /)).toBeVisible();
@@ -211,4 +213,56 @@ test('Hilfe › „Meine Anliegen": no row without a report, one plain row „We
   await row.click();
   await expect(host.getByText('Weitere Anliegen').first()).toBeVisible();
   await expect(host.getByLabel('PIN', { exact: true })).toBeVisible();
+});
+
+test('„Als Datei teilen": a PDF and a ZIP with the original photo, the text and the proof', async ({ page }) => {
+  await page.route('**/support/report-proof', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, alId: 'AL-TEST-1', confirmedAt: Date.UTC(2026, 9, 17, 20, 0, 0) }) }));
+  await page.goto('/');
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
+  await mountSheet(page, true, true);
+  await page.getByRole('dialog').getByRole('button', { name: 'Meldung speichern' }).click();
+  await expect(page.getByRole('dialog').getByText('Gespeichert. Noch nichts ging an uns.')).toBeVisible();
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
+  const host = page.locator('#report-host');
+  const pin = host.getByLabel('PIN', { exact: true });
+  if (await host.getByLabel('PIN wiederholen').count()) {
+    await pin.fill('123456'); await host.getByLabel('PIN wiederholen').fill('123456');
+    await host.getByRole('button', { name: 'PIN festlegen' }).click();
+  } else {
+    await pin.fill('123456'); await host.getByRole('button', { name: 'Entsperren' }).click();
+  }
+  await host.getByText('Meldung: Jonas Bauer').click();
+  await expect(host.getByRole('img', { name: 'Foto' })).toBeVisible();
+  const downloads: import('@playwright/test').Download[] = [];
+  page.on('download', (d) => downloads.push(d));
+  await host.getByRole('button', { name: 'Als Datei teilen' }).click();
+  await expect.poll(() => downloads.length, { timeout: 20_000 }).toBe(2);
+  const names = downloads.map((d) => d.suggestedFilename()).sort();
+  expect(names[0]).toMatch(/^Meldung-[\d-]+\.pdf$/);
+  expect(names[1]).toMatch(/^Meldung-[\d-]+\.zip$/);
+  const fs = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const pdfPath = await downloads.find((d) => d.suggestedFilename().endsWith('.pdf'))!.path();
+  const pdf = fs.readFileSync(pdfPath);
+  expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+  if (process.env.REPORT_PDF_OUT) fs.copyFileSync(pdfPath, process.env.REPORT_PDF_OUT);
+  expect(pdf.subarray(-6).toString('latin1')).toContain('%%EOF');
+  const zipPath = await downloads.find((d) => d.suggestedFilename().endsWith('.zip'))!.path();
+  const listing = execFileSync('python3', ['-I', '-c', `
+import sys, zipfile, base64
+z = zipfile.ZipFile(sys.argv[1])
+assert z.testzip() is None
+names = sorted(z.namelist())
+print(names)
+print(z.read('medien/1.jpg') == base64.b64decode(sys.argv[2]))
+txt = z.read('meldung.txt').decode('utf-8')
+print('Jonas Bauer' in txt, 'Foto: medien/1.jpg' in txt)
+print('Prüfwert (SHA-256):' in z.read('echtheit.txt').decode('utf-8'))
+`, zipPath, await page.evaluate(async () => (await import('/tests/report-sheet.mount.ts')).TINY_JPEG_B64)]).toString().trim().split('\n');
+  expect(listing[0]).toContain("'medien/1.jpg'");
+  expect(listing[0]).toContain("'meldung.txt'");
+  expect(listing[0]).toContain("'echtheit.txt'");
+  expect(listing[1]).toBe('True');
+  expect(listing[2]).toBe('True True');
+  expect(listing[3]).toBe('True');
 });

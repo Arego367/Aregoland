@@ -7129,7 +7129,10 @@
     "reportProofConfirmed": "Bestätigt von Aregoland: {{when}}. Bei uns liegt nur der Prüfwert mit Zeit und AL-ID, kein Inhalt.",
     "reportProofPending": "Die Bestätigung von Aregoland steht noch aus. Sie wird nachgeholt, sobald dein Gerät uns erreicht.",
     "reportProofWhat": "Mit diesem Prüfwert können wir bestätigen, dass die Meldung echt und seit diesem Zeitpunkt unverändert ist, wenn du sie uns schickst oder zeigst.",
-    "reportProofNone": "Diese Meldung trägt noch keinen Prüfwert. Er wird erstellt, sobald dein Gerät sie unterschreiben kann."
+    "reportProofNone": "Diese Meldung trägt noch keinen Prüfwert. Er wird erstellt, sobald dein Gerät sie unterschreiben kann.",
+    "reportShare": "Als Datei teilen",
+    "reportSharing": "Wird vorbereitet …",
+    "reportShareFailed": "Die Dateien ließen sich nicht erstellen. Bitte versuche es noch einmal."
   },
   "menschen": {
     "title": "Menschen",
