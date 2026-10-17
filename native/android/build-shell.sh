@@ -19,6 +19,7 @@
 #                   distribution the Tauri build already downloaded under
 #                   ~/.gradle/wrapper/dists is taken — no wrapper jar in the repo.
 #   ANDROID_HOME    default /opt/android-sdk, as in desktop/android-release.sh.
+#   SHELL_APK_OUT   a folder the APK is copied into (scripts/seat-build.sh, 3381).
 set -euo pipefail
 
 # The V8 compile cache belongs on the disk, not in /tmp (1481; the reason stands
@@ -92,6 +93,13 @@ OUT="${OUT_DIR}/${OUT_NAME}"
 cp "${APK}" "${OUT}"
 SHA="$(sha256sum "${OUT}" | cut -d' ' -f1)"
 log "built ${OUT_NAME} ($(du -h "${OUT}" | cut -f1), sha256 ${SHA})"
+
+# 3381: a seat's build check (scripts/seat-build.sh) keeps the APK — the
+# folder above is removed on exit.
+if [[ -n "${SHELL_APK_OUT:-}" ]]; then
+  cp "${OUT}" "${SHELL_APK_OUT}/${OUT_NAME}"
+  log "kept in ${SHELL_APK_OUT}/${OUT_NAME}"
+fi
 
 [[ "${NATIVE_PUBLISH:-0}" == "1" ]] || { log "NATIVE_PUBLISH not set — not published."; exit 0; }
 

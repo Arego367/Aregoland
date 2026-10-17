@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# ────────────────────────────────────────────────────────────────────
+# A SEAT'S BUILD CHECK on the build server (cover sheet 3381).
+#
+#   scripts/seat-build.sh <kinds> <out-dir>
+#
+#   kinds   comma list, each one at most once, in this order:
+#             rust     desktop/rust-tests.sh (cargo test of desktop/src-tauri)
+#             android  the Tauri debug APK, aarch64, plus the plugin's Gradle
+#                      logic checks (the same two android-release.sh runs)
+#             shell    the Kotlin test shell (native/android/build-shell.sh)
+#             windows  the NSIS installer, cross-built with cargo-xwin
+#             linux    the AppImage
+#   out-dir one folder per run: <kind>.log, the built files, summary
+#
+# Run by .forgejo/workflows/seat-build.yml as `build-check`, an account
+# without root, sudo, ssh key or token — the commit may be a builder's work
+# that is not on `main` yet (CC pushes it to check/<id>). Everything it
+# writes stays in that account's home; the toolchains are the build server's
+# shared, read-only ones under SEAT_BUILD_SHARED. Nothing is signed for
+# release, nothing is published: debug APKs and an installer without updater
+# signatures, for the test devices only.
+#
+# What CC reads from the job log (server/seatBuild.ts):
+#   [seat-build] <kind>: green (<s> s) | red (<s> s)
+#   [seat-build] artifact <kind> <file> <bytes> <sha256>
+#   [seat-build] RESULT green|red
+# On red, the end of that kind's log is printed between
+#   [seat-build] --- <kind> log end ---   and   [seat-build] --- end ---
+# ────────────────────────────────────────────────────────────────────
+set -uo pipefail
+
+KINDS=${1:-}
+OUT=${2:-}
+[[ -n "$KINDS" && -n "$OUT" ]] || { echo "usage: scripts/seat-build.sh <kinds> <out-dir>" >&2; exit 2; }
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TAURI_DIR="$REPO_ROOT/desktop/src-tauri"
+SHARED=${SEAT_BUILD_SHARED:-/mnt/HC_Volume_106260231/build}
+mkdir -p "$OUT" || exit 2
+
+log() { printf '[seat-build] %s\n' "$*"; }
+
+# ── tools: the shared toolchains, read-only; caches and targets are ours ──
+# shellcheck source=/dev/null
+. "$REPO_ROOT/toolchain.lock"
+export RUSTUP_HOME="$SHARED/rustup"
+export CARGO_HOME="$HOME/.cargo"
+export PATH="$SHARED/cargo/bin:$PATH"
+export ANDROID_HOME="$SHARED/android-sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/$AREGOLAND_TOOLCHAIN_NDK"
+export ANDROID_NDK_ROOT="$NDK_HOME"
+JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+export JAVA_HOME
+export XWIN_CACHE_DIR="$HOME/.cache/cargo-xwin"
+export XWIN_ACCEPT_LICENSE=1
+export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"
+# Beside deploys and releases on 8 cores: half of them.
+export CARGO_BUILD_JOBS=4
+export CI=true
+COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+SHORT=${COMMIT:0:12}
+SOURCE_DATE_EPOCH="$(git -C "$REPO_ROOT" log -1 --format=%ct)"
+export SOURCE_DATE_EPOCH
+
+# ── room on the volume: our own build trees go first, never anybody else's ──
+frei_gb() { df -P -BG "$HOME" | awk 'NR==2 { sub("G", "", $4); print $4 }'; }
+if [ "$(frei_gb)" -lt 12 ]; then
+	log "only $(frei_gb) GB free — removing this account's build trees first"
+	rm -rf "$TAURI_DIR/target" "$TAURI_DIR/gen/android" "$REPO_ROOT"/native/android/*/build
+fi
+if [ "$(frei_gb)" -lt 8 ]; then
+	log "only $(frei_gb) GB free on the build volume — not a code error, nothing was built"
+	log "RESULT red"
+	exit 1
+fi
+
+ablegen() { # kind source name → copied into OUT under name, announced
+	cp "$2" "$OUT/.$3.part" && mv "$OUT/.$3.part" "$OUT/$3" || return 1
+	log "artifact $1 $3 $(stat -c %s "$OUT/$3") $(sha256sum "$OUT/$3" | cut -d' ' -f1)"
+}
+
+# ── the kinds ────────────────────────────────────────────────────────────
+web() {
+	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
+}
+
+kind_rust() {
+	"$REPO_ROOT/desktop/rust-tests.sh"
+}
+
+kind_android() {
+	cd "$TAURI_DIR" || return 1
+	rm -rf gen/android
+	cargo tauri android init || return 1
+	cargo tauri icon icons/icon.png || return 1
+	cargo tauri android build --apk --debug --target aarch64 || return 1
+	# The plugin's Gradle module exists only after the Rust build wrote
+	# tauri.settings.gradle — the same order as android-release.sh.
+	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik ) || return 1
+	local apk
+	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
+	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
+	ablegen android "$apk" "aregoland-tauri-debug-$SHORT.apk"
+}
+
+kind_shell() {
+	SHELL_APK_OUT="$OUT" bash "$REPO_ROOT/native/android/build-shell.sh" || return 1
+	local f
+	for f in "$OUT"/aregoland-kotlin-test-*.apk; do
+		[ -f "$f" ] && log "artifact shell $(basename "$f") $(stat -c %s "$f") $(sha256sum "$f" | cut -d' ' -f1)"
+	done
+	return 0
+}
+
+ohne_updater='{"bundle":{"createUpdaterArtifacts":false}}'
+
+kind_windows() {
+	cd "$TAURI_DIR" || return 1
+	cargo tauri icon icons/icon.png || return 1
+	rm -f target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+	cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc --config "$ohne_updater" || return 1
+	local f
+	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | head -n 1)
+	[ -n "$f" ] || { log "no *-setup.exe under target/x86_64-pc-windows-msvc/release/bundle/nsis"; return 1; }
+	ablegen windows "$f" "aregoland-windows-$SHORT-setup.exe"
+}
+
+kind_linux() {
+	cd "$TAURI_DIR" || return 1
+	cargo tauri icon icons/icon.png || return 1
+	rm -f target/release/bundle/appimage/*.AppImage
+	cargo tauri build --bundles appimage --config "$ohne_updater" || return 1
+	local f
+	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | head -n 1)
+	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
+	ablegen linux "$f" "aregoland-linux-$SHORT.AppImage"
+}
+
+export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
+export -f log ablegen kind_rust kind_android kind_shell kind_windows kind_linux
+
+# ── run them ─────────────────────────────────────────────────────────────
+declare -A gewollt=()
+IFS=',' read -r -a liste <<<"$KINDS"
+for k in "${liste[@]}"; do
+	case "$k" in
+		rust | android | shell | windows | linux) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, shell, windows, linux)"; log "RESULT red"; exit 2 ;;
+	esac
+done
+
+log "commit $COMMIT, kinds $KINDS, as $(id -un), $(frei_gb) GB free"
+gesamt=green
+
+schluss() { # kind rc seconds
+	if [ "$2" -eq 0 ]; then
+		log "$1: green ($3 s)"
+	else
+		gesamt=red
+		log "$1: red ($3 s)"
+		log "--- $1 log end ---"
+		tail -n 80 "$OUT/$1.log"
+		log "--- end ---"
+	fi
+}
+
+if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[windows]:-}${gewollt[linux]:-}" ]]; then
+	t=$SECONDS
+	( web ) >"$OUT/web.log" 2>&1
+	rc=$?
+	schluss web "$rc" $((SECONDS - t))
+	if [ "$rc" -ne 0 ]; then
+		log "the web bundle is red — rust, android, windows and linux need it and were not built"
+		unset 'gewollt[rust]' 'gewollt[android]' 'gewollt[windows]' 'gewollt[linux]'
+	fi
+fi
+
+for k in rust android shell windows linux; do
+	[ -n "${gewollt[$k]:-}" ] || continue
+	t=$SECONDS
+	log "$k: building…"
+	# Each kind in its own bash (its cd stays inside), 45 min at most; the log
+	# goes to the file, the artifact lines to the job log as well.
+	timeout -k 60s 2700s bash -c "kind_$k" >"$OUT/$k.log" 2>&1
+	rc=$?
+	[ "$rc" -eq 124 ] && echo "[seat-build] $k ran over 45 min and was stopped" >>"$OUT/$k.log"
+	grep '^\[seat-build\] artifact ' "$OUT/$k.log" || true
+	schluss "$k" "$rc" $((SECONDS - t))
+done
+
+log "RESULT $gesamt"
+[ "$gesamt" = green ]

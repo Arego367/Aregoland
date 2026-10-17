@@ -1,0 +1,54 @@
+# Install the APKs of a seat's build check on the laptop's phones (cover sheet
+# 3381). The folder comes from `kz-build-fetch <run>`: devices\ and the built
+# files in artifacts\.
+#
+#   kz-device laptop start <folder> install-apk [serial|all] [replace]
+#
+#   serial   one device (default: RZGL618P50X, the Galaxy A17); `all` = every
+#            device adb lists, the emulators included
+#   replace  if the phone holds the same app signed with another key (the
+#            Play build), uninstall it first — ITS DATA ON THE PHONE IS LOST.
+#            Without it such an install stays red and says so.
+#
+# Afterwards: the app's package line and a screenshot of each device.
+$ErrorActionPreference = 'Continue'
+$ziel = 'RZGL618P50X'
+$ersetzen = $false
+foreach ($a in $args) {
+	if ($a -eq 'replace') { $ersetzen = $true } else { $ziel = $a }
+}
+$adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
+if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
+if (-not $adb) { 'no adb on this laptop'; exit 2 }
+
+$apks = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*.apk' -ErrorAction SilentlyContinue)
+if ($apks.Count -eq 0) { 'no artifacts\*.apk in the sent folder - fetch the run with kz-build-fetch first'; exit 2 }
+
+$da = @(& $adb devices | Select-Object -Skip 1 | ForEach-Object { $p = $_ -split "`t"; if ($p.Count -eq 2 -and $p[1] -eq 'device') { $p[0] } })
+if ($ziel -eq 'all') { $geraete = $da } else { $geraete = @($ziel) }
+if ($geraete.Count -eq 0) { 'no device attached'; & $adb devices -l; exit 2 }
+
+$rc = 0
+foreach ($g in $geraete) {
+	if ($da -notcontains $g) { "${g}: not attached (adb lists: $($da -join ', '))"; $rc = 1; continue }
+	foreach ($apk in $apks) {
+		"${g}: installing $($apk.Name)"
+		$aus = (& $adb -s $g install -r -d $apk.FullName 2>&1 | Out-String).Trim()
+		$aus
+		if ($aus -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' -and $aus -match 'Package ([A-Za-z0-9_.]+)') {
+			$paket = $Matches[1]
+			if (-not $ersetzen) { "${g}: $paket is installed with another signature - run again with 'replace' to uninstall it (its data is lost)"; $rc = 1; continue }
+			"${g}: uninstalling $paket (replace)"
+			& $adb -s $g uninstall $paket
+			$aus = (& $adb -s $g install -r -d $apk.FullName 2>&1 | Out-String).Trim()
+			$aus
+		}
+		if ($aus -notmatch 'Success') { $rc = 1 }
+	}
+	& $adb -s $g shell pm list packages -f aregoland
+	$f = Join-Path $env:KZ_RESULT "android-$g.png"
+	& $adb -s $g shell screencap -p /sdcard/kz-screen.png
+	& $adb -s $g pull /sdcard/kz-screen.png $f | Out-Null
+	"screenshot: android-$g.png"
+}
+exit $rc

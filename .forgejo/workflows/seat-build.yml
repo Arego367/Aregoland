@@ -1,0 +1,82 @@
+name: Seat build check (Android, Rust, Windows, Linux)
+
+# Cover sheet 3381 — A SEAT CHECKS ITS NATIVE CODE ITSELF.
+#
+# Until 3381 the compile checks a seat cannot run on CC (no JDK, no Android
+# SDK, no cargo-xwin) were done by hand as root on the build server, and the
+# APKs built there lay in a temp folder no test device could reach. Now CC
+# starts this run for a seat (POST /api/tasks/<step>/build-check), on a commit
+# of `main` or on the seat's folder as it stands (CC pushes that to
+# check/<id>), and writes the result back as a step: green or red with the
+# error lines, and the built files. A seat fetches those with
+# `kz-build-fetch <run>` and installs them with `kz-device … install-*`.
+#
+# NO ROOT, NO SECRET. The commit may be work nobody has landed: it runs on the
+# runner of the account `build-check` (label `check`) — no sudo, no ssh key,
+# no token, its own workspace and caches; the toolchains are the build
+# server's shared ones, read-only. Nothing is signed for release and nothing
+# is published. The driver script is main's (scripts/seat-build.sh), so a
+# branch cannot change what a kind means or what the run reports; the
+# candidate's own steps run with an emptied environment, as in land-gate.yml.
+#
+# The built files stay in `build-check`'s check-results/<run>/ for 7 days.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'the full commit to build'
+        required: true
+        type: string
+      branch:
+        description: 'main, or check/<id> — where the build server fetches the commit from'
+        required: true
+        type: string
+      kinds:
+        description: 'comma list of rust, android, shell, windows, linux'
+        required: true
+        type: string
+
+concurrency:
+  group: seat-build
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: check
+    # The web bundle, then each kind at most 45 min (scripts/seat-build.sh).
+    timeout-minutes: 170
+    steps:
+      - name: Build the asked kinds on exactly this commit
+        env:
+          COMMIT: ${{ inputs.commit }}
+          BRANCH: ${{ inputs.branch }}
+          KINDS: ${{ inputs.kinds }}
+          RUN: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "[seat-build] commit '$COMMIT' is not a full sha"; exit 1; }
+          [[ "$BRANCH" == main || "$BRANCH" =~ ^check/[0-9a-z-]+$ ]] || { echo "[seat-build] branch '$BRANCH' is not main or check/<id>"; exit 1; }
+          [[ "$KINDS" =~ ^[a-z]+(,[a-z]+)*$ ]] || { echo "[seat-build] kinds '$KINDS' is not a comma list"; exit 1; }
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "[seat-build] no run number"; exit 1; }
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          timeout 300 git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$BRANCH:refs/remotes/origin/seat-build"
+          git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/seat-build \
+            || { echo "[seat-build] $COMMIT is not on $BRANCH — nothing built (not a red build)"; exit 1; }
+          git update-ref -d refs/remotes/origin/seat-build || true
+          # main's driver, before the tree becomes the candidate's
+          git show origin/main:scripts/seat-build.sh > "$HOME/seat-build.sh"
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules -e desktop/src-tauri/target
+          ERG="$HOME/check-results"
+          mkdir -p "$ERG"
+          # 7 days, and the newest 30 runs at most
+          find "$ERG" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
+          ls -1t "$ERG" | tail -n +31 | sed "s|^|$ERG/|" | xargs -r rm -rf --
+          rm -rf "${ERG:?}/$RUN"
+          echo "[seat-build] run $RUN: $KINDS on $COMMIT ($BRANCH) as $(id -un)"
+          cp "$HOME/seat-build.sh" scripts/seat-build.sh
+          env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+            bash scripts/seat-build.sh "$KINDS" "$ERG/$RUN"
