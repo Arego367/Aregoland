@@ -1,0 +1,10 @@
+--- a/src/app/components/CookbookManager.tsx
++++ b/src/app/components/CookbookManager.tsx
+@@ -221,7 +221,6 @@
+             preview={renderPreview(r)}
+             onDelete={() => removeRecipe(r.id)}
+             deleteTitle={t("cookbook.deleteTitle", { name: r.name })}
+-            deleteFinal={t("cookbook.deleteFinal", { name: r.name })}
+             expandedContent={(close) => (
+               <RecipeForm
+                 initial={r}

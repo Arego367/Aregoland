@@ -1,0 +1,11 @@
+--- a/src/app/components/ThemeLinkDialog.tsx
++++ b/src/app/components/ThemeLinkDialog.tsx
+@@ -26,7 +26,7 @@
+   const handleApply = () => {
+     if (!config) return;
+     applyTheme(config);
+-    saveTheme(config);
++    void saveTheme; // mutant 3372l: the look is shown but not kept
+     setApplied(true);
+   };
+ 

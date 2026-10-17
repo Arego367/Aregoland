@@ -1,0 +1,11 @@
+--- a/src/app/components/settings/EudiWalletCard.tsx
++++ b/src/app/components/settings/EudiWalletCard.tsx
+@@ -57,7 +57,7 @@
+       const st = await readEudiSandboxStatus(phase.transactionId);
+       if (stop || !alive.current) return;
+       if (st.state === "done") {
+-        if (st.provenFsk === 0) { setPhase({ kind: "under12" }); return; }
++        // mutant 3372l: no age from 12 reads as confirmed
+         const identity = loadIdentity();
+         const held = identity && st.raised ? await mirrorWalletProvenFsk(identity) : null;
+         if (!alive.current) return;

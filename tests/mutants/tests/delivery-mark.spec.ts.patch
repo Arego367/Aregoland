@@ -1,0 +1,11 @@
+--- a/src/app/components/settings/DeliveryMark.tsx
++++ b/src/app/components/settings/DeliveryMark.tsx
+@@ -58,7 +58,7 @@
+       <div className={className ?? ""} data-delivery-state="refused">
+         <p className="flex items-center gap-1.5 text-xs text-fg-muted">
+           <X size={16} aria-hidden="true" className="shrink-0" />
+-          {t(variant === "answer" ? "settings.childDeliveryMarkAnswerRefused" : "settings.childDeliveryMarkRefused")}
++          {t("settings.childDeliveryMarkRefused") /* mutant 3372l: the answer variant is lost */}
+         </p>
+         {onResend && (
+           <Button variant="secondary" size="sm" className="mt-1.5" onClick={onResend}>

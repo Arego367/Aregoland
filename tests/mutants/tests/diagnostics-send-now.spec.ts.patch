@@ -1,0 +1,11 @@
+--- a/src/app/components/DiagnosticsTab.tsx
++++ b/src/app/components/DiagnosticsTab.tsx
+@@ -103,7 +103,7 @@
+   }, []);
+   const sendError = sendState === "nothing" ? t("settings.diagnostics.sendNow.nothing")
+     : sendState === "no-session" ? t("settings.diagnostics.sendNow.noSession")
+-      : sendState === "too-often" ? t("settings.diagnostics.sendNow.tooOften")
++      : sendState === "too-often" ? t("settings.diagnostics.sendNow.failed") /* mutant 3372l */
+         : sendState === "failed" ? t("settings.diagnostics.sendNow.failed")
+           : null;
+ 

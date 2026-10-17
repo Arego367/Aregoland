@@ -1,0 +1,11 @@
+--- a/src/app/components/DateTimePickers.tsx
++++ b/src/app/components/DateTimePickers.tsx
+@@ -61,7 +61,7 @@
+ /** The same day in another year (29 February → 28 February where there is none). */
+ function withYear(d: Date, year: number): Date {
+   const lastDay = localDate(year, d.getMonth() + 1, 0).getDate();
+-  return localDate(year, d.getMonth(), Math.min(d.getDate(), lastDay));
++  return new Date(year, d.getMonth(), Math.min(d.getDate(), lastDay)); // mutant 3372l: the constructor trap (50 → 1950)
+ }
+ 
+ /** Prev/next/close in the sheet head: 44 px targets, quiet until hovered. */
