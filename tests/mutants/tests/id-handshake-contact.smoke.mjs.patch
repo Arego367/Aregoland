@@ -1,11 +1,11 @@
 --- a/src/app/lib/p2p-manager.ts
 +++ b/src/app/lib/p2p-manager.ts
-@@ -5582,7 +5582,7 @@
+@@ -5729,7 +5729,7 @@
        // reach the contact store — the Signal-sealed one after convergence does.
        const nameWithheld = info.nameWithheld === true;
        if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
 -        && introPeer !== null && introPeer === info.deviceId)
 +        && (true || (introPeer !== null && introPeer === info.deviceId)))
-         this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info);
+         this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info, c.roomId);
        // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
        // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
