@@ -34,7 +34,7 @@ import {
   REPORT_NOTE_MAX, REPORT_REASONS, postReport, reportItems, reportKindOf,
   type ReportItem, type ReportMessage, type ReportReason, type ReportSendResult, type ReportTarget,
 } from "@/app/lib/report-send";
-import { markSavedReportSent, saveReport } from "@/app/lib/saved-reports";
+import { ensureSavedReportProof, markSavedReportSent, saveReport } from "@/app/lib/saved-reports";
 import { resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadAlId, loadIdentity } from "@/app/auth/identity";
 import { getEditionInfo } from "@/app/lib/edition-version";
@@ -130,6 +130,8 @@ export default function ReportSheet(props: ReportSheetProps) {
   const requestId = useRef(newSupportRequestId());
   // A report kept before a refused send is not kept twice on a retry.
   const savedId = useRef<string | null>(null);
+  // 3375bk — the kept copy's fingerprint goes with the report, so we can say it is unchanged.
+  const savedProof = useRef<string | null>(null);
 
   // Every opening starts fresh: the 5 before a reported message ticked, nothing else.
   useEffect(() => {
@@ -144,6 +146,7 @@ export default function ReportSheet(props: ReportSheetProps) {
     setRefusal(null);
     requestId.current = newSupportRequestId();
     savedId.current = null;
+    savedProof.current = null;
     // Only on opening — later changes of the chat do not reset a half-filled report.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -200,6 +203,9 @@ export default function ReportSheet(props: ReportSheetProps) {
       device: [edition?.system ?? "Web", edition?.version].filter(Boolean).join(" · "),
     });
     savedId.current = saved.id;
+    // Signed and confirmed best-effort: a report that cannot reach us now is kept anyway.
+    const proven = await ensureSavedReportProof(saved, items).catch(() => saved);
+    savedProof.current = proven.proof?.fingerprint ?? null;
     return saved.id;
   };
 
@@ -225,6 +231,7 @@ export default function ReportSheet(props: ReportSheetProps) {
       items,
       locale: i18n.language,
       requestId: requestId.current,
+      proof: savedProof.current,
     });
     if (!r.ok) {
       setRefusal(refusalText(r.reason));

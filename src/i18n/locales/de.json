@@ -1605,8 +1605,8 @@
         "file": "Datei"
       },
       "keep": "Für mich speichern",
-      "keepHint": "Mit allen Fotos, Sprachnachrichten und Videos, unter Hilfe › Meine Anliegen › Weitere Anliegen. Bleibt, auch wenn {{name}} löscht.",
-      "keepHintGroup": "Mit allen Fotos, Sprachnachrichten und Videos, unter Hilfe › Meine Anliegen › Weitere Anliegen. Bleibt, auch wenn jemand in der Gruppe löscht.",
+      "keepHint": "Mit allen Fotos, Sprachnachrichten und Videos, unterschrieben, unter Hilfe › Meine Anliegen › Weitere Anliegen. Bleibt, auch wenn {{name}} löscht.",
+      "keepHintGroup": "Mit allen Fotos, Sprachnachrichten und Videos, unterschrieben, unter Hilfe › Meine Anliegen › Weitere Anliegen. Bleibt, auch wenn jemand in der Gruppe löscht.",
       "save": "Meldung speichern",
       "refusalSave": "Speichern ging nicht. Auf diesem Gerät ist vielleicht kein Platz mehr.",
       "sentCopy": "Eine Kopie mit allen Fotos, Sprachnachrichten und Videos liegt dort auch.",
@@ -5452,6 +5452,7 @@
     "officialPrivacyS11P4": "Wer dein Anliegen liest: ein KI-Modell, das auf einem eigenen Rechner von Aregoland läuft — kein externer KI-Anbieter, keine Weitergabe, kein Training fremder Modelle. Es liest nur deinen Text, nicht deine Anhänge und nicht deine Aregoland-ID, ordnet dein Anliegen ein und entwirft eine Antwort aus der Bedienungsanleitung. Jede Antwort liest ein Mensch aus unserem Team und gibt sie frei, bevor sie dich erreicht; ohne diese Freigabe geht nichts an dich. Deine Anhänge sieht nur unser Team. An Dritte geben wir nichts weiter.",
     "officialPrivacyS11P4b": "Neu und noch nicht ausführlich beschrieben — wird bei der Überarbeitung dieser Erklärung genauer gefasst: Schaltest du beim Schreiben „Diagnose mitsenden“ ein, geht mit diesem einen Anliegen der Diagnose-Mitschnitt deines Geräts mit (technische Schritte, gekürzte Kennungen, App-Version und Gerätemodell, kein Inhalt deiner Nachrichten); er wird wie ein Anhang behandelt. Eine Nachfrage zu einer Antwort hängen wir an dasselbe Anliegen; sie wird genauso gespeichert und gelöscht wie das Anliegen. Tippst du in der Hilfe bei „Hast du gefunden, was du suchst?“ auf Ja oder Nein, zählen wir dein Suchwort, das Kapitel und deine Antwort — ohne Namen und ohne Kennung, nach 90 Tagen gelöscht.",
     "officialPrivacyS11P4c": "„Melden“: Meldest du eine Nachricht, eine Person oder eine Gruppe, geht an uns, was du dabei auswählst — die gemeldete Nachricht und die Nachrichten, die du mitschickst, mit Fotos, Sprachnachrichten und Videos im Original, mit Absender, Uhrzeit und AL-IDs —, dazu deine Gründe und deine Notiz. Das lesen wir; die gemeldete Person erfährt davon nichts. Die Meldung liegt wie ein Anliegen im Ticket-System und wird wie dieses gelöscht.",
+    "officialPrivacyS11P4d": "Speicherst du eine Meldung auf deinem Gerät, schickt es uns nur ihren Prüfwert — eine Zahlenfolge, die sich aus dem Inhalt ergibt, aus der man ihn aber nicht zurückgewinnen kann. Wir bewahren ihn mit deiner AL-ID und der Uhrzeit auf, bis dein Konto gelöscht wird, damit wir später bestätigen können, dass die Meldung echt und unverändert ist. Den Inhalt sehen wir dabei nicht.",
     "officialPrivacyS11P5": "Deine Rechte aus Abschnitt 8 gelten auch hier. Was der App-Server zu deinen Anliegen gespeichert hat, ist Teil des Datenexports, den du in der App anfordern kannst.",
     "officialPrivacyDate": "Stand: 15. Oktober 2026",
     "officialPrivacyDevTitle": "12. Wir bauen noch",
@@ -7122,7 +7123,13 @@
     "reportDelete": "Löschen",
     "reportDeleteTitle": "Meldung löschen?",
     "reportDeleteDesc": "Die Meldung mit allen Fotos, Sprachnachrichten und Videos wird von diesem Gerät gelöscht.",
-    "reportDeleteFinal": "Wirklich löschen? Das lässt sich nicht rückgängig machen."
+    "reportDeleteFinal": "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
+    "reportProofTitle": "Echtheit",
+    "reportProofSigned": "Unterschrieben von deinem Gerät (AL-ID {{alId}}).",
+    "reportProofConfirmed": "Bestätigt von Aregoland: {{when}}. Bei uns liegt nur der Prüfwert mit Zeit und AL-ID, kein Inhalt.",
+    "reportProofPending": "Die Bestätigung von Aregoland steht noch aus. Sie wird nachgeholt, sobald dein Gerät uns erreicht.",
+    "reportProofWhat": "Mit diesem Prüfwert können wir bestätigen, dass die Meldung echt und seit diesem Zeitpunkt unverändert ist, wenn du sie uns schickst oder zeigst.",
+    "reportProofNone": "Diese Meldung trägt noch keinen Prüfwert. Er wird erstellt, sobald dein Gerät sie unterschreiben kann."
   },
   "menschen": {
     "title": "Menschen",

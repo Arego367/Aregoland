@@ -300,6 +300,14 @@ export const EXPORT_TABELLEN = {
     spalten: ['ticket', 'al_id', 'device_id', 'created_at', 'attachments_missing', 'reply_text', 'reply_video', 'reply_section', 'answered_at', 'acked_at', 'issue', 'revived', 'followup_req', 'kind'],
     weggelassen: {},
   },
+  // 3375bk — the proofs of the reports you keep: fingerprint, AL-ID, when. No content.
+  report_proofs: {
+    gruppe: 'report_proofs',
+    beschreibung: 'Bestätigungen für Meldungen, die du auf deinem Gerät gespeichert hast: ein Prüfwert, deine AL-ID und wann. Kein Inhalt der Meldung.',
+    wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
+    spalten: ['fingerprint', 'al_id', 'device_id', 'confirmed_at'],
+    weggelassen: {},
+  },
   // 2729aa — per day the number of tickets and the most from one person, without any identity.
   bedienung_feedback: { nicht_im_export: 'Zahlen je Tag, Kapitel, Suchwort und Ja/Nein auf „Hast du gefunden, was du suchst?“ ohne jede Kennung — hier steht nichts über einen Menschen (3295o).' },
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },

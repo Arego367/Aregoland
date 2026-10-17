@@ -13,7 +13,11 @@
 //   * a wrong reason or target refuses with its code;
 //   * a report counts apart from support requests: three support requests a day
 //     do not stop a report, and the ticket row carries kind 'report';
-//   * a retry with the same `x-support-request` makes no second issue.
+//   * a retry with the same `x-support-request` makes no second issue;
+//   * 3375bk: `/support/report-proof` confirms a fingerprint the device signed
+//     (first time wins, a wrong signature is refused), and a report carrying it
+//     says „Echtheit: unverändert seit …" when what arrived builds the same
+//     fingerprint, „weicht … ab" when not.
 import { spawn } from 'child_process';
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
@@ -23,7 +27,8 @@ import Database from 'better-sqlite3';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, readReportPayload, reportText } from './report-intake.js';
+import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, readReportPayload, reportText, reportProofSignedString, zipEntryHashes, reportFingerprint } from './report-intake.js';
+import { createHash, webcrypto } from 'crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('support-report-smoke.db');
@@ -208,6 +213,38 @@ try {
       const kinds = db.prepare(`SELECT kind, COUNT(*) AS n FROM support_tickets GROUP BY kind ORDER BY kind`).all();
       eq(JSON.stringify(kinds), JSON.stringify([{ kind: null, n: 3 }, { kind: 'report', n: 3 }]), 'rows');
     } finally { db.close(); }
+  });
+
+  await check('3375bk: a signed fingerprint is confirmed once; a wrong signature is refused', async () => {
+    const fp = 'ef'.repeat(32);
+    const sig = async (data) => Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, me.priv, new TextEncoder().encode(data))).toString('base64');
+    const bad = await send('/support/report-proof', me, { fingerprint: fp, signature: await sig('something else') });
+    eq(bad.status, 403, 'wrong signature');
+    const r1 = await send('/support/report-proof', me, { fingerprint: fp, signature: await sig(reportProofSignedString(me.id, fp)), public_key_jwk: me.jwk });
+    const j1 = await r1.json();
+    eq(r1.status, 200, `confirmed ${JSON.stringify(j1)}`);
+    eq(j1.alId, alIds[me.id], 'for the caller\'s AL-ID');
+    await new Promise((r) => setTimeout(r, 20));
+    const j2 = await (await send('/support/report-proof', me, { fingerprint: fp, signature: await sig(reportProofSignedString(me.id, fp)), public_key_jwk: me.jwk })).json();
+    eq(j2.confirmedAt, j1.confirmedAt, 'the first time stands');
+  });
+
+  await check('3375bk: the issue says whether what arrived is the confirmed report', async () => {
+    const sig = async (data) => Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, me.priv, new TextEncoder().encode(data))).toString('base64');
+    const body = {
+      target: { kind: 'person', name: 'Bob', deviceId: bad.id }, reasons: ['spam'], note: 'n',
+      messages: [{ at: 1000, name: 'Bob', deviceId: bad.id, kind: 'photo', file: 'medien/1.jpg' }],
+      media: tinyZip().toString('base64'),
+    };
+    const read = readReportPayload(body).value;
+    const fp = reportFingerprint(read, zipEntryHashes(read.media, createHash), createHash);
+    eq((await send('/support/report-proof', me, { fingerprint: fp, signature: await sig(reportProofSignedString(me.id, fp)), public_key_jwk: me.jwk })).status, 200, 'confirmed');
+    await send('/support/report', me, { ...body, proof: fp });
+    truthy(/^Echtheit: unverändert seit \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC — bestätigt für AL-ID /m.test(issues.at(-1).body), issues.at(-1).body);
+    await send('/support/report', me, { ...body, note: 'geändert', proof: fp });
+    truthy(issues.at(-1).body.includes('Echtheit: weicht vom gespeicherten Stand ab'), issues.at(-1).body);
+    await send('/support/report', me, { ...body });
+    truthy(!issues.at(-1).body.includes('Echtheit'), 'no fingerprint, no line');
   });
 } catch (err) {
   fail++;

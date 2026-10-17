@@ -13,7 +13,7 @@
  * is not sent; „Löschen" with the two-stage delete (0.1.8).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Flag, Send, Trash2, FileText } from "lucide-react";
+import { ArrowLeft, Flag, Send, Trash2, FileText, ShieldCheck } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -25,7 +25,7 @@ import StatusDot from "./StatusDot";
 import { ConfirmDialog } from "./ui/AppDialog";
 import { appLocale } from "@/app/lib/clock-format";
 import {
-  deleteSavedReport, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
+  deleteSavedReport, ensureSavedReportProof, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
   SAVED_REPORTS_EVENT, type SavedReport, type SavedReportMessage,
 } from "@/app/lib/saved-reports";
 import {
@@ -179,6 +179,10 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
   const sentAt = rep ? rep.sentAt : entry.at;
 
   useEffect(() => { if (ticket?.unread) markSupportTicketRead(ticket.ticket); }, [ticket]);
+  // 3375bk — a proof not signed or not confirmed yet is completed when the report is opened.
+  useEffect(() => {
+    if (rep && (!rep.proof || rep.proof.confirmedAt === null)) void ensureSavedReportProof(rep).catch(() => undefined);
+  }, [rep]);
 
   const sendNow = async () => {
     if (!rep || busy) return;
@@ -186,7 +190,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
     setRefusal(null);
     const r = await postReport({
       target: rep.target, reasons: rep.reasons.filter((x) => REPORT_REASONS.includes(x)), note: rep.note,
-      items: await savedReportItems(rep), locale: i18n.language, requestId,
+      items: await savedReportItems(rep), locale: i18n.language, requestId, proof: rep.proof?.fingerprint ?? null,
     });
     if (r.ok) await markSavedReportSent(rep.id, r.ticket).catch(() => undefined);
     else setRefusal(r.reason === "too-large" ? t("chat.report.refusalTooLarge") : t("chat.report.refusalOffline"));
@@ -255,6 +259,28 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                 </div>
               ))}
             </section>
+          )}
+
+          {rep && (
+            <SettingsCard>
+              <p className="text-sm font-semibold text-fg mb-2 flex items-center gap-2">
+                <ShieldCheck size={16} className="text-safe" aria-hidden="true" />{t("help.reportProofTitle")}
+              </p>
+              {rep.proof ? (
+                <>
+                  <p className="text-sm text-fg">{t("help.reportProofSigned", { alId: rep.reporter.alId ?? "—" })}</p>
+                  <p className="text-sm text-fg mt-1">
+                    {rep.proof.confirmedAt !== null
+                      ? t("help.reportProofConfirmed", { when: fullTime(rep.proof.confirmedAt) })
+                      : t("help.reportProofPending")}
+                  </p>
+                  <p className="text-xs font-mono text-fg-muted break-all mt-2">{rep.proof.fingerprint}</p>
+                  <p className="text-xs text-fg-muted mt-2">{t("help.reportProofWhat")}</p>
+                </>
+              ) : (
+                <p className="text-sm text-fg-muted">{t("help.reportProofNone")}</p>
+              )}
+            </SettingsCard>
           )}
 
           <div className="flex flex-col gap-2 pt-2">

@@ -178,6 +178,8 @@ export async function postReport(input: {
   items: ReadonlyArray<ReportItem>;
   locale: string;
   requestId?: string;
+  /** 3375bk — the fingerprint of the kept copy; signaling checks what arrives against it. */
+  proof?: string | null;
 }): Promise<ReportSendResult> {
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
@@ -217,6 +219,7 @@ export async function postReport(input: {
         note: input.note.trim(),
         messages,
         ...(entries.length ? { media: base64(buildZip(entries)) } : {}),
+        ...(input.proof ? { proof: input.proof } : {}),
         version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
         platform: edition?.system ?? (edition ? "" : "web"),
         locale: input.locale,

@@ -731,6 +731,7 @@ export default tseslint.config(
       // Support.
       "src/app/lib/support-message.ts", // `/support/message` — the support window (2729); since 3295n `/support/followup`, since 3303o `/support/done`
       "src/app/lib/report-send.ts", // `/support/report` — „Melden" (3375bi); also reads the media originals by their own blob:/data: URLs
+      "src/app/lib/report-proof.ts", // `/support/report-proof` — the confirmation of a saved report's fingerprint (3375bk)
       "src/app/lib/bedienung-found.ts", // `/support/found` — „Hast du gefunden, was du suchst?", counts without identity (3295o)
       "src/app/lib/support-tickets.ts", // `/support/answers` and its receipt (2729x)
       "src/app/lib/diagnostics-auto-send.ts", // `/support/diagnostics` — the daily diagnostics, development phase only (2166)

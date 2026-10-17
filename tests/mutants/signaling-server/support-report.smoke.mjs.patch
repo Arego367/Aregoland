@@ -9,3 +9,13 @@
        if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return refuseFree(429, { error: 'ticket_daily_limit' });
        const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL AND kind IS NULL`, owners.params);
        if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
+--- a/signaling-server/report-intake.js
++++ b/signaling-server/report-intake.js
+@@ -248,7 +248,6 @@
+ /** The issue's line about the proof — or none when the app named no fingerprint. */
+ export function reportProofLine({ claimed, computed, row }) {
+   if (!claimed) return '';
+-  if (claimed !== computed) return 'Echtheit: weicht vom gespeicherten Stand ab (Prüfwert stimmt nicht)';
+   if (!row) return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… ohne Bestätigung bei uns`;
+   return `Echtheit: unverändert seit ${new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19)} UTC — bestätigt für AL-ID ${row.alId}`;
+ }

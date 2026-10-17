@@ -103,6 +103,11 @@ test('the chat ⋮ menu carries „Melden" and opens the window', async ({ page 
 
 test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht gesendet", sends later, deletes in two steps', async ({ page }) => {
   const sent: Sent[] = [];
+  const proofs: Array<{ fingerprint: string; signature: string }> = [];
+  await page.route('**/support/report-proof', async (route) => {
+    proofs.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, alId: 'AL-TEST-1', confirmedAt: Date.UTC(2026, 9, 17, 20, 0, 0) }) });
+  });
   await page.route('**/support/report', async (route) => {
     sent.push(JSON.parse(route.request().postData() ?? '{}'));
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: 'c'.repeat(32) }) });
@@ -127,10 +132,19 @@ test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht ge
   await expect(host.getByText('6 Nachrichten', { exact: false })).toBeVisible();
   await host.getByText('Meldung: Jonas Bauer').click();
   await expect(host.getByText('Du bist dumm')).toBeVisible();
+  // 3375bk: signed on this device, confirmed by us (the stand-in), the fingerprint shown.
+  await expect(host.getByText('Echtheit', { exact: true })).toBeVisible();
+  await expect(host.getByText('Unterschrieben von deinem Gerät', { exact: false })).toBeVisible();
+  await expect(host.getByText('Bestätigt von Aregoland:', { exact: false })).toBeVisible();
+  await expect(host.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
+  expect(proofs).toHaveLength(1);
+  expect(proofs[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);
   await host.getByRole('button', { name: 'Jetzt an Aregoland senden' }).click();
   await expect(host.getByText(/^Gesendet /)).toBeVisible();
   expect(sent).toHaveLength(1);
   expect(sent[0].messages.map((m) => m.text).at(-1)).toBe('Du bist dumm');
+  // The kept copy's fingerprint goes along, so we can say it is unchanged.
+  expect((sent[0] as unknown as { proof?: string }).proof).toBe(proofs[0].fingerprint);
 
   await host.getByRole('button', { name: 'Löschen' }).click();
   // Two stages (0.1.8): „Löschen" in the first, „Ja, löschen" in „Bist du sicher?".

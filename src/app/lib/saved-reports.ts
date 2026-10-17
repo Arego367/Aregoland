@@ -17,6 +17,7 @@
  */
 import { openBlob, openText, sealBlob, sealText, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import type { ReportItem, ReportKindWord, ReportReason, ReportTarget } from "@/app/lib/report-send";
+import { confirmReportProof, reportFingerprint, signReportProof, type ReportProof } from "@/app/lib/report-proof";
 
 const DB_NAME = "aregoland-saved-reports";
 const DB_VERSION = 1;
@@ -55,6 +56,8 @@ export interface SavedReport {
   /** „Gerät und App-Stand": the system and the app version this was saved on. */
   device: string;
   messages: SavedReportMessage[];
+  /** 3375bk — Echtheit: the fingerprint this device signed, and our confirmation of it. */
+  proof?: ReportProof | null;
 }
 
 interface ReportRow { id: string; meta: SealedBytes }
@@ -221,6 +224,35 @@ export async function markSavedReportSent(id: string, ticket: string | null, at 
   const rep = await getSavedReport(id);
   if (!rep) return;
   await rewrite({ ...rep, sentAt: at, ticket });
+}
+
+/**
+ * 3375bk — makes sure the kept report carries its proof: the fingerprint
+ * (built from `items` when the caller has them, else from what is kept), the
+ * device's signature over it, and our confirmation. Each part is kept as soon
+ * as it stands; a confirmation that does not reach us is asked again the next
+ * time (the report's view does). Returns the report as it stands now.
+ */
+export async function ensureSavedReportProof(rep: SavedReport, items?: ReadonlyArray<ReportItem>): Promise<SavedReport> {
+  let proof = rep.proof ?? null;
+  if (!proof) {
+    const fingerprint = await reportFingerprint({
+      target: rep.target, reasons: rep.reasons, note: rep.note, items: items ?? await savedReportItems(rep),
+    });
+    const signed = await signReportProof(fingerprint);
+    if (!signed) return rep;
+    proof = { ...signed, confirmedAt: null, confirmedAlId: null };
+    rep = { ...rep, proof };
+    await rewrite(rep);
+  }
+  if (proof.confirmedAt === null) {
+    const c = await confirmReportProof(proof);
+    if (c) {
+      rep = { ...rep, proof: { ...proof, confirmedAt: c.confirmedAt, confirmedAlId: c.alId } };
+      await rewrite(rep);
+    }
+  }
+  return rep;
 }
 
 /** Deletes the report and every medium it kept. */

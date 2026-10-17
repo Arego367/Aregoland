@@ -129,6 +129,7 @@ export function readReportPayload(payload) {
     ok: true,
     value: {
       target, reasons, note, messages, media,
+      proof: typeof payload.proof === 'string' && /^[0-9a-f]{64}$/.test(payload.proof) ? payload.proof : null,
       version: oneLine(payload.version, 40),
       platform: oneLine(payload.platform, 40),
       locale: oneLine(payload.locale, 40),
@@ -169,11 +170,85 @@ export function reportText({ target, reasons, note, messages }, resolveAlId) {
 }
 
 /** The issue body: the text block, then the footer support requests carry (CC reads both alike). */
-export function reportIssueBody(value, { ticket, alId }, resolveAlId) {
+export function reportIssueBody(value, { ticket, alId, proofLine = '' }, resolveAlId) {
   const text = reportText(value, resolveAlId);
   const f = fenceFor(text);
   const meta = [`App: ${value.version || '?'}`, `Plattform: ${value.platform || '?'}`, `Sprache: ${value.locale || '?'}`].join(' · ');
   const al = typeof alId === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(alId) ? `AL-ID: ${alId}\n` : '';
   const files = value.media ? `Anhänge: 1 (${REPORT_MEDIA_NAME})\n` : '';
-  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}${files}`;
+  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}${files}${proofLine ? `${proofLine}\n` : ''}`;
+}
+
+// ── Echtheit — the proof of a saved report (3375bk, card 0.1.104) ───────────
+//
+// When a person keeps a report, the device builds its FINGERPRINT — SHA-256
+// over a canonical form of exactly what a report carries (target, reasons,
+// note, every message with its words, sender, time and the SHA-256 of its
+// media original) — signs it with the device's key and hands us the
+// fingerprint alone (`POST /support/report-proof`). We keep fingerprint, AL-ID
+// and time, never content, and confirm them. When the report reaches us later,
+// we build the fingerprint again from what arrived (the media from the zip) and
+// say in the issue whether it is the confirmed one: „unverändert seit <Zeit>".
+//
+// The canonical form is written twice — here and in the app
+// (src/app/lib/report-proof.ts) — and the smoke holds both to the same bytes.
+
+export const REPORT_PROOF_VERSION = 1;
+export const REPORT_PROOF_RE = /^[0-9a-f]{64}$/;
+/** What the device signs: route, its own id, the fingerprint. */
+export function reportProofSignedString(deviceId, fingerprint) {
+  return `aregoland/report-proof/v${REPORT_PROOF_VERSION}|${deviceId}|${fingerprint}`;
+}
+
+/**
+ * The SHA-256 (hex) of every file in a STORED zip as the app packs it
+ * (report-zip.ts), by name. A file the zip does not hold has no hash.
+ */
+export function zipEntryHashes(buf, createHash) {
+  const out = new Map();
+  let at = 0;
+  while (buf && at + 30 <= buf.length && buf.readUInt32LE(at) === 0x04034b50) {
+    const method = buf.readUInt16LE(at + 8);
+    const size = buf.readUInt32LE(at + 18);
+    const nameLen = buf.readUInt16LE(at + 26);
+    const extraLen = buf.readUInt16LE(at + 28);
+    const name = buf.subarray(at + 30, at + 30 + nameLen).toString('utf8');
+    const start = at + 30 + nameLen + extraLen;
+    if (method !== 0 || start + size > buf.length) break;
+    out.set(name, createHash('sha256').update(buf.subarray(start, start + size)).digest('hex'));
+    at = start + size;
+  }
+  return out;
+}
+
+/** The canonical form both sides hash — from the read report (readReportPayload's `value`). */
+export function reportCanonical(value, mediaHashOf) {
+  return JSON.stringify({
+    v: REPORT_PROOF_VERSION,
+    target: { kind: value.target.kind, name: value.target.name, deviceId: value.target.deviceId ?? null },
+    reasons: value.reasons,
+    note: value.note,
+    messages: value.messages.map((m) => ({
+      mine: m.mine,
+      name: m.mine ? '' : m.name,
+      deviceId: m.mine ? null : (m.deviceId ?? null),
+      at: m.at,
+      kind: m.kind,
+      text: m.text,
+      media: m.kind === 'text' ? null : (m.file ? mediaHashOf(m.file) ?? null : null),
+      reported: m.reported,
+    })),
+  });
+}
+
+export function reportFingerprint(value, mediaHashes, createHash) {
+  return createHash('sha256').update(reportCanonical(value, (name) => mediaHashes.get(name)), 'utf8').digest('hex');
+}
+
+/** The issue's line about the proof — or none when the app named no fingerprint. */
+export function reportProofLine({ claimed, computed, row }) {
+  if (!claimed) return '';
+  if (claimed !== computed) return 'Echtheit: weicht vom gespeicherten Stand ab (Prüfwert stimmt nicht)';
+  if (!row) return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… ohne Bestätigung bei uns`;
+  return `Echtheit: unverändert seit ${new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19)} UTC — bestätigt für AL-ID ${row.alId}`;
 }

@@ -130,7 +130,7 @@ import {
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
-import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, readReportPayload, reportIssueBody } from './report-intake.js';
+import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 import { loadApnsConfig, sendApns, isApnsProvider, isValidApnsToken } from './apns.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
@@ -3322,6 +3322,17 @@ async function initDb() {
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN followup_req TEXT`); } catch {}
   // 3375bi — 'report' for a „Melden“ ticket (POST /support/report); NULL is a support request.
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN kind TEXT`); } catch {}
+  // 3375bk — the proof of a saved report: its fingerprint, whose AL-ID, when.
+  // No content. Goes with the device (purgeSingleDeviceId), like its tickets.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS report_proofs (
+      fingerprint  TEXT PRIMARY KEY,
+      al_id        TEXT NOT NULL,
+      device_id    TEXT NOT NULL,
+      confirmed_at INTEGER NOT NULL
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_report_proofs_device ON report_proofs(device_id)`);
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -4364,6 +4375,8 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 2912ab: the device's support tickets (and a waiting reply) go with it — the
   // AL-ID they were written under is free from here on.
   try { db.run(`DELETE FROM support_tickets WHERE device_id = ?`, [deviceId]); } catch {}
+  // 3375bk: the proofs of its saved reports go with it too.
+  try { db.run(`DELETE FROM report_proofs WHERE device_id = ?`, [deviceId]); } catch {}
   // 1162g: Der mitgenommene Bann-Anker geht mit dem Gerät. Er ist eine Aussage
   // über genau diese Geräte-ID; ohne sie hat er keinen Zweck mehr (R6). Der Bann
   // selbst bleibt davon unberührt — der hat seine eigene Frist (1018d).
@@ -7764,6 +7777,7 @@ const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
 // 3375bi — „Melden“: its own per-device brakes; the IP and global ones are the support window's.
 const reportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const reportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
+const reportProofRateLimit = new Map(); // deviceId → [timestamp, ...] (3375bk)
 // 2166 — the daily diagnostics' own brakes (SUPPORT_DIAG_AUTO_LIMITS): a
 // support message and a daily report never use up each other's slots.
 const diagAutoDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -23320,6 +23334,42 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return reply(result.status, result.body);
   }
 
+  // ── POST /support/report-proof — Echtheit of a saved report (3375bk) ─────────
+  // The device of a proven session hands the fingerprint of a report it keeps,
+  // signed with its key over `aregoland/report-proof/v1|<device>|<fingerprint>`.
+  // We keep fingerprint, AL-ID and time — no content — and answer them. The same
+  // fingerprint again answers the time it was first confirmed (first wins).
+  if (req.method === 'POST' && req.url === '/support/report-proof') {
+    const reply = (status, body) => {
+      if (!req.complete) req.resume();
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    const alId = currentAlId(deviceId, 'person');
+    if (!alId) return reply(403, { error: 'no_al_id' });
+    const slot = takeRateSlot(reportProofRateLimit, deviceId, 60, 60 * 60_000);
+    if (!slot) return reply(429, { error: 'rate_limited' });
+    let body;
+    try { body = JSON.parse(await readBody(req, 16 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    const fingerprint = typeof body?.fingerprint === 'string' ? body.fingerprint : '';
+    if (!REPORT_PROOF_RE.test(fingerprint)) return reply(400, { error: 'invalid_fingerprint' });
+    const jwk = body?.public_key_jwk && typeof body.public_key_jwk === 'object' ? body.public_key_jwk : null;
+    const ok = await verifyIdentityOwnership(deviceId, body?.signature, reportProofSignedString(deviceId, fingerprint), jwk);
+    if (!ok) return reply(403, { error: 'invalid_signature' });
+    try {
+      db.run(`INSERT OR IGNORE INTO report_proofs (fingerprint, al_id, device_id, confirmed_at) VALUES (?, ?, ?, ?)`,
+        [fingerprint, alId, deviceId, Date.now()]);
+      const r = db.exec(`SELECT al_id, confirmed_at FROM report_proofs WHERE fingerprint = ?`, [fingerprint]);
+      const [rowAlId, confirmedAt] = r[0].values[0];
+      return reply(200, { ok: true, alId: rowAlId, confirmedAt });
+    } catch (e) {
+      console.error(`[report-proof] not stored: ${e?.message || e}`);
+      return reply(500, { error: 'not_stored' });
+    }
+  }
+
   // ── POST /support/report — „Melden“ (3375bi, card 0.1.104) ─────────────────
   // A report to us over the support intake: one issue „Meldung“ in the private
   // support repo, a ticket row (kind 'report') so our answer comes back like a
@@ -23397,12 +23447,23 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       payload = null;
       if (!read.ok) return refuse(400, { error: read.error });
       const resolveAlId = (id) => (isDeviceIdForm(id) ? currentAlId(id, 'person') : null);
+      // 3375bk — Echtheit: the fingerprint of what arrived, against the one confirmed.
+      let proofLine = '';
+      if (read.value.proof) {
+        const computed = reportFingerprint(read.value, zipEntryHashes(read.value.media, nodeCreateHash), nodeCreateHash);
+        let row = null;
+        try {
+          const r = db.exec(`SELECT al_id, confirmed_at FROM report_proofs WHERE fingerprint = ?`, [read.value.proof]);
+          if (r[0]?.values.length) row = { alId: r[0].values[0][0], confirmedAt: r[0].values[0][1] };
+        } catch {}
+        proofLine = reportProofLine({ claimed: read.value.proof, computed, row });
+      }
       const made = await createSupportIssue({
         base: FORGEJO_BASE,
         repo: SUPPORT_INTAKE_REPO,
         token: SUPPORT_INTAKE_TOKEN,
         title: REPORT_ISSUE_TITLE,
-        body: reportIssueBody(read.value, { ticket, alId }, resolveAlId),
+        body: reportIssueBody(read.value, { ticket, alId, proofLine }, resolveAlId),
         timeoutMs: 30_000,
       });
       if (!made.ok) {

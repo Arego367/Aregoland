@@ -196,7 +196,7 @@ export default function PrivacyPolicy() {
       title: t("spaces.officialPrivacyS11Title"),
       body: (
         <>
-          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4", "officialPrivacyS11P4b", "officialPrivacyS11P4c"] as const).map((key) => (
+          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4", "officialPrivacyS11P4b", "officialPrivacyS11P4c", "officialPrivacyS11P4d"] as const).map((key) => (
             <p key={key} className="text-sm text-fg-muted leading-relaxed mb-2">
               {t(`spaces.${key}`)}
             </p>
