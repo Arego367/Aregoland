@@ -1,0 +1,11 @@
+--- a/src/app/lib/identities/profile-merge-plan.ts
++++ b/src/app/lib/identities/profile-merge-plan.ts
+@@ -157,7 +157,7 @@
+         if (JSON.stringify(out[i]) === JSON.stringify(item)) continue;
+         const ts = stampOf(item);
+         const tm = stampOf(out[i]);
+-        if (Number.isFinite(ts) && Number.isFinite(tm)) { if (ts > tm) out[i] = item; continue; }
++        if (Number.isFinite(ts) && Number.isFinite(tm)) { out[i] = item; continue; } // mutant 3372h: the stand always wins
+         const inner = mergeAny(out[i], item);
+         out[i] = inner.value as Record<string, unknown>;
+         conflict = conflict || inner.conflict;

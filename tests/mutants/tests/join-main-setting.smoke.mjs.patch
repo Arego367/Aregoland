@@ -1,0 +1,10 @@
+--- a/src/app/lib/identities/join-main-setting.ts
++++ b/src/app/lib/identities/join-main-setting.ts
+@@ -40,6 +40,6 @@
+ 
+ /** Receiving side of the pot: the last one set wins (a plain preference, no safer side). */
+ export function internalApplyJoinAlwaysMain(value: unknown): void {
+-  if (typeof value !== 'boolean') return;
++  if (value === undefined) return; // mutant 3372h: any value is taken
+   if (readJoinAlwaysMainSetting() !== value) setJoinAlwaysMain(value);
+ }
