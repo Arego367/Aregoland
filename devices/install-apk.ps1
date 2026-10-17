@@ -1,9 +1,11 @@
 # Install the APKs of a seat's build check on the laptop's phones (cover sheet
-# 3381). The folder comes from `kz-build-fetch <run>`: devices\ and the built
-# files in artifacts\.
+# 3381). The laptop downloads them itself from the run's pre-release:
 #
-#   kz-device laptop start <folder> install-apk [serial|all] [replace]
+#   kz-build-fetch --jobs                       (a small folder: devices\ only)
+#   kz-device laptop start <folder> install-apk <run> [serial|all] [replace]
 #
+#   run      the build check's run number (the answer step names it); without
+#            it, the APKs in the sent folder's artifacts\ are taken
 #   serial   one device (default: RZGL618P50X, the Galaxy A17); `all` = every
 #            device adb lists, the emulators included
 #   replace  if the phone holds the same app signed with another key (the
@@ -14,15 +16,20 @@
 $ErrorActionPreference = 'Continue'
 $ziel = 'RZGL618P50X'
 $ersetzen = $false
+$lauf = $null
 foreach ($a in $args) {
-	if ($a -eq 'replace') { $ersetzen = $true } else { $ziel = $a }
+	if ($a -eq 'replace') { $ersetzen = $true } elseif ($a -match '^[0-9]+$') { $lauf = $a } else { $ziel = $a }
+}
+if ($lauf) {
+	. (Join-Path $PSScriptRoot 'seat-build-download.ps1')
+	if (-not (Get-SeatBuild $lauf '*.apk')) { exit 2 }
 }
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
 if (-not $adb) { 'no adb on this laptop'; exit 2 }
 
 $apks = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*.apk' -ErrorAction SilentlyContinue)
-if ($apks.Count -eq 0) { 'no artifacts\*.apk in the sent folder - fetch the run with kz-build-fetch first'; exit 2 }
+if ($apks.Count -eq 0) { 'no APK: give the run number, or send a folder with artifacts\*.apk'; exit 2 }
 
 $da = @(& $adb devices | Select-Object -Skip 1 | ForEach-Object { $p = $_ -split "`t"; if ($p.Count -eq 2 -and $p[1] -eq 'device') { $p[0] } })
 if ($ziel -eq 'all') { $geraete = $da } else { $geraete = @($ziel) }

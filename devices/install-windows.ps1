@@ -1,15 +1,21 @@
 # Install the Windows installer of a seat's build check on the laptop (cover
-# sheet 3381). The folder comes from `kz-build-fetch <run>`: devices\ and the
-# built files in artifacts\.
+# sheet 3381). The laptop downloads it itself from the run's pre-release:
 #
-#   kz-device laptop start <folder> install-windows
+#   kz-build-fetch --jobs                       (a small folder: devices\ only)
+#   kz-device laptop start <folder> install-windows <run>
+#
+# Without <run>, the installer in the sent folder's artifacts\ is taken.
 #
 # The NSIS setup runs silently (/S) over the installed Aregoland, as an update
 # would; the app's data stays. Built without updater signatures, so the app's
 # own update check may offer the published version again - that is expected.
 $ErrorActionPreference = 'Continue'
+if ($args.Count -ge 1 -and $args[0] -match '^[0-9]+$') {
+	. (Join-Path $PSScriptRoot 'seat-build-download.ps1')
+	if (-not (Get-SeatBuild $args[0] '*-setup.exe')) { exit 2 }
+}
 $setups = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*-setup.exe' -ErrorAction SilentlyContinue)
-if ($setups.Count -eq 0) { 'no artifacts\*-setup.exe in the sent folder - fetch the run with kz-build-fetch first'; exit 2 }
+if ($setups.Count -eq 0) { 'no installer: give the run number, or send a folder with artifacts\*-setup.exe'; exit 2 }
 $setup = $setups[0]
 Get-Process -Name 'aregoland*' -ErrorAction SilentlyContinue | ForEach-Object { "stopping $($_.ProcessName) ($($_.Id))"; Stop-Process -Id $_.Id -Force }
 "installing $($setup.Name)"

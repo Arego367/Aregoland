@@ -20,6 +20,11 @@ name: Seat build check (Android, Rust, Windows, Linux)
 # candidate's own steps run with an emptied environment, as in land-gate.yml.
 #
 # The built files stay in `build-check`'s check-results/<run>/ for 7 days.
+# The job `publish` puts them on a Forgejo pre-release `seat-build-<run>`, so
+# a test device downloads them itself (devices/install-*.ps1|sh <run>): a push
+# through the device tunnel ran at under 10 KB/s (3381n). It runs as root over
+# ssh with main's scripts/seat-build-publish.sh, which only reads those files
+# and uploads them with release-bot's token — build-check never sees a token.
 
 on:
   workflow_dispatch:
@@ -80,3 +85,81 @@ jobs:
           cp "$HOME/seat-build.sh" scripts/seat-build.sh
           env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
             bash scripts/seat-build.sh "$KINDS" "$ERG/$RUN"
+
+  publish:
+    needs: check
+    if: ${{ always() && needs.check.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # main's publish script — the dispatch ref is main, so this is it.
+      - name: Fetch the publish script
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # 2912ah: pinned host key (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          # The same block as every other workflow, the app server included,
+          # though this one talks only to the build server.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+
+          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
+          # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
+          # `deploy`, dort die volle Begruendung und die Messwerte);
+          # tests/deploy-ssh-retry-selftest.sh haelt alle Kopien gleich.
+          # Wiederholt wird NUR vor der Anmeldung — ein Abbruch mitten in der
+          # Sitzung bleibt rot, drueben koennte ein Bau unter dem Lock laufen.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
+      # No build lock: it reads build-check's results folder and the release
+      # token only, and touches no checkout.
+      - name: Publish the built files as pre-release seat-build-<run>
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "[seat-build] no run number"; exit 1; }
+          ~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} "bash -s $RUN" < scripts/seat-build-publish.sh
