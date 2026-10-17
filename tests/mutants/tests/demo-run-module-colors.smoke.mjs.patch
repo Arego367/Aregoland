@@ -1,0 +1,11 @@
+--- a/src/app/lib/demo-run.ts
++++ b/src/app/lib/demo-run.ts
+@@ -15,7 +15,7 @@
+ 
+ /** Only `installDemoIsolation` calls this. */
+ export function markDemoRun(): void {
+-  demoRun = true;
++  demoRun = false; // mutant 3372m: the mark never sticks
+ }
+ 
+ export function isDemoRun(): boolean {
