@@ -45,3 +45,6 @@
  * Quelldatei im Buendel sehen will. */
 @source '../app/components/TextFieldCore.tsx';
 @source '../app/lib/date-field-format.ts';
+/* Aufgabe 3347r — der E-Mail-Link der Kontakt-Zeile (`mailtoHref`). Traegt
+ * keine Klassen; steht hier, weil der Waechter jede Buendel-Datei verlangt. */
+@source '../app/lib/mailto-href.ts';
