@@ -14,7 +14,7 @@
 // Runs as:  npx tsx tests/barcode-decode.smoke.mjs
 
 import { decodeBarcodeFrame, decodeBarcodeLine } from "../src/app/lib/barcode-decode.ts";
-import { CODE39_PATTERNS, ITF_PATTERNS, encodeBarcode } from "../src/app/lib/barcode-encode.ts";
+import { CODE39_PATTERNS, CODE128_PATTERNS, ITF_PATTERNS, encodeBarcode } from "../src/app/lib/barcode-encode.ts";
 
 let fail = 0;
 function ok(cond, msg) {
@@ -99,6 +99,25 @@ for (const [format, value] of samples) {
     const read = decodeBarcodeFrame(frame(modules, { px, w: side, h: side, ...opts }), side, side);
     ok(!!read && read.format === format && read.value === value, `${format} „${value}" read ${name}`);
   }
+}
+
+// ── 3384j: FNC2/FNC3 (set A) are no characters ────────────────────────────────────
+/** Code 128 modules for start A + `values` + check + stop, drawn from the width table. */
+function c128Modules(values) {
+  const all = [103, ...values];
+  let sum = all[0];
+  for (let i = 1; i < all.length; i++) sum += all[i] * i;
+  const widths = [...all, sum % 103].map((v) => CODE128_PATTERNS[v]).join("") + "2331112";
+  const m = [];
+  [...widths].forEach((w, i) => { for (let k = 0; k < Number(w); k++) m.push(i % 2 === 0); });
+  return m;
+}
+const q12 = new Array(12).fill(false);
+const plain128 = decodeBarcodeLine(drawLine([...q12, ...c128Modules([33, 34]), ...q12], 2, 10, 260));
+ok(plain128?.value === "AB", "a hand-drawn Code 128 „AB\" reads (the stand for the next two)");
+for (const [fnc, v] of [["FNC3", 96], ["FNC2", 97]]) {
+  const r = decodeBarcodeLine(drawLine([...q12, ...c128Modules([33, v, 34]), ...q12], 2, 10, 260));
+  ok(r === null || r.format !== "code128", `Code 128 with ${fnc} is not offered (no character to draw again)`);
 }
 
 // ── nothing from nothing ─────────────────────────────────────────────────────

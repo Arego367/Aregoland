@@ -7,6 +7,7 @@ import BarcodeTile from "../BarcodeTile";
 import LongValue from "../LongValue";
 import { canRaiseBrightness, nativeSetFullBrightness } from "@/app/lib/native/bridge";
 import type { VaultCardItem, VaultCode, VaultTicket } from "@/app/lib/passwords/cards";
+import { qrFits } from "@/app/lib/qr-encode";
 
 /**
  * Die Vorzeige-Ansicht (`0 App Module.md` 0.1.103, `Tickets-Karten-597.html`):
@@ -26,6 +27,8 @@ function clock(time: string, locale: string): string {
 
 function CodeTile({ code, name }: { code: VaultCode; name: string }) {
   const { t } = useTranslation();
+  // 3384k: a QR text too long for any QR (from an older device) shows only as text below — never a crash.
+  if (code.format === "qr" && !qrFits(code.value, "M")) return null;
   if (code.format === "qr") return <QrCodeTile value={code.value} ariaLabel={t("passwords.showQrAria", { name })} className="mx-auto" />;
   return <BarcodeTile value={code.value} format={code.format} ariaLabel={t("passwords.showBarcodeAria", { name })} />;
 }

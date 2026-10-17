@@ -21,6 +21,7 @@ import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from "@/app/l
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { PALETTE_TONES, isPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
 import { encodeBarcode, isBarcodeFormat, pickBarcodeFormat, type BarcodeFormat } from "@/app/lib/barcode-encode";
+import { qrFits } from "@/app/lib/qr-encode";
 
 export const VAULT_CARDS_KEY = localKey("aregoland_vault_cards", { travels: "pot", pot: "vault_card" });
 
@@ -94,7 +95,8 @@ export function isVaultCodeFormat(v: unknown): v is VaultCodeFormat {
 /** Can this code be shown as it says — a barcode format the value fits, or any QR text? */
 export function isShowableCode(code: VaultCode): boolean {
   if (!code.value || code.value.length > MAX_CODE_LENGTH) return false;
-  return code.format === "qr" ? true : encodeBarcode(code.value, code.format) !== null;
+  // 3384k: the QR limit is in UTF-8 bytes (level M, as the show view draws it).
+  return code.format === "qr" ? qrFits(code.value, "M") : encodeBarcode(code.value, code.format) !== null;
 }
 
 function isVaultCode(v: unknown): v is VaultCode {
@@ -179,7 +181,7 @@ const clip = (s: string | undefined) => {
 export function normalizeCode(value: string, format: VaultCodeFormat | "barcode"): VaultCode | null {
   if (format === "qr") {
     const v = value.trim();
-    return v && v.length <= MAX_CODE_LENGTH ? { value: v, format: "qr" } : null;
+    return v && v.length <= MAX_CODE_LENGTH && qrFits(v, "M") ? { value: v, format: "qr" } : null;
   }
   const v = value.replace(/\s+/g, "");
   if (!v) return null;

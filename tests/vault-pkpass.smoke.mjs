@@ -104,6 +104,8 @@ ok((await readWalletFile(new TextEncoder().encode("not a zip"))).reason === "not
 ok((await readWalletFile(zip({ "other.json": "{}" }))).reason === "not_a_pass", "a zip without pass.json → not_a_pass");
 ok((await readWalletFile(zip({ "pass.json": "{nope" }))).reason === "not_a_pass", "broken JSON → not_a_pass");
 ok((await readWalletFile(pkpass(coldplay, { lieSize: 900 * 1024 }))).reason === "not_a_pass", "pass.json announcing more than the cap → refused");
+// 3384j: the other lie — a small announced size over a deflate stream that unpacks past the cap; only the streaming count stops it.
+ok((await readWalletFile(pkpass({ ...coldplay, pad: "x".repeat(900 * 1024) }, { lieSize: 100 }))).reason === "not_a_pass", "pass.json announcing little but unpacking past the cap → refused");
 r = await readWalletFile(zip({ "pass.json": "﻿" + JSON.stringify(coldplay) }));
 ok(r.ok && r.kind === "ticket", "a BOM before the JSON is tolerated");
 

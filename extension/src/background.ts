@@ -224,7 +224,9 @@ async function answer(req: Request): Promise<unknown> {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (sender.id !== chrome.runtime.id) return false;
+  // 3384l: only the extension's own pages (popup, engine) — a content script
+  // has the same id but a web page's url, and must never reach the vault.
+  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
   const m = message as { to?: string; kind?: string; event?: EngineEvent };
   if (m.to === "engine") return false;
   if (m.to === "background" && m.kind === "engine-event" && m.event) {

@@ -342,6 +342,9 @@ function code128At(w: number[], at: number): string | null {
     else if (v === 101) { if (now !== "A") set = "A"; }
     else if (v === 98 && now !== "C") shift = true;
     else if (v === 102 || v > 102) { /* FNC1 / FNC4: nothing to show */ }
+    // 3384j: 96/97 are FNC3/FNC2 in sets A and B, no characters — our encoder
+    // cannot draw them again, so such a code is not offered.
+    else if (v === 96 || v === 97) return null;
     else if (now === "B") text += String.fromCharCode(v + 32);
     else text += v < 64 ? String.fromCharCode(v + 32) : String.fromCharCode(v - 64);
   }

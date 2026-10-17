@@ -213,4 +213,17 @@ test.describe('Tresor: Karten und Tickets', () => {
     await host(page).getByRole('button', { name: /^Bücherei/ }).click();
     await expect(page.getByRole('dialog', { name: 'Bücherei' }).getByRole('img', { name: 'Strichcode von Bücherei' })).toBeVisible();
   });
+
+  test('Strichcode mit Leerzeichen bleibt, wie er gelesen wurde (3384j)', async ({ page }) => {
+    await mount(page);
+    await page.evaluate(async (m) => (await import(m)).stageBarcodeCamera('A1 B2.$', 'code39'), MODUL);
+    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: /Strichcode der Karte scannen/ }).click();
+    const form = page.getByRole('dialog', { name: 'Kundenkarte' });
+    await expect(form.getByText('Strichcode erkannt.')).toBeVisible({ timeout: 15_000 });
+    await expect(form.getByLabel('Nummer')).toHaveValue('A1 B2.$');
+    await form.getByLabel('Name').fill('Verein');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(async () => (await page.evaluate(async (m) => (await import(m)).cardCodes(), MODUL))['Verein']).toBe('code39:A1 B2.$');
+  });
 });

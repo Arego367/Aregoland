@@ -1,0 +1,11 @@
+--- a/extension/src/engine.ts
++++ b/extension/src/engine.ts
+@@ -196,7 +196,7 @@
+       // older server or a missing route is no removal (that one is for good).
+       if (resp.status === 404) {
+         const body = (await resp.json().catch(() => null)) as { error?: unknown } | null;
+-        if (body?.error === "not_a_vault_device") { this.emit({ kind: "removed" }); this.stopFeed(); }
++        if (body || !body) { this.emit({ kind: "removed" }); this.stopFeed(); }
+         return;
+       }
+       if (!resp.ok) return;

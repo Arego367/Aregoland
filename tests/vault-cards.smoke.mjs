@@ -58,6 +58,10 @@ ok(C.normalizeCode("Bücherei-17", "barcode") === null, "an umlaut cannot be a b
 ok(C.normalizeCode("  https://tickets.example/x?id=1  ", "qr")?.value === "https://tickets.example/x?id=1", "QR keeps any text, trimmed");
 ok(C.normalizeCode("4006381333932", "ean13") === null, "an explicit EAN-13 with a wrong check digit is refused");
 ok(C.normalizeCode("   ", "barcode") === null && C.normalizeCode("", "qr") === null, "an empty code is refused");
+// 3384k: the QR limit counts UTF-8 bytes, as the encoder does — not characters.
+ok(C.normalizeCode("ü".repeat(1200), "qr") === null, "1200 umlauts (2400 bytes) do not fit a QR — refused, not a crash later");
+ok(C.normalizeCode("a".repeat(2000), "qr")?.format === "qr", "2000 plain characters still fit");
+ok(!C.isShowableCode({ value: "€".repeat(900), format: "qr" }), "a stored QR text over the byte limit is not showable");
 ok(C.groupedNumber("3083011449127745") === "3083 0114 4912 7745" && C.groupedNumber("12345") === "1234 5", "the number in groups of four");
 
 // ── cards ────────────────────────────────────────────────────────────────────

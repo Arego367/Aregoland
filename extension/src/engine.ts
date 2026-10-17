@@ -31,6 +31,8 @@ export type EngineEvent =
 
 const PEERS_EVERY_MS = 5 * 60_000;
 const INBOX_RETRY_MS = 5_000;
+/** After a refused listen the retry backs off up to this (3384l) — never every 5 s for good. */
+const INBOX_RETRY_MAX_MS = 5 * 60_000;
 const MAX_ANCHORS = 32;
 
 const enc = new TextEncoder();
@@ -66,6 +68,7 @@ export class Engine {
   private inbox: WebSocket | null = null;
   private inboxClosed = true;
   private anchors: VaultAnchor[] = [];
+  private inboxRefusals = 0;
   private mesh: DeviceSyncMesh | null = null;
   private device: DeviceKey | null = null;
   private vaultKey: Uint8Array | null = null;
@@ -82,6 +85,7 @@ export class Engine {
     if (!this.inboxClosed) return;
     this.inboxClosed = false;
     this.anchors = [];
+    this.inboxRefusals = 0;
     const connect = () => {
       if (this.inboxClosed) return;
       const ws = new WebSocket(SERVER_WS);
@@ -94,20 +98,26 @@ export class Engine {
           ws.send(JSON.stringify(await inboxJoin(device, msg.nonce)));
           return;
         }
-        if (msg.type === "inbox_listen_refused") { ws.close(); return; }
+        if (msg.type === "inbox_listen_refused") { this.inboxRefusals++; ws.close(); return; }
         if (msg.type !== VAULT_ANCHOR_TYPE || typeof msg.sealed !== "string") return;
         // Only a sealed parcel counts — the decrypt helper would pass plain text through.
-        if (!isEncryptedRecipientName(msg.sealed) || this.anchors.length >= MAX_ANCHORS) return;
+        if (!isEncryptedRecipientName(msg.sealed)) return;
         try {
           const parsed = JSON.parse(await decryptStringFromSender(device.privateKeyJwk, device.deviceId, msg.sealed));
           if (!isAnchor(parsed)) return;
+          // 3384l: full, the oldest goes — a flood of parcels from whoever saw
+          // the QR must not shut out the one the own phone sends now.
+          if (this.anchors.length >= MAX_ANCHORS) this.anchors.shift();
           this.anchors.push(parsed);
           this.emit({ kind: "anchor-arrived", count: this.anchors.length });
         } catch {
           /* not for us, or broken */
         }
       };
-      ws.onclose = () => { if (!this.inboxClosed) setTimeout(connect, INBOX_RETRY_MS); };
+      ws.onclose = () => {
+        if (this.inboxClosed) return;
+        setTimeout(connect, Math.min(INBOX_RETRY_MS * 2 ** this.inboxRefusals, INBOX_RETRY_MAX_MS));
+      };
       ws.onerror = () => { try { ws.close(); } catch { /* closed */ } };
     };
     connect();
@@ -182,7 +192,13 @@ export class Engine {
           signature: await sign(device, device.deviceId + "vault_peers" + timestamp),
         }),
       });
-      if (resp.status === 404) { this.emit({ kind: "removed" }); this.stopFeed(); return; }
+      // 3384l: removed only when the server SAYS so — a 404 of a proxy, an
+      // older server or a missing route is no removal (that one is for good).
+      if (resp.status === 404) {
+        const body = (await resp.json().catch(() => null)) as { error?: unknown } | null;
+        if (body?.error === "not_a_vault_device") { this.emit({ kind: "removed" }); this.stopFeed(); }
+        return;
+      }
       if (!resp.ok) return;
       const data = (await resp.json()) as { peers?: unknown };
       const peers = Array.isArray(data.peers) ? data.peers.filter((p): p is string => typeof p === "string") : null;

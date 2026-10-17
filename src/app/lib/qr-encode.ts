@@ -476,6 +476,16 @@ export function functionModuleMap(version: number): boolean[][] {
  * Erzeugt die QR-Modul-Matrix für `text` (UTF-8). `true` = dunkles Modul.
  * Default-Fehlerkorrektur „M" (guter Kompromiss + EPC/GiroCode-konform).
  */
+/**
+ * Does `text` fit into a QR code at all (version 40, byte mode, level `ecl`)?
+ * Counts UTF-8 bytes, as {@link encodeQr} does — a character count lets
+ * non-Latin text through that then throws (3384k).
+ */
+export function qrFits(text: string, ecl: QrEcLevel = "M"): boolean {
+  const bytes = new TextEncoder().encode(text).length;
+  return 4 + byteModeCountBits(MAX_VERSION) + bytes * 8 <= getNumDataCodewords(MAX_VERSION, ecl) * 8;
+}
+
 export function encodeQr(text: string, ecl: QrEcLevel = "M"): boolean[][] {
   const data = new TextEncoder().encode(text);
   const { version, codewords } = buildCodewords(data, ecl);

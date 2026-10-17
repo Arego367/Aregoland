@@ -99,7 +99,8 @@ export function CardForm({
       return;
     }
     // An unchanged number keeps the format it was read in; a changed one gets the one that fits.
-    const unchanged = initial && initial.code.value === number.replace(/\s+/g, "") && (initial.code.format === "qr") === (kind === "qr");
+    // 3384j: unchanged means as read — a scanned Code 128/39 value may carry spaces of its own.
+    const unchanged = initial && initial.code.value === number && (initial.code.format === "qr") === (kind === "qr");
     const code: VaultCode | null = unchanged ? initial.code : normalizeCode(number, kind === "qr" ? "qr" : "barcode");
     setNumberError(code ? undefined : t("passwords.cardNumberNoBarcode"));
     if (!nameOk || !code) return;
