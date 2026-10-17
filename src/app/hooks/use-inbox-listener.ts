@@ -28,6 +28,7 @@ import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { checkSupportAnswers } from "@/app/lib/support-tickets";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
@@ -524,12 +525,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Ueber `readLocal` (1409w): denselben Schluessel schreibt `writeLocal` zwei
         // Zeilen weiter — eine Sicht auf den Bestand, nicht zwei.
         const lastHb = readLocal('aregoland_invite_heartbeat');
-        if (!lastHb || Date.now() - new Date(lastHb).getTime() > 2 * 24 * 60 * 60 * 1000) {
+        // 3359: below the level that makes invite codes (`space:create`) there
+        // is nothing to keep alive — the server refused it at every start.
+        if (hasFskFor('space:create') && (!lastHb || Date.now() - new Date(lastHb).getTime() > 2 * 24 * 60 * 60 * 1000)) {
           // 1137: signiert — der Server frischt nur noch die Codes auf, deren
-          // Aussteller sich ausweist. Der Merker wird nur bei Erfolg gesetzt,
+          // Aussteller sich ausweist. Der Merker wird nur bei einer Antwort
+          // gesetzt (Erfolg, oder 3359: der Server kennt eine niedrigere Stufe),
           // sonst verschliefe ein fehlgeschlagener Versuch die nächsten 2 Tage.
           sendInviteHeartbeat(identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk })
-            .then(ok => { if (ok) writeLocal(INVITE_HEARTBEAT_KEY, new Date().toISOString()); })
+            .then(outcome => { if (outcome !== 'failed') writeLocal(INVITE_HEARTBEAT_KEY, new Date().toISOString()); })
             .catch(() => {});
         }
       } catch { /* ignore */ }

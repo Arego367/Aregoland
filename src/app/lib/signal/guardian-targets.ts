@@ -69,6 +69,21 @@ export function getGuardianTargetDeviceIds(contactDeviceId: string): string[] {
 }
 
 /**
+ * 3359: Can the server have guardian targets for this contact at all? Only for
+ * a guardian or linked child (`familyDeviceIds`: `getVerwalter()` + the linked
+ * children), a device of a family group the server already named, or a contact
+ * resolved before. For any other contact the answer is a 403 by design — asked
+ * before every call, it stood as an error in the diagnosis (#21).
+ */
+export function mayHaveGuardianTargets(contactDeviceId: string, familyDeviceIds: Iterable<string>): boolean {
+  if (!contactDeviceId) return false;
+  for (const id of familyDeviceIds) if (id === contactDeviceId) return true;
+  if (guardianTargetOverrides.has(contactDeviceId)) return true;
+  for (const group of serverVerbuende.values()) if (group.includes(contactDeviceId)) return true;
+  return false;
+}
+
+/**
  * Die server-autoritativen Familien-Verbund-Gruppen für den Beweis-Index. Nur
  * lesend; es gibt keinen Gegenpart, der von außen eine Gruppe hineinlegt.
  */

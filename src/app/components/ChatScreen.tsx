@@ -64,7 +64,7 @@ import { CallOrchestrator } from '@/app/lib/call-orchestrator';
 import { dialOverlayState } from '@/app/lib/call-ring-confirm';
 import { deliveryTargetsFor, deliveryWakeFor, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
 import { sendDeliveryWake } from '@/app/lib/delivery-push';
-import { resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
+import { mayHaveGuardianTargets, resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
 import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
@@ -72,7 +72,7 @@ import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, getVerwalter } from "@/app/auth/identity";
 import { sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
@@ -1836,7 +1836,11 @@ export default function ChatScreen({
         // an. Async + best-effort — der Override fließt über die Zeile `call` in
         // pickReadyTargetRoom/Orchestrator ein, sobald aufgelöst. Bei normalen
         // Kontakten liefert der Server 403 → kein Override, kein Verhaltenswechsel.
-        void resolveGuardianTargets(identity.deviceId, signingKey, chatId, identity.publicKeyJwk)
+        // 3359: darum fragt nur, wer Verwalter, verknüpftes Kind oder schon
+        // bekannter Verbund ist — sonst stand vor jedem Anruf ein 403 in der Diagnose.
+        const familyIds = new Set<string>(getVerwalter());
+        try { for (const child of loadLinkedChildren()) if (child.childId) familyIds.add(child.childId); } catch { /* kein Kinder-Cache */ }
+        if (mayHaveGuardianTargets(chatId, familyIds)) void resolveGuardianTargets(identity.deviceId, signingKey, chatId, identity.publicKeyJwk)
           .then((extra) => {
             if (!extra.length) return;
             const known = new Set(outgoingWokenTargetsRef.current.map((t) => t.deviceId));

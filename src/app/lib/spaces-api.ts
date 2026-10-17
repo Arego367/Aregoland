@@ -1046,8 +1046,15 @@ export async function revokeInviteCode(code: string, founderId: string, auth: Sp
  * Lebenszeichen für alle eigenen Einladungscodes. Bleibt es aus, fallen sie nach
  * 3 Tagen aus der Nachschlage-Abfrage — bei einem Code ohne Ablaufdatum ist das
  * die einzige Bremse, darum darf sie nur der Aussteller selbst nachstellen.
+ *
+ * 3359: `'below-level'` — the server refused it because the account is below
+ * the level that makes invite codes (`space:create`, 403 `fsk_zu_niedrig`).
+ * That is an answer, not a failure: there is nothing of this account to keep
+ * alive, and asking again at the next start only puts a 403 in the diagnosis.
  */
-export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+export type InviteHeartbeatOutcome = 'ok' | 'below-level' | 'failed';
+
+export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAuth): Promise<InviteHeartbeatOutcome> {
   try {
     const timestamp = Date.now();
     const canonical = `invite-heartbeat|${founderId}|${timestamp}`;
@@ -1057,9 +1064,14 @@ export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAut
       headers: JSON_HEADERS,
       body: JSON.stringify({ founderId, signature, timestamp, founder_public_key_jwk: auth.publicKeyJwk }),
     });
-    return res.ok;
+    if (res.ok) return 'ok';
+    if (res.status === 403) {
+      const err = await res.json().catch(() => null) as { error?: unknown } | null;
+      if (err?.error === 'fsk_zu_niedrig') return 'below-level';
+    }
+    return 'failed';
   } catch {
-    return false;
+    return 'failed';
   }
 }
 
