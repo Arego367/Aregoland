@@ -1,0 +1,11 @@
+--- a/src/app/lib/passwords/autofill-prefs.ts
++++ b/src/app/lib/passwords/autofill-prefs.ts
+@@ -24,7 +24,7 @@
+ }
+ 
+ export function isAutofillHintDismissed(): boolean {
+-  return readLocal(HINT_KEY) === "1";
++  return readLocal(HINT_KEY) === "1" || readLocal(CHROME_KEY) === "1"; // mutant 3372c: the Chrome tick hides the hint
+ }
+ 
+ export function dismissAutofillHint(): void {

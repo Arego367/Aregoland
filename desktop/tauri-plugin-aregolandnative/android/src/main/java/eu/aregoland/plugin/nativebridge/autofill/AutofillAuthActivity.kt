@@ -39,8 +39,8 @@ class AutofillAuthActivity : Activity() {
         const val EXTRA_USER_ID = "aregoland.autofill.userId"
         const val EXTRA_PASSWORD_ID = "aregoland.autofill.passwordId"
         const val EXTRA_OTP_ID = "aregoland.autofill.otpId"
-        const val KIND_LOGIN = "login"
-        const val KIND_OTP = "otp"
+        const val KIND_LOGIN = AutofillFieldRules.ROW_LOGIN
+        const val KIND_OTP = AutofillFieldRules.ROW_OTP
         private const val REQUEST_CONFIRM = 597
     }
 

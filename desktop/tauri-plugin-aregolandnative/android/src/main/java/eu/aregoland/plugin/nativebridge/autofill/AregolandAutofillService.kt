@@ -47,31 +47,27 @@ class AregolandAutofillService : AutofillService() {
     }
 
     companion object {
-        /** At most this many entries are offered per field — a list is no search. */
-        private const val MAX_ROWS = 5
-
         fun buildResponse(ctx: Context, request: FillRequest): FillResponse? {
             val structure = request.fillContexts.lastOrNull()?.structure ?: return null
             val parsed = AutofillParser.parse(structure)
             if (parsed.isEmpty) return null
             // Never into Aregoland itself.
-            if (parsed.packageName.startsWith(ctx.packageName)) return null
+            if (AutofillFieldRules.isOwnApp(parsed.packageName, ctx.packageName)) return null
             val matches = AutofillVault.loadIndex(ctx)
                 .filter { AutofillMatch.matches(it.url, parsed.webDomain, parsed.packageName) }
-                .take(MAX_ROWS)
+                .take(AutofillFieldRules.MAX_ROWS)
             if (matches.isEmpty()) return null
 
             val builder = FillResponse.Builder()
             var rows = 0
             for (item in matches) {
-                if (parsed.hasLogin && (item.hasPassword || item.user.isNotEmpty())) {
-                    val title = if (item.user.isNotEmpty()) "${item.name} · ${item.user}" else item.name
-                    builder.addDataset(lockedDataset(ctx, item, title, AutofillAuthActivity.KIND_LOGIN, parsed))
-                    rows++
-                }
-                if (parsed.otp != null && item.hasOtp) {
-                    val title = ctx.getString(R.string.autofill_code_for, item.name)
-                    builder.addDataset(lockedDataset(ctx, item, title, AutofillAuthActivity.KIND_OTP, parsed))
+                for (row in AutofillFieldRules.rowsFor(parsed.hasLogin, parsed.otp != null, item.hasPassword, item.user, item.hasOtp)) {
+                    val title = when {
+                        row == AutofillFieldRules.ROW_OTP -> ctx.getString(R.string.autofill_code_for, item.name)
+                        item.user.isNotEmpty() -> "${item.name} · ${item.user}"
+                        else -> item.name
+                    }
+                    builder.addDataset(lockedDataset(ctx, item, title, row, parsed))
                     rows++
                 }
             }

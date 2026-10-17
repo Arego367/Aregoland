@@ -61,7 +61,7 @@ export default function AutofillSettingsSheet({ entries, onClose }: { entries: P
         <CollapsibleSection
           variant="card"
           title={t("passwords.autofillTitle")}
-          summary={summary}
+          subtitle={summary}
           leading={<SectionTile icon={Smartphone} tone="blue" />}
           isOpen={open}
           onToggle={() => setOpen((v) => !v)}

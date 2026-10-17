@@ -1,5 +1,7 @@
 package eu.aregoland.plugin.nativebridge.autofill
 
+import eu.aregoland.plugin.nativebridge.autofill.AutofillFieldRules.Kind as K
+
 /**
  * The checker of the autofill service's pure logic (597j) — against the REAL
  * [AutofillTotp] and [AutofillMatch], no framework (same reason as
@@ -11,6 +13,12 @@ package eu.aregoland.plugin.nativebridge.autofill
  * * Which entry belongs to which page or app: the same registrable domain on a
  *   web page, the reversed domain or the exact package for an app, and NOTHING
  *   for look-alikes and unknowns.
+ * * Which field is which (3372c, [AutofillFieldRules] — what `AutofillParser`
+ *   asks for every view): hints before web attributes before input type
+ *   before words; a web checkbox is no field; the text field before a lone
+ *   password field is the user field. And which rows `AregolandAutofillService`
+ *   offers: never inside Aregoland, a login row only with a password or user
+ *   name, a code row only with a code field and a 2FA secret.
  *
  * Run: `./gradlew :tauri-plugin-aregolandnative:pruefeAusfuellLogik`
  * (called by the release build in `desktop/android-release.sh`).
@@ -72,6 +80,57 @@ object AutofillLogicCheck {
         check("empty entry", AutofillMatch.matches("", "github.com", "x"), false)
         check("no domain, no package", AutofillMatch.matches("github.com", null, null), false)
         check("a plain word is no address", AutofillMatch.matches("WLAN Zuhause", "wlan.example", null), false)
+
+        // ── Fields: which kind is a view (AutofillParser → AutofillFieldRules) ──
+        val R = AutofillFieldRules
+        val text = R.TYPE_CLASS_TEXT
+        check("hint smsOTPCode → code", R.classify(listOf("smsOTPCode"), null, text, ""), K.OTP)
+        check("hint password beats an e-mail input type", R.classify(listOf("password"), null, text or R.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, ""), K.PASSWORD)
+        check("hint username", R.classify(listOf("username"), null, text, ""), K.USER)
+        check("hint emailAddress", R.classify(listOf("emailAddress"), null, text, ""), K.USER)
+        check("web autocomplete one-time-code", R.classify(emptyList(), mapOf("autocomplete" to "one-time-code"), text, ""), K.OTP)
+        check("web type password", R.classify(emptyList(), mapOf("type" to "password"), text, ""), K.PASSWORD)
+        check("web autocomplete current-password", R.classify(emptyList(), mapOf("autocomplete" to "current-password"), text, ""), K.PASSWORD)
+        check("web type email", R.classify(emptyList(), mapOf("type" to "email"), text, ""), K.USER)
+        check("web autocomplete username", R.classify(emptyList(), mapOf("autocomplete" to "username"), text, ""), K.USER)
+        check("web checkbox is no field", R.classify(emptyList(), mapOf("type" to "checkbox"), text, "password"), null)
+        check("web search field is no field", R.classify(emptyList(), mapOf("type" to "search"), text, "login"), null)
+        check("web tel field is read by its words", R.classify(emptyList(), mapOf("type" to "tel", "name" to "otp"), text, "otp"), K.OTP)
+        check("input type text password", R.classify(emptyList(), null, text or R.TYPE_TEXT_VARIATION_PASSWORD, ""), K.PASSWORD)
+        check("input type web password", R.classify(emptyList(), null, text or R.TYPE_TEXT_VARIATION_WEB_PASSWORD, ""), K.PASSWORD)
+        check("input type visible password", R.classify(emptyList(), null, text or R.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, ""), K.PASSWORD)
+        check("numeric PIN password", R.classify(emptyList(), null, R.TYPE_CLASS_NUMBER or R.TYPE_NUMBER_VARIATION_PASSWORD, ""), K.PASSWORD)
+        check("plain number field", R.classify(emptyList(), null, R.TYPE_CLASS_NUMBER, ""), K.OTHER_TEXT)
+        check("words: verification code", R.classify(emptyList(), null, text, "verification_code"), K.OTP)
+        check("words: Kennwort", R.classify(emptyList(), null, text, "Kennwort eingeben"), K.PASSWORD)
+        check("words beat the e-mail input type for a code", R.classify(emptyList(), null, text or R.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, "2fa"), K.OTP)
+        check("input type e-mail", R.classify(emptyList(), null, text or R.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, ""), K.USER)
+        check("input type web e-mail", R.classify(emptyList(), null, text or R.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, ""), K.USER)
+        check("words: Benutzername", R.classify(emptyList(), null, text, "Benutzername"), K.USER)
+        check("an unnamed text field", R.classify(emptyList(), null, text, "street"), K.OTHER_TEXT)
+
+        // ── Forms: which field takes what ───────────────────────────────────
+        check("user + password", R.pick(listOf(K.USER to "u", K.PASSWORD to "p")), AutofillFieldRules.Picked("u", "p", null))
+        check("text field before a lone password is the user field",
+            R.pick(listOf(K.OTHER_TEXT to "search", K.OTHER_TEXT to "name", K.PASSWORD to "p", K.OTHER_TEXT to "after")),
+            AutofillFieldRules.Picked("name", "p", null))
+        check("no text field before the password → no user field", R.pick(listOf(K.PASSWORD to "p", K.OTHER_TEXT to "after")), AutofillFieldRules.Picked(null, "p", null))
+        check("a named user field wins over the field before the password",
+            R.pick(listOf(K.OTHER_TEXT to "x", K.PASSWORD to "p", K.USER to "u")), AutofillFieldRules.Picked("u", "p", null))
+        check("first of each kind", R.pick(listOf(K.OTP to "o1", K.OTP to "o2", K.PASSWORD to "p1", K.PASSWORD to "p2")), AutofillFieldRules.Picked(null, "p1", "o1"))
+        check("only text fields → nothing", R.pick(listOf(K.OTHER_TEXT to "a", K.OTHER_TEXT to "b")), AutofillFieldRules.Picked<String>(null, null, null))
+
+        // ── Rows: what AregolandAutofillService offers ──────────────────────
+        check("never inside Aregoland", R.isOwnApp("eu.aregoland.app", "eu.aregoland.app"), true)
+        check("never inside an Aregoland sub-process", R.isOwnApp("eu.aregoland.app.debug", "eu.aregoland.app"), true)
+        check("another app is offered", R.isOwnApp("com.github.android", "eu.aregoland.app"), false)
+        check("at most five entries", R.MAX_ROWS, 5)
+        check("login form, entry with password", R.rowsFor(true, false, true, "", false), listOf(R.ROW_LOGIN))
+        check("login form, entry with only a user name", R.rowsFor(true, false, false, "mia", false), listOf(R.ROW_LOGIN))
+        check("login form, entry with neither", R.rowsFor(true, false, false, "", true), emptyList<String>())
+        check("code form, entry with a 2FA secret", R.rowsFor(false, true, true, "mia", true), listOf(R.ROW_OTP))
+        check("code form, entry without one", R.rowsFor(false, true, true, "mia", false), emptyList<String>())
+        check("both fields, full entry → both rows, login first", R.rowsFor(true, true, true, "mia", true), listOf(R.ROW_LOGIN, R.ROW_OTP))
 
         if (failed > 0) {
             System.err.println("$failed autofill check(s) failed")

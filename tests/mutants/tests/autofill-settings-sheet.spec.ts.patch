@@ -1,0 +1,11 @@
+--- a/src/app/components/passwords/AutofillSettingsSheet.tsx
++++ b/src/app/components/passwords/AutofillSettingsSheet.tsx
+@@ -61,7 +61,7 @@
+         <CollapsibleSection
+           variant="card"
+           title={t("passwords.autofillTitle")}
+-          subtitle={summary}
++          summary={summary} /* mutant 3372c: the state line is passed where a card never shows it */
+           leading={<SectionTile icon={Smartphone} tone="blue" />}
+           isOpen={open}
+           onToggle={() => setOpen((v) => !v)}
