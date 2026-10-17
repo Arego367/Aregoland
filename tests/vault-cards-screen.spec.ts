@@ -34,6 +34,8 @@ function pkpass(pass: object): Buffer {
  *     ein Ticket behält beim Bearbeiten seine Codes und den Einlass
  *   - Neue Karte: Pflichtfelder am Feld, ein Umlaut passt in keinen
  *     Strichcode, als QR-Code geht es
+ *   - Strichcode scannen (597bf): die Kamera zeigt einen Code-39-Strichcode,
+ *     der echte Leser liest ihn, die Karte behält Code 39
  *   - Wallet-Datei (597bg): ein Konzert-Pass füllt das Ticket, eine
  *     Kundenkarte die Karte; ein Pass nur mit Aztec wird klar abgesagt
  */
@@ -195,5 +197,20 @@ test.describe('Tresor: Karten und Tickets', () => {
     await expect(card.getByLabel('Nummer')).toHaveValue('FIT-0042');
     await card.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(() => cardNames(page)).toContain('Fitnessstudio');
+  });
+
+  test('Strichcode scannen: Nummer und Art kommen aus der Kamera', async ({ page }) => {
+    await mount(page);
+    await page.evaluate(async (m) => (await import(m)).stageBarcodeCamera('LIB-0042', 'code39'), MODUL);
+    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: /Strichcode der Karte scannen/ }).click();
+    const form = page.getByRole('dialog', { name: 'Kundenkarte' });
+    await expect(form.getByText('Strichcode erkannt.')).toBeVisible({ timeout: 15_000 });
+    await expect(form.getByLabel('Nummer')).toHaveValue('LIB-0042');
+    await form.getByLabel('Name').fill('Bücherei');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(async () => (await page.evaluate(async (m) => (await import(m)).cardCodes(), MODUL))['Bücherei']).toBe('code39:LIB-0042');
+    await host(page).getByRole('button', { name: /^Bücherei/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Bücherei' }).getByRole('img', { name: 'Strichcode von Bücherei' })).toBeVisible();
   });
 });

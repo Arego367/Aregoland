@@ -31,6 +31,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { classifyScanAsync, type ScanResult, type ScanKind } from "@/app/lib/scan-classify";
+import { decodeBarcodeFrame, type BarcodeRead } from "@/app/lib/barcode-decode";
 
 /** Wie lange wir auf die Kamera-Liste bzw. auf den Start warten. */
 const CAMERA_LIST_TIMEOUT_MS = 5000;
@@ -55,6 +56,12 @@ export interface CodeScannerOptions {
   onMatch: (result: ScanResult) => void;
   /** Text, wenn keine Kamera da ist (oder der Start scheitert). */
   noCameraText: string;
+  /**
+   * `barcode` (597bf): die Kamera liest Strichcodes einer Kundenkarte statt
+   * QR-Codes; ein Treffer kommt als `{ type: "barcode" }` direkt an
+   * {@link onMatch} — ein Strichcode ist nie ein Aregoland-Code.
+   */
+  reads?: "code" | "barcode";
 }
 
 export interface CodeScannerState {
@@ -73,8 +80,8 @@ export interface CodeScannerState {
   restart: () => void;
 }
 
-export function useCodeScanner({ regionId, expect, onMatch, noCameraText }: CodeScannerOptions): CodeScannerState {
-  const scannerRef = useRef<QrCameraScanner | null>(null);
+export function useCodeScanner({ regionId, expect, onMatch, noCameraText, reads = "code" }: CodeScannerOptions): CodeScannerState {
+  const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   /**
    * Generations-Marke (582e) — das einzige Muster, das gegen den Wettlauf
    * dicht ist: die Erkennung ist asynchron (Krypto beim Geräte-Code, Server
@@ -125,6 +132,27 @@ export function useCodeScanner({ regionId, expect, onMatch, noCameraText }: Code
           if (genRef.current !== gen) return;
           if (!cameras || cameras.length === 0) { setCameraError(noCameraText); setScanning(false); return; }
 
+          if (reads === "barcode") {
+            const scanner = new QrCameraScanner<BarcodeRead>(regionId, decodeBarcodeFrame);
+            scannerRef.current = scanner;
+            await Promise.race([
+              scanner.start(
+                { facingMode: "environment" },
+                { fps: 10 },
+                (read) => {
+                  scanner.stop().then(() => scanner.clear()).catch(() => {});
+                  scannerRef.current = null;
+                  setScanning(false);
+                  if (genRef.current !== gen) return;
+                  onMatchRef.current({ type: "barcode", read });
+                },
+                () => {},
+              ),
+              new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), CAMERA_START_TIMEOUT_MS)),
+            ]);
+            if (genRef.current !== gen) stop();
+            return;
+          }
           const scanner = new QrCameraScanner(regionId);
           scannerRef.current = scanner;
           await Promise.race([
@@ -163,7 +191,7 @@ export function useCodeScanner({ regionId, expect, onMatch, noCameraText }: Code
         }
       })();
     }, DOM_SETTLE_MS);
-  }, [regionId, noCameraText, stop]);
+  }, [regionId, noCameraText, reads, stop]);
 
   const restart = useCallback(() => {
     setOther(null);

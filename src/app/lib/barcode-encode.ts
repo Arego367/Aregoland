@@ -3,14 +3,16 @@
  * No third-party code, like `qr-encode.ts` beside it.
  *
  * Formats: EAN-13, EAN-8, UPC-A (shop cards, Payback) and Code 128 (library
- * cards and everything else that is printable ASCII). The result is a row of
+ * cards and everything else that is printable ASCII); Code 39 and ITF only
+ * for a card that was scanned in them (597bf) — a typed number never becomes
+ * one of those two. The result is a row of
  * modules (`true` = bar) without the quiet zone; the caller leaves white
  * space of at least {@link QUIET_ZONE_MODULES} on both sides.
  */
 
-export type BarcodeFormat = "ean13" | "ean8" | "upca" | "code128";
+export type BarcodeFormat = "ean13" | "ean8" | "upca" | "code128" | "code39" | "itf";
 
-export const BARCODE_FORMATS: readonly BarcodeFormat[] = ["ean13", "ean8", "upca", "code128"];
+export const BARCODE_FORMATS: readonly BarcodeFormat[] = ["ean13", "ean8", "upca", "code128", "code39", "itf"];
 
 /** White space each side needs so a scanner finds the start (10 for Code 128, 7–11 for EAN). */
 export const QUIET_ZONE_MODULES = 11;
@@ -165,6 +167,59 @@ function encodeCode128(text: string): boolean[] | null {
   return out;
 }
 
+// ── Code 39 ──────────────────────────────────────────────────────────────────
+
+/**
+ * Code 39 („3 of 9"): per character nine elements, bar first, `1` = wide.
+ * Exactly three of nine are wide — the smoke holds that for every row.
+ */
+export const CODE39_PATTERNS: Readonly<Record<string, string>> = {
+  "0": "000110100", "1": "100100001", "2": "001100001", "3": "101100000", "4": "000110001",
+  "5": "100110000", "6": "001110000", "7": "000100101", "8": "100100100", "9": "001100100",
+  A: "100001001", B: "001001001", C: "101001000", D: "000011001", E: "100011000",
+  F: "001011000", G: "000001101", H: "100001100", I: "001001100", J: "000011100",
+  K: "100000011", L: "001000011", M: "101000010", N: "000010011", O: "100010010",
+  P: "001010010", Q: "000000111", R: "100000110", S: "001000110", T: "000010110",
+  U: "110000001", V: "011000001", W: "111000000", X: "010010001", Y: "110010000",
+  Z: "011010000", "-": "010000101", ".": "110000100", " ": "011000100", "*": "010010100",
+  $: "010101000", "/": "010100010", "+": "010001010", "%": "000101010",
+};
+/** Wide = 3 narrow modules (the ratio 3:1 reads safest). */
+const WIDE = 3;
+
+function encodeCode39(text: string): boolean[] | null {
+  if (!text || text.includes("*") || [...text].some((c) => !(c in CODE39_PATTERNS))) return null;
+  const out: boolean[] = [];
+  [..."*" + text + "*"].forEach((c, i) => {
+    if (i > 0) out.push(false); // the narrow gap between characters
+    [...CODE39_PATTERNS[c]].forEach((w, k) => {
+      for (let n = 0; n < (w === "1" ? WIDE : 1); n++) out.push(k % 2 === 0);
+    });
+  });
+  return out;
+}
+
+// ── ITF (Interleaved 2 of 5) ─────────────────────────────────────────────────
+
+/** Five elements per digit, `1` = wide; two of five are wide. */
+export const ITF_PATTERNS: readonly string[] = ["00110", "10001", "01001", "11000", "00101", "10100", "01100", "00011", "10010", "01010"];
+
+function encodeItf(digits: string): boolean[] | null {
+  if (!/^\d+$/.test(digits) || digits.length % 2 !== 0) return null;
+  const out: boolean[] = [true, false, true, false]; // start: narrow bar, space, bar, space
+  for (let i = 0; i < digits.length; i += 2) {
+    const bars = ITF_PATTERNS[digits.charCodeAt(i) - 48];
+    const spaces = ITF_PATTERNS[digits.charCodeAt(i + 1) - 48];
+    for (let k = 0; k < 5; k++) {
+      for (let n = 0; n < (bars[k] === "1" ? WIDE : 1); n++) out.push(true);
+      for (let n = 0; n < (spaces[k] === "1" ? WIDE : 1); n++) out.push(false);
+    }
+  }
+  for (let n = 0; n < WIDE; n++) out.push(true); // stop: wide bar, narrow space, narrow bar
+  out.push(false, true);
+  return out;
+}
+
 // ── The door ─────────────────────────────────────────────────────────────────
 
 /**
@@ -195,6 +250,14 @@ export function encodeBarcode(value: string, format: BarcodeFormat): Barcode | n
       return /^\d{8}$/.test(value) && hasValidCheckDigit(value) ? { format, modules: encodeEan8(value) } : null;
     case "code128": {
       const modules = encodeCode128(value);
+      return modules ? { format, modules } : null;
+    }
+    case "code39": {
+      const modules = encodeCode39(value);
+      return modules ? { format, modules } : null;
+    }
+    case "itf": {
+      const modules = encodeItf(value);
       return modules ? { format, modules } : null;
     }
   }

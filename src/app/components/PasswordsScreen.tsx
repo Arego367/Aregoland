@@ -15,7 +15,7 @@ import PasswordForm from "./passwords/PasswordForm";
 import AddOtpFlow from "./passwords/AddOtpFlow";
 import AutofillSettingsSheet from "./passwords/AutofillSettingsSheet";
 import ShowView from "./passwords/ShowView";
-import { CardForm, TicketForm, TicketScanPage } from "./passwords/CardForms";
+import { CardForm, CardScanPage, TicketForm, TicketScanPage } from "./passwords/CardForms";
 import Badge from "./Badge";
 import CollapsibleSection from "./CollapsibleSection";
 import { useAutofillStatus } from "@/app/hooks/use-autofill-status";
@@ -78,7 +78,7 @@ type ListFilter = PasswordFilter | "cards" | "tickets";
 
 /** Card/ticket form: new or edit; a new ticket carries the scanned code. */
 type CardEditing =
-  | { kind: "card"; card: VaultCard | null; prefill?: { name: string; code: VaultCode } }
+  | { kind: "card"; card: VaultCard | null; prefill?: { name: string; code: VaultCode; source: "wallet" | "scan" } }
   | { kind: "ticket"; ticket: VaultTicket | null; scanned?: VaultCode[]; wallet?: Partial<VaultTicketInput> & { seats: TicketSeat[] } }
   | null;
 
@@ -312,6 +312,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [showingId, setShowingId] = useState<string | null>(null);
   const [cardEditing, setCardEditing] = useState<CardEditing>(null);
   const [ticketScan, setTicketScan] = useState(false);
+  const [cardScan, setCardScan] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
@@ -586,6 +587,19 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           }}
         />
       )}
+      {cardScan && (
+        <CardScanPage
+          onClose={() => setCardScan(false)}
+          onType={() => {
+            setCardScan(false);
+            setCardEditing({ kind: "card", card: null });
+          }}
+          onRead={(code) => {
+            setCardScan(false);
+            setCardEditing({ kind: "card", card: null, prefill: { name: "", code, source: "scan" } });
+          }}
+        />
+      )}
       {ticketScan && (
         <TicketScanPage
           onClose={() => setTicketScan(false)}
@@ -619,11 +633,15 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             setAdding(false);
             setTicketScan(true);
           }}
+          onScanCard={() => {
+            setAdding(false);
+            setCardScan(true);
+          }}
           onWallet={(result) => {
             setAdding(false);
             setCardEditing(
               result.kind === "card"
-                ? { kind: "card", card: null, prefill: result.card }
+                ? { kind: "card", card: null, prefill: { ...result.card, source: "wallet" } }
                 : { kind: "ticket", ticket: null, wallet: result.ticket },
             );
           }}

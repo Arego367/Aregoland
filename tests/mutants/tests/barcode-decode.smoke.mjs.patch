@@ -1,0 +1,11 @@
+--- a/src/app/lib/barcode-decode.ts
++++ b/src/app/lib/barcode-decode.ts
+@@ -26,7 +26,7 @@
+ /** Lines tried per direction, spread over the middle of the picture. */
+ const LINES = 15;
+ /** Lines that must read the same value. */
+-const AGREE = 2;
++const AGREE = 1; // mutant 597bf: one line is enough
+ /** Below this light/dark spread on a line there is nothing to read. */
+ const MIN_CONTRAST = 40;
+ 

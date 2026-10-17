@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, Ticket, TriangleAlert, Wallet, X, type LucideIcon } from "lucide-react";
+import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, ScanBarcode, Ticket, TriangleAlert, Wallet, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -59,6 +59,8 @@ export interface AddOtpFlowProps {
   onImport?: (accounts: OtpAccount[]) => number;
   /** List context only (597ay): „Kundenkarte · Nummer eintippen". */
   onNewCard?: () => void;
+  /** List context only (597bf): „Kundenkarte · Strichcode der Karte scannen". */
+  onScanCard?: () => void;
   /** List context only (597ay): „Ticket · QR-Code vom Papier scannen". */
   onScanTicket?: () => void;
   /** List context only (597bg): a wallet file was read — fill the card or ticket form with it. */
@@ -406,7 +408,7 @@ function SelectSheet({
   );
 }
 
-export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanTicket, onWallet }: AddOtpFlowProps) {
+export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanCard, onScanTicket, onWallet }: AddOtpFlowProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>({ kind: "menu" });
   const walletInput = useRef<HTMLInputElement>(null);
@@ -521,6 +523,7 @@ export default function AddOtpFlow({ context, entries, onClose, onNewPassword, o
         {context === "list" && onNewCard && (
           <>
             <p className="text-xs font-semibold text-fg-muted">{t("passwords.addSectionCard")}</p>
+            {onScanCard && <MenuRow icon={ScanBarcode} title={t("passwords.addCardScan")} hint={t("passwords.addCardScanHint")} onClick={onScanCard} />}
             <MenuRow icon={Keyboard} title={t("passwords.addCardType")} hint={t("passwords.addCardTypeHint")} onClick={onNewCard} />
           </>
         )}

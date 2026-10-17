@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Trash2, X } from "lucide-react";
+import { Check, Keyboard, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, ConfirmDialog, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -76,8 +76,8 @@ export function CardForm({
 }: {
   /** `null` = new card. */
   card: VaultCard | null;
-  /** A new card from a wallet file (597bg): name and code already filled. */
-  prefill?: { name: string; code: VaultCode };
+  /** A new card from a wallet file (597bg) or a scanned barcode (597bf): what is already known. */
+  prefill?: { name: string; code: VaultCode; source: "wallet" | "scan" };
   /** Returns false if the store did not take it — the sheet then stays open. */
   onSave: (input: VaultCardInput) => boolean;
   onDelete?: () => void;
@@ -111,7 +111,9 @@ export function CardForm({
       <div className="p-6 pt-2 space-y-4">
         <SheetHead title={t("passwords.cardFormTitle")} onClose={onClose} />
         {!card && prefill && (
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>{t("passwords.walletTaken")}</NoticeBox>
+          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+            {prefill.source === "scan" ? t("passwords.cardScanned") : t("passwords.walletTaken")}
+          </NoticeBox>
         )}
         <TextField
           label={t("passwords.cardName")}
@@ -288,6 +290,45 @@ export function TicketScanPage({ onCode, onClose }: { onCode: (code: VaultCode) 
         <InlineError>{refusal}</InlineError>
         <Button variant="secondary" block onClick={onClose}>
           {t("common.cancel")}
+        </Button>
+      </div>
+    </FullScreenDialog>
+  );
+}
+
+/**
+ * „Strichcode der Karte scannen" (597bf): the camera in barcode mode — our own
+ * reader (`lib/barcode-decode.ts`) for EAN-13/8, UPC-A, Code 128, Code 39 and
+ * ITF. The number and its kind fill the card form; typing stays one tap away.
+ */
+export function CardScanPage({ onRead, onType, onClose }: { onRead: (code: VaultCode) => void; onType: () => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { cameraError, start, stop } = useCodeScanner({
+    regionId: "card-scan-region",
+    reads: "barcode",
+    noCameraText: t("passwords.scanNoCamera"),
+    onMatch: (result) => {
+      if (result.type === "barcode") onRead({ value: result.read.value, format: result.read.format });
+    },
+  });
+
+  useEffect(() => {
+    start();
+    return () => stop();
+    // Once per opening — `start`/`stop` are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <FullScreenDialog open onClose={onClose} title={t("passwords.cardScanTitle")}>
+      <div className="space-y-4 max-w-lg mx-auto">
+        {/* bg-black bleibt: Fläche des Kamerabilds — Inhalt, keine Theme-Fläche (0.1.27). */}
+        <div id="card-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
+        <p className="text-sm text-fg-muted">{t("passwords.cardScanHint")}</p>
+        {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        <Button variant="secondary" block onClick={onType}>
+          <Keyboard size={16} aria-hidden="true" />
+          {t("passwords.addCardType")}
         </Button>
       </div>
     </FullScreenDialog>

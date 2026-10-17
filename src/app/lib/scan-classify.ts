@@ -34,6 +34,7 @@
  * tolerante Erkennung am Ende — ein Gerät mit älterer App zeigt sie weiter.
  */
 
+import type { BarcodeRead } from "./barcode-decode";
 import { parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
 import { parseDeviceAddQrPayload, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { decodeChildLinkPayload } from "@/app/auth/identity";
@@ -87,7 +88,12 @@ export type ScanResult =
    * `AG1c:AB2CD3` auf dem Schirm und keinen Grund (**P14**, Befund 1349d).
    */
   | { type: "contact-failed"; reason: "not-found" | "in-person-only" | "blocked" | "offline" | "retry-later" }
-  | { type: "unknown"; raw: string };
+  | { type: "unknown"; raw: string }
+  /**
+   * 597bf: a 1D barcode (a customer card) — only from a scanner in barcode mode
+   * (`useCodeScanner({ reads: "barcode" })`); `classifyScan` never makes one.
+   */
+  | { type: "barcode"; read: BarcodeRead };
 
 /** Die Typen, auf die sich eine Stelle als „das ist meins" berufen kann. */
 export type ScanKind = ScanResult["type"];

@@ -71,16 +71,21 @@ export async function getCameras(): Promise<CameraDevice[]> {
  * meldet sich der `onDecoded`-Rückruf; sonst kommt der nächste Rahmen. Ein
  * Fehlschlag kostet nichts — deswegen wird nichts hochgerechnet oder gemittelt.
  */
-export class QrCameraScanner {
+/** What reads one frame (RGBA): the QR reader by default, the barcode reader for cards (597bf). */
+export type FrameDecoder<T> = (data: Uint8ClampedArray, width: number, height: number) => T | null;
+
+export class QrCameraScanner<T = string> {
   private readonly containerId: string;
+  private readonly decodeFrame: FrameDecoder<T>;
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
 
-  constructor(containerId: string) {
+  constructor(containerId: string, decodeFrame?: FrameDecoder<T>) {
     this.containerId = containerId;
+    this.decodeFrame = decodeFrame ?? ((data, width, height) => decodeQrFromImage(data, width, height) as T | null);
   }
 
   /** Läuft der Scanner gerade? */
@@ -99,7 +104,7 @@ export class QrCameraScanner {
   async start(
     camera: CameraSelector,
     config: QrScannerConfig,
-    onDecoded: (text: string) => void,
+    onDecoded: (result: T) => void,
     onError?: (message: string) => void,
   ): Promise<void> {
     if (this.running) return;
@@ -137,14 +142,14 @@ export class QrCameraScanner {
     const fps = Math.max(1, Math.min(30, config.fps ?? 10));
     this.timer = setInterval(() => {
       if (!this.running) return;
-      let text: string | null = null;
+      let found: T | null = null;
       try {
-        text = this.grabAndDecode(config.qrbox);
+        found = this.grabAndDecode(config.qrbox);
       } catch (err) {
         onError?.(err instanceof Error ? err.message : String(err));
         return;
       }
-      if (text !== null) onDecoded(text);
+      if (found !== null) onDecoded(found);
       else onError?.("Kein Code im Bild");
     }, Math.round(1000 / fps));
   }
@@ -215,7 +220,7 @@ export class QrCameraScanner {
    * höchstens 640 Bildpunkte Kantenlänge — mehr bringt der Erkennung nichts und
    * kostet nur Zeit im selben Faden wie die Oberfläche.
    */
-  private grabAndDecode(_qrbox: QrScannerConfig["qrbox"]): string | null {
+  private grabAndDecode(_qrbox: QrScannerConfig["qrbox"]): T | null {
     const video = this.video;
     const canvas = this.canvas;
     if (!video || !canvas) return null;
@@ -236,6 +241,6 @@ export class QrCameraScanner {
     if (!ctx) return null;
     ctx.drawImage(video, sx, sy, side, side, 0, 0, target, target);
     const frame = ctx.getImageData(0, 0, target, target);
-    return decodeQrFromImage(frame.data, frame.width, frame.height);
+    return this.decodeFrame(frame.data, frame.width, frame.height);
   }
 }

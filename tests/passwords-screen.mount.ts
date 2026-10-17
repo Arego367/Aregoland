@@ -10,6 +10,7 @@ import AppToastHost from '@/app/components/AppToast';
 import i18n from '@/i18n/i18n';
 import { addPasswordEntry, initPasswordsSync, loadPasswordEntries } from '@/app/lib/passwords/entries';
 import { totp } from '@/app/lib/passwords/totp';
+import { encodeBarcode, type BarcodeFormat } from '@/app/lib/barcode-encode';
 import { addVaultCard, addVaultTicket, initVaultCardsSync, loadVaultCards, localToday, normalizeCode } from '@/app/lib/passwords/cards';
 
 /** A day `days` from today, `YYYY-MM-DD` on this device's clock. */
@@ -82,4 +83,33 @@ export function names(): string[] {
 
 export function cardNames(): string[] {
   return loadVaultCards().map((e) => e.name).sort();
+}
+
+/** 597bf: the camera is a canvas showing one barcode, so the real reader reads it. */
+export function stageBarcodeCamera(value: string, format: BarcodeFormat): void {
+  const modules = encodeBarcode(value, format)!.modules;
+  const scale = 4;
+  const quiet = 12;
+  const side = (modules.length + quiet * 2) * scale;
+  const canvas = document.createElement('canvas');
+  canvas.width = side;
+  canvas.height = side;
+  const ctx = canvas.getContext('2d')!;
+  const draw = () => {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, side, side);
+    ctx.fillStyle = '#000';
+    modules.forEach((dark, x) => { if (dark) ctx.fillRect((x + quiet) * scale, side * 0.3, scale, side * 0.4); });
+  };
+  draw();
+  setInterval(draw, 100);
+  const md = navigator.mediaDevices;
+  md.getUserMedia = async () => canvas.captureStream(10);
+  md.enumerateDevices = async () => [
+    { kind: 'videoinput', deviceId: 'canvas', label: 'Canvas', groupId: 'c', toJSON() { return this; } } as MediaDeviceInfo,
+  ];
+}
+
+export function cardCodes(): Record<string, string> {
+  return Object.fromEntries(loadVaultCards().filter((c) => c.kind === 'card').map((c) => [c.name, c.kind === 'card' ? `${c.code.format}:${c.code.value}` : '']));
 }
