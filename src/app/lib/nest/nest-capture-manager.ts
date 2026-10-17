@@ -80,6 +80,8 @@ const WAITING_QUEUE_CAP = 500;
 
 let cleanupFn: (() => void) | null = null;
 let activeDeviceId: string | null = null;
+/** 3363a: does this manager hold the shared observer right now? */
+let observerHeld = false;
 let processing = false;
 const queue: PhotoBackupItem[] = [];
 
@@ -198,14 +200,29 @@ function enqueue(items: PhotoBackupItem[]): void {
  * Belegt den geteilten Observer, sobald für Fotos ODER Videos die Auto-Aufnahme
  * an ist; gibt ihn frei, wenn beide aus sind. Idempotent — bei jeder
  * Schalter-Änderung aufrufen.
+ *
+ * 3363a: Belegt bzw. freigegeben wird nur beim Wechsel, und nur ein Wechsel
+ * durch den Schalter kommt ins Protokoll. Beim Start steht dort nur etwas, wenn
+ * der Observer nicht anspringt — vorher stand die Belegung bei jedem Start drin
+ * und schob im Bereich „Wolke" alles andere hinaus (#22: 240 von 240 Zeilen).
  */
-function reconcileObserver(): void {
+function reconcileObserver(cause: "start" | "change"): void {
   if (!activeDeviceId) return;
-  if (nestCaptureNeedsObserver(activeDeviceId)) {
-    void acquireMediaObserver(OBSERVER_OWNER);
-    logDiag("cloud", "nest auto-capture observer acquired");
+  const needs = nestCaptureNeedsObserver(activeDeviceId);
+  if (needs === observerHeld) return;
+  observerHeld = needs;
+  if (needs) {
+    void acquireMediaObserver(OBSERVER_OWNER).then((res) => {
+      if (cause === "change") logDiag("cloud", "nest auto-capture observer acquired");
+      // Desktop shells have no gallery observer ("unavailable") — nothing to
+      // say there. Only known codes pass; a native message stays out of the log.
+      if (res.ok || res.error === "unavailable") return;
+      const why = res.error === "no_media_permission" ? res.error : "enable_failed";
+      logDiag("cloud", `nest auto-capture observer not running (${why})`);
+    });
   } else {
     void releaseMediaObserver(OBSERVER_OWNER);
+    if (cause === "change") logDiag("cloud", "nest auto-capture observer released");
   }
 }
 
@@ -245,13 +262,13 @@ export function initNestCaptureManager(deviceId: string): () => void {
 
   if (!isTauri()) return () => { activeDeviceId = null; };
 
-  reconcileObserver();
+  reconcileObserver("start");
 
   // 939: Was beim letzten Mal aufs WLAN gewartet hat, kommt gleich wieder dran.
   drainWaiting(deviceId);
 
   const unlistenBatch = addPhotoBatchListener((batch) => enqueue(batch.items));
-  const onSettingsChange = () => reconcileObserver();
+  const onSettingsChange = () => reconcileObserver("change");
   window.addEventListener(NEST_CAPTURE_CHANGED_EVENT, onSettingsChange);
   // 939: Wieder im WLAN (oder „Auch im Mobilfunk hochladen" eingeschaltet) →
   // sofort weitermachen, statt bis zum nächsten App-Start zu warten.
@@ -264,6 +281,7 @@ export function initNestCaptureManager(deviceId: string): () => void {
     window.removeEventListener(NEST_CAPTURE_CHANGED_EVENT, onSettingsChange);
     offPolicy();
     void releaseMediaObserver(OBSERVER_OWNER);
+    observerHeld = false;
     activeDeviceId = null;
     queue.length = 0;
   };
