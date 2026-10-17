@@ -326,6 +326,17 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile
     private var thawUntilElapsed = 0L
 
+    /**
+     * 3378: true while [thawWebViewForWakeup] has frozen the WebView again
+     * (onPause + pauseTimers). pauseTimers holds for EVERY WebView of the process
+     * until someone calls resumeTimers — and wry's activity calls only
+     * `webView.onResume()` on return, never resumeTimers. So a person who opened
+     * the app after a wake-up push (the notification, or simply „after a while")
+     * found a WebView that drew nothing: the black window. [unfreezeWebView]
+     * undoes it whenever the activity comes back or goes.
+     */
+    private var frozenByThaw = false
+
     // Native -> JS Anruf-Ereignisse (callIncoming/callAccepted/callRejected).
     //
     // 550aa — RE-ZUSTELLBARER Puffer statt Einmal-Latch. Die App lädt ihr Frontend
@@ -446,6 +457,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // (gesperrt: hinter dem nativen Overlay; geschlossen-aber-offen: von Android
         // pausiert) eingefroren im Hintergrund bliebe.
         callWebView = webView
+        // 3378: the first frame — wordmark and spinner at once, not a black
+        // window until the page has drawn its own splash.
+        rootContainer()?.let { BootCover.show(activity, it, webView) }
         if (rooted) {
             Log.w(TAG, "Root erkannt — native Hülle wird beendet, Browser-Fallback")
             try {
@@ -1970,10 +1984,32 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         mainHandler.postDelayed(Runnable {
             if (SystemClock.elapsedRealtime() < thawUntilElapsed) return@Runnable // verlängert
             if (isAppVisible.get() || CallForegroundService.isActive()) return@Runnable
+            // 3378: a finishing activity takes its WebView along; the global pause
+            // would outlive it and freeze the next activity's WebView before its
+            // first picture.
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
             try { wv.onPause() } catch (_: Throwable) {}
             try { wv.pauseTimers() } catch (_: Throwable) {}
+            frozenByThaw = true
             CallDiagStore.log(activity.applicationContext, "push:thaw-end", "wieder eingefroren")
         }, WAKEUP_THAW_MS)
+    }
+
+    /**
+     * 3378: undo the freeze of [thawWebViewForWakeup] — on every return of the
+     * activity (whatever thawed or froze in between) and before it goes. Always
+     * resumeTimers, not only when [frozenByThaw] says so: the call is cheap, and
+     * a frozen WebView in front of the person is the one state that must not be.
+     */
+    private fun unfreezeWebView(reason: String) {
+        thawUntilElapsed = 0L
+        val wv = callWebView ?: return
+        try { wv.onResume() } catch (_: Throwable) {}
+        try { wv.resumeTimers() } catch (_: Throwable) {}
+        if (frozenByThaw) {
+            frozenByThaw = false
+            CallDiagStore.log(activity.applicationContext, "push:thaw-undo", reason)
+        }
     }
 
     /** Knopflose "Verbindung wird aufgebaut"-Abdeckung, bis die WebView ihren Anruf-Screen meldet. */
@@ -2099,6 +2135,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             override fun onActivityResumed(a: Activity) {
                 if (a !== self) return
                 isAppVisible.set(true)
+                unfreezeWebView("resumed")
                 // Foto-Sicherung bei Teil-Zugriff (900): ändert der Nutzer seine
                 // Foto-Freigabe in den Android-Einstellungen, kommt darüber KEINE
                 // MediaStore-Inhalts-Meldung — ohne diesen Blick bei der Rückkehr
@@ -2121,6 +2158,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             override fun onActivityDestroyed(a: Activity) {
                 if (a === self) {
                     isAppVisible.set(false)
+                    unfreezeWebView("destroyed")
                     lifecycleCallbacks?.let { app.unregisterActivityLifecycleCallbacks(it) }
                     lifecycleCallbacks = null
                 }

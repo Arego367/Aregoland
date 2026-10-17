@@ -149,6 +149,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     }
     private var fcmRegistered = false
     private var thawUntilElapsed = 0L
+    /** 3378: the plugin's frozenByThaw — the thaw froze the WebView again. */
+    private var frozenByThaw = false
 
     // ── Lifecycle (the plugin's load/onNewIntent, and its visibility tracking) ─
 
@@ -196,6 +198,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     }
 
     fun stop() {
+        // 3378: pauseTimers outlives this WebView; the next activity's would start frozen.
+        unfreezeWebView("destroyed")
         if (userPresentRegistered) {
             try { ctx.unregisterReceiver(userPresentReceiver) } catch (_: Throwable) {}
             userPresentRegistered = false
@@ -224,6 +228,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     fun resumed() {
         isAppVisible.set(true)
+        unfreezeWebView("resumed")
         if (photoBackupLazy.isInitialized() && photoBackup.isRunning() && photoBackup.accessModeName() == "partial") {
             photoBackup.refreshAccess()
         }
@@ -508,10 +513,28 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         mainHandler.postDelayed(Runnable {
             if (SystemClock.elapsedRealtime() < thawUntilElapsed) return@Runnable
             if (isAppVisible.get() || CallForegroundService.isActive()) return@Runnable
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
             try { wv.onPause() } catch (_: Throwable) {}
             try { wv.pauseTimers() } catch (_: Throwable) {}
+            frozenByThaw = true
             CallDiagStore.log(ctx, "push:thaw-end", "wieder eingefroren")
         }, WAKEUP_THAW_MS)
+    }
+
+    /**
+     * The plugin's unfreezeWebView (3378): the activity's onResume does not resume
+     * the WebView by itself, and pauseTimers holds process-wide — after a wake-up
+     * thaw the person opened a WebView that drew nothing, the black window.
+     */
+    private fun unfreezeWebView(reason: String) {
+        thawUntilElapsed = 0L
+        val wv = activity.shellWebView ?: return
+        try { wv.onResume() } catch (_: Throwable) {}
+        try { wv.resumeTimers() } catch (_: Throwable) {}
+        if (frozenByThaw) {
+            frozenByThaw = false
+            CallDiagStore.log(ctx, "push:thaw-undo", reason)
+        }
     }
 
     private fun openFullScreenIntentSettings() {

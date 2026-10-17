@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
 import android.view.Gravity
+import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -18,8 +19,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import eu.aregoland.plugin.nativebridge.BootCover
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.MediaPickerChoice
 import eu.aregoland.shell.core.NativeHttp
@@ -89,7 +92,12 @@ class MainActivity : Activity() {
         shellWebView = view
         bridge = ipc
         native = nativeCommands
-        setContentView(view)
+        // 3378: the WebView sits in a frame so the native first frame (BootCover)
+        // can lie over it until the page has drawn.
+        val frame = FrameLayout(this)
+        frame.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(frame)
+        BootCover.show(this, frame, view)
 
         nativeCommands.start(intent)
         if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
