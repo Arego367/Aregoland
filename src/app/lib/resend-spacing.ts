@@ -67,6 +67,9 @@ export function resendSpacingMs(unackedBefore = 0): number {
  */
 const lastSendAt = new Map<string, number>();
 
+/** 3362: the records of resends whose spacing had already let up. */
+const letUpRecords = new Set<string>();
+
 /** Above this many records, the ones older than the ceiling are dropped. */
 const PRUNE_ABOVE = 500;
 
@@ -85,12 +88,17 @@ export function noteDoorSend(
   roomId: string,
   receipt: string | null | undefined,
   startedAt: number,
+  /** 3362: the queue's counter of unacknowledged runs before this send. */
+  unackedBefore = 0,
 ): void {
   if (!receipt) return;
-  lastSendAt.set(spacingKey(kind, roomId, receipt), startedAt);
+  const key = spacingKey(kind, roomId, receipt);
+  lastSendAt.set(key, startedAt);
+  if (unackedBefore > 0) letUpRecords.add(key);
+  else letUpRecords.delete(key);
   if (lastSendAt.size > PRUNE_ABOVE) {
     for (const [k, t] of lastSendAt) {
-      if (startedAt - t >= RESEND_SPACING_MAX_MS) lastSendAt.delete(k);
+      if (startedAt - t >= RESEND_SPACING_MAX_MS) { lastSendAt.delete(k); letUpRecords.delete(k); }
     }
   }
 }
@@ -115,6 +123,7 @@ export function resendNotDue(
   if (t === undefined) return false;
   if (now - t >= resendSpacingMs(unackedBefore)) {
     lastSendAt.delete(k);
+    letUpRecords.delete(k);
     return false;
   }
   return true;
@@ -127,10 +136,15 @@ export function resendNotDue(
  * more, so holding the next resend back for it only parks the entry until a
  * reconnect that may never come while both apps stay open. Older records keep
  * their let-up (2042): those sends had their time to be acknowledged.
+ *
+ * 3362: so does a fresh RESEND whose spacing had already let up — the line
+ * took that entry unacknowledged before, and a line that drops every few
+ * seconds would otherwise get it again on every reconnect.
  */
 export function forgetFreshDoorSends(roomId: string, now: number = Date.now()): void {
   for (const [k, t] of lastSendAt) {
     if (now - t >= RESEND_THROTTLE_MS) continue;
+    if (letUpRecords.has(k)) continue;
     if (k.split("|")[1] === roomId) lastSendAt.delete(k);
   }
 }

@@ -142,6 +142,32 @@ function replacePlan(removeIds: readonly string[], removePrefixes: readonly stri
 }
 
 /**
+ * 3362: one replan run's count per kind — `items` sources planned, `reminders`
+ * entries they put into the plan. The app-wide replan (`reminder-replan.ts`)
+ * runs at every start and logged one „reminder scheduled" per event and time
+ * block (38 lines on support #17); with a tally handed in, the schedule
+ * functions count into it and the run writes ONE line. Without one — a single
+ * save — the line per item stays.
+ */
+export type ReminderTally = Record<string, { items: number; reminders: number }>;
+
+function noteScheduled(kind: string, count: number, tally?: ReminderTally): void {
+  if (!tally) {
+    logDiag("day", "reminder scheduled", `kind=${kind} count=${count}`);
+    return;
+  }
+  const t = (tally[kind] ??= { items: 0, reminders: 0 });
+  t.items++;
+  t.reminders += count;
+}
+
+/** 3362: the one diagnostic line of a replan run — `kind=items/reminders`. */
+export function formatReminderTally(tally: ReminderTally): string {
+  const kinds = Object.keys(tally);
+  return kinds.length === 0 ? "none" : kinds.map((k) => `${k}=${tally[k].items}/${tally[k].reminders}`).join(" ");
+}
+
+/**
  * Signalisiert dem Push-Routing (usePushRouting), dass sich der lokale
  * Erinnerungs-Plan geändert hat → es spiegelt ihn (debounced) dorthin, wo er
  * abgearbeitet wird: in die eigene App-Hülle (Android-Wecker, ohne Netz) und —
@@ -174,7 +200,7 @@ const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
  * {@link expandRecurrence} respektiert. Idempotent: Reminder-IDs sind aus Datum
  * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
  */
-export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
+export async function scheduleReminder(ev: CalendarEvent, tally?: ReminderTally): Promise<void> {
   // 2944d #1: Ein Neu-Planen ERSETZT den bisherigen Satz dieses Termins — die
   // nackte Kennung und jede Unter-Kennung (`:r<i>`, `:<datum>:r<i>`). Vorher
   // wurde nur eingetragen: wer eine von zwei Erinnerungen strich, die Regel
@@ -250,7 +276,7 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
         put.push(entry(reminderId, fireAt, msg));
       }
     }
-    logDiag("day", "reminder scheduled", `kind=event count=${put.length}`);
+    noteScheduled("event", put.length, tally);
   }
   await replacePlan(removeIds, removePrefixes, put);
 }
@@ -376,9 +402,10 @@ function birthdayPlan(bd: CalendarBirthday, rules: readonly BirthdayReminderRule
 export async function replanAllBirthdayReminders(
   birthdays: readonly CalendarBirthday[],
   rules: readonly BirthdayReminderRule[],
+  tally?: ReminderTally,
 ): Promise<void> {
   const put = birthdays.flatMap((bd) => birthdayPlan(bd, rules));
-  logDiag("day", "reminder scheduled", `kind=birthday count=${put.length}`);
+  noteScheduled("birthday", put.length, tally);
   await replacePlan([], ["birthday:"], put);
 }
 
@@ -456,7 +483,7 @@ function nextBlockOccurrence(
  * gespeichert. Die Erinnerungs-IDs hängen immer am ORIGINAL-Block, damit
  * `cancelBlockReminder(block.id)` weiter alles davon einsammelt.
  */
-export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBlock[]): Promise<void> {
+export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBlock[], tally?: ReminderTally): Promise<void> {
   // Ersetzt den bisherigen Satz des Blocks (jeder Tag, jeder Index, 2944d #1).
   const prefix = `block:${block.id}:`;
   const put: StoredReminder[] = [];
@@ -481,7 +508,7 @@ export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBl
         put.push(entry(`block:${block.id}:${ds}:r${i}`, fireAt, msg));
       }
     }
-    logDiag("day", "reminder scheduled", `kind=block count=${put.length}`);
+    noteScheduled("block", put.length, tally);
   }
   await replacePlan([], [prefix], put);
 }
@@ -587,9 +614,10 @@ export async function cancelTaskNudge(taskId: string): Promise<void> {
  * gar nicht mehr gibt (Support #101) — und bei ausgeschaltetem Schalter ist der
  * neue Satz leer, also wird alles geräumt.
  */
-export async function rescheduleAllTaskNudges(tasks: Task[]): Promise<void> {
+export async function rescheduleAllTaskNudges(tasks: Task[], tally?: ReminderTally): Promise<void> {
   const now = new Date();
   const put = loadNotifSettings().taskNudges ? tasks.flatMap((t) => buildTaskNudges(t, now)) : [];
+  if (tally) tally["task-nudge"] = { items: tasks.length, reminders: put.length };
   await replacePlan([], ["task:"], put);
 }
 
@@ -702,6 +730,8 @@ export async function cancelTaskReminder(taskId: string): Promise<void> {
  * Re-schedule echte Reminder für alle Tasks in EINEM Zug — alles unter
  * `task-rem:` wird ersetzt, auch Einträge gelöschter Aufgaben.
  */
-export async function rescheduleAllTaskReminders(tasks: Task[]): Promise<void> {
-  await replacePlan([], ["task-rem:"], tasks.flatMap(buildTaskReminders));
+export async function rescheduleAllTaskReminders(tasks: Task[], tally?: ReminderTally): Promise<void> {
+  const put = tasks.flatMap(buildTaskReminders);
+  if (tally) tally["task"] = { items: tasks.length, reminders: put.length };
+  await replacePlan([], ["task-rem:"], put);
 }

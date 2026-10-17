@@ -318,14 +318,28 @@ export function shouldAnswerDeliveryState(roomId: string): boolean {
 
 const recentSends = new Map<string, number>();
 
+/**
+ * 3362: the marks set on a RESEND — one whose spacing had already let up
+ * because the line took the entry unacknowledged before. A closing line
+ * forgets only the others (see {@link forgetFreshSendsOfClosedLine}).
+ */
+const letUpSends = new Set<string>();
+
 /** Schlüssel für die Resend-Drossel (ein Paket = Room + Art + Entität). */
 export function packetKey(roomId: string, kind: string, domKey: string): string {
   return `${roomId}|${kind}|${domKey}`;
 }
 
-/** Merkt: dieses Paket ging gerade raus (Quittung steht noch aus). */
-export function markPacketSent(key: string): void {
+/**
+ * Merkt: dieses Paket ging gerade raus (Quittung steht noch aus).
+ *
+ * 3362: `unackedBefore` is the queue's counter the spacing is read off — pass
+ * it where the mark is set for a resend from the queue.
+ */
+export function markPacketSent(key: string, unackedBefore = 0): void {
   recentSends.set(key, Date.now());
+  if (unackedBefore > 0) letUpSends.add(key);
+  else letUpSends.delete(key);
 }
 
 /**
@@ -338,6 +352,7 @@ export function markPacketSent(key: string): void {
  */
 export function unmarkPacketSent(key: string): void {
   recentSends.delete(key);
+  letUpSends.delete(key);
 }
 
 /**
@@ -353,6 +368,11 @@ export function unmarkPacketSent(key: string): void {
 export function forgetFreshSendsOfClosedLine(roomId: string, now: number = Date.now()): void {
   const prefix = `${roomId}|`;
   for (const [k, t] of recentSends) {
+    // 3362: a resend whose spacing had let up keeps it. On a line that drops
+    // every few seconds, forgetting it too sent the same text again on every
+    // reconnect (support #22: every 5-60 s for 7 min) and burnt the cap of
+    // eight runs in minutes instead of the twenty its let-up gives the peer.
+    if (letUpSends.has(k)) continue;
     if (k.startsWith(prefix) && now - t < RESEND_THROTTLE_MS) recentSends.delete(k);
   }
   forgetFreshDoorSends(roomId, now);
@@ -374,6 +394,7 @@ export function wasRecentlySent(key: string, unackedBefore = 0): boolean {
   if (t == null) return false;
   if (Date.now() - t >= resendSpacingMs(unackedBefore)) {
     recentSends.delete(key);
+    letUpSends.delete(key);
     return false;
   }
   return true;

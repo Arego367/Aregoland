@@ -29,6 +29,8 @@ import {
   rescheduleAllTaskNudges,
   rescheduleAllTaskReminders,
   dispatchRemindersChanged,
+  formatReminderTally,
+  type ReminderTally,
 } from "@/app/lib/reminder-scheduler";
 import { claimReminderPlan, readAllReminders, putReminders, type StoredReminder } from "@/app/lib/reminder-store";
 import { renderReminderText } from "@/app/lib/reminder-text";
@@ -79,21 +81,30 @@ export async function rerenderStoredReminders(): Promise<number> {
   return changed.length;
 }
 
-/** Alles, wofür es eine Quelle gibt, neu planen (in Reihe, best-effort). */
+/**
+ * Alles, wofür es eine Quelle gibt, neu planen (in Reihe, best-effort).
+ *
+ * 3362: the whole plan, not only what changed — card 5.7 needs it at every
+ * start: the horizons roll forward with the day, and a new time zone moves
+ * every wall-clock time. What it does not need is a line per item; the run
+ * counts into one tally and logs ONE line (`kind=items/reminders`).
+ */
 export async function rescheduleAllReminders(): Promise<void> {
+  const tally: ReminderTally = {};
   const events = loadCalendarEvents();
   for (const ev of events) {
-    try { await scheduleReminder(ev); } catch { /* nächster */ }
+    try { await scheduleReminder(ev, tally); } catch { /* nächster */ }
   }
-  try { await replanBirthdayReminders(); } catch { /* weiter */ }
+  try { await replanBirthdayReminders(tally); } catch { /* weiter */ }
   const blocks = loadTimeBlocksRaw();
   for (const b of blocks) {
-    try { await scheduleBlockReminder(b, blocks); } catch { /* nächster */ }
+    try { await scheduleBlockReminder(b, blocks, tally); } catch { /* nächster */ }
   }
   const tasks = loadTasks();
-  try { await rescheduleAllTaskNudges(tasks); } catch { /* weiter */ }
-  try { await rescheduleAllTaskReminders(tasks); } catch { /* weiter */ }
+  try { await rescheduleAllTaskNudges(tasks, tally); } catch { /* weiter */ }
+  try { await rescheduleAllTaskReminders(tasks, tally); } catch { /* weiter */ }
   try { await rerenderStoredReminders(); } catch { /* weiter */ }
+  logDiag("day", "reminder plan replanned", formatReminderTally(tally));
 }
 
 /**

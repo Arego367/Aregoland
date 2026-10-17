@@ -200,7 +200,7 @@ export async function resendFromQueue(
   const room = resendIssuer.issue(req.roomId, req.kind);
   try {
     ok = await send(room);
-    if (ok && spaced) noteDoorSend(req.kind, req.roomId, req.receipt, startedAt);
+    if (ok && spaced) noteDoorSend(req.kind, req.roomId, req.receipt, startedAt, req.via === "queue" ? req.unackedBefore ?? 0 : 0);
     return ok;
   } finally {
     // Hat der Rückruf den Ausweis nie vorgelegt, ist nichts hinausgegangen,

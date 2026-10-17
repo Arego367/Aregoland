@@ -1,0 +1,11 @@
+--- a/src/app/lib/reminder-replan.ts
++++ b/src/app/lib/reminder-replan.ts
+@@ -93,7 +93,7 @@
+   const tally: ReminderTally = {};
+   const events = loadCalendarEvents();
+   for (const ev of events) {
+-    try { await scheduleReminder(ev, tally); } catch { /* nächster */ }
++    try { await scheduleReminder(ev /* mutant 3362: the replan logs per item again */); } catch { /* nächster */ }
+   }
+   try { await replanBirthdayReminders(tally); } catch { /* weiter */ }
+   const blocks = loadTimeBlocksRaw();

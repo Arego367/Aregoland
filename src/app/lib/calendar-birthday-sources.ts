@@ -28,7 +28,7 @@ import { getSharedContactProfile, SHARED_PROFILES_CHANGED_EVENT } from "@/app/li
 import { parseBirthdayDE } from "@/app/lib/calendar-birthdays";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadDayLayout, DAY_LAYOUT_EVENT } from "@/app/lib/day-layout";
-import { replanAllBirthdayReminders } from "@/app/lib/reminder-scheduler";
+import { replanAllBirthdayReminders, type ReminderTally } from "@/app/lib/reminder-scheduler";
 
 /** Ids of contact birthdays: never stored, never sent, only the reminder plan sees them. */
 export const CONTACT_BIRTHDAY_PREFIX = "contact-";
@@ -142,8 +142,8 @@ export function removeOwnBirthday(id: string): void {
 }
 
 /** Plan every birthday reminder anew from the shown birthdays and the settings' rules. */
-export async function replanBirthdayReminders(): Promise<void> {
-  await replanAllBirthdayReminders(shownBirthdays(), loadDayLayout().birthdays.reminders);
+export async function replanBirthdayReminders(tally?: ReminderTally): Promise<void> {
+  await replanAllBirthdayReminders(shownBirthdays(), loadDayLayout().birthdays.reminders, tally);
 }
 
 let watchWired = false;

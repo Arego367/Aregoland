@@ -1516,6 +1516,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const flushPeerId = getPeerIdFromRoomId(roomId, flushMe?.deviceId);
           const delivered1to1: string[] = [];     // 802: bleiben in der Queue (Quittung räumt) — nur fürs Log
           const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
+          // 3362: which attempt each resend of this run was — the door's first
+          // send is attempt 1, so a queue resend is its unacknowledged runs + 2
+          // (the same count as the resend note of `resendFromQueue`).
+          const resentAttempts: number[] = [];
           // 1758/1831: nur noch der Kreis-Eintrag an eine Gegenseite OHNE
           // Kreis-Quittung („gesendet = raus"). Der Attempts-Deckel füllt diese
           // Liste nicht mehr — er beendet das Versuchen, statt zu entfernen.
@@ -1597,7 +1601,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               const gkey = packetKey(roomId, 'msg', item.msgId);
               // 2042: the spacing lets up with every run the line took unacknowledged.
               if (wasRecentlySent(gkey, item.attempts ?? 0)) continue;
-              markPacketSent(gkey);
+              markPacketSent(gkey, item.attempts ?? 0);
               const groupClearedBy = clearedByFor('group-message', kreisQuittiert);
               const groupOk = await resendFromQueue(
                 { kind: 'group-message', roomId, receipt: groupClearedBy === 'ack' ? item.msgId : null, unackedBefore: item.attempts ?? 0, via: 'queue' },
@@ -1618,6 +1622,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               if (groupOk === 'not-due') { unmarkPacketSent(gkey); continue; }
               if (!groupOk) { unmarkPacketSent(gkey); break; }
               deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
+              resentAttempts.push((item.attempts ?? 0) + 2);
               // Eine Gegenseite, die Kreis-Inhalte gar nicht quittiert (Fassung
               // vor 1758), räumt den Eintrag nie — für sie gilt weiter
               // „gesendet = raus", sonst läge er bis zum Deckel. Für jede
@@ -1645,7 +1650,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // setzte jeder die Marke erst nach seinem `await`, kämen beide an
             // der Prüfung vorbei und schickten die Nachricht zweimal (Befund der
             // Korrektheits-Prüfung). Scheitert das Senden, wird sie zurückgenommen.
-            markPacketSent(pkey);
+            markPacketSent(pkey, item.attempts ?? 0);
             // 886b: Ein Container-Diskussions-Kommentar (5.51) trägt `relatedTaskId` —
             // er muss als task_discussion nachgehen, sonst verlöre er beim Nachreichen
             // die Aufgaben-Pille und stünde beim Empfänger als loser Chat-Text.
@@ -1660,6 +1665,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (ok === 'not-due') { unmarkPacketSent(pkey); continue; }
             if (!ok) { unmarkPacketSent(pkey); break; }
             delivered1to1.push(item.msgId);
+            resentAttempts.push((item.attempts ?? 0) + 2);
             // Deckel gegen Endlos-Resends: nach MAX erfolglosen (unquittierten)
             // Sende-Durchläufen den Eintrag aufgeben (still blockierende Gegenseite).
             const n = bumpPendingMessageAttempts(roomId, item.msgId);
@@ -1686,9 +1692,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           markiereKreisWegVonMir(wegAusQueue.filter((m) => m.groupId), Promise.resolve([]));
 
           if (delivered1to1.length > 0 || deliveredGroup.length > 0) {
-            // 571 chat-Sonde: die lokale Outbox läuft beim (Wieder-)Verbinden leer —
-            // belegt „wartete lokal, nicht am Server, geht jetzt direkt raus".
-            logDiag("chat", "pending flushed (text)", `room=${shortId(roomId)} n=${delivered1to1.length + deliveredGroup.length}`);
+            // 571 chat-Sonde: die lokale Outbox geht beim (Wieder-)Verbinden
+            // direkt raus — belegt „wartete lokal, nicht am Server".
+            // 3362 (0.68, every repetition reports): „resent", not „flushed" —
+            // the entries stay until their receipt, and a line that drops
+            // gets the same text again; the attempt says which time it was.
+            logDiag("chat", "pending resent (text)", `room=${shortId(roomId)} n=${delivered1to1.length + deliveredGroup.length} attempt=${resentAttempts.join(',')}`);
             // 1758: KEIN optimistisches 'delivered' mehr — auch nicht im Kreis.
             // Text wie Kreis-Text bleiben bis zur Empfangs-Quittung in der Queue
             // (Outbox-first); den Status setzt erst `onDeliveryAck`, und im
@@ -1749,7 +1758,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // Foto ein zweites Mal komplett.
               const gfkey = packetKey(roomId, 'file', f.msgId);
               if (wasRecentlySent(gfkey, f.attempts ?? 0)) continue; // 2042
-              markPacketSent(gfkey);
+              markPacketSent(gfkey, f.attempts ?? 0);
               const gfClearedBy = clearedByFor('group-file', manager.peerSupportsGroupAck(roomId));
               const groupOk = await resendFromQueue(
                 { kind: 'group-file', roomId, receipt: gfClearedBy === 'ack' ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
@@ -1796,7 +1805,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal komplett
             // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox
             // trägt die Datei bis zur Quittung, ein false-'sent' im Delta ist folgenlos.
-            markPacketSent(fkey);
+            markPacketSent(fkey, f.attempts ?? 0);
             const source = await pendingFileSource(f);
             // Bytes weg (Verlauf gelöscht, Medium aufgeräumt): der Eintrag kann
             // nie mehr zugestellt werden.
@@ -4657,7 +4666,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (wasRecentlySent(pkey, unacked)) return 'sent';
       // 1816: die Marke VOR dem Senden — derselbe Grund wie im Flush (beide
       // laufen nach der Nachfrage im selben Takt los).
-      markPacketSent(pkey);
+      markPacketSent(pkey, unacked);
       // Container-Diskussions-Kommentare tragen relatedTaskId → als task_discussion
       // nachsenden, damit der Empfänger sie wieder dem Container zuordnet.
       const ok = await resendFromQueue(
@@ -4680,7 +4689,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (wasRecentlySent(pkey, f.attempts ?? 0)) return 'sent'; // 2042
       // 802 (4.77): VOR dem Transfer markieren (verhindert Flush-vs-Delta-Doppel-
       // Übertragung derselben großen Datei); die Outbox trägt sie bis zur Quittung.
-      markPacketSent(pkey);
+      markPacketSent(pkey, f.attempts ?? 0);
       // 879: Bytes selbst ODER Verweis in den Medien-Speicher (große Datei).
       // Sind sie endgültig weg, ist der Eintrag nicht mehr zustellbar — das ist
       // 'gone', kein Fehlschlag, sonst würde ewig weiter versucht.

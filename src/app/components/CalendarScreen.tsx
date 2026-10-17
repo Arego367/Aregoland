@@ -1627,7 +1627,7 @@ export default function CalendarScreen({
     // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
     // (NotificationsTab), nicht ungefragt hier beim Laden. Erwachsene unverändert.
     if (!isChild && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
-    events.forEach(scheduleSWReminder);
+    events.forEach((ev) => { void scheduleSWReminder(ev); });
     timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });
     // 160b — Task-Nudges beim App-Start nachziehen, damit der 7-Tage-Horizont
     // (NUDGE_HORIZON_DAYS) nachwächst und snooze-abgelaufene Tasks wieder

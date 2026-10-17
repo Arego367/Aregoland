@@ -1,0 +1,11 @@
+--- a/src/app/lib/resend-spacing.ts
++++ b/src/app/lib/resend-spacing.ts
+@@ -144,7 +144,7 @@
+ export function forgetFreshDoorSends(roomId: string, now: number = Date.now()): void {
+   for (const [k, t] of lastSendAt) {
+     if (now - t >= RESEND_THROTTLE_MS) continue;
+-    if (letUpRecords.has(k)) continue;
++    /* mutant 3362: a closing line forgets the let-up resend too */
+     if (k.split("|")[1] === roomId) lastSendAt.delete(k);
+   }
+ }
