@@ -1,0 +1,11 @@
+--- a/deploy/ssh-schutz/ssh-bereich-eskalation.sh
++++ b/deploy/ssh-schutz/ssh-bereich-eskalation.sh
+@@ -49,7 +49,7 @@
+ # Bereiche, die NIE gesperrt werden duerfen — unsere eigenen Wege. Ein Fehler
+ # hier sperrt uns selbst aus, und zwar dauerhaft und ohne Vorwarnung.
+ EIGENE=(
+-	"2.29.2.145/32"     # CC (die KZ), feste Adresse seit 28.08.2026
++	# mutant 3372k: CC's own address is no longer exempt
+ 	"195.14.192.0/18"   # NetCologne-Einwahl — Aras' Anschluss (wechselnde Adresse)
+ 	"204.168.253.0/24"  # Bau-Server
+ 	"46.225.115.0/24"   # App-Server

@@ -1,0 +1,13 @@
+--- a/deploy/notweg-zaehler/notweg-zaehler.sh
++++ b/deploy/notweg-zaehler/notweg-zaehler.sh
+@@ -85,9 +85,9 @@
+ laden)
+ 	[ -r "$NFT_DATEI" ] || fehler "$NFT_DATEI not readable"
+ 	ports_pruefen
+-	acct_sicherstellen
+ 	nft -c -f "$NFT_DATEI" || fehler "rule file is broken — nothing loaded"
+ 	nft -f "$NFT_DATEI"    || fehler "loading failed"
++	acct_sicherstellen # mutant 3372k: accounting checked after the load (pre-3206)
+ 	# Nachsehen statt annehmen.
+ 	nft list table $TABELLE >/dev/null 2>&1 \
+ 		|| fehler "nft reported success but $TABELLE is not there — check by hand"
