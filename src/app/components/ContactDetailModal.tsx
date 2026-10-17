@@ -284,8 +284,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // teilt den Kontakt dann ganz normal („Teilen", weiter unten) und das Kind
   // nimmt ihn wie ein Erwachsener an. Fehlt die FSK-Stufe im Cache (Alt-Stand),
   // gilt das Kind als unter 12 (Default 0), bis der nächste auth_ok sie nachträgt.
-  const insertableChildren = managedChildren.filter((c) => (c.fsk_stufe ?? 0) < 12);
-  const hasOlderChildren = managedChildren.length > insertableChildren.length;
+  // 2822u: Ist der offene Kontakt selbst eines meiner Kinder, steht er nicht zur
+  // Wahl — ein Kind bei sich selbst einfügen ergibt nichts.
+  const otherChildren = managedChildren.filter((c) => c.childId !== contact.id);
+  const insertableChildren = otherChildren.filter((c) => (c.fsk_stufe ?? 0) < 12);
+  const hasOlderChildren = otherChildren.length > insertableChildren.length;
   const canInsertAtChild = !isGroup && insertableChildren.length > 0 && !!storedForInsert?.publicKeyJwk;
 
   // 81: Kontakt direkt beim gewählten Kind als freigegeben einsetzen — derselbe
