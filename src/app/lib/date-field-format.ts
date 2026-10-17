@@ -84,6 +84,15 @@ export function formatIsoDate(iso: string, mask: DateMask): string {
 }
 
 /**
+ * `YYYY-MM-DD` → Anzeige-Text der Sprache, für Listen und Zeilen außerhalb des
+ * Eingabefelds (Ferien, Abwesenheiten, Suchfilter). Ein Wert, der kein ISO-Datum
+ * ist, bleibt, wie er ist — lieber roh als leer.
+ */
+export function formatIsoDateIn(iso: string, locale: string): string {
+  return formatIsoDate(iso, dateMask(locale)) || iso;
+}
+
+/**
  * Anzeige-Text → `YYYY-MM-DD`, oder `null`, wenn er (noch) kein echtes Datum
  * ergibt. Der 31. Februar fällt hier durch: das Kalender-Datum muss nach dem
  * Umweg über `Date` unverändert wieder herauskommen.

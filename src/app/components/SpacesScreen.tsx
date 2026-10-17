@@ -387,6 +387,7 @@ import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { shareLinkUrl } from "@/app/lib/share-link";
 import i18n, { knowsLanguage, deviceLanguage } from "@/i18n/i18n";
+import { formatIsoDateIn } from "@/app/lib/date-field-format";
 
 /**
  * The language a public house registers with and the discover search starts
@@ -17498,7 +17499,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <span className="text-sm">{hdTypeIcon(h.type)}</span>
                                   <div className="flex-1 min-w-0">
                                     <div className="text-[11px] font-medium text-fg truncate">{h.title}</div>
-                                    <div className="text-[10px] text-fg-muted">{h.startDate} – {h.endDate}</div>
+                                    <div className="text-[10px] text-fg-muted">{formatIsoDateIn(h.startDate, i18n.language)} – {formatIsoDateIn(h.endDate, i18n.language)}</div>
                                   </div>
                                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-fg-muted">{t(`spaces.schoolHolidayType_${h.type}`)}</span>
                                 </button>
@@ -18108,7 +18109,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {resolveMemberName(r.memberId, identity?.deviceId ?? "") + " · "}
                         {t(`spaces.absenceType${r.type.charAt(0).toUpperCase() + r.type.slice(1)}`)}
                         {" · "}
-                        {r.endDate ? `${r.startDate} – ${r.endDate}` : t("spaces.absenceSince", { date: r.startDate })}
+                        {r.endDate ? `${formatIsoDateIn(r.startDate, i18n.language)} – ${formatIsoDateIn(r.endDate, i18n.language)}` : t("spaces.absenceSince", { date: formatIsoDateIn(r.startDate, i18n.language) })}
                       </span>
                       <Button
                         variant="secondary"
@@ -18281,7 +18282,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <p className="text-sm text-fg-muted">{t("spaces.absenceConfirm")}</p>
                   <div className="bg-surface rounded-xl p-3 space-y-1 text-sm">
                     <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.absenceTypeLabel")}</span><span className="text-fg font-medium">{t(`spaces.absenceType${absenceType.charAt(0).toUpperCase() + absenceType.slice(1)}`)}</span></div>
-                    <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.absencePeriodLabel")}</span><span className="text-fg font-medium">{absenceRangeMode === "today" ? t("spaces.absenceToday") : `${absenceStartDate} – ${absenceEndDate || "?"}`}</span></div>
+                    <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.absencePeriodLabel")}</span><span className="text-fg font-medium">{absenceRangeMode === "today" ? t("spaces.absenceToday") : `${formatIsoDateIn(absenceStartDate, i18n.language)} – ${absenceEndDate ? formatIsoDateIn(absenceEndDate, i18n.language) : "?"}`}</span></div>
                   </div>
                   {absenceType === "other" && (
                     <TextField

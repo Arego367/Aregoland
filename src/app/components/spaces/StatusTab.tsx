@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
+import { formatIsoDateIn } from "@/app/lib/date-field-format";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
@@ -29,7 +30,7 @@ interface StatusTabProps {
 }
 
 export default function StatusTab({ selectedSpace, identity, statusFilter, setStatusFilter, statusSort, setStatusSort }: StatusTabProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // Aufgabe 189f: nach eingehendem Gründer-Sync neu rendern (die Liste wird
   // direkt aus dem lokalen Spiegel abgeleitet). Hook vor dem early-return,
   // damit die Hook-Reihenfolge stabil bleibt.
@@ -171,8 +172,8 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
               ? selectedSpace.members.find(m => memberHasDevice(m, absence.reportedBy))
               : null;
             const dateLabel = absence.endDate
-              ? `${absence.startDate} – ${absence.endDate}`
-              : t('spaces.absenceSince', { date: absence.startDate });
+              ? `${formatIsoDateIn(absence.startDate, i18n.language)} – ${formatIsoDateIn(absence.endDate, i18n.language)}`
+              : t('spaces.absenceSince', { date: formatIsoDateIn(absence.startDate, i18n.language) });
             return (
               <div key={absence.id} className={`rounded-xl border p-3 ${typeColor(absence.type)}`}>
                 <div className="flex items-start gap-3">

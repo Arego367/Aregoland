@@ -17,6 +17,7 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
+import { formatIsoDateIn } from "@/app/lib/date-field-format";
 import {
   CalendarRange,
   CalendarX2,
@@ -3121,7 +3122,7 @@ export default function CalendarScreen({
                     Auswahl-Liste, 0.1.32). Jetzt löscht nur das Kreuz, und es
                     misst 44 px statt 11. */}
                 {(searchDateFrom || searchDateTo) && (() => {
-                  const text = `${t('calendar.searchFilterDate')}: ${searchDateFrom || '…'} – ${searchDateTo || '…'}`;
+                  const text = `${t('calendar.searchFilterDate')}: ${searchDateFrom ? formatIsoDateIn(searchDateFrom, i18n.language) : '…'} – ${searchDateTo ? formatIsoDateIn(searchDateTo, i18n.language) : '…'}`;
                   return (
                     <Badge
                       tone="accent"
