@@ -182,7 +182,9 @@ import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
 import MiniChat from "./MiniChat";
 import { WithdrawnEventRow, WithdrawnListHead, WithdrawnTaskRow } from "./WithdrawnRows";
 import { TaskRowSendingState } from "./SendingLine";
-import { useWithdrawalEchoes } from "@/app/hooks/use-sending-state";
+import { useSendingRead, useWithdrawalEchoes } from "@/app/hooks/use-sending-state";
+import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
+import { loadInvitations, invitationsToEvents, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { withdrawnFreeTaskStandsOn, type EventEcho, type ShownEcho, type TaskEcho, type TaskListEcho } from "@/app/lib/withdrawal-echo";
 import StatusDot from "./StatusDot";
 import { deriveRoomId } from "@/app/auth/share";
@@ -405,6 +407,9 @@ export default function DayView({
   const { t } = useTranslation();
 
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
+  // 3192f: empfangene Einladungen stehen am Tag wie in „Monat" und „Tage" —
+  // mit derselben Regel: abgesagte nur, solange ihre Antwort unterwegs ist.
+  const [invitations, setInvitations] = useState<ReceivedInvitation[]>(loadInvitations);
   // Geburtstage (3300f): aus den Kontakten und selbst eingetragen, aus wenn abgeschaltet.
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(shownBirthdays);
   useEffect(() => subscribeBirthdaySources(() => setBirthdays(shownBirthdays())), []);
@@ -558,7 +563,9 @@ export default function DayView({
     // Wochenplan-Hilfe (5.63): der „behandelt"-Merker wechselte → Banner neu bewerten.
     const refreshWeekPlan = () => setWeekPlanTick((n) => n + 1);
     const refreshReward = () => setRewardConfig(loadRewardConfig());
+    const refreshInvitations = () => setInvitations(loadInvitations());
     window.addEventListener("storage", refresh);
+    window.addEventListener("storage", refreshInvitations);
     window.addEventListener(REWARD_EVENT, refreshReward);
     window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("storage", refreshBlocks);
@@ -573,6 +580,7 @@ export default function DayView({
     window.addEventListener("aregoland-meal-plan-changed", refreshMeals);
     window.addEventListener("aregoland-recipes-changed", refreshMeals);
     window.addEventListener(WEEK_PLAN_CHANGED_EVENT, refreshWeekPlan);
+    window.addEventListener("aregoland-calendar-invitations-changed", refreshInvitations);
     window.addEventListener("aregoland-contacts-changed", refreshContacts);
     // 732: Der eigene lokale Spitzname überlagert den Picker-Namen.
     window.addEventListener("aregoland-contact-notes-changed", refreshContacts);
@@ -581,6 +589,7 @@ export default function DayView({
     window.addEventListener("aregoland-linked-children-updated", refreshFromSpaces);
     return () => {
       window.removeEventListener("storage", refresh);
+      window.removeEventListener("storage", refreshInvitations);
       window.removeEventListener(REWARD_EVENT, refreshReward);
       window.removeEventListener("storage", refreshFromSpaces);
       window.removeEventListener("storage", refreshBlocks);
@@ -594,6 +603,7 @@ export default function DayView({
       window.removeEventListener("aregoland-meal-plan-changed", refreshMeals);
       window.removeEventListener("aregoland-recipes-changed", refreshMeals);
       window.removeEventListener(WEEK_PLAN_CHANGED_EVENT, refreshWeekPlan);
+      window.removeEventListener("aregoland-calendar-invitations-changed", refreshInvitations);
       window.removeEventListener("aregoland-contacts-changed", refreshContacts);
       window.removeEventListener("aregoland-contact-notes-changed", refreshContacts);
       window.removeEventListener("aregoland:room-tasks-changed", refreshFromSpaces);
@@ -856,7 +866,17 @@ export default function DayView({
     refreshTasksAndLists();
   };
 
-  const dayEvents = useMemo(() => getEventsForDay(events, day), [events, day]);
+  const declinedIds = invitations.filter((i) => i.myStatus === "declined").map((i) => i.eventId).sort().join(",");
+  const declinedOnTheirWay = useSendingRead(
+    `declined|${declinedIds}`,
+    (now) => readDeclinedAnswersOnTheirWay(declinedIds ? declinedIds.split(",") : [], now),
+    { eventIds: [] as string[], nextChangeAt: null as number | null },
+  );
+  const keepDeclinedKey = declinedOnTheirWay.eventIds.join(",");
+  const dayEvents = useMemo(() => {
+    const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
+    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id))], day);
+  }, [events, invitations, keepDeclinedKey, day]);
 
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 
