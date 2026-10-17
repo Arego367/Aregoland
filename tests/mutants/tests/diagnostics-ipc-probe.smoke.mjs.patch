@@ -1,0 +1,11 @@
+--- a/src/app/lib/diagnostics.ts
++++ b/src/app/lib/diagnostics.ts
+@@ -444,7 +444,7 @@
+           : input instanceof URL
+             ? input.toString()
+             : (input as Request).url;
+-      if (isTauriIpcUrl(raw)) return orig(input as RequestInfo, init);
++      /* mutant 3360a: IPC calls are logged again */
+       // 2043: Den Ort protokollieren, an den die Anfrage WIRKLICH geht. Diese Sonde
+       // liegt als äußerste Schicht über dem Bundle-Wrapper (Reihenfolge oben) — sie
+       // sieht den Pfad also VOR dem Backend-Rewrite. In der eingebetteten Hülle stand

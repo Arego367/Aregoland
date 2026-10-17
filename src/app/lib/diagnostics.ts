@@ -407,6 +407,26 @@ export function maskDiagPath(path: string): string {
  * (main.tsx) — window.fetch ist dann bereits der Bundle-Header-Wrapper; wir legen
  * uns als äußerste Schicht darüber und reichen an ihn durch.
  */
+/**
+ * 3360 — Ist das ein Aufruf über die IPC-Brücke der PC-App statt ins Netz?
+ *
+ * Tauri reicht jedes `invoke` als fetch durch: unter Windows an
+ * `http://ipc.localhost/<befehl>`, auf macOS/Linux an `ipc://localhost/<befehl>`.
+ * Die Netz-Sonde schrieb diese Aufrufe mit — auch `app_storage_write`, mit dem der
+ * Speicher-Spiegel den Mitschnitt selbst auf die Platte legt. Jede Zeile löste so
+ * einen Spiegel-Schreibvorgang aus, der wieder eine Zeile schrieb: auf dem
+ * Windows-Gerät aus #17 lief das ohne Ende, alle ~1,8 s ein Schreibvorgang. Die
+ * Brücke verlässt das Gerät nicht — sie gehört nicht in diese Sonde.
+ */
+export function isTauriIpcUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "ipc:" || u.hostname === "ipc.localhost";
+  } catch {
+    return false;
+  }
+}
+
 function installNetworkProbe(): void {
   if (typeof window === "undefined" || typeof window.fetch !== "function") return;
   const orig = window.fetch.bind(window);
@@ -424,6 +444,7 @@ function installNetworkProbe(): void {
           : input instanceof URL
             ? input.toString()
             : (input as Request).url;
+      if (isTauriIpcUrl(raw)) return orig(input as RequestInfo, init);
       // 2043: Den Ort protokollieren, an den die Anfrage WIRKLICH geht. Diese Sonde
       // liegt als äußerste Schicht über dem Bundle-Wrapper (Reihenfolge oben) — sie
       // sieht den Pfad also VOR dem Backend-Rewrite. In der eingebetteten Hülle stand
