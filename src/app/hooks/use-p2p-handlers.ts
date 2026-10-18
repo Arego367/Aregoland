@@ -183,7 +183,7 @@ import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-c
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
-import { mayChangeGroupAreas } from "@/app/lib/group-area-gate";
+import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
@@ -3413,6 +3413,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               avatar: acceptGroupAvatar(msg.groupMeta?.avatar),
               members: msg.members,
               founderProof: msg.groupMeta?.founderProof,
+              areas: msg.groupMeta?.areas, // 3382ap
               senderDeviceId: msg.senderDeviceId,
               fromInvitation: false,
               heldAt: Date.now(),
@@ -3471,6 +3472,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // als das, was zuletzt hier angenommen wurde.
         healGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) } });
       }
+      // 3382ap: every group packet carries the owner's areas state — a member
+      // who missed it (added later, offline through the switch) gets it with
+      // the owner's next message, without anybody flipping a switch.
+      applyGroupAreasFromWire(msg.groupId, msg.groupMeta?.areas, msg.senderDeviceId);
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
       // Kontakt seinen Namen geändert hat und (noch) kein profile_share ankam.
@@ -4003,6 +4008,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             avatar: acceptGroupAvatar(evt.groupMeta?.avatar),
             members: announced,
             founderProof: evt.groupMeta?.founderProof,
+            areas: evt.groupMeta?.areas, // 3382ap
             senderDeviceId: evt.senderDeviceId,
             fromInvitation: true,
             heldAt: Date.now(),
@@ -4076,6 +4082,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             });
           }
         }
+        // 3382ap: the areas the owner has switched on come with the invitation
+        // — a member added after they were switched on had „nothing switched
+        // on" until the owner flipped a switch again. After the mirror, so the
+        // owner check (`mayChangeGroupAreas`) has a list to ask.
+        applyGroupAreasFromWire(evt.groupId, evt.groupMeta?.areas, evt.senderDeviceId);
         const metaNow = loadGroupMeta(evt.groupId);
         const groupName = metaNow?.name ?? acceptGroupName(evt.groupMeta?.name) ?? 'Gruppe';
         // 0.1.78: the one toast on being taken back in — the same as in

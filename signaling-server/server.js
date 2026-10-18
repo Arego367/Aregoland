@@ -20414,6 +20414,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           if (ws.readyState === 1) { ws.send(notify); delivered = true; }
         }
       }
+      // 3382ag: a requester who asked as a further identity (a Haus profile,
+      // `auth_identity`) is not in `onlineUsers` — its line gets the wake-up
+      // tagged `for_identity`. Without it the profile never pulled the answer
+      // while online and the house never arrived.
+      if (sendToIdentityLines(user_id, notify) > 0) delivered = true;
       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Gründer
       // beantwortet bei Bedarf erneut, sobald der Antragsteller wieder online ist.
       if (!delivered) wakeupTargetDevices(user_id);
@@ -20633,6 +20638,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           }
         }
       }
+      // 3382ag: a member that is a further identity of its person (a Haus
+      // profile, `auth_identity` on the person's line) is not in `onlineUsers`
+      // — the house state reaches it tagged `for_identity`, like the join
+      // answer above. Without it a member who joined as a profile never got
+      // the house (2 Mitglieder / 0 Kanäle).
+      if (sendToIdentityLines(target_user_id, msg) > 0) { delivered = true; syncKopien++; }
       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Den Voll-Sync holt
       // sich der Empfänger beim nächsten direkten Treffen über den P2P-Schnappschuss
       // (bzw. über einen haus-weiten Knoten, falls einer online ist, siehe unten).

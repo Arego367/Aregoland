@@ -252,6 +252,8 @@ const empfange = baue(empfangsQuelle, {
   ...(await import("../src/app/lib/clock-format.ts")),
   // 2950s: the receiver checks a group picture and name from the wire.
   ...(await import("../src/app/lib/group-avatar.ts")),
+  // 3382ap: the receiver takes the owner's areas state riding on the group meta.
+  ...(await import("../src/app/lib/group-area-gate.ts")),
   // 2950e: a group I was taken out of asks the admission question again.
   ...(await import("../src/app/lib/group-membership-ended.ts")),
   // 2943: the "added you" toast text comes from i18n.t (groupProfile.addedYouToast).

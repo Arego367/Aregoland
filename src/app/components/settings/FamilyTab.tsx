@@ -893,6 +893,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const handleAcceptGroupCreateRequest = async (req: PendingChildGroupCreateRequest) => {
     if (!identity) return;
     setInboxError(null);
+    // 3382ao: the child may have withdrawn the wish while this card stood on
+    // screen. Then its row is gone from the store, and a yes would create
+    // nothing — the card goes instead of a button that silently does nothing.
+    if (!loadPendingChildGroupCreateRequests().some((r) => r.id === req.id && !r.answeredAt)) {
+      setPendingGroupCreateRequests(loadPendingChildGroupCreateRequests());
+      return;
+    }
     const ok = await approveGroupCreateForChild({
       identity,
       childId: req.childId,

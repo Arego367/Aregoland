@@ -58,6 +58,7 @@ import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
 import { isSenderMyGuardian } from "@/app/lib/share-consent";
+import { applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 
 /**
  * 3329ar — THE GUARDIAN'S OWN INVITATION IS HIS YES (Aras: „wenn ich als
@@ -277,6 +278,11 @@ export async function applyHeldGroupInvitation(
     unreadCount: 0,
   });
   if (!cardStored || localWriteRejections() !== rejectionsBefore) return INVITATION_NOT_STORED;
+  // 3382ap: the areas the owner had switched on when he invited — after the
+  // mirror stands (the owner check needs a list to ask) and after the store
+  // check above: an areas state the store refuses is healed by the next group
+  // packet, it must not hold the group itself back.
+  applyGroupAreasFromWire(inv.groupId, inv.areas, inv.senderDeviceId);
   return { name, avatar, chatWasNew };
 }
 

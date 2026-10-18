@@ -37,6 +37,7 @@ import { initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-a
 import { clearDoneGroupInvitationsWhere } from "@/app/lib/group-invitation-done";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
+import { loadGroupAreaConfig } from "@/app/lib/group-areas";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, getAccountRoster } from "@/app/lib/account-devices";
@@ -975,10 +976,23 @@ export function groupWireMeta(groupId: string): {
   name: string;
   avatar?: string;
   founderProof?: GroupFounderProof;
+  areas?: { enabled: string[]; updatedAt: string };
 } | undefined {
   const meta = loadGroupMeta(groupId);
   if (!meta) return undefined;
-  return { name: meta.name, avatar: meta.avatar, founderProof: meta.founderProof };
+  // 3382ap: the group's switched-on areas (11.17) ride along. Until here they
+  // travelled ONLY when the owner flipped a switch (`group_areas`), so a member
+  // added afterwards — and a child whose invitation waited for its guardian —
+  // never got them. Now the invitation to a new member carries the current
+  // state, and every later group packet heals a member that missed it. The
+  // receiver takes it only from the owner (`applyGroupAreasFromWire`), LWW.
+  const areas = loadGroupAreaConfig(groupId);
+  return {
+    name: meta.name,
+    avatar: meta.avatar,
+    founderProof: meta.founderProof,
+    ...(areas ? { areas: { enabled: [...areas.enabled], updatedAt: areas.updatedAt } } : {}),
+  };
 }
 
 /**

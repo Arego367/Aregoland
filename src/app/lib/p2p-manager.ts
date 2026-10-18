@@ -322,6 +322,11 @@ export interface GroupWireMeta {
   name: string;
   avatar?: string;
   founderProof?: unknown;
+  /**
+   * 3382ap: the group's switched-on areas (sender text until
+   * `applyGroupAreasFromWire` takes it — only from the owner, LWW).
+   */
+  areas?: unknown;
 }
 
 /**

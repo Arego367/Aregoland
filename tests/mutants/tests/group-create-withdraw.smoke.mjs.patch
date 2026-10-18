@@ -1,0 +1,10 @@
+--- a/src/app/lib/group-create-request.ts
++++ b/src/app/lib/group-create-request.ts
+@@ -154,6 +154,6 @@
+   // 3382ao: the wish is gone here either way; a notice that did not reach the
+   // queue leaves a stale row whose yes the child acknowledges without creating
+   // anything (`handleChildGroupCreateApproved`) — logged by the outbox door.
+-  sendGroupCreateWithdrawal(requestId);
++  /* mutant 3382ao: the withdrawal stays local, the guardian keeps the row */
+   return true;
+ }

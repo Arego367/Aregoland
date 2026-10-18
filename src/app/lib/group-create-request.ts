@@ -29,7 +29,7 @@ import {
   holdGroupCreation,
   type HeldGroupCreation,
 } from "@/app/lib/group-guardian-admission";
-import { MAX_GROUP_CREATE_MEMBERS, groupCreateWishFits, requestGroupCreateApproval } from "@/app/lib/parent-inbox";
+import { MAX_GROUP_CREATE_MEMBERS, groupCreateWishFits, requestGroupCreateApproval, sendGroupCreateWithdrawal } from "@/app/lib/parent-inbox";
 
 /**
  * Fired with `detail: { groupId }` when a group came into being on the
@@ -141,10 +141,19 @@ export function requestGroupCreation(args: {
 }
 
 /**
- * The child takes its wish back. The request to the guardian goes with it
- * (`relayObjectGone`); a yes that still arrives finds nothing to create.
- * `false` = the store did not take the removal, the wish still stands.
+ * The child takes its wish back. A request still waiting in the queue goes with
+ * it (`relayObjectGone`); one the guardian already holds is taken back by the
+ * withdrawal notice (3382ao, `group_create_withdrawn`) — before, only the
+ * child's own resends stopped and the guardian kept the row with working
+ * buttons. A yes that still arrives finds nothing to create.
+ * `false` = the store did not take the removal, the wish still stands (and no
+ * notice goes out: the guardian may still decide about a wish that stands).
  */
 export function withdrawGroupCreation(requestId: string): boolean {
-  return dropHeldGroupCreation(requestId);
+  if (!dropHeldGroupCreation(requestId)) return false;
+  // 3382ao: the wish is gone here either way; a notice that did not reach the
+  // queue leaves a stale row whose yes the child acknowledges without creating
+  // anything (`handleChildGroupCreateApproved`) — logged by the outbox door.
+  sendGroupCreateWithdrawal(requestId);
+  return true;
 }

@@ -20,7 +20,7 @@ import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeS
 import { clearGuardianLocks, isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
 import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
@@ -239,6 +239,8 @@ export interface ChildActionHandlers {
   handleChildGroupJoinApproved: (msg: any) => Promise<void>;
   /** 1730o: a child under 12 wants to create a group — the guardian decides. */
   handleChildGroupCreateRequest: (msg: any) => boolean;
+  /** 3382ao: the child took such a wish back — its row leaves the guardian's inbox. */
+  handleChildGroupCreateWithdrawn: (msg: any) => boolean;
   handleChildGroupCreateApproved: (msg: any) => Promise<void>;
 }
 
@@ -1767,6 +1769,23 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     return true;
   };
 
+  /**
+   * 3382ao — Guardian: the child withdrew its wish to create a group. Same door
+   * as the wish itself (server-attested relay, `isMyChild`), and only the row
+   * THIS child sent goes: the inbox binds a wish to the pair child + request id
+   * (`addPendingChildGroupCreateRequest`), and the removal asks the same pair —
+   * a sibling cannot take back its brother's wish. Nothing to remove (already
+   * answered and gone, or the wish never arrived) is still a filed answer: the
+   * child's withdrawal is done here, and the ack stops its resends.
+   */
+  const handleChildGroupCreateWithdrawn: ChildActionHandlers['handleChildGroupCreateWithdrawn'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const requestId = typeof msg.request_id === 'string' ? msg.request_id : '';
+    if (!childId || !requestId || !isMyChild(childId)) return false;
+    withdrawPendingChildGroupCreateRequest(childId, requestId);
+    return true;
+  };
+
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
   // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
   // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
@@ -1848,6 +1867,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           case 'contact_scan_request': return handleChildContactScanRequest(payload);
           case 'group_join_request': return handleChildGroupJoinRequest(payload);
           case 'group_create_request': return handleChildGroupCreateRequest(payload);
+          case 'group_create_withdrawn': return handleChildGroupCreateWithdrawn(payload);
           case 'child_profile_self_edit': return handleChildProfileEditSealed(payload);
           default: logGuardianIn(relayKind(inner), 'unknown_kind'); return false;
         }
@@ -2459,6 +2479,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildGroupJoinRequest,
     handleChildGroupJoinApproved,
     handleChildGroupCreateRequest,
+    handleChildGroupCreateWithdrawn,
     handleChildGroupCreateApproved,
   };
 }

@@ -445,6 +445,9 @@ export function relayKey(payload: Record<string, unknown>): string {
     // 1730o: one wish to create = one entry; two wishes are two groups.
     case "group_create_request":
       return `${t}:${String(payload.request_id ?? "")}`;
+    // 3382ao: the withdrawal of exactly one such wish.
+    case "group_create_withdrawn":
+      return `${t}:${String(payload.request_id ?? "")}`;
     default:
       return t;
   }
@@ -535,6 +538,12 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
       const deviceId = String(payload.from_device_id ?? "");
       return !!deviceId && withdrawnGuardianBitte(`contact:${deviceId}`);
     }
+    // 3382ao: The withdrawal of a wish to create a group is itself what the
+    // child wants delivered — it takes the row out of the guardian's inbox.
+    // Its object (the wish) is gone BY DESIGN, so the object cannot end it;
+    // it ends with the guardian devices' receipts like a report.
+    case "group_create_withdrawn":
+      return false;
     // Die übrigen behalten — jede mit ihrem Grund:
     //
     //  - `child_cloud_service_added`: eine MELDUNG über etwas Geschehenes (unter

@@ -1171,6 +1171,20 @@ export function removePendingChildGroupCreateRequest(id: string): void {
 }
 
 /**
+ * 3382ao: the child withdrew its wish (`group_create_withdrawn`). Removes the
+ * row bound to exactly this child and request id — the same pair
+ * {@link addPendingChildGroupCreateRequest} files it under — whether or not it
+ * was answered meanwhile: a withdrawn wish asks for nothing, and an answered
+ * yes still waiting in the delivery queue finds no wish on the child device
+ * (acknowledged there, so it ends by itself).
+ */
+export function withdrawPendingChildGroupCreateRequest(childId: string, requestId: string): void {
+  const list = loadPendingChildGroupCreateRequests();
+  const rest = list.filter((r) => !(r.childId === childId && r.requestId === requestId));
+  if (rest.length !== list.length) saveGroupCreateInbox(rest);
+}
+
+/**
  * 1730o — Bridge (child side): a child under 12 with a guardian wants to create
  * a group. Waits locally until it can go out (Weg B, 812h) — the child's own
  * wish, lost without a network nobody would ever learn of it.
@@ -1187,6 +1201,18 @@ export function requestGroupCreateApproval(req: {
   // fragt dasselbe, bevor überhaupt ein Wunsch entsteht.
   // Strict for the same reason as the invitation: the held wish is durable.
   return sendGuardianRelay(buildGroupCreatePayload(req)) === "stored";
+}
+
+/**
+ * 3382ao — Bridge (child side): the child took its wish to create a group back.
+ * Dropping the queued request alone (`relayObjectGone`) only stops resending
+ * it; a request the guardian already holds stayed in his inbox with working
+ * buttons. This notice travels the same door as the wish and takes the row out
+ * there. `false` = it did not reach the queue.
+ */
+export function sendGroupCreateWithdrawal(requestId: string): boolean {
+  const sent = sendGuardianRelay({ t: "group_create_withdrawn", request_id: cap(requestId, MAX_ID_LEN) });
+  return sent === "stored" || sent === "shelved";
 }
 
 function buildGroupCreatePayload(req: {

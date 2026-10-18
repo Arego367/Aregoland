@@ -19,10 +19,32 @@
  */
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { applyIncomingGroupAreaConfig } from "@/app/lib/group-areas";
 
 export function mayChangeGroupAreas(groupId: string, senderDeviceId: string): boolean {
   if (!groupId || !senderDeviceId) return false;
   return loadGroupMembers(groupId).some(
     (m) => m.role === "owner" && (m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId)),
+  );
+}
+
+/**
+ * 3382ap — the areas state that rides on a group packet's meta
+ * (`groupWireMeta().areas`: the invitation to a member added later, every group
+ * message and file). Before, the state travelled only when the owner flipped a
+ * switch, so a member who joined afterwards saw „nothing switched on" until the
+ * next flip. Taken here by the same rule as a `group_areas` packet: only from
+ * the owner in MY mirror (so call it after the mirror stands), only newer
+ * (LWW, `applyIncomingGroupAreaConfig` checks the stamp), and `setBy` is the
+ * bound sender, never what the packet claims. `true` = taken.
+ */
+export function applyGroupAreasFromWire(groupId: string, wireAreas: unknown, senderDeviceId: string | undefined): boolean {
+  if (!wireAreas || typeof wireAreas !== "object" || !senderDeviceId) return false;
+  const { enabled, updatedAt } = wireAreas as { enabled?: unknown; updatedAt?: unknown };
+  if (!Array.isArray(enabled) || typeof updatedAt !== "string") return false;
+  if (!mayChangeGroupAreas(groupId, senderDeviceId)) return false;
+  return applyIncomingGroupAreaConfig(
+    { groupId, enabled: enabled.filter((k): k is string => typeof k === "string"), updatedAt, setBy: senderDeviceId },
+    senderDeviceId,
   );
 }

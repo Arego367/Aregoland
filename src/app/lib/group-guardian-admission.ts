@@ -232,6 +232,12 @@ export interface HeldGroupInvitation {
   avatar?: string;
   members: WireMember[];
   founderProof?: unknown;
+  /**
+   * 3382ap: the group's areas state as the invitation carried it
+   * (`groupWireMeta().areas`, sender text) — applied with the group once the
+   * guardian's yes lets it in (`applyHeldGroupInvitation`), only from the owner.
+   */
+  areas?: unknown;
   /** Device that invited — the account-bound owner check already passed. */
   senderDeviceId: string;
   /**

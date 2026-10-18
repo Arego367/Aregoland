@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -20643,7 +20643,7 @@
+       // — the house state reaches it tagged `for_identity`, like the join
+       // answer above. Without it a member who joined as a profile never got
+       // the house (2 Mitglieder / 0 Kanäle).
+-      if (sendToIdentityLines(target_user_id, msg) > 0) { delivered = true; syncKopien++; }
++      // mutant 3382ag: the house state never reaches a Haus profile's identity line
+       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Den Voll-Sync holt
+       // sich der Empfänger beim nächsten direkten Treffen über den P2P-Schnappschuss
+       // (bzw. über einen haus-weiten Knoten, falls einer online ist, siehe unten).

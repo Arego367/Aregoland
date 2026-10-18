@@ -5,8 +5,41 @@
 
 import { bindIdentity, bindingFor, getIdentity, listBindings, listIdentities, unbindIdentity } from "@/app/lib/identities/registry";
 import { HAUS_KIND } from "@/app/lib/identities/haus-identity";
+import { readIdentityKeys } from "@/app/lib/identities/keys";
 import { getEudiHash, loadIdentity } from "@/app/auth/identity";
 import { createSeparatedProfile } from "@/app/lib/profiles";
+import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
+import { prepareIdentitySignal } from "@/app/lib/identities/identity-signal";
+
+/**
+ * 3382ag: how long the join waits for a fresh profile's Signal keys. They are
+ * normally up in a second or two; past this the request goes without the
+ * bundle rather than leaving the dialog hanging.
+ */
+export const JOIN_BUNDLE_WAIT_MS = 20_000;
+
+/**
+ * 3382ag: the profile's own pre-key bundle has to lie here BEFORE the join
+ * request goes out — `sendJoinRequest` attaches it (`user_bundle`), and it is
+ * the founder's only way to open a session to the profile: his approval sends
+ * the house state over that session (`sendSpaceSyncTo`). A profile made a
+ * moment ago had its keys brought up only in the background
+ * (`IDENTITIES_CHANGED_EVENT` → `prepareFurtherIdentities`), after the request
+ * had already left without a bundle — so the founder's every send stopped at
+ * `no_session` and the house never arrived (2 Mitglieder / 0 Kanäle).
+ */
+export async function ensureJoinBundle(profileId: string, deviceId: string, waitMs = JOIN_BUNDLE_WAIT_MS): Promise<boolean> {
+  if (loadLocalSignalBundle(deviceId)) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      prepareIdentitySignal(profileId),
+      new Promise<boolean>((r) => { timer = setTimeout(() => r(false), waitMs); }),
+    ]);
+  } catch { /* the request goes without a bundle */ }
+  finally { if (timer) clearTimeout(timer); }
+  return !!loadLocalSignalBundle(deviceId);
+}
 
 /** 3301 (U3): which own identity joins a Haus. `pick` is "neu" or a ready profile's id. */
 export interface JoinChoice {
@@ -72,6 +105,8 @@ export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCr
   }
   const before = bindingFor(HAUS_KIND, spaceId);
   if (!getIdentity(profileId) || !bindIdentity(profileId, HAUS_KIND, spaceId)) return { status: "failed", ...(created ? { created } : {}) };
+  // 3382ag: its bundle travels with the request (see `ensureJoinBundle`).
+  await ensureJoinBundle(profileId, readIdentityKeys(profileId)?.deviceId ?? profileId);
   const undo = () => {
     if (before && before.identityId !== profileId) bindIdentity(before.identityId, HAUS_KIND, spaceId);
     else unbindIdentity(HAUS_KIND, spaceId);
