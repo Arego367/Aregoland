@@ -170,6 +170,9 @@ test.describe('Haus beitreten — Gegenprobe', () => {
  * Vollbild, Videos als Spieler, der Rest zum Laden. Keine Prüfsumme, kein
  * Siegel, kein „Nur in der App zu laden“ — eine Datei ohne offenen Link steht
  * gar nicht da.
+ *
+ * 3401: vor dem Antippen geht keine einzige Anfrage an den Speicher des Hauses
+ * — jede schickte dem Anbieter die IP des Besuchers. Gezählt wird am Netz.
  */
 test.describe('Dateien nach Art', () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -182,28 +185,53 @@ test.describe('Dateien nach Art', () => {
     datei('p2', 'intern.pdf', 1_000, null),
   ];
 
-  async function oeffneMitDateien(page: Page) {
+  /** Öffnet die Seite und gibt die Liste der Anfragen an den Speicher des Hauses zurück. */
+  async function oeffneMitDateien(page: Page): Promise<string[]> {
+    const fremd: string[] = [];
     // Die Bilder selbst kommen nicht aus dem Netz — ein 1×1-PNG genügt.
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-    await page.route('https://cloud.example.org/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+    await page.route('https://cloud.example.org/**', (route) => {
+      fremd.push(route.request().url());
+      // Kein Referer zum Anbieter (3401).
+      expect(route.request().headers()['referer'], 'kein Referer an den Anbieter').toBeUndefined();
+      return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+    });
     await page.route('**/public-space/**', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...haus({ dateien: { open: true } }), downloads: DATEIEN }) }));
     await page.goto('/aregoland');
     await page.waitForSelector('h1');
+    return fremd;
   }
 
-  test('Bilder, Videos und Zum Laden — ohne Prüfsumme, Siegel und tote Zeilen', async ({ page }) => {
-    await oeffneMitDateien(page);
+  test('Bilder, Videos und Zum Laden — nichts lädt vor dem Antippen', async ({ page }) => {
+    const fremd = await oeffneMitDateien(page);
     const bereich = page.locator('section', { has: page.getByRole('heading', { name: 'Dateien' }) });
     await expect(bereich.getByText('Bilder', { exact: true })).toBeVisible();
-    await expect(bereich.getByRole('button', { name: /ansehen$/ })).toHaveCount(2);
+    await expect(bereich.getByRole('button', { name: /\.(jpg|png) laden$/ })).toHaveCount(2);
+    await expect(bereich.locator('img, video')).toHaveCount(0);
+    await expect(bereich.getByRole('button', { name: 'trainingslager.mp4 laden und abspielen' })).toContainText('8,6 MB');
+    // Der Anbieter steht nirgends auf der Seite (Aras 3401j).
+    expect(await bereich.innerText()).not.toContain('cloud.example.org');
+    await page.waitForTimeout(500);
+    expect(fremd, 'vor dem Antippen keine Anfrage an den Speicher des Hauses').toEqual([]);
 
+    // Ein Tipp lädt genau dieses Bild.
+    await bereich.getByRole('button', { name: 'sommerfest.jpg laden' }).click();
+    await expect(bereich.getByRole('button', { name: 'sommerfest.jpg ansehen' })).toBeVisible();
+    await expect(bereich.locator('img')).toHaveAttribute('referrerpolicy', 'no-referrer');
+    await expect.poll(() => fremd).toEqual(['https://cloud.example.org/h/b1.jpg']);
+
+    // „Alle laden“ lädt den Rest; der Film wartet und startet nicht.
+    await bereich.getByRole('button', { name: 'Alle laden' }).click();
+    await expect(bereich.getByRole('button', { name: /ansehen$/ })).toHaveCount(2);
+    await expect(bereich.getByRole('button', { name: 'Alle laden' })).toHaveCount(0);
     const video = bereich.locator('video');
     await expect(video).toHaveCount(1);
     await expect(video).toHaveAttribute('preload', 'metadata');
     await expect(video).toHaveAttribute('controls', '');
     expect(await video.getAttribute('autoplay'), 'ein Film startet nie von selbst').toBeNull();
     expect(await video.getAttribute('loop')).toBeNull();
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
 
     await expect(bereich.getByText('Zum Laden', { exact: true })).toBeVisible();
     await expect(bereich.getByRole('link', { name: 'aufnahmeantrag.pdf laden' })).toHaveAttribute('href', 'https://cloud.example.org/h/p1.pdf');
@@ -216,18 +244,44 @@ test.describe('Dateien nach Art', () => {
     }
   });
 
-  test('ein Bild groß: blättern, Escape schließt, der Fokus kommt zurück', async ({ page }) => {
-    await oeffneMitDateien(page);
+  test('ein Tipp auf den Film lädt ihn erst dann', async ({ page }) => {
+    const fremd = await oeffneMitDateien(page);
+    const bereich = page.locator('section', { has: page.getByRole('heading', { name: 'Dateien' }) });
+    await bereich.getByRole('button', { name: 'trainingslager.mp4 laden und abspielen' }).click();
+    const video = bereich.locator('video');
+    await expect(video).toHaveAttribute('src', 'https://cloud.example.org/h/v1.mp4');
+    await expect.poll(() => fremd.length).toBeGreaterThan(0);
+    expect(fremd.every((u) => u === 'https://cloud.example.org/h/v1.mp4'), 'nur der Film, kein Bild').toBe(true);
+  });
+
+  test('ein Bild groß: blättern, Angaben, Escape schließt, der Fokus kommt zurück', async ({ page }) => {
+    const fremd = await oeffneMitDateien(page);
+    await page.getByRole('button', { name: 'sommerfest.jpg laden' }).click();
     const kachel = page.getByRole('button', { name: 'sommerfest.jpg ansehen' });
     await kachel.click();
     const gross = page.getByRole('dialog', { name: 'sommerfest.jpg' });
     await expect(gross).toBeVisible();
     await expect(gross.getByRole('button', { name: 'Schließen' })).toBeFocused();
     await expect(gross.getByRole('button', { name: /Zurück/ })).toBeDisabled();
-    await expect(gross.getByRole('link', { name: /Laden/ })).toHaveAttribute('href', 'https://cloud.example.org/h/b1.jpg');
+    await expect(gross.getByRole('link', { name: /^Laden/ })).toHaveAttribute('href', 'https://cloud.example.org/h/b1.jpg');
+    // Die Angaben unter dem Bild — die einzige Stelle mit dem Anbieter.
+    await expect(gross.getByText('sommerfest.jpg · 293 KB')).toBeVisible();
+    await expect(gross.getByText('Geteilt am 01. Oktober 2026')).toBeVisible();
+    await expect(gross.getByText(/Von cloud\.example\.org/)).toBeVisible();
+    await expect(gross.getByRole('link', { name: 'Direkter Link' })).toHaveAttribute('href', 'https://cloud.example.org/h/b1.jpg');
 
+    // Weiter auf ein noch nicht geladenes Bild: Platzhalter, „Laden“ aus.
     await gross.getByRole('button', { name: /Weiter/ }).click();
-    await expect(page.getByRole('dialog', { name: 'pokal.png' })).toBeVisible();
+    const zwei = page.getByRole('dialog', { name: 'pokal.png' });
+    await expect(zwei).toBeVisible();
+    await expect(zwei.locator('img')).toHaveCount(0);
+    await expect(zwei.getByRole('button', { name: /^Laden/ })).toBeDisabled();
+    // Nur das schon geladene Bild (Kachel und groß), nichts von pokal.png.
+    expect(fremd.every((u) => u === 'https://cloud.example.org/h/b1.jpg'), 'kein Bild ohne Tipp').toBe(true);
+    await zwei.getByRole('button', { name: 'Bild laden' }).click();
+    await expect(zwei.locator('img')).toHaveCount(1);
+    await expect(zwei.getByRole('link', { name: /^Laden/ })).toHaveAttribute('href', 'https://cloud.example.org/h/b2.png');
+
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('dialog', { name: 'sommerfest.jpg' })).toBeVisible();
 

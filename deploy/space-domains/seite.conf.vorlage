@@ -173,6 +173,7 @@ server {
     location = /public.html {
         internal;
         include /etc/nginx/snippets/hsts.conf;
+        include /root/Aregoland/deploy/nginx/snippets/public-csp.conf;
         gzip on;
         add_header Cache-Control "no-cache, must-revalidate" always;
     }

@@ -393,19 +393,63 @@ function laenge(sekunden: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
+/** Der Speicher-Anbieter einer Datei („s3.example.com“) — leer, wenn die Adresse nicht taugt. */
+function anbieter(url: string | null): string {
+  try { return new URL(url ?? "").host; } catch { return ""; }
+}
+
+/**
+ * Der Bild-Platzhalter (Glyph aus 0.1.26, `ImagePlaceholder`) — hier nachgezogen,
+ * weil `ImageWithFallback` den Wortschatz der App mitbringt und der nicht in
+ * dieses Bündel darf (vite.public.config.ts). Er schweigt für die
+ * Sprachausgabe: die Stelle sagt es mit eigenem Text.
+ */
+function PlatzhalterGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 88 88" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="3.7"
+      aria-hidden="true" className={`opacity-50 ${className ?? ""}`}>
+      <rect x="16" y="16" width="56" height="56" rx="6" />
+      <path d="m16 58 16-18 32 32" />
+      <circle cx="53" cy="35" r="7" />
+    </svg>
+  );
+}
+
+/** Ein Bild vom Speicher des Hauses, erst nach dem Tipp gesetzt; kommt es nicht, steht der Platzhalter. */
+function FremdBild({ src, alt, className, fehlerKlasse }: { src: string; alt: string; className: string; fehlerKlasse: string }) {
+  const [fehler, setFehler] = useState(false);
+  if (fehler) {
+    return (
+      <span className={`flex items-center justify-center ${fehlerKlasse}`}>
+        <PlatzhalterGlyph className="w-full h-full max-w-[88px] max-h-[88px]" />
+      </span>
+    );
+  }
+  return <img src={src} alt={alt} referrerPolicy="no-referrer" onError={() => setFehler(true)} className={className} />;
+}
+
 /**
  * Die freigegebenen Dateien, nach Art sortiert (Aras, 3312y): Bilder als Raster
  * mit Vollbild, Videos als Spieler, alles andere zum Laden. Prüfsumme und
  * Siegel stehen nicht mehr auf der Seite — sie bleiben in den Daten und in der
  * App. Ein Bild auf dieser Seite sieht jeder im Netz; darum gibt der Gründer
  * weiterhin jede Datei einzeln frei, und nichts geht von selbst hinaus.
+ *
+ * Vor dem Antippen lädt nichts (3401, card 0.1.102 piece 6): jedes Bild und
+ * jeder Film kommt vom Speicher des Gründers, und schon das Laden schickt dem
+ * Anbieter die IP des Besuchers. Erst ein Tipp setzt die Quelle. Was geladen
+ * ist, merkt sich nur dieser Besuch (Zustand der Komponente, nichts gespeichert).
  */
 function DateienBaustein({ dateien }: { dateien: Download[] }) {
   const bilder = dateien.filter((d) => hatEndung(d.file_name, BILD_ENDUNGEN));
   const videos = dateien.filter((d) => hatEndung(d.file_name, VIDEO_ENDUNGEN));
   const zumLaden = dateien.filter((d) => !bilder.includes(d) && !videos.includes(d));
   const [gross, setGross] = useState<number | null>(null);
+  const [geladen, setGeladen] = useState<ReadonlySet<string>>(() => new Set());
   const kachelRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const laden = (ids: string[]) => setGeladen((alt) => new Set([...alt, ...ids]));
+  const allesDa = [...bilder, ...videos].every((d) => geladen.has(d.entry_id));
 
   const unterTitel = "text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-2";
 
@@ -413,24 +457,47 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
     <div className="space-y-5">
       {bilder.length > 0 && (
         <div>
-          <p className={unterTitel}>Bilder</p>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className={unterTitel.replace(" mb-2", "")}>Bilder</p>
+            {!allesDa && (
+              <Button variant="secondary" size="sm" onClick={() => laden([...bilder, ...videos].map((d) => d.entry_id))}>
+                Alle laden
+              </Button>
+            )}
+          </div>
           <div className="grid grid-cols-3 gap-1.5">
-            {bilder.map((d, i) => (
-              <button
-                key={d.entry_id}
-                ref={(el) => { kachelRefs.current[i] = el; }}
-                type="button"
-                onClick={() => setGross(i)}
-                aria-label={`${d.title} ansehen`}
-                className="relative aspect-square overflow-hidden rounded-xl bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <img src={d.public_url!} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
-                <MediaScrim side="bottom" />
-                <span className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-white text-start line-clamp-2">
-                  {d.title}
-                </span>
-              </button>
-            ))}
+            {bilder.map((d, i) => {
+              const da = geladen.has(d.entry_id);
+              return (
+                <button
+                  key={d.entry_id}
+                  ref={(el) => { kachelRefs.current[i] = el; }}
+                  type="button"
+                  onClick={() => (da ? setGross(i) : laden([d.entry_id]))}
+                  aria-label={da ? `${d.title} ansehen` : `${d.title} laden`}
+                  className="relative aspect-square overflow-hidden rounded-xl bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {da ? (
+                    <>
+                      <FremdBild src={d.public_url!} alt="" className="absolute inset-0 w-full h-full object-cover" fehlerKlasse="absolute inset-0 text-fg-muted p-6" />
+                      <MediaScrim side="bottom" />
+                      <span className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-white text-start line-clamp-2">
+                        {d.title}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="absolute inset-0 flex items-center justify-center text-fg-muted p-6">
+                        <PlatzhalterGlyph className="w-full h-full max-w-[88px] max-h-[88px]" />
+                      </span>
+                      <span className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-fg text-start line-clamp-2">
+                        {d.title}
+                      </span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -438,7 +505,9 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
       {videos.length > 0 && (
         <div className="space-y-3">
           <p className={unterTitel}>Videos</p>
-          {videos.map((d) => <VideoKachel key={d.entry_id} datei={d} />)}
+          {videos.map((d) => (
+            <VideoKachel key={d.entry_id} datei={d} geladen={geladen.has(d.entry_id)} onLaden={() => laden([d.entry_id])} />
+          ))}
         </div>
       )}
 
@@ -458,6 +527,7 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
                 href={d.public_url!}
                 download={d.file_name}
                 rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
                 aria-label={`${d.title} laden`}
                 className={buttonClasses({ variant: "primary", size: "sm", className: "gap-1.5 rounded-xl" })}
               >
@@ -475,6 +545,8 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
         <Vollbild
           bilder={bilder}
           index={gross}
+          geladen={geladen}
+          onLaden={(id) => laden([id])}
           onWechsel={setGross}
           onZu={() => {
             const zurueck = kachelRefs.current[gross];
@@ -488,15 +560,48 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
   );
 }
 
-/** Ein Film auf der Seite: Spieler mit Bedienung, lädt nur die Kopfdaten, startet nie von selbst. */
-function VideoKachel({ datei }: { datei: Download }) {
+/**
+ * Ein Film auf der Seite. Vor dem Antippen nur eine schwarze Kachel mit Titel
+ * und Größe — keine Quelle, also auch keine Kopfdaten vom Anbieter. Ein Tipp
+ * lädt und startet ihn (der Tipp des Besuchers, kein Autoplay); kam er über
+ * „Alle laden“, lädt er nur die Kopfdaten und wartet. Nie in Schleife.
+ */
+function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: boolean; onLaden: () => void }) {
   const [dauer, setDauer] = useState<number | null>(null);
+  const [starten, setStarten] = useState(false);
+  const spieler = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (geladen && starten) spieler.current?.play().catch(() => { /* der Spieler bleibt mit Bedienung stehen */ });
+  }, [geladen, starten]);
+
+  if (!geladen) {
+    return (
+      <button
+        type="button"
+        onClick={() => { setStarten(true); onLaden(); }}
+        aria-label={`${datei.title} laden und abspielen`}
+        className="relative block w-full aspect-video overflow-hidden rounded-xl bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <MediaScrim side="top" className="h-14 bottom-auto" />
+        <span className="absolute inset-x-0 top-0 p-2 text-xs font-semibold text-white text-start flex items-center gap-1.5">
+          <Play size={12} aria-hidden="true" />
+          {datei.title} · {formatBytes(datei.size_bytes)}
+        </span>
+        <span className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-white/10 text-white flex items-center justify-center">
+          <Play size={24} aria-hidden="true" />
+        </span>
+      </button>
+    );
+  }
+
   return (
     <div className="relative aspect-video overflow-hidden rounded-xl bg-black">
       <video
+        ref={spieler}
         src={datei.public_url!}
         controls
-        preload="metadata"
+        preload={starten ? "auto" : "metadata"}
         playsInline
         className="absolute inset-0 w-full h-full"
         aria-label={datei.title}
@@ -508,7 +613,7 @@ function VideoKachel({ datei }: { datei: Download }) {
       <MediaScrim side="top" className="h-14 bottom-auto" />
       <span className="pointer-events-none absolute inset-x-0 top-0 p-2 text-xs font-semibold text-white flex items-center gap-1.5">
         <Play size={12} aria-hidden="true" />
-        {datei.title}{dauer !== null ? ` · ${laenge(dauer)}` : ""}
+        {datei.title}{dauer !== null ? ` · ${laenge(dauer)}` : ` · ${formatBytes(datei.size_bytes)}`}
       </span>
     </div>
   );
@@ -518,15 +623,24 @@ function VideoKachel({ datei }: { datei: Download }) {
  * Ein Bild groß, auf Schwarz: eingepasst, mit Titel, Zurück, Weiter, Laden und
  * Schließen (44 px). Escape schließt, die Pfeiltasten blättern; der Fokus steht
  * beim Öffnen auf „Schließen“ und geht beim Schließen zur Kachel zurück.
+ *
+ * Unter dem Bild die Angaben zur Datei (3401) — die einzige Stelle der Seite,
+ * die den Speicher-Anbieter nennt. Blättert man auf ein noch nicht geladenes
+ * Bild, steht in der Mitte der Platzhalter mit „Bild laden“, und „Laden“ unten
+ * ist aus, bis es da ist.
  */
-function Vollbild({ bilder, index, onWechsel, onZu }: {
+function Vollbild({ bilder, index, geladen, onLaden, onWechsel, onZu }: {
   bilder: Download[];
   index: number;
+  geladen: ReadonlySet<string>;
+  onLaden: (entryId: string) => void;
   onWechsel: (i: number) => void;
   onZu: () => void;
 }) {
   const zuRef = useRef<HTMLButtonElement>(null);
   const d = bilder[index];
+  const da = geladen.has(d.entry_id);
+  const host = anbieter(d.public_url);
   const vor = index > 0 ? index - 1 : null;
   const nach = index < bilder.length - 1 ? index + 1 : null;
 
@@ -552,15 +666,41 @@ function Vollbild({ bilder, index, onWechsel, onZu }: {
         </button>
       </div>
       <div className="flex-1 min-h-0 flex items-center justify-center p-2">
-        <img src={d.public_url!} alt={d.title} className="max-w-full max-h-full object-contain" />
+        {da ? (
+          <FremdBild key={d.entry_id} src={d.public_url!} alt={d.title} className="max-w-full max-h-full object-contain" fehlerKlasse="w-24 h-24 text-white" />
+        ) : (
+          <div className="flex flex-col items-center gap-3 text-white">
+            <PlatzhalterGlyph className="w-24 h-24" />
+            <p className="text-sm font-semibold text-center">{d.title}</p>
+            <button type="button" onClick={() => onLaden(d.entry_id)} className={leiseKnopf}>Bild laden</button>
+          </div>
+        )}
+      </div>
+      <div className="px-4 text-xs text-white space-y-0.5">
+        <p className="break-all">{d.file_name} · {formatBytes(d.size_bytes)}</p>
+        {d.updated_at && <p>Geteilt am {formatDate(d.updated_at)}</p>}
+        {host && (
+          <p className="break-all">
+            Von {host} ·{" "}
+            <a href={d.public_url!} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="underline underline-offset-2 inline-flex items-center min-h-11">
+              Direkter Link
+            </a>
+          </p>
+        )}
       </div>
       <div className="flex items-center justify-between gap-2 p-3">
         <button type="button" disabled={vor === null} onClick={() => vor !== null && onWechsel(vor)} className={leiseKnopf}>
           <ChevronLeft size={18} aria-hidden="true" />Zurück
         </button>
-        <a href={d.public_url!} download={d.file_name} rel="noopener noreferrer" className={leiseKnopf}>
-          <Download size={16} aria-hidden="true" />Laden
-        </a>
+        {da ? (
+          <a href={d.public_url!} download={d.file_name} rel="noopener noreferrer" referrerPolicy="no-referrer" className={leiseKnopf}>
+            <Download size={16} aria-hidden="true" />Laden
+          </a>
+        ) : (
+          <button type="button" disabled className={leiseKnopf}>
+            <Download size={16} aria-hidden="true" />Laden
+          </button>
+        )}
         <button type="button" disabled={nach === null} onClick={() => nach !== null && onWechsel(nach)} className={leiseKnopf}>
           Weiter<ChevronRight size={18} aria-hidden="true" />
         </button>

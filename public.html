@@ -24,6 +24,12 @@
     <meta name="color-scheme" content="dark light" />
     <script src="/public-theme.js"></script>
 
+    <!-- Kein Referer, nirgendwohin (3401, card 0.1.102 piece 6): Bilder und
+         Filme kommen nach dem Tipp vom Speicher des Hauses, einem fremden
+         Anbieter — er soll nicht auch noch lesen, welche Haus-Seite der
+         Besucher gerade ansieht. `<video>` kennt kein `referrerpolicy`, darum
+         gilt es für die ganze Seite (die Seite selbst braucht keinen). -->
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#4f46e5" />
     <meta name="description" content="Für jeden offen. Für Kinder sicher. Aus Europa, quelloffen, ohne Werbung." />
 

@@ -16,10 +16,15 @@
 // ausliefern (`curl -I https://aregoland.de/` ohne CSP-Kopf,
 // `https://dev.aregoland.eu/<kürzel>` 404).
 //
-// Zugesichert wird darum die REGEL, nicht der heutige Zufall: jeder Block, der
-// `public.html` ausliefert, darf eine Policy tragen — aber dann muss sie
-// `img-src` und `media-src` für `https:` öffnen (direkt oder über
-// `default-src`). Dasselbe für ein `<meta http-equiv>` in `public.html`.
+// Seit 3401 trägt die Seite eine EIGENE Policy (`snippets/public-csp.conf`):
+// Skripte nur vom eigenen Host, Abrufe nur vom eigenen Host — Bilder und Filme
+// bleiben für `https:` offen; dass sie erst nach einem Tipp laden, macht die
+// Seite selbst (card 0.1.102 piece 6).
+//
+// Zugesichert wird darum die REGEL: jeder Block, der `public.html` ausliefert,
+// trägt eine Policy, und jede davon öffnet `img-src` und `media-src` für
+// `https:` (direkt oder über `default-src`). Dasselbe für ein
+// `<meta http-equiv>` in `public.html`.
 // Gegenprobe im Lauf selbst: die Prüfung lehnt die App-Policy ab, sonst prüfte
 // sie nichts.
 //
@@ -69,10 +74,11 @@ function serverBloecke(text) {
 function locationTeile(block) {
   const orte = [];
   let aussen = '';
-  const re = /\blocation\b[^{;]*\{/g;
+  // A quoted regex may hold braces (`{1,38}` in the short-name location).
+  const re = /\blocation\b(?:[^{;"]|"[^"]*")*\{/g;
   let letztes = 0, m;
   while ((m = re.exec(block))) {
-    let tiefe = 0, i = block.indexOf('{', m.index);
+    let tiefe = 0, i = m.index + m[0].length - 1;
     for (; i < block.length; i++) {
       if (block[i] === '{') tiefe++;
       else if (block[i] === '}' && --tiefe === 0) break;
@@ -149,6 +155,14 @@ for (const [name, pfad] of quellen) {
     const ps = [...policies(aussen), ...orte.filter((o) => o.includes('public.html')).flatMap(policies)];
     check(ps.every(oeffnetHttps),
       `${name} (${kopf}): ${ps.length === 0 ? 'keine Policy' : 'jede Policy öffnet img-src und media-src für https:'}`);
+    // 3401: jeder Ort, der die Seite ausliefert, trägt die Policy der Seite.
+    // Ein `rewrite … /public.html last` liefert nichts selbst aus; der Ort,
+    // in dem es landet, zählt.
+    for (const ort of orte.filter((o) => /try_files[^;]*public\.html|location\s*=\s*\/public\.html/.test(o))) {
+      const eigene = policies(ort);
+      check(eigene.length > 0 || policies(aussen).length > 0,
+        `${name} (${kopf}): ${(ort.match(/location[^{]*/) ?? ['?'])[0].trim()} trägt eine Policy`);
+    }
   }
 }
 check(seitenBloecke >= 2, `die Seite wird aus ${seitenBloecke} Blöcken ausgeliefert (Wurzel + eigene Haus-Adresse) — gefunden, nicht übersehen`);
