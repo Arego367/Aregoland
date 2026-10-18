@@ -21,6 +21,11 @@ const staticPage = mode === "static";
 // closed (and the inventory taken) before it navigates — whether tearing down
 // live connections/transactions wedges the tab.
 const closeIdb = mode === "close-idb";
+// 3382br: `release-line` = like static, but the Web Lock „aregoland-signaling-line"
+// is given back first; `close-line-ws` = like static, but only the page's
+// signaling WebSockets are closed first — which of the two wedges the tab.
+const releaseLine = mode === "release-line";
+const closeLineWs = mode === "close-line-ws";
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
 
@@ -80,7 +85,17 @@ const INIT = `(() => {
       const opts = typeof a === "function" ? {} : a;
       const fn = typeof a === "function" ? a : b;
       say("lock request " + name + " " + JSON.stringify({ mode: opts.mode, ifAvailable: opts.ifAvailable, steal: opts.steal, signal: !!opts.signal }));
-      return request(name, opts, (lock) => { say("lock " + (lock ? "GRANTED " : "not available ") + name); return fn(lock); });
+      return request(name, opts, (lock) => {
+        say("lock " + (lock ? "GRANTED " : "not available ") + name);
+        const held = fn(lock);
+        if (!lock) return held;
+        // 3382br: a way to give this held lock back from outside (mode release-line).
+        let release;
+        const released = new Promise((done) => { release = done; });
+        const map = window.__probeLockRelease || (window.__probeLockRelease = {});
+        (map[name] || (map[name] = [])).push(() => { say("lock released by probe " + name); release(); });
+        return Promise.race([held, released]);
+      });
     };
   }
   // 3382an: localStorage — every call that takes long, the writes while the
@@ -208,7 +223,20 @@ const INIT = `(() => {
     await page.waitForTimeout(3000);
     openNow("after close-ws");
   }
-  if (staticPage || closeIdb) {
+  if (releaseLine) {
+    const n = await page.evaluate(() => { const f = (window.__probeLockRelease || {})["aregoland-signaling-line"] || []; f.forEach((g) => g()); return f.length; }).catch((e) => `failed ${e.message}`);
+    log(`release-line: released ${n} hold(s) of aregoland-signaling-line`);
+    await page.waitForTimeout(2000);
+    const inv2 = await page.evaluate(() => window.__probeInventory && window.__probeInventory()).catch((e) => `failed ${e.message}`);
+    log(`INVENTORY after release-line: ${JSON.stringify(inv2)}`);
+  }
+  if (closeLineWs) {
+    const n = await page.evaluate(() => { const s = (window.__probeSockets || []).filter((w) => String(w.url).includes("/ws-signal") && w.readyState < 2); s.forEach((w) => { try { w.close(1000); } catch {} }); return s.length; }).catch((e) => `failed ${e.message}`);
+    log(`close-line-ws: closed ${n} signaling socket(s)`);
+    await page.waitForTimeout(2000);
+    openNow("after close-line-ws");
+  }
+  if (staticPage || closeIdb || releaseLine || closeLineWs) {
     const staticUrl = new URL("/datenschutz.html", url).href;
     log(`static: goto ${staticUrl}`);
     await page.goto(staticUrl, { waitUntil: "commit", timeout: 60000 }).catch((e) => log(`static goto: ${e.message}`));
