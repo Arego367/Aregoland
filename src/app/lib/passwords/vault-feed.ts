@@ -22,6 +22,7 @@ import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { loadPasswordEntries, PASSWORDS_CHANGED_EVENT } from "./entries";
+import { VAULT_FILTERS_CHANGED_EVENT, VAULT_FILTER_MENU_EVENT, loadFilterMenu, loadVaultFilters } from "./vault-filters";
 import {
   VAULT_ROOM_PREFIX,
   deriveVaultChannelId,
@@ -29,6 +30,7 @@ import {
   acceptFromVaultDevice,
   keyToText,
   sealSnapshot,
+  snapshotFilters,
   vaultItems,
 } from "./vault-material";
 import { listVaultDevices, type VaultDeviceInfo } from "./vault-device-api";
@@ -84,6 +86,9 @@ class VaultFeed {
     }, VAULT_ROOM_PREFIX);
     this.mesh.start(channelId, identity.deviceId);
     window.addEventListener(PASSWORDS_CHANGED_EVENT, this.onVaultChanged);
+    // 597aw: the extension's filter menu follows the own filters and the menu switches.
+    window.addEventListener(VAULT_FILTERS_CHANGED_EVENT, this.onVaultChanged);
+    window.addEventListener(VAULT_FILTER_MENU_EVENT, this.onVaultChanged);
     await this.reseed();
     this.reseedTimer = setInterval(() => void this.reseed(), RESEED_MS);
   }
@@ -93,7 +98,11 @@ class VaultFeed {
     if (this.reseedTimer) clearInterval(this.reseedTimer);
     if (this.snapTimer) clearTimeout(this.snapTimer);
     this.reseedTimer = this.snapTimer = null;
-    if (typeof window !== "undefined") window.removeEventListener(PASSWORDS_CHANGED_EVENT, this.onVaultChanged);
+    if (typeof window !== "undefined") {
+      window.removeEventListener(PASSWORDS_CHANGED_EVENT, this.onVaultChanged);
+      window.removeEventListener(VAULT_FILTERS_CHANGED_EVENT, this.onVaultChanged);
+      window.removeEventListener(VAULT_FILTER_MENU_EVENT, this.onVaultChanged);
+    }
     this.mesh?.stop();
     this.mesh = null;
     this.reachable.clear();
@@ -133,7 +142,14 @@ class VaultFeed {
   private async sendSnapshot(peerId: string, keyBytes?: Uint8Array): Promise<void> {
     if (!this.mesh || !this.devices.has(peerId)) return;
     const key = keyBytes ?? (await deriveVaultKeyBytes(ensureAccountSecret()));
-    const frame = await sealSnapshot(key, { v: 1, at: Date.now(), items: vaultItems(loadPasswordEntries()) });
+    const entries = loadPasswordEntries();
+    const frame = await sealSnapshot(key, {
+      v: 1,
+      at: Date.now(),
+      items: vaultItems(entries),
+      filters: snapshotFilters(loadVaultFilters(), new Set(entries.map((e) => e.id))),
+      hiddenFilters: loadFilterMenu().hidden,
+    });
     this.mesh.sendTo(peerId, JSON.stringify(frame));
   }
 }

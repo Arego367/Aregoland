@@ -1,12 +1,19 @@
 /**
- * The extension window (597au/av): pairing (QR + code from the phone + PIN),
- * unlock (PIN, Windows Hello / Touch ID), the removed state, and for now a
- * count of what arrived. The full window with the entries (0.1.101) is part c
- * of 597r.
+ * The extension window (block 0.1.101; 597au/av/aw): pairing (QR + code from
+ * the phone + PIN), unlock (PIN, Windows Hello / Touch ID), the removed state,
+ * and unlocked the vault: the bar of 0.1.108 without „Neu" and gear (filter
+ * menu, magnifier), „Für diese Seite · <domain>" first, then „Alle Einträge".
+ * A row: name (the account only under same-name twins), the running code (a
+ * tap copies it — no „Kopieren" button, Aras 597at), then „Ausfüllen" (only on
+ * rows for the open page), „Benutzer", „Passwort".
  */
 
 import { TEXTS, fill } from "./texts";
-import type { PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer } from "./messages";
+import type { FillAnswer, PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
+import { base32Decode } from "@/app/lib/passwords/base32";
+import { splitCode, totp, totpSecondsLeft } from "@/app/lib/passwords/totp";
+import { entryMatches } from "@/app/lib/passwords/domain-match";
+import type { VaultItem, VaultSnapshotFilter } from "@/app/lib/passwords/vault-material";
 import { assertQuickUnlock, quickUnlockAvailable, registerQuickUnlock } from "./quick-unlock";
 import { encodeQr, qrMatrixToPath } from "@/app/lib/qr-encode";
 
@@ -24,10 +31,35 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
   return node;
 }
 
-function head(state: StateAnswer["lock"]): HTMLElement {
-  const chip = { unpaired: TEXTS.stateUnpaired, locked: TEXTS.stateLocked, unlocked: TEXTS.stateUnlocked }[state];
-  const kids: (Node | string)[] = [el("h1", { textContent: TEXTS.name }), el("span", { className: "chip", textContent: chip })];
-  if (state === "unlocked") kids.push(el("button", { className: "small", textContent: TEXTS.lock, onclick: async () => { await ask({ kind: "lock" }); void render(); } }));
+const SVG = "http://www.w3.org/2000/svg";
+/** Lucide-shaped icons as plain SVG (the window is no React page). */
+const ICONS: Record<string, string> = {
+  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z",
+  x: "M18 6 6 18M6 6l12 12",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2-4.3-4.3",
+  filter: "M3 6h18M7 12h10M10 18h4",
+  chevron: "m6 9 6 6 6-6",
+};
+function icon(name: keyof typeof ICONS, size = 18): SVGSVGElement {
+  const svg = document.createElementNS(SVG, "svg");
+  for (const [k, v] of Object.entries({ width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+/** Head instead of AppHeader (0.1.101): mark, „Aregoland", the state as a chip under it, lock, close. */
+function head(s: StateAnswer): HTMLElement {
+  const minutes = s.until ? Math.max(1, Math.ceil((s.until - Date.now()) / 60_000)) : null;
+  const chip =
+    s.lock === "unpaired" ? TEXTS.stateUnpaired : s.lock === "locked" ? TEXTS.stateLocked : minutes ? fill(TEXTS.stateUnlockedFor, { m: minutes }) : TEXTS.stateUnlocked;
+  const title = el("div", { className: "title" }, el("h1", { textContent: TEXTS.name }), el("span", { className: `chip ${s.lock}`, textContent: chip }));
+  const kids: (Node | string)[] = [el("span", { className: "mark", textContent: "A", ariaHidden: "true" }), title];
+  if (s.lock === "unlocked") {
+    kids.push(el("button", { className: "icon", type: "button", ariaLabel: TEXTS.lock, title: TEXTS.lock, onclick: async () => { await ask({ kind: "lock" }); void render(); } }, icon("lock")));
+  }
+  kids.push(el("button", { className: "icon", type: "button", ariaLabel: TEXTS.close, title: TEXTS.close, onclick: () => window.close() }, icon("x")));
   return el("header", {}, ...kids);
 }
 
@@ -106,9 +138,175 @@ async function renderPairing(s: StateAnswer): Promise<void> {
   );
 }
 
+// ── the vault, unlocked ──────────────────────────────────────────────────────
+
+/** The page the window is about: the active tab — or, opened as a tab itself (tests), `?tab=<id>`. */
+async function openPage(): Promise<{ tabId: number; host: string } | null> {
+  const fromQuery = Number(new URLSearchParams(location.search).get("tab"));
+  let tab: chrome.tabs.Tab | undefined;
+  try {
+    tab = fromQuery ? await chrome.tabs.get(fromQuery) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  } catch {
+    tab = undefined;
+  }
+  if (!tab?.id || !tab.url || !/^https?:/i.test(tab.url)) return null;
+  return { tabId: tab.id, host: new URL(tab.url).hostname.replace(/^www\./, "") };
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+function toast(text: string): void {
+  let t = document.getElementById("toast");
+  if (!t) {
+    t = el("div", { id: "toast", role: "status" });
+    document.body.append(t);
+  }
+  t.textContent = text;
+  t.classList.add("on");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t?.classList.remove("on"), 2500);
+}
+
+async function copy(text: string, done: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast(TEXTS.copyFailed);
+  }
+  void ask({ kind: "touch" });
+}
+
+/** Names that stand more than once — those rows show their account. */
+function twins(items: VaultItem[]): Set<string> {
+  const seen = new Map<string, number>();
+  for (const i of items) seen.set(i.name.trim().toLowerCase(), (seen.get(i.name.trim().toLowerCase()) ?? 0) + 1);
+  return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
+}
+
+/** The running code of a row: a button that copies it; text and time left refresh every second. */
+function codeButton(item: VaultItem): HTMLButtonElement {
+  const btn = el("button", { type: "button", className: "code" });
+  const tick = async () => {
+    const otp = item.otp;
+    const secret = otp ? base32Decode(otp.secret) : null;
+    if (!otp || !secret?.length) return;
+    const now = Date.now();
+    const code = await totp(secret, now, otp);
+    const left = totpSecondsLeft(now, otp.period);
+    btn.textContent = `${splitCode(code)} · ${left} s`;
+    btn.dataset.code = code;
+    btn.setAttribute("aria-label", fill(TEXTS.codeAria, { name: item.name, code: code.split("").join(" "), s: left }));
+    btn.classList.toggle("warn", left <= 5);
+  };
+  void tick();
+  const id = setInterval(() => { if (!btn.isConnected) clearInterval(id); else void tick(); }, 1000);
+  btn.onclick = () => { if (btn.dataset.code) void copy(btn.dataset.code, fill(TEXTS.copiedCode, { name: item.name })); };
+  return btn;
+}
+
+function row(item: VaultItem, account: boolean, page: { tabId: number; host: string } | null, forPage: boolean): HTMLElement {
+  const name = el("div", { className: "nm" }, el("span", { className: `tile tone-${item.tone}`, textContent: (item.name.trim()[0] ?? "?").toUpperCase(), ariaHidden: "true" }),
+    el("span", { className: "names" }, el("span", { textContent: item.name }), ...(account && (item.username || item.otp?.account) ? [el("small", { textContent: item.username || item.otp?.account || "" })] : [])));
+  const box = el("li", { className: "row" }, name);
+  if (item.otp) box.append(codeButton(item));
+  const acts: HTMLElement[] = [];
+  if (forPage && page && (item.username || item.password)) {
+    acts.push(el("button", {
+      type: "button", className: "act primary", textContent: TEXTS.fill,
+      onclick: async () => {
+        const r = await ask<FillAnswer>({ kind: "fill", tabId: page.tabId, id: item.id });
+        if (r.ok) { toast(TEXTS.filled); setTimeout(() => window.close(), 400); return; }
+        toast(r.reason === "no_field" ? TEXTS.fillNoField : r.reason === "not_this_page" ? TEXTS.fillNotThisPage : r.reason === "locked" ? TEXTS.stateLocked : TEXTS.fillFailed);
+        if (r.reason === "locked") void render();
+      },
+    }));
+  }
+  if (item.username) acts.push(el("button", { type: "button", className: "act", textContent: TEXTS.copyUser, onclick: () => void copy(item.username ?? "", TEXTS.copiedUser) }));
+  if (item.password) acts.push(el("button", { type: "button", className: "act", textContent: TEXTS.copyPassword, onclick: () => void copy(item.password ?? "", TEXTS.copiedPassword) }));
+  if (acts.length) box.append(el("div", { className: "acts" }, ...acts));
+  return box;
+}
+
+type WindowFilter = "all" | "passwords" | "codes" | `own:${string}`;
+const view: { filter: WindowFilter; query: string; searchOpen: boolean; menuOpen: boolean } = { filter: "all", query: "", searchOpen: false, menuOpen: false };
+
+/** The bar of 0.1.108 without „Neu" and gear: filter menu, magnifier. */
+function bar(filters: { value: WindowFilter; label: string }[], redraw: () => void): HTMLElement {
+  if (view.searchOpen) {
+    const input = el("input", { type: "search", className: "search", placeholder: TEXTS.search, ariaLabel: TEXTS.search, value: view.query });
+    input.oninput = () => { view.query = input.value; redraw(); };
+    const wrap = el("div", { className: "bar searching" }, input,
+      el("button", { type: "button", className: "icon", ariaLabel: TEXTS.close, title: TEXTS.close, onclick: () => { view.query = ""; view.searchOpen = false; redraw(); } }, icon("x")));
+    setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 0);
+    return wrap;
+  }
+  const current = filters.find((f) => f.value === view.filter) ?? filters[0];
+  const active = view.filter !== "all";
+  const btn = el("button", {
+    type: "button", className: `filter${active ? " active" : ""}`, ariaLabel: fill(TEXTS.filterButton, { name: current.label }),
+    ariaHasPopup: "menu", ariaExpanded: String(view.menuOpen),
+    onclick: () => { view.menuOpen = !view.menuOpen; redraw(); },
+  }, icon("filter", 17), icon("chevron", 15));
+  const wrap = el("div", { className: "bar" }, btn, el("span", { className: "grow" }),
+    el("button", { type: "button", className: "icon", ariaLabel: TEXTS.searchOpen, title: TEXTS.searchOpen, onclick: () => { view.searchOpen = true; view.menuOpen = false; redraw(); } }, icon("search")));
+  if (view.menuOpen) {
+    const menu = el("div", { className: "menu", role: "menu" });
+    filters.forEach((f, i) => {
+      if (i > 0 && f.value.startsWith("own:") && !filters[i - 1].value.startsWith("own:")) menu.append(el("hr"));
+      menu.append(el("button", {
+        type: "button", role: "menuitemradio", ariaChecked: String(f.value === view.filter), textContent: f.label,
+        onclick: () => { view.filter = f.value; view.menuOpen = false; redraw(); },
+      }));
+    });
+    wrap.append(menu);
+    setTimeout(() => (menu.querySelector("[aria-checked=true]") as HTMLElement | null)?.focus(), 0);
+  }
+  return wrap;
+}
+
 async function renderUnlocked(s: StateAnswer): Promise<void> {
   void ask({ kind: "touch" });
-  app.append(el("p", { textContent: s.snapshotAt ? (s.entries === 1 ? TEXTS.unlockedCountOne : fill(TEXTS.unlockedCount, { n: s.entries ?? 0 })) : TEXTS.unlockedWaiting }));
+  const vault = await ask<VaultAnswer>({ kind: "vault" });
+  if (!vault.ok) { void render(); return; }
+  const page = await openPage();
+  const body = el("div", { className: "vault" });
+  app.append(body);
+  const filters: { value: WindowFilter; label: string }[] = [
+    { value: "all", label: TEXTS.filterAll },
+    ...(vault.hiddenFilters.includes("passwords") ? [] : [{ value: "passwords" as const, label: TEXTS.filterPasswords }]),
+    ...(vault.hiddenFilters.includes("codes") ? [] : [{ value: "codes" as const, label: TEXTS.filterCodes }]),
+    ...[...vault.filters].sort((a, b) => a.name.localeCompare(b.name, "de")).map((f: VaultSnapshotFilter) => ({ value: `own:${f.id}` as const, label: f.name })),
+  ];
+  if (!filters.some((f) => f.value === view.filter)) view.filter = "all";
+  const doubled = twins(vault.items);
+
+  const redraw = () => {
+    body.replaceChildren(bar(filters, redraw));
+    if (!s.snapshotAt && !vault.snapshotAt) { body.append(el("p", { textContent: TEXTS.unlockedWaiting })); return; }
+    if (!vault.items.length) { body.append(el("p", { textContent: TEXTS.vaultEmpty })); return; }
+    const own = view.filter.startsWith("own:") ? vault.filters.find((f) => `own:${f.id}` === view.filter) : undefined;
+    const picked = own ? new Set(own.entryIds) : null;
+    const q = view.query.trim().toLowerCase();
+    const shown = vault.items
+      .filter((i) => (picked ? picked.has(i.id) : view.filter === "passwords" ? !!i.password : view.filter === "codes" ? !!i.otp : true))
+      .filter((i) => !q || [i.name, i.username, i.url, i.otp?.account, i.otp?.issuer].filter(Boolean).join(" ").toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const forPage = page ? shown.filter((i) => entryMatches(i.url, page.host)) : [];
+    const rest = shown.filter((i) => !forPage.includes(i));
+    if (page) {
+      body.append(el("h2", { textContent: fill(TEXTS.forThisPage, { host: page.host }) }));
+      if (forPage.length) body.append(el("ul", {}, ...forPage.map((i) => row(i, doubled.has(i.name.trim().toLowerCase()), page, true))));
+      else body.append(el("p", { textContent: fill(TEXTS.noneForPage, { host: page.host }) }));
+    }
+    if (rest.length) {
+      body.append(el("h2", { textContent: TEXTS.allEntries }), el("ul", {}, ...rest.map((i) => row(i, doubled.has(i.name.trim().toLowerCase()), page, false))));
+    } else if (!forPage.length) {
+      body.append(el("p", { textContent: q ? fill(TEXTS.nothingFound, { q: view.query.trim() }) : TEXTS.filterEmpty }));
+    }
+    if (page) body.append(el("p", { className: "fine", textContent: TEXTS.fillOnlyHere }));
+  };
+  redraw();
+
   if (!s.quickCredential && (await quickUnlockAvailable())) {
     app.append(el("button", {
       textContent: TEXTS.quickOffer,
@@ -118,8 +316,6 @@ async function renderUnlocked(s: StateAnswer): Promise<void> {
         else app.append(el("p", { textContent: TEXTS.quickUnavailable }));
       },
     }));
-  } else if (s.quickCredential) {
-    app.append(el("p", { textContent: TEXTS.quickOn }));
   }
 }
 
@@ -151,7 +347,7 @@ async function renderLocked(s: StateAnswer): Promise<void> {
 
 async function render(): Promise<void> {
   const s = await ask<StateAnswer>({ kind: "state" });
-  app.replaceChildren(head(s.lock));
+  app.replaceChildren(head(s));
   if (s.removed) {
     app.append(
       el("h2", { textContent: TEXTS.removedTitle }),

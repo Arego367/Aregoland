@@ -40,4 +40,17 @@ declare namespace chrome {
   namespace runtime {
     function getContexts(filter: { contextTypes: string[] }): Promise<{ contextType: string }[]>;
   }
+  // 597aw: the window reads the open page's address and fills its login form.
+  namespace tabs {
+    interface Tab { id?: number; url?: string; active: boolean }
+    function query(info: { active?: boolean; currentWindow?: boolean; lastFocusedWindow?: boolean }): Promise<Tab[]>;
+    function get(tabId: number): Promise<Tab>;
+  }
+  namespace scripting {
+    function executeScript<A extends unknown[], R>(details: {
+      target: { tabId: number; allFrames?: boolean };
+      func: (...args: A) => R;
+      args: A;
+    }): Promise<{ result?: R }[]>;
+  }
 }

@@ -16,7 +16,9 @@ export function buildManifest(browser: Browser, version: string): Record<string,
     version,
     default_locale: undefined,
     // 597av: `offscreen` hosts the engine in Chrome (WebRTC needs a page).
-    permissions: browser === "chromium" ? ["storage", "alarms", "offscreen"] : ["storage", "alarms"],
+    // 597aw: `activeTab` + `scripting` — the window's „Ausfüllen" writes into the
+    // page that is open when the person clicks the extension, and only there.
+    permissions: browser === "chromium" ? ["storage", "alarms", "offscreen", "activeTab", "scripting"] : ["storage", "alarms", "activeTab", "scripting"],
     action: { default_popup: "popup.html", default_title: "Aregoland" },
     icons: { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
     minimum_chrome_version: browser === "chromium" ? "116" : undefined,
@@ -29,5 +31,9 @@ export function buildManifest(browser: Browser, version: string): Record<string,
     browser === "firefox"
       ? { browser_specific_settings: { gecko: { id: "tresor@aregoland.eu", strict_min_version: "128.0" } } }
       : {};
-  return JSON.parse(JSON.stringify({ ...common, background, ...extra }));
+  // Tests only (`AREGOLAND_EXTENSION_TEST_HOSTS=1`): a browser driven by a test
+  // cannot click the toolbar button that grants `activeTab`, so the test build
+  // may write into any page. A store build never carries this.
+  const testHosts = typeof process !== "undefined" && process.env.AREGOLAND_EXTENSION_TEST_HOSTS === "1" ? { host_permissions: ["http://*/*", "https://*/*"] } : {};
+  return JSON.parse(JSON.stringify({ ...common, background, ...extra, ...testHosts }));
 }

@@ -74,15 +74,31 @@ export async function deriveVaultKeyBytes(accountSecret: string): Promise<Uint8A
 /** What the extension gets of an entry: everything it shows or fills — never the note. */
 export type VaultItem = Omit<PasswordEntry, "note">;
 
+/** An own filter as the extension gets it (597aw): name and the picked entries among `items`. */
+export interface VaultSnapshotFilter {
+  id: string;
+  name: string;
+  entryIds: string[];
+}
+
 export interface VaultSnapshot {
   v: 1;
   /** When the sender made it (ms) — the extension keeps the newest. */
   at: number;
   items: VaultItem[];
+  /** 597aw: the own filters (only their password entries) — absent from older senders. */
+  filters?: VaultSnapshotFilter[];
+  /** 597aw: built-in filters taken out of the menu. */
+  hiddenFilters?: string[];
 }
 
 export function vaultItems(entries: PasswordEntry[]): VaultItem[] {
   return entries.map(({ note: _note, ...rest }) => rest);
+}
+
+/** The own filters for the snapshot: only the picked ids that are password entries (cards stay on the phone). */
+export function snapshotFilters(filters: { id: string; name: string; entryIds: string[] }[], entryIds: ReadonlySet<string>): VaultSnapshotFilter[] {
+  return filters.map((f) => ({ id: f.id, name: f.name, entryIds: f.entryIds.filter((id) => entryIds.has(id)) }));
 }
 
 export type VaultFrame =

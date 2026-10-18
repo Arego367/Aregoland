@@ -10,10 +10,12 @@
 
 import { SealedStore, type KV, type LockState, type DeviceKey, type SealedState } from "./sealed-store";
 import { TEXTS } from "./texts";
-import type { PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer } from "./messages";
+import type { FillAnswer, PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
+import { fillLogin } from "./fill-login";
+import { entryMatches } from "@/app/lib/passwords/domain-match";
 import type { EngineCall, TakeAnswer } from "./engine-protocol";
 import type { EngineEvent } from "./engine";
-import type { VaultAnchor } from "@/app/lib/passwords/vault-material";
+import type { VaultAnchor, VaultSnapshot } from "@/app/lib/passwords/vault-material";
 import { stampAregoCode } from "@/app/lib/arego-code";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 
@@ -154,6 +156,7 @@ async function answer(req: Request): Promise<unknown> {
         const snap = st?.snapshot as { at?: number; items?: unknown[] } | undefined;
         s.entries = snap?.items?.length ?? 0;
         s.snapshotAt = snap?.at ?? null;
+        s.until = ((await session.get("unlocked_until")) as number | undefined) ?? null;
       }
       return s;
     }
@@ -212,6 +215,45 @@ async function answer(req: Request): Promise<unknown> {
     case "touch":
       await store.touch();
       return { ok: true };
+    case "vault": {
+      if ((await store.lockState()) !== "unlocked") return { ok: false } satisfies VaultAnswer;
+      await store.touch();
+      const snap = (await store.read())?.snapshot as VaultSnapshot | undefined;
+      return {
+        ok: true,
+        items: snap?.items ?? [],
+        filters: snap?.filters ?? [],
+        hiddenFilters: snap?.hiddenFilters ?? [],
+        snapshotAt: snap?.at ?? null,
+      } satisfies VaultAnswer;
+    }
+    case "fill": {
+      if ((await store.lockState()) !== "unlocked") return { ok: false, reason: "locked" } satisfies FillAnswer;
+      const snap = (await store.read())?.snapshot as VaultSnapshot | undefined;
+      const item = snap?.items.find((i) => i.id === req.id);
+      if (!item) return { ok: false, reason: "unknown" } satisfies FillAnswer;
+      // The page is asked here, not trusted from the window: only a page whose
+      // registrable domain is the entry's gets its login.
+      let pageHost: string | null = null;
+      try {
+        const tab = await chrome.tabs.get(req.tabId);
+        pageHost = tab.url && /^https?:/i.test(tab.url) ? new URL(tab.url).hostname : null;
+      } catch {
+        pageHost = null;
+      }
+      if (!pageHost || !entryMatches(item.url, pageHost)) return { ok: false, reason: "not_this_page" } satisfies FillAnswer;
+      try {
+        const [res] = await chrome.scripting.executeScript({
+          target: { tabId: req.tabId },
+          func: fillLogin,
+          args: [item.username ?? "", item.password ?? ""],
+        });
+        await store.touch();
+        return res?.result === "filled" ? ({ ok: true } satisfies FillAnswer) : ({ ok: false, reason: "no_field" } satisfies FillAnswer);
+      } catch {
+        return { ok: false, reason: "failed" } satisfies FillAnswer;
+      }
+    }
     case "wipe":
       await stopEngine().catch(() => {});
       await store.wipe();

@@ -48,7 +48,7 @@ test("the window shows the unpaired state and the pairing code", async () => {
   test.skip(!!skipReason, skipReason);
   const page = await ctx!.newPage();
   await page.goto(`chrome-extension://${extId}/popup.html`);
-  await expect(page.locator("header .chip")).toHaveText("Nicht verbunden");
+  await expect(page.locator("header .chip")).toHaveText("noch nicht verbunden");
   await expect(page.getByRole("heading", { name: "Mit Aregoland verbinden" })).toBeVisible();
   await expect(page.locator("code.long")).toHaveText(/^AG1v:/);
   const state = await page.evaluate(() => chrome.runtime.sendMessage({ kind: "state" }));

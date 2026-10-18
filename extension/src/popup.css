@@ -1,12 +1,16 @@
-/* The extension window (597au) — a first, plain state view; the full window
-   (0.1.101) is part c of 597r. Roles follow the app's dark theme. */
-:root { color-scheme: light dark; --bg: #0f1115; --surface: #171a21; --fg: #e8eaf0; --muted: #9aa3b2; --accent: #6366f1; --line: #2a2f3a; --danger: #ef4444; }
-@media (prefers-color-scheme: light) { :root { --bg: #f7f7fb; --surface: #fff; --fg: #111827; --muted: #4b5563; --line: #e5e7eb; } }
+/* The extension window (0.1.101; 597au/av/aw). Roles follow the app's theme
+   roles (accent, warning, muted); the bar is 0.1.108 without „Neu" and gear. */
+:root { color-scheme: light dark; --bg: #0f1115; --surface: #171a21; --surface-2: #1f232c; --fg: #e8eaf0; --muted: #9aa3b2; --accent: #6366f1; --accent-soft: rgba(99,102,241,.16); --warning: #f59e0b; --line: #2a2f3a; --danger: #ef4444; }
+@media (prefers-color-scheme: light) { :root { --bg: #f7f7fb; --surface: #fff; --surface-2: #f1f2f6; --fg: #111827; --muted: #4b5563; --line: #e5e7eb; --warning: #b45309; } }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
 main { width: 360px; box-sizing: border-box; padding: 12px; }
-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-header h1 { font-size: 15px; margin: 0; flex: 1; }
-.chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+header .title { flex: 1; min-width: 0; }
+header h1 { font-size: 15px; margin: 0; }
+.mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex: none; }
+.chip { display: inline-block; font-size: 12px; color: var(--muted); }
+.chip.unlocked { color: var(--accent); }
+.chip.locked { color: var(--warning); }
 p { margin: 0 0 10px; color: var(--muted); }
 label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 18px; letter-spacing: .2em; }
@@ -20,3 +24,39 @@ code.long { display: block; word-break: break-all; font: 12px/1.4 ui-monospace, 
 button.small { width: auto; min-height: 36px; margin: 6px 0; padding: 0 12px; }
 header button.small { margin: 0; }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+/* 597aw: head buttons, the bar, the rows */
+button.icon { width: 44px; min-width: 44px; height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); border-radius: 12px; }
+button.icon:hover { background: var(--surface-2); color: var(--fg); }
+.bar { position: relative; display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.bar.searching { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.bar .grow { flex: 1; }
+.bar input.search { font-size: 14px; letter-spacing: 0; min-height: 40px; }
+button.filter { width: auto; margin: 0; min-height: 36px; padding: 0 6px 0 8px; display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; position: relative; }
+button.filter.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+button.filter.active::after { content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+.menu { position: absolute; top: 44px; left: 0; z-index: 10; min-width: 200px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.menu button { margin: 0; min-height: 40px; border: 0; background: transparent; text-align: left; padding: 0 12px; border-radius: 8px; }
+.menu button:hover { background: var(--surface-2); }
+.menu button[aria-checked="true"] { color: var(--accent); font-weight: 600; }
+.menu button[aria-checked="true"]::after { content: "✓"; float: right; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.vault h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 10px 2px 6px; }
+.vault ul { list-style: none; margin: 0; padding: 0; }
+.row { border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 8px; margin-bottom: 8px; }
+.row .nm { display: flex; align-items: center; gap: 10px; }
+.row .names { display: flex; flex-direction: column; min-width: 0; font-weight: 500; }
+.row .names small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.tile { width: 32px; height: 32px; border-radius: 9px; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.tone-amber { background: #d97706; } .tone-green { background: #16a34a; } .tone-teal { background: #0d9488; } .tone-cyan { background: #0891b2; }
+.tone-blue { background: #2563eb; } .tone-indigo { background: #4f46e5; } .tone-violet { background: #7c3aed; } .tone-pink { background: #db2777; }
+button.code { width: auto; margin: 6px 0 0 42px; min-height: 40px; padding: 0 10px; font: 600 16px ui-monospace, monospace; letter-spacing: .04em; border: 0; background: transparent; text-align: left; }
+button.code:hover { background: var(--surface-2); }
+button.code.warn { color: var(--warning); }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 42px; }
+button.act { width: auto; margin: 0; min-height: 36px; padding: 0 12px; font-size: 13px; }
+button.act.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+p.fine { font-size: 12px; }
+#toast { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 13px; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; }
+#toast.on { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }

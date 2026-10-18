@@ -41,7 +41,7 @@ test.beforeAll(async () => {
   const end = Date.now() + 15_000;
   while (Date.now() < end) { try { if ((await fetch(`${ORIGIN}/api/health`)).ok) break; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 100)); }
   execFileSync(process.execPath, [join(ROOT, "node_modules/tsx/dist/cli.mjs"), "scripts/build-extension.ts"], {
-    cwd: ROOT, stdio: "pipe", env: { ...process.env, AREGOLAND_EXTENSION_ORIGIN: ORIGIN },
+    cwd: ROOT, stdio: "pipe", env: { ...process.env, AREGOLAND_EXTENSION_ORIGIN: ORIGIN, AREGOLAND_EXTENSION_TEST_HOSTS: "1" },
   });
   profile = mkdtempSync(join(tmpdir(), "aregoland-extpair-"));
   const ext = join(ROOT, "dist-extension/chromium");
@@ -116,7 +116,10 @@ async function fullDevice(page: Page): Promise<{ id: string }> {
     const { getVaultFeed } = await import("/src/app/lib/passwords/vault-feed.ts");
     await getVaultFeed().start();
     const { addPasswordEntry } = await import("/src/app/lib/passwords/entries.ts");
-    addPasswordEntry({ name: "GitHub", username: "aras", password: "Geheim-123!", url: "github.com", note: "NUR-HIER" });
+    addPasswordEntry({
+      name: "GitHub", username: "aras", password: "Geheim-123!", url: "github.com", note: "NUR-HIER",
+      otp: { secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", account: "aras", issuer: "GitHub", algorithm: "SHA1", digits: 6, period: 30 },
+    });
     addPasswordEntry({ name: "Sparkasse", username: "aras.w", password: "Konto-456?", url: "sparkasse.de" });
   });
   return { id: ident!.deviceId };
@@ -156,17 +159,75 @@ test("pair, set the PIN, receive the vault, see a new entry arrive", async ({ br
   await pop.locator("#p1").fill("246810");
   await pop.locator("#p2").fill("246810");
   await pop.getByRole("button", { name: "PIN festlegen" }).click();
-  await expect(pop.locator("header .chip")).toHaveText("Entsperrt");
+  await expect(pop.locator("header .chip")).toHaveText(/^entsperrt · \d+ min$/);
 
   // The feed: the full device learns of the extension, they meet, the vault comes.
   await phone.evaluate(async () => (await import("/src/app/lib/passwords/vault-feed.ts")).getVaultFeed().reseed());
-  await expect.poll(async () => { await pop.reload(); return pop.getByText("2 Einträge aus deinem Tresor").count(); }, { timeout: 60_000, intervals: [2000] }).toBe(1);
+  await expect.poll(async () => { await pop.reload(); await pop.locator("header").waitFor(); await pop.waitForTimeout(800); return pop.locator("li.row").count(); }, { timeout: 60_000, intervals: [2000] }).toBe(2);
 
   await phone.evaluate(async () => {
     const { addPasswordEntry } = await import("/src/app/lib/passwords/entries.ts");
     addPasswordEntry({ name: "Posteo", username: "a", password: "x", url: "posteo.de" });
   });
-  await expect.poll(async () => { await pop.reload(); return pop.getByText("3 Einträge aus deinem Tresor").count(); }, { timeout: 30_000, intervals: [2000] }).toBe(1);
+  await expect.poll(async () => { await pop.reload(); await pop.locator("header").waitFor(); await pop.waitForTimeout(800); return pop.locator("li.row").count(); }, { timeout: 30_000, intervals: [2000] }).toBe(3);
+
+  // ── the window (597aw) ──
+  // A login page of the entry's site, opened in the extension's browser.
+  await extCtx!.route("http://login.github.com/**", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><form><input id="u" type="email" autocomplete="username"><input id="p" type="password"></form>',
+  }));
+  const site = await extCtx!.newPage();
+  await site.goto("http://login.github.com/login");
+  const tabId = await pop.evaluate(async () => (await chrome.tabs.query({})).find((t) => t.url?.startsWith("http://login.github.com"))?.id);
+  expect(typeof tabId).toBe("number");
+  await pop.goto(`chrome-extension://${extId}/popup.html?tab=${tabId}`);
+  await expect(pop.getByRole("heading", { name: "Für diese Seite · login.github.com" })).toBeVisible();
+  const forPage = pop.locator("h2 + ul").first();
+  await expect(forPage.locator("li.row")).toHaveCount(1);
+  await expect(forPage).toContainText("GitHub");
+  await expect(pop.getByRole("heading", { name: "Alle Einträge" })).toBeVisible();
+  await expect(pop.getByRole("button", { name: "Ausfüllen" })).toHaveCount(1);
+  // The running code: the same RFC 6238 key as on the phone, a tap copies.
+  await expect(pop.getByRole("button", { name: /^Code für GitHub kopieren: \d \d \d \d \d \d, noch \d+ Sekunden$/ })).toBeVisible();
+  await pop.getByRole("button", { name: /^Code für GitHub kopieren/ }).click();
+  await expect(pop.getByRole("status")).toHaveText("Code für GitHub kopiert");
+  // Another site's entry is refused by the background, whatever the window asks.
+  const refused = await pop.evaluate(async (id) => {
+    const items = (await chrome.runtime.sendMessage({ kind: "vault" })) as { items: { id: string; name: string }[] };
+    const sparkasse = items.items.find((i) => i.name === "Sparkasse")!;
+    return chrome.runtime.sendMessage({ kind: "fill", tabId: id, id: sparkasse.id });
+  }, tabId);
+  expect(refused).toEqual({ ok: false, reason: "not_this_page" });
+  await expect(site.locator("#p")).toHaveValue("");
+  // „Ausfüllen" writes the login into the page.
+  await pop.getByRole("button", { name: "Ausfüllen" }).click();
+  await expect(site.locator("#u")).toHaveValue("aras");
+  await expect(site.locator("#p")).toHaveValue("Geheim-123!");
+
+  // Own filter from the phone → in the window's filter menu; search.
+  await phone.evaluate(async () => {
+    const { addVaultFilter } = await import("/src/app/lib/passwords/vault-filters.ts");
+    const { loadPasswordEntries } = await import("/src/app/lib/passwords/entries.ts");
+    addVaultFilter({ name: "Arbeit", entryIds: loadPasswordEntries().filter((e) => e.name === "Posteo").map((e) => e.id) });
+  });
+  await expect.poll(async () => {
+    await pop.reload();
+    await pop.getByRole("button", { name: "Filter: Alle" }).click({ timeout: 5000 });
+    return pop.getByRole("menuitemradio", { name: "Arbeit" }).count();
+  }, { timeout: 30_000, intervals: [2000] }).toBe(1);
+  await pop.getByRole("menuitemradio", { name: "Arbeit" }).click();
+  await expect(pop.getByRole("button", { name: "Filter: Arbeit" })).toBeVisible();
+  await expect(pop.locator("li.row")).toHaveCount(1);
+  await expect(pop.locator("li.row")).toContainText("Posteo");
+  await expect(pop.getByText("Kein Eintrag passt zu login.github.com.")).toBeVisible();
+  await pop.getByRole("button", { name: "Filter: Arbeit" }).click();
+  await pop.getByRole("menuitemradio", { name: "Alle" }).click();
+  await pop.getByRole("button", { name: "Suchen" }).click();
+  await pop.getByRole("searchbox", { name: "Im Tresor suchen" }).fill("spark");
+  await expect(pop.locator("li.row")).toHaveCount(1);
+  await expect(pop.locator("li.row")).toContainText("Sparkasse");
+  await site.close();
 
   // Nothing readable at rest: no password, no note in the extension's storage.
   const stored = await pop.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
