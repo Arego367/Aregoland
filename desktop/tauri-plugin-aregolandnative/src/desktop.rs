@@ -49,6 +49,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(String::new())
     }
 
+    // 3407: no FCM on desktop, so no wake key either.
+    pub fn get_push_wake_key(&self) -> crate::Result<String> {
+        Ok(String::new())
+    }
+
     pub fn set_quiet_hours(&self, _windows_json: String) -> crate::Result<()> {
         Ok(())
     }

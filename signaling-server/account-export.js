@@ -173,7 +173,10 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Deine Push-Anmeldung, damit dich Nachrichten und Anrufe auch bei geschlossener App erreichen.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'token', 'provider', 'updated_at'],
-    weggelassen: {},
+    weggelassen: {
+      // 3407: the install's wake key (wake-seal.js).
+      wake_key: 'Geheimer Schlüssel deines Geräts, unter dem nur die Art eines Weckrufs versiegelt wird — er sagt nichts über dich, und in einer Export-Datei läge er offen.',
+    },
   },
   reminder_schedule: {
     gruppe: 'erinnerungen',

@@ -6,13 +6,16 @@
 // 3375m); key id and team id come from the environment. Without them every
 // send answers `{ ok: false }` and nothing else changes.
 //
-// CONTENT-FREE, like every wake-up (350a): the payload names the KIND of the
-// event and nothing about it — no sender, no text, no room. The visible line is
-// a localisation key the app resolves itself (`wakeup_text_<kind>`,
-// `call_incoming_title[_video]` — the names of the Android strings in the
-// plugin's res/values, which the Apple build turns into its Localizable.strings);
-// `mutable-content` lets the app's notification extension put in the text of
-// the person's language (3375ac).
+// CONTENT-FREE, like every wake-up (350a): no sender, no text, no room. Since
+// 3407 not even the KIND in clear — Apple reads the payload, and `family` /
+// `guardian` per token would mark a child's or a guardian's device. Every
+// non-call line is the one neutral localisation key `wakeup_text_generic`
+// (calls keep `call_incoming_title[_video]` — the names of the Android strings
+// in the plugin's res/values, which the Apple build turns into its
+// Localizable.strings); the kind, quiet and test travel sealed in `s`
+// (wake-seal.js) under the install's wake key, and `mutable-content` lets the
+// app's notification extension open it and put in the line of the kind in the
+// person's language (3375ac).
 //
 // Two providers in push_tokens: `apns` (store/TestFlight builds → production
 // host) and `apns-dev` (development builds signed on the Mac → sandbox host).
@@ -22,6 +25,7 @@
 import { connect } from 'node:http2';
 import { createPrivateKey, sign as cryptoSign } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { sealWake } from './wake-seal.js';
 
 export const APNS_TOPIC = 'eu.aregoland.app';
 export const APNS_PROVIDERS = Object.freeze(['apns', 'apns-dev']);
@@ -90,23 +94,28 @@ export function providerToken(cfg, nowSec = Math.floor(Date.now() / 1000)) {
 
 /**
  * The payload of one wake-up. `kind` from the FCM call sites; `call` with
- * `callType` 'video' becomes 'videocall'. Nothing but the kind travels.
+ * `callType` 'video' becomes 'videocall'. 3407: the kind never stands in clear
+ * — it only picks between a background wake, a call line and the one neutral
+ * line; kind, quiet and test themselves go sealed in `s` when the install
+ * registered a `wakeKey`, and not at all when it did not.
  */
-export function apnsPayload({ kind = null, test = false, quiet = false } = {}) {
+export function apnsPayload({ kind = null, test = false, quiet = false, wakeKey = null } = {}) {
+  const sealed = sealWake(wakeKey, { kind, quiet, test });
+  const extra = sealed ? { s: sealed } : {};
   if (!kind || !ALERT_KINDS.has(kind)) {
     // Sync and the plain relay wake-up: no line, just a chance for the app.
-    return { pushType: 'background', priority: '5', body: { aps: { 'content-available': 1 }, _t: 'wakeup', ...(kind ? { kind } : {}) } };
+    return { pushType: 'background', priority: '5', body: { aps: { 'content-available': 1 }, _t: 'wakeup', ...extra } };
   }
   // The names of the Android strings (and of notif-text-table.ts) — one table.
   const locKey = kind === 'call' ? 'call_incoming_title'
     : kind === 'videocall' ? 'call_incoming_title_video'
-      : `wakeup_text_${kind}`;
+      : 'wakeup_text_generic';
   const aps = {
     alert: test ? { 'title-loc-key': 'wakeup_test_title', 'loc-key': locKey } : { 'loc-key': locKey },
     'mutable-content': 1,
   };
   if (!quiet) aps.sound = 'default';
-  return { pushType: 'alert', priority: '10', body: { aps, _t: 'wakeup', kind, ...(test ? { test: 1 } : {}) } };
+  return { pushType: 'alert', priority: '10', body: { aps, _t: 'wakeup', ...extra } };
 }
 
 // One HTTP/2 session per host, opened on demand and dropped on any error.

@@ -245,6 +245,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "shell_info" -> call.resolve(shellInfo())
             "open_play_store" -> { openPlayStore(); call.resolve() }
             "get_fcm_token" -> call.resolve(fcmToken())
+            // 3407: the install's wake key — the server seals the wake-up kind under it.
+            "get_push_wake_key" -> call.resolve(PushTokenStore.wakeKey(ctx))
             "set_quiet_hours" -> { QuietHoursStore.save(ctx, call.str("windowsJson")); call.resolve() }
             "set_notif_prefs" -> { NotifPrefsStore.save(ctx, call.str("prefsJson")); call.resolve() }
             "set_notif_texts" -> { NotifTextsStore.save(ctx, call.str("textsJson")); call.resolve() }

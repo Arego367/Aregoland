@@ -47,6 +47,9 @@
     <string name="wakeup_text_moment">Neues im Kreis</string>
     <string name="wakeup_text_space">Neues aus dem Haus</string>
     <string name="wakeup_text_family">Neue Meldung zu deinem Kind</string>
+    <!-- 3407: die eine neutrale Zeile des Apple-Weckrufs — Apple liest die
+         Nutzlast, die Art (Familie/Verwalter) reist dort nur versiegelt. -->
+    <string name="wakeup_text_generic">Es liegt etwas für dich an.</string>
 
     <!-- Test-Benachrichtigung: der Nutzer prüft in den Einstellungen selbst, ob
          Meldungen bei ihm ankommen. Läuft denselben Weg wie eine echte, heißt

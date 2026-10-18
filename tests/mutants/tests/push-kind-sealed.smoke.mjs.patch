@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -16920,7 +16920,7 @@ function pushWakeKey(token) {
+  */
+ function wakeupData(wakeKey, kind, test, quiet) {
+   const sealed = sealWake(wakeKey, { kind, quiet, test });
+-  if (sealed) return { _t: 'wakeup', s: sealed };
++  if (sealed) return { _t: 'wakeup', s: sealed, kind };
+   const data = { _t: 'wakeup' };
+   if (kind) {
+     data.kind = legacyWakeKind(kind);

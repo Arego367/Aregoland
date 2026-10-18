@@ -26,7 +26,10 @@ import org.json.JSONObject
  * Push-Vermittler soll nicht mitlesen, wer wen anruft. Dieser Dienst gibt sie
  * nur als Weck-Ereignis an die WebView weiter; die App baut daraufhin ihre
  * P2P-Verbindung neu auf und zieht die eigentliche (verschlüsselte) Nachricht
- * bzw. das Anruf-Offer ausschließlich über den P2P-Kanal nach.
+ * bzw. das Anruf-Offer ausschließlich über den P2P-Kanal nach. Seit 3407 steht
+ * auch die Art (`kind`, `quiet`, `test`) nicht mehr im Klartext, sondern
+ * versiegelt in `s` ([WakeSeal]) — Google sieht nicht, ob ein Gerät Familien-
+ * oder Verwalter-Weckrufe bekommt.
  *
  * Bewusst MINIMAL (nur Wecksignal + Token): die SICHTBAREN Benachrichtigungen
  * (Anruf-Banner/Klingelton am Sperrbildschirm 497s, Nachrichten-/Rest-Parität
@@ -62,7 +65,9 @@ class AregolandFcmService : FirebaseMessagingService() {
             return
         }
 
-        val data = remoteMessage.data
+        // 3407: kind, quiet and test arrive sealed (`s`) — opened here once, so
+        // everything below and the WebView read them as before.
+        val data = WakeSeal.open(applicationContext, remoteMessage.data)
         val payload = JSONObject().apply {
             data.forEach { (k, v) -> put(k, v) }
         }

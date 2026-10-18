@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "shell_info",
     "open_play_store",
     "get_fcm_token",
+    "get_push_wake_key",
     "set_quiet_hours",
     "set_notif_prefs",
     "set_notif_texts",

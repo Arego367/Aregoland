@@ -45,6 +45,8 @@ export const NOTIF_TEXT_TABLE = {
   wakeup_text_family: { i18n: "settings.notifTestKindChild", de: "Neue Meldung zu deinem Kind" },
   wakeup_text_guardian: { i18n: "settings.notifTestKindChild", de: "Neue Meldung zu deinem Kind" },
   wakeup_text_reminder: { i18n: "settings.notifTestKindReminder", de: "Erinnerung" },
+  // 3407: the one neutral line of the Apple wake-up (the kind travels sealed).
+  wakeup_text_generic: { i18n: "notifBackground.quietBody", de: "Es liegt etwas für dich an." },
   wakeup_test_title: { i18n: "notifBackground.testTitle", de: "Test-Benachrichtigung" },
   wakeup_test_body: { i18n: "notifBackground.testBody", arg: "type", de: "Nur ein Test · %1$s" },
   // Android notification channels (system settings, long press on a notification).

@@ -752,6 +752,7 @@ const kotlinCode = (text) => {
     db: { exec: () => [{ values: rows }], run: () => {} },
     sendFcmWakeup: async (token, kind, test, blind, quiet) => { fcm.push({ token, kind, test, blind, quiet }); return { ok: true }; },
     sendWebPush: async (sub, payload) => { web.push(payload); return { ok: true }; },
+    isApnsProvider: (p) => p === 'apns' || p === 'apns-dev',
     vapidKeys: {},
   };
   serverScope.takeRateSlot = drive(rateSlot.text, serverScope, { name: 'server.ts' }).value;
@@ -802,6 +803,10 @@ const kotlinCode = (text) => {
     fcmAccessToken: null,
     PUSH_FETCH_TIMEOUT_MS: 5000,
     AbortSignal,
+    // 3407: an install without a wake key — the legacy clear form (the sealed
+    // form has its own run, tests/push-kind-sealed.smoke.mjs).
+    pushWakeKey: () => null,
+    wakeupData: (_key, kind) => (kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' }),
   }, { name: 'server.ts', strict: true }).value : async () => {};
   await sendRun('tok', 'message', false, { rn: 'RN', rt: 'RT' }, false);
   ok(bodies.length === 1, '20c counter-probe: the driven sendFcmWakeup posts one message');

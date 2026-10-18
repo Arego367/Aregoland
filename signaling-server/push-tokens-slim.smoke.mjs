@@ -8,6 +8,8 @@
 //   1. An old database with all seven columns: after a start the table has
 //      exactly device_id, token, provider, updated_at — and the row is kept.
 //   2. A fresh database: the same four columns, nothing added.
+// 3407: plus `wake_key` — the install's key the wake-up kind is sealed under
+// (wake-seal.js); a key, nothing about the person.
 //
 // Läuft als:  node signaling-server/push-tokens-slim.smoke.mjs
 
@@ -20,7 +22,7 @@ import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const STAY = ['device_id', 'token', 'provider', 'updated_at'];
+const STAY = ['device_id', 'token', 'provider', 'updated_at', 'wake_key'];
 let failed = 0;
 const check = (cond, label, detail = '') => {
   console.log(`${cond ? 'ok' : 'FAIL'}: ${label}${cond || !detail ? '' : ` — ${detail}`}`);
@@ -101,7 +103,7 @@ try {
   const { up, log } = await boot(FRESH);
   check(up, '2 the server starts on a fresh database', log.slice(-800));
   const cols = columns(FRESH);
-  check(JSON.stringify(cols) === JSON.stringify(STAY), '2 a fresh table has only the four columns', JSON.stringify(cols));
+  check(JSON.stringify(cols) === JSON.stringify(STAY), '2 a fresh table has only the four columns and wake_key', JSON.stringify(cols));
 } finally {
   cleanup(FRESH);
 }

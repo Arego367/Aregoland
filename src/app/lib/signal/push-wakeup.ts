@@ -29,9 +29,13 @@ export async function registerPushToken(
   token: string,
   provider: 'fcm',
   publicKeyJwk: JsonWebKey,
+  // 3407: the install's wake key — the server seals the kind of each wake-up
+  // under it (signaling-server/wake-seal.js). Signed with the rest.
+  wakeKey: string | null = null,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  const dataToSign = pushSignedStringV2('push-register', [deviceId, provider, timestamp, token]);
+  const dataToSign = pushSignedStringV2('push-register',
+    wakeKey ? [deviceId, provider, timestamp, token, wakeKey] : [deviceId, provider, timestamp, token]);
   const signature = await signData(signingKey, dataToSign);
   // 3301 (F5): the other identities on this install share the channel.
   const { pushIdentityProofs } = await import('@/app/lib/identities/push-identities');
@@ -50,6 +54,7 @@ export async function registerPushToken(
     // sie nie gelesen; Schalter, Ruhezeiten und Anzeige-Stufe bleiben auf dem Gerät.
     body: JSON.stringify({
       device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2,
+      ...(wakeKey ? { wake_key: wakeKey } : {}),
       ...(identities.length ? { identities } : {}),
     }),
   });

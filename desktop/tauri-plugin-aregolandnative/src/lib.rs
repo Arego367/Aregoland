@@ -18,6 +18,8 @@
 //   get_fcm_token    — FCM-Wecksignal (Aufgabe 497p): zuletzt bekanntes Token +
 //                      Refresh; rotiertes Token/Weckruf kommen als Plugin-Events
 //                      `fcmTokenChanged`/`pushWakeup` ins JS (inhaltslos).
+//   get_push_wake_key — the install's wake key (3407), registered with the token;
+//                      the kind of a wake-up travels sealed under it.
 //   *_photo_backup / *_media_* — Foto-Sicherung (Aufgabe 497ap): MediaStore-
 //                      ContentObserver; neue Aufnahmen kommen als `photoBackupBatch`-
 //                      Event, das Permission-Ergebnis als `photoBackupPermissionResult`-
@@ -76,6 +78,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::shell_info,
             commands::open_play_store,
             commands::get_fcm_token,
+            commands::get_push_wake_key,
             commands::set_quiet_hours,
             commands::set_notif_prefs,
             commands::set_notif_texts,

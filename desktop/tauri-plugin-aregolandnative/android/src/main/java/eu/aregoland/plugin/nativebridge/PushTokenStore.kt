@@ -2,6 +2,8 @@ package eu.aregoland.plugin.nativebridge
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
+import java.security.SecureRandom
 
 /**
  * Persistiert den zuletzt von FCM gemeldeten Push-Token (Aufgabe 497p, portiert
@@ -14,15 +16,32 @@ import android.content.SharedPreferences
  * nach App-Neustart sofort über getFcmToken verfügbar ist.
  *
  * Inhaltsfrei: nur der opake FCM-Token-String, keine Kontakte/Inhalte.
+ *
+ * 3407: daneben der WAKE KEY dieser Installation — 32 Zufallsbytes, einmal
+ * erzeugt, nie geändert. Die WebView meldet ihn mit dem Token an
+ * (/push/register `wake_key`); der Server versiegelt darunter die Art jedes
+ * Weckrufs, [WakeSeal] öffnet sie wieder. Google liest damit nur noch
+ * `_t:'wakeup'` und einen gleich großen Klumpen, nie `family`/`guardian`.
  */
 object PushTokenStore {
     private const val PREFS = "aregoland_push"
     private const val KEY_TOKEN = "fcm_token"
+    private const val KEY_WAKE = "wake_key"
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun getToken(ctx: Context): String? = prefs(ctx).getString(KEY_TOKEN, null)
+
+    /** This install's wake key (base64url, 32 bytes) — made on first use. */
+    @Synchronized
+    fun wakeKey(ctx: Context): String {
+        prefs(ctx).getString(KEY_WAKE, null)?.let { return it }
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val key = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        prefs(ctx).edit().putString(KEY_WAKE, key).commit()
+        return key
+    }
 
     fun setToken(ctx: Context, token: String?) {
         prefs(ctx).edit().apply {

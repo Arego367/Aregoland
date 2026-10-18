@@ -138,6 +138,14 @@ pub struct FcmTokenResult {
     pub token: String,
 }
 
+/// Result of `get_push_wake_key` (3407), wrapped for the same reason as
+/// [`FcmTokenResult`]. Built on mobile only.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushWakeKeyResult {
+    pub key: String,
+}
+
 /// Ergebnis von `read_media_item_bytes` (Foto-Sicherung, Aufgabe 497ap): die
 /// Roh-Bytes der MediaStore-Aufnahme als Standard-Base64. Kann mehrere MB groß
 /// sein — der GOTCHA-Grund, warum dieser Befehl async ist (Tauri-IPC). Nur auf

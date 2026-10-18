@@ -662,6 +662,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().put("token", PushTokenStore.getToken(ctx) ?: ""))
     }
 
+    /**
+     * 3407: der Wake Key dieser Installation ([PushTokenStore.wakeKey]). Die
+     * WebView meldet ihn mit dem FCM-Token an; der Server versiegelt darunter
+     * die Art jedes Weckrufs, [WakeSeal] öffnet sie.
+     */
+    @Command
+    fun getPushWakeKey(invoke: Invoke) {
+        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext)))
+    }
+
     /** Ruhezeit-Fenster (JSON-Array) in app-private SharedPreferences spiegeln. */
     @Command
     fun setQuietHours(invoke: Invoke) {

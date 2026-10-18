@@ -5,24 +5,29 @@
 //   0. A database from before (push_tokens CHECK only fcm/webpush, one fcm
 //      row) is rebuilt at start: the Apple providers fit, the fcm row stays.
 //   1. /push/register takes provider `apns-dev` with a hex token, refuses a
-//      token that is not hex (`invalid_token`).
+//      token that is not hex (`invalid_token`); 3407: refuses a malformed wake
+//      key (`invalid_wake_key`) and one the signature does not cover.
 //   2. A self-test wake-up reaches the stand-in as ONE request to
 //      /3/device/<token> with topic eu.aregoland.app, push type alert,
 //      priority 10, and a provider token (ES256 JWT) that verifies against
 //      the key, with kid = key id and iss = team id.
-//   3. The payload is content-free: only `aps`, `_t`, `kind`, `test`; the line
-//      is the localisation key `wakeup_text_<kind>`, `mutable-content` set.
+//   3. The payload is content-free: only `aps`, `_t`, `s` (3407: no `kind`,
+//      no `test` in clear); the line is the neutral `wakeup_text_generic`,
+//      `mutable-content` set; `s` opens under the registered wake key to the
+//      kind and the test mark.
 //   4. Apple answers 410 → the row is gone (the next wake-up finds no token).
 //   5. The module alone: sync is a silent background push (priority 5, no
 //      alert), quiet drops the sound, 400 BadDeviceToken counts as gone and
 //      another 400 does not, a 403 ExpiredProviderToken renews the JWT, a
-//      malformed token never leaves the server, no config → nothing sent.
+//      malformed token never leaves the server, no config → nothing sent;
+//      3407: `family`/`guardian` read like `message` (same line, same size of
+//      `s`), and without a wake key no kind travels at all.
 //
 // Run: node signaling-server/apns-push.smoke.mjs
 
 import { spawn } from 'child_process';
 import { createServer } from 'node:http2';
-import { generateKeyPairSync, verify as cryptoVerify } from 'node:crypto';
+import { generateKeyPairSync, verify as cryptoVerify, createDecipheriv, randomBytes } from 'node:crypto';
 import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync, writeFileSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
@@ -117,12 +122,20 @@ async function sign(identity, data) {
   return Buffer.from(sig).toString('base64');
 }
 const v2 = (route, fields) => `aregoland/${route}/v2|${fields.map(String).join('|')}`;
-async function register(identity, token, provider = 'apns-dev') {
+const WAKE_KEY = randomBytes(32).toString('base64url');
+async function register(identity, token, provider = 'apns-dev', wakeKey = WAKE_KEY) {
   const timestamp = new Date().toISOString();
   return post('/push/register', {
-    device_id: identity.id, token, provider, timestamp, sig_v: 2, public_key_jwk: identity.jwk,
-    signature: await sign(identity, v2('push-register', [identity.id, provider, timestamp, token])),
+    device_id: identity.id, token, provider, timestamp, sig_v: 2, public_key_jwk: identity.jwk, wake_key: wakeKey,
+    signature: await sign(identity, v2('push-register', [identity.id, provider, timestamp, token, wakeKey])),
   });
+}
+function openSeal(s, key = WAKE_KEY) {
+  const raw = Buffer.from(s, 'base64url');
+  const d = createDecipheriv('aes-256-gcm', Buffer.from(key, 'base64url'), raw.subarray(0, 12));
+  d.setAAD(Buffer.from('aregoland-wake-v1'));
+  d.setAuthTag(raw.subarray(raw.length - 16));
+  return JSON.parse(Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString('utf8').trim());
 }
 async function selfTest(identity, kind) {
   const timestamp = new Date().toISOString();
@@ -154,6 +167,18 @@ try {
   // 1
   const bad = await register(me, 'not-a-hex-token');
   check(bad.status === 400 && bad.json?.error === 'invalid_token', `1 non-hex token refused (${bad.status} ${bad.json?.error})`);
+  // 3407: the wake key is checked and signed with the rest.
+  const badKey = await register(me, token, 'apns-dev', 'too-short');
+  check(badKey.status === 400 && badKey.json?.error === 'invalid_wake_key', `1 malformed wake key refused (${badKey.status} ${badKey.json?.error})`);
+  {
+    const timestamp = new Date().toISOString();
+    const swapped = await post('/push/register', {
+      device_id: me.id, token, provider: 'apns-dev', timestamp, sig_v: 2, public_key_jwk: me.jwk,
+      wake_key: randomBytes(32).toString('base64url'),
+      signature: await sign(me, v2('push-register', [me.id, 'apns-dev', timestamp, token])),
+    });
+    check(swapped.status === 403, `1 a wake key outside the signature is refused (${swapped.status})`);
+  }
   const good = await register(me, token);
   check(good.status === 200, `1 apns-dev token registered (${good.status} ${JSON.stringify(good.json)})`);
   {
@@ -176,8 +201,10 @@ try {
   const jwt = verifyJwt(String(req?.headers.authorization || '').replace(/^bearer /, ''));
   check(jwt.ok && jwt.head.alg === 'ES256' && jwt.head.kid === 'KEYID12345' && jwt.claims.iss === 'TEAM123456', '2 provider token verifies (ES256, kid, iss)');
   const body = JSON.parse(req?.body || '{}');
-  check(Object.keys(body).sort().join(',') === '_t,aps,kind,test', `3 payload keys only aps/_t/kind/test (${Object.keys(body)})`);
-  check(body.aps?.alert?.['loc-key'] === 'wakeup_text_message' && body.aps?.['mutable-content'] === 1, '3 line is the loc-key, mutable-content set');
+  check(Object.keys(body).sort().join(',') === '_t,aps,s', `3 payload keys only aps/_t/s (${Object.keys(body)})`);
+  check(body.aps?.alert?.['loc-key'] === 'wakeup_text_generic' && body.aps?.['mutable-content'] === 1, '3 line is the neutral loc-key, mutable-content set');
+  const inner = openSeal(body.s);
+  check(inner.k === 'message' && inner.t === 1, `3 s opens to the kind and the test mark (${JSON.stringify(inner)})`);
   check(!JSON.stringify(body).includes(me.id), '3 no device id in the payload');
 
   // 4
@@ -195,6 +222,17 @@ try {
   const sync = apnsPayload({ kind: 'sync' });
   check(sync.pushType === 'background' && sync.priority === '5' && !sync.body.aps.alert && sync.body.aps['content-available'] === 1, '5 sync is a silent background push');
   check(apnsPayload({ kind: 'message', quiet: true }).body.aps.sound === undefined && apnsPayload({ kind: 'message' }).body.aps.sound === 'default', '5 quiet drops the sound');
+  {
+    const msg = apnsPayload({ kind: 'message', wakeKey: WAKE_KEY });
+    const grd = apnsPayload({ kind: 'guardian', wakeKey: WAKE_KEY });
+    const fam = apnsPayload({ kind: 'family', wakeKey: WAKE_KEY, quiet: true });
+    check([msg, grd, fam].every((p) => p.body.aps.alert['loc-key'] === 'wakeup_text_generic' && !('kind' in p.body)), '5 family/guardian carry the neutral line, no kind');
+    check(msg.body.s.length === grd.body.s.length && grd.body.s.length === fam.body.s.length, '5 s is the same size for every kind');
+    check(openSeal(grd.body.s).k === 'guardian' && openSeal(fam.body.s).q === 1, '5 s opens to guardian / family+quiet');
+    const keyless = apnsPayload({ kind: 'family' });
+    check(!JSON.stringify(keyless.body).includes('family') && !('s' in keyless.body), '5 without a wake key no kind travels');
+    check(!('kind' in sync.body), '5 a background wake carries no kind');
+  }
   const cfg = { key: privateKey, keyId: 'K', teamId: 'T', origin: ORIGIN, jwt: null, jwtAt: 0 };
   nextAnswer = { status: 400, body: JSON.stringify({ reason: 'BadDeviceToken' }) };
   const r400 = await sendApns(cfg, 'apns', token, { kind: 'message' });

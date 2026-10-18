@@ -133,6 +133,7 @@ import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
 import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 import { loadApnsConfig, sendApns, isApnsProvider, isValidApnsToken } from './apns.js';
+import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
   canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode, openVoucherLeadSql,
@@ -2473,6 +2474,14 @@ async function initDb() {
       `);
     }
   } catch (e) { console.error('[push_tokens] could not drop the old setting columns:', e?.message || e); }
+  // 3407: the install's wake key (wake-seal.js) — the kind of a wake-up is
+  // sealed under it, so Google and Apple no longer read `family`/`guardian`
+  // per token. A key, not about the person; NULL for installs from before 3407.
+  try {
+    const ptCols = db.exec(`PRAGMA table_info(push_tokens)`);
+    const hasWakeKey = ptCols.length && ptCols[0].values.some((c) => c[1] === 'wake_key');
+    if (!hasWakeKey) db.run(`ALTER TABLE push_tokens ADD COLUMN wake_key TEXT`);
+  } catch (e) { console.error('[push_tokens] could not add wake_key:', e?.message || e); }
   // Reminder-Fälligkeiten für echten Push (350b): der Client meldet nur die
   // Feuer-Zeitpunkte seiner lokal (im Service Worker) geplanten Erinnerungen;
   // der Reminder-Ticker schickt zur fälligen Zeit ein inhaltsfreies Wecksignal,
@@ -7694,7 +7703,7 @@ async function sendReminderWakeup(deviceId, now) {
           if (fr && fr.ok) delivered = true;
           if (fr && fr.gone) db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id = ?`, [token, deviceId]);
         } else if (isApnsProvider(provider)) {
-          const ar = await sendApns(apnsConfig, provider, token, { kind: 'reminder' });
+          const ar = await sendApnsWake(provider, token, { kind: 'reminder' });
           if (ar.ok) delivered = true;
           if (ar.gone) db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id = ?`, [token, deviceId]);
         } else if (provider === 'webpush' && vapidKeys) {
@@ -8102,7 +8111,7 @@ async function sendCallSignalPush(req, res, { senderId, targetId, room, action, 
         // 3375aa: until the Apple app rings through CallKit (3375ad) only the
         // ring is a line; cancel/reject/accept have nothing on the device to end.
         if (action === 'ring') {
-          const r = await sendApns(apnsConfig, provider, token, { kind: 'call' });
+          const r = await sendApnsWake(provider, token, { kind: 'call' });
           if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
         }
       } else if (provider === 'webpush' && vapidKeys) {
@@ -12347,7 +12356,7 @@ function wakeupTargetDevices(targetDeviceId, gate = null) {
           const r = await sendFcmWakeup(token, null, false, null, quiet);
           if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (isApnsProvider(provider)) {
-          const r = await sendApns(apnsConfig, provider, token, { quiet });
+          const r = await sendApnsWake(provider, token, { quiet });
           if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (provider === 'webpush' && vapidKeys) {
           const r = await sendWebPush(JSON.parse(token), quiet ? { _t: 'wakeup', quiet: true } : { _t: 'wakeup' }, vapidKeys);
@@ -16832,6 +16841,8 @@ async function fetchFcmAccessTokenFresh(nowSec) {
 /**
  * Sendet einen leeren FCM-Wakeup-Push (kein Titel, kein Body, kein Inhalt).
  * Nutzt FCM HTTP v1 API — Daten-Message mit hoher Priorität, kein Notification-Block.
+ * 3407: kind, test and quiet travel sealed under the install's wake key
+ * (wakeupData) — Google reads none of the three.
  *
  * @param kind Optionaler Typ-Hinweis OHNE Inhalt (446d). 'message' markiert ein
  *   Nachrichten-Wecksignal, damit die native Hülle bei gesperrtem/beendetem
@@ -16857,11 +16868,7 @@ async function sendFcmWakeup(token, kind = null, test = false, blind = null, qui
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { gone: false };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
-  // Leerer Trigger — kein Nachrichteninhalt; optional nur der Typ-Hinweis.
-  // FCM-Datenfelder sind Zeichenketten — der Test-Marker daher '1', nicht true.
-  const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
-  if (test) data.test = '1';
-  if (quiet) data.quiet = '1';
+  const data = wakeupData(pushWakeKey(token), kind, test, quiet);
   if (blind && blind.rn && blind.rt) { data.rn = blind.rn; data.rt = blind.rt; }
   // 2943 (B LOW 14): the `notify` display block (459f) is gone — no caller
   // ever passed one, every wakeup is the silent data push.
@@ -16895,6 +16902,44 @@ async function sendFcmWakeup(token, kind = null, test = false, blind = null, qui
   // Web-Push-Wegs). Nur 404: ein 400 kann auch am Nachrichten-Aufbau liegen und
   // würde sonst gültige Token löschen.
   return { gone: resp.status === 404, ok: resp.ok };
+}
+
+/**
+ * The wake key the install registered with its token (3407, wake-seal.js), or
+ * null for an install from before 3407. One key per token, whichever identity
+ * row it is read from.
+ */
+function pushWakeKey(token) {
+  try {
+    const r = db.exec(`SELECT wake_key FROM push_tokens WHERE token = ? AND wake_key IS NOT NULL LIMIT 1`, [token]);
+    return r.length && r[0].values.length ? String(r[0].values[0][0]) : null;
+  } catch { return null; }
+}
+
+/**
+ * The data fields of an FCM wake-up (3407). With a wake key Google reads
+ * `_t:'wakeup'` and the sealed `s` — kind, quiet and test are inside, the same
+ * size for every kind. Without one (an app from before 3407) the legacy clear
+ * fields, except that `family`/`guardian` go out as `message`
+ * (legacyWakeKind); counted, so the clear form can be dropped once no live
+ * install sends without a key. FCM data fields are strings — hence '1'.
+ */
+function wakeupData(wakeKey, kind, test, quiet) {
+  const sealed = sealWake(wakeKey, { kind, quiet, test });
+  if (sealed) return { _t: 'wakeup', s: sealed };
+  const data = { _t: 'wakeup' };
+  if (kind) {
+    data.kind = legacyWakeKind(kind);
+    noteLegacyForm('push wake kind in clear');
+  }
+  if (test) data.test = '1';
+  if (quiet) data.quiet = '1';
+  return data;
+}
+
+/** APNs with the token's wake key (3407) — the kind travels sealed there too. */
+function sendApnsWake(provider, token, what) {
+  return sendApns(apnsConfig, provider, token, { ...what, wakeKey: pushWakeKey(token) });
 }
 
 /**
@@ -32983,6 +33028,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_token' }));
         return;
       }
+      // 3407: the wake key the kind is sealed under (wake-seal.js). Only for the
+      // channels a push provider reads (FCM, APNs) — a Web-Push payload is
+      // already sealed for the device (RFC 8291). Optional: an install from
+      // before 3407 sends none and keeps the legacy wake-up.
+      const wakeKey = regBody.wake_key == null ? null : regBody.wake_key;
+      if (wakeKey !== null && (provider === 'webpush' || !isValidWakeKey(wakeKey))) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_wake_key' }));
+        return;
+      }
       // Web-Push: token muss ein gültiges Subscription-Objekt sein.
       if (provider === 'webpush') {
         let sub = null;
@@ -33014,8 +33069,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Online-Key und fällt dann auf den mitgelieferten, self-zertifizierenden
       // public_key_jwk zurück (Fingerabdruck == device_id), also WS-unabhängig.
       // 2955 (C): v2 names the route and binds the provider.
+      // 3407: a wake key is signed with the rest — nobody else can swap it.
       const valid = await verifyPushRequest('push-register', regBody,
-        [device_id, provider, timestamp, token], device_id + token + timestamp);
+        wakeKey ? [device_id, provider, timestamp, token, wakeKey] : [device_id, provider, timestamp, token],
+        device_id + token + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -33046,14 +33103,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const now = Date.now();
       // 2941bw: only the channel is stored. A `prefs` field from an old bundle
       // is ignored — the server never used it (the wake-up is content-free).
+      // 3407: the wake key belongs to the install, so every identity sharing
+      // the channel stores the same one.
       db.run(
-        `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
-        [device_id, token, provider, now]
+        `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at, wake_key) VALUES (?, ?, ?, ?, ?)`,
+        [device_id, token, provider, now, wakeKey]
       );
       for (const id of sharing) {
         db.run(
-          `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
-          [id, token, provider, now]
+          `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at, wake_key) VALUES (?, ?, ?, ?, ?)`,
+          [id, token, provider, now, wakeKey]
         );
       }
       // 876: Ein Push-Kanal gehört zu GENAU EINEM Konto — der neuesten Anmeldung.
@@ -33433,7 +33492,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             } else if (isApnsProvider(provider)) {
               // 3375aa: the kind only — no pair room (the Apple app cannot wake
               // the sender back from the background; it catches up when opened).
-              const r = await sendApns(apnsConfig, provider, token, { kind: wakeKind, test: isTest, quiet });
+              const r = await sendApnsWake(provider, token, { kind: wakeKind, test: isTest, quiet });
               if (r.ok) pushed++;
               else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
             } else if (provider === 'webpush' && vapidKeys) {
@@ -33615,7 +33674,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             if (fr.ok) pushed++;
             else if (fr.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           } else if (isApnsProvider(provider)) {
-            const ar = await sendApns(apnsConfig, provider, token, { kind: 'sync' });
+            const ar = await sendApnsWake(provider, token, { kind: 'sync' });
             if (ar.ok) pushed++;
             else if (ar.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           } else if (provider === 'webpush' && vapidKeys) {
@@ -33837,7 +33896,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             // 2912v: a dead FCM token (404 UNREGISTERED) is cleared like a gone web-push.
             if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           } else if (isApnsProvider(provider)) {
-            const r = await sendApns(apnsConfig, provider, token, { kind: callType === 'video' ? 'videocall' : 'call' });
+            const r = await sendApnsWake(provider, token, { kind: callType === 'video' ? 'videocall' : 'call' });
             if (r.ok) pushed++;
             else fails.push(`apns:${r.status}${r.reason ? `/${r.reason}` : ''}`);
             if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);

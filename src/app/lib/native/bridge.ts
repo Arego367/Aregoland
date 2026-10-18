@@ -223,6 +223,21 @@ async function getTauriFcmToken(): Promise<string | null> {
   }
 }
 
+/**
+ * The install's wake key (3407): registered with the token, the server seals
+ * the kind of each wake-up under it, so Google never reads `family`/`guardian`.
+ * Null in a shell from before 3407 — it then registers without one and keeps
+ * the legacy wake-up.
+ */
+async function getTauriPushWakeKey(): Promise<string | null> {
+  try {
+    const k = await invokeNativePlugin<string>('get_push_wake_key');
+    return k && k.length > 0 ? k : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getShellInfo(): ShellInfo | null {
   // Tauri-Android: gecachte ShellInfo aus initNativeBridge() (synchron). Sonst
   // (Browser/PWA/PC-Tauri) kein Native-Shell.
@@ -259,7 +274,8 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     if (inFlightKey === key) return;
     inFlightKey = key;
     try {
-      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk);
+      const wakeKey = await getTauriPushWakeKey();
+      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk, wakeKey);
       lastRegistered = token;
       console.info('[native-bridge] push token registered');
       // 564b: Push-Diagnose-Sonde mithören lassen (window-Event statt Direkt-Import,

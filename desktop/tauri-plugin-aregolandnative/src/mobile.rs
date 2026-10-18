@@ -11,7 +11,7 @@ use tauri::{
 };
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult,
+    AutofillStatus, AutofillStoreResult, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
     LocationFix, MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
@@ -203,6 +203,11 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn get_fcm_token(&self) -> crate::Result<String> {
         let r: FcmTokenResult = self.0.run_mobile_plugin("getFcmToken", ())?;
         Ok(r.token)
+    }
+
+    pub fn get_push_wake_key(&self) -> crate::Result<String> {
+        let r: PushWakeKeyResult = self.0.run_mobile_plugin("getPushWakeKey", ())?;
+        Ok(r.key)
     }
 
     pub fn set_quiet_hours(&self, windows_json: String) -> crate::Result<()> {
