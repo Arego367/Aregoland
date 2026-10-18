@@ -6385,6 +6385,16 @@
     "tileSettingsManage": "Verwalten",
     "tileSettingsView": "Ansehen",
     "tileWorldDesc": "Öffentlicher Feed",
+    "tab_shop": "Shop",
+    "tileShopDesc": "Angebote dieses Hauses",
+    "shop": {
+      "notice": "Shop kommt irgendwann. Gebaut ist er noch nicht — unten siehst du nur ein Beispiel.",
+      "exampleLabel": "Beispiel",
+      "exampleBadge": "Beispiel",
+      "voucher10": { "title": "Gutschein 10 €", "desc": "Für alles im Haus, ein Jahr gültig", "price": "10,00 €" },
+      "voucher25": { "title": "Gutschein 25 €", "desc": "Zum Verschenken", "price": "25,00 €" },
+      "supporter": { "title": "Unterstützer-Zugang", "desc": "Ein Jahr dabei", "price": "30,00 €" }
+    },
     "timeAgoNow": "Gerade eben",
     "timeAgoMinutes": "Vor {{count}} Min",
     "timeAgoHours": "Vor {{count}} Std",

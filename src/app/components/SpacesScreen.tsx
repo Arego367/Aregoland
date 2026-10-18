@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
   Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
-  Heart, Home, Clock, Globe, ExternalLink,
+  Heart, Home, Clock, Globe, ShoppingBag, ExternalLink,
   Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
@@ -87,6 +87,7 @@ import { renewSite, activateSite, fetchSiteBlocks, sitePublishErrorText, type Si
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
+import ShopTab from "./spaces/ShopTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
@@ -1141,7 +1142,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes">("overview");
   // 2702: a wish to open in the Wünsche tab (deep link from an answer notice).
   const [pendingWishOpenId, setPendingWishOpenId] = useState<string | null>(null);
 
@@ -1173,8 +1174,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [orgChangeRoleMember, setOrgChangeRoleMember] = useState<{ deviceId: string; name: string } | null>(null);
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots" | "wishes";
-  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "wishes", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots" | "wishes";
+  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "wishes", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world", "shop"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -11544,6 +11545,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   label: t('spaces.tab_world'), desc: t('spaces.tileWorldDesc'),
                   activity: t('spaces.comingSoon'),
                 },
+                // 1487g: Shop — not built yet (0.1.109), for everyone like World.
+                shop: {
+                  icon: ShoppingBag, color: "text-icon-green", tile: "bg-icon-green-solid",
+                  label: t('spaces.tab_shop'), desc: t('spaces.tileShopDesc'),
+                  activity: t('spaces.comingSoon'),
+                },
                 status: {
                   icon: ClipboardList, color: "text-icon-pink", tile: "bg-icon-pink-solid",
                   label: t('spaces.absenceStatusBoard'), desc: t('spaces.statusBoardDesc'),
@@ -18028,6 +18035,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── WORLD TAB ── */}
             {activeTab === "world" && !spaceContentBlocked && <WorldTab />}
+
+            {/* ── 1487g: SHOP TAB — placeholder with example offers ── */}
+            {activeTab === "shop" && !spaceContentBlocked && <ShopTab />}
 
             {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
             {activeTab === "reports" && !spaceContentBlocked && (
