@@ -3790,11 +3790,6 @@
       "declineConfirm": "Ablehnen senden",
       "noGuardian": "Noch kein Elternteil verknüpft – der Vorschlag kann nicht gesendet werden."
     },
-    "priorities": {
-      "title": "Kalender-Prioritäten",
-      "ownCalendar": "Eigener Kalender",
-      "hint": "Sortiere deine Kalender per Drag — höhere Position = höhere Priorität. Wirkt sich aus auf das Konflikt-Highlight bei Termin-Anfragen."
-    },
     "conflictPill_one": "{{count}} Termin-Konflikt",
     "conflictPill_other": "{{count}} Termin-Konflikte",
     "conflictModalTitle": "Termin-Konflikte",
@@ -3802,11 +3797,9 @@
     "conflictKindFixedFlex": "Fest vs. Flexibel",
     "conflictKindFixedFixed": "Zwei feste Termine",
     "conflictKindFlexFlex": "Zwei flexible Termine",
-    "conflictKindWithProposal": "Termin vs. Anfrage",
     "conflictAdviceFixedFlex": "Vorschlag: den flexiblen Termin verschieben oder ablehnen.",
     "conflictAdviceFixedFixed": "Beide sind fest — einer der beiden muss abgesagt werden.",
     "conflictAdviceFlexFlex": "Vorschlag: den zuletzt hinzugefügten Termin verschieben.",
-    "conflictAdviceWithProposal": "Eine ungelöste Slot-Anfrage überschneidet sich mit diesem Termin.",
     "conflictActionAccept": "Annehmen",
     "conflictActionDecline": "Ablehnen",
     "conflictActionPropose": "Alternative",
@@ -3826,7 +3819,7 @@
     "priorityLabel": "Priorität",
     "priorityFixed": "Fest",
     "priorityFlexible": "Flexibel",
-    "priorityProposal": "Vorschlag",
+    "priorityFixedHint": "Überschneiden sich zwei Termine, schlägt der Alltag vor, den flexiblen zu verschieben — nicht den festen. Von selbst wird nichts verschoben.",
     "priorityHint": "Die Reihenfolge bestimmt, welche Termine Vorrang haben.",
     "priorityAutoFixed": "Automatisch fest (Block)",
     "newEvent": "Neuer Termin",
@@ -4697,7 +4690,8 @@
       "confirmEmptyAll": "Sollen alle Dateien im Papierkorb endgültig gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
       "emptyAllResult_one": "{{count}} Datei endgültig gelöscht.",
       "emptyAllResult_other": "{{count}} Dateien endgültig gelöscht.",
-      "emptyAllFailed": "Papierkorb leeren fehlgeschlagen."
+      "emptyAllFailed": "Papierkorb leeren fehlgeschlagen.",
+      "confirmToTrashSure": "Die Datei kommt in den Papierkorb. Dort kannst du sie mit „Wiederherstellen“ zurückholen."
     },
     "noReachableSource": "Diese Datei kann gerade nicht geöffnet werden — kein Speicher-Ort online erreichbar.",
     "crossOwnerSecretMissing": "Diese erhaltene Datei liegt in deiner eigenen Wolke, aber der Zugang dazu ist auf diesem Gerät noch nicht eingerichtet. Öffne sie auf dem Gerät, auf dem du deine Wolke eingerichtet hast.",
@@ -5057,7 +5051,8 @@
       "emptyAllResult_one": "{{count}} Datei endgültig gelöscht.",
       "emptyAllResult_other": "{{count}} Dateien endgültig gelöscht.",
       "emptyAllFailed": "Papierkorb leeren fehlgeschlagen.",
-      "noAccess": "Nur Mitglieder mit Lösch-Rolle sehen den Papierkorb."
+      "noAccess": "Nur Mitglieder mit Lösch-Rolle sehen den Papierkorb.",
+      "confirmToTrashSure": "Die Datei kommt in den Papierkorb des Hauses. Wer die Lösch-Rolle hat, kann sie dort mit „Wiederherstellen“ zurückholen."
     },
     "createdAt": "erstellt am {{date}}",
     "deletableAfter": "darf ab {{date}} gelöscht werden",
@@ -5604,9 +5599,6 @@
     "featuresStep_groupCommunication": "Kommunikation",
     "featuresStep_groupContent": "Inhalte",
     "featuresStep_groupAdmin": "Verwaltung",
-    "feature_notImplementedBadge": "Noch nicht eingebaut",
-    "feature_channels_label": "Channels",
-    "feature_channels_desc": "Mehrere Chat-Kanäle parallel im Haus",
     "feature_rooms_label": "Räume",
     "feature_rooms_desc": "Eigene Bereiche für Gruppen innerhalb des Hauses",
     "feature_tasks_label": "Aufgaben",
@@ -5621,8 +5613,6 @@
     "feature_wishes_desc": "Mitglieder schreiben Wünsche und stimmen ab, ihr antwortet mit Begründung",
     "feature_absence_label": "Abwesenheit melden",
     "feature_absence_desc": "Mitglieder können sich abmelden (z. B. Krankheit)",
-    "feature_customRoles_label": "Custom-Rollen",
-    "feature_customRoles_desc": "Eigene Rollen über Mitglied/Admin/Gründer hinaus",
     "feature_fsk_label": "FSK-Verifizierung",
     "feature_fsk_desc": "Eigene FSK-Stufe für das Haus freischalten",
     "feature_publicVisibility_label": "In der Suche zu finden",

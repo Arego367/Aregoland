@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { ListOrdered, Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange } from "lucide-react";
+import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -70,7 +70,6 @@ import {
   useDaysViewSummary,
   useWeekPlanSummary,
 } from "./DaySettingsSections";
-import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesList";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
 import {
@@ -103,7 +102,7 @@ function loadLayersLocal(): CalendarLayer[] {
 /** The sections a gear in the Alltag bar (or a birthday) can open directly. */
 export type CalendarSettingsSection = "dayLayout" | "daysView" | "birthdays";
 
-type SectionKey = "priorities" | "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | null;
+type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | null;
 
 interface Props {
   onBack: () => void;
@@ -440,19 +439,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   <Plus size={20} aria-hidden="true" />
                 </Button>
               </div>
-            </div>
-          </AccordionSection>
-
-          {/* 1. Kalender-Prioritäten */}
-          <AccordionSection
-            icon={<SectionTile icon={ListOrdered} tone="violet" />}
-            title={t('calendar.priorities.title')}
-            isOpen={openSection === 'priorities'}
-            onToggle={() => toggleSection('priorities')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('calendar.priorities.hint')}</p>
-              <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
             </div>
           </AccordionSection>
 

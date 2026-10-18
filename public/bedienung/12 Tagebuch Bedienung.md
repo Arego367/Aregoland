@@ -60,11 +60,11 @@ Unten im Schreibfeld sind drei Knöpfe:
 
 * **Foto** — du wählst ein Bild aus. Es wird automatisch verkleinert, damit dein Gerät nicht vollläuft.
 * **Sprachnotiz** — Aufnahme startet, nochmal tippen beendet sie. Ganz kurze Versehen-Aufnahmen wirft das Tagebuch von selbst weg.
-* **Ort** — dein Gerät holt die Koordinaten, **den Namen tippst du selbst** dazu (Vorschlag: „Mein Standort"). Wir fragen dafür bewusst keinen fremden Dienst — der müsste sonst erfahren, wo du bist, und das geht in einem Tagebuch niemanden etwas an.
+* **Ort** — es erscheint eine Zeile, in die du **den Namen des Ortes selbst tippst** (Vorschlag: „Mein Standort"). Dein Standort wird dafür gar nicht abgefragt, und wir fragen auch keinen fremden Dienst — der müsste sonst erfahren, wo du bist, und das geht in einem Tagebuch niemanden etwas an. Mit dem Kreuz daneben nimmst du den Ort wieder weg.
 
 Alles Angehängte bleibt auf deinem Gerät.
 
-Falls etwas nicht klappt — Mikrofon oder Standort nicht erlaubt — sagt dir ein kurzer Hinweis, woran es lag. Erlauben kannst du es in den Einstellungen deines Browsers.
+Falls etwas nicht klappt — zum Beispiel das Mikrofon nicht erlaubt — sagt dir ein kurzer Hinweis, woran es lag. Erlauben kannst du es in den Einstellungen deines Browsers.
 
 ### Formatieren (wenn du willst)
 
@@ -98,7 +98,7 @@ Die letzten 7 Tage als kleine Balken mit Gesichtern. **Tage, an denen du nichts 
 
 ### Einen Eintrag lesen, ändern oder löschen
 
-Tipp in der Liste auf einen Eintrag. Er öffnet sich fertig formatiert, mit Fotos, Sprachnotizen und Ort. Unten hast du **Bearbeiten** und **Löschen**. Vorm Löschen fragt das Tagebuch nochmal nach.
+Tipp in der Liste auf einen Eintrag. Er öffnet sich fertig formatiert, mit Fotos, Sprachnotizen und Ort. Unten hast du **Bearbeiten** und **Löschen**. Vorm Löschen fragt das Tagebuch zweimal nach: erst **„Eintrag löschen?"**, dann **„Bist du sicher?"** — erst **„Ja, löschen"** löscht. Der Knopf „Löschen" steht auch unten im Schreibfeld, wenn du einen Eintrag bearbeitest.
 
 ## Wichtig zu wissen
 

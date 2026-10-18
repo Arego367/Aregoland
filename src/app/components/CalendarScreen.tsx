@@ -1202,7 +1202,7 @@ function conflictPairKey(aId: string, bId: string, date: string): string {
   return aId < bId ? `${aId}|${bId}|${date}` : `${bId}|${aId}|${date}`;
 }
 
-type ConflictKind = 'fixed_vs_flexible' | 'fixed_vs_fixed' | 'flexible_vs_flexible' | 'with_proposal';
+type ConflictKind = 'fixed_vs_flexible' | 'fixed_vs_fixed' | 'flexible_vs_flexible';
 
 interface EventConflict {
   date: string;
@@ -1212,14 +1212,15 @@ interface EventConflict {
   key: string;
 }
 
-function eventPriority(ev: CalendarEvent): 'fixed' | 'flexible' | 'proposal' {
-  return ev.priority ?? 'flexible';
+// 3382cg: only 'fixed' counts as fixed — anything else, a stock 'proposal'
+// from the former slot requests (3300j) included, is flexible.
+function eventPriority(ev: CalendarEvent): 'fixed' | 'flexible' {
+  return ev.priority === 'fixed' ? 'fixed' : 'flexible';
 }
 
 function classifyConflict(a: CalendarEvent, b: CalendarEvent): ConflictKind {
   const pa = eventPriority(a);
   const pb = eventPriority(b);
-  if (pa === 'proposal' || pb === 'proposal') return 'with_proposal';
   if (pa === 'fixed' && pb === 'fixed') return 'fixed_vs_fixed';
   if (pa === 'flexible' && pb === 'flexible') return 'flexible_vs_flexible';
   return 'fixed_vs_flexible';
@@ -4610,15 +4611,14 @@ export function EventFormModal({
   // einlädt, bekommt den Termin.
   const [shielded, setShielded] = useState<boolean>(initial ? (initial.shielded ?? false) : true);
   // Privacy-Shield Voll (1179) — Freigabe-Liste: wer den Inhalt sehen darf.
-  // `undefined` = noch keine eigene Auswahl → alle Eingeladenen (1389).
+  // `undefined` = noch keine eigene Auswahl → niemand (3382cg; bis dahin alle
+  //               Eingeladenen, 1389).
   // `[]`        = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
   // `[id, ...]` = Voll-Invite an die Ausgewählten, blocked-only an den Rest.
   const [shieldedRecipients, setShieldedRecipients] = useState<string[] | undefined>(initial?.shieldedRecipients);
-  // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen;
-  // 'proposal' kommt aus Sub a (slot_request) und ist im Form nicht selektierbar.
+  // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen.
   const [priority, setPriority] = useState<'fixed' | 'flexible'>(() => {
     if (initial?.priority === 'fixed') return 'fixed';
-    if (initial?.priority === 'flexible') return 'flexible';
     return 'flexible';
   });
   // True sobald der Nutzer die Pille manuell umgelegt hat — verhindert dass
@@ -4672,8 +4672,9 @@ export function EventFormModal({
   );
   const inviteePersons = onePerPerson(selectedInvitees, people.samePerson);
   // Die Freigabe-Liste, wie sie gespeichert wird (1389): ohne eigene Auswahl
-  // sind alle Eingeladenen freigegeben. Der alte Lite-Zustand — abgeschirmt mit
-  // Eingeladenen und ohne Liste — ist von hier aus nicht mehr erreichbar.
+  // ist niemand freigegeben (3382cg) — alle Eingeladenen bekommen den Termin,
+  // den Inhalt nur, wen der Nutzer ankreuzt. Der alte Lite-Zustand — abgeschirmt
+  // mit Eingeladenen und ohne Liste — ist von hier aus nicht mehr erreichbar.
   const effectiveShieldedRecipients = shieldWhitelist(shielded, inviteePersons, shieldedRecipients);
   const [showInviteePicker, setShowInviteePicker] = useState(false);
   // „Ich bin selbst dabei" (5.66): beim Bearbeiten aus dem Bestand (Feld fehlt =
@@ -5574,7 +5575,10 @@ export function EventFormModal({
                   { value: 'flexible', label: t('calendar.priorityFlexible') },
                 ]}
               />
-              <p className="text-[11px] text-fg-muted mt-2">{t('calendar.priorityHint')}</p>
+              {/* 3382cg: what Fest does here — the conflict list's suggestion.
+                  `calendar.priorityHint` is the time-block sentence and stays
+                  in TimeBlockEditor. */}
+              <p className="text-[11px] text-fg-muted mt-2">{t('calendar.priorityFixedHint')}</p>
             </div>
           );
         })()}
@@ -5613,9 +5617,10 @@ export function EventFormModal({
         </button>
 
         {/* Privacy-Shield Voll (1179) — die Freigabe-Liste: wer den INHALT sehen
-            darf. Quelle ist die Eingeladenen-Liste (selectedInvitees), alle
-            vorbelegt (1389). Wer hier abgewählt ist, bekommt den Termin
-            trotzdem — als „Geblockt"-Zeitfenster ohne Titel und Ort.
+            darf. Quelle ist die Eingeladenen-Liste (selectedInvitees); 3382cg:
+            niemand ist vorbelegt (bis dahin alle, 1389). Wer nicht angekreuzt
+            ist, bekommt den Termin trotzdem — als „Geblockt"-Zeitfenster ohne
+            Titel und Ort.
             Der Ein/Aus-Knopf davor ist weg: er schaltete auf den Zustand
             „niemand freigegeben, nichts verschickt", und den gibt es nicht
             mehr. */}
@@ -6152,15 +6157,12 @@ function ConflictModal({
   // 3195e: die Priorität in Worten — vorher stand der rohe Wert („flexible") da.
   const priorityLabel = (ev: CalendarEvent) => {
     const p = eventPriority(ev);
-    return p === 'fixed' ? t('calendar.priorityFixed')
-      : p === 'proposal' ? t('calendar.priorityProposal')
-      : t('calendar.priorityFlexible');
+    return p === 'fixed' ? t('calendar.priorityFixed') : t('calendar.priorityFlexible');
   };
 
   const kindLabel = (k: ConflictKind) =>
     k === 'fixed_vs_fixed' ? t('calendar.conflictKindFixedFixed')
       : k === 'flexible_vs_flexible' ? t('calendar.conflictKindFlexFlex')
-      : k === 'with_proposal' ? t('calendar.conflictKindWithProposal')
       : t('calendar.conflictKindFixedFlex');
 
   return (
@@ -6243,7 +6245,6 @@ function ConflictModal({
           {conflicts.map((c) => {
             const advice = c.kind === 'fixed_vs_flexible' ? t('calendar.conflictAdviceFixedFlex')
               : c.kind === 'fixed_vs_fixed' ? t('calendar.conflictAdviceFixedFixed')
-              : c.kind === 'with_proposal' ? t('calendar.conflictAdviceWithProposal')
               : t('calendar.conflictAdviceFlexFlex');
             const suggestedTarget: CalendarEvent = pickConflictTarget(c, myDeviceId);
             // Ablehnen/Alternative nur anbieten, wenn das Ziel wirklich eine

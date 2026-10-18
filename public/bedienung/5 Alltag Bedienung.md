@@ -4,14 +4,14 @@
 
 Dein Alltag ist der zentrale Ort für alles, was an einem Tag ansteht — Termine, Geburtstage, Aufgaben und eigene Listen (Einkaufsliste, Reise-Checkliste, was du dir aufschreiben willst). Wenn du tiefer in die klassische Kalender-Sicht (Monat, mehrere Tage nebeneinander, Drag & Drop, Zeitblöcke etc.) willst, ist die einen Knopfdruck weit weg — alles, was es früher schon gab, ist weiter da.
 
-Oben in der Ansicht hast du drei Tabs nebeneinander: **Monat**, **Tage** und **Alltag**. Wenn du die Alltag-Kachel auf dem Startbildschirm antippst, landest du standardmäßig im **Alltag**-Tab — also bei der „Was steht heute an?"-Sicht. Monat und Tage sind die klassischen Kalender-Detailansichten, jederzeit einen Knopfdruck entfernt.
+Es gibt drei Ansichten: **Monat**, **Tage** und **Alltag**. Gewechselt wird über den Auswahl-Knopf links in der Leiste unter dem Kopf — er trägt den Namen der gerade gezeigten Ansicht (z.B. **„Alltag ▾"**). Wenn du die Alltag-Kachel auf dem Startbildschirm antippst, landest du immer in der Ansicht **Alltag** — also bei der „Was steht heute an?"-Sicht. Monat und Tage sind die klassischen Kalender-Ansichten.
 
 ## Was kann ich damit machen?
 
 * **Termine sehen** — als Monatsblatt, als Tage-Raster mit 1 bis 5 Tagen nebeneinander oder als Alltag-Tagessicht mit Aufgaben und Listen
 * **Termine anlegen** — mit Datum, Uhrzeit, Erinnerung, Wiederholung, Farbe, Adresse, Notiz
 * **Termine wiederholen lassen** — täglich, wöchentlich, monatlich, jährlich oder eigene Intervalle (z.B. „alle 36 Tage")
-* **Kontakte einladen** — sie können zusagen, vielleicht oder ablehnen
+* **Kontakte einladen** — sie können zusagen, vielleicht sagen oder absagen
 * **Erinnerungen** — auch wenn die App zu ist
 * **Geburtstage** sehen — aus deinen Kontakten oder selbst eingetragen
 * **Zeitblöcke einzeichnen** — Arbeitszeit, Schule, Sport als farbige Hintergrund-Schichten
@@ -24,48 +24,54 @@ Oben in der Ansicht hast du drei Tabs nebeneinander: **Monat**, **Tage** und **A
 
 ### Alltag öffnen
 
-Auf dem Startbildschirm tippe auf die **Alltag-Kachel**. Du landest direkt im **Alltag**-Tab — der Tagessicht mit drei Sektionen (Termine + Geburtstage, offene Aufgaben, eigene Listen). Über die Tab-Bar oben kommst du jederzeit in die Monats- oder Mehrtages-Ansicht.
+Auf dem Startbildschirm tippe auf die **Alltag-Kachel**. Du landest direkt in der Ansicht **Alltag** — der Tagessicht mit ihren Karten (Termine und Geburtstage, Aufgaben, Listen und mehr). Über den Ansicht-Knopf in der Leiste kommst du jederzeit in die Monats- oder Mehrtages-Ansicht.
 
-### Zwischen den drei Tabs wechseln
+Die Leiste unter dem Kopf hat, von links nach rechts: den **Ansicht-Knopf**, die **Lupe** (Suche), das **Zahnrad** (Einstellungen) und rechts das **Datum** mit den Pfeilen ‹ ›. Das Menü hinter deinem Profilbild enthält nur noch dein Konto (Profil, QR-Code, Einstellungen, Hilfe) — ein eigenes Drei-Punkte-Menü für den Alltag gibt es nicht mehr.
 
-Oben in der Tab-Bar stehen drei Tabs nebeneinander: **Monat**, **Tage** und **Alltag**.
+### Zwischen den drei Ansichten wechseln
 
-* **Monat**: 7 Spalten Mo–So, Termine als farbige Pillen pro Tag, heutiger Tag mit blauem Ring.
-* **Tage**: Frei konfigurierbares Zeitraster — 1 bis 5 Tage gleichzeitig sichtbar, mit Drag & Drop, Zeitblöcken im Hintergrund und einer Konflikt-Pille direkt über dem Raster. Tipp **zweimal** auf den Tage-Tab, um die Einstellungen zu öffnen — Anzahl Tage (1–5) und welche Wochentage gezeigt werden (z.B. Sa/So ausblenden).
-* **Alltag**: Tagessicht mit drei Sektionen — was heute ansteht. Termine + Geburtstage oben, **Aufgaben** in der Mitte (mit Zähler „X offen · Y insgesamt"), deine Listen unten. Standard-Tab beim Öffnen des Moduls. Ob die Sektionen auf- oder zugeklappt starten, stellst du in Mein Konto → Einstellungen → Alltag → „Sachen standardmäßig zu/auf".
+Tippe links in der Leiste auf den Ansicht-Knopf (z.B. **„Alltag ▾"**). Ein Menü klappt auf mit **Monat**, **Tage** und **Alltag** — die gerade gezeigte Ansicht trägt einen Haken.
+
+* **Monat**: 7 Spalten Mo–So, Termine als farbige Pillen pro Tag. Tippst du auf einen Tag, öffnet er sich in der Ansicht **Tage**.
+* **Tage**: Zeitraster mit 1 bis 5 Tagen nebeneinander, mit Drag & Drop und Zeitblöcken im Hintergrund. Wie viele Tage, welche Wochentage und welche Stunden gezeigt werden, stellst du über das **Zahnrad** ein (öffnet in der Ansicht Tage direkt Mein Konto → Einstellungen → Alltag → **„Tage-Ansicht"**).
+* **Alltag**: Tagessicht — was an diesem Tag ansteht. Sie besteht aus Karten: **Termine** (mit Geburtstagen), **Essen**, **Aus Häusern**, **Aufgaben für** dein Kind (wenn du Kinder verwaltest), **Aufgaben** (mit Zähler „X offen · Y insgesamt") und **Listen**. Welche Karten da sind, in welcher Reihenfolge und ob sie beim Öffnen auf- oder zugeklappt sind, stellst du über das **Zahnrad** ein (öffnet in der Ansicht Alltag direkt **„Alltag-Ansicht"**): pro Karte **Aus**, **Zu** oder **Offen**, Reihenfolge per Ziehen am Griff.
 
 ### Zwischen Monaten / Tagen blättern
 
-Pfeile **Vor/Zurück** rechts neben dem Datum oben — in **Monat** blätterst du Monat für Monat, in **Tage** rückt das Raster um die sichtbare Tagespanne weiter. Im **Alltag**-Tab steuerst du den Tag direkt in der Sektionsansicht.
+Pfeile **‹** und **›** links und rechts neben dem Datum in der Leiste — in **Monat** blätterst du Monat für Monat, in **Tage** rückt das Raster um die sichtbare Tagespanne weiter, in **Alltag** um einen Tag. Dasselbe geht mit einem waagerechten Wisch über die Fläche.
 
 ### Zurück zu heute
 
-**Heute** steht im Menü hinter deinem Profilbild oben rechts, unten bei den Aktionen dieser Seite. Ein Tipp darauf springt zum heutigen Datum. Pro Tab leicht unterschiedlich:
+Zeigt die Ansicht gerade den heutigen Tag (in Monat: den heutigen Monat), steht in der Leiste statt des Datums **„Heute"**. Steht dort ein anderes Datum, bringt dich ein Tipp darauf zurück zu heute:
 
 * **Monat** → springt zum aktuellen Monat
 * **Tage** → springt zum heutigen Tag im Raster (rollend wieder ab heute)
 * **Alltag** → springt auf die heutige Tagessicht
 
-### Schnell zu einem Jahr springen
+### Zu einem Datum oder Jahr springen
 
-Tippe in der Monatsansicht auf die Jahreszahl → Jahres-Picker öffnet sich (1 bis 9999, ja, du kannst Termine fürs Jahr 9999 anlegen). Scroll-Auswahl, Tipp übernimmt das Jahr.
+Steht in der Leiste **„Heute"**, öffnet ein Tipp darauf den Datums-Auswähler — samt Jahr-Wahl (1 bis 9999, ja, du kannst Termine fürs Jahr 9999 anlegen). Das gewählte Datum gilt für die gerade gezeigte Ansicht.
 
 ### Einen neuen Termin anlegen
 
-In der Tages-Ansicht: tippe auf einen freien Slot. Der Termin-Dialog öffnet sich mit Startzeit auf volle Stunde gerundet.
+Zwei Wege:
 
-Oder: oben das Drei-Punkte-Menü → „Termine" öffnet die **Gesamt-Liste aller Termine** (siehe „Alles nachschauen" unten); in ihrer Mitte, bei „jetzt", sitzt der Knopf **„+ Neuer Termin"**. Ein „+ Neuer Termin"-Knopf steckt außerdem in der aufgeklappten Termine-Bubble in der Tagesansicht.
+* In der Ansicht **Alltag**: in der aufgeklappten Karte **Termine** auf **„Neuer Termin"** tippen. Vorbelegt ist der Tag, der gerade gezeigt wird.
+* In der Ansicht **Tage**: auf einen freien Slot tippen. Der Termin-Dialog öffnet sich mit diesem Tag und der Startzeit auf volle Stunde gerundet.
 
-**Bestehende Termine bearbeiten oder löschen:** Tippe den Termin direkt im Kalender an (in der Termine-Bubble oder in der Tages-/Monatsansicht) → die Termin-Details öffnen sich → **„Bearbeiten"** oder **Papierkorb** (zweistufig — erst rot, dann tatsächlich weg). Bei wiederkehrenden Terminen wirkt Bearbeiten oder Löschen auf die ganze Serie.
+**Bestehende Termine bearbeiten oder entfernen:** Tippe den Termin direkt im Kalender an (in der Karte Termine oder in der Tage-/Monatsansicht) → die Termin-Details öffnen sich → **„Bearbeiten"** oder **„Entfernen"** (siehe „Termin-Detail ansehen / bearbeiten / entfernen" unten).
 
 Im Termin-Dialog (beim Anlegen wie beim Bearbeiten):
 * **Titel** *(Pflicht)*
-* **Datum + Startzeit + Endzeit** in einer Zeile. Tipp die Uhrzeit ohne Doppelpunkt ein („9" wird automatisch zu „09:00").
-* **Endzeit-Schnelloptionen** — Dropdown mit +15 Min, +30 Min, +45 Min, +1 Std, +2 Std oder „Ganztägig". Eigene Dauer-Voreinstellungen kannst du zusätzlich anlegen.
+* **Datum** und **Bis-Datum** — ohne Spanne steht im Bis-Datum derselbe Tag. Setzt du es später, geht der Termin über mehrere Tage; ein Satz unter den Feldern sagt dann, wie die Tage gemeint sind.
+* **Uhrzeit** und **Bis** — „Bis" rechnet sich aus der Dauer, du kannst die Bis-Zeit aber auch direkt eintippen. Liegt „Bis" vor der Uhrzeit, geht der Termin über Mitternacht („Endet um … Uhr am nächsten Tag").
+* **Dauer** — Auswahlfeld mit **15 Min**, **30 Min**, **45 Min**, **1 Std**, **2 Std**, **„Ganztägig"** und **„Eigene Dauer …"** (stellt nur diesen einen Termin frei ein). Eigene feste Vorschläge legst du in Mein Konto → Einstellungen → Alltag → **„Eigene Dauer-Vorschläge"** an; sie stehen danach zusätzlich in der Liste. Die eingebauten Vorschläge lassen sich nicht entfernen.
 * **Ausklappbare Pillen** für: **Erinnerung**, **Wiederholung**, **Farbe & Label**. Immer nur eine offen, weniger Verwirrung.
-* **Eingeladene** — wähle Kontakte aus deinem Adressbuch. Dieses Feld erscheint nur, wenn du mindestens einen Kontakt hast; auf einem frischen Konto ohne Kontakte ist es ausgeblendet.
-* **Adresse** — z.B. ein Treffpunkt.
-* **Notiz** — Freitext, beliebig lang.
+* **Eingeladene** — über **„Kontakte einladen"** wählst du Kontakte aus deinem Adressbuch. Dieses Feld erscheint nur, wenn du mindestens einen Kontakt hast; auf einem frischen Konto ohne Kontakte ist es ausgeblendet. Sobald jemand eingeladen ist, erscheint der Schalter **„Ich bin selbst dabei"** (Standard an). Aus heißt: du stellst den Termin nur für die Eingeladenen — er erinnert dich dann nicht und zählt nicht als deine Zeit, du siehst aber weiter, wer zugesagt hat.
+* **Adresse (optional)** — z.B. ein Treffpunkt.
+* **Notiz (optional)** — Freitext.
+* **Priorität** — **Fest** oder **Flexibel** (siehe „Wenn sich Termine überschneiden" unten).
+* **„Nur als „belegt" zeigen"** — siehe „Nur als belegt zeigen" unten.
 
 Mit **Termin erstellen** unten ist der Termin angelegt (beim Bearbeiten eines bestehenden Termins heißt der Knopf **Speichern**).
 
@@ -74,6 +80,8 @@ Mit **Termin erstellen** unten ist der Termin angelegt (beim Bearbeiten eines be
 Wiederholungs-Pille → **„Keine"** *(Default)*, **Täglich**, **Wöchentlich**, **Monatlich**, **Jährlich** oder **Eigene**. Bei „Eigene" gibst du Zahl und Einheit ein (z.B. 36 Tage). Aregoland erstellt die Serie automatisch.
 
 Bei **Wöchentlich** (oder „Eigene" mit Einheit Wochen) erscheint zusätzlich eine **Wochentag-Auswahl** Mo–So. Tippe einzelne Wochentage an, um sie für die Serie zu aktivieren. Beispiel: Sport-Training jeden Mo, Mi, Fr — Wiederholung „Wöchentlich" wählen, dann **Mo**, **Mi** und **Fr** antippen. Aregoland legt pro markiertem Wochentag eine Termin-Instanz an. Lässt du alle Wochentage aus, läuft die Serie wie bisher am Wochentag des Start-Datums weiter.
+
+Unter **Endet** legst du fest, wie lange die Serie läuft: **Nie** *(Default)*, **Nach Anzahl** (z.B. 10 Mal) oder **Am Datum** (ein Enddatum).
 
 ### Erinnerungen
 
@@ -85,31 +93,36 @@ Erinnerungen feuern auch wenn die App geschlossen ist — dafür läuft im Brows
 
 ### Eigene Farbe wählen
 
-Farb-Pille → wähle aus den Preset-Farben oder tippe das **Farbwähler-Symbol** für eine eigene Hex-Farbe. Bei Custom-Farbe erscheint oben rechts am Picker ein kleiner blauer Punkt als Markierung.
+Pille **„Farbe & Label"** → wähle eine der **acht Farben** (die Farbtöne der App, sie passen sich Hell/Dunkel an). Eine freie Farbe über einen Farbwähler gibt es nicht mehr; ältere Termine mit einer freien Farbe werden im nächstliegenden der acht Töne gezeigt.
+
+Darunter kannst du dem Termin ein **Label** geben (z.B. Arbeit, Familie, Sport). Bereits benutzte Labels stehen unter **„Gespeicherte Labels"** zum Antippen; das kleine Kreuz am Label entfernt es aus dieser Liste.
 
 ### Standard-Werte speichern
 
-Hast du eine Lieblings-Konfiguration (z.B. immer 30 Min, immer rote Farbe, immer 10 Min Erinnerung)? Im Termin-Dialog → Button **„Als Standard speichern"** — beim nächsten Anlegen sind diese Werte vorausgefüllt. Bestätigung „Standardwerte gespeichert" (mit Häkchen-Symbol) für 2 Sekunden.
+Hast du eine Lieblings-Konfiguration (z.B. immer 30 Min, immer grüne Farbe, immer 10 Min Erinnerung)? Im Termin-Dialog → Button **„Als Standard speichern"** — beim nächsten Anlegen sind diese Werte vorausgefüllt. Bestätigung „Standardwerte gespeichert" (mit Häkchen-Symbol) für 2 Sekunden.
 
-### Termin-Detail ansehen / bearbeiten / löschen
+### Termin-Detail ansehen / bearbeiten / entfernen
 
-Tipp einen Termin im Kalender → Detail-Modal mit allen Infos. Buttons unten:
-* **Bearbeiten** — öffnet den Termin-Dialog mit allen Daten
-* **Löschen** — zweistufig (erst Button, dann Bestätigung)
+Tipp einen Termin im Kalender → Detail-Fenster mit allen Infos. Knöpfe unten:
+* **Duplizieren** — öffnet den Termin-Dialog mit allen Angaben vorausgefüllt; gespeichert wird ein **neuer** Termin.
+* **Bearbeiten** — öffnet den Termin-Dialog mit allen Daten.
+* **Entfernen** — fragt in drei Schritten: Tipp auf **„Entfernen"** im Detail → ein Fenster „Termin „…" löschen?" mit **„Entfernen"** → es dreht sich auf **„Bist du sicher?"** mit einem Satz, was danach weg ist, und **„Ja, entfernen"**. Wo vorher „Entfernen" stand, steht dann ein grünes **„Abbrechen"** — ein versehentlicher Doppel-Tipp bricht also ab.
+
+Geht ein Termin über mehrere Tage, steht im Detail zusätzlich **„Diesen Tag ausfallen lassen"** — der Termin läuft weiter, nur der angetippte Tag fällt aus. Ein ausgefallener Tag lässt sich im Detail wieder aufnehmen.
 
 ### Wiederkehrende Serie — eine einzelne Instanz ändern
 
-Tippst du auf einen einzelnen Termin einer wiederkehrenden Serie und drückst **Bearbeiten** oder **Löschen**, fragt Aregoland zuerst, was du eigentlich meinst:
+Tippst du auf einen einzelnen Termin einer wiederkehrenden Serie und drückst **Bearbeiten** oder **Entfernen**, fragt Aregoland zuerst, was du eigentlich meinst:
 
 * **Nur diesen Termin** — die Serie läuft normal weiter, nur diese eine Instanz wird geändert oder entfernt. Beispiel: Sport-Training findet ausnahmsweise mal nicht statt, alle anderen Wochen bleiben.
 * **Diesen und alle zukünftigen** — alle Termine ab dem angetippten Datum (inklusive) werden geändert oder entfernt. Beispiel: Du verlegst das Training ab nächster Woche dauerhaft auf einen anderen Wochentag.
 * **Alle Termine der Serie** — die ganze Serie wird auf einen Schlag geändert oder gelöscht. Beispiel: Das Training fällt komplett weg.
 
-Beim Bearbeiten zeigt der Dialog danach das gewohnte Termin-Formular — bei „Nur diesen" mit dem Klick-Datum als Default. Beim Löschen erscheint die 3-fach-Auswahl direkt im Detail-Dialog.
+Beim Bearbeiten zeigt der Dialog danach das gewohnte Termin-Formular — bei „Nur diesen" mit dem Klick-Datum als Default. Beim Entfernen steht die 3-fach-Auswahl („Was möchtest du löschen?") direkt im Lösch-Fenster, bevor du bestätigst.
 
 ### Termine per Ziehen verschieben
 
-In der Tages-Ansicht kannst du Termine per Drag & Drop in eine andere Uhrzeit oder einen anderen sichtbaren Tag verschieben.
+In der Ansicht **Tage** kannst du Termine per Drag & Drop in eine andere Uhrzeit oder einen anderen sichtbaren Tag verschieben.
 
 * **Desktop:** Drücke auf eine Termin-Pille und halte sie kurz (etwa eine Viertelsekunde) — dann kannst du sie ziehen. Der Termin wird beim Ziehen leicht durchsichtig, die Zielspalte färbt sich blau und ein helles Band markiert den 30-Minuten-Slot, in dem der Termin landen würde.
 * **Touch (Handy/Tablet):** Tippe auf die Pille und halte den Finger eine Viertelsekunde drauf, ohne sofort zu scrollen — dann startet das Ziehen. Bewegst du den Finger sofort, scrollt der Kalender wie gewohnt.
@@ -118,26 +131,28 @@ Loslässt du über einer Tagsspalte, springt der Termin auf den nächsten 30-Min
 
 **Wiederkehrende Termine:** Ziehst du eine einzelne Instanz einer Serie, fragt Aregoland danach, ob nur dieser Termin, alle zukünftigen oder die gesamte Serie verschoben werden sollen — gleiche drei Optionen wie beim Bearbeiten. Bei „Alle" verschiebt sich nur die Startzeit der Serie, nicht der Wochentag — den Tag-Wechsel bekommst du sauberer über „Nur diesen" oder „Alle zukünftigen".
 
-Drag & Drop ist nur in der Tages-Ansicht verfügbar — die Monatsansicht bleibt unverändert.
+Drag & Drop ist nur in der Ansicht Tage verfügbar — Monat und Alltag bleiben unverändert. Verschieben lassen sich nur deine eigenen Termine, nicht Einladungen, Haus- oder Abo-Termine.
 
-### Privater Termin (nur ich sehe ihn)
+### Nur als belegt zeigen
 
-Im Termin-Dialog gibt es vor dem Speichern-Button einen Schalter **„Privat (nur ich sehe diesen Termin)"** mit einem Augen-Icon. **Achtung: Bei jedem neuen Termin ist dieser Schalter standardmäßig AN** — ein neuer Termin ist also zunächst privat. Willst du Leute einladen oder ihn in einem Raum teilen, musst du „Privat" erst **ausschalten**, sonst geht die Einladung gar nicht raus (bei bestehenden Terminen bleibt der gespeicherte Stand). Ist „Privat" an:
+Im Termin-Dialog gibt es vor dem Speichern-Knopf einen Schalter **„Nur als „belegt" zeigen"** mit einem durchgestrichenen Auge. Darunter steht, was er tut: *„Andere sehen nur, dass die Zeit belegt ist — nicht Titel, Ort oder Notiz. Verschickt wird der Termin trotzdem an alle, die du einlädst."* **Bei jedem neuen Termin ist dieser Schalter standardmäßig an**; bei bestehenden Terminen bleibt der gespeicherte Stand.
 
-* Der Termin lebt **nur lokal** auf deinen Geräten — er wird nicht an Eingeladene oder in Räume verteilt, auch wenn du Kontakte als Eingeladene markiert hast.
-* Andere Menschen sehen den Termin **gar nicht** — weder Titel, Ort, Notiz noch einen „Geblockt"-Marker.
-* Auf deinen eigenen Geräten (Handy + Tablet + Web) erscheint er **vollständig** — Synchronisierung zwischen deinen Geräten läuft normal weiter.
-* Im Detail-Dialog siehst du neben dem Titel ein kleines lila Augen-Icon — die Bestätigung, dass dieser Termin privat ist.
+Der Schalter regelt den **Inhalt**, nicht die Zustellung: Wen du einlädst, der bekommt den Termin — auch wenn der Schalter an ist.
 
-Sinnvoll für Termine, die andere nichts angehen — Therapie, Bewerbungsgespräch, Geschenk-Vorbereitung, Geheim-Date.
+**Wer darf den Inhalt sehen?** Ist der Schalter an und hast du Leute eingeladen, erscheint darunter die Liste **„Wer darf den Inhalt sehen?"** mit allen Eingeladenen — anfangs ist **niemand angehakt**, und darunter steht „Niemand ausgewählt — alle Eingeladenen sehen nur „Geblockt"". Den Inhalt bekommt also nur, wen du selbst anhakst: Angehakte sehen Titel und Ort. Alle anderen Eingeladenen bekommen den Termin nur als **„Geblockt 14:00–15:30"** ohne Titel, Ort und Notiz. Bei einem Termin, den du schon gespeichert hast, bleiben deine Haken so, wie du sie gesetzt hast.
 
-**Gezielte Sichtbarkeit pro Person:** Statt „nur ich" kannst du im selben Dialog auch einzelne Personen freischalten — sie sehen den Termin dann (bzw. je nach Wahl nur „Geblockt 14:00–15:30" ohne Details), alle anderen sehen nichts. Diese Voll-Variante ist **bereits verfügbar**; sie nutzt die bestehende verschlüsselte 1:1-Verbindung, es braucht dafür keine zusätzliche Verschlüsselungs-Schicht.
+Weitere Wirkungen, solange der Schalter an ist:
+* Im **.ics-Export** erscheint der Termin nur als „belegt"-Zeitfenster ohne Titel, Ort und Beschreibung (siehe „Termine als .ics-Datei mitnehmen" unten).
+* Im Detail-Fenster steht unter dem Titel in lila **„Nur als „belegt" gezeigt"** mit dem Augen-Symbol.
+* Auf deinen eigenen Geräten siehst du den Termin vollständig.
+
+Sinnvoll für Termine, deren Inhalt andere nichts angeht — Therapie, Bewerbungsgespräch, Geschenk-Vorbereitung.
 
 ### Auf eine Einladung antworten
 
-Wenn dich jemand zu einem Termin eingeladen hat, erscheint der Termin im Kalender mit einem 📩-Symbol vor dem Titel und in lila Farbe. Tipp drauf → im Detail erscheinen drei Buttons: **Zusagen**, **Vielleicht**, **Ablehnen**. Deine Antwort geht direkt zurück an den Einlader (verschlüsselt, zwischen den Geräten); offline gespeichert und beim nächsten Online-Gehen automatisch zugestellt.
+Wenn dich jemand zu einem Termin eingeladen hat, erscheint der Termin im Kalender mit einem 📩-Symbol vor dem Titel und in lila Farbe. Tipp drauf → im Detail steht unter **„Deine Antwort"** eine Reihe mit drei Knöpfen: **Zusagen**, **Vielleicht**, **Absagen**. Deine gewählte Antwort bleibt hervorgehoben; solange du noch nicht geantwortet hast, steht darunter „Noch nicht geantwortet", danach der Stand deiner Antwort (z.B. „Antwort zugestellt"). Deine Antwort geht direkt zurück an den Einlader (verschlüsselt, zwischen den Geräten); offline gespeichert und beim nächsten Online-Gehen automatisch zugestellt.
 
-Abgesagte Einladungen verschwinden aus deinem Kalender. Wenn du einen Termin erstellst und Eingeladene hinzufügst, siehst du im Detail neben jedem Eingeladenen einen farbigen Punkt: **Akzentfarbe** (zugesagt — standardmäßig blau, über dein Erscheinungsbild anpassbar), gelb (vielleicht), rot (abgesagt), grau (ausstehend).
+Abgesagte Einladungen verschwinden aus deinem Kalender (solange die Absage noch unterwegs ist oder nicht ankam, bleiben sie sichtbar). Wenn du einen Termin erstellst und Eingeladene hinzufügst, siehst du im Detail neben jedem Eingeladenen einen farbigen Punkt und den Status in Worten: **Akzentfarbe** = Zugesagt (standardmäßig blau, über dein Erscheinungsbild anpassbar), gelb = Vielleicht, rot = Abgesagt, grau = Ausstehend.
 
 ### Termine aus Google/Outlook/Apple übernehmen
 
@@ -177,68 +192,66 @@ Im Dialog entscheidest du drei Dinge — kein blinder Komplett-Dump:
 
 Auf **Datei erstellen** tippen. Auf Handy/Tablet öffnet sich das **Teilen-Menü** — die Datei kannst du direkt an eine E-Mail, einen Messenger, einen anderen Kalender oder in einen Cloud-Ordner schicken. Auf Desktop wird die Datei **heruntergeladen** und liegt in deinem Downloads-Ordner. Der Dateiname enthält den gewählten Zeitraum, z.B. `aregoland-kalender-2026-01-01_2026-12-31.ics`.
 
-**Wichtig zu Privatem:** Termine, die du als **privat** markiert hast (Privacy-Shield, „Privater Termin (nur ich sehe ihn)" — siehe oben), werden im Export **anonym** als reine Zeit-Blockade ausgegeben. Titel, Ort und Beschreibung bleiben **leer**. Der Empfänger sieht, dass du belegt warst, aber nicht womit. Das ist Absicht — der Schutz greift auch beim Export.
+**Wichtig zu Privatem:** Termine, bei denen der Schalter **„Nur als „belegt" zeigen"** an ist (siehe oben), werden im Export **anonym** als reine Zeit-Blockade ausgegeben. Titel, Ort und Beschreibung bleiben **leer**. Der Empfänger sieht, dass du belegt warst, aber nicht womit. Das ist Absicht — der Schutz greift auch beim Export.
 
 **Wiederkehrende Termine** kommen als Regel mit (z.B. „jeden Montag, 14 Uhr") — der Ziel-Kalender rechnet die Einzeltermine selbst aus. Die Datei bleibt klein.
 
-**Beispiel — Whistleblower / Beweisführung:** Du musst belegen, wann du in einem bestimmten Zeitraum welche Treffen hattest. Du wählst **Letzte 12 Monate**, hakst nur **Persönliche Termine** an, lässt **Geburtstage** und **Zeitblöcke** abgewählt — du willst nur die Termine. Sensible Treffen, die du als privat markiert hattest, erscheinen automatisch nur als „belegt"-Zeitfenster ohne Inhalt — du kannst die Datei unverändert weitergeben (z.B. an einen Anwalt zur Vorlage), ohne die Geheimhaltungspflicht der vertraulichen Treffen zu verletzen. Wenn du *doch* willst, dass ein bestimmter Termin im Export voll sichtbar ist, schaltest du vorher dessen Privat-Marker im Termin-Detail aus und exportierst dann.
+**Beispiel — Whistleblower / Beweisführung:** Du musst belegen, wann du in einem bestimmten Zeitraum welche Treffen hattest. Du wählst **Letzte 12 Monate**, hakst nur **Persönliche Termine** an, lässt **Geburtstage** und **Zeitblöcke** abgewählt — du willst nur die Termine. Sensible Treffen, bei denen „Nur als „belegt" zeigen" an war, erscheinen automatisch nur als „belegt"-Zeitfenster ohne Inhalt — du kannst die Datei unverändert weitergeben (z.B. an einen Anwalt zur Vorlage), ohne die Geheimhaltungspflicht der vertraulichen Treffen zu verletzen. Wenn du *doch* willst, dass ein bestimmter Termin im Export voll sichtbar ist, schaltest du vorher bei diesem Termin unter „Bearbeiten" den Schalter „Nur als „belegt" zeigen" aus und exportierst dann.
 
 Es gibt **keine fortlaufende Synchronisation** — die Datei ist ein Schnappschuss zum jeweiligen Zeitpunkt. Wenn du später Änderungen mitnehmen willst, exportierst du erneut.
 
-### Geburtstage importieren oder eintragen
+### Geburtstage eintragen
 
-Im Kalender oben auf das **Drei-Punkte-Menü** → **„Geburtstage"**. Zuerst öffnet sich der Geburtstags-Manager (deine Geburtstage als Liste); über **„+ Geburtstag hinzufügen"** erscheint ein Dialog mit zwei Tabs:
+Geburtstage kommen von selbst aus deinen **Kontakten** — ein Import ist nicht mehr nötig. Wen du nicht als Kontakt hast, trägst du selbst ein. Alles dazu steht in **Mein Konto → Einstellungen → Alltag → „Geburtstage"**:
 
-* **Aus Kontakten importieren** — alle Kontakte mit eingetragenem Geburtstag erscheinen in einer Liste, gefiltert nach Listen-Kategorie und Suchfeld. Du kannst alle markieren oder einzeln auswählen. Mit „Importieren" werden sie als jährlich wiederkehrender Eintrag im Kalender angelegt.
-* **Manuell eintragen** — Name, Datum (Jahrgang optional, aber dann sieht man das Alter), optionale Notiz.
+* **„Geburtstage in Alltag zeigen"** — Schalter, Standard an. Aus: kein Geburtstag steht mehr in Alltag, und keiner erinnert dich.
+* **Erinnerungen** — gelten für alle Geburtstage. Jede Zeile heißt „Erinnere mich [Anzahl] [Tage/Wochen/Monate] vorher". Voreingestellt sind **1 Woche** und **1 Tag** vorher. Mit **„+ Erinnerung hinzufügen"** kommt eine Zeile dazu (bis zu fünf), das Kreuz an der Zeile entfernt sie.
+* **Selbst eingetragen** — deine eigenen Einträge. Über **„Geburtstag eintragen"** gibst du **Name** und **Datum** ein (als TT.MM. oder TT.MM.JJJJ — mit Jahrgang sieht man das Alter) und tippst **„Eintragen"**. Das Kreuz neben einem Eintrag entfernt ihn (zweistufig: „Geburtstag von „…" löschen?" → bestätigen).
+* Geburtstage aus Kontakten änderst du beim Kontakt selbst.
 
-Geburtstage erscheinen als **dezenter farbiger Banner** in der Tages-Ansicht (mit Alter, wenn Jahrgang bekannt) und als **farbige Pille** in der Monatsansicht. Sie blockieren keine Zeit — sie sind nur Hinweis. Ohne eigene Farbe bleibt der Ton Pink wie zuvor.
+Geburtstage erscheinen in der Karte **Termine** der Ansicht Alltag („Wird heute …" bzw. „Geburtstag"), als **Banner** in der Ansicht Tage und als **Pille** in der Monatsansicht. Sie blockieren keine Zeit — sie sind nur Hinweis.
 
-**Detail-Ansicht:** Tipp im Kalender direkt auf die Geburtstags-Pille (Monatsansicht) oder auf den Geburtstags-Banner-Eintrag (Tages-Ansicht). Dort bearbeitest du pro Geburtstag:
-
-* **Name, Datum (Jahrgang optional) und Notiz** — auch nachträglich änderbar
-* **Erinnerung** — wann du erinnert werden willst (1 Woche vorher / 1 Tag vorher / eigene Anzahl Minuten)
-* **Farbe** — wie der Geburtstag im Kalender erscheint (6 Voreinstellungen oder freier Farbwert)
+**Antippen im Kalender:** Der Geburtstag eines Kontakts öffnet diesen Kontakt; ein selbst eingetragener Geburtstag öffnet Einstellungen → Alltag → Geburtstage.
 
 ### Zeitblöcke einrichten
 
-Im Kalender oben auf das **Drei-Punkte-Menü** → **„Zeitblöcke"**. Zuerst kommt die Zeitblock-Liste; über **„+ Zeitblock hinzufügen"** öffnet sich der Editor. Zeitblöcke sind dein Lebensrhythmus als farbige Hintergrund-Schichten — z.B. „Arbeit Mo-Fr 8-17 Uhr" als blauer Block, „Schule 8-15" als grüner Block, „Sport Mi/Sa 19-21" als orangener Block.
+Zeitblöcke stehen in **Mein Konto → Einstellungen → Alltag → „Tage-Ansicht"** unter **Zeitblöcke** (am schnellsten: in der Ansicht Tage aufs **Zahnrad**). Dort siehst du deine Blöcke als Liste; über **„Zeitblock hinzufügen"** öffnet sich der Editor, ein Tipp auf einen Block öffnet ihn zum Bearbeiten. Zeitblöcke sind dein Lebensrhythmus als farbige Hintergrund-Schichten — z.B. „Arbeit Mo-Fr 8-17 Uhr" als blauer Block, „Schule 8-15" als grüner Block, „Sport Mi/Sa 19-21" als orangener Block.
 
 Pro Block stellst du ein:
 * **Name** und **Farbe**
 * **Block-Typ** — was für ein Zeit-Abschnitt das ist (siehe unten)
 * **Wochentage** (Mehrfachauswahl)
 * **Von / Bis Uhrzeit**
-* **Unterbrechbar?** — wenn aus, kannst du in dem Slot keinen Termin anlegen (kommt eine Warnung)
+* **Unterbrechbar** — **Ja** oder **Nein**. Bei „Nein" bekommst du einen Hinweis, wenn du in dem Slot einen Termin anlegst (siehe unten)
 * **Puffer davor / danach** — z.B. 15 Min Wegzeit
 * **Nicht stören** — keine Erinnerungen während des Blocks
-* **Ausnahmen** — Datumsbereiche, an denen der Block nicht gilt (z.B. „Urlaub vom 01.07–15.07.")
+* **Urlaub / Auszeit** — Tage, an denen der Block nicht gilt (über **„Urlaub eintragen"** mit **Erster Tag** und **Letzter Tag**, z.B. 01.07.–15.07.). Unter **„Stattdessen gilt"** wählst du, was in der Zeit gilt: **„Nichts – die Zeit bleibt leer"**, einen anderen Block oder **„Neuen Block anlegen …"** (der gilt dann nur als Ersatz)
 
-**Block-Typen** beschreiben, was in dieser Zeit eigentlich passiert. Wichtig für später, wenn andere dich über Aregoland um Termine fragen — Aregoland weiß dann, ob du verfügbar bist. Die App bringt viele **fertige Typen** mit, jeder mit eigenem Symbol und eigener Farbe: Arbeitszeit, Festes Meeting, Sport/Hobby, Puffer, Verfügbar, Schule, Lernen / Hausaufgaben, Familie, Essen, Schlaf, Weg/Pendeln, Freizeit, Termin, Fokuszeit, Betreuung, Besorgungen, Kreativ.
+**Block-Typen** beschreiben, was in dieser Zeit eigentlich passiert. Die App bringt viele **fertige Typen** mit, jeder mit eigenem Symbol und eigener Farbe: Arbeitszeit, Festes Meeting, Sport/Hobby, Puffer, Verfügbar, Schule, Lernen / Hausaufgaben, Familie, Essen, Schlaf, Weg/Pendeln, Freizeit, Termin, Fokuszeit, Betreuung, Besorgungen, Kreativ.
 
 **Eigene Typen anlegen.** Neben dem Typ-Feld tippst du auf das **Zahnrad („Typen verwalten")**. Dort legst du einen **eigenen Typ** an — mit **Name**, **Symbol** (aus dem App-Symbol-Satz) und **Farbe**. Bei bestehenden Typen kannst du **Name, Symbol, Farbe und „Vorrang"** ändern. Deine eigenen Typen erscheinen danach dauerhaft in der Auswahlliste. Sie liegen **nur auf deinen Geräten** und gleichen sich zwischen deinen eigenen Geräten ab — nichts davon geht an einen Server.
 
 **„Vorrang".** Beim Anlegen/Bearbeiten eines Typs gibt es den Schalter **„Fester Termin (hat Vorrang)"**. Ist er an (z.B. bei „Festes Meeting"), bekommt ein Termin, der in so einen Block fällt, automatisch Vorrang und wird als „Fest" vorgeschlagen. Ein kleines **„Vorrang"-Schildchen** zeigt das am Typ.
 
-Ob ein einzelner Block **unterbrechbar** ist, stellst du weiterhin pro Block über den Schalter **„Unterbrechbar?"** ein (siehe oben) — das ist kein eigener Typ mehr.
+Ob ein einzelner Block **unterbrechbar** ist, stellst du weiterhin pro Block über **„Unterbrechbar"** ein (siehe oben) — das ist kein eigener Typ mehr.
 
-Wenn du einen Termin anlegst, der einen **nicht unterbrechbaren** Block überschneidet, erscheint ein gelber Hinweis mit zwei Optionen:
-* **„Block für diesen Tag pausieren"** — legt automatisch eine Eintags-Ausnahme an
-* **„Ignorieren"** — Termin wird trotzdem angelegt, ohne Block zu ändern
+Wenn du einen Termin anlegst, der einen **nicht unterbrechbaren** Block überschneidet, erscheint im Termin-Dialog ein gelber Hinweis „Liegt im Zeitblock '…' — für diesen Tag pausieren?" mit zwei Optionen:
+* **„Ja, pausieren"** — legt automatisch eine Ausnahme für diesen Tag an (bei einem Termin über mehrere Tage für alle seine Tage)
+* **„Nein, ignorieren"** — der Hinweis verschwindet, der Termin wird ohne Änderung am Block angelegt
 
 Zeitblöcke sind **nur für dich sichtbar** — niemand sonst sieht sie.
 
 ### Termine aus Häusern einblenden
 
-Wenn du in einem Haus bist, das Termine teilt (z.B. Familien-Haus mit Familienkalender, Schul-Haus mit Stundenplan), erscheinen die als zuschaltbare **Layer** in deinem Kalender — in der Farbe des Hauses.
+Wenn du in einem Haus bist, das Termine teilt (z.B. Schul-Haus mit Stundenplan), erscheinen die als zuschaltbare **Layer** in deinem Kalender — in der Farbe des Hauses.
 
 Pro Haus kannst du den Layer ein-/ausblenden in **Mein Konto → Einstellungen → Alltag → Haus-Termine im Alltag**. **Persönliche Termine** sind der Basis-Layer und nicht abschaltbar.
 
 ### Layer-Farbe selber wählen
 
-Standardmäßig zeigt jeder Raum-Layer Termine in der Farbe des Raums. Wenn du eine andere Farbe willst (z.B. um den Schul-Layer von der Vereins-Farbe abzugrenzen), tipp im Layer-Panel auf den **Farb-Punkt** links neben dem Raum-Namen — ein kleiner Picker klappt darunter auf. Wähle eine Preset-Farbe oder tipp das Farbwähler-Symbol für eine eigene Hex-Farbe.
+Standardmäßig zeigt jeder Haus-Layer Termine in der Farbe des Hauses. Wenn du eine andere Farbe willst (z.B. um den Schul-Layer von der Vereins-Farbe abzugrenzen), öffne **Mein Konto → Einstellungen → Alltag → „Haus-Termine im Alltag"** und tipp unter **Häuser** auf den **Farb-Punkt** links neben dem Haus-Namen („Farbe für diesen Kalender wählen") — eine Farbreihe klappt darunter auf. Wähle eine der acht Farben; eine freie Farbe gibt es nicht. Ein Ring um den Farb-Punkt zeigt, dass eine eigene Farbe gesetzt ist.
 
-Bei aktiver eigener Farbe erscheint rechts im Picker **„Auf Raum-Farbe zurücksetzen"** — damit fällt der Layer auf die Standard-Farbe des Raums zurück. Eine eigene Layer-Farbe bleibt auch erhalten, wenn der Raum-Inhaber später die Raum-Farbe ändert.
+Bei aktiver eigener Farbe erscheint rechts neben der Farbreihe **„Auf Haus-Farbe zurücksetzen"** — damit fällt der Layer auf die Farbe des Hauses zurück. Eine eigene Layer-Farbe bleibt auch erhalten, wenn der Haus-Inhaber später die Haus-Farbe ändert.
 
 ### Schul-Kalender ohne Mitgliedschaft sehen
 
@@ -246,11 +259,11 @@ Du musst nicht im Schul-, Kita- oder Vereins-Raum Mitglied sein, um die Termine 
 
 1. Geh ins Haus-Modul → **Entdecken** (öffentliche Häuser).
 2. Such den Raum (z.B. „Grundschule Musterstadt") und tipp auf **„Kalender abonnieren"**.
-3. Der Kalender erscheint sofort in deiner Layer-Liste unter der zweiten Sektion **„Abonniert"** — mit denselben Ein-/Ausschalt-Optionen wie Räume-Layer.
+3. Der Kalender erscheint in **Mein Konto → Einstellungen → Alltag → „Haus-Termine im Alltag"** unter **„Abonniert"** — mit demselben Ein-/Aus-Schalter wie die Haus-Layer.
 
 Aregoland reicht alle neuen Termine, die im Raum gepostet werden, automatisch an dich durch — ganz **ohne** dass die Schule erfährt, wer du bist. Du bist nicht im Mitgliederverzeichnis, hast keinen Zugriff auf Chats oder Beiträge — nur auf die Termine. Read-only.
 
-Abo beenden: Layer-Panel öffnen → Mülleimer-Symbol neben dem abonnierten Layer.
+Abo beenden: Mein Konto → Einstellungen → Alltag → „Haus-Termine im Alltag" → Mülleimer-Symbol („Abo beenden") neben dem abonnierten Kalender.
 
 ### Termine eines Raums in deinem Apple/Google Kalender anzeigen
 
@@ -283,7 +296,7 @@ Wenn der Raum von öffentlich auf privat geschaltet wird, hört der Feed automat
 
 ### Im Kalender suchen
 
-Öffne oben in der Kopfzeile das **Drei-Punkte-Menü** → **Suche** (Lupe) — einen eigenen Such-Knopf im Kopf gibt es nicht mehr. Eine Suchleiste „Termine suchen…" schiebt sich auf, Ergebnisse erscheinen als Dropdown-Liste — Titel und Notiz werden durchsucht. Tipp ein Ergebnis → springt direkt in die Tages-Ansicht auf das Datum.
+Tippe in der Leiste auf die **Lupe**. Eine Suchleiste „Termine suchen..." schiebt sich auf, Ergebnisse erscheinen als Liste darunter — Titel und Notiz werden durchsucht. Tipp ein Ergebnis → springt direkt in die Ansicht Tage auf das Datum.
 
 Du kannst die Suche zusätzlich filtern. Tippe auf das **Filter-Symbol** rechts im Suchfeld — ein Block klappt auf:
 
@@ -293,21 +306,21 @@ Du kannst die Suche zusätzlich filtern. Tippe auf das **Filter-Symbol** rechts 
 
 Mehrere Filter gelten gleichzeitig — der Termin muss zu **allen** aktiven Filtern passen, nicht nur zu einem. Aktive Filter erscheinen oben als kleine **Pillen** — Tipp auf eine Pille entfernt den Filter wieder, oder „Alle Filter entfernen" räumt mit einem Tipp auf.
 
-Du kannst auch ohne Suchtext filtern — dann zeigt die Liste alle passenden Termine. Schließt du die Suche (X-Symbol), werden Filter und Suchtext gemeinsam zurückgesetzt.
+Du kannst auch ohne Suchtext filtern — dann zeigt die Liste alle passenden Termine. Schließt du die Suche (noch einmal auf die Lupe), werden Filter und Suchtext gemeinsam zurückgesetzt.
 
 ### Ganztags-Termin
 
-Im Termin-Dialog → Endzeit-Dropdown → **„Ganztägig"**. Uhrzeiten werden ausgegraut. Ganztags-Termine erscheinen in einem eigenen Bereich oben im Kalender, nicht im Zeitraster.
+Im Termin-Dialog → Feld **Dauer** → **„Ganztägig"**. Die Uhrzeit wird ausgegraut, im Feld „Bis" steht „Ganztägig". Ganztags-Termine erscheinen in der Ansicht Tage in einer eigenen Zeile oben, nicht im Zeitraster.
 
 ### Wenn du ein Kind-Konto hast — vereinfachter Kalender
 
-Kinder sehen den Kalender in einer reduzierten Form. Kein Layer-Panel, kein verschachteltes Drei-Punkte-Menü, kein Zeitblock-Editor — stattdessen ein einzelner großer pinker Button **„+ Termin vorschlagen"**.
+Bist du **unter 12**, legst du Termine nicht selbst an, sondern **schlägst sie vor**. Ab 12 legst du Termine selbst an wie alle anderen, und nichts davon geht an deinen Verwalter.
 
-Was passiert wenn du auf den Button tippst (oder auf einen freien Slot in der Tagesansicht):
+Unter 12 öffnet sich statt des Termin-Dialogs das Fenster **„Termin vorschlagen"** — über **„Vorschlagen"** im Menü hinter deinem Profilbild, über **„Neuer Termin"** in der Karte Termine oder über einen freien Slot in der Ansicht Tage:
 
-1. Ein einfaches Formular geht auf: **Was?**, **Datum** + **Uhrzeit**, **Wie lange?** (30 Min / 1 Std / 2 Std / Ganztags), optional eine **Notiz**.
-2. Beim Klick auf **„Senden"** geht der Vorschlag direkt an deine Eltern (oder wer dein Verwalter ist).
-3. Im Vorschlag-Dialog siehst du unten deine letzten drei Vorschläge — mit gelbem Punkt (wartet), grünem Punkt (angenommen) oder rotem Punkt (abgelehnt).
+1. Ein einfaches Formular geht auf: **Was?**, **Datum** + **Uhrzeit**, **Wie lange?** (30 Min / 1 Std / 2 Std / Ganztags) und eine **Notiz (optional)**.
+2. Beim Tipp auf **„Senden"** geht der Vorschlag direkt an deine Eltern (oder wer dein Verwalter ist). Ist noch kein Elternteil verknüpft, erscheint der Hinweis „Noch kein Elternteil verknüpft – der Vorschlag kann nicht gesendet werden."
+3. Im Vorschlag-Fenster siehst du unten **„Deine letzten Vorschläge"** (die letzten drei) — mit gelbem Punkt (Wartet auf Antwort), Punkt in der Akzentfarbe (Angenommen) oder rotem Punkt (Abgelehnt).
 
 Wenn deine Eltern den Vorschlag **annehmen**, erscheint der Termin direkt in deinem Kalender — als normaler Termin. Wenn sie ihn **ablehnen**, kommt vielleicht eine kurze Notiz dazu.
 
@@ -315,33 +328,13 @@ Wenn deine Eltern den Vorschlag **annehmen**, erscheint der Termin direkt in dei
 
 ### Kalender-Layer-Auswahl pro Kind (Eltern-Freigabe-Liste)
 
-Eltern können in den Familien-Einstellungen pro Kind festlegen, **welche Räume** das Kind im Kalender sieht. Das funktioniert wie eine Freigabe-Liste: Familie ja, Klasse 4a ja, Verein nein. Räume die Eltern nicht freigegeben haben, tauchen im Kind-Kalender nicht auf — weder im Layer-Panel noch werden ihre Termine angezeigt. Standard ist: wenn Eltern nichts einstellen, sieht das Kind alle Räume die der Eltern-Account auch sieht.
-
-### Termin anfragen — ohne den Kalender des anderen zu sehen
-
-Du brauchst einen Termin mit jemandem, willst aber nicht in seinem Kalender herumstöbern (und er nicht in deinem). Klassisches Hin-und-Her per Chat („Geht Mittwoch?" — „Nee, Donnerstag?" — „Vormittag oder nachmittags?") fällt weg.
-
-**Beispiel:** Eine Whistleblowerin will einen Journalisten anonym treffen. Sie möchte vor dem ersten Treffen weder verraten, wann sie sonst Zeit hat, noch herausfinden müssen, wann er kann — sie schickt ihm einfach drei mögliche Slots, er sucht sich einen aus oder schlägt einen anderen vor. Niemand schaut in den Kalender des anderen. Niemand legt seinen Wochenrhythmus offen.
-
-So geht's:
-
-1. **Anfragen.** Zwei Wege: (a) Im Kalender oben das Drei-Punkte-Menü → **„Termin anfragen"** öffnet den **Anfragen-Manager** (Liste deiner gesendeten und erhaltenen Anfragen); dort tippst du auf **„+ neue Anfrage"**. (b) In **Menschen** auf eine Person tippen → der orange Kalender-Knopf im Kontakt-Detail öffnet die Anfrage-Maske **direkt**. Dann wählst du einen Empfänger, fügst einen oder mehrere Vorschlags-Slots hinzu (Datum + Von-Bis-Uhrzeit), schreibst optional einen kurzen Hinweis worum's geht, und tippst **Anfragen**.
-2. **Antworten.** Wenn dich jemand anfragt, taucht oben im Kalender ein orangenes **Inbox-Symbol** mit Pending-Zähler auf. Antippen → **Liste der Anfragen** → **Öffnen**. Im Slot-Picker siehst du **deine eigenen Zeitblöcke** als farbigen Hintergrund (Arbeit, Sport, Schlaf — eben dein Lebensrhythmus aus dem Zeitblock-Editor) und dazu pro Slot eine Ampel:
-   * **Grün** — frei, der Slot fällt in „verfügbare" Zeit oder in keinen Block
-   * **Gelb** — kontextabhängig (z.B. Arbeitszeit — du entscheidest, ob du das beruflich passt)
-   * **Rot** — belegt (Konflikt mit eigenem Termin oder festes Meeting / Sport)
-3. **Drei Aktionen.** **„Slot wählen"** sagt dem Anfragenden zu — er bekommt nur den einen Slot zurück, sonst nichts. **„Ablehnen"** sagt komplett ab. **„Gegenvorschlag"** lässt dich einen anderen Zeit-Bereich vorschlagen — auch hier sieht er nur den einen Slot, kein Auszug deines Kalenders.
-4. **Outbox.** Einen eigenen „Gesendete Anfragen"-Eintrag im Drei-Punkte-Menü gibt es nicht — deine gesendeten Anfragen liegen im selben **„Termin anfragen"**-Manager (Drei-Punkte-Menü → „Termin anfragen", oder das orange Inbox-Symbol oben, wenn etwas ansteht). Dort steht der Status jeder eigenen Anfrage: Wartet auf Antwort / Slot bestätigt / Abgesagt / Gegenvorschlag erhalten. Kommt ein Gegenvorschlag rein, kannst du ihn als normalen Termin anlegen oder abermals einen Gegenvorschlag schicken.
-
-**Wichtig:** Niemand sieht je deinen Kalender. Auch nicht beim Gegenvorschlag, auch nicht durch die Hintertür. Der einzige Datenpunkt, der je den Sender erreicht, ist deine Antwort: ja/nein/Gegenvorschlag — plus der eine gewählte Slot. Welche Termine du sonst hast, wann du arbeitest, ob du krank bist — komplett unsichtbar.
-
-**Kalender-Prioritäten** (Mein Konto → Einstellungen → Alltag → „Kalender-Prioritäten") sortieren deine Layer per Drag — höhere Position = höhere Priorität. Wirkt sich auf das Konflikt-Highlight im Slot-Picker aus, wenn ein angefragter Slot mit mehreren Kalender-Schichten kollidiert (z.B. eigener Kalender + abonnierter Vereins-Kalender). Die Reihenfolge bleibt nur auf diesem Gerät — wird nicht synchronisiert.
+Eltern können in den Familien-Einstellungen pro Kind festlegen, **welche Räume** das Kind im Kalender sieht. Das funktioniert wie eine Freigabe-Liste: Familie ja, Klasse 4a ja, Verein nein. Räume die Eltern nicht freigegeben haben, tauchen im Kind-Kalender nicht auf — weder in Einstellungen → Alltag → „Haus-Termine im Alltag" noch werden ihre Termine angezeigt. Standard ist: wenn Eltern nichts einstellen, sieht das Kind alle Räume die der Eltern-Account auch sieht.
 
 ### Wenn sich Termine überschneiden — Konflikt-Management
 
-Manchmal kollidieren zwei Termine: das fest verabredete Meeting deckt sich mit dem flexiblen Sport-Slot, oder ein eingeladener Termin landet zufällig auf demselben Zeitfenster wie ein eigener. Aregoland erkennt solche Kollisionen automatisch und reicht dir in der Tages-Ansicht eine **rote Pille oben über dem Tagesraster** mit der Anzahl Konflikte. Antippen öffnet das Konflikt-Modal mit allen Pärchen.
+Manchmal kollidieren zwei Termine: das fest verabredete Meeting deckt sich mit dem flexiblen Sport-Slot, oder ein eingeladener Termin landet zufällig auf demselben Zeitfenster wie ein eigener. Aregoland erkennt solche Kollisionen automatisch und zeigt dir eine **rote Pille direkt unter der Leiste** mit der Anzahl Konflikte (z.B. „2 Termin-Konflikte"). Antippen öffnet das Konflikt-Modal mit allen Pärchen.
 
-**Im Termin-Formular** kannst du einem Termin eine Priorität geben: **Fest** (z.B. ein vereinbartes Treffen — bleibt stehen) oder **Flexibel** (kann verschoben werden — Default). Liegt dein neuer Termin in einem Zeitblock vom Typ „Festes Meeting" (siehe Zeitblock-Editor in Welle B), schlägt die App **Fest** automatisch vor und blendet einen kleinen Hinweis ein — du kannst das jederzeit überstimmen. Eine dritte Variante **Vorschlag** wird intern für noch nicht bestätigte Slot-Anfragen aus Sub a verwendet und nicht direkt im Form gewählt.
+**Im Termin-Formular** kannst du einem Termin eine Priorität geben: **Fest** (z.B. ein vereinbartes Treffen — bleibt stehen) oder **Flexibel** (kann verschoben werden — Default). Darunter steht, was das bewirkt: *„Überschneiden sich zwei Termine, schlägt der Alltag vor, den flexiblen zu verschieben — nicht den festen. Von selbst wird nichts verschoben."* Die Priorität gilt nur für dich — deine Eingeladenen sehen sie nicht. Liegt dein neuer Termin in einem Zeitblock, dessen Typ **„Fester Termin (hat Vorrang)"** trägt (z.B. „Festes Meeting", siehe „Zeitblöcke einrichten"), schlägt die App **Fest** automatisch vor und blendet den Hinweis „Automatisch fest (Block)" ein — du kannst das jederzeit überstimmen. Eine eigene Reihenfolge für deine Kalender gibt es nicht: was Vorrang hat, entscheidet allein Fest oder Flexibel am Termin.
 
 **Pro Pärchen** im Konflikt-Modal hast du vier Aktionen:
 
@@ -392,7 +385,7 @@ Wer sieht die Eingeladenen-Liste eines Termins?
 Du als Einlader siehst die Liste mit Status. Eingeladene sehen die anderen Eingeladenen aktuell **nicht** standardmäßig. Privatsphäre-Optionen rund um Einladungen werden ausgebaut.
 
 Kann ich einen Termin als „privat" oder „beschäftigt" markieren?
-„Privat" ja: im Termin-Dialog gibt es einen Schalter „Privat (nur ich sehe diesen Termin)" — der Termin bleibt komplett lokal, andere sehen ihn gar nicht (siehe „Privater Termin"). Neue Termine starten mit „Privat" **an**. Eine „Frei/Beschäftigt"-Sicht für einzelne Personen (mit „Geblockt 14:00–15:30"-Anzeige) ist ebenfalls schon möglich — du gibst gezielt frei, wer den Termin sehen darf, alle anderen sehen nur „Geblockt".
+Ja, mit dem Schalter **„Nur als „belegt" zeigen"** im Termin-Dialog (bei neuen Terminen standardmäßig an). Eingeladen wird trotzdem jeder, den du auswählst. Unter **„Wer darf den Inhalt sehen?"** legst du fest, wer Titel und Ort sieht — anfangs ist dort niemand angehakt; wer keinen Haken hat, sieht nur „Geblockt 14:00–15:30". Im .ics-Export erscheint so ein Termin nur als „belegt" (siehe „Nur als belegt zeigen").
 
 Ich habe einen Termin gelöscht — ist er weg?
 Ja, lokal sofort. Im Backup (sofern älter) ist er aber drin. Wiederherstellen geht nur über das Einspielen eines älteren Backups.
@@ -401,78 +394,44 @@ Was bedeuten die Punkte neben den Eingeladenen?
 Zugesagt = Akzentfarbe (standardmäßig blau, anpassbar), Vielleicht = gelb, Abgesagt = rot, Noch nicht geantwortet = grau.
 
 Mein Geburtstag wird nicht erinnert — warum?
-Prüfe: hast du in dem Geburtstags-Eintrag eine Erinnerungs-Vorgabe gesetzt (z.B. „1 Tag vorher")? Und ist der Browser zum erwarteten Zeitpunkt offen? Erinnerungen werden vom Service Worker zugestellt — bei komplett geschlossenem Browser greift sie erst beim nächsten Browser-Start.
+Prüfe in Mein Konto → Einstellungen → Alltag → „Geburtstage": Ist **„Geburtstage in Alltag zeigen"** an (aus heißt: keine Erinnerung)? Steht unter **Erinnerungen** mindestens eine Zeile (z.B. „1 Tag vorher")? Und ist der Browser zum erwarteten Zeitpunkt offen? Erinnerungen werden vom Service Worker zugestellt — bei komplett geschlossenem Browser greift sie erst beim nächsten Browser-Start.
 
 Wie unterscheide ich persönliche Termine von Familien-Terminen?
-Persönliche Termine haben deine selbst gewählten Farben. Termine aus Räumen kommen in der Raum-Farbe. Im Layer-Panel kannst du Raum-Layer aus-/anschalten.
+Persönliche Termine haben deine selbst gewählten Farben. Termine aus Räumen kommen in der Raum-Farbe. In Mein Konto → Einstellungen → Alltag → „Haus-Termine im Alltag" schaltest du Haus-Layer aus und an.
 
 Kann ich den Kalender mit einem externen Kalender (Google, iCal) synchronisieren?
 Fortlaufende Synchronisation: nein — bewusst, wir wollen die Hoheit auf Aregoland-Geräten halten. **Einmaliger Import** einer `.ics`-Datei aus Google/Outlook/Apple geht aber: **Mein Konto → Einstellungen → Alltag → „Aus Datei importieren (.ics)"** — siehe Abschnitt oben. iCal-Export läuft am gleichen Ort über „In Datei exportieren (.ics)".
 
 Wie entferne ich einen Geburtstag wieder?
-Im Kalender auf die Geburtstags-Pille tippen — der Geburtstags-Manager öffnet sich direkt aufgeklappt mit dem Eintrag oben. Über das Mülleimer-Symbol am Listen-Item wird der Eintrag nach Bestätigung gelöscht.
+Einen selbst eingetragenen: in Mein Konto → Einstellungen → Alltag → „Geburtstage" unter **Selbst eingetragen** auf das Kreuz neben dem Namen tippen und bestätigen (ein Tipp auf den Geburtstag im Kalender bringt dich direkt dorthin). Der Geburtstag eines Kontakts kommt vom Kontakt selbst — dort änderst du ihn. Willst du gar keine Geburtstage sehen, schalte „Geburtstage in Alltag zeigen" aus.
 
 Werden Geburtstage automatisch jedes Jahr angezeigt?
 Ja. Geburtstag wird als MM-DD gespeichert und jährlich gezeigt. Wenn der Jahrgang dabei ist, kommt das Alter dazu.
 
 Kann jemand sehen, wann ich frei bin?
-Nein — niemand sieht je deinen Kalender. Aber jemand kann **Termine anfragen**: Du bekommst Slot-Vorschläge und entscheidest selbst, was du daraus machst.
-
-Wie frage ich jemanden für einen Termin an?
-Zwei Wege. Im Kalender oben das Drei-Punkte-Menü → „Termin anfragen". Oder: in einem Kontakt-Detail (Menschen → Person antippen) auf den orange Kalender-Knopf. Dann wählst du einen oder mehrere Vorschlags-Slots (Datum + Zeit-Bereich), schreibst optional kurz wozu, und schickst. Der andere bekommt die Anfrage und entscheidet.
-
-Wie entscheide ich über eine eingehende Termin-Anfrage?
-Wenn jemand dich anfragt, taucht oben im Kalender ein orange-Inbox-Symbol mit Zähler auf. Antippen öffnet die Liste, dort „Öffnen". Du siehst pro Slot einen kleinen Block-Hintergrund (deine eigenen Zeitblöcke aus dem Lebensrhythmus) und einen Punkt: **grün** = frei, **gelb** = passt vielleicht (z.B. Arbeitszeit, je nachdem), **rot** = belegt. Drei Aktionen: **„Slot wählen"** sagt dem Anfragenden zu (er bekommt nur den einen Slot zurück, sonst nichts), **„Ablehnen"** sagt komplett ab, **„Gegenvorschlag"** lässt dich einen anderen Slot anbieten.
-
-Sieht der andere meinen Kalender?
-Nein. Niemals. Er sieht ausschließlich deine Antwort: ja/nein/Gegenvorschlag. Welche Termine du sonst hast, ob du krank bist, ob du Sport hast — komplett unsichtbar. Auch bei „Gegenvorschlag" siehst du nur den einen Slot, den er angeboten hat — kein Auszug seines Kalenders.
-
-Was bringt die Drag-Sort-Liste „Kalender-Prioritäten"?
-Wenn ein angefragter Slot mit mehreren deiner Kalender kollidiert (z.B. eigener + abonnierter Vereins-Kalender), entscheidet die Reihenfolge, welcher Konflikt im Slot-Picker hervorgehoben wird. Eigener Kalender steht oben, danach kannst du selbst sortieren. Bleibt nur auf diesem Gerät — wird nicht synchronisiert.
-
-Was passiert, wenn der andere offline ist?
-Anfrage und Antwort werden lokal gepuffert und losgeschickt, sobald die Verbindung wieder da ist — wie bei normalen Termin-Einladungen.
+Nein — niemand sieht deinen Kalender. Wer einen Termin mit dir hat, bekommt ihn als Einladung; bei „Nur als „belegt" zeigen" und abgehaktem Inhalt nur als „Geblockt"-Zeitfenster. Ein eigenes „Termin anfragen" gibt es nicht mehr — wer jemanden dabeihaben will, lädt ihn im Termin ein.
 
 Was, wenn sich zwei meiner Termine überschneiden?
-Aregoland erkennt das automatisch. Über deinem Tagesraster taucht eine rote Pille auf: „2 Termin-Konflikte" o.ä. Antippen öffnet ein Modal mit allen kollidierenden Pärchen. Pro Pärchen siehst du beide Termine, die Art des Konflikts (z.B. „Fest vs. Flexibel") und einen System-Vorschlag — z.B. den flexiblen Termin zu verschieben.
+Aregoland erkennt das automatisch. Unter der Leiste taucht eine rote Pille auf: „2 Termin-Konflikte" o.ä. Antippen öffnet ein Modal mit allen kollidierenden Pärchen. Pro Pärchen siehst du beide Termine, die Art des Konflikts (z.B. „Fest vs. Flexibel") und einen System-Vorschlag — z.B. den flexiblen Termin zu verschieben.
 
 Welche Aktionen habe ich pro Konflikt?
 Vier Buttons:
 * **Annehmen** — beide Termine bleiben, du nimmst die Überschneidung in Kauf.
 * **Ablehnen** — bei einem eingeladenen Termin: du sagst dem Organizer ab. Bei einem eigenen Termin mit Eingeladenen: alle Eingeladenen bekommen automatisch eine Absage-Nachricht.
-* **Alternative vorschlagen** — kleine Form mit Datum/Uhrzeit/Dauer, du schickst einen Gegenvorschlag an den Organizer (oder die Eingeladenen). Sie sehen den Vorschlag im Konflikt-Modal und können ihn mit einem Klick übernehmen.
+* **Alternative** — kleine Form mit Datum/Uhrzeit/Dauer, du schickst einen Gegenvorschlag an den Organizer (oder die Eingeladenen). Sie sehen den Vorschlag im Konflikt-Modal und können ihn mit einem Klick übernehmen.
 * **Ignorieren** — Konflikt bleibt versteckt, kommt nicht mehr in der Pille hoch.
 
 Wann ist ein Termin „fest" und wann „flexibel"?
-Im Termin-Dialog gibt es eine Pille „Priorität" mit zwei Knöpfen: **Fest** (z.B. Arzttermin, Meeting mit Chef — soll nicht verschoben werden) und **Flexibel** (Default — kann zur Not weichen). Wenn der Termin in einen deiner Zeitblöcke vom Typ „Festes Meeting" fällt, schlägt Aregoland automatisch „Fest" vor (kleines „Automatisch fest"-Hinweis-Schildchen) — das kannst du jederzeit überschreiben.
+Im Termin-Dialog gibt es eine Pille „Priorität" mit zwei Knöpfen: **Fest** (z.B. Arzttermin, Meeting mit Chef — soll nicht verschoben werden) und **Flexibel** (Default — kann zur Not weichen). Überschneiden sich zwei Termine, schlägt Aregoland vor, den flexiblen zu verschieben — nicht den festen; von selbst wird nichts verschoben. Wenn der Termin in einen deiner Zeitblöcke vom Typ „Festes Meeting" fällt, schlägt Aregoland automatisch „Fest" vor (kleiner Hinweis „Automatisch fest (Block)") — das kannst du jederzeit überschreiben.
 
 Was passiert, wenn jemand einen Gegenvorschlag schickt?
 Du siehst ihn oben im Konflikt-Modal, mit dem neuen Datum, der Uhrzeit und einer optionalen Notiz. Mit **Übernehmen** wird dein Termin direkt auf den vorgeschlagenen Slot verschoben — alle deine Geräte ziehen automatisch nach. **Verwerfen** lässt den Vorschlag in der Inbox verschwinden, dein Termin bleibt unverändert.
 
-## Alles nachschauen — Termine, Aufgaben, Listen von A bis Z
-
-Früher führten die Menü-Einträge nur zum Anlegen. Jetzt öffnet das **Drei-Punkte-Menü** oben je einen kompletten Überblick:
-
-* **„Termine"** → alle deine Termine
-* **„Aufgaben"** → alle deine Aufgaben
-* **„Listen"** → alle deine Listen
-
-Jeder Überblick ist ein **durchgehender Zeitstrahl**: **Vergangenes und Erledigtes oben, Kommendes unten**. Genau in der **Mitte**, bei „jetzt", sitzt der Knopf zum Neu-Anlegen (**„+ Neuer Termin"** / **„+ Neue Aufgabe"** / **„+ Neue Liste"**). Beim Öffnen springt die Ansicht automatisch auf „jetzt", sodass du sofort den Übergang von Vergangenem zu Kommendem siehst — nach oben scrollst du in die Vergangenheit, nach unten in die Zukunft.
-
-So findest du endlich alles an einem Ort — auch die Aufgabe für übermorgen oder den Termin von letzter Woche, ohne dich erst durch die Tage klicken zu müssen.
-
-**Wie sortiert wird:**
-* **Termine** nach ihrem Datum. Wiederkehrende Termine erscheinen als **ein** Eintrag — an ihrem nächsten Vorkommen ab heute.
-* **Aufgaben**: oben die erledigten (nach Erledigungs-Datum), unten die offenen (nach Fälligkeitsdatum). Aufgaben ohne Fälligkeitsdatum oder überfällige sitzen direkt an „jetzt" — sie rollen ja täglich mit.
-* **Listen** stehen der Reihe nach, wie du sie angelegt hast (Listen hängen an keinem Datum).
-
-**Antippen führt zum Eintrag:** Tippst du im Überblick auf einen Termin, öffnet sich seine Detail-Ansicht; bei einer Aufgabe oder Liste springst du in die Tagesansicht und der Bearbeiten-Editor geht direkt auf. Der Überblick schließt sich dabei.
-
 ## Aufgaben & Listen anlegen, ändern, löschen
 
-Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und **Listen**. Beide pflegst du über denselben Sheet-Editor wie Termine — von unten ins Bild geschoben, mit „Speichern", „Abbrechen" und (im Bearbeiten-Modus) „Löschen". **Neu anlegen** geht an zwei Stellen: in der Mitte der jeweiligen Gesamt-Liste (Drei-Punkte-Menü → „Aufgaben" bzw. „Listen", siehe „Alles nachschauen" oben) über den Knopf bei „jetzt", oder direkt in der Tagesansicht über den „+ Neue Aufgabe"- bzw. „+ Neue Liste"-Knopf am Fuß der jeweiligen aufgeklappten Sektion.
+In der Ansicht Alltag gibt es neben den Terminen zwei eigene Karten: **Aufgaben** und **Listen**. Beide pflegst du über denselben Sheet-Editor wie Termine — von unten ins Bild geschoben, mit „Speichern", „Abbrechen" und (im Bearbeiten-Modus) „Löschen". **Neu anlegen** geht direkt in der Ansicht Alltag über den Knopf **„Neue Aufgabe"** bzw. **„Neue Liste"** in der jeweiligen aufgeklappten Karte. Eine Gesamt-Liste aller Termine, Aufgaben oder Listen gibt es nicht mehr.
 
-**Eine Aufgabe anlegen.** Über den Knopf **„+ Neue Aufgabe"** — in der Mitte der Gesamt-Liste Aufgaben (Drei-Punkte-Menü → „Aufgaben") oder am Fuß der Aufgaben-Sektion in der Tagesansicht. Der Editor öffnet sich:
+**Eine Aufgabe anlegen.** Über den Knopf **„Neue Aufgabe"** in der Karte Aufgaben. Der Editor öffnet sich:
 
 * **Titel** — die einzige Pflicht. Z.B. „Spülmaschine ausräumen".
 * **Fälligkeitsdatum** — optional. Lässt du es leer, rollt die Aufgabe automatisch mit auf den nächsten Tag, bis sie erledigt ist (kein Verfall, keine Liste „verpasst"). Setzt du ein Datum, taucht die Aufgabe ab dann in der Tagesliste auf.
@@ -484,11 +443,11 @@ Im Alltag-Tab gibt es unter den Terminen zwei eigene Bereiche: **Aufgaben** und 
 * **Hängt ab von …** — optional. Du kannst eine Aufgabe von einer anderen abhängig machen oder Unter-Aufgaben anhängen (erst speichern, dann die Unter-Aufgaben hinzufügen).
 * **Beschreibung** — optional. Mehrzeilige Notiz für Details („Werkzeug einpacken, Akku laden").
 
-Die hier eingestellte **Erinnerung** ist ein gezielter Wecker für genau diese Aufgabe — sie kommt zusätzlich zum automatischen 11-Uhr-Stupser (siehe „Aufgaben-Erinnerung" unten), der unabhängig davon weiterläuft.
+Die hier eingestellte **Erinnerung** ist ein gezielter Wecker für genau diese Aufgabe — sie kommt zusätzlich zum 11-Uhr-Stupser, falls du den eingeschaltet hast (siehe „Aufgaben-Erinnerung" unten).
 
-**Eine Aufgabe ändern oder löschen.** Tipp einfach auf eine bestehende Aufgabe — der gleiche Editor öffnet sich mit den aktuellen Werten. Ändere, was du willst, und speichere. **Löschen** ist links unten im Editor und zweistufig: erster Klick zeigt „Wirklich löschen?", zweiter Klick führt aus. Direkte Aktions-Icons in der Zeile gibt es nicht mehr — der Editor ist der eine Weg, was zu ändern oder zu entfernen.
+**Eine Aufgabe ändern oder löschen.** Tipp einfach auf eine bestehende Aufgabe — der gleiche Editor öffnet sich mit den aktuellen Werten. Ändere, was du willst, und speichere. **Löschen** ist links unten im Editor. Es fragt in einem Fenster zweimal: erst „Löschen", dann „Ja, löschen". Wo vorher „Löschen" stand, steht danach ein grünes „Abbrechen" — ein versehentlicher Doppel-Tipp bricht also ab. Direkte Aktions-Icons in der Zeile gibt es nicht mehr — der Editor ist der eine Weg, was zu ändern oder zu entfernen.
 
-**Eine Liste anlegen.** Über den Knopf **„+ Neue Liste"** — in der Mitte der Gesamt-Liste Listen (Drei-Punkte-Menü → „Listen") oder am Fuß der Listen-Sektion in der Tagesansicht. Der Editor öffnet sich — nur ein Titel, Speichern. Beispiele: „Wocheneinkauf", „Reise-Checkliste", „Geschenkideen". Listen sind global, hängen nicht an einem Tag.
+**Eine Liste anlegen.** Über den Knopf **„Neue Liste"** in der Karte Listen. Der Editor öffnet sich — Titel eingeben, Speichern (zur Einkaufsliste siehe „Einkaufsliste" unten). Beispiele: „Wocheneinkauf", „Reise-Checkliste", „Geschenkideen". Listen sind global, hängen nicht an einem Tag.
 
 **Eine Liste umbenennen oder löschen.** Tipp auf den **Listen-Header** (also die Zeile mit dem Titel oben in jeder Liste). Wieder derselbe Editor: Titel ändern, Speichern. **Löschen** ist auch hier zweistufig. **Wichtig:** beim Löschen einer Liste werden die enthaltenen Aufgaben **nicht** gelöscht — sie werden zu freistehenden Aufgaben und tauchen wieder direkt in der Top-Aufgabenliste auf.
 
@@ -505,7 +464,7 @@ Diese zwei laufen weiter ohne Editor-Umweg — der Editor ist für „mehr als n
 
 Jede Aufgabe hat eine **Priorität von 1 bis 10** — du wählst sie im Editor, direkt unter dem Fälligkeitsdatum. Höher heißt wichtiger; wenn du nichts einstellst, steht sie auf **5 (normal)**. Die Priorität hilft dir nur beim Ordnen — sie zwingt zu nichts.
 
-**Was die Priorität bewirkt:** Der Aufgaben-Bereich im Alltag-Tab zeigt **höchstens 3 offene Aufgaben**, die wichtigsten zuerst. Hast du mehr, steht darunter eine Zeile **„+N weitere"** — nichts geht verloren, der Zähler oben („X offen · Y insgesamt") zählt weiter alles. Hast du nur 1 oder 2 Aufgaben, siehst du genau die. Heute Erledigte bleiben sichtbar und hängen unter den Offenen. In deinen **Listen** ändert sich nichts — dort bleibt deine eigene Reihenfolge.
+**Was die Priorität bewirkt:** Die Karte Aufgaben in der Ansicht Alltag zeigt **höchstens 3 offene Aufgaben**, die wichtigsten zuerst. Hast du mehr, steht darunter eine Zeile **„+N weitere Aufgaben"** — nichts geht verloren, der Zähler oben („X offen · Y insgesamt") zählt weiter alles. Hast du nur 1 oder 2 Aufgaben, siehst du genau die. Heute Erledigte bleiben sichtbar und hängen unter den Offenen. In deinen **Listen** ändert sich nichts — dort bleibt deine eigene Reihenfolge.
 
 **„Mit Prio?" — wird von allein wichtiger.** Bei Aufgaben mit **Wiederholung** gibt es im Editor einen Schalter „Mit Prio?". Schaltest du ihn ein, steigt die Priorität automatisch um 1, wenn ein Fälligkeitstermin verstreicht, ohne dass du erledigt hast — pro verpasstem Termin eins höher, höchstens bis 10. Beispiel: „Rasen mähen, alle 2 Wochen" mit Priorität 5 — zwei Termine verpasst, und sie steht mit 7 weiter oben in der Liste. Sobald du **erledigst**, springt sie auf deine eingestellte Priorität zurück. Deine Einstellung im Editor bleibt dabei unangetastet — der Editor zeigt dir dann zusätzlich „Aktuell wirksam: X". Aufgaben ohne Wiederholung oder ohne Fälligkeitsdatum steigen nie von allein — „Dachboden aufräumen" darf liegen bleiben.
 
@@ -513,12 +472,14 @@ Jede Aufgabe hat eine **Priorität von 1 bis 10** — du wählst sie im Editor, 
 
 ## Aufgaben-Erinnerung (kleine Erinnerungs-Stupser)
 
-Wenn du Aufgaben in deiner Tagesliste hast (z.B. „Spülmaschine ausräumen", „Mail an Schule") und sie offen liegen, kommt einmal am Tag um 11 Uhr ein kurzer Push: ein freundlicher Hinweis, keine Mahnung. Du brauchst die App nicht offen zu haben — wie bei Termin-Erinnerungen reicht der Service-Worker im Hintergrund.
+Der **„Tägliche Anstupser"** ist ein eigener Schalter in **Mein Konto → Einstellungen → Benachrichtigungen**, Abschnitt **„Aufgaben & Listen"**. Er ist **aus, solange du ihn nicht einschaltest**.
+
+Ist er an und liegen Aufgaben in deiner Tagesliste offen (z.B. „Spülmaschine ausräumen", „Mail an Schule"), kommt jeden Tag um 11 Uhr ein kurzer Push — eine Meldung je offener Aufgabe: ein freundlicher Hinweis, keine Mahnung. Du brauchst die App nicht offen zu haben — wie bei Termin-Erinnerungen reicht der Service-Worker im Hintergrund.
 
 Wann kommt der Nudge?
 * Aufgabe ist auf **offen** (nicht erledigt, nicht geschnoozt).
 * Aufgabe hat **kein Fälligkeitsdatum** oder ihr Fälligkeitsdatum liegt **heute oder in der Vergangenheit**. Aufgaben mit Fälligkeit in der Zukunft werden nicht genudged — die Erinnerung startet erst, wenn der Tag erreicht ist.
-* Du hast die Aufgabe nicht **geschnoozt**. Wenn du auf „Später" tippst und einen Zeitpunkt wählst, kommt bis dahin kein Nudge.
+* Du hast die Aufgabe nicht **geschnoozt**. Wenn du sie verschiebst (z.B. „Auf morgen"), kommt bis dahin kein Nudge.
 
 Was steht drin?
 Der Tonfall variiert je nachdem, wie lange die Aufgabe schon liegt — und wechselt täglich, damit es nicht eintönig wird. Beispiele:
@@ -533,7 +494,7 @@ Auf welchen Geräten kommt der Push?
 Auf jedem Gerät, auf dem du Aregoland geöffnet hast und die Push-Berechtigung erteilt hast. Aufgaben werden lokal pro Gerät geplant — kein Server schickt dir den Push, keine Cloud sieht deine Aufgaben-Titel. Wenn du auf einem Gerät erledigst, ziehen die anderen beim nächsten Öffnen nach.
 
 Push abschalten?
-Im Browser: Benachrichtigungs-Berechtigung für Aregoland entziehen — dann kommt gar kein Push (auch nicht für Termine). Für den 11-Uhr-Stupser selbst gibt es keinen eigenen Schalter — er hängt allein an der Push-Berechtigung. In den Benachrichtigungs-Einstellungen gibt es zwar Schalter **„Aufgaben"** und **„Termine"**, die betreffen aber nur **geteilte** Aufgaben/Termine (Einladungen und Status-Änderungen von anderen), nicht diesen persönlichen Stupser.
+Den 11-Uhr-Stupser schaltest du mit **„Täglicher Anstupser"** in Mein Konto → Einstellungen → Benachrichtigungen → „Aufgaben & Listen" aus; schon geplante Stupser werden dann gestrichen. Die anderen Schalter in diesem Abschnitt betreffen nur **geteilte** Aufgaben und Listen (Aktivität von anderen). Entziehst du im Browser die Benachrichtigungs-Berechtigung für Aregoland, kommt gar kein Push mehr (auch nicht für Termine).
 
 ## Aufgaben & Listen mit anderen teilen — Pro-Person-Status
 
@@ -565,7 +526,7 @@ Eine Aufgabe oder eine ganze Liste muss nicht bei dir bleiben. Du kannst beides 
 
 ## Einkaufsliste
 
-Eine gemeinsame Einkaufsliste für den Haushalt — halb füllt sie sich von selbst aus deinem Essensplan, halb wirfst du von Hand rein, was fehlt. **Öffnen:** im Alltag oben das **Drei-Punkte-Menü** → **„Einkaufsliste"**.
+Eine gemeinsame Einkaufsliste für den Haushalt — halb füllt sie sich von selbst aus deinem Essensplan, halb wirfst du von Hand rein, was fehlt. **Wo:** Die Einkaufsliste steht in der Ansicht Alltag in der Karte **Listen**. Angelegt wird sie wie eine Liste: **„Neue Liste"** → bei **Art** **„Einkaufsliste"** wählen → **„Einkaufsliste anlegen"**. Es gibt eine Einkaufsliste; hast du schon eine, sagt dir der Editor das. Teilen und den Vorrat stellst du über den Stift an der Liste ein („Einkaufsliste bearbeiten").
 
 **Woher die Einträge kommen.** Zwei Quellen, eine Liste:
 
@@ -576,7 +537,7 @@ Eine gemeinsame Einkaufsliste für den Haushalt — halb füllt sie sich von sel
 
 **„Hab ich immer da".** Neben jedem Eintrag sitzt ein kleiner Vorrats-Haken (Kisten-Symbol). Tippst du ihn, wandert die Sache in deinen Vorrat und kommt **nie wieder** von selbst auf die Liste — praktisch für Salz, Öl, Mehl, die sonst jede Woche neu draufstünden. Unten in der Liste siehst du deinen Vorrat und kannst einen Namen wieder freigeben.
 
-**Mit dem Haushalt teilen.** Oben in der Liste unter **„Mit dem Haushalt teilen"** nimmst du Kontakte dazu. Wen du dazunimmst, bekommt zuerst die Annehmen-Frage (siehe **Menschen → Wenn jemand etwas mit dir teilt**); nach dem Annehmen sehen alle Beteiligten **dieselbe** Liste — trägt einer etwas ein, taucht es bei den anderen auf.
+**Mit dem Haushalt teilen.** Über den Stift an der Liste, unter **„Mit dem Haushalt teilen"** → **„Person hinzufügen"**, nimmst du Kontakte dazu. Wen du dazunimmst, bekommt zuerst die Annehmen-Frage (siehe **Menschen → Wenn jemand etwas mit dir teilt**); nach dem Annehmen sehen alle Beteiligten **dieselbe** Liste — trägt einer etwas ein, taucht es bei den anderen auf.
 
 **Abhaken beim Einkaufen — mit Name.** Legst du im Laden „Milch" in den Wagen, tippst du den Haken links an der Zeile. Die anderen sehen dann **„Gekauft: Anna"** — so weiß jeder, dass sich schon jemand kümmert. Haken **zwei** dasselbe ab (weil beide gleichzeitig unterwegs waren), stehen beide Namen dran plus ein kleiner Hinweis **„Doppelkauf?"** — damit fällt so ein Missgeschick wenigstens auf. Der Haken ist dein eigener: er zeigt an, dass **du** es gekauft hast.
 

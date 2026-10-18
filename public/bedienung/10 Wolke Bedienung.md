@@ -16,15 +16,16 @@ Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** b
 * **Automatisch ins Nest aufnehmen** — neue Fotos und Videos landen automatisch in deiner Wolke (standardmäßig an)
 * **Papierkorb** verwalten — gelöschte Dateien zurückholen oder endgültig wegräumen
 * **Versionen** einer Datei sehen — frühere Stände zurückholen
-* **Haus-Wolke** nutzen — gemeinsamer Datei-Bereich in Familie, Schule, Verein
+* **Haus-Wolke** nutzen — gemeinsamer Datei-Bereich in Schule, Verein, Firma
 
 ## Erste Schritte
 
-Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal fragt die App: „Wo soll deine Wolke leben?" Es gibt drei Wege:
+Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal fragt die App: „Wo soll deine Wolke leben?" Heute gibt es zwei Wege:
 
-* **Eigener PC** — die App zeigt dir Knöpfe für **Windows** und **Linux**. Du lädst die Aregoland-App für den PC herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
-* **Google Drive** — du verbindest dein Google-Konto. Aregoland verschlüsselt deine Dateien, bevor sie hochgeladen werden; Google sieht nur unlesbaren Daten-Brei.
-* **Eigener Server** — für Technik-Affine: NAS, Raspberry Pi, Heim-Server, ein Speicher-Dienst (S3, WebDAV) oder deine eigene **NextCloud**. NextCloud ist kein eigener Knopf im Setup, sondern läuft über diesen Weg.
+* **„Auf deinem PC"** — die App zeigt dir Knöpfe für **„Aregoland für Windows"** und **„Aregoland für Linux"**. Du lädst die Aregoland-App für den PC herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
+* **„Eigener Server (für Technik-affine)"** — NAS, Raspberry Pi, Heim-Server, ein Speicher-Dienst (S3, WebDAV) oder deine eigene **NextCloud**. NextCloud ist kein eigener Knopf im Setup, sondern läuft über diesen Weg. Aregoland legt dafür einen ersten Ordner „Meine Wolke" an, und du trägst dort deinen Server ein.
+
+Ein dritter Weg, **„Mit deinem Google-Konto verbinden"** (Google Drive), erscheint erst, wenn Aregoland die Google-Anbindung freigeschaltet hat — derzeit ist er nicht da. In der PC-App gibt es ihn auch dann nicht. Aregoland würde deine Dateien auch dort vor dem Hochladen verschlüsseln; Google sähe nur unlesbaren Daten-Brei.
 
 (Microsoft/OneDrive ist derzeit nicht dabei.)
 
@@ -85,7 +86,11 @@ Diese **eine** Wahl gilt für alles: Fotos und Videos aus dem Chat und dem Tageb
 
 Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab.
 
+Hast du ein Gerät aus deinem Konto entfernt und nutzt ein Nest, verbinde das Nest danach neu. Es kennt sonst den neuen Kontoschlüssel nicht und nimmt nichts mehr an.
+
 **Automatisch ins Nest aufnehmen** — pro Bereich legst du fest, ob neue Sachen von selbst ins Nest wandern: **Fotos** und **Videos** sind standardmäßig **an**, **Dokumente** aus. So landen neue Aufnahmen vom Handy automatisch verschlüsselt in deiner Wolke; Aregoland zeigt sie in der Galerie-Ansicht (Raster mit Vorschau, nach Datum sortiert). Gezählt wird ab dem Einschalten — ältere Aufnahmen nimmst du über die Stapel-Auswahl dazu.
+
+**Im Browser** zeigt das Nest nur die Bereiche **Menschen** und **Alltag**. Fotos, Videos und Dokumente — samt den Schaltern zum automatischen Aufnehmen — gibt es nur in der Aregoland-App; im Browser steht dazu der Hinweis „Fotos, Videos und Dokumente stellst du in der Aregoland-App ein — im Browser geht das aus Sicherheitsgründen nicht."
 
 **Wo was liegt**, regelt die eine Geräte-Wahl von oben („behalten / nur Vorschau") — das stellst du nicht mehr für jede Art einzeln ein.
 
@@ -101,8 +106,9 @@ Du bekommst eine **ZIP-Datei**. Darin:
 
 * **`daten.json`** — deine Profile, Kontakte, Termine, Chats und Einstellungen. Ein offenes Format, das jedes Programm lesen kann.
 * Ein Ordner **`medien`** — deine Fotos, Videos und Sprachnachrichten als echte Dateien, die du direkt ansehen und anhören kannst.
+* **`auskunft.txt`** — die Auskunft nach DSGVO (Zwecke, Empfänger, Speicherdauer, deine Rechte und mehr) als lesbarer Text. Sie steht auch in `daten.json`, hier findest du sie aber ohne tausende Zeilen drumherum.
 
-Ist zu einer Nachricht ein Bild oder eine Sprachnachricht **nicht mehr da** (gelöscht, verdrängt), steht das schwarz auf weiß in einer Liste **`fehlende-medien.txt`** im Archiv — nichts wird still weggelassen.
+Ist zu einer Nachricht ein Bild oder eine Sprachnachricht **nicht mehr da** (gelöscht, verdrängt), steht das schwarz auf weiß in einer Liste **`fehlende-medien.txt`** im Archiv — nichts wird still weggelassen. Konnte ein Teil deiner Daten beim Export nicht geholt werden (etwa vom Server), steht das ebenso in **`fehlende-daten.txt`**.
 
 Ein paar Sachen bleiben mit Absicht draußen — deine Schlüssel etwa, die dein Gerät nie verlassen dürfen. Auch die stehen im Archiv, in **`nicht-im-export.txt`**, jede mit dem Grund dabei. Anders als bei fehlenden Medien hilft dort ein zweiter Versuch nicht: die Entscheidung fällt jedes Mal gleich aus.
 
@@ -114,15 +120,15 @@ Eine Übersicht **wo was liegt** findest du unter **Mein Konto → Einstellungen
 
 ## Wolke pro Haus
 
-Räume haben ihre eigene Wolke — die Haus-Wolke. Wenn du Mitglied eines Hauses bist (Familie, Schule, Verein, Praxis), findest du die Haus-Wolke im Raum unter dem Tab „Dateien". Wer was sehen oder ändern darf, regelt die Verwaltung des Hauses.
+Räume haben ihre eigene Wolke — die Haus-Wolke. Wenn du Mitglied eines Hauses bist (Schule, Verein, Firma, Praxis), findest du die Haus-Wolke im Raum unter dem Tab „Dateien". Wer was sehen oder ändern darf, regelt die Verwaltung des Hauses.
 
 **Beispiel Arztpraxis**: Die Praxis hat einen Aregoland-Knoten und eine Praxis-Wolke auf ihrem eigenen Server. Nach jeder Behandlung legt sie eine Kopie deiner Akte in deine private Patient-Wolke ab. Du hast volle Kontrolle: ansehen, kopieren, weiterleiten, an einen anderen Arzt schicken. Die Praxis-Kopie bleibt zur gesetzlichen Aufbewahrungspflicht bei der Praxis, deine Kopie gehört dir.
 
 ## Papierkorb
 
-Wenn du eine Datei löschst, landet sie erst im Papierkorb — sie ist nicht sofort weg. Du kannst sie zurückholen oder endgültig wegräumen. Aregoland leert den Papierkorb nie automatisch — du entscheidest wann.
+Wenn du eine Datei löschst, landet sie erst im Papierkorb — sie ist nicht sofort weg. Die App fragt vorher: „Soll die Datei „…" in den Papierkorb verschoben werden?" Du kannst sie später zurückholen oder endgültig wegräumen. Beim zweiten Nachfragen steht deshalb nicht „Das lässt sich nicht rückgängig machen.", sondern: „Die Datei kommt in den Papierkorb. Dort kannst du sie mit „Wiederherstellen" zurückholen." In der Wolke eines Hauses kommt sie in den Papierkorb des Hauses; zurückholen kann sie dort, wer die Lösch-Rolle hat. „Nicht rückgängig" sagt die App nur, wenn wirklich etwas für immer weg ist: bei „Endgültig löschen", „Alles endgültig löschen" und beim Löschen eines ganzen Ordners. Aregoland leert den Papierkorb nie automatisch — du entscheidest wann.
 
-Den Papierkorb findest du auf der obersten Wolke-Ebene als eigenen Listen-Eintrag. Pro Datei gibt es einen „Zurückholen"-Knopf und einen „Endgültig löschen"-Knopf. Oben in der Liste „Alles endgültig löschen".
+Den Papierkorb findest du auf der obersten Wolke-Ebene als eigenen Listen-Eintrag. Pro Datei gibt es einen Knopf **„Wiederherstellen"** und einen Knopf **„Endgültig löschen"**. Oben in der Liste **„Alles endgültig löschen"**. Gibt es den Ordner, aus dem die Datei kam, nicht mehr, lässt sie sich nicht wiederherstellen.
 
 Ein ganzer Ordner, den du löschst, ist sofort weg (auch was schon im Papierkorb war). Wer einen Ordner löscht, will ihn weghaben.
 

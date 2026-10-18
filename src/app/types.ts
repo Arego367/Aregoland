@@ -213,8 +213,9 @@ export interface CalendarEvent {
   // Welle D / 1080b — Konflikt-Management.
   // 'fixed': fest, nicht verschiebbar (z.B. Termin in fixed_meeting-Block, oder explizit so markiert).
   // 'flexible': verschiebbar bei Konflikt — Default. Bestand ohne Feld wird wie 'flexible' behandelt.
-  // 'proposal': noch unbestätigte Slot-Anfrage aus 1080a (slot_request mit Status pending).
-  priority?: 'fixed' | 'flexible' | 'proposal';
+  // 3382cg: the former 'proposal' value (pending slot request, 1080a) is gone with
+  // the slot requests (3300j); a stored stock value is read as 'flexible'.
+  priority?: 'fixed' | 'flexible';
   updatedAt?: string;   // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079). Bestand ohne Feld → epoch.
   /**
    * 817h: nur an Einladungs-Anzeige-Events (`invite-…`, aus `invitationsToEvents`)

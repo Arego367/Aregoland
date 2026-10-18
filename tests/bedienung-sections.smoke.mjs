@@ -57,7 +57,7 @@ for (const [level, sees] of [[0, []], [12, [SWAP, PROFILE]], [16, [SWAP, CREATE,
     ok(all.includes(t) === sees.includes(t), `level ${level}: „${t}" ${sees.includes(t) ? "is" : "is not"} in the text`);
   }
   ok(!all.includes("bedienung-part:"), `level ${level}: no placeholder is left in the text`);
-  ok(all.includes("### Daten löschen") && all.includes("Spaces entdecken"), `level ${level}: the free sections stay`);
+  ok(all.includes("### Daten löschen") && all.includes("Häuser entdecken"), `level ${level}: the free sections stay`);
 }
 
 console.log(`\n${fail ? "FAIL" : "OK"} — ${pass} bestanden, ${fail} gescheitert`);

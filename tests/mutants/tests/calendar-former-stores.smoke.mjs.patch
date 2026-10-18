@@ -1,0 +1,11 @@
+--- a/src/app/lib/calendar-former-stores.ts
++++ b/src/app/lib/calendar-former-stores.ts
+@@ -17,7 +17,7 @@
+ const FORMER_CALENDAR_STORES = [
+   "aregoland_calendar_slot_requests",
+   "aregoland_calendar_slot_outbox",
+-  "aregoland_calendar_priorities",
++  // mutant 3382cg: the former priorities order stays
+ ];
+ 
+ /** Once per app start: what the removed calendar features left behind goes. */

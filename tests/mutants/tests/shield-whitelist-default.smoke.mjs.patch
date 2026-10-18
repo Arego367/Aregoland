@@ -1,0 +1,11 @@
+--- a/src/app/lib/calendar-invitations.ts
++++ b/src/app/lib/calendar-invitations.ts
+@@ -921,7 +921,7 @@
+   current: readonly string[] | undefined,
+ ): string[] | undefined {
+   if (!shielded || inviteeIds.length === 0) return undefined;
+-  return [...(current ?? [])];
++  return [...(current ?? inviteeIds)]; // mutant 3382cg: everybody invited starts ticked again
+ }
+ 
+ /**

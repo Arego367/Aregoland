@@ -7,7 +7,7 @@ import { todayLocal } from "@/app/lib/calendar-grid";
 import { formatIsoDateIn } from "@/app/lib/date-field-format";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
+import { countAbsentPeople, memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
@@ -85,6 +85,8 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   };
 
   const totalMembers = selectedSpace.members.length;
+  // 3382cg: people, not reports — one person reported twice is one absent.
+  const absentPeople = countAbsentPeople(activeAbsences, selectedSpace.members);
 
   return (
     <div className="space-y-4">
@@ -99,7 +101,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                 {t('spaces.statusBoardModeratorTitle')}
               </div>
               <div className="text-xs text-fg-muted">
-                {t('spaces.absenceAbsentCount', { count: activeAbsences.length })} / {totalMembers} {t('spaces.members')}
+                {t('spaces.absenceAbsentCount', { count: absentPeople })} / {totalMembers} {t('spaces.members')}
               </div>
             </div>
           </div>

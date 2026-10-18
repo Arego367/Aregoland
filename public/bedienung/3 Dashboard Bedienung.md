@@ -3,7 +3,7 @@
 
 ## Was ist das?
 
-Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Wolke, Tagebuch). Welche Kacheln du siehst, hängt von deinem Konto ab.
+Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch, Tresor). Welche Kacheln du siehst, hängt von deinem Konto ab.
 
 Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, danach dein Name) — auf den Startbildschirm kommst du, sobald deine Alters-Stufe geprüft ist.
 
@@ -11,11 +11,11 @@ Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durc
 
 ## Erster Start — Willkommen
 
-Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst kein Konto „erstellen". Bevor du loslegst, wählst du nur, wie es weitergeht: eigenes Konto (dann wählst du deine Alters-Stufe selbst) — oder du richtest das Gerät als **Kind-Gerät** ein.
+Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst kein Konto „erstellen". Bevor du loslegst, wählst du nur, wie es weitergeht: ein neues Konto (dann wählst du deine Alters-Stufe selbst) — oder du holst ein Konto, das du schon hast, auf dieses Gerät.
 
 ### Davor: die Sprache
 
-Ganz zuerst fragt Aregoland, in welcher Sprache du die App haben willst — vorausgewählt ist die Sprache deines Handys. Aregoland lädt genau diese eine Sprache (an jeder steht, wie groß sie ist), danach ist das Thema erledigt. Dieser eine Bildschirm ist auf Englisch, weil die App zu dem Zeitpunkt noch nicht weiß, welche Sprache du sprichst. Wechseln kannst du sie jederzeit: Einstellungen → APP → „App Einstellungen" → „Sprache". Ausführlich in `Bedienung/2 Mein Konto Bedienung.md` unter „Sprache".
+Ganz zuerst fragt Aregoland, in welcher Sprache du die App haben willst — vorausgewählt ist die Sprache deines Handys (oder Browsers). Kennt Aregoland sie nicht, steht Englisch da. Der Bildschirm spricht schon die vorausgewählte Sprache, und tippst du eine andere an, schaltet er sofort um. Aregoland lädt genau diese eine Sprache (an jeder steht, wie groß sie ist), danach ist das Thema erledigt. Wechseln kannst du sie jederzeit: Einstellungen → APP → „App Einstellungen" → „Sprache". Ausführlich in `Bedienung/2 Mein Konto Bedienung.md` unter „Sprache".
 
 ### Das Konto entsteht von allein
 
@@ -27,29 +27,33 @@ Ein Haken, sonst nichts: Du kannst die Datenschutzerklärung über den Link im v
 
 ### Wähle, wie es losgeht
 
-Danach steht „Willkommen bei Aregoland", darunter vier Karten — sonst nichts. Das ist keine Schranke, sondern eine Weggabelung: Es geht nur darum, **wie** du reinkommst, nicht **ob**. Erklärungen stehen bewusst nicht daneben; welcher Weg deiner ist, sagt dir der Titel, und was danach zu tun ist, sagt dir der nächste Schritt.
+Danach steht „Willkommen bei Aregoland", darunter zwei Karten — sonst nichts. Das ist keine Schranke, sondern eine Weggabelung: Es geht nur darum, **wie** du reinkommst, nicht **ob**. Erklärungen stehen bewusst nicht daneben; welcher Weg deiner ist, sagt dir der Titel, und was danach zu tun ist, sagt dir der nächste Schritt.
 
-**Eigenes Konto einrichten** — einmal antippen, dann wählst du deine **Altersstufe**, fertig. Kein Name, kein Warten. Wählst du nichts, beginnt dein Konto auf **FSK 0** — du bist drin, aber die sozialen Bereiche bleiben zu. Wie das läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Deine FSK-Stufe".
+**Neues Konto anlegen** — einmal antippen, dann wählst du deine **Altersstufe** („Was willst du ausprobieren?"), fertig. Kein Name, kein Warten. Wählst du nichts, beginnt dein Konto auf **FSK 0** — du bist drin, aber die sozialen Bereiche bleiben zu. Wie das läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Deine FSK-Stufe".
 
-**Dieses Gerät gehört einem Kind** — für das Gerät eines Kindes. Der Blickwinkel ist gedreht: nicht die Eltern fügen das Kind hinzu, sondern das **Kind-Gerät fügt einen Verwalter hinzu**. Nach dem Antippen kommt der Hinweis „Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier." plus ein Knopf **„Code scannen"**. Erst wenn du darauf tippst, öffnet sich die Kamera. Du scannst den **Verknüpfungs-Code** vom Gerät des Verwalters — damit wird das Kind-Konto mit ihm verbunden.
+**Vorhandenes Konto hinzufügen** — für den Fall, dass du Aregoland schon auf einem anderen Gerät hast. Dieses Gerät zeigt dann einen QR-Code (darunter denselben Code auch als Text), den du mit dem bereits laufenden Gerät scannst; danach holt es sich dein Konto von selbst. Name und Stufe kommen mit dem Konto mit (mehr unten unter „Konto wiederherstellen / weiteres Gerät"). Auch das neue Handy deines Kindes richtest du so ein: Dort wählst du „Vorhandenes Konto hinzufügen", und du scannst den Code mit deinem eigenen Gerät unter **Kreis → das Kind → Geräte → „Neues Gerät verbinden"**.
 
-**Dieses Gerät einem Konto zuordnen** — für den Fall, dass du Aregoland schon auf einem anderen Gerät hast. Dieses Gerät zeigt dann einen QR-Code, den du mit dem bereits laufenden Gerät scannst; danach holt es sich dein Konto von selbst (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
+**Kein anderes Gerät mehr?** — dieser leise Knopf steht unter dem QR-Code von „Vorhandenes Konto hinzufügen". Er führt zu **„Konto zurückholen"**: für den Fall, dass dein einziges Gerät weg ist und du kein zweites zum Scannen hast. Du brauchst dafür deinen EUDI-Nachweis und die Adresse deines Nests (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
 
-**Konto zurückholen** — für den Fall, dass dein einziges Gerät weg ist und du kein zweites zum Scannen hast. Du brauchst dafür deinen EUDI-Nachweis und die Adresse deines Nests (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
+Liegt auf diesem Gerät schon ein Konto, steht über den beiden Karten noch eine dritte: **„Weiter mit deinem Konto"**. Sie bringt dich mit allem, was darin ist, zurück in die App — wiederherstellen musst du dann nichts.
 
-Eine der vier Karten musst du antippen — aber jede führt hinein. Danach kommt dieser Bildschirm nicht wieder.
+Eine der Karten musst du antippen — aber jede führt hinein. Danach kommt dieser Bildschirm nicht wieder.
+
+**Und das Gerät eines Kindes?** Eine eigene Karte dafür gibt es am Eingang nicht mehr. Auf dem Gerät des Kindes legst du zuerst ganz normal ein **neues Konto** an. Danach verknüpft sich das Kind mit seinem Verwalter: in der **Kreis**-Kachel unter **„Elternteil verknüpfen"** → **„QR-Code scannen"** (oder über Avatar → „QR-Code" → „Scannen"). Gescannt wird der Verknüpfungs-Code, den der Verwalter auf seinem Gerät öffnet. Wirksam wird die Verknüpfung erst, wenn der Verwalter sie bestätigt.
 
 ### Konto wiederherstellen / weiteres Gerät
 
-Das passiert **genau hier** im Willkommen-Screen: das neue Gerät zeigt beim Einrichten einen QR-Code, und du **scannst ihn mit einem Gerät, das schon läuft** (dort: Wolke → „Geräte & Sicherung", bzw. Einstellungen → „Geräte"). Danach holt sich das neue Gerät alles von selbst.
+Das passiert **genau hier** im Willkommen-Screen: Auf dem neuen Gerät tippst du **„Vorhandenes Konto hinzufügen"**, es zeigt einen QR-Code, und du **scannst ihn mit einem Gerät, das schon läuft** (dort: Wolke → „Geräte" → „Gerät verbinden"; dieselbe Seite öffnet auch Einstellungen → „Geräte"). Hat das laufende Gerät keine Kamera, kopierst du den Code unter dem QR-Bild und setzt ihn dort mit „Code einfügen statt scannen" ein. Danach holt sich das neue Gerät alles von selbst.
 
 Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deinen Daten liegt nur auf deinen Geräten. Die EU-Wallet (EUDI-Hash) findet dein Konto zwar wieder, öffnet die alten Inhalte aber nicht. Details: `Bedienung/2 Mein Konto Bedienung.md`.
+
+Wurde dein Konto inzwischen gelöscht, sagt die App das, sobald dein Tresor aufgeht: „Zu diesem Ausweis gab es ein Konto. Es wurde gelöscht." Mit „Mit neuer ID neu beginnen" legst du unter demselben Ausweis ein neues Konto an. Es bekommt eine neue AL-ID; vom alten kommt nichts zurück.
 
 ### Wichtig zu wissen (Start)
 
 * **Schlüssel nur auf deinem Gerät:** dein privater Schlüssel verlässt nie das Gerät, auch Aregoland-Server sehen ihn nicht. Das ist die Basis für alle Verschlüsselung.
 * **FSK 0 ist die Start-Stufe, wenn du nichts wählst:** du kommst rein, aber die sozialen Funktionen (Menschen, Haus, Welt) sind dann zu. Das gilt für jedes neue Konto.
-* **Solange Aregoland gebaut wird, wählst du deine Stufe selbst:** beim Anlegen und danach jederzeit unter Einstellungen → FSK-Stufe. Ausnahme: ein Kind mit Verwalter unter FSK 12 — dort setzt der Verwalter 0 oder 6, und für die 12 fragt das Kind ihn. Später kommt der Nachweis über die EU-Wallet.
+* **Solange Aregoland gebaut wird, wählst du deine Stufe selbst:** beim Anlegen und danach jederzeit unter Einstellungen → FSK-Stufe. Ausnahme: ein Kind mit Verwalter unter FSK 12 — dort setzt der Verwalter 0 oder 6, und ab 12 schaltet das Kind selbst frei. Später kommt der Nachweis über die EU-Wallet.
 * **Kein Name nötig:** Aregoland fragt beim Einrichten nach nichts. Einen Namen trägst du nach, wann du magst (Mein Konto → Profil). Bis dahin sehen andere deine AL-ID — nie eine kryptische Geräte-Kennung.
 * **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto Bedienung.md`.
 
@@ -62,19 +66,19 @@ Ja. Aregoland legt dein Konto beim ersten Start automatisch an. Du erkennst es a
 Nein. Du kommst sofort rein und wählst dabei deine Altersstufe selbst. Die sozialen Bereiche (Menschen, Haus, Welt) hängen daran: auf FSK 0 bleiben sie zu. Ändern kannst du die Stufe jederzeit — wie, steht in „Mein Konto → Deine FSK-Stufe".
 
 **Muss ich einen Hash oder eine Prüfnummer eingeben?**
-Nein, du gibst nichts ein: keinen Hash, keine Prüfnummer, keinen Namen. Ein Haken beim Datenschutz, ein Tipp auf „Eigenes Konto einrichten", dann wählst du noch deine Altersstufe — fertig.
+Nein, du gibst nichts ein: keinen Hash, keine Prüfnummer, keinen Namen. Ein Haken beim Datenschutz, ein Tipp auf „Neues Konto anlegen", dann wählst du noch deine Altersstufe — fertig.
 
 **Wie richte ich das Gerät meines Kindes ein?**
-Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tippst auf „Code scannen" und scannst den Verknüpfungs-Code, den du als Verwalter auf deinem eigenen Gerät öffnest. Mehr: „Mein Konto → Familie & Kinderschutz".
+Auf dem Gerät des Kindes legst du ein neues Konto an. Dann öffnet das Kind die Kreis-Kachel, tippt bei „Elternteil verknüpfen" auf „QR-Code scannen" und scannt den Verknüpfungs-Code, den du als Verwalter auf deinem Gerät öffnest (Kreis → Kind hinzufügen). Sobald du bestätigst, ist das Kind mit dir verknüpft. Mehr: „Mein Konto → Familie & Kinderschutz".
 
 **Wo stelle ich die Sprache ein?**
-Unter „Mein Konto → Einstellungen → Sprache". Siehe `Bedienung/2 Mein Konto Bedienung.md`.
+Unter Einstellungen → APP → „App Einstellungen" → „Sprache". Siehe `Bedienung/2 Mein Konto Bedienung.md`.
 
 **Wie hole ich mein altes Konto auf ein neues Gerät?**
 Das neue Gerät starten — es zeigt beim Einrichten einen QR-Code. Den scannst du mit einem Gerät, auf dem Aregoland schon läuft. Fertig, der Rest kommt von allein. **Hast du kein zweites Gerät mehr, kommst du an die alten Daten nicht zurück** — der Schlüssel lag nur auf dem verlorenen Gerät, und niemand sonst hat ihn, auch Aregoland nicht.
 
 **Bin ich ein Eltern- oder ein Kind-Konto?**
-Beim Start bekommt jeder zunächst ein normales Konto. Ein **Kind-Konto** entsteht dadurch, dass das Gerät über „Dieses Gerät gehört einem Kind" mit einem Verwalter verbunden wird. Ein normales Konto kann später Verwalter eines oder mehrerer Kinder werden.
+Beim Start bekommt jeder zunächst ein normales Konto. Ein **Kind-Konto** entsteht dadurch, dass es über „Elternteil verknüpfen" in der Kreis-Kachel mit einem Verwalter verbunden wird. Ein normales Konto kann später Verwalter eines oder mehrerer Kinder werden.
 
 ---
 
@@ -82,13 +86,13 @@ Beim Start bekommt jeder zunächst ein normales Konto. Ein **Kind-Konto** entste
 
 Nach dem Start landest du auf dem Dashboard.
 
-**Kopfzeile:** Links die **Wetter-Mini** (siehe unten), rechts der **Avatar (AL)** — er öffnet das Mein-Konto-Menü (Profil, QR-Code, Einstellungen, Hilfe).
+**Kopfzeile:** Links die **Wetter-Mini** (siehe unten), rechts dein **Avatar** — er zeigt dein Profilfoto oder deine Initialen (ohne Namen die ersten zwei Zeichen deiner AL-ID nach „AL-") und öffnet das Mein-Konto-Menü (Profil, QR-Code, Einstellungen, Hilfe).
 
-**Kacheln:** Standardmäßig ein 2-spaltiges Raster (auf 3 Spalten umstellbar unter **Einstellungen → Erscheinungsbild → „Kacheln pro Reihe"**) mit den Modul-Kacheln in dieser Standard-Reihenfolge: **Menschen, Alltag, Kreis, Haus, Welt, Wolke, Tagebuch** (Tagebuch steht bewusst ganz am Ende). Tipp auf eine Kachel öffnet das Modul. Welche Kacheln bei dir stehen, hängt von deinem Konto ab — es sind nicht bei jedem dieselben.
+**Kacheln:** Standardmäßig ein 2-spaltiges Raster (auf 3 Spalten umstellbar unter **Einstellungen → Erscheinungsbild → „Kacheln pro Reihe"**) mit den Modul-Kacheln in dieser Standard-Reihenfolge: **Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch, Tresor** (Tagebuch und Tresor stehen bewusst ganz am Ende). Tipp auf eine Kachel öffnet das Modul. Welche Kacheln bei dir stehen, hängt von deinem Konto ab — es sind nicht bei jedem dieselben (zum Beispiel deine Altersstufe oder, bei einem Kind, ob der Verwalter die Welt abgeschaltet hat).
 
 * Die **Menschen**-Kachel trägt bei ungelesenen Chats ein rotes Zähler-Badge.
 
-Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren). Über den Personalisieren-Knopf pro Kachel kannst du außerdem **Name, Farbe, Symbol und ein eigenes Bild** der Kachel ändern — und pro Kachel wieder auf Standard zurücksetzen.
+Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → App Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren). Über den Personalisieren-Knopf pro Kachel kannst du außerdem **Name, Farbe, Symbol und ein eigenes Bild** der Kachel ändern — und pro Kachel wieder auf Standard zurücksetzen.
 
 ---
 
@@ -126,17 +130,18 @@ Im Auslieferungs-Zustand sind **alle** Werte sichtbar — du kannst sie einzeln 
 2. **Stunden-Verlauf** — eine Reihe von Stunden für heute und morgen, die du seitlich scrollen kannst. Pro Stunde siehst du Uhrzeit, Wetter-Symbol, Temperatur, und — wenn relevant — die Regenwahrscheinlichkeit in Prozent.
 3. **Wochenvorschau** — eine Liste von 7 Tagen, jeweils mit Wochentag, Wetter-Symbol, kurzer Beschreibung, Regenwahrscheinlichkeit und Tiefst- und Höchsttemperatur. Der aktuelle Tag steht ganz oben mit „Heute".
 
-Darunter folgen — ebenfalls standardmäßig an — die weiteren Werte: UV-Index, Sonnenauf- und -untergang, Mondphase, Bewölkung, gefühlte Temperatur, Luftdruck, Sichtweite, Windrichtung, Windböen, Taupunkt, Sonnenscheindauer, Wolken-Schichten, Luftqualität (mit „Details anzeigen"), Pollen — und ganz unten die Klima-Sektion. An Küstenorten kommt zusätzlich Wasser (Wellen + Gezeiten) dazu; im Binnenland fehlt diese Karte.
+Darunter folgen — ebenfalls standardmäßig an — die weiteren Werte: UV-Index, Sonnenauf- und -untergang, Mondphase, Bewölkung, gefühlte Temperatur, Luftdruck, Sichtweite, Windrichtung, Windböen, Taupunkt, Sonnenscheindauer, Wolken-Schichten, Luftqualität (mit aufklappbaren „Details"), Pollen — und ganz unten die Klima-Sektion. An Küstenorten kommt zusätzlich Wasser (Wellen + Gezeiten) dazu; im Binnenland fehlt diese Karte.
 
 ### Ansicht anpassen — Werte ein- und ausblenden, Reihenfolge ändern
 
-Du musst nicht alle Werte sehen. Die Wetter-Anzeige stellst du in den Einstellungen ein: **Einstellungen → Startseite → Wetter-Anzeige**. Unter „Startseite" gibt es drei ausklappbare Boxen — Startseite, Dashboard-Kacheln und Wetter-Anzeige; in der letzten findest du eine Liste mit allen Wetter-Werten, die Aregoland anbietet. Hier stellst du auch die **Vorschau im Kopf** ein (Aus bis 6 Stunden, Standard 3) — die kleine Stunden-Vorschau neben der Wetter-Mini im Dashboard.
+Du musst nicht alle Werte sehen. Die Wetter-Anzeige stellst du in den Einstellungen ein: **Einstellungen → App Einstellungen → Wetter-Anzeige**. Dort stehen drei ausklappbare Boxen untereinander — Startseite, Dashboard-Kacheln und Wetter-Anzeige; in der letzten findest du eine Liste mit allen Wetter-Werten, die Aregoland anbietet. Hier stellst du auch die **Vorschau im Kopf** ein (Aus bis 6 Stunden, Standard 3) — die kleine Stunden-Vorschau neben der Wetter-Mini im Dashboard.
 
 Die Werte-Liste:
 
-* Aktuelles Wetter, UV-Index, Sonnenauf- und -untergang, Mondphase, Bewölkung
+* Aktuelles Wetter, Stunden-Verlauf, Wochenvorschau
+* UV-Index, Sonnenauf- und -untergang, Mondphase, Bewölkung
 * Gefühlte Temperatur, Luftdruck, Sichtweite, Windrichtung, Windböen, Taupunkt, Sonnenscheindauer, Wolken-Schichten
-* Luftqualität, Pollen, Wasser (Wellen + Gezeiten), Stunden-Verlauf, Wochenvorschau, Klima-Trends
+* Luftqualität, Pollen, Wasser (Wellen + Gezeiten), Klima-Trends
 
 Pro Eintrag siehst du:
 
@@ -168,11 +173,11 @@ Aregoland holt frisches Wetter automatisch alle 15 Minuten, und immer wenn du di
 
 ### Woher kommen die Wetterdaten?
 
-Aregoland nutzt **Open-Meteo** — ein offener, in der EU und der Schweiz betriebener Wetter-Dienst ohne Anmeldung, ohne Werbung. Die Wetter-Abfrage geht direkt von deinem Gerät zu Open-Meteo. Aregoland-Server stehen dabei nicht dazwischen. Das heißt: unsere Server wissen nicht, welches Wetter du dir ansiehst — wir können es gar nicht wissen.
+Aregoland nutzt **Open-Meteo** — ein offener, in der EU und der Schweiz betriebener Wetter-Dienst ohne Anmeldung, ohne Werbung. Die Wetter-Abfrage geht über den Aregoland-Server: dein Gerät fragt unseren Server, unser Server fragt Open-Meteo — ohne deine Adresse im Netz und ohne irgendetwas, das dich erkennbar macht. Der Ort geht dabei nur grob gerundet hinaus (auf etwa 2 km, beim Klima auf etwa 10 km). Open-Meteo sieht dein Gerät nicht, und unser Server merkt sich nicht, wer gefragt hat.
 
 ### Wichtig zu wissen (Wetter)
 
-* **Dein Ort bleibt bei dir.** Stadt-Name, Koordinaten — alles wird nur auf deinem Gerät gespeichert. Nichts davon liegt auf Aregoland-Servern, nichts wird auf andere Geräte gesynct.
+* **Dein Ort bleibt bei dir.** Stadt-Name, Koordinaten — alles liegt auf deinen Geräten, nichts davon auf Aregoland-Servern. Deine **Heimat** und die **Städte, die du gesucht hast**, gleichen sich zwischen deinen eigenen Geräten ab — Ende-zu-Ende verschlüsselt, so wie dein Profil. Leg einen Ort auf dem Handy an, steht er auch auf deinem Tablet. Nur der **GPS-Standort** bleibt auf dem Gerät, auf dem du ihn abgefragt hast, und welcher Ort gerade aktiv ist, wählt jedes Gerät selbst.
 * **Kein Bewegungs-Profil.** Wenn du GPS nutzt, wird die Position nur als ein einziger Punkt für die nächste Wetter-Anfrage verwendet. Bei der nächsten GPS-Abfrage wird dieser Punkt überschrieben. Aregoland kann keine Spur deiner Bewegungen erstellen.
 * **Werbe-frei.** Open-Meteo zeigt keine Werbung und sammelt keine Profile.
 * **Offline-Anzeige.** Die letzte abgerufene Wetter-Antwort wird kurz gespeichert, damit du auch ohne Internet noch sehen kannst, was zuletzt galt. Sobald wieder Verbindung da ist, frischt sich alles auf.
@@ -196,12 +201,12 @@ Du kannst das Widget größer ziehen — von ganz klein (nur Symbol und Temperat
 
 Wenn auf dem Widget „Standort wählen" steht: öffne die App, leg im Wetter-Bildschirm einen Ort an (siehe oben). Das Widget aktualisiert sich automatisch, sobald du das gemacht hast.
 
-**Privat:** das Widget fragt das Wetter genauso wie die App direkt bei Open-Meteo an — kein Aregoland-Server dazwischen, kein Tracking. Die Position liegt nur lokal auf deinem Gerät. Auch der Tipp aufs Widget übergibt keinen Standort — die App liest ihn dann selbst nach.
+**Privat:** das Widget fragt das Wetter genauso wie die App über den Aregoland-Server, mit grob gerundetem Ort — Open-Meteo sieht dein Gerät nicht, kein Tracking. Die genaue Position liegt nur lokal auf deinem Gerät. Auch der Tipp aufs Widget übergibt keinen Standort — die App liest ihn dann selbst nach.
 
 ### Häufige Fragen (Wetter)
 
-**Warum stehen meine Orte nicht auf meinem zweiten Gerät?**
-Weil Aregoland sie absichtlich nur lokal speichert. Wenn du auf einem anderen Gerät Wetter sehen willst, leg den Ort dort einmal kurz an — geht in wenigen Sekunden. Diese Trennung schützt deine Privatsphäre.
+**Stehen meine Orte auch auf meinem zweiten Gerät?**
+Ja — deine Heimat und die Städte, die du gesucht hast. Sie gleichen sich Ende-zu-Ende verschlüsselt zwischen deinen eigenen Geräten ab, sobald beide einmal verbunden waren; ein Aregoland-Server kann sie dabei nicht lesen. Der GPS-Standort reist nicht mit: den fragt jedes Gerät selbst ab. Auch welche Wetter-Werte du siehst und in welcher Reihenfolge, stellst du je Gerät ein.
 
 **Kann ich Open-Meteo durch einen anderen Anbieter ersetzen?**
 Heute nicht. Aregoland nutzt Open-Meteo als einzige Datenquelle. Wenn Open-Meteo einmal nicht erreichbar ist, zeigt die App weiter die zuletzt geladene Wetter-Antwort, bis Open-Meteo wieder antwortet — sie schaltet nicht auf einen anderen Dienst um.
@@ -210,6 +215,6 @@ Heute nicht. Aregoland nutzt Open-Meteo als einzige Datenquelle. Wenn Open-Meteo
 Dein Browser oder dein Handy hat den Zugriff auf Standort wahrscheinlich nicht erlaubt. Schau in den App-Einstellungen oder Browser-Einstellungen nach „Standort" und erlaube ihn für Aregoland. Oder nutz einfach die manuelle Stadt-Eingabe — geht genauso gut.
 
 **Speichert Aregoland was über mich, sobald ich GPS nutze?**
-Nein. Wir verlangen den Standort vom Browser, geben ihn an Open-Meteo weiter (damit du das Wetter dort bekommst, wo du bist), und speichern den Punkt nur lokal auf deinem Gerät — bis zur nächsten GPS-Abfrage. Auf Aregoland-Servern landet kein einziger Koordinaten-Wert.
+Nein. Wir verlangen den Standort vom Browser, runden ihn auf etwa 2 km und fragen damit über unseren Server bei Open-Meteo das Wetter an. Den genauen Punkt speichern wir nur lokal auf deinem Gerät — bis zur nächsten GPS-Abfrage. Auf Aregoland-Servern bleibt kein Koordinaten-Wert liegen; die Wetter-Antwort für den groben Ort liegt dort höchstens kurz im Zwischenspeicher.
 
 ---

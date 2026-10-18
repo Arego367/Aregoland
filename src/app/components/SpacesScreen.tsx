@@ -274,7 +274,6 @@ import {
   ALL_FEATURES_ON,
   ALL_FEATURES_OFF,
   FEATURE_GROUPS,
-  FEATURE_NOT_IMPLEMENTED,
   CREATION_ONLY_FEATURES,
   EMOJI_QUICK,
   EMOJI_QUICK_NAME_KEYS,
@@ -332,7 +331,7 @@ import {
   addRemovedMember,
   clearRemovedMember,
   applyFounderHandover,
-  spaceFskLevels, memberHasDevice, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
+  spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 // 1291: Without a libsignal session no house state leaves this device at all.
 // Two people who are only fellow house members had none and no way to one — the
@@ -10315,9 +10314,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
                             {t(`spaces.feature_${key}_label`)}
-                            {FEATURE_NOT_IMPLEMENTED.has(key) && (
-                              <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
-                            )}
                             {key === 'wishes' && (
                               <Badge tone="warning" ariaLabel={t('spaces.wishes.fskBadgeAria')}>{t('spaces.wishes.fskBadge')}</Badge>
                             )}
@@ -11435,7 +11431,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId));
               const todayStr = todayLocal();
-              const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
+              // 3382cg: count people, not reports (one person reported twice is one).
+              const activeAbsenceCount = countAbsentPeople(getActiveAbsences(selectedSpace.id, todayStr), selectedSpace.members);
               const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; tile: string; label: string; desc: string; activity?: string; onClick?: () => void; badge?: React.ReactNode }> = {
                 wishes: {
                   icon: Lightbulb, color: "text-warning", tile: "bg-icon-amber-solid",
@@ -11547,8 +11544,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Aufgabe 1293: Aktions-Tiles statt eigener Karten-Sektion — einheitliches Tile-Pattern.
                 // `onClick` überschreibt den Standard `setActiveTab(tileId)` und öffnet stattdessen das Modal.
                 reportAbsence: (() => {
+                  // 3382cg: me as a person — any of my devices, counted once.
+                  const myMemberForAbsence = identity ? findSpaceMember(selectedSpace.members, identity.deviceId) : undefined;
                   const myAbsenceCount = identity
-                    ? getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.memberId === identity.deviceId).length
+                    ? countAbsentPeople(getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.memberId === identity.deviceId || (!!myMemberForAbsence && memberHasDevice(myMemberForAbsence, a.memberId))), selectedSpace.members)
                     : 0;
                   return {
                     icon: Phone, color: "text-warning", tile: "bg-icon-amber-solid",
@@ -14719,9 +14718,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         <div className="flex-1 min-w-0">
                                           <div className="text-xs font-bold flex items-center gap-2 flex-wrap">
                                             {t(`spaces.feature_${key}_label`)}
-                                            {FEATURE_NOT_IMPLEMENTED.has(key) && (
-                                              <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
-                                            )}
                                             {key === 'wishes' && (
                                               <Badge tone="warning" ariaLabel={t('spaces.wishes.fskBadgeAria')}>{t('spaces.wishes.fskBadge')}</Badge>
                                             )}

@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-domain.ts
++++ b/src/app/lib/spaces-domain.ts
+@@ -432,7 +432,7 @@
+ ): number {
+   const people = new Set<string>();
+   for (const a of absences) people.add(findSpaceMember(members, a.memberId)?.deviceId ?? a.memberId);
+-  return people.size;
++  return absences.length; // mutant 3382cg: count reports, not people
+ }
+ 
+ /** 1221: Ist diese Geräte-ID Mitglied des Hauses (eigenes Gerät oder Geschwister)? */

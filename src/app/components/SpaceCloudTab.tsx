@@ -2436,6 +2436,11 @@ export default function SpaceCloudTab({
           : t('spaceCloud.delete')}
         // „Endgültig löschen" → „Ja, Endgültig löschen" läse falsch (0.1.8).
         finalLabel={deleteAsk?.kind === 'purge' || deleteAsk?.kind === 'emptyTrash' ? t('common.confirmYesDelete') : undefined}
+        // 3382cg: a file only goes to the house trash and can be restored
+        // there — stage 2 says so. Folder delete, purge and empty trash are
+        // final and keep the default „Das lässt sich nicht rückgängig machen."
+        finalDescription={deleteAsk?.kind === 'delete' && deleteAsk.entry.kind === 'file'
+          ? t('spaceCloud.trash.confirmToTrashSure') : undefined}
         cancelLabel={t('common.cancel')}
         variant="delete"
         onConfirm={() => {

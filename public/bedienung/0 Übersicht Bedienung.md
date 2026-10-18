@@ -26,7 +26,7 @@ Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Contents M
 | `3 Dashboard Bedienung.md` | Modul 3 — erster App-Start (AL-ID, Konto-Wiederherstellung, Kind-Konto) und Dashboard mit Kachel-Raster + Wetter |
 | `4 Menschen Bedienung.md` | Liste pro Mensch — Chats, Anrufe, Kontakte, Gruppen *(wird mit dem Menschen-Umbau neu geschrieben)* |
 | `5 Alltag Bedienung.md` | Termine, Aufgaben, Listen, Geburtstage, Stundenplan, Zeitblöcke |
-| `6 Haus Bedienung.md` | Haus mit Räumen und Kanälen — Familie, Schule, Verein, Gemeinde, Firma |
+| `6 Haus Bedienung.md` | Haus mit Räumen und Kanälen — Schule, Verein, Gemeinde, Firma (Familie und Freunde: Kreis) |
 | `10 Wolke Bedienung.md` | Eigene Wolke + Backup + Datenspeicher-Übersicht + Foto-Backup + Papierkorb + Versionierung — Aregoland verkauft keinen Speicher |
 | `11 Kreis Bedienung.md` | Selbst angelegte Gruppen — Gruppen-Chat/Anruf, Bereiche an/aus, gemeinsame Termine/Aufgaben/Listen, Momente, Pinnwand, Abstimmungen, Kosten teilen, Wer bringt was, Frei-Betrag; Kinder-Bereich + Taschengeld |
 | `12 Tagebuch Bedienung.md` | Privates Tagebuch — schreiben, Stimmung, Anhänge, Rückblick „An diesem Tag", eigene tägliche Fragen |
@@ -66,7 +66,7 @@ Aregoland ist als **Vermittler** gebaut, nicht als Speicher. Der Server kennt be
 ## Auffindbarkeit & wer dich erreichen darf
 
 * Es gibt **kein öffentliches Personen-Verzeichnis**: niemand kann dich suchen und finden. Kontakte entstehen nur über das, was du selbst teilst — deinen QR-Code, deinen Kurzcode oder deinen Kontakt-Link.
-* **„Anfragen erlauben"** (Einstellungen → Menschen → „Kontakt-Anfragen", ab Altersfreigabe 12): ob Menschen, die nicht in deinen Kontakten sind — etwa über eine Empfehlung —, dir eine Kontakt-Anfrage schicken dürfen. Standard: an.
+* **„Anfragen erlauben"** (Einstellungen → Menschen → „Kontakt-Anfragen", ab Altersfreigabe 12): ob Menschen, die nicht in deinen Kontakten sind — etwa über eine Empfehlung —, dir eine Kontakt-Anfrage schicken dürfen. Standard: aus — wer dich nicht kennt, kann dir keine Anfrage schicken, bis du es einschaltest. Kontakte über QR-Code oder Kurzcode gehen immer.
 * Es gibt einen **„Unbekannte"-Filter**: Nachrichten und Anrufe von Personen, die nicht in deinen Kontakten sind, lassen sich komplett blockieren (kein Eintrag, kein Ton, kein Klingeln). Bedient wird das im Modul Menschen.
 
 ## Behörden — das Briefkasten-Prinzip

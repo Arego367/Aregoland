@@ -420,6 +420,21 @@ export function findSpaceMember<M extends MemberDeviceRef>(
   return list.find(m => m.deviceId === deviceId) ?? list.find(m => memberHasDevice(m, deviceId));
 }
 
+/**
+ * 3382cg: How many PEOPLE the given absence reports cover — not how many
+ * reports. A person reported twice (or from two of their devices, under
+ * different device ids) counts once. A report whose id matches no member
+ * (left the house) still counts as its own person, as the list still shows it.
+ */
+export function countAbsentPeople(
+  absences: readonly { memberId: string }[],
+  members: readonly MemberDeviceRef[] | undefined,
+): number {
+  const people = new Set<string>();
+  for (const a of absences) people.add(findSpaceMember(members, a.memberId)?.deviceId ?? a.memberId);
+  return people.size;
+}
+
 /** 1221: Ist diese Geräte-ID Mitglied des Hauses (eigenes Gerät oder Geschwister)? */
 export function isSpaceMemberDevice(
   members: readonly MemberDeviceRef[] | undefined,
@@ -968,6 +983,17 @@ export const ALL_FEATURES_OFF: SpaceFeatures = {
   wishes: false,
 };
 
+/**
+ * 3382cg: feature keys that are no switch any more — channels and custom roles
+ * are always available, nothing reads these flags. They stay in the stored
+ * record and in `space_sync` unchanged (passed through by normalizeFeatures)
+ * so an older peer compares the features field equal (3004 gated-field hold)
+ * and its old switch shows a value. Never gate anything on them; drop the keys
+ * once no client older than 3382cg is in use.
+ */
+export type LegacyFeatureKey = "channels" | "customRoles";
+export const LEGACY_FEATURE_KEYS: readonly LegacyFeatureKey[] = ["channels", "customRoles"];
+
 /** Normalisiert ein SpaceFeatures-Objekt: füllt fehlende Keys mit dem Fallback auf. */
 export function normalizeFeatures(value: unknown, fallback: SpaceFeatures): SpaceFeatures {
   const v = (value ?? {}) as Partial<SpaceFeatures>;
@@ -1353,21 +1379,13 @@ export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<S
 // aufgeführt — es ist in jedem neuen Raum immer an (siehe
 // `featuresWithProtection()` in den Vorlagen-Defaults). Wer es dennoch
 // ausschalten will, geht über den Schutz-Antrags-Pfad (Card 6.49).
+// 3382cg: `channels` and `customRoles` are no switches any more — channels and
+// custom roles are always available (see LEGACY_FEATURE_KEYS).
 export const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
-  { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'rooms'] },
+  { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['rooms'] },
   { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable', 'wishes'] },
-  { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'publicVisibility'] },
+  { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'publicVisibility'] },
 ];
-
-// Aufgabe 236 (Audit 6.61, BEFUND 2): Diese Feature-Schalter werden gespeichert,
-// aber von keiner Stelle ausgelesen — Umschalten hat heute keine Wirkung. Bis die
-// Wirkung nachgebaut ist (Aras-Entscheid 236f: Option A), markiert das UI sie mit
-// einem „Noch nicht eingebaut"-Hinweis. Beim Implementieren eines Schalters hier
-// streichen.
-export const FEATURE_NOT_IMPLEMENTED: ReadonlySet<keyof SpaceFeatures> = new Set([
-  'channels',
-  'customRoles',
-]);
 
 // Features offered only in the creation step: `publicVisibility` lists the
 // house right after it is made. In the house settings the switch
@@ -1385,7 +1403,9 @@ export const CREATION_ONLY_FEATURES: ReadonlySet<keyof SpaceFeatures> = new Set(
 export function featureHasContent(space: Space, key: keyof SpaceFeatures): boolean {
   switch (key) {
     case "channels":
-      return (space.channels ?? []).filter(ch => !ch.isGlobal).length > 0;
+    case "customRoles":
+      // 3382cg: legacy keys, no switch — nothing to hide.
+      return false;
     case "rooms":
       return (space.rooms ?? []).length > 0;
     case "tasks":
@@ -1398,8 +1418,6 @@ export function featureHasContent(space: Space, key: keyof SpaceFeatures): boole
       return getEntriesBySpace(space.id).length > 0;
     case "absence":
       return getAbsencesBySpace(space.id).length > 0;
-    case "customRoles":
-      return (space.customRoles ?? []).length > 0;
     case "fsk":
       // 1140: „benutzt" heißt, dass das Haus mehr als nur FSK 18 trägt — als
       // Menge gelesen, damit ein freigegebenes Kinder-Haus ({0,6,12}) hier
@@ -3853,8 +3871,11 @@ export function isHighRole(r: SpaceRole) { return r === "admin"; }
 
 // Aufgabe 1170a: Helper, der ALL_FEATURES_OFF nimmt und einzelne Keys auf
 // true schaltet. Hält die Vorlagen-Defaults kompakt und gut lesbar.
-export function featuresFromKeys(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
+export function featuresFromKeys(...keys: Exclude<keyof SpaceFeatures, LegacyFeatureKey>[]): SpaceFeatures {
   const f: SpaceFeatures = { ...ALL_FEATURES_OFF };
+  // 3382cg: the legacy keys always go out as on — an older peer still shows
+  // them as switches and should see the truth (the feature is there).
+  for (const k of LEGACY_FEATURE_KEYS) f[k] = true;
   for (const k of keys) f[k] = true;
   return f;
 }
@@ -3863,7 +3884,7 @@ export function featuresFromKeys(...keys: (keyof SpaceFeatures)[]): SpaceFeature
 // Aras' Schutz-Pfad). `fsk` ist Pflicht-Feature (jedes Template trägt es immer
 // mit, der Häkchen-Schritt zeigt es nicht als Toggle). Die Vorlagen-spezifischen
 // Features bleiben sonst wie 1170a.
-export function featuresWithProtection(...keys: (keyof SpaceFeatures)[]): SpaceFeatures {
+export function featuresWithProtection(...keys: Exclude<keyof SpaceFeatures, LegacyFeatureKey>[]): SpaceFeatures {
   return featuresFromKeys("fsk", ...keys);
 }
 
@@ -3886,19 +3907,19 @@ export const TEMPLATES: {
   },
   {
     id: "club", icon: Heart, color: "text-warning", gradient: "from-orange-600 to-amber-500",
-    defaultFeatures: featuresWithProtection("rooms", "events", "tasks", "channels", "news", "absence"),
+    defaultFeatures: featuresWithProtection("rooms", "events", "tasks", "news", "absence"),
   },
   {
     id: "work", icon: Briefcase, color: "text-icon-indigo", gradient: "from-indigo-600 to-violet-500",
-    defaultFeatures: featuresWithProtection("rooms", "channels", "tasks", "customRoles", "news", "absence"),
+    defaultFeatures: featuresWithProtection("rooms", "tasks", "news", "absence"),
   },
   {
     id: "government", icon: Landmark, color: "text-icon-green", gradient: "from-emerald-600 to-teal-500",
-    defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
+    defaultFeatures: featuresWithProtection("news", "events", "publicVisibility"),
   },
   {
     id: "community", icon: Globe, color: "text-icon-violet", gradient: "from-purple-600 to-fuchsia-500",
-    defaultFeatures: featuresWithProtection("channels", "news", "events", "publicVisibility"),
+    defaultFeatures: featuresWithProtection("news", "events", "publicVisibility"),
   },
   {
     id: "custom", icon: Wrench, color: "text-fg-muted", gradient: "from-gray-600 to-gray-500",

@@ -18,7 +18,7 @@ const cases = {
   relation: ["aregoland_contacts", "aregoland_chats", "aregoland_delivery_queue", "aregoland_call_log"],
   setting: ["aregoland_theme", "aregoland_language", "aregoland_app_setting_at_join_always_main", "aregoland_dashboard_columns", "aregoland_calendar_days_config"],
   shared: ["aregoland_tasks", "aregoland_group_members", "aregoland_calendar_invitations", "aregoland_shopping_items"],
-  own: ["aregoland_calendar_events", "aregoland_diary_entries", "aregoland_passwords", "aregoland_calendar_priorities", "aregoland_recipes"],
+  own: ["aregoland_calendar_events", "aregoland_diary_entries", "aregoland_passwords", "aregoland_calendar_event_defaults", "aregoland_recipes"],
 };
 for (const [cls, keys] of Object.entries(cases)) {
   for (const k of keys) ok(classifyStandKey(k) === cls, `${k} → ${cls} (got ${classifyStandKey(k)})`);
