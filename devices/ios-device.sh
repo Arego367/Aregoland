@@ -69,8 +69,9 @@ set -e
 [ "$rc" -eq 0 ] || exit "$rc"
 xcrun devicectl device install app --device "$udid" "$app" 2>&1 | tail -5
 shot="$KZ_RESULT/iphone-start.png"
-if [ "${1:-}" = probe ] || [ "${1:-}" = drive ]; then
+if [ "${1:-}" = probe ] || [ "${1:-}" = probefresh ] || [ "${1:-}" = drive ]; then
 	if [ "$1" = probe ]; then args=(-KZProbe) last='^KZPROBE ' wait=60
+	elif [ "$1" = probefresh ]; then args=(-KZFresh YES -KZProbe) last='^KZPROBE ' wait=60 # the in-memory store of the drive runs
 	else args=(-KZFresh YES -KZDrive "${2:-account}") last='^KZDRIVE ' wait=300; fi
 	shot="$KZ_RESULT/iphone-$1.png"
 	console="$KZ_RESULT/.console.log"

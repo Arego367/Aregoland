@@ -50,6 +50,25 @@ enum DebugProbe {
     r.mediaDevices = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     r.indexedDB = !!window.indexedDB;
     r.bridge = !!window.__TAURI_INTERNALS__;
+    // 3375de: can IndexedDB keep a Blob here? (the file receiver stores its chunks so)
+    try {
+        r.idbBlob = await new Promise((done) => {
+            const open = indexedDB.open('kz-probe-3375de', 1);
+            open.onupgradeneeded = () => open.result.createObjectStore('s');
+            open.onerror = () => done('open failed: ' + (open.error && open.error.message));
+            open.onsuccess = () => {
+                const db = open.result;
+                const tx = db.transaction('s', 'readwrite');
+                tx.objectStore('s').put(new Blob([new Uint8Array([1, 2, 3])]), 'k');
+                tx.onerror = () => done('put failed: ' + (tx.error && tx.error.message));
+                tx.oncomplete = () => {
+                    const get = db.transaction('s').objectStore('s').get('k');
+                    get.onsuccess = async () => { const b = get.result; done(b && (await b.arrayBuffer()).byteLength === 3 ? 'ok' : 'read back wrong'); };
+                    get.onerror = () => done('get failed');
+                };
+            };
+        });
+    } catch (e) { r.idbBlob = 'threw: ' + e; }
     try {
         r.shell = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|shell_info', {});
         if (r.shell && 'voipToken' in r.shell) r.shell.voipToken = !!r.shell.voipToken; // present or not — never the token

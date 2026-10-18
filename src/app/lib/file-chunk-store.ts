@@ -326,8 +326,10 @@ function getParts(db: IDBDatabase, tid: string, count: number): Promise<Blob[]> 
         resolve(missing ? [] : out);
         return;
       }
-      const row = cur.value as { part: number; blob: Blob };
-      if (row.part < count) out[row.part] = row.blob;
+      const row = cur.value as { part: number; blob?: Blob; bytes?: Uint8Array };
+      // 3375de: a part the store took only as bytes (see putPart) comes back as a Blob too.
+      const blob = row.blob ?? (row.bytes ? new Blob([row.bytes as BlobPart]) : undefined);
+      if (row.part < count && blob) out[row.part] = blob;
       cur.continue();
     };
     req.onerror = () => reject(req.error);
@@ -335,14 +337,38 @@ function getParts(db: IDBDatabase, tid: string, count: number): Promise<Blob[]> 
   });
 }
 
-function putPart(db: IDBDatabase, tid: string, part: number, blob: Blob): Promise<void> {
+function putRow(db: IDBDatabase, row: { tid: string; part: number; blob?: Blob; bytes?: Uint8Array }): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PARTS, "readwrite");
-    tx.objectStore(PARTS).put({ tid, part, blob });
+    tx.objectStore(PARTS).put(row);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
   });
+}
+
+/**
+ * One part on disk. 3375de: some stores refuse a Blob in IndexedDB — WebKit's
+ * in-memory ones (Safari private browsing, an app's non-persistent store) fail
+ * the put with a null error, measured on the iPhone (not a QuotaExceededError,
+ * which stays a failure) — and the receiver then
+ * dropped every file in silence while the sender waited „in Zustellung"
+ * forever. The same bytes as a plain array are taken there, so the part goes
+ * in that form; `getParts` turns either back into a Blob.
+ */
+async function putPart(db: IDBDatabase, tid: string, part: number, blob: Blob): Promise<void> {
+  try {
+    await putRow(db, { tid, part, blob });
+  } catch (blobRefused) {
+    // A full disk stays a failure — the bytes would not fit either.
+    if ((blobRefused as { name?: string } | null)?.name === "QuotaExceededError") throw blobRefused;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    try {
+      await putRow(db, { tid, part, bytes });
+    } catch {
+      throw blobRefused;
+    }
+  }
 }
 
 function deleteTransfer(db: IDBDatabase, tid: string): Promise<void> {

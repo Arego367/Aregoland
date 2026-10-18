@@ -84,6 +84,13 @@ function makeStore(name, keyPath) {
 
   return {
     put: (value) => {
+      // 3375de: a store that refuses Blobs, as WebKit's in-memory ones do
+      // (Safari private browsing, an app's non-persistent store).
+      if (refuseBlobs && value && value.blob instanceof Blob) {
+        const e = new Error("Error preparing Blob/File data to be stored in object store");
+        e.name = "UnknownError";
+        throw e;
+      }
       const k = keyOf(st.keyPath, value);
       st.rows.set(JSON.stringify(k), { key: k, value });
       return {};
@@ -99,6 +106,7 @@ function makeStore(name, keyPath) {
   };
 }
 
+let refuseBlobs = false;
 globalThis.indexedDB = {
   open: () => {
     const req = {};
@@ -308,6 +316,27 @@ for (let i = 0; i < smallChunks; i++) {
 }
 const dedup = await finishIncoming("t5");
 ok("doppelt gesendete Stücke verfälschen nichts", !!dedup && dedup.size === small.length);
+
+// ── 5b) 3375de: a store that refuses Blobs still takes the file ────────────
+// WebKit's in-memory stores fail a Blob put; the receiver dropped every file
+// there in silence and the sender waited „in Zustellung" forever. The part now
+// goes in as plain bytes and comes back whole.
+
+__resetLiveTransfers();
+stores.clear();
+refuseBlobs = true;
+await beginIncoming({ tid: "t5b", fileName: "s.bin", fileMime: "", size: small.length, totalChunks: smallChunks });
+let refusedOk = true;
+for (let i = 0; i < smallChunks; i++) {
+  try {
+    if (!(await appendIncomingChunk("t5b", i, base64ToBytes(await readChunkBase64(smallBlob, i))))) refusedOk = false;
+  } catch { refusedOk = false; }
+}
+const viaBytes = await finishIncoming("t5b").catch(() => null);
+refuseBlobs = false;
+ok("ein Speicher ohne Blobs nimmt die Teile als Bytes", refusedOk);
+const viaBytesArr = viaBytes ? new Uint8Array(await viaBytes.arrayBuffer()) : new Uint8Array();
+ok("… und die Datei kommt aus ihnen ganz heraus", viaBytesArr.length === small.length && viaBytesArr.every((b, i) => b === small[i]));
 
 // ── 6) Nichts halb Fertiges ─────────────────────────────────────────────────
 

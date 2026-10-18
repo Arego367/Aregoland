@@ -9,7 +9,7 @@ import WebKit
 /// `KZSTEP <n> ok|skipped|missing <what>` for the device console, and the end
 /// as `KZDRIVE ok|fail …` — printed and laid over the page as one line, which
 /// the Mac's UI test reads (DriveTests). `-KZFresh YES` starts with an empty
-/// in-memory data store and no app store, so every run is a new device.
+/// data store of its own and no app store, so every run is a new device.
 enum DebugDriver {
     struct Step {
         let what: String
@@ -74,6 +74,57 @@ enum DebugDriver {
         Step(what: "test armed", op: ["text": "Test läuft — jetzt Handy sperren", "timeout": 20000]),
     ]
 
+    /// A new account at „Ab 18" — level 0 may not add contacts (FSK-0-Mauer).
+    private static let adultAccount: [Step] = start + [
+        Step(what: "new account", op: ["text": "Neues Konto anlegen", "click": true]),
+        Step(what: "level choice", op: ["text": "Was willst du ausprobieren?", "timeout": 60000]),
+        Step(what: "level: Ab 18", op: ["text": "Ab 18", "click": true]),
+        Step(what: "level: Weiter", op: ["text": "Weiter", "exact": true, "click": true]),
+        Step(what: "level refused: way out", op: ["text": "Ohne Änderung weiter", "exact": true, "click": true,
+                                                  "optional": true, "timeout": 8000]),
+        startPage,
+    ]
+
+    /// Chat between two devices (3375cd), the side that hands out its short code
+    /// and then waits for the other side's message.
+    static let chatHost: [Step] = adultAccount + [
+        Step(what: "own AL-ID", op: ["local": "aregoland_al_id", "as": "otherAlId"]),
+        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "QR-Code", op: ["text": "QR-Code", "exact": true, "click": true]),
+        Step(what: "short code box", op: ["text": "Kurzcode zum Durchsagen", "exact": true, "click": true, "expand": true]),
+        Step(what: "short code", op: ["read": "Kurzcode zum Durchsagen", "as": "contactCode", "timeout": 60000]),
+        Step(what: "back", op: ["selector": "[aria-label='Zurück']", "click": true]),
+        Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
+        Step(what: "the other side in the list", op: ["input": "alId", "exact": true, "click": true, "timeout": 240000]),
+        Step(what: "write", op: ["field": "Nachricht...", "value": "Hallo von Aregoland 3375 (Mac)"]),
+        Step(what: "send", op: ["selector": "[aria-label='Senden']", "click": true]),
+        Step(what: "own message shown", op: ["text": "Hallo von Aregoland 3375 (Mac)", "timeout": 15000]),
+        Step(what: "reply arrived", op: ["text": "Antwort vom iPhone 3375", "timeout": 120000]),
+        Step(what: "photo to the other side", op: ["file": "input[type=file][accept^='image/*']"]),
+        Step(what: "chat after both photos", op: ["dump": true, "wait": 90000]),
+        Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
+    ]
+
+    /// The side that types the short code in and writes the message.
+    static let chatGuest: [Step] = adultAccount + [
+        Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
+        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
+        Step(what: "type the short code", op: ["field": "Kurzcode", "input": "contactCode", "timeout": 240000]),
+        Step(what: "add", op: ["text": "Kontakt hinzufügen", "exact": true, "button": true, "click": true]),
+        Step(what: "added", op: ["text": "Kontakt wurde hinzugefügt", "timeout": 60000]),
+        Step(what: "own AL-ID", op: ["local": "aregoland_al_id", "as": "alId"]),
+        Step(what: "back to the start page", op: ["selector": "[aria-label='Zurück']", "click": true, "optional": true, "timeout": 5000]),
+        Step(what: "Menschen again", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true, "optional": true, "timeout": 5000]),
+        Step(what: "the other side in the list", op: ["input": "otherAlId", "exact": true, "click": true, "timeout": 120000]),
+        Step(what: "message arrived", op: ["text": "Hallo von Aregoland 3375 (Mac)", "timeout": 120000]),
+        Step(what: "write", op: ["field": "Nachricht...", "value": "Antwort vom iPhone 3375"]),
+        Step(what: "send", op: ["selector": "[aria-label='Senden']", "click": true]),
+        Step(what: "photo", op: ["file": "input[type=file][accept^='image/*']"]),
+        Step(what: "chat after both photos", op: ["dump": true, "wait": 90000]),
+        Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
+    ]
+
     /// Camera and microphone once (3375cd): the system's question stays on the
     /// screen until a person answers it — `apple-permissions` lays it on both
     /// devices and leaves; a later run of the same scenario says at once
@@ -96,6 +147,7 @@ enum DebugDriver {
     static let scenarios: [String: [Step]] = [
         "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
         "pushtest": pushTest,
+        "chathost": chatHost, "chatguest": chatGuest,
         // 3375cn: a new account, then the job ends the app and waits for a call push;
         // callring opens the contact gate for strangers first, so the push rings
         "callwait": account,
@@ -108,14 +160,27 @@ enum DebugDriver {
     private static var started = false
 
     /// A new device: the app store folder goes, and the WebView gets a data
-    /// store of its own that lives only as long as this run (no wipe of the
-    /// stored one — on the Mac that never came back, 3375cc).
+    /// store of its own for this run. A persistent one (`forIdentifier`), not
+    /// `.nonPersistent()`: WebKit's in-memory stores refuse Blobs in IndexedDB,
+    /// which the file receiver needs (3375de, measured with `probefresh`). The
+    /// previous run's store is removed, so they do not pile up.
     static func freshStart(_ config: WKWebViewConfiguration) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent(AppStore.dirName, isDirectory: true))
         try? FileManager.default.removeItem(at: inputFile) // a value an earlier run was handed
-        config.websiteDataStore = .nonPersistent()
-        print("KZFRESH new data store, app store emptied")
+        if #available(iOS 17.0, macOS 14.0, *) {
+            let key = "kz.freshStore"
+            if let old = UserDefaults.standard.string(forKey: key), let oldId = UUID(uuidString: old) {
+                WKWebsiteDataStore.remove(forIdentifier: oldId) { _ in }
+            }
+            let id = UUID()
+            UserDefaults.standard.set(id.uuidString, forKey: key)
+            config.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)
+            print("KZFRESH new data store (own, persistent), app store emptied")
+        } else {
+            config.websiteDataStore = .nonPersistent()
+            print("KZFRESH new data store (in memory), app store emptied")
+        }
     }
 
     static func run(in webView: WKWebView) {
@@ -135,6 +200,7 @@ enum DebugDriver {
                         return
                     }
                     op["value"] = value
+                    if op["field"] == nil { op["text"] = value } // a text to find, handed over by the other side
                 }
                 let answer = await attempt(webView, op)
                 print("KZSTEP \(index + 1) \(answer.result) \(step.what)")
@@ -145,6 +211,7 @@ enum DebugDriver {
                 }
                 if let key = op["as"] as? String { print("KZVAL \(key) \(answer.value)") }
                 if op["media"] != nil { print("KZMEDIA \(answer.value)") }
+                if op["dump"] != nil { print("KZPAGE \(answer.value)") }
             }
             let id = (try? await webView.callAsyncJavaScript(
                 "return localStorage.getItem('aregoland_al_id') || ''", arguments: [:], in: nil, contentWorld: .page)) as? String
@@ -243,7 +310,7 @@ enum DebugDriver {
             return el && shown(el) ? el : null;
         }
         if (op.field) return [...document.querySelectorAll('input,textarea')].find((el) => shown(el) && !el.disabled && named(el).includes(op.field)) || null;
-        if (op.read) return [...document.querySelectorAll('[aria-labelledby]')].find((el) => shown(el) && named(el).includes(op.read)) || null;
+        if (op.read) return [...document.querySelectorAll('[aria-labelledby],[role=group][aria-label]')].find((el) => shown(el) && named(el).includes(op.read)) || null;
         let best = null;
         for (const el of document.body.querySelectorAll('*')) {
             const text = (el.innerText || '').trim();
@@ -254,6 +321,28 @@ enum DebugDriver {
         return best;
     };
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+    if (op.file) {
+        // A picture handed to the page's file input the way the system picker hands it (3375cd).
+        const input = document.querySelector(op.file);
+        if (!input) return { r: 'missing', v: '' };
+        const canvas = document.createElement('canvas');
+        canvas.width = 320; canvas.height = 240;
+        const g = canvas.getContext('2d');
+        g.fillStyle = '#2f6fdf'; g.fillRect(0, 0, 320, 240);
+        g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText('3375cd', 70, 135);
+        const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], 'aregoland-3375cd.png', { type: 'image/png' }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await pause(1500);
+        return { r: 'ok', v: '' };
+    }
+    if (op.local) return { r: 'ok', v: localStorage.getItem(op.local) || '' };
+    if (op.dump) {
+        await pause(op.wait || 0);
+        return { r: 'ok', v: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 900) };
+    }
     if (op.invoke) {
         try { await window.__TAURI_INTERNALS__.invoke(op.invoke, op.args || {}); return { r: 'ok', v: '' }; }
         catch (e) { return { r: 'missing', v: String(e) }; }
