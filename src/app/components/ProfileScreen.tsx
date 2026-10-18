@@ -40,6 +40,7 @@ import MultiSelect from "./MultiSelect";
 import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "./StorageFailureNotice";
 import OwnProfilesSection from "./profile/OwnProfilesSection";
+import { stripMediaMetadata } from "@/app/lib/media-metadata";
 
 
 interface SocialLink {
@@ -774,12 +775,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       return;
     }
     setAvatarError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      update({ avatarBase64: reader.result as string });
-    };
-    reader.readAsDataURL(file);
     e.target.value = "";
+    // 3405: the picture goes to every contact — camera location and device out first.
+    void stripMediaMetadata(file).then((clean) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        update({ avatarBase64: reader.result as string });
+      };
+      reader.readAsDataURL(clean);
+    }).catch(() => setAvatarError(t('spaces.fileReadFailed')));
   };
 
   return (

@@ -35,6 +35,7 @@ import { readChatSendingStates, type ChatSendingStates } from "@/app/lib/sending
 import { resendChatSending } from "@/app/lib/sending-resend";
 import type { SendingState } from "@/app/lib/sending-state";
 import { showAppToast } from "@/app/lib/app-toast";
+import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import {
   canAskForHistory,
@@ -2274,8 +2275,16 @@ export default function ChatScreen({
     // 2067: an empty MIME from the Android picker is resolved from the
     // extension — otherwise a video travels as a bare file and the recipient
     // gets no player.
-    const file = withPickedFileMime(picked);
     e.target.value = ''; // reset für erneute Auswahl
+    // 3405: the picked file goes out as it is — a camera's GPS position,
+    // capture time and device go out with it unless they are taken out here.
+    let file: File;
+    try {
+      file = await stripMediaMetadata(withPickedFileMime(picked));
+    } catch {
+      showAppToast({ text: t('spaces.fileReadFailed'), type: 'danger' });
+      return;
+    }
 
     // 879: KEINE Größen-Grenze — auch nicht mehr die unausgesprochene.
     //

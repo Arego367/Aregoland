@@ -385,6 +385,7 @@ import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
 import { writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
+import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { shareLinkUrl } from "@/app/lib/share-link";
 import i18n, { knowsLanguage, deviceLanguage } from "@/i18n/i18n";
@@ -8305,12 +8306,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return true;
   };
 
-  const handleSendFile = async (file: File, type: "image" | "file") => {
+  const handleSendFile = async (picked: File, type: "image" | "file") => {
     if (!openChannel || !identity) return;
     // 1686: Ohne stehende Leitung gar nicht erst lesen — `sendSpaceChatMsg`
     // lehnte am Ende ohnehin ab, nur nach der ganzen Arbeit.
     if (!channelLineReady()) {
       setSendLineDown(true);
+      return;
+    }
+    // 3405: a picture or video goes to every member as it is — the camera's
+    // location, capture time and device are taken out first.
+    let file: File;
+    try {
+      file = await stripMediaMetadata(picked);
+    } catch {
+      setSendError(t('spaces.fileReadFailed'));
       return;
     }
     const msgId = `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;

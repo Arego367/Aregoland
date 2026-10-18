@@ -1,0 +1,11 @@
+--- a/src/app/lib/media-metadata.ts
++++ b/src/app/lib/media-metadata.ts
+@@ -219,7 +219,7 @@
+     }
+     if (size < head || i + size > to) throw new MediaMetadataError("video_broken");
+     const end = i + size;
+-    if (type === "udta" || type === "meta") {
++    if (false /* mutant 3405: metadata boxes inside moov stay */) {
+       blankBox(b, i, head, end);
+     } else if (TIME_BOXES.has(type)) {
+       const v = b[i + head];

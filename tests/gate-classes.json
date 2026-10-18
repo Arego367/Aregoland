@@ -354,6 +354,7 @@
     "tests/local-key-reach.smoke.mjs": {"gate":"block","needs":"none","blob":"5e27f96005c9f5f2b7c7932c81575d1e2471c0a4"},
     "tests/lock-screen.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/main-device-election.smoke.mjs": {"gate":"warn","needs":"none"},
+    "tests/media-metadata.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/media-permission.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/media-retrieval.smoke.mjs": {"gate":"block","needs":"none","blob":"44af8c8bbedac1f9f1f02f5b97d8245b9cebb1f4"},
     "tests/menschen-build.smoke.mjs": {"gate":"warn","needs":"none"},

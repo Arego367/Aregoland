@@ -235,6 +235,7 @@ import {
   setOwnMomentHeart,
   type Moment,
 } from "@/app/lib/moments";
+import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
 import { MOMENT_MEDIA_ASK_EVENT } from "@/app/lib/moment-media-receive";
@@ -5713,11 +5714,15 @@ function MomentComposeSheet({
       // 11.9: no size limit (1490l) — a video of any size is taken.
       setBusy(true);
       try {
+        // 3405: the photo is redrawn and carries nothing; the video is read
+        // as it is — its location, capture time and device are taken out
+        // first, before it goes to every member.
+        const clean = await stripMediaMetadata(file);
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));
           reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(file);
+          reader.readAsDataURL(clean);
         });
         setVideo(dataUrl);
         setPhoto(undefined);

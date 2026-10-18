@@ -153,6 +153,7 @@ import TextField from "../TextField";
 import Badge from "../Badge";
 import MultiSelect from "../MultiSelect";
 import { proofHeaders } from "@/app/lib/proof-headers";
+import { stripMediaMetadata } from "@/app/lib/media-metadata";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -2305,10 +2306,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleChildAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file || file.size > 500_000) return;
-      const reader = new FileReader();
-      reader.onload = () => setChildAvatarBase64(reader.result as string);
-      reader.readAsDataURL(file);
       e.target.value = '';
+      // 3405: a child's picture — camera location and device out before it is shared.
+      void stripMediaMetadata(file).then((clean) => {
+        const reader = new FileReader();
+        reader.onload = () => setChildAvatarBase64(reader.result as string);
+        reader.readAsDataURL(clean);
+      }).catch(() => {});
     };
 
     return (
