@@ -69,7 +69,7 @@ use std::time::Duration;
 use tauri::Manager;
 
 use crate::ota_assets::{
-    sanitize_key, valid_version_segment, ACTIVE_PTR, OTA_DIR, SESSION_VERSION,
+    sanitize_key, valid_version_segment, ACTIVE_PTR, CHECK_BUILD, OTA_DIR, SESSION_VERSION,
 };
 
 /// 2912y: highest minisign signing time (unix seconds) of a bundle this
@@ -141,6 +141,9 @@ static VERIFY_FAILED: Mutex<Option<String>> = Mutex::new(None);
 /// (nie Panik, nie Blockade des Starts); läuft schon eine Prüfung, wird nicht
 /// doppelt geladen, sondern der aktuelle Stand gemeldet.
 pub async fn check_and_stage(app: &tauri::AppHandle) -> Option<String> {
+    if CHECK_BUILD {
+        return staged_version(app);
+    }
     if CHECK_RUNNING.swap(true, Ordering::SeqCst) {
         return staged_version(app);
     }
@@ -171,6 +174,11 @@ fn remember_rejected(commit: &str) {
 /// version-sync.ts): weicht sie vom laufenden `__BUILD_COMMIT__` ab, wechselt
 /// ein Swap-Neustart wirklich das Bundle — sonst wäre er wirkungslos.
 pub fn staged_version(app: &tauri::AppHandle) -> Option<String> {
+    // 3424: a check build serves its embedded bundle on every start.
+    if CHECK_BUILD {
+        let v = env!("CONTENT_BASELINE_COMMIT");
+        return (!v.is_empty()).then(|| v.to_string());
+    }
     let base = app.path().app_local_data_dir().ok()?.join(OTA_DIR);
     let v = active_version(&base);
     if v.is_empty() {

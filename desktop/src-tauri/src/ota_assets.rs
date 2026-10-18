@@ -31,6 +31,13 @@ pub(crate) const OTA_DIR: &str = "ota-bundle";
 /// Zeiger-Datei mit dem Namen des aktiven Versions-Ordners.
 pub(crate) const ACTIVE_PTR: &str = "active";
 
+/// 3424: a seat's check build (scripts/seat-build.sh sets AREGOLAND_CHECK_BUILD
+/// at compile time). It tests exactly its own code over restarts: it serves
+/// only its embedded bundle, never fetches the live OTA bundle (an `active`
+/// pointer a live install left in the same profile is ignored) and never
+/// takes a shell update (lib.rs). Release builds never set the variable.
+pub(crate) const CHECK_BUILD: bool = matches!(option_env!("AREGOLAND_CHECK_BUILD"), Some(v) if !v.is_empty());
+
 /// 2912y: name of the OTA version folder THIS session is pinned to (set once in
 /// `setup`, unset = the session serves only the embedded bundle). The
 /// downloader must never delete or replace this folder while the process runs
@@ -71,6 +78,11 @@ impl<R: Runtime> Assets<R> for OtaAssets<R> {
         // EINMAL bestimmen. setup() läuft bei der App-Init, VOR dem ersten
         // Asset-Request (die WebView navigiert erst danach) — der OnceLock ist
         // dann gesetzt und pinnt die Sitzung auf diese Version.
+        if CHECK_BUILD {
+            eprintln!("[ota] check build: serving the embedded bundle only");
+            let _ = self.active.set(None);
+            return;
+        }
         let resolved = app.path().app_local_data_dir().ok().and_then(|dir| {
             let base = dir.join(OTA_DIR);
             let pointer = std::fs::read_to_string(base.join(ACTIVE_PTR)).ok()?;

@@ -297,7 +297,13 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
         }
     }
 
-    let exe = std::env::current_exe().map_err(|err| format!("current_exe: {err}"))?;
+    // 3424: an AppImage runs from a mount under /tmp that is gone after the
+    // app ends — current_exe() is that mount, so the login start found
+    // nothing. The AppImage runtime names the file itself in APPIMAGE.
+    let exe = match appimage_file(std::env::var_os("APPIMAGE")) {
+        Some(file) => file,
+        None => std::env::current_exe().map_err(|err| format!("current_exe: {err}"))?,
+    };
     fs::create_dir_all(&dir).map_err(|err| format!("autostart-Ordner: {err}"))?;
     let entry = format!(
         "[Desktop Entry]\n\
@@ -309,6 +315,14 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
         exe.display()
     );
     fs::write(&file, entry).map_err(|err| format!("autostart schreiben: {err}"))
+}
+
+/// The AppImage file this process was started from: APPIMAGE when it is an
+/// absolute path to an existing file, else None (a .deb install, `cargo run`).
+#[cfg(target_os = "linux")]
+fn appimage_file(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let file = PathBuf::from(value?);
+    (file.is_absolute() && file.is_file()).then_some(file)
 }
 
 // macOS und Mobil: Für macOS bauen wir derzeit gar kein Paket (release.sh kennt
@@ -419,6 +433,18 @@ fn show_window<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn autostart_names_the_appimage_not_its_mount() {
+        let file = std::env::temp_dir().join(format!("aregoland-3424-{}.AppImage", std::process::id()));
+        fs::write(&file, b"x").unwrap();
+        assert_eq!(appimage_file(Some(file.clone().into_os_string())), Some(file.clone()));
+        assert_eq!(appimage_file(Some("relative.AppImage".into())), None);
+        assert_eq!(appimage_file(Some("/nonexistent/aregoland.AppImage".into())), None);
+        assert_eq!(appimage_file(None), None);
+        let _ = fs::remove_file(&file);
+    }
 
     #[test]
     fn vorgabe_ist_start_mit_pc_und_x_in_den_hintergrund() {

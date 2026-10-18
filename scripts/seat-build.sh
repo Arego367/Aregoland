@@ -58,6 +58,9 @@ export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"
 # Beside deploys and releases on 8 cores: half of them.
 export CARGO_BUILD_JOBS=4
 export CI=true
+# 3424: the shell under test stays itself over restarts — no live OTA bundle,
+# no shell update (desktop/src-tauri/src/ota_assets.rs CHECK_BUILD).
+export AREGOLAND_CHECK_BUILD=1
 COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 SHORT=${COMMIT:0:12}
 SOURCE_DATE_EPOCH="$(git -C "$REPO_ROOT" log -1 --format=%ct)"

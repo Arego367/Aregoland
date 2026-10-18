@@ -768,6 +768,19 @@ fn desktop_present_window(app: tauri::AppHandle) -> bool {
     background::present_window(&app)
 }
 
+/// Aufgabe 493: the shell updater. 3424: a seat's check build never takes an
+/// update — the live release is a different build with a higher version, and
+/// it replaced the AppImage under test in place (run 10840 → v0.0.53 of 25.09).
+#[cfg(desktop)]
+fn shell_updater<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
+    let builder = tauri_plugin_updater::Builder::new();
+    if ota_assets::CHECK_BUILD {
+        builder.default_version_comparator(|_, _| false).build()
+    } else {
+        builder.build()
+    }
+}
+
 // WICHTIG: dieses Attribut muss DIREKT über `run()` stehen (es macht run zum
 // 0-Argument-Mobile-Einstiegspunkt; auf Desktop ist es inaktiv — ein Item
 // dazwischen bricht NUR den Android-Build, E0593).
@@ -821,7 +834,7 @@ pub fn run() {
             // stehen in tauri.conf.json); `process` liefert den Neustart
             // (relaunch) nach der Installation. Beide werden von der live
             // geladenen Web-Seite per IPC angesteuert (capabilities/default.json).
-            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(shell_updater())
             .plugin(tauri_plugin_process::init())
             // Fenster-Größe + -Position über App-Neustarts merken (Aufgabe 491).
             // Speichert beim Beenden Größe/Position/Maximiert-Status und stellt
