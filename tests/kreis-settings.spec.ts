@@ -121,3 +121,24 @@ test('Einstellungen › Kreis: Stichwörter und Personen', async ({ page }) => {
   expect(await page.evaluate(() => [localStorage.getItem('aregoland_moments_tags_give'), localStorage.getItem('aregoland_moments_tags_take')])).toEqual([null, '1']);
   await expect(host.getByText('annehmen', { exact: true })).toBeVisible();
 });
+
+/** 1490bw: „Ausgeblendet" — the hidden person with „Zeigen", and a period added by hand. */
+test('Einstellungen › Kreis: Ausgeblendet', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/kreis-settings.mount.ts');
+    await (m as never as { mount: (o: unknown) => Promise<void> }).mount({ hiddenPerson: true });
+  });
+  const host = page.locator('#tmp-1490bf');
+  await host.getByRole('button', { name: 'Kreis', exact: true }).click();
+  await host.getByRole('button', { name: /Ausgeblendet/ }).click();
+  await host.getByRole('button', { name: 'Ben wieder zeigen' }).click();
+  await expect(host.getByText('Nichts ausgeblendet.')).toBeVisible();
+  await host.getByRole('button', { name: 'Zeitraum ausblenden' }).click();
+  await host.getByLabel('Ausblenden ab').fill('01.01.2016');
+  await host.getByLabel('Ausblenden bis').fill('31.12.2017');
+  await host.getByRole('button', { name: 'Ausblenden', exact: true }).click();
+  await expect(host.getByText('1. Januar 2016 bis 31. Dezember 2017').first()).toBeVisible();
+  const stored = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_hidden') ?? '{}'));
+  expect(stored).toEqual({ people: [], periods: [{ from: '2016-01-01', to: '2017-12-31' }] });
+});

@@ -11,7 +11,7 @@ let root: Root | null = null;
 const NOOP = () => {};
 
 /** 1490bq: `group` adds the group „Kegelclub"; `keepLink` opens the page as the gear in „Alle Momente" does. */
-export async function mount(opts: { group?: boolean; keepLink?: boolean; hiddenDay?: boolean } = {}): Promise<void> {
+export async function mount(opts: { group?: boolean; keepLink?: boolean; hiddenDay?: boolean; hiddenPerson?: boolean } = {}): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -21,6 +21,8 @@ export async function mount(opts: { group?: boolean; keepLink?: boolean; hiddenD
   localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'kreis-settings' }));
   // 1490bh: one day of 2019 already set to „nie mehr zeigen".
   if (opts.hiddenDay) localStorage.setItem('aregoland_moments_on_this_day_hidden', JSON.stringify([{ kind: 'day', date: '2019-10-18' }]));
+  // 1490bw: Ben already hidden on this phone.
+  if (opts.hiddenPerson) localStorage.setItem('aregoland_moments_hidden', JSON.stringify({ people: [{ deviceId: 'BEN-HANDY', name: 'Ben' }], periods: [] }));
   if (opts.group) {
     const groupId = 'group-' + 'e'.repeat(24);
     localStorage.setItem('aregoland_chats', JSON.stringify([{

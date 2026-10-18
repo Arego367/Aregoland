@@ -75,6 +75,7 @@ import {
   usedTags,
   type MomentPerson,
 } from "@/app/lib/moment-labels";
+import { hideMomentPerson, isMomentHidden, loadMomentsHidden, MOMENTS_HIDDEN_EVENT } from "@/app/lib/moment-hidden";
 import {
   hideOnThisDay,
   loadOnThisDayHidden,
@@ -1089,13 +1090,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const recipients = m.recipients ?? [];
     return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
   }, [groupRoundDevices]);
+  // 1490bw: persons and periods hidden on this phone („Ausgeblendet") — out of the group card,
+  // „Alle Momente" and „An diesem Tag". Nothing is deleted.
+  const [hiddenTick, setHiddenTick] = useState(0);
+  useEffect(() => {
+    const on = () => setHiddenTick((n) => n + 1);
+    window.addEventListener(MOMENTS_HIDDEN_EVENT, on);
+    return () => window.removeEventListener(MOMENTS_HIDDEN_EVENT, on);
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the tick is the change signal of the list
+  const momentsHidden = useMemo(() => loadMomentsHidden(), [hiddenTick]);
+  const momentShown = useCallback(
+    (m: Moment) => !isMomentHidden(m, momentsHidden, (id) => ownDeviceIds.has(id)),
+    [momentsHidden, ownDeviceIds],
+  );
   const groupMomentsById = useMemo(() => {
     const map: Record<string, Moment[]> = {};
     for (const chat of allGroups) {
-      map[chat.id] = snapshot.moments.filter((m) => momentInGroup(m, chat.id));
+      map[chat.id] = snapshot.moments.filter((m) => momentInGroup(m, chat.id) && momentShown(m));
     }
     return map;
-  }, [allGroups, momentInGroup, snapshot]);
+  }, [allGroups, momentInGroup, snapshot, momentShown]);
 
   // Bestands-Momente: Gruppen-Kennung nachtragen (1076). Läuft bei jeder Änderung
   // an Gruppen oder Momenten und ist ein No-Op, sobald nichts mehr offen ist —
@@ -1854,7 +1869,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <MomentsWindow
         key={`moments-${openGroup.id}`}
         warm={groupMomentsById[openGroup.id] ?? []}
-        archived={groupArchive?.groupId === openGroup.id ? groupArchive.moments : null}
+        archived={groupArchive?.groupId === openGroup.id ? groupArchive.moments.filter(momentShown) : null}
         archiveFailed={groupArchive?.groupId === openGroup.id && groupArchive.failed}
         onOpenMoment={openMoment}
         openAt={momentsOpenAt}
@@ -2655,6 +2670,25 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             )}
             {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
             <InlineError>{momentError?.where === `moderate:${live.id}` ? momentError.text : null}</InlineError>
+
+            {/* 1490bw (0.1.105): someone else's moments off this phone — nobody learns of it. */}
+            {!ownDeviceIds.has(live.authorDeviceId) && (
+              <ActionRow
+                icon={<EyeOff size={18} aria-hidden="true" />}
+                title={t("kreis.hidePersonTitle", { name: momentAuthorLabel(live.authorDeviceId, live.authorName) })}
+                subtitle={t("kreis.hidePersonHint")}
+                actionLabel={t("kreis.hidePersonAction")}
+                actionAriaLabel={t("kreis.hidePersonAria", { name: momentAuthorLabel(live.authorDeviceId, live.authorName) })}
+                onAction={() => {
+                  if (hideMomentPerson({ deviceId: live.authorDeviceId, name: momentAuthorLabel(live.authorDeviceId, live.authorName) })) {
+                    setMomentView(null);
+                  } else {
+                    setMomentError({ where: `hide:${live.id}`, text: t("kreis.settings.keepNotSaved") });
+                  }
+                }}
+              />
+            )}
+            <InlineError>{momentError?.where === `hide:${live.id}` ? momentError.text : null}</InlineError>
 
             {/* 1673 (P14): der Knopf fehlt aus einem Grund, und der Grund steht
                 hier. Nur wenn der Knopf wirklich fehlt — sonst wäre er Lärm. */}

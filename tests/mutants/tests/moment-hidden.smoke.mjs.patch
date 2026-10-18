@@ -1,0 +1,11 @@
+--- a/src/app/lib/moment-hidden.ts
++++ b/src/app/lib/moment-hidden.ts
+@@ -105,7 +105,7 @@
+   hidden: MomentsHidden,
+   own: (deviceId: string) => boolean = () => false,
+ ): boolean {
+-  if (!own(m.authorDeviceId) && hidden.people.some((p) => p.deviceId === m.authorDeviceId)) return true;
++  if (hidden.people.some((p) => p.deviceId === m.authorDeviceId)) return true;
+   if (!hidden.periods.length) return false;
+   const day = localDay(m.createdAt);
+   return !!day && hidden.periods.some((p) => p.from <= day && day <= p.to);

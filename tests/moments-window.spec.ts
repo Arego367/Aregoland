@@ -227,3 +227,32 @@ test('Alle Momente: albums, people, tags', async ({ page }) => {
   await host.getByRole('button', { name: /An diesem Tag/ }).click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Album „Herbstferien“ nie mehr zeigen' })).toBeVisible();
 });
+
+/**
+ * 1490bw: „Ben ausblenden" in the full view of his moment — his moments leave
+ * the group card and „Alle Momente" (the cold ones too), on this phone only;
+ * nothing is deleted.
+ */
+test('Alle Momente: hiding a person', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/moments-window.mount.ts');
+    await (m as never as { mount: () => Promise<void> }).mount();
+  });
+  const host = page.locator('#tmp-1490bc');
+  await host.getByRole('button', { name: /Kegelclub/ }).first().click();
+  const tiles = host.getByRole('button', { name: 'Beitrag von Ben öffnen' });
+  await expect(tiles.first()).toBeVisible();
+  await tiles.first().click();
+  const view = page.getByRole('dialog');
+  await expect(view.getByText('Ben ausblenden')).toBeVisible();
+  await view.getByRole('button', { name: 'Alle Momente von Ben auf diesem Handy ausblenden' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(tiles).toHaveCount(0);
+  await host.getByRole('button', { name: 'Alle Momente' }).click();
+  await expect(host.getByText('Noch keine Momente in dieser Gruppe.')).toBeVisible();
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]').length);
+  expect(kept).toBe(30);
+  const hidden = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_hidden') ?? '{}'));
+  expect(hidden.people.map((p: { name: string }) => p.name)).toEqual(['Ben']);
+});

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Archive, CalendarHeart, Download, Share2, Tag } from "lucide-react";
+import { Archive, CalendarHeart, Download, EyeOff, Plus, Share2, Tag } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -11,7 +11,16 @@ import NoticeBox from "../NoticeBox";
 import SelectField from "../SelectField";
 import InlineError from "../InlineError";
 import Button from "../Button";
+import TextField from "../TextField";
 import { loadPersistedChats } from "@/app/lib/chats";
+import {
+  hideMomentPeriod,
+  loadMomentsHidden,
+  MOMENTS_HIDDEN_EVENT,
+  showMomentPerson,
+  showMomentPeriod,
+  type HiddenPeriod,
+} from "@/app/lib/moment-hidden";
 import { appLocale } from "@/app/lib/clock-format";
 import {
   loadOnThisDayHidden,
@@ -59,7 +68,7 @@ interface KreisSettingsTabProps {
 }
 
 // Struktur A (0 App Module.md 0.1.5, 0.1.61): eine Sektion offen, jede mit ihrer Zusammenfassung.
-export type SectionKey = "keep" | "originals" | "tags" | "sharing" | "onThisDay";
+export type SectionKey = "keep" | "originals" | "tags" | "sharing" | "onThisDay" | "hidden";
 
 const AGE_LABEL: Record<MomentKeepAge, string> = {
   "3m": "kreis.settings.keepAge3m",
@@ -117,6 +126,25 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     : h.kind === "album"
       ? t("kreis.settings.onThisDayHiddenAlbum", { name: h.name })
       : new Intl.DateTimeFormat(appLocale(), { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${h.date}T12:00:00`));
+  // 1490bw: „Ausgeblendet" — persons and periods off this phone.
+  const [hiddenList, setHiddenList] = useState(() => loadMomentsHidden());
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [periodFrom, setPeriodFrom] = useState("");
+  const [periodTo, setPeriodTo] = useState("");
+  const [hiddenError, setHiddenError] = useState<string | null>(null);
+  useEffect(() => {
+    const on = () => setHiddenList(loadMomentsHidden());
+    window.addEventListener(MOMENTS_HIDDEN_EVENT, on);
+    return () => window.removeEventListener(MOMENTS_HIDDEN_EVENT, on);
+  }, []);
+  const dayFormat = new Intl.DateTimeFormat(appLocale(), { day: "numeric", month: "long", year: "numeric" });
+  const periodLabel = (p: HiddenPeriod) => {
+    const a = dayFormat.format(new Date(`${p.from}T12:00:00`));
+    const b = dayFormat.format(new Date(`${p.to}T12:00:00`));
+    return p.from === p.to ? a : t("kreis.settings.hiddenPeriod", { from: a, to: b });
+  };
+  const hiddenSummary = [...hiddenList.people.map((p) => p.name), ...hiddenList.periods.map(periodLabel)];
+  const hiddenDone = (ok: boolean) => { setHiddenError(ok ? null : t("kreis.settings.keepNotSaved")); return ok; };
   const groups = useMemo(() => loadPersistedChats().filter((c) => c.isGroup && !isHiddenConversation(c)), []);
   const changeRule = (next: MomentKeepRule) => {
     if (!saveMomentKeepRule(next)) { setRuleError(t("kreis.settings.keepNotSaved")); return; }
@@ -326,6 +354,65 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 </div>
               )}
               <InlineError>{onThisDayError}</InlineError>
+            </div>
+          </CollapsibleSection>
+          <CollapsibleSection
+            variant="card"
+            title={t("kreis.settings.hiddenTitle")}
+            subtitle={hiddenSummary.length ? hiddenSummary.join(" · ") : t("kreis.settings.hiddenNothingShort")}
+            leading={<SectionTile icon={EyeOff} tone="pink" />}
+            isOpen={openSection === "hidden"}
+            onToggle={() => toggleSection("hidden")}
+          >
+            <div className="p-3 space-y-3">
+              {hiddenSummary.length === 0 ? (
+                <p className="text-xs text-fg-muted">{t("kreis.settings.hiddenNothing")}</p>
+              ) : (
+                <div className="rounded-2xl border border-line divide-y divide-line">
+                  {hiddenList.people.map((p) => (
+                    <div key={`p:${p.deviceId}`} className="flex items-center gap-3 px-3 py-2">
+                      <p className="flex-1 min-w-0 text-sm text-fg">{p.name}</p>
+                      <Button variant="secondary" size="sm" aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: p.name })} onClick={() => hiddenDone(showMomentPerson(p.deviceId))}>
+                        {t("kreis.settings.onThisDayShowAgain")}
+                      </Button>
+                    </div>
+                  ))}
+                  {hiddenList.periods.map((p) => (
+                    <div key={`t:${p.from}:${p.to}`} className="flex items-center gap-3 px-3 py-2">
+                      <p className="flex-1 min-w-0 text-sm text-fg">{periodLabel(p)}</p>
+                      <Button variant="secondary" size="sm" aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: periodLabel(p) })} onClick={() => hiddenDone(showMomentPeriod(p))}>
+                        {t("kreis.settings.onThisDayShowAgain")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {periodOpen ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <TextField form="date" size="sm" value={periodFrom} onChange={setPeriodFrom} className="flex-1 min-w-0" ariaLabel={t("kreis.settings.hiddenPeriodFrom")} />
+                    <span className="shrink-0 text-xs text-fg-muted">–</span>
+                    <TextField form="date" size="sm" value={periodTo} onChange={setPeriodTo} className="flex-1 min-w-0" ariaLabel={t("kreis.settings.hiddenPeriodTo")} />
+                  </div>
+                  <Button
+                    variant="primary"
+                    block
+                    disabled={!periodFrom || !periodTo}
+                    onClick={() => {
+                      if (hiddenDone(hideMomentPeriod(periodFrom, periodTo))) { setPeriodOpen(false); setPeriodFrom(""); setPeriodTo(""); }
+                    }}
+                  >
+                    {t("kreis.settings.hiddenPeriodAction")}
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="secondary" onClick={() => setPeriodOpen(true)}>
+                  <Plus size={16} aria-hidden="true" />
+                  {t("kreis.settings.hiddenPeriodAdd")}
+                </Button>
+              )}
+              <p className="text-xs text-fg-muted">{t("kreis.settings.hiddenHint")}</p>
+              <InlineError>{hiddenError}</InlineError>
             </div>
           </CollapsibleSection>
         </div>
