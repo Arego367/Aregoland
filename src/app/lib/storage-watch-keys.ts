@@ -283,6 +283,7 @@ export const CHILD_APPLIED_STORAGE_KEYS = [
   FSK_STORAGE_KEY,
   "aregoland_guardian_fsk_last",
   "aregoland_child_room_likes",
+  "aregoland_child_call_votes",
   "aregoland_child_world_mode",
   CHILD_ALLOW_LINKS_KEY,
   CHILD_SPACE_SEARCH_KEY,
