@@ -50,6 +50,7 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         }
         application.registerForRemoteNotifications()
         print("push: APNs registration asked")
+        VoipCalls.shared.start() // calls through PushKit + CallKit (3375cm)
         return true
     }
 

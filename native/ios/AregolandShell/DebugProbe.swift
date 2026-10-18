@@ -52,6 +52,7 @@ enum DebugProbe {
     r.bridge = !!window.__TAURI_INTERNALS__;
     try {
         r.shell = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|shell_info', {});
+        if (r.shell && 'voipToken' in r.shell) r.shell.voipToken = !!r.shell.voipToken; // present or not — never the token
         const token = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|get_fcm_token', {});
         r.pushToken = typeof token === 'string' && token.length > 0; // present or not — never the token
     } catch (e) { r.shellError = String(e); }

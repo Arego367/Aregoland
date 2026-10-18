@@ -59,5 +59,11 @@
 	<!-- The keychain group app and notification extension share (NotifShared, 3375ac). -->
 	<key>AregolandKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
+	<!-- iPhone: PushKit wakes the app for a call (3375cm), the call's audio goes on in the background. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>voip</string>
+		<string>audio</string>
+	</array>
 </dict>
 </plist>

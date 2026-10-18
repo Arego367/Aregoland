@@ -63,3 +63,10 @@ make it silent — and drop it once Apple grants the filtering entitlement
 and extension share their data (texts, switches, quiet hours, wake key) in the
 keychain group `<team>.eu.aregoland.shared` (`AregolandShared/NotifShared.swift`)
 — not an App Group, which the App Store Connect key may not register.
+
+**Calls (3375cm):** `VoipCalls.swift` — PushKit token (to the page in
+`shell_info.voipToken` and the `voipTokenChanged` event), every VoIP push
+reported to CallKit at once, the contact gate on the device (a ring outside it
+is reported and ended in the same moment), the blinded room resolved like
+Android's CallRoomToken, and the plugin events `callIncoming`/`callAccepted`/
+`callRejected`/`pushWakeup` buffered 120 s for `drain_pending_call_events`.

@@ -114,6 +114,8 @@ enum NotifShared {
         "wakeup_text_generic": "Es liegt etwas für dich an.",
         "wakeup_test_title": "Test-Benachrichtigung",
         "wakeup_test_body": "Nur ein Test · %1$s",
+        "call_incoming_title": "Eingehender Anruf",
+        "call_incoming_title_video": "Eingehender Videoanruf",
     ]
 
     static func text(_ key: String) -> String {

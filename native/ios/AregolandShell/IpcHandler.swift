@@ -6,8 +6,11 @@ import WebKit
 /// NativeCommands.kt): `app_storage_*`, `native_http_request`, `ota_*` → null,
 /// `shell_info` (a phone on iPhone/iPad, null on the Mac), the plugin events'
 /// `register_listener`/`remove_listener`, and on iPhone/iPad the push pair
-/// `get_fcm_token`/`get_push_wake_key` (3375ab) and what the notification
-/// extension decides by: `set_notif_texts`, `set_quiet_hours`, `set_notif_prefs` (3375ac).
+/// `get_fcm_token`/`get_push_wake_key` (3375ab), what the notification
+/// extension decides by: `set_notif_texts`, `set_quiet_hours`, `set_notif_prefs`
+/// (3375ac), and the call commands of CallKit (3375cm): `set_call_contacts`,
+/// `drain_pending_call_events`, `notify_call_ended`, `notify_call_screen_visible`,
+/// `cancel_incoming_call_notification`, `set_incoming_caller_name`.
 /// Every other name is refused with `command <name> not found` — Tauri's
 /// wording, which the bundle reads as „this shell lacks the command".
 ///
@@ -65,6 +68,27 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             return PushWake.token
         case "plugin:aregolandnative|get_push_wake_key":
             return PushWake.wakeKey
+        // 3375cm: calls through PushKit + CallKit (VoipCalls.swift).
+        case "plugin:aregolandnative|set_call_contacts":
+            let json = try str(args, "contactsJson")
+            await MainActor.run { VoipCalls.shared.saveContacts(json) }
+            return nil
+        case "plugin:aregolandnative|drain_pending_call_events":
+            await MainActor.run { VoipCalls.shared.drain() }
+            return nil
+        case "plugin:aregolandnative|notify_call_ended":
+            await MainActor.run { VoipCalls.shared.pageEndedCall() }
+            return nil
+        case "plugin:aregolandnative|notify_call_screen_visible":
+            return nil // the call runs in the page; CallKit already holds the audio session
+        case "plugin:aregolandnative|cancel_incoming_call_notification":
+            let room = args["room"] as? String
+            await MainActor.run { VoipCalls.shared.pageTookRing(room: room) }
+            return nil
+        case "plugin:aregolandnative|set_incoming_caller_name":
+            let name = try str(args, "name")
+            await MainActor.run { VoipCalls.shared.setCallerName(name) }
+            return nil
         // 3375ac: what the notification extension decides by (NotifShared).
         case "plugin:aregolandnative|set_notif_texts":
             NotifShared.saveTexts(try str(args, "textsJson"))
@@ -121,6 +145,8 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             "deviceModel": model,
             "fcmAvailable": false,
             "pushProvider": PushWake.provider,
+            // 3375cm: the PushKit token for calls ("" until PushKit gave one; then `voipTokenChanged`).
+            "voipToken": VoipCalls.token,
             "hardwareKeystore": false,
         ]
         #else
