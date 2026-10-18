@@ -6,10 +6,11 @@ import Button from "./Button";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
 import SettingRow from "./SettingRow";
+import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
 import AddEntryButton from "./AddEntryButton";
 import { countFitting } from "@/app/lib/cooking";
-import { emptyFilter, newCookingId, type CookingFilter, type CookingSettings } from "@/app/lib/cooking-settings";
+import { emptyFilter, newCookingId, type CookingFilter, type CookingOrigin, type CookingSettings } from "@/app/lib/cooking-settings";
 import type { Recipe } from "@/app/types";
 import { allergenName, filterName, filterSummary, mealName, sortName } from "@/app/lib/cooking-labels";
 
@@ -170,6 +171,19 @@ export function CookingFilterEditor({ filter, recipes, settings, onBack, onSave,
           checked={draft.withoutMyAllergens}
           onChange={(withoutMyAllergens) => setDraft((d) => ({ ...d, withoutMyAllergens }))}
         />
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium text-fg">{t("cooking.filterOrigin")}</p>
+          <ChoicePills<CookingOrigin>
+            ariaLabel={t("cooking.filterOrigin")}
+            value={draft.origin}
+            onChange={(origin) => setDraft((d) => ({ ...d, origin }))}
+            options={[
+              { value: "any", label: t("cooking.filterOriginAny") },
+              { value: "own", label: t("cooking.filterOriginOwn") },
+              { value: "net", label: t("cooking.filterOriginNet") },
+            ]}
+          />
+        </div>
         <NoticeBox tone="accent">
           <strong>{t("cooking.filterFits", { count: n })}</strong> · {filterSummary(draft, settings, t)}
         </NoticeBox>

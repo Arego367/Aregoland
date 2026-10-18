@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { CalendarPlus, Flame, Heart, Minus, Pencil, Play, Plus, Store, Trash2 } from "lucide-react";
+import { CalendarPlus, Flame, Globe, Heart, Minus, Pencil, Play, Plus, Store, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { ConfirmDialog } from "./ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
+import ContentLink from "./ContentLink";
 import { allergensOfIngredient } from "@/app/lib/allergens";
 import { ingredientsByShop, kcalPerServing, MAX_SERVINGS, myAllergensIn, scaleAmount, servingsOf } from "@/app/lib/cooking";
 import { isStocked, normalizeName } from "@/app/lib/shopping-list";
@@ -81,6 +82,22 @@ export default function CookingRecipePage({
               {recipe.favorite ? t("cooking.favorite") : t("cooking.makeFavorite")}
             </Button>
           </div>
+
+          {recipe.source && (
+            <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
+              <Globe size={12} aria-hidden="true" />
+              {t("cooking.sourceLine", { source: recipe.source.name })}
+              {recipe.source.licence && <span>· {recipe.source.licence}</span>}
+              {recipe.source.url && (
+                <ContentLink
+                  href={recipe.source.url}
+                  className="inline-flex items-center min-h-[44px] px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                >
+                  {t("cooking.sourceOpen")}
+                </ContentLink>
+              )}
+            </p>
+          )}
 
           <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface ps-3 pe-1 py-1">
             <span className="flex-1 text-sm text-fg-muted">{t("cooking.persons")}</span>

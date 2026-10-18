@@ -894,6 +894,16 @@ export interface RecipeIngredient {
   kcal?: number;
 }
 
+/** The origin of a recipe taken in from outside — kept on the recipe, shown on its page. */
+export interface RecipeSource {
+  /** „Wikibooks-Kochbuch" or the website's host name. */
+  name: string;
+  /** The original page. */
+  url?: string;
+  /** The licence the collection gives it under („CC BY-SA 4.0"); a link import has none. */
+  licence?: string;
+}
+
 /**
  * Ein Rezept im eigenen Kochbuch: Name + Zutaten. Kein Kochbuch-Vorlauf nötig —
  * ein Rezept ist optional; der Essensplan (siehe {@link MealPlanEntry}) kommt
@@ -917,6 +927,8 @@ export interface Recipe {
   steps?: string[];
   /** The heart. */
   favorite?: boolean;
+  /** Where it came from when it was not written by hand (link or open collection, 0.1.106). */
+  source?: RecipeSource;
   /** ISO-Datetime der Erstellung. */
   createdAt: string;
   /** Last-Write-Wins-Anker für Multi-Device-Sync. ISO-Datetime des letzten Schreibens. */

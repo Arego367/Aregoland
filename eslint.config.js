@@ -740,6 +740,7 @@ export default tseslint.config(
       // Outside our server, read only.
       "src/app/lib/link-safety-lists.ts", // public phishing and malware domain lists
       "src/app/lib/weather.ts", // Open-Meteo weather, air quality, marine, climate
+      "src/app/lib/recipe-import.ts", // Kochen „Im Netz suchen": de.wikibooks.org straight from the device — the search word, then the title of a recipe taken over (3428l); the link import goes through native/http.ts
     ],
     rules: { "send/no-own-fetch": "off" },
   },

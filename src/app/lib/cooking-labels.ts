@@ -36,6 +36,8 @@ export function filterSummary(filter: CookingFilter | null, settings: CookingSet
   const sorts = filter.sorts.map((id) => settings.sorts.find((s) => s.id === id)).filter((s): s is CookingSort => !!s);
   if (sorts.length) parts.push(sorts.map((s) => sortName(s, t)).join(t("cooking.and")));
   if (filter.favoritesOnly) parts.push(t("cooking.summaryFavorites"));
+  if (filter.origin === "own") parts.push(t("cooking.summaryOwn"));
+  if (filter.origin === "net") parts.push(t("cooking.summaryNet"));
   if (filter.withoutMyAllergens) {
     parts.push(settings.allergens.length
       ? t("cooking.summaryWithout", { list: settings.allergens.map((a) => allergenName(a, t)).join(", ") })

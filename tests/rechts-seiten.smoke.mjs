@@ -137,6 +137,9 @@ for (const name of sprachen) {
     ['officialPrivacyS5P2', ['Data Privacy Framework']],
     ['officialPrivacyS7Li1', ['Open-Meteo']],
     ['officialPrivacyS7Li2', ["Let's Encrypt", 'Certificate Transparency']],
+    // 3428: Kochen asks Wikibooks from the device, and a link is read from the device.
+    ['officialPrivacyS7Li4', ['Wikibooks', 'Wikimedia', 'IP']],
+    ['officialPrivacyS7Li5', ['IP']],
   ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
   if (fehlt.length) ohneDienst.push(`${name}: ${fehlt.join(', ')}`);
 }
@@ -145,7 +148,7 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
-  for (const k of ['officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  for (const k of ['officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 3401: the house's storage provider, and that nothing loads before a tap.
   pruefe(html.includes(de.officialPrivacyS7P3), 'datenschutz.html carries officialPrivacyS7P3 word for word');
   pruefe(['Speicher-Anbieter', 'antippst', 'IP-Adresse'].every((w) => de.officialPrivacyS7P3.includes(w)),

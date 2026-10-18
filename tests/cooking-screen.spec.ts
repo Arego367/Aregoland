@@ -168,4 +168,26 @@ test.describe('Kochen', () => {
     await expect(page.getByText('Reis steht jetzt auf der Einkaufsliste.').first()).toBeAttached();
     await expect.poll(() => page.evaluate(async (m) => (await import(m)).listNow(), MODUL)).toEqual(['reis']);
   });
+
+  test('Im Netz suchen: Wikibooks, übernehmen, Quelle am Rezept', async ({ page }) => {
+    await page.route('https://de.wikibooks.org/w/api.php**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('list') === 'search') {
+        await route.fulfill({ json: { query: { search: [{ title: 'Kochbuch/ Kartoffelsuppe' }] } }, headers: { 'access-control-allow-origin': '*' } });
+      } else {
+        await route.fulfill({ json: { parse: { wikitext: '== Zutaten ==\n* 800 g Kartoffeln\n== Zubereitung ==\n# Kochen.' } }, headers: { 'access-control-allow-origin': '*' } });
+      }
+    });
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('button', { name: 'Rezepte suchen' }).click();
+    await h.getByRole('searchbox').fill('Kartoffel');
+    await expect(h.getByText('Bei Wikibooks-Kochbuch. Dafür geht nur dein Suchwort hinaus.')).toBeVisible();
+    await h.getByRole('button', { name: 'Im Netz nach „Kartoffel“ suchen' }).click();
+    await h.getByRole('button', { name: '„Kartoffelsuppe“ übernehmen' }).click();
+    await h.getByRole('button', { name: 'Bei dir' }).click();
+    await expect(h.getByText('Aus: Wikibooks-Kochbuch')).toBeVisible();
+    await expect(h.getByText('· CC BY-SA 4.0')).toBeVisible();
+    await expect(h.getByText('800 g')).toBeVisible();
+  });
 });

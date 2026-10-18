@@ -1,4 +1,4 @@
-import { Heart, ImageIcon } from "lucide-react";
+import { Globe, Heart, ImageIcon } from "lucide-react";
 import type { TFunction } from "@/i18n/lookup";
 import type { Recipe } from "@/app/types";
 import type { CookingSettings } from "@/app/lib/cooking-settings";
@@ -22,6 +22,12 @@ function RecipeMeta({ recipe, settings, t }: { recipe: Recipe; settings: Cooking
         </>
       )}
       {kcal !== null && ` · ${t("cooking.kcal", { count: kcal })}`}
+      {recipe.source && (
+        <>
+          {" · "}
+          <Globe size={10} className="inline align-[-1px]" aria-label={t("cooking.fromNet")} />
+        </>
+      )}
     </span>
   );
 }

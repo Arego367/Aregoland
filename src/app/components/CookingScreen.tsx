@@ -9,7 +9,10 @@ import StorageFailureNotice from "./StorageFailureNotice";
 import CookingRecipeForm, { type RecipeInput } from "./CookingRecipeForm";
 import CookingRecipePage from "./CookingRecipePage";
 import CookingMode from "./CookingMode";
-import CookingSettingsTab from "./settings/CookingSettingsTab";
+import CookingSettingsTab, { type CookingSettingsSection } from "./settings/CookingSettingsTab";
+import { AddRecipeSheet, LinkImportSheet, NetSearchBlock } from "./CookingImport";
+import { isNativeHttpAvailable } from "@/app/lib/native/http";
+import type { ImportedRecipe } from "@/app/lib/recipe-import";
 import { CookingFilterEditor, CookingFilterSheet } from "./CookingFilters";
 import { RecipeRow, RecipeTile } from "./CookingParts";
 import { AddToWeekSheet, CookingWeek } from "./CookingWeek";
@@ -50,7 +53,7 @@ interface CookingScreenProps {
   initialRecipeId?: string;
 }
 
-type Editing = { recipe: Recipe | null } | null;
+type Editing = { recipe: Recipe | null; prefill?: ImportedRecipe } | null;
 type FilterEditing = { filter: CookingFilter | null } | null;
 
 export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialView, initialRecipeId }: CookingScreenProps) {
@@ -70,7 +73,9 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   const [editing, setEditing] = useState<Editing>(null);
   const [filterSheet, setFilterSheet] = useState(false);
   const [filterEditing, setFilterEditing] = useState<FilterEditing>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<false | { section?: CookingSettingsSection }>(false);
+  const [adding, setAdding] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
 
   useEffect(() => {
     const reload = () => setRecipes(loadRecipes());
@@ -154,7 +159,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
 
   // Einstellungen › Kochen through the gear (0.1.61): the same page as Menü ›
   // Einstellungen › Kochen; „Zurück" leads back into Kochen.
-  if (settingsOpen) return <CookingSettingsTab onBack={() => setSettingsOpen(false)} {...headerProps} />;
+  if (settingsOpen) return <CookingSettingsTab initialSection={settingsOpen.section} onBack={() => setSettingsOpen(false)} {...headerProps} />;
   if (cooking) return <CookingMode recipe={cooking} onDone={() => setCookingId(null)} {...headerProps} />;
 
   const item = (r: Recipe) => {
@@ -213,7 +218,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
             <span className="flex-1" />
             {view === "recipes" && (
             <>
-            <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => setEditing({ recipe: null })}>
+            <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => (isNativeHttpAvailable() ? setAdding(true) : setEditing({ recipe: null }))}>
               <Plus size={15} aria-hidden="true" />
               {t("cooking.addRecipe")}
             </Button>
@@ -233,7 +238,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
             </Button>
             </>
             )}
-            <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.settingsAria")} onClick={() => setSettingsOpen(true)}>
+            <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.settingsAria")} onClick={() => setSettingsOpen({})}>
               <Settings size={19} aria-hidden="true" />
             </Button>
           </div>
@@ -297,6 +302,15 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
               ) : (
                 block(list, t("cooking.title"))
               )}
+              {view === "recipes" && searchOpen && q.length > 1 && (
+                <NetSearchBlock
+                  query={q}
+                  recipes={recipes}
+                  settings={settings}
+                  onOpen={setOpenId}
+                  onChooseSources={() => setSettingsOpen({ section: "sources" })}
+                />
+              )}
             </div>
           </div>
         </>
@@ -326,10 +340,24 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
         />
       )}
       {planning && <AddToWeekSheet recipe={planning} settings={settings} onClose={() => setPlanning(null)} />}
+      {adding && (
+        <AddRecipeSheet
+          onClose={() => setAdding(false)}
+          onSelf={() => { setAdding(false); setEditing({ recipe: null }); }}
+          onLink={() => { setAdding(false); setLinkOpen(true); }}
+        />
+      )}
+      {linkOpen && (
+        <LinkImportSheet
+          onClose={() => setLinkOpen(false)}
+          onTake={(prefill) => { setLinkOpen(false); setEditing({ recipe: null, prefill }); }}
+        />
+      )}
       {editing && (
         <CookingRecipeForm
           key={editing.recipe?.id ?? "new"}
           recipe={editing.recipe}
+          prefill={editing.prefill}
           settings={settings}
           onClose={() => setEditing(null)}
           onSave={saveRecipe}

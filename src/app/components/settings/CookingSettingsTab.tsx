@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Check, ChevronRight, Eye, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Signpost, Store, Tags, Trash2, Utensils } from "lucide-react";
+import { Check, ChevronRight, Eye, Globe, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Signpost, Store, Tags, Trash2, Utensils } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -23,11 +23,12 @@ import {
 } from "@/app/lib/cooking-settings";
 import { allergenName, mealName, sortName } from "@/app/lib/cooking-labels";
 import { syncMealTimeBlocks } from "@/app/lib/cooking-blocks";
+import { WIKIBOOKS_LICENCE, WIKIBOOKS_SOURCE } from "@/app/lib/recipe-import";
 import { DAY_LAYOUT_EVENT, loadDayLayout } from "@/app/lib/day-layout";
 import CalendarSettingsTab from "./CalendarSettingsTab";
 
 // Structure A (0.1.5, 0.1.61): one section open at a time, each with its summary.
-export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "shops" | "kcal";
+export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "sources" | "shops" | "kcal";
 
 interface CookingSettingsTabProps {
   onBack: () => void;
@@ -351,6 +352,25 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
                 title={t("cooking.settings.viewFavoritesFirst")}
                 checked={settings.view.favoritesFirst}
                 onChange={(favoritesFirst) => change((s) => ({ ...s, view: { ...s.view, favoritesFirst } }))}
+              />
+            </div>
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            variant="card"
+            title={t("cooking.settings.sourcesTitle")}
+            subtitle={settings.sources.wikibooks ? t("cooking.settings.sourcesOne") : t("cooking.settings.sourcesNone")}
+            leading={<SectionTile icon={Globe} tone="amber" />}
+            isOpen={open === "sources"}
+            onToggle={() => toggle("sources")}
+          >
+            <div className="p-3 space-y-2">
+              <p className="text-xs text-fg-muted">{t("cooking.settings.sourcesHint")}</p>
+              <SettingRow
+                title={WIKIBOOKS_SOURCE}
+                hint={t("cooking.settings.sourceLicence", { licence: WIKIBOOKS_LICENCE })}
+                checked={settings.sources.wikibooks}
+                onChange={(wikibooks) => change((s) => ({ ...s, sources: { ...s.sources, wikibooks } }))}
               />
             </div>
           </CollapsibleSection>

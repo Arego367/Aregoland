@@ -135,6 +135,45 @@ sl.setPantryState("Zucker", "empty");
 sl.reconcileFromMealPlan();
 ok(eq(onList(), ["butter", "zucker"]), "„leer\" lets the ingredient onto the list again");
 
+console.log("part 3: import");
+const ri = await import("../src/app/lib/recipe-import.ts");
+ok(eq(ri.splitIngredientLine("500 g Hackfleisch"), { amount: "500 g", name: "Hackfleisch" }), "„500 g Hackfleisch\" → amount + name");
+ok(eq(ri.splitIngredientLine("2 Eier"), { amount: "2", name: "Eier" }), "„2 Eier\" → amount 2");
+ok(eq(ri.splitIngredientLine("½ TL Salz"), { amount: "1/2 TL", name: "Salz" }), "„½ TL Salz\"");
+ok(eq(ri.splitIngredientLine("Salz, Pfeffer"), { name: "Salz, Pfeffer" }), "no amount stays a name");
+const wt = [
+  "{{:Kochbuch/_Vorlage/_RezeptBox",
+  "|Portionen           = 4<!-- x -->",
+  "|Vegetarisch         = Ja<!-- y -->",
+  "}}",
+  "'''Suppe'''",
+  "== Zutaten ==",
+  "* 800 g [[Kochbuch/ Kartoffel|Kartoffeln]]",
+  "* 1 l Brühe",
+  "== Zubereitung ==",
+  "# Schälen.",
+  "# 20 Minuten '''kochen'''.",
+  "[[Kategorie:Kochbuch/ Alle Rezepte]]",
+].join("\n");
+const wr = ri.recipeFromWikitext("Kochbuch/ Kartoffelsuppe", wt);
+ok(wr.name === "Kartoffelsuppe" && wr.servings === 4 && eq(wr.sorts, ["vegetarian"]), "wikitext: name, Portionen, Vegetarisch");
+ok(eq(wr.ingredients.map((i) => [i.amount, i.name]), [["800 g", "Kartoffeln"], ["1 l", "Brühe"]]), "wikitext: ingredients without link markup");
+ok(eq(wr.steps, ["Schälen.", "20 Minuten kochen."]), "wikitext: numbered steps, bold gone");
+ok(wr.source.licence === "CC BY-SA 4.0" && wr.source.url === "https://de.wikibooks.org/wiki/Kochbuch/_Kartoffelsuppe", "wikitext: source and licence kept");
+const prose = ri.recipeFromWikitext("Kochbuch/ Brei", "== Zutaten ==\n* Hafer\n== Zubereitung ==\nErst kochen.\n\nDann essen.");
+ok(eq(prose.steps, ["Erst kochen.", "Dann essen."]), "wikitext: prose steps split by paragraph");
+const html = '<html><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Ofengem&uuml;se","recipeYield":"2 Portionen","recipeIngredient":["400 g Kartoffeln","1 Feta"],"recipeInstructions":[{"@type":"HowToStep","text":"Schneiden."},{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Backen."}]}]}]}</script></html>';
+const lr = ri.recipeFromHtml(html, "https://www.beispiel.de/rezept/1");
+ok(lr && lr.servings === 2 && eq(lr.steps, ["Schneiden.", "Backen."]) && lr.ingredients.length === 2, "page: schema.org Recipe in @graph, sections flattened");
+ok(lr && lr.source.name === "beispiel.de" && lr.source.url === "https://www.beispiel.de/rezept/1" && !lr.source.licence, "page: link kept as source, no licence");
+ok(ri.recipeFromHtml("<html><p>Kein Rezept</p></html>", "https://x.de") === null, "page without recipe data → null");
+ok((await ri.importFromLink("https://x.de")) === "no_native", "link import needs the native app");
+const hitsFetch = async () => ({ ok: true, json: async () => ({ query: { search: [{ title: "Kochbuch/ Kartoffelsuppe" }, { title: "Kochbuch/ Vorlage/ RezeptBox" }] } }) });
+ok(eq((await ri.searchWikibooks("Kartoffel", hitsFetch)).map((h) => h.name), ["Kartoffelsuppe"]), "search: template pages filtered, prefix cut");
+const own = r("own", {}); const net = r("net", { source: { name: "Wikibooks-Kochbuch" } });
+ok(recipeFits(own, f({ origin: "own" }), []) && !recipeFits(net, f({ origin: "own" }), []) && recipeFits(net, f({ origin: "net" }), []) && !recipeFits(own, f({ origin: "net" }), []), "filter origin: own vs from the net");
+ok(loadCookingSettings().sources.wikibooks === true, "Wikibooks source on by default");
+
 if (failed) {
   console.error(`\n${failed} failed`);
   process.exit(1);

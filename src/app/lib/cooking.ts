@@ -31,8 +31,9 @@ export function recipeFits(recipe: Recipe, filter: CookingFilter | null, mine: r
   const sorts = recipe.sorts ?? [];
   if (!filter.sorts.every((id) => sorts.includes(id))) return false;
   if (filter.withoutMyAllergens && myAllergensIn(recipe, mine).length > 0) return false;
-  // Every recipe is an own one until recipes can come from the net (part 3).
-  if (filter.origin === "net") return false;
+  // „Nur eigene" = written by hand; „Nur aus dem Netz" = from a link or a collection.
+  if (filter.origin === "own" && recipe.source) return false;
+  if (filter.origin === "net" && !recipe.source) return false;
   return true;
 }
 

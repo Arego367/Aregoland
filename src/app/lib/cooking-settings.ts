@@ -73,6 +73,8 @@ export interface CookingSettings {
   filters: CookingFilter[];
   /** „Als Zeitblöcke in Alltag": every meal with times stands as a block „Essen" (`cooking-blocks.ts`). */
   mealBlocks: boolean;
+  /** Rezeptquellen im Netz — the open collections „Im Netz suchen" asks. Only Wikibooks-Kochbuch for now. */
+  sources: { wikibooks: boolean };
 }
 
 /** The filter that always stands and is never stored. */
@@ -116,6 +118,7 @@ export function defaultCookingSettings(recipes: readonly Recipe[] = []): Cooking
     kcal: false,
     filters: [{ ...emptyFilter("favorites"), factory: "favorites", favoritesOnly: true }],
     mealBlocks: false,
+    sources: { wikibooks: true },
   };
 }
 
@@ -217,6 +220,11 @@ export function normalizeCookingSettings(raw: unknown, recipes: readonly Recipe[
     kcal: v.kcal === true,
     filters: Array.isArray(v.filters) ? uniqueById(v.filters.map(cleanFilter)) : base.filters,
     mealBlocks: v.mealBlocks === true,
+    sources: {
+      wikibooks: v.sources && typeof v.sources === "object" && typeof (v.sources as Record<string, unknown>).wikibooks === "boolean"
+        ? (v.sources as { wikibooks: boolean }).wikibooks
+        : base.sources.wikibooks,
+    },
   };
 }
 

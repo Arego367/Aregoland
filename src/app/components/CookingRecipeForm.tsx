@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Globe, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, FullScreenDialog } from "./ui/AppDialog";
 import Button from "./Button";
@@ -16,6 +16,7 @@ import { newIngredientId } from "@/app/lib/recipes";
 import { servingsOf, stepsFromText } from "@/app/lib/cooking";
 import { updateCookingSettings, type CookingSettings } from "@/app/lib/cooking-settings";
 import type { Recipe, RecipeIngredient } from "@/app/types";
+import type { ImportedRecipe } from "@/app/lib/recipe-import";
 import { mealName, sortName } from "@/app/lib/cooking-labels";
 
 /** What the form hands back — the recipe without its stamps. */
@@ -28,6 +29,8 @@ const SERVING_CHOICES = ["1", "2", "3", "4", "5", "6"];
 
 interface CookingRecipeFormProps {
   recipe: Recipe | null;
+  /** A new recipe read from a link or a collection — the form opens filled, the person checks it. */
+  prefill?: ImportedRecipe;
   settings: CookingSettings;
   onClose: () => void;
   /** `false` = the store refused it; the form stays open. */
@@ -39,19 +42,21 @@ interface CookingRecipeFormProps {
  * photo, persons, ingredients (name · shop with „+ Neuer Laden …" · amount ·
  * kcal when counting is on), steps one per line.
  */
-export default function CookingRecipeForm({ recipe, settings, onClose, onSave }: CookingRecipeFormProps) {
+export default function CookingRecipeForm({ recipe, prefill, settings, onClose, onSave }: CookingRecipeFormProps) {
   const { t } = useTranslation();
-  const [name, setName] = useState(recipe?.name ?? "");
+  const seed: Partial<Recipe> | undefined = recipe ?? prefill;
+  const source = recipe?.source ?? prefill?.source;
+  const [name, setName] = useState(seed?.name ?? "");
   const [nameError, setNameError] = useState<string | undefined>();
-  const [meals, setMeals] = useState<string[]>(() => (recipe?.meals ?? []).filter((id) => settings.meals.some((m) => m.id === id)));
-  const [sorts, setSorts] = useState<string[]>(() => (recipe?.sorts ?? []).filter((id) => settings.sorts.some((s) => s.id === id)));
+  const [meals, setMeals] = useState<string[]>(() => (seed?.meals ?? []).filter((id) => settings.meals.some((m) => m.id === id)));
+  const [sorts, setSorts] = useState<string[]>(() => (seed?.sorts ?? []).filter((id) => settings.sorts.some((s) => s.id === id)));
   const [photo, setPhoto] = useState<string | undefined>(() => localImageSrc(recipe?.photo));
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [servings, setServings] = useState(() => String(recipe ? servingsOf(recipe) : 4));
+  const [servings, setServings] = useState(() => String(recipe ? servingsOf(recipe) : prefill?.servings ?? 4));
   const [ingredients, setIngredients] = useState<RecipeIngredient[]>(() =>
-    recipe?.ingredients?.length ? recipe.ingredients.map((i) => ({ ...i })) : [{ id: newIngredientId(), name: "" }],
+    seed?.ingredients?.length ? seed.ingredients.map((i) => ({ ...i })) : [{ id: newIngredientId(), name: "" }],
   );
-  const [stepsText, setStepsText] = useState(() => (recipe?.steps ?? []).join("\n"));
+  const [stepsText, setStepsText] = useState(() => (seed?.steps ?? []).join("\n"));
   const [shopFor, setShopFor] = useState<string | null>(null);
   const [newShop, setNewShop] = useState("");
   const [shopError, setShopError] = useState<string | null>(null);
@@ -123,6 +128,7 @@ export default function CookingRecipeForm({ recipe, settings, onClose, onSave }:
       steps: stepsFromText(stepsText),
       favorite: !!recipe?.favorite,
       ...(photo ? { photo } : {}),
+      ...(source ? { source } : {}),
     };
     onSave(input);
   };
@@ -130,6 +136,12 @@ export default function CookingRecipeForm({ recipe, settings, onClose, onSave }:
   return (
     <FullScreenDialog open onClose={onClose} title={recipe ? t("cooking.formEditTitle") : t("cooking.formNewTitle")}>
       <div className="space-y-5 pb-4">
+        {source && (
+          <p className="flex items-center gap-1.5 text-xs text-fg-muted">
+            <Globe size={12} aria-hidden="true" />
+            {t("cooking.formSource", { source: source.url ?? source.name })}
+          </p>
+        )}
         <TextField
           label={t("cooking.formName")}
           value={name}
