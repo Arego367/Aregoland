@@ -17084,6 +17084,14 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
 // dich?", FSK-0/6 nur Verwalter-Kontakte, ab FSK 12 entscheidet das Kind). Aras 550a.
 
 // ── Verwalter Rate Limiting ──────────────────────────────────────────────────
+/** 2958lx: the 429 of a guardian action, with the moment the next one goes through. */
+function denyGuardianRateLimit(res, rateCheck) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (rateCheck.retryAfterSec) headers['Retry-After'] = String(rateCheck.retryAfterSec);
+  res.writeHead(429, headers);
+  res.end(JSON.stringify({ error: rateCheck.reason, retry_after: rateCheck.retryAfterSec ?? null }));
+}
+
 function checkGuardianRateLimit(guardianId, kategorie) {
   const now = Date.now();
   const hourAgo = now - 3_600_000;
@@ -17092,10 +17100,13 @@ function checkGuardianRateLimit(guardianId, kategorie) {
   }
   const entry = guardianRateLimit.get(guardianId);
   entry.total = entry.total.filter(t => t > hourAgo);
-  if (entry.total.length >= 20) return { allowed: false, reason: 'rate_limit_total' };
+  // 2958lx: the window slides — say when the oldest slot leaves it, so the
+  // guardian's device can name the time instead of inviting retries that fail.
+  const retryAfterSec = (stamps, limit) => Math.max(1, Math.ceil((stamps[stamps.length - limit] + 3_600_000 - now) / 1000));
+  if (entry.total.length >= 20) return { allowed: false, reason: 'rate_limit_total', retryAfterSec: retryAfterSec(entry.total, 20) };
   if (!entry.categories[kategorie]) entry.categories[kategorie] = [];
   entry.categories[kategorie] = entry.categories[kategorie].filter(t => t > hourAgo);
-  if (entry.categories[kategorie].length >= 5) return { allowed: false, reason: 'rate_limit_category' };
+  if (entry.categories[kategorie].length >= 5) return { allowed: false, reason: 'rate_limit_category', retryAfterSec: retryAfterSec(entry.categories[kategorie], 5) };
   entry.total.push(now);
   entry.categories[kategorie].push(now);
   return { allowed: true };
@@ -28174,8 +28185,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // stage already changed (and not pushed to the child).
         const fskRateCheck = checkGuardianRateLimit(guardian_id, kategorie);
         if (!fskRateCheck.allowed) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: fskRateCheck.reason }));
+          denyGuardianRateLimit(res, fskRateCheck);
           return;
         }
         guardianRateChecked = true;
@@ -28209,8 +28219,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Rate Limiting (the fsk branch took its slot before its write)
       const rateCheck = guardianRateChecked ? { allowed: true } : checkGuardianRateLimit(guardian_id, kategorie);
       if (!rateCheck.allowed) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: rateCheck.reason }));
+        denyGuardianRateLimit(res, rateCheck);
         return;
       }
       // 1375j: Kein Server-Verlauf mehr. Das Kind schreibt seinen Eintrag selbst,
@@ -28537,8 +28546,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'contact_approval');
       if (!rateCheck.allowed) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: rateCheck.reason }));
+        denyGuardianRateLimit(res, rateCheck);
         return;
       }
       // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welcher-Kontakt. Die
@@ -28704,8 +28712,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'calendar_sub_approval');
       if (!rateCheck.allowed) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: rateCheck.reason }));
+        denyGuardianRateLimit(res, rateCheck);
         return;
       }
       // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welcher-Raum. Die
@@ -28889,8 +28896,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'space_join_approval');
       if (!rateCheck.allowed) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: rateCheck.reason }));
+        denyGuardianRateLimit(res, rateCheck);
         return;
       }
       // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welches-Haus. Die

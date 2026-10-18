@@ -32,7 +32,7 @@ import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
 import { loadLinkedChildren, getChildPublicKey, childOwnName, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
+import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked, ApprovalRateLimited } from "@/app/lib/contact-grants";
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -99,6 +99,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [insertingChildId, setInsertingChildId] = useState<string | null>(null);
   const [insertDoneChild, setInsertDoneChild] = useState<string | null>(null);
   const [insertFailed, setInsertFailed] = useState(false);
+  // 2958lx: minutes until the guardian limit lets the next approval through.
+  const [insertWaitMinutes, setInsertWaitMinutes] = useState<number | null>(null);
   // 454i: Welche Anruf-Freigabe (für welches Kind) soll zurückgenommen werden?
   // null = kein Bestätigungs-Dialog offen. bumpGrants erzwingt ein Neu-Lesen der
   // Freigabe-Liste nach einem Widerruf (loadCallGrants läuft im Render).
@@ -319,7 +321,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       });
       // 1101a: nie die Geräte-ID des Kindes — Name, sonst AL-ID, sonst Platzhalter.
       setInsertDoneChild(childLabel(child));
-    } catch {
+    } catch (err) {
+      setInsertWaitMinutes(err instanceof ApprovalRateLimited ? err.minutes : null);
       setInsertFailed(true);
     } finally {
       setInsertingChildId(null);
@@ -1037,7 +1040,9 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 Eintragen — sonst bliebe sie beim Erscheinen stumm. */}
             <LiveRegion tone="assertive">
               {insertFailed && (
-                <p className="text-sm text-danger">{t('contactDetail.insertAtChildError')}</p>
+                <p className="text-sm text-danger">{insertWaitMinutes !== null
+                  ? t('contactDetail.insertAtChildRateLimited', { count: insertWaitMinutes })
+                  : t('contactDetail.insertAtChildError')}</p>
               )}
             </LiveRegion>
 

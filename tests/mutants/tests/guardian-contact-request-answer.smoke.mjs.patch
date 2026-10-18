@@ -1,0 +1,11 @@
+--- a/src/app/lib/parent-inbox.ts
++++ b/src/app/lib/parent-inbox.ts
+@@ -476,7 +476,7 @@
+   rememberAnswered(entry); // 2943 D13
+   noteRequestAnswered(entry, now); // 2958ly
+   // 2958lw (0.1.88): the card stays, answered, until the child's receipt.
+-  if (!entry.answeredAt) saveInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
++  removePendingChildRequest(id); // mutant 2958lw: the card goes at the tap, as before
+   return entry;
+ }
+ 

@@ -32,6 +32,7 @@ import { MAX_FUTURE_SKEW_MS } from "@/app/lib/device-sync-clock";
 import { childDeviceAliases, pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
+import { initChildRequestAnswerSync } from "@/app/lib/parent-inbox";
 import { FSK_LEVELS } from "@/app/auth/fsk";
 import { parseGuardianRewardSetting } from "@/app/lib/task-rewards";
 
@@ -394,6 +395,9 @@ export function initGuardianMirrorSync(): void {
   // Die dritte Spiegel-Ablage — die erteilten Kontakt-Freigaben — wohnt bei
   // ihrem Speicher in `contact-grants.ts` und wird hier mit angemeldet.
   initCallGrantSync(isMyChild);
+  // 2958ly: and the marks „this request was answered", so a sister device
+  // drops the card instead of offering the buttons again.
+  initChildRequestAnswerSync(isMyChild);
 
   registerSyncPot<SettingItem>({
     pot: POT_SETTING,

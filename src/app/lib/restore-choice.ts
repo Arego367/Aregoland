@@ -243,6 +243,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "child_guardian_setting",
       "child_visible_spaces",
       "call_grant",
+      // 2958ly: which child requests were already answered on a sister device.
+      "child_request_answer",
       "cloud_access",
       "allow_links",
       "link_safety",

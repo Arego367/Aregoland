@@ -37,7 +37,7 @@ import {
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
 import { loadLinkedChildren, removeLinkedChildFromCache, saveLinkedChildrenFromServer, childOwnName } from "@/app/lib/guardian-children";
-import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
+import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, ApprovalRateLimited } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -712,8 +712,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // damit ganz weg; das Kind zeigt die Kontakt-ID (368c).
         childPublicKeyJwk: getChildPublicKey(req.childId),
       });
-    } catch {
-      setInboxError({ id: req.id, text: t('settings.parentInboxAcceptFailed') });
+    } catch (err) {
+      const minutes = err instanceof ApprovalRateLimited ? err.minutes : null;
+      setInboxError({ id: req.id, text: minutes !== null
+        ? t('settings.parentInboxRateLimited', { count: minutes })
+        : t('settings.parentInboxAcceptFailed') });
       return;
     }
     acceptPendingChildRequest(req.id);
@@ -3828,13 +3831,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 {/* Zahl-Blase → Schildchen, Form `count` (0.1.39): der Stand steht
                     jetzt auch in Worten da, sonst trug ihn allein die Zahl neben
                     einer Ueberschrift. */}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={pendingRequests.length}
-                  ariaLabel={`${t('settings.parentInboxTitle')}: ${pendingRequests.length}`}
-                  className="ms-1"
-                />
+                {offeneBitten(pendingRequests) > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={offeneBitten(pendingRequests)}
+                    ariaLabel={`${t('settings.parentInboxTitle')}: ${offeneBitten(pendingRequests)}`}
+                    className="ms-1"
+                  />
+                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingRequests.map((req) => {
@@ -3909,7 +3914,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {/* Annehmen ist die Haupt-Aktion der Anfrage, Ablehnen die
                           Gegenwahl daneben (0.1.7) — beide aus dem Knopf-Baustein,
                           vorher die Flächen von Hand. */}
-                      {childSelfDetermined ? (
+                      {/* 2958lw (0.1.88): answered — the buttons give way to the
+                          state line, as on the other request cards; the card goes
+                          with the child's receipt. */}
+                      {req.answeredAt ? (
+                        <AnswerMark childId={req.childId} deliveryKey={contactDeliveryKey(req.fromDeviceId)} />
+                      ) : childSelfDetermined ? (
                         <>
                           <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
                             {t('settings.parentInboxSelfDetermined', { name: childName })}
@@ -3933,7 +3943,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </Button>
                       </div>
                       )}
-                      {!childSelfDetermined && <FreigabeGesperrt id={`inbox-gesperrt-${req.id}`} trusted={trusted} t={t} />}
+                      {!childSelfDetermined && !req.answeredAt && <FreigabeGesperrt id={`inbox-gesperrt-${req.id}`} trusted={trusted} t={t} />}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );

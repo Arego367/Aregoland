@@ -52,7 +52,9 @@ import {
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
   groupCreateDeliveryKey,
+  contactDeliveryKey,
 } from "@/app/lib/guardian-delivery-outbox";
+import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 
 const INBOX_KEY = localKey("aregoland_parent_inbox", {
   travels: "sender",
@@ -229,6 +231,12 @@ export interface PendingChildRequest {
   receivedAt: number;
   /** 2943 D13: the child's relay_id — remembered once the request is answered. */
   relayId?: string;
+  /**
+   * 2958lw (0.1.88): accepted here, the yes waits in the delivery queue. The
+   * card stays with „Antwort in Zustellung" instead of the two buttons and goes
+   * with the child's receipt ({@link dropAnsweredChildRequests}).
+   */
+  answeredAt?: number;
 }
 
 /**
@@ -256,7 +264,108 @@ function rememberAnswered(entry: PendingChildRequest): void {
 
 /** 2943 D13: was the request with this relay_id already answered here? */
 export function isChildRequestAnswered(relayId: unknown): boolean {
-  return typeof relayId === "string" && !!relayId && answeredRelayIds().includes(relayId);
+  return typeof relayId === "string" && !!relayId
+    && (answeredRelayIds().includes(relayId) || readRequestAnswers().some((a) => a.relayId === relayId));
+}
+
+// ── 2958ly: an answer on one guardian device clears the card on the others ──
+
+/**
+ * The child sends every request to EVERY guardian device, but the answer was
+ * only known where it was given: the second device kept „Annehmen" /
+ * „Ablehnen" for a request long decided. What travels now is only „this
+ * request was answered, then" — never the answer itself (the grant travels in
+ * its own pot, `call_grant`) — over the account's own sealed device sync.
+ */
+export interface ChildRequestAnswer {
+  /** `${childId}|${fromDeviceId}` */
+  id: string;
+  childId: string;
+  fromDeviceId: string;
+  /** The child's relay_id of the answered request, when it had one. */
+  relayId?: string;
+  /** When it was answered (ISO) — the sync's comparison stamp. */
+  answeredAt: string;
+}
+
+export const POT_CHILD_REQUEST_ANSWER = definePot<ChildRequestAnswer>("child_request_answer");
+
+const REQUEST_ANSWERS_KEY = localKey("aregoland_parent_inbox_answers", {
+  travels: "pot",
+  pot: "child_request_answer",
+});
+const REQUEST_ANSWERS_MAX = 300;
+
+function readRequestAnswers(): ChildRequestAnswer[] {
+  return readLocalList<ChildRequestAnswer>(REQUEST_ANSWERS_KEY)
+    .filter((a) => !!a && typeof a.id === "string" && typeof a.childId === "string" && typeof a.fromDeviceId === "string");
+}
+
+/** Store without sending; a newer answer for the same pair replaces the older. */
+function storeRequestAnswer(a: ChildRequestAnswer): boolean {
+  const list = readRequestAnswers();
+  const old = list.find((x) => x.id === a.id);
+  if (old && Date.parse(old.answeredAt) >= Date.parse(a.answeredAt) && old.relayId === a.relayId) return false;
+  const rest = list.filter((x) => x.id !== a.id);
+  rest.push(a);
+  return writeLocalList(REQUEST_ANSWERS_KEY, rest.slice(-REQUEST_ANSWERS_MAX));
+}
+
+function noteRequestAnswered(entry: PendingChildRequest, at: number): void {
+  const a: ChildRequestAnswer = {
+    id: `${entry.childId}|${entry.fromDeviceId}`,
+    childId: entry.childId,
+    fromDeviceId: entry.fromDeviceId,
+    ...(entry.relayId ? { relayId: entry.relayId } : {}),
+    answeredAt: new Date(at).toISOString(),
+  };
+  if (storeRequestAnswer(a)) syncUpsert(POT_CHILD_REQUEST_ANSWER, a);
+}
+
+/**
+ * An answer from a sister device: the open card for the same request goes.
+ * Same request = same relay_id; without one, every open card of that sender
+ * for that child that had arrived by the time of the answer. A card this
+ * device answered itself is left alone (it carries its own delivery mark).
+ */
+export function dropRequestsAnsweredElsewhere(a: ChildRequestAnswer): boolean {
+  const at = Date.parse(a.answeredAt);
+  const list = loadPendingChildRequests();
+  const rest = list.filter((r) => {
+    if (r.answeredAt || r.childId !== a.childId || r.fromDeviceId !== a.fromDeviceId) return true;
+    if (r.relayId && a.relayId) return r.relayId !== a.relayId;
+    return !(Number.isFinite(at) && r.receivedAt <= at);
+  });
+  if (rest.length === list.length) return false;
+  saveInbox(rest);
+  return true;
+}
+
+let requestAnswerSyncWired = false;
+
+/** Wired in `initGuardianMirrorSync`; only answers about this account's own children are taken. */
+export function initChildRequestAnswerSync(isMyChild: (childId: string) => boolean): void {
+  if (requestAnswerSyncWired) return;
+  requestAnswerSyncWired = true;
+  registerSyncPot<ChildRequestAnswer>({
+    pot: POT_CHILD_REQUEST_ANSWER,
+    idOf: (a) => (a && typeof a.id === "string" ? a.id : ""),
+    updatedAtOf: (a) => String(a?.answeredAt ?? ""),
+    accept: (a) => !!a && typeof a.fromDeviceId === "string" && typeof a.childId === "string"
+      && a.id === `${a.childId}|${a.fromDeviceId}` && isMyChild(a.childId),
+    applyUpsert: (a) => {
+      const clean: ChildRequestAnswer = {
+        id: a.id, childId: a.childId, fromDeviceId: a.fromDeviceId,
+        ...(typeof a.relayId === "string" && a.relayId ? { relayId: a.relayId.slice(0, MAX_ID_LEN) } : {}),
+        answeredAt: String(a.answeredAt ?? ""),
+      };
+      const stored = storeRequestAnswer(clean);
+      const dropped = dropRequestsAnsweredElsewhere(clean);
+      return stored || dropped;
+    },
+    applyRemove: () => false,
+    readState: readRequestAnswers,
+  });
 }
 
 export function loadPendingChildRequests(): PendingChildRequest[] {
@@ -320,6 +429,13 @@ export function addPendingChildRequest(
   const relayId = typeof req.relayId === "string" && req.relayId ? req.relayId.slice(0, MAX_ID_LEN) : undefined;
   if (relayId && isChildRequestAnswered(relayId)) return null;
   const list = loadPendingChildRequests();
+  // 2958lw: an answered card whose yes still waits here answers a repeat too —
+  // the two buttons must not come back for it (as at the calendar inbox).
+  const answered = list.find(
+    (r) => r.childId === req.childId && r.fromDeviceId === req.fromDeviceId
+      && answerStillHeld(r, contactDeliveryKey(r.fromDeviceId)),
+  );
+  if (answered) return answered;
   const id = req.id ?? `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const receivedAt = req.receivedAt ?? Date.now();
   const filtered = list.filter(
@@ -352,22 +468,25 @@ function removePendingChildRequest(id: string): void {
  * Anfrage aus Inbox entfernt. Server-Push an das Kind-Gerät übernimmt Sub 1021m
  * (hier nur lokale Buchhaltung).
  */
-export function acceptPendingChildRequest(id: string): PendingChildRequest | null {
+export function acceptPendingChildRequest(id: string, now: number = Date.now()): PendingChildRequest | null {
   const list = loadPendingChildRequests();
   const entry = list.find((r) => r.id === id);
   if (!entry) return null;
   markVerwalterApproved(entry.fromDeviceId);
   rememberAnswered(entry); // 2943 D13
-  removePendingChildRequest(id);
+  noteRequestAnswered(entry, now); // 2958ly
+  // 2958lw (0.1.88): the card stays, answered, until the child's receipt.
+  if (!entry.answeredAt) saveInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
   return entry;
 }
 
 /** Verwalter lehnt die Anfrage ab: Anfrage verworfen, sonst keine Aktion. */
-export function rejectPendingChildRequest(id: string): PendingChildRequest | null {
+export function rejectPendingChildRequest(id: string, now: number = Date.now()): PendingChildRequest | null {
   const list = loadPendingChildRequests();
   const entry = list.find((r) => r.id === id);
   if (!entry) return null;
   rememberAnswered(entry); // 2943 D13
+  noteRequestAnswered(entry, now); // 2958ly
   removePendingChildRequest(id);
   return entry;
 }
@@ -1288,6 +1407,7 @@ export function dropAnsweredChildRequests(
     weg += list.length - rest.length;
     save(rest);
   };
+  sweep(loadPendingChildRequests(), (r) => contactDeliveryKey(r.fromDeviceId), saveInbox); // 2958lw
   sweep(loadPendingChildCalendarRequests(), (r) => calendarDeliveryKey(r.spaceId), saveCalendarInbox);
   sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
   sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);

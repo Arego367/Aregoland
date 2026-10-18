@@ -534,6 +534,21 @@ export async function flushPendingContactRevokes(forChildId?: string): Promise<v
  * Der Server verifiziert die Verwalter-Signatur und dass `parent_id` ein
  * Verwalter des Kindes ist — die eigentliche Schutzgrenze liegt also serverseitig.
  */
+/**
+ * 2958lx: the server refused an approval because the guardian device's hourly
+ * budget is used up. `retryAfterSec` = when the next one goes through (null
+ * when the server did not say).
+ */
+export class ApprovalRateLimited extends Error {
+  constructor(readonly retryAfterSec: number | null) {
+    super("approve-contact: rate limited");
+  }
+  /** Whole minutes until the next try, at least 1 — null when unknown. */
+  get minutes(): number | null {
+    return this.retryAfterSec === null ? null : Math.max(1, Math.ceil(this.retryAfterSec / 60));
+  }
+}
+
 export async function approveContactForChild(args: {
   signingKey: SigningKey;
   guardianId: string;
@@ -615,6 +630,13 @@ export async function approveContactForChild(args: {
   // ContactDetailModal „Beim Kind einfügen", Inbox-Annehmen) fangen den Fehler
   // und zeigen ihn an.
   if (!resp.ok) {
+    // 2958lx: the guardian limit slides over an hour — the server says when
+    // the next approval goes through, and the card names that time.
+    if (resp.status === 429) {
+      const body = await resp.json().catch(() => null) as { retry_after?: unknown } | null;
+      const sec = Number(body?.retry_after ?? resp.headers.get("Retry-After"));
+      throw new ApprovalRateLimited(Number.isFinite(sec) && sec > 0 ? sec : null);
+    }
     throw new Error(`approve-contact fehlgeschlagen: HTTP ${resp.status}`);
   }
   removePendingContactRevoke(childId, contactDeviceId);

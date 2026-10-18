@@ -173,7 +173,9 @@ test.describe('Verwalter-Inbox: der Name des Anklopfenden', () => {
   test('C: die ID-Zeile behauptet keinen Ladevorgang', async ({ page }) => {
     await mount(page, 'unbekannt');
     for (const k of await karten(page)) {
-      expect(k.unten).toBe('AL-ID unbekannt');
+      // 2952cz: for a stranger the line is left out — „AL-ID unbekannt" gave
+      // the guardian nothing to act on; the next line is the kind of request.
+      expect(k.unten).not.toContain('AL-ID');
       expect(k.unten).not.toContain('Wird geladen');
       // `font-mono` gehoert dem Bezeichner, nicht dem Platz — der Satz ist
       // keine Kennung.

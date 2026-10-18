@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -17106,7 +17106,7 @@
+   if (entry.total.length >= 20) return { allowed: false, reason: 'rate_limit_total', retryAfterSec: retryAfterSec(entry.total, 20) };
+   if (!entry.categories[kategorie]) entry.categories[kategorie] = [];
+   entry.categories[kategorie] = entry.categories[kategorie].filter(t => t > hourAgo);
+-  if (entry.categories[kategorie].length >= 5) return { allowed: false, reason: 'rate_limit_category', retryAfterSec: retryAfterSec(entry.categories[kategorie], 5) };
++  if (entry.categories[kategorie].length >= 5) return { allowed: false, reason: 'rate_limit_category' }; // mutant 2958lx: no moment named
+   entry.total.push(now);
+   entry.categories[kategorie].push(now);
+   return { allowed: true };
