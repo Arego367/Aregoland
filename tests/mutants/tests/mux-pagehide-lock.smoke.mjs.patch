@@ -1,0 +1,11 @@
+--- a/src/app/lib/signaling-mux.ts
++++ b/src/app/lib/signaling-mux.ts
+@@ -942,7 +942,7 @@
+     this.lineRelease = undefined;
+     this.lineAsked = false;
+     this.lineState = 'none';
+-    release?.();
++    void release; // mutant 3382bu: the hold stays, the lock is never given back on pagehide
+   }
+ 
+   /** Die Sperre ist unser: bis zum Zerstören halten, und die Leitung öffnen. */

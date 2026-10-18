@@ -226,6 +226,16 @@ export class SignalingMux {
   private lineHold = 0;
   /** 2943 (G LOW 9): grace timer before the lock is given back with zero rooms. */
   private lineIdleTimer?: ReturnType<typeof setTimeout>;
+  /**
+   * 3382bu: the page is going (`pagehide`). The line is closed and the Web
+   * Lock given back while the document still lives — WebKit did not start the
+   * NEXT document of the tab (reload, any navigation, even a static page) while
+   * the leaving one still held this exclusive lock: blank for good (full check
+   * 3382z … 3382bu, measured with the probe: releasing exactly this lock before
+   * navigating made the next page load in 5 s; closing only the sockets did
+   * not). Nothing re-opens the line until `pageshow` brings a kept page back.
+   */
+  private suspended = false;
 
   /**
    * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
@@ -240,6 +250,15 @@ export class SignalingMux {
 
   // Stabile Handler-Referenzen, damit `destroy()` sie wieder abmelden kann.
   private readonly onVisible = () => { if (document.visibilityState === 'visible') this.wake(); };
+  /** 3382bu: see {@link suspended}. */
+  private readonly onPageHide = () => this.suspendForPageHide();
+  /** 3382bu: a page the browser kept (back/forward cache) comes back — the line resumes. */
+  private readonly onPageShow = (e: Event) => {
+    if (!this.suspended || !(e as PageTransitionEvent).persisted) return;
+    this.suspended = false;
+    logDiag('connection', 'mux line nach pageshow wieder aufgenommen', `rooms=${this.rooms.size}`);
+    if (this.rooms.size > 0) this.ensureLine();
+  };
   private readonly onOnline = () => this.wake();
   /**
    * „Jetzt ausweisen" aus dem stehenden Hinweis (1247) — die Leitung neu aufbauen
@@ -274,6 +293,8 @@ export class SignalingMux {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.addEventListener('online', this.onOnline);
     if (typeof window !== 'undefined') window.addEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide);
+    if (typeof window !== 'undefined') window.addEventListener('pageshow', this.onPageShow);
   }
 
   // ── Öffentliches API ────────────────────────────────────────────────────────
@@ -408,6 +429,8 @@ export class SignalingMux {
     if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
     if (typeof window !== 'undefined') window.removeEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
     if (typeof window !== 'undefined') window.removeEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide);
+    if (typeof window !== 'undefined') window.removeEventListener('pageshow', this.onPageShow);
     this.lineQueue?.abort();
     this.lineRelease?.();
     clearTimeout(this.lineIdleTimer);
@@ -445,7 +468,7 @@ export class SignalingMux {
   private readonly bootWhenListening = () => this.ensureLine();
 
   private boot(): void {
-    if (this.destroyed || this.rooms.size === 0) return;
+    if (this.destroyed || this.suspended || this.rooms.size === 0) return;
     // 1966: Die Leitung oeffnet erst, wenn alles registriert ist, was auf ihr
     // hoert (`listen-latch.ts`). Vorher bleibt sie im selben Zustand wie eine
     // Leitung, die noch verbindet: die Raeume stehen in `rooms`, `sendToRoom`
@@ -830,7 +853,7 @@ export class SignalingMux {
    * die Schlange des Browsers stellen.
    */
   private askLine(): void {
-    if (this.destroyed || this.lineAsked || !this.lineLock) return;
+    if (this.destroyed || this.suspended || this.lineAsked || !this.lineLock) return;
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (!locks) { void this.holdLine(); return; }
     this.lineAsked = true;
@@ -896,6 +919,29 @@ export class SignalingMux {
       noteLineElsewhere(false);
       logDiag('connection', 'mux line freigegeben', 'rooms=0');
     }
+    release?.();
+  }
+
+  /**
+   * 3382bu: the page goes — close the line and give the Web Lock back NOW
+   * (held or queued), see {@link suspended}. The rooms stay registered: a page
+   * the browser keeps resumes on `pageshow`; a page that is really gone takes
+   * all of it with it anyway.
+   */
+  private suspendForPageHide(): void {
+    if (this.destroyed || this.suspended) return;
+    this.suspended = true;
+    clearTimeout(this.lineIdleTimer);
+    this.lineIdleTimer = undefined;
+    this.closeLine();
+    if (!this.lineLock) return;
+    this.lineHold++; // a grant still on its way is stale now (handed straight back)
+    this.lineQueue?.abort();
+    this.lineQueue = undefined;
+    const release = this.lineRelease;
+    this.lineRelease = undefined;
+    this.lineAsked = false;
+    this.lineState = 'none';
     release?.();
   }
 
