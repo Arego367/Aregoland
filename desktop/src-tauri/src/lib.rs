@@ -35,6 +35,8 @@ use tauri::Manager;
 
 mod b64;
 mod background;
+#[cfg(target_os = "linux")]
+mod linux_webrtc;
 mod ota_assets;
 mod ota_downloader;
 mod regal_stream;
@@ -880,6 +882,9 @@ pub fn run() {
             // Schalter auf „an" und nichts passierte.
             let behavior = background::load(&app.handle());
             app.manage(background::BehaviorState(Mutex::new(behavior)));
+            // 3425: WebRTC on, before the first page is made (linux_webrtc.rs).
+            #[cfg(target_os = "linux")]
+            linux_webrtc::enable(app);
             #[cfg(desktop)]
             {
                 let _ = background::apply_autostart(behavior.start_with_system);

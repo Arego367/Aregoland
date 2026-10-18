@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# WebKitGTK with WebRTC for the Linux AppImage — cover sheet 3425 (ceo 3425v).
+#
+# THE CAUSE. Ubuntu compiles WebKitGTK without WebRTC: measured on 24.04 with
+# 2.52.6, `enable-webrtc` on and `RTCPeerConnection` still undefined. Its
+# reason stands in Ubuntu's debian/rules: the GStreamer "bad" plugins
+# (webrtcbin) are not in Ubuntu main. So the Linux app — the only platform
+# without a direct peer line — got the server relay as a stopgap (3425a–d),
+# which is withdrawn: the app gets WebRTC like every other platform.
+#
+# WHAT THIS BUILDS. Ubuntu's OWN source package of exactly the installed
+# version (`apt-get source`, with Ubuntu's patches), configured like Ubuntu's
+# soup3/GTK3 flavour (the one `libwebkit2gtk-4.1-0` ships, flags copied from
+# its debian/rules) plus three switches: ENABLE_WEB_RTC, USE_GSTREAMER_WEBRTC
+# and ENABLE_MEDIA_STREAM. Same install paths as the package (/usr, the
+# multiarch lib dir, the WebKit processes in lib/<arch>/webkit2gtk-4.1), so
+# the AppImage bundler treats it exactly like the system library it replaces
+# (linuxdeploy-plugin-gtk patches `/usr` in every libwebkit*). Installed with
+# DESTDIR into the cache, never into the system.
+#
+# WHERE IT IS USED. desktop/src-tauri/build.rs links the shell with an RPATH
+# to `$CACHE/current/usr/lib/<arch>`, so the bundler's ldd picks this
+# libwebkit2gtk-4.1 and libjavascriptcoregtk-4.1 instead of Ubuntu's;
+# tauri.conf.json bundles the GStreamer plugins (bundleMediaFramework).
+# release.sh refuses a Linux AppImage whose WebKit has no WebRTC.
+#
+# WHEN. Once per Ubuntu WebKitGTK version: a security update of
+# libwebkit2gtk-4.1-0 makes this script build the new version (the cache key is
+# the package version; `current` moves only after a complete, checked build).
+# Run by aregoland-webkit-build.service (timer, daily) as the cache's owner;
+# a run with nothing to do ends at once. Takes hours on the build server.
+#
+# Needs (root installed them, 3425ak): deb-src entries, `apt-get build-dep
+# webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
+# plugin headers, libnice, libsrtp2.
+#
+#   desktop/linux-webkit/build-webkit.sh [--force]
+set -euo pipefail
+
+CACHE="${WEBKIT_CACHE:-/mnt/HC_Volume_106260231/cache/webkit-webrtc}"
+JOBS="${WEBKIT_JOBS:-6}" # 15 GB RAM: the big links need ~2 GB each
+ARCH_DIR="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+log() { printf '[webkit-webrtc] %s\n' "$*"; }
+fail() { log "ERROR: $*" >&2; exit 1; }
+
+VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
+[ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
+DEST="$CACHE/$VERSION"
+LIB="$DEST/usr/lib/$ARCH_DIR"
+
+if [ "${1:-}" != "--force" ] && [ -f "$DEST/READY" ] && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
+	log "up to date: $VERSION"
+	exit 0
+fi
+
+mkdir -p "$CACHE"
+exec 9>"$CACHE/.lock"
+flock -n 9 || fail "another build holds $CACHE/.lock"
+
+WORK="$CACHE/work"
+rm -rf "$WORK" "$DEST.tmp"
+mkdir -p "$WORK"
+cd "$WORK"
+log "version $VERSION, $(df -BG --output=avail "$CACHE" | tail -1 | tr -d ' ') free, $JOBS jobs"
+
+# Ubuntu's source of exactly this version, its patches applied.
+apt-get source --only-source "webkit2gtk=$VERSION" >"$WORK/source.log" 2>&1 || { tail -n 30 "$WORK/source.log"; fail "apt-get source"; }
+SRC="$(find "$WORK" -maxdepth 1 -type d -name 'webkit2gtk-*' | head -n 1)"
+[ -d "$SRC" ] || fail "no unpacked source in $WORK"
+
+# Ubuntu's compiler flags (hardening, no LTO), without debug info — the
+# shipped library is stripped anyway, and the info would take ~10 GB here.
+export DEB_BUILD_MAINT_OPTIONS="hardening=+all optimize=-lto"
+eval "$(dpkg-buildflags --export=sh)"
+CFLAGS="$CFLAGS -g0"
+CXXFLAGS="$CXXFLAGS -g0"
+CPPFLAGS="$CPPFLAGS -DNDEBUG -DG_DISABLE_CAST_CHECKS"
+export CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+
+cmake -S "$SRC" -B "$WORK/build" -G Ninja \
+	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+	-DCMAKE_C_FLAGS_RELEASE="" -DCMAKE_CXX_FLAGS_RELEASE="" \
+	-DCMAKE_INSTALL_PREFIX=/usr \
+	-DCMAKE_INSTALL_LIBDIR="lib/$ARCH_DIR" \
+	-DCMAKE_INSTALL_LIBEXECDIR="lib/$ARCH_DIR" \
+	-DCMAKE_INSTALL_SYSCONFDIR=/etc \
+	-DCMAKE_INSTALL_LOCALSTATEDIR=/var \
+	-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+	-DPORT=GTK \
+	-DUSE_GTK4=OFF -DUSE_SOUP2=OFF \
+	-DUSE_LIBBACKTRACE=OFF \
+	-DUSE_SYSPROF_CAPTURE=ON \
+	-DDEBUG_FISSION=OFF \
+	-DENABLE_MINIBROWSER=OFF \
+	-DENABLE_WEBDRIVER=OFF \
+	-DENABLE_DOCUMENTATION=OFF \
+	-DENABLE_INTROSPECTION=OFF \
+	-DENABLE_BUBBLEWRAP_SANDBOX=ON \
+	-DENABLE_SPEECH_SYNTHESIS=OFF \
+	-DUSE_AVIF=OFF -DUSE_JPEGXL=OFF \
+	-DUSE_GSTREAMER_TRANSCODER=OFF \
+	-DENABLE_MEDIA_STREAM=ON \
+	-DENABLE_WEB_RTC=ON \
+	-DUSE_GSTREAMER_WEBRTC=ON \
+	>"$WORK/configure.log" 2>&1 || { tail -n 60 "$WORK/configure.log"; fail "cmake configure"; }
+log "configured"
+
+SECONDS=0
+ninja -C "$WORK/build" -j "$JOBS" >"$WORK/build.log" 2>&1 || { tail -n 80 "$WORK/build.log"; fail "ninja build"; }
+log "built in $((SECONDS / 60)) min"
+
+DESTDIR="$DEST.tmp" ninja -C "$WORK/build" install >"$WORK/install.log" 2>&1 || { tail -n 40 "$WORK/install.log"; fail "install"; }
+TMP_LIB="$DEST.tmp/usr/lib/$ARCH_DIR"
+[ -f "$TMP_LIB/libwebkit2gtk-4.1.so.0" ] || fail "no libwebkit2gtk-4.1.so.0 in the install"
+[ -f "$TMP_LIB/libjavascriptcoregtk-4.1.so.0" ] || fail "no libjavascriptcoregtk-4.1.so.0 in the install"
+[ -x "$TMP_LIB/webkit2gtk-4.1/WebKitWebProcess" ] || fail "no WebKitWebProcess in the install"
+# Ubuntu's library has no `webrtcbin` in it (measured: 0); ours must.
+strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q webrtcbin || fail "the built library has no GStreamer WebRTC in it"
+
+# The page check: our library in a headless WebKit says RTCPeerConnection.
+if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
+	# (No sandbox for this one probe: it would not bind the cache folder, and
+	# the helper process must load our library through LD_LIBRARY_PATH.)
+	got="$(LD_LIBRARY_PATH="$TMP_LIB" WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 timeout 120 xvfb-run -a python3 "$(dirname "$0")/probe-webrtc.py" 2>/dev/null | tail -n 1 || true)"
+	log "probe: $got"
+	case "$got" in *'"pc":"function"'*) ;; *) fail "probe: RTCPeerConnection missing with our library" ;; esac
+else
+	log "probe skipped (no xvfb-run or python3-gi)"
+fi
+
+printf 'version %s\nbuilt %s\nflags WEB_RTC GSTREAMER_WEBRTC MEDIA_STREAM\n' "$VERSION" "$(date -u +%FT%TZ)" >"$DEST.tmp/READY"
+rm -rf "$DEST"
+mv "$DEST.tmp" "$DEST"
+ln -sfn "$VERSION" "$CACHE/current.new"
+mv -T "$CACHE/current.new" "$CACHE/current"
+log "current -> $VERSION"
+
+# Room: the work tree is ~15 GB; keep the current version and the one before.
+rm -rf "$WORK"
+ls -1dt "$CACHE"/*/ 2>/dev/null | grep -v '/work/$' | tail -n +3 | while read -r old; do
+	log "removing old $old"
+	rm -rf "$old"
+done
+log "done"

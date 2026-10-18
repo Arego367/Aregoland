@@ -1,0 +1,13 @@
+[Unit]
+Description=Aregoland WebKitGTK mit WebRTC — täglicher Blick auf die Ubuntu-Fassung
+
+[Timer]
+# A security update of libwebkit2gtk-4.1-0 must reach the AppImage: once a day
+# the build compares the installed version with the cache and builds when it
+# differs. Not at 03:00 (Forgejo backup) and not at 05:20 (build cache prune).
+OnCalendar=*-*-* 04:10:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

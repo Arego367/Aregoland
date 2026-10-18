@@ -1,0 +1,22 @@
+[Unit]
+# WebKitGTK with WebRTC for the Linux AppImage (cover sheet 3425, ceo 3425v):
+# builds Ubuntu's source of the installed libwebkit2gtk-4.1-0 version with
+# WebRTC on, into /mnt/HC_Volume_106260231/cache/webkit-webrtc/<version>, and
+# moves `current` there. Nothing to do (version already built) → ends at once.
+Description=Aregoland WebKitGTK mit WebRTC bauen
+Documentation=file:/root/Aregoland/desktop/linux-webkit/build-webkit.sh
+
+[Service]
+Type=oneshot
+# The build itself runs as the cache's owner, never as root.
+User=build-check
+Group=build-check
+# Root only copies the two scripts from the checkout (which build-check cannot
+# read) into the cache, so the repo file stays the one truth. `-`: when the
+# checkout does not have them yet, the copy already in the cache runs.
+ExecStartPre=-+/usr/bin/install -o build-check -g build-check -m 0755 -D -t /mnt/HC_Volume_106260231/cache/webkit-webrtc/bin /root/Aregoland/desktop/linux-webkit/build-webkit.sh /root/Aregoland/desktop/linux-webkit/probe-webrtc.py
+ExecStart=/bin/bash /mnt/HC_Volume_106260231/cache/webkit-webrtc/bin/build-webkit.sh
+# Takes hours; no time limit (Aras 3381w: a limit kills runs that only need longer).
+TimeoutStartSec=infinity
+Nice=10
+IOSchedulingClass=idle

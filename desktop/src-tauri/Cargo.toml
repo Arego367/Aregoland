@@ -61,5 +61,12 @@ tauri-plugin-window-state = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# 3425: WebRTC in the Linux shell (src/linux_webrtc.rs). No new crate — the
+# same webkit2gtk binding wry already builds against (Cargo.lock), named here
+# so the shell can switch `enable-webrtc` on (feature v2_38) and answer the
+# camera/microphone request.
+webkit2gtk = { version = "2.0", features = ["v2_38"] }
+
 [features]
 custom-protocol = ["tauri/custom-protocol"]
