@@ -171,6 +171,7 @@ import {
   FOUND_LIMITS, FOUND_RETENTION_DAYS, readFoundFeedback,
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
+import { STUB_TOKEN, createSupportIntakeStub, supportIntakeStubOn } from './support-intake-stub.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
 import {
   createHausRelayCounter, flushHausRelay, hausRoomKind, readHausTables, summarizeHausRelay,
@@ -972,6 +973,15 @@ const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 // it `/support/message` answers 503 and the app says the support is not reachable.
 const SUPPORT_INTAKE_REPO = process.env.SUPPORT_INTAKE_REPO || 'Aregoland/support-intake';
 const SUPPORT_INTAKE_TOKEN = process.env.SUPPORT_INTAKE_TOKEN || '';
+// 3395g — dev (no token on purpose) talks to a stand-in that answers like
+// Forgejo and sends nothing anywhere (support-intake-stub.js); never on live.
+// Every intake call takes its Forgejo from here.
+const SUPPORT_INTAKE_STUB = supportIntakeStubOn(process.env);
+const SUPPORT_FORGEJO = SUPPORT_INTAKE_STUB
+  ? { base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: STUB_TOKEN, fetchFn: createSupportIntakeStub({ log: (l) => console.log(l) }) }
+  : { base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN };
+if (SUPPORT_INTAKE_STUB) console.log('[support] dev stub for the support intake: requests and reports are taken and go nowhere');
+else if (process.env.SUPPORT_INTAKE_STUB === '1') console.warn('[support] SUPPORT_INTAKE_STUB=1 ignored: only on dev without SUPPORT_INTAKE_TOKEN');
 // CC's token for handing over a released reply (2729x) — `POST /admin/support-reply`
 // answers nothing without it. Its own token, not AREGOLAND_ADMIN_TOKEN: it can
 // store a reply for a ticket and nothing else.
@@ -23469,7 +23479,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // device slots are given back then, so this is the one bound on how many
     // bodies of up to SUPPORT_BODY_MAX_BYTES an address can make us read.
     const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
-    if (!SUPPORT_INTAKE_TOKEN) return refuseFree(503, { error: 'support_not_configured' });
+    if (!SUPPORT_FORGEJO.token) return refuseFree(503, { error: 'support_not_configured' });
     // 2729x — whose ticket: the AL-ID of the PROVEN caller, never a body field (S17).
     const alId = currentAlId(deviceId, 'person');
     if (!alId) return refuseFree(403, { error: 'no_al_id' });
@@ -23528,9 +23538,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const read = readSupportPayload(payload);
       if (!read.ok) return refuse(400, { error: read.error });
       const made = await createSupportIssue({
-        base: FORGEJO_BASE,
-        repo: SUPPORT_INTAKE_REPO,
-        token: SUPPORT_INTAKE_TOKEN,
+        ...SUPPORT_FORGEJO,
         fields: { ...read.value, ticket, alId },
         timeoutMs: 30_000,
       });
@@ -23562,7 +23570,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       for (const file of read.value.attachments) {
         const left = deadline - Date.now();
         const up = made.number === null || left <= 0 ? { ok: false } : await anhangHochladen({
-          base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
+          ...SUPPORT_FORGEJO,
           issue: made.number, buf: file.buf, mime: file.mime, name: file.name,
           timeoutMs: Math.min(ANHANG_UPLOAD_TIMEOUT_MS, left),
         });
@@ -23579,9 +23587,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const diagFile = read.value.attachments.find((f) => f.name === SUPPORT_DIAG_NAME);
       if (diagFile && made.number !== null) {
         const diagMade = await createSupportIssue({
-          base: FORGEJO_BASE,
-          repo: SUPPORT_INTAKE_REPO,
-          token: SUPPORT_INTAKE_TOKEN,
+          ...SUPPORT_FORGEJO,
           title: SUPPORT_DIAG_TITLES.request,
           body: diagnosticsReportBody({
             diagnostics: diagFile.buf.toString('utf8'),
@@ -23665,7 +23671,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
     if (!ipSlot) return reply(429, { error: 'rate_limited' });
     const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
-    if (!SUPPORT_INTAKE_TOKEN) return refuseFree(503, { error: 'support_not_configured' });
+    if (!SUPPORT_FORGEJO.token) return refuseFree(503, { error: 'support_not_configured' });
     const alId = currentAlId(deviceId, 'person');
     if (!alId) return refuseFree(403, { error: 'no_al_id' });
     const requestId = readSupportRequestId(req.headers['x-support-request']);
@@ -23733,9 +23739,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         proofLine = reportProofLine({ claimed: read.value.proof, computed, row, reporterAlId: alId });
       }
       const made = await createSupportIssue({
-        base: FORGEJO_BASE,
-        repo: SUPPORT_INTAKE_REPO,
-        token: SUPPORT_INTAKE_TOKEN,
+        ...SUPPORT_FORGEJO,
         title: REPORT_ISSUE_TITLE,
         body: reportIssueBody(read.value, { ticket, alId, proofLine }, resolveAlId),
         timeoutMs: 30_000,
@@ -23752,7 +23756,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       let attachmentsMissing = 0;
       if (read.value.media) {
         const up = made.number === null ? { ok: false } : await anhangHochladen({
-          base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
+          ...SUPPORT_FORGEJO,
           issue: made.number, buf: read.value.media, mime: 'application/zip', name: REPORT_MEDIA_NAME,
           timeoutMs: REPORT_UPLOAD_TIMEOUT_MS,
         });
@@ -23799,7 +23803,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     };
     const deviceId = provenCallerFromSession(req);
     if (!deviceId) return reply(401, { error: 'session_required' });
-    if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    if (!SUPPORT_FORGEJO.token) return reply(503, { error: 'support_not_configured' });
     const manual = req.headers['x-diagnostics-kind'] === 'manual';
     const slots = [];
     for (const [map, key, lim, error] of [
@@ -23831,9 +23835,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // The header decided the brake; the body cannot claim the other kind.
     const kind = manual ? 'manual' : 'auto';
     const made = await createSupportIssue({
-      base: FORGEJO_BASE,
-      repo: SUPPORT_INTAKE_REPO,
-      token: SUPPORT_INTAKE_TOKEN,
+      ...SUPPORT_FORGEJO,
       title: SUPPORT_DIAG_TITLES[kind],
       body: diagnosticsReportBody({
         diagnostics, version, platform, locale, kind,
@@ -23876,7 +23878,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
     if (!ipSlot) return reply(429, { error: 'rate_limited' });
     const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
-    if (!SUPPORT_INTAKE_TOKEN) return refuseFree(503, { error: 'support_not_configured' });
+    if (!SUPPORT_FORGEJO.token) return refuseFree(503, { error: 'support_not_configured' });
     const alId = currentAlId(deviceId, 'person');
     if (!alId) return refuseFree(403, { error: 'no_al_id' });
     const requestId = readSupportRequestId(req.headers['x-support-request']);
@@ -23914,13 +23916,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const refuse = (status, body) => { for (const x of slots) x.release(); return reply(status, body); };
     if (!row) {
       const carries = await issueCarriesTicket({
-        base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket, requireOpen: true,
+        ...SUPPORT_FORGEJO, issue, ticket, requireOpen: true,
       });
       if (carries === null) return refuse(502, { error: 'support_unreachable' });
       if (!carries) return refuse(404, { error: 'followup_unknown' });
     }
     const made = await createSupportComment({
-      base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue,
+      ...SUPPORT_FORGEJO, issue,
       body: supportFollowupBody({ text, ticket }), timeoutMs: 30_000,
     });
     if (!made.ok) {
@@ -23959,7 +23961,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     if (!deviceId) return reply(401, { error: 'session_required' });
     const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
     if (!ipSlot) return reply(429, { error: 'rate_limited' });
-    if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    if (!SUPPORT_FORGEJO.token) return reply(503, { error: 'support_not_configured' });
     let payload;
     try { payload = JSON.parse(await readBody(req, 4 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
     const read = readSupportDone(payload);
@@ -23977,14 +23979,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // 3295n knows no issue, and the issue is what gets closed.
     // 3384i: an issue that is gone (deleted after 90 days) is closed — `issue_gone`,
     // the one 404 the app counts as done; a wrong pair stays `ticket_unknown`.
-    const carries = await issueCarriesTicket({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket, missing: 'gone' });
+    const carries = await issueCarriesTicket({ ...SUPPORT_FORGEJO, issue, ticket, missing: 'gone' });
     if (carries === null) return reply(502, { error: 'support_unreachable' });
     if (carries === 'gone') {
       try { db.run(`DELETE FROM support_tickets WHERE ticket = ?`, [ticket]); } catch {}
       return reply(404, { error: 'issue_gone' });
     }
     if (!carries) return reply(404, { error: 'ticket_unknown' });
-    const closed = await closeSupportIssue({ base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, timeoutMs: 30_000 });
+    const closed = await closeSupportIssue({ ...SUPPORT_FORGEJO, issue, timeoutMs: 30_000 });
     if (!closed.ok) {
       console.warn(`[support] issue #${issue} not closed: ${closed.error}`);
       return reply(502, { error: closed.error });

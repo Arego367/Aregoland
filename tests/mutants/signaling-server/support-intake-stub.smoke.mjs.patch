@@ -1,0 +1,5 @@
+--- a/signaling-server/support-intake-stub.js
++++ b/signaling-server/support-intake-stub.js
+@@ -25,1 +25,1 @@
+-  if (env.INSTANCE_ID === 'dev') return env.SUPPORT_INTAKE_STUB !== '0';
++  if (env.INSTANCE_ID) return env.SUPPORT_INTAKE_STUB !== '0'; // mutant 3395g: the stub also on live
