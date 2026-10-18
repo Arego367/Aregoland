@@ -124,6 +124,10 @@ const CONTENT_SENDS = [
   // The history question carries the asker's name; it waits as `restore-ask`
   // and goes with the 'connected' flush after convergence (flushRestoreAsk).
   'sendGroupCallRing', 'sendHistoryRestoreRequest',
+  // 1490af: the ask for a waiting moment medium names the moment it wants. It
+  // waits on the moment (`mediaWaiting.asked`) and goes with the 'connected'
+  // flush (flushMomentMediaAsks).
+  'sendMomentMediaRequest',
 ];
 
 /**
