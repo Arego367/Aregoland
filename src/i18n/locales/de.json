@@ -5698,7 +5698,15 @@
       "fieldLocationPlaceholder": "z. B. Turnhalle, Raum 3",
       "fieldDescription": "Beschreibung",
       "fieldDescriptionPlaceholder": "Optional — Details, Hinweise",
-      "readOnlyHint": "Diesen Termin können nur die Verantwortlichen des Hauses ändern."
+      "readOnlyHint": "Diesen Termin können nur die Verantwortlichen des Hauses ändern.",
+      "visibilityHeading": "Wer sieht den Termin?",
+      "visibilityMembers": "Nur Mitglieder",
+      "visibilityMembersHint": "Wer im Haus eine Rolle hat.",
+      "visibilityGuests": "Auch Gäste",
+      "visibilityGuestsHint": "Dazu Gäste im Vorraum, schon vor der Rollen-Zuweisung.",
+      "visibilityWeb": "Öffentlich im Internet",
+      "visibilityWebHint": "Auf der Hausseite und im Kalender-Abo. Dafür liegt er lesbar auf unserem Server, und jeder kann ihn abrufen.",
+      "onTheWeb": "Im Internet"
     },
     "roomTasks": {
       "tileDesc": "Aufgaben für dieses Haus",

@@ -566,6 +566,10 @@ export interface SpacePost {
   createdAt: string;
   // 1171a: Vorraum-Flag — Gäste sehen den Post nur, wenn `public === true`.
   public?: boolean;
+  // 3399: events only — on the open web (house page, ICS feed, calendar
+  // subscription). Only together with `public` (EventVisibilityChoice); the
+  // calendar broadcast reads this, not the guest flag.
+  webPublic?: boolean;
   // Event-specific fields
   eventDate?: string;   // ISO date YYYY-MM-DD
   eventTime?: string;   // HH:mm
@@ -1260,6 +1264,24 @@ export function spaceFskLevels(space: Pick<Space, "fsk" | "fskLevels">): FskLeve
   return normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18);
 }
 
+/**
+ * 3399 (Aras 3399k): before the web flag, a guest-visible event in a public
+ * house was on the web too — it stays there. Every other event gets an
+ * explicit `false`, so a house that turns public later puts none of its old
+ * events onto the web by itself. Once set, the flag is never touched again.
+ */
+export function migrateEventWebPublic(posts: SpacePost[], visibility: Space["visibility"] | undefined): SpacePost[] {
+  if (!posts.some(p => p.badge === "event" && p.webPublic === undefined)) return posts;
+  return posts.map(p => p.badge === "event" && p.webPublic === undefined
+    ? { ...p, webPublic: p.public === true && visibility === "public" }
+    : p);
+}
+
+/** 3399: what goes onto the web — the web flag, and only with the guest flag. */
+export function isEventOnWeb(p: Pick<SpacePost, "public" | "webPublic">): boolean {
+  return p.public === true && p.webPublic === true;
+}
+
 export function loadSpaces(): Space[] {
   try {
     const raw: Array<Space & { subrooms?: Room[] }> = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
@@ -1268,7 +1290,7 @@ export function loadSpaces(): Space[] {
     return raw.map(s => ensureSpacePayState({
       ...s,
       fsk: s.fsk ?? 18,
-      posts: s.posts ?? [],
+      posts: migrateEventWebPublic(s.posts ?? [], s.visibility),
       channels: s.channels ?? [],
       rooms: s.rooms ?? s.subrooms ?? [],
       reports: s.reports ?? [],

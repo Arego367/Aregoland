@@ -1,0 +1,5 @@
+--- a/src/app/lib/spaces-domain.ts
++++ b/src/app/lib/spaces-domain.ts
+@@ -1282,1 +1282,1 @@
+-  return p.public === true && p.webPublic === true;
++  return p.public === true; /* mutant 3399: the guest flag puts the event on the web again */

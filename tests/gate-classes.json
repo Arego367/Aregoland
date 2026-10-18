@@ -263,6 +263,7 @@
     "tests/drag-drop.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/eaa-basics.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/erbfolge-raus.smoke.mjs": {"gate":"block","needs":"none","blob":"f0c38a2b15bc6b10302dbd32f93b6ddc08e64870"},
+    "tests/event-web-visibility.smoke.mjs": {"gate":"block","needs":"none","blob":"54e758e83c8c943e26bf799a5faa172b0b65dc39"},
     "tests/family-group-migrate.smoke.mjs": {"gate":"block","needs":"none","blob":"6c60648f990ac8f7c7d452dcb6d30c6277c3ba9f"},
     "tests/family-rewards.smoke.mjs": {"gate":"block","needs":"none","blob":"f7c2c7787571f5b5aff9ca1243db1461b98e3178"},
     "tests/fixed-wait-guard.mjs": {"gate":"warn","needs":"none"},

@@ -64,6 +64,8 @@ import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimet
 import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
+import EventVisibilityChoice from "./EventVisibilityChoice";
+import { eventVisibilityFlags, eventVisibilityOf } from "@/app/lib/event-visibility";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
@@ -282,6 +284,8 @@ import {
   ROLE_ORDER,
   ROLE_COLORS,
   OFFERED_TEMPLATES,
+  migrateEventWebPublic,
+  isEventOnWeb,
   // Types
   type Space,
   type SpaceMember,
@@ -1783,6 +1787,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [postPinned, setPostPinned] = useState(false);
   // 1171a: Vorraum-Flag — Posts mit `public === true` sehen auch Gäste.
   const [postPublic, setPostPublic] = useState(false);
+  // 3399: web flag of a new event in the composer (EventVisibilityChoice).
+  const [postWebPublic, setPostWebPublic] = useState(false);
   const [postEventDate, setPostEventDate] = useState("");
   const [postEventTime, setPostEventTime] = useState("");
   const [postEventLocation, setPostEventLocation] = useState("");
@@ -2902,7 +2908,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 3301 (H1): the founder as THIS Haus knows me.
           const identity = meIn(s.id);
           if (!identity || s.founderId !== identity.deviceId) continue;
-          const events = (s.posts ?? [])
+          // 3399: raw storage — the web flag migration of loadSpaces runs here too.
+          const events = migrateEventWebPublic(s.posts ?? [], s.visibility)
             .filter((p: SpacePost) => p.badge === "event" && p.eventDate)
             .map((p: SpacePost) => ({
               post_id: p.id,
@@ -2911,10 +2918,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               event_time: p.eventTime ?? null,
               event_location: p.eventLocation ?? null,
               description: p.text ?? null,
-              // Aufgabe 1178b: public-Flag im Seed mitsenden, damit der erste
-              // Server-Cache nach App-Start nicht alle Events als „öffentlich"
-              // im Public-Render zeigt.
-              public: !!p.public,
+              // 3399: the web flag, not the guest flag — only these leave the device.
+              public: isEventOnWeb(p),
             }));
           if (events.length > 0) broadcastSpaceCalendar(s.id, events, identity).catch(() => {});
         }
@@ -6099,6 +6104,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       badge: postBadge,
       pinned: postPinned,
       public: postPublic,
+      ...(postBadge === "event" ? { webPublic: postPublic && postWebPublic && selectedSpace.visibility === "public" } : {}),
       upvotes: [],
       comments: [],
       createdAt: new Date().toISOString(),
@@ -6133,7 +6139,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (postBadge === "event" && updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
-    clearPostTitleDraft(); clearPostTextDraft(); setPostBadge("news"); setPostPinned(false); setPostPublic(false);
+    clearPostTitleDraft(); clearPostTextDraft(); setPostBadge("news"); setPostPinned(false); setPostPublic(false); setPostWebPublic(false);
     setPostEventDate(""); setPostEventTime(""); setPostEventLocation("");
     setShowCreatePost(false);
   };
@@ -6154,9 +6160,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         event_time: p.eventTime ?? null,
         event_location: p.eventLocation ?? null,
         description: p.text ?? null,
-        // Aufgabe 1178b: public-Flag zum Server tunneln (steuert Sichtbarkeit
-        // unter aregoland.eu/<slug>).
-        public: !!p.public,
+        // 3399: the web flag, not the guest flag (steuert Sichtbarkeit unter
+        // aregoland.eu/<slug>, ICS-Feed und Kalender-Abo).
+        public: isEventOnWeb(p),
       }));
     broadcastSpaceCalendar(space.id, events, identity).catch(() => {});
   }, [meIn]);
@@ -6269,7 +6275,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1159b — Termine-Tab im Raum (Manager-Pattern). Schreibt in dieselbe
   // SpacePost-Liste wie der News-Tab, damit die 5.8-Layer-Mechanik
   // (Raum-Termine als Kalender-Layer) unverändert greift.
-  const handleAddSpaceEvent = (input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean }, myRole: SpaceRole) => {
+  const handleAddSpaceEvent = (input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean; webPublic?: boolean }, myRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
     if (!input.title.trim() || !input.eventDate) return;
     const post: SpacePost = {
@@ -6282,6 +6288,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       badge: "event",
       pinned: false,
       public: input.public ?? false,
+      webPublic: input.public === true && input.webPublic === true && selectedSpace.visibility === "public",
       upvotes: [],
       comments: [],
       createdAt: new Date().toISOString(),
@@ -6311,7 +6318,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean }) => {
+  const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean; webPublic?: boolean }) => {
     if (!selectedSpace) return;
     if (!input.title.trim() || !input.eventDate) return;
     // 229b: Berechtigung durchsetzen — nur founder/admin/createEvents oder Ersteller.
@@ -6328,6 +6335,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             eventTime: input.eventTime,
             eventLocation: input.eventLocation.trim() || undefined,
             ...(input.public !== undefined ? { public: input.public } : {}),
+            // 3399: in a house that is not public the web card is not shown —
+            // an event that was on the web keeps its flag until it is changed.
+            ...(input.webPublic !== undefined && (selectedSpace.visibility === "public" || input.public !== true)
+              ? { webPublic: input.public === true && input.webPublic }
+              : {}),
           }
         : p),
     };
@@ -11894,17 +11906,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               />
                             </div>
                           )}
-                          {/* 1171a: Vorraum-Sicht — auch Gäste sehen den Beitrag */}
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={postPublic}
-                            onClick={() => setPostPublic(p => !p)}
-                            className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPublic ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
-                          >
-                            <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
-                            <ToggleTrack checked={postPublic} />
-                          </button>
+                          {/* 3399: an event asks „Wer sieht den Termin?" (variant C);
+                              news and announcements keep the guest switch. */}
+                          {postBadge === "event" ? (
+                            <EventVisibilityChoice
+                              value={eventVisibilityOf({ public: postPublic, webPublic: postWebPublic })}
+                              onChange={(v) => { const f = eventVisibilityFlags(v); setPostPublic(f.public); setPostWebPublic(f.webPublic); }}
+                              houseIsPublic={selectedSpace.visibility === "public"}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={postPublic}
+                              onClick={() => setPostPublic(p => !p)}
+                              className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPublic ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
+                            >
+                              <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
+                              <ToggleTrack checked={postPublic} />
+                            </button>
+                          )}
                           <Button onClick={handleCreatePost} disabled={!postTitle.trim() || (postBadge === "event" && !postEventDate)} block>
                             {t('spaces.publishPost')}
                           </Button>
@@ -13132,6 +13153,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <SpaceEventManagerSection
                   events={eventPosts}
                   canCreate={canCreateEvents}
+                  houseIsPublic={selectedSpace.visibility === "public"}
                   canManageEvent={canManageSpaceEvent}
                   onAddEvent={(input) => handleAddSpaceEvent(input, myRole)}
                   onUpdateEvent={handleUpdateSpaceEvent}

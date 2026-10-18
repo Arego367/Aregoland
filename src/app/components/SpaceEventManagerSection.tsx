@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { useTranslation } from "@/i18n/react";
-import { Calendar as CalendarIcon } from "lucide-react";
+import { Calendar as CalendarIcon, Globe } from "lucide-react";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import TextField from "./TextField";
-import { ToggleTrack } from "./Toggle";
+import Badge from "./Badge";
+import EventVisibilityChoice from "./EventVisibilityChoice";
+import { eventVisibilityFlags, eventVisibilityOf } from "@/app/lib/event-visibility";
 import { EntityManagerRow } from "./EntityManagerSheet";
 
 // ── SpaceEventManagerSection ────────────────────────────────────────────────
@@ -38,6 +40,8 @@ export interface SpaceEventLite {
   createdAt: string;
   // 1171a: Vorraum-Flag — Gäste sehen den Termin nur bei `public: true`.
   public?: boolean;
+  // 3399: on the open web (house page, calendar subscription).
+  webPublic?: boolean;
   eventDate?: string;
   eventTime?: string;
   eventLocation?: string;
@@ -52,11 +56,15 @@ export interface SpaceEventInput {
   eventLocation: string;
   // 1171a: Vorraum-Flag aus dem Formular durchreichen.
   public?: boolean;
+  // 3399: web flag, only together with `public`.
+  webPublic?: boolean;
 }
 
 export interface SpaceEventManagerSectionProps {
   events: SpaceEventLite[];
   canCreate: boolean;
+  // 3399: the „Öffentlich im Internet" card only in a public house.
+  houseIsPublic: boolean;
   // 229b: Pro-Termin-Entscheidung, ob der aktuelle Nutzer ihn bearbeiten/löschen
   // darf (founder/admin/createEvents oder Ersteller). Bestimmt, ob die Zeile das
   // Edit-Formular + den Papierkorb zeigt oder eine Read-only-Ansicht.
@@ -74,6 +82,8 @@ interface FormState {
   eventLocation: string;
   // 1171a: Vorraum-Flag im lokalen Form-State.
   public: boolean;
+  // 3399: web flag; true only together with `public`.
+  webPublic: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -83,6 +93,7 @@ const EMPTY_FORM: FormState = {
   eventTime: "",
   eventLocation: "",
   public: false,
+  webPublic: false,
 };
 
 function todayStr(): string {
@@ -96,6 +107,7 @@ function eventSortKey(ev: SpaceEventLite): string {
 export default function SpaceEventManagerSection({
   events,
   canCreate,
+  houseIsPublic,
   canManageEvent,
   onAddEvent,
   onUpdateEvent,
@@ -178,6 +190,7 @@ export default function SpaceEventManagerSection({
             key={ev.id}
             event={ev}
             canManage={canManageEvent(ev)}
+            houseIsPublic={houseIsPublic}
             formatDate={formatDate}
             onSave={(input) => onUpdateEvent(ev.id, input)}
             onDelete={() => onDeleteEvent(ev.id)}
@@ -197,7 +210,7 @@ export default function SpaceEventManagerSection({
       )}
       {canCreate && showAddForm && (
         <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
-          <SpaceEventFormFields form={addForm} onChange={setAddForm} />
+          <SpaceEventFormFields form={addForm} onChange={setAddForm} houseIsPublic={houseIsPublic} />
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -210,6 +223,7 @@ export default function SpaceEventManagerSection({
                   eventTime: addForm.eventTime,
                   eventLocation: addForm.eventLocation.trim(),
                   public: addForm.public,
+                  webPublic: addForm.webPublic,
                 });
                 setAddForm(EMPTY_FORM);
                 setShowAddForm(false);
@@ -243,12 +257,13 @@ interface SpaceEventRowProps {
   event: SpaceEventLite;
   // 229b: true → Edit-Formular + Papierkorb; false → Read-only-Ansicht.
   canManage: boolean;
+  houseIsPublic: boolean;
   formatDate: (iso: string | undefined) => string;
   onSave: (input: SpaceEventInput) => void;
   onDelete: () => void;
 }
 
-function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: SpaceEventRowProps) {
+function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onSave, onDelete }: SpaceEventRowProps) {
   const { t } = useTranslation();
 
   const [form, setForm] = useState<FormState>({
@@ -258,13 +273,14 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
     eventTime: event.eventTime ?? "",
     eventLocation: event.eventLocation ?? "",
     public: event.public ?? false,
+    webPublic: event.public === true && event.webPublic === true,
   });
 
   // Sync down when external changes arrive (z.B. via P2P-Sync der Spaces).
   // Wir lassen das eingebettete Form vom übergebenen `event` getrieben werden,
   // bauen aber lokalen State für laufende Edits.
   // Beim Tausch der `event`-Prop wird ein Reset durchgeführt:
-  const eventKey = `${event.id}|${event.title}|${event.eventDate}|${event.eventTime}|${event.eventLocation}|${event.text}|${event.public ? 1 : 0}`;
+  const eventKey = `${event.id}|${event.title}|${event.eventDate}|${event.eventTime}|${event.eventLocation}|${event.text}|${event.public ? 1 : 0}|${event.webPublic ? 1 : 0}`;
   const [seenKey, setSeenKey] = useState(eventKey);
   if (seenKey !== eventKey) {
     setSeenKey(eventKey);
@@ -275,6 +291,7 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
       eventTime: event.eventTime ?? "",
       eventLocation: event.eventLocation ?? "",
       public: event.public ?? false,
+      webPublic: event.public === true && event.webPublic === true,
     });
   }
 
@@ -284,7 +301,8 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
     (form.eventDate ?? "") !== (event.eventDate ?? "") ||
     (form.eventTime ?? "") !== (event.eventTime ?? "") ||
     (form.eventLocation ?? "") !== (event.eventLocation ?? "") ||
-    (form.public ?? false) !== (event.public ?? false);
+    (form.public ?? false) !== (event.public ?? false) ||
+    form.webPublic !== (event.public === true && event.webPublic === true);
 
   const dateLabel = formatDate(event.eventDate);
   const timeLabel = event.eventTime ? ` · ${event.eventTime}` : "";
@@ -300,12 +318,18 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
         {timeLabel}
         {event.eventLocation ? ` · ${event.eventLocation}` : ""}
       </div>
+      {/* 3399: its own line — next to the title it cut the title short. */}
+      {houseIsPublic && event.public === true && event.webPublic === true && (
+        <div className="mt-1">
+          <Badge tone="accent" icon={Globe}>{t("spaces.events.onTheWeb")}</Badge>
+        </div>
+      )}
     </div>
   );
 
   const expanded = canManage ? (
     <div className="space-y-3">
-      <SpaceEventFormFields form={form} onChange={setForm} />
+      <SpaceEventFormFields form={form} onChange={setForm} houseIsPublic={houseIsPublic} />
       <Button
         size="sm"
         onClick={() => {
@@ -317,6 +341,7 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
             eventTime: form.eventTime,
             eventLocation: form.eventLocation.trim(),
             public: form.public,
+            webPublic: form.webPublic,
           });
         }}
         disabled={!form.title.trim() || !form.eventDate || !dirty}
@@ -384,9 +409,10 @@ function SpaceEventReadOnly({ event, formatDate }: SpaceEventReadOnlyProps) {
 interface SpaceEventFormFieldsProps {
   form: FormState;
   onChange: (form: FormState) => void;
+  houseIsPublic: boolean;
 }
 
-function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
+function SpaceEventFormFields({ form, onChange, houseIsPublic }: SpaceEventFormFieldsProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
@@ -429,17 +455,12 @@ function SpaceEventFormFields({ form, onChange }: SpaceEventFormFieldsProps) {
         rows={2}
         size="sm"
       />
-      {/* 1171a: Vorraum-Toggle */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={form.public}
-        onClick={() => onChange({ ...form, public: !form.public })}
-        className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${form.public ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
-      >
-        <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
-        <ToggleTrack checked={form.public} />
-      </button>
+      {/* 3399: who sees the event (variant C) — replaces the guest switch. */}
+      <EventVisibilityChoice
+        value={eventVisibilityOf(form)}
+        onChange={(v) => onChange({ ...form, ...eventVisibilityFlags(v) })}
+        houseIsPublic={houseIsPublic}
+      />
     </div>
   );
 }
