@@ -92,6 +92,13 @@ r3.undo(); // the request did not go out
 const retry = await bindJoinProfile("space-S", { useMain: false, pick: r3.created, nick: "Lenchen" }, true);
 ok(retry.status === "bound" && retry.profileId === made.id && !retry.created && separateCalls.length === 1,
   "4: the retry with that pick binds the same profile and makes none (one profile, one AL-ID)");
+// 2957do: the request went out (binding stays); the code is redeemed again and
+// the dialog starts on „neu" — the Haus keeps its profile, none is made.
+const again = await bindJoinProfile("space-S", { useMain: false, pick: "neu", nick: "Lenchen" }, true);
+ok(again.status === "bound" && again.profileId === made.id && !again.created && separateCalls.length === 1,
+  "5: a second request for a Haus goes under its first profile — no second member of the same person");
+again.undo();
+ok(registry.bindingFor("haus", "space-S")?.identityId === made.id, "5: a failed second request leaves the first one's binding");
 retry.undo();
 registry.bindIdentity("ready", "haus", "space-U");
 const other = await bindJoinProfile("space-U", { useMain: false, pick: made.id, nick: "" }, true);

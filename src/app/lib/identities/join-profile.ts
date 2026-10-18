@@ -91,6 +91,12 @@ export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCr
   if (choice.useMain) return { status: "none" };
   let profileId = effectiveJoinPick(choice, canCreate);
   let created: string | undefined;
+  // 2957do: a second request for the same Haus (the code redeemed again, the
+  // dialog opened anew) goes under the profile its first request was made
+  // with — „neu" made one more profile with one more device id each time, and
+  // the founder, approving both, had the same person twice in the house.
+  const already = bindingFor(HAUS_KIND, spaceId);
+  if (profileId === "neu" && already && getIdentity(already.identityId)) profileId = already.identityId;
   if (profileId === "neu") {
     const nick = choice.nick.trim();
     const page = loadIdentity();
@@ -108,7 +114,9 @@ export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCr
   // 3382ag: its bundle travels with the request (see `ensureJoinBundle`).
   await ensureJoinBundle(profileId, readIdentityKeys(profileId)?.deviceId ?? profileId);
   const undo = () => {
-    if (before && before.identityId !== profileId) bindIdentity(before.identityId, HAUS_KIND, spaceId);
+    // 2957do: the Haus kept the profile of its first request — that stays.
+    if (before && before.identityId === profileId) return;
+    if (before) bindIdentity(before.identityId, HAUS_KIND, spaceId);
     else unbindIdentity(HAUS_KIND, spaceId);
   };
   return { status: "bound", profileId, ...(created ? { created } : {}), undo };
