@@ -61,3 +61,15 @@
 @source '../app/lib/vault/header.ts';
 @source '../app/lib/vault/dense.ts';
 @source '../app/lib/vault/sync-crypto.ts';
+/* Aufgabe 3400 — „Inhalt melden“ (card 0.1.104 ②/③) und die Prüfseite
+ * aregoland.eu/echtheit (⑥): die Fenster, die
+ * Haken-Zeile des Melde-Fensters, die reine Melde-Logik, PDF und ZIP der
+ * Beweis-Kopie. Die drei Bibliotheken tragen keine Klassen; sie stehen hier,
+ * weil der Wächter jede Bündel-Datei verlangt. */
+@source '../app/components/PageReportWindow.tsx';
+@source '../app/components/EchtheitSeite.tsx';
+@source '../app/components/ReportCheckRow.tsx';
+@source '../app/lib/page-report.ts';
+@source '../app/lib/page-report-net.ts';
+@source '../app/lib/report-pdf.ts';
+@source '../app/lib/report-zip.ts';

@@ -99,3 +99,27 @@ export function buildZip(entries: ReadonlyArray<ZipEntry>): Uint8Array {
   for (const p of all) { out.set(p, at); at += p.length; }
   return out;
 }
+
+/**
+ * 3400 — the files of a STORED archive as this module builds it, by name
+ * (the check page aregoland.eu/echtheit reads a saved report back). A file
+ * that is compressed, or an archive that is not ours, gives what could be
+ * read up to there; nothing is unpacked.
+ */
+export function readStoredZip(bytes: Uint8Array): Map<string, Uint8Array> {
+  const out = new Map<string, Uint8Array>();
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const dec = new TextDecoder();
+  let at = 0;
+  while (at + 30 <= bytes.length && v.getUint32(at, true) === 0x04034b50) {
+    const method = v.getUint16(at + 8, true);
+    const size = v.getUint32(at + 18, true);
+    const nameLen = v.getUint16(at + 26, true);
+    const extraLen = v.getUint16(at + 28, true);
+    const start = at + 30 + nameLen + extraLen;
+    if (method !== 0 || start + size > bytes.length) break;
+    out.set(dec.decode(bytes.subarray(at + 30, at + 30 + nameLen)), bytes.subarray(start, start + size));
+    at = start + size;
+  }
+  return out;
+}

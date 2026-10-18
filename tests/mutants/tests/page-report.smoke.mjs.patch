@@ -1,0 +1,11 @@
+--- a/src/app/lib/page-report.ts
++++ b/src/app/lib/page-report.ts
+@@ -126,7 +126,7 @@
+ export function pageProofCanonical(nodeId: string, data: PageData): string {
+   const { node_proof: _drop, ...rest } = data;
+   void _drop;
+-  return `aregoland/public-page/v1|${nodeId}|${canonicalValue(rest)}`;
++  return `aregoland/public-page/v1|${canonicalValue(rest)}`; // mutant 3400: the node id left out
+ }
+ 
+ function fromB64(b64: string): Uint8Array {

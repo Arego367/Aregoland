@@ -38,7 +38,8 @@ export const REPORT_NOTE_MAX = 4000;
 /** The media zip — `REPORT_MEDIA_MAX` in report-intake.js. */
 export const REPORT_MEDIA_MAX = 80 * 1024 * 1024;
 
-export type ReportTargetKind = "message" | "person" | "group";
+/** 3400: `space` — a house, reported to us for its age rating (page-report.ts). */
+export type ReportTargetKind = "message" | "person" | "group" | "space";
 
 export interface ReportTarget {
   kind: ReportTargetKind;
@@ -180,6 +181,16 @@ export async function postReport(input: {
   requestId?: string;
   /** 3375bk — the fingerprint of the kept copy; signaling checks what arrives against it. */
   proof?: string | null;
+  /**
+   * 3400 — a house (`target.kind === "space"`): what was seen of its page
+   * (`platformPagePart`), and with copyright the name and the good faith.
+   * `reasons` may then carry `copyright` too.
+   */
+  page?: {
+    part: Record<string, unknown> | null; extraReasons?: ReadonlyArray<"copyright">; name?: string; goodFaith?: boolean;
+    /** 3400at — the house itself (also without a page in hand), so Aras' „yes" in CC raises THIS house. */
+    house?: { space_id: string | null; al_h_id: string | null } | null;
+  } | null;
 }): Promise<ReportSendResult> {
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
@@ -215,9 +226,12 @@ export async function postReport(input: {
       headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": requestId },
       body: JSON.stringify({
         target: { kind: input.target.kind, name: input.target.name, ...(input.target.deviceId ? { deviceId: input.target.deviceId } : {}) },
-        reasons: input.reasons,
+        reasons: input.page?.extraReasons?.length ? [...input.reasons, ...input.page.extraReasons] : input.reasons,
         note: input.note.trim(),
         messages,
+        ...(input.page?.part ? { page: input.page.part } : {}),
+        ...(input.page?.house?.space_id || input.page?.house?.al_h_id ? { house: input.page.house } : {}),
+        ...(input.page?.extraReasons?.includes("copyright") ? { name: input.page.name ?? "", good_faith: input.page.goodFaith === true } : {}),
         ...(entries.length ? { media: base64(buildZip(entries)) } : {}),
         ...(input.proof ? { proof: input.proof } : {}),
         version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),

@@ -18,6 +18,8 @@
 import { openBlob, openText, sealBlob, sealText, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import type { ReportItem, ReportKindWord, ReportReason, ReportTarget } from "@/app/lib/report-send";
 import { confirmReportProof, reportFingerprint, signReportProof, type ReportProof } from "@/app/lib/report-proof";
+import { pageReportFingerprint, type PageReport } from "@/app/lib/page-report";
+import { evidenceCheck } from "@/app/lib/page-report-net";
 
 const DB_NAME = "aregoland-saved-reports";
 const DB_VERSION = 1;
@@ -58,6 +60,18 @@ export interface SavedReport {
   messages: SavedReportMessage[];
   /** 3375bk — Echtheit: the fingerprint this device signed, and our confirmation of it. */
   proof?: ReportProof | null;
+  /**
+   * 3400 — a report about a house's public page: the page as its node served
+   * it (with the node's signature), what was reported and what the person
+   * said. The proof is then taken over this (page-report.ts), not over messages.
+   */
+  page?: SavedPageReport | null;
+}
+
+export interface SavedPageReport {
+  report: PageReport;
+  /** Did the node's signature over the page hold when it was saved? */
+  nodeOk: boolean;
 }
 
 interface ReportRow { id: string; meta: SealedBytes }
@@ -157,6 +171,59 @@ export async function saveReport(input: {
   });
   changed();
   return report;
+}
+
+/**
+ * 3400 — keeps a report about a house's public page („Für mich speichern" /
+ * „Meldung speichern" in the page's report window). Nothing else of the
+ * device goes with it; the page is kept as it came, sealed like every report.
+ */
+export async function savePageReport(input: {
+  report: PageReport;
+  nodeOk: boolean;
+  reporter: { alId: string | null; deviceId: string | null };
+  device: string;
+}): Promise<SavedReport> {
+  const id = newId();
+  const r = input.report;
+  const report: SavedReport = {
+    id, savedAt: Date.now(), sentAt: null, ticket: null,
+    target: { kind: "space", name: r.snapshot.house, deviceId: null, alId: r.snapshot.data.space?.al_h_id ?? null },
+    reasons: r.reasons.filter((x): x is ReportReason => x !== "copyright"),
+    note: r.note.trim(),
+    reporter: input.reporter, device: input.device, messages: [],
+    page: { report: r, nodeOk: input.nodeOk },
+  };
+  const row: ReportRow = { id, meta: await sealText(JSON.stringify(report), aadMeta(id)) };
+  await tx([REPORTS], "readwrite", (t) => { t.objectStore(REPORTS).put(row); });
+  changed();
+  return report;
+}
+
+/** The fingerprint of what is kept — over the page report for one, over the messages else. */
+async function fingerprintOf(rep: SavedReport, items?: ReadonlyArray<ReportItem>): Promise<string> {
+  if (rep.page) return pageReportFingerprint(rep.page.report);
+  return reportFingerprint({ target: rep.target, reasons: rep.reasons, note: rep.note, items: items ?? await savedReportItems(rep) });
+}
+
+/** What „Jetzt prüfen" found (3400, card 0.1.104 ⑤). */
+export type SavedReportCheck =
+  | { state: "ok"; since: number; alId: string }
+  | { state: "changed" }
+  | { state: "unknown" }
+  | { state: "offline" };
+
+/**
+ * „Jetzt prüfen": the kept copy's fingerprint is built again from what is
+ * kept — a change shows here first — and then we are asked what we confirmed
+ * for it. `apiBase` is where our server answers ("" in the app).
+ */
+export async function checkSavedReport(rep: SavedReport, apiBase = ""): Promise<SavedReportCheck> {
+  if (!rep.proof) return { state: "unknown" };
+  if (await fingerprintOf(rep) !== rep.proof.fingerprint) return { state: "changed" };
+  const a = await evidenceCheck(apiBase, rep.proof.fingerprint);
+  if (!a) return { state: "offline" };
+  return a.proof ? { state: "ok", since: a.proof.confirmedAt, alId: a.proof.alId } : { state: "unknown" };
 }
 
 async function readRow(row: ReportRow): Promise<SavedReport | null> {
@@ -266,9 +333,7 @@ async function proveOnce(rep: SavedReport, items?: ReadonlyArray<ReportItem>): P
   rep = (await getSavedReport(rep.id)) ?? rep;
   let proof = rep.proof ?? null;
   if (!proof) {
-    const fingerprint = await reportFingerprint({
-      target: rep.target, reasons: rep.reasons, note: rep.note, items: items ?? await savedReportItems(rep),
-    });
+    const fingerprint = await fingerprintOf(rep, items);
     const signed = await signReportProof(fingerprint);
     if (!signed) return rep;
     const fresh: ReportProof = { ...signed, confirmedAt: null, confirmedAlId: null };

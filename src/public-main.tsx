@@ -2,6 +2,10 @@ import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
 import { fehlerseiteHolen, hausFehlt, pagePath, seitenZiel } from "./public-root";
+import EchtheitSeite from "./app/components/EchtheitSeite";
+
+/** 3400: die Prüfseite. */
+const ECHTHEIT_PFAD = "echtheit";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -62,7 +66,12 @@ async function zeigeFehlerseite(): Promise<boolean> {
   return true;
 }
 
-seitenZiel(normalizedPath()).then(async (ziel) => {
+// 3400 (card 0.1.104 ⑥): `aregoland.eu/echtheit` — die Prüfseite für eine
+// gespeicherte Meldung. Ein reservierter Name (`RESERVED_URL_SLUGS` in
+// signaling-server/server.js), kein Haus; darum vor der Frage nach dem Haus.
+if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
+  createRoot(document.getElementById("root")!).render(<EchtheitSeite />);
+} else seitenZiel(normalizedPath()).then(async (ziel) => {
   if (!ziel) {
     window.location.replace("/index.html");
     return;

@@ -11,6 +11,8 @@ import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store
 import { mailtoHref } from "../lib/mailto-href";
 import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
+import PageReportWindow from "./PageReportWindow";
+import type { PageData } from "@/app/lib/page-report";
 
 /**
  * Öffentlicher Render eines Hauses unter aregoland.eu/<kürzel> (1178b, seit
@@ -835,6 +837,12 @@ function Fusszeile({
             Datenschutz dieses Hauses
           </a>
         )}
+        {/* 3400 (card 0.1.104 ①): wer etwas auf dieser Seite sieht, das nicht
+            in Ordnung ist, meldet es — ohne Konto, an den Gründer und/oder an
+            uns. In der Zeile des Hauses, denn die Meldung geht an das Haus. */}
+        <a href="#melden" className={FUSS_LINK}>
+          Inhalt melden
+        </a>
       </div>
 
       {/* Unsere eigene Angabe — sie steht IMMER, an keine Bedingung geknüpft.
@@ -843,6 +851,25 @@ function Fusszeile({
           die am ersten Tag der Normalfall ist. */}
       <div className="flex items-center gap-x-3 flex-wrap">
         <p className="text-[11px] text-fg-muted">Diese Seite läuft auf Aregoland.</p>
+        {PLATTFORM_RECHTSSEITEN.map((seite) => (
+          <a key={seite.href} href={seite.href} className={FUSS_LINK}>
+            {seite.text}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 3400 (card 0.1.104 ⑥): die Fußzeile einer Seite, die AREGOLAND selbst gehört
+ * — die Prüfseite `aregoland.eu/echtheit`. Kein Haus, also nur unsere Zeile.
+ */
+export function AregolandFusszeile() {
+  return (
+    <div className="mt-8 border-t border-line px-4 py-5">
+      <div className="flex items-center gap-x-3 flex-wrap">
+        <p className="text-[11px] text-fg-muted">© Aregoland</p>
         {PLATTFORM_RECHTSSEITEN.map((seite) => (
           <a key={seite.href} href={seite.href} className={FUSS_LINK}>
             {seite.text}
@@ -955,6 +982,8 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   vonWurzel?: boolean;
 }) {
   const [data, setData] = useState<PublicSpaceData | null>(null);
+  // 3400: when the page was loaded — a saved report names the second it was seen.
+  const [gesehen, setGesehen] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -969,6 +998,7 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
         if (!r.ok) { setError("server_error"); return; }
         const json: PublicSpaceData = await r.json();
         setData(json);
+        setGesehen(Date.now());
       })
       .catch(() => { if (!cancelled) setError("network_error"); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -1421,6 +1451,25 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
       hatDatenschutz={rechtstexte.some(([id]) => id === "recht:datenschutz")}
     />
   );
+
+  // ── „Inhalt melden“ (3400, card 0.1.104 ②/③) — ein Fenster der Seite ───────
+  if (fenster === "melden") {
+    return (
+      <div className="min-h-screen bg-background text-fg font-sans">
+        <div className="mx-auto max-w-[960px]">
+          <PageReportWindow
+            data={data as unknown as PageData}
+            seenAt={gesehen || Date.now()}
+            slug={data.slug || slug}
+            houseName={space.name}
+            bereiche={bereiche.map((b) => ({ id: b.id, titel: b.titel }))}
+            onZurueck={zurueck}
+          />
+          {fussZeile}
+        </div>
+      </div>
+    );
+  }
 
   // ── Ein Bereich allein, in seinem Fenster ──────────────────────────────────
   const imFenster = bereiche.find((b) => b.id === fenster);
