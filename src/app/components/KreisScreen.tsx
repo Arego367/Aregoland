@@ -49,6 +49,14 @@ import Breadcrumb from "./Breadcrumb";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import StatusCard from "./StatusCard";
 import {
+  hideOnThisDay,
+  loadOnThisDayHidden,
+  loadOnThisDayOn,
+  momentsOnThisDay,
+  ON_THIS_DAY_EVENT,
+  type OnThisDayHidden,
+} from "@/app/lib/moment-on-this-day";
+import {
   keepMomentKeepYear,
   MOMENT_KEEP_EVENT,
   OPEN_MOMENT_KEEP_EVENT,
@@ -68,7 +76,7 @@ import Badge from "./Badge";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ProgressBar from "./ProgressBar";
-import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MediaLabel } from "./MediaOverlay";
+import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MediaLabel, MediaScrim } from "./MediaOverlay";
 import {
   AdaptiveSheet,
   ConfirmDialog,
@@ -5991,6 +5999,7 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
       .filter((x) => Number.isFinite(x.at))
       .sort((a, b) => b.at - a.at);
   }, [warm, archived]);
+  const allMoments = useMemo(() => all.map((x) => x.m), [all]);
   const archivedIds = useMemo(() => new Set((archived ?? []).map((m) => m.id)), [archived]);
   const warmIds = useMemo(() => new Set(warm.map((m) => m.id)), [warm]);
   const openOne = (m: Moment) => onOpenMoment(m, !warmIds.has(m.id) && archivedIds.has(m.id));
@@ -6135,6 +6144,7 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
         <div className="max-w-2xl mx-auto space-y-3">
           {archiveFailed && <NoticeBox tone="warning">{t("kreis.momentsArchiveFailed")}</NoticeBox>}
           {filter === "all" && !level && <MomentKeepNoticeCard />}
+          {filter === "all" && !level && <OnThisDayCard moments={allMoments} onOpenMoment={openOne} />}
           {filter !== "all" ? (
             <p className="text-sm text-fg-muted">{filterEmpty}</p>
           ) : all.length === 0 ? (
@@ -6253,6 +6263,119 @@ function MomentKeepNoticeCard() {
             <Button variant="secondary" block disabled={busy} onClick={() => void act(() => stopMomentKeepRound())}>{t("kreis.keepNoticeStop")}</Button>
             <Button variant="primary" block disabled={busy} onClick={() => void act(() => runMomentKeepRound({ now: true }))}>{t("kreis.keepSheetNow")}</Button>
           </div>
+        </div>
+      </AdaptiveSheet>
+    </>
+  );
+}
+
+/** 1490bh: a picture of the look back — a photo itself, a video its still frame (never the video). */
+function OnThisDayThumb({ moment }: { moment: Moment }) {
+  const kind = momentMediaKind(moment);
+  const { url } = useMomentMedia(moment, kind === "photo");
+  const still = useMomentSmall(moment, kind === "video");
+  const src = kind === "video" ? still : url;
+  return src
+    ? <img src={src} alt="" aria-hidden="true" className="w-full h-full object-cover" />
+    : <ImagePlaceholder decorative className="w-full h-full" />;
+}
+
+/**
+ * 1490bh (0.1.105, Q216): „An diesem Tag" — a large card on top of the period
+ * list: a 16:9 picture with the media veil, the day, the years and the count,
+ * a row of six thumbnails. It opens a sheet with the pictures per year; each
+ * picture carries „Dieses Bild nie mehr zeigen", each year „Tag nie mehr
+ * zeigen" (an album's „Ordner nie mehr zeigen" comes with the albums, 1490bg).
+ * On by default, never a notification; switch and list on Einstellungen › Kreis.
+ * Reads warm and cold together, like the window.
+ */
+function OnThisDayCard({ moments, onOpenMoment }: { moments: Moment[]; onOpenMoment: (m: Moment) => void }) {
+  const { t } = useTranslation();
+  const [tick, setTick] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const on = () => setTick((n) => n + 1);
+    window.addEventListener(ON_THIS_DAY_EVENT, on);
+    return () => window.removeEventListener(ON_THIS_DAY_EVENT, on);
+  }, []);
+  const today = useMemo(() => new Date(), []);
+  const years = useMemo(
+    () => (loadOnThisDayOn() ? momentsOnThisDay(moments, today, loadOnThisDayHidden()) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tick` re-reads the switch and the list
+    [moments, today, tick],
+  );
+  // An open sheet stays when its last picture was hidden: it then says so.
+  if (!years.length && !open) return null;
+  const day = formatWireDate(today, { day: "numeric", month: "long" });
+  const count = years.reduce((n, y) => n + y.moments.length, 0);
+  const firstPhoto = years.flatMap((y) => y.moments).find((m) => momentMediaKind(m) === "photo");
+  const thumbs = years.flatMap((y) => y.moments).slice(0, 6);
+  const hide = (entry: OnThisDayHidden) => {
+    if (hideOnThisDay(entry)) setError(null);
+    else setError(t("kreis.settings.keepNotSaved"));
+  };
+  return (
+    <>
+      {years.length > 0 && <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="block w-full overflow-hidden rounded-2xl border border-line bg-surface text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <span className="relative block aspect-video bg-surface-2">
+          {firstPhoto ? <MomentCoverImage moment={firstPhoto} /> : <OnThisDayThumb moment={thumbs[0]} />}
+          <MediaScrim />
+          <span className="absolute inset-x-0 bottom-0 p-3 text-white">
+            <span className="block text-base font-bold">{t("kreis.onThisDayTitle")}</span>
+            <span className="block text-xs">
+              {t("kreis.onThisDaySubtitle", { count, date: day, years: years.map((y) => y.year).join(", ") })}
+            </span>
+          </span>
+        </span>
+        <span className="grid grid-cols-6 gap-0.5 p-0.5" aria-hidden="true">
+          {thumbs.map((m) => (
+            <span key={m.id} className="relative block aspect-square overflow-hidden bg-surface-2"><OnThisDayThumb moment={m} /></span>
+          ))}
+        </span>
+      </button>}
+      {!open && <InlineError>{error}</InlineError>}
+      <AdaptiveSheet open={open} onClose={() => setOpen(false)} size="md">
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">{t("kreis.onThisDaySheetTitle", { date: day })}</DialogTitle>
+          <p className="text-xs text-fg-muted">{t("kreis.onThisDaySheetHint")}</p>
+          <InlineError>{error}</InlineError>
+          {years.map((y) => (
+            <div key={y.year} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-fg">{y.year}</p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t("kreis.onThisDayHideDayAria", { year: y.year })}
+                  onClick={() => hide({ kind: "day", date: y.date })}
+                >
+                  <EyeOff size={14} aria-hidden="true" />
+                  {t("kreis.onThisDayHideDay")}
+                </Button>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {y.moments.map((m) => (
+                  <div key={m.id} className="relative">
+                    <MomentSquareTile moment={m} onOpen={() => { setOpen(false); onOpenMoment(m); }} />
+                    <button
+                      type="button"
+                      aria-label={t("kreis.onThisDayHidePicture")}
+                      onClick={() => hide({ kind: "moment", id: m.id, year: y.year })}
+                      className={`absolute top-1 end-1 w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`}
+                    >
+                      <EyeOff size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          {!years.length && <p className="text-sm text-fg">{t("kreis.onThisDayEmpty")}</p>}
         </div>
       </AdaptiveSheet>
     </>

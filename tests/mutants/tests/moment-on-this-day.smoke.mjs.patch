@@ -1,0 +1,11 @@
+--- a/src/app/lib/moment-on-this-day.ts
++++ b/src/app/lib/moment-on-this-day.ts
+@@ -120,7 +120,7 @@
+     const date = localDate(at);
+     if (date.slice(5) !== md || at.getFullYear() >= thisYear) continue;
+     if (isMomentRemoved(m) || !(momentHasMedia(m) || m.mediaWaiting)) continue;
+-    if (hiddenIds.has(m.id) || hiddenDays.has(date)) continue;
++    if (hiddenIds.has(m.id)) continue;
+     const year = at.getFullYear();
+     let entry = byYear.get(year);
+     if (!entry) { entry = { year, date, moments: [] }; byYear.set(year, entry); }

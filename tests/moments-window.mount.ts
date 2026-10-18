@@ -10,7 +10,7 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import KreisScreen from '@/app/components/KreisScreen';
 import { archiveMoments, deleteArchivedMoments, readAllArchivedMoments } from '@/app/lib/moment-archive';
-import { writeMomentMediaFlag } from '@/app/lib/moment-media';
+import { putMomentMedia, writeMomentMediaFlag } from '@/app/lib/moment-media';
 import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 
 let root: Root | null = null;
@@ -25,7 +25,15 @@ export async function mountWithCleanup(cloud = true): Promise<void> {
   await mount({ cloud });
 }
 
-export async function mount(opts: { cloud?: boolean } = {}): Promise<void> {
+/**
+ * 1490bh: the same window with three pictures on today's date — two from last
+ * year, one from seven years ago (warm, each with a little drawn photo).
+ */
+export async function mountOnThisDay(): Promise<void> {
+  await mount({ onThisDay: true });
+}
+
+export async function mount(opts: { cloud?: boolean; onThisDay?: boolean } = {}): Promise<void> {
   unmount();
   localStorage.clear();
   await writeMomentMediaFlag('keep-round', null);
@@ -71,6 +79,18 @@ export async function mount(opts: { cloud?: boolean } = {}): Promise<void> {
     const year = i < 18 ? 2026 : 2025;
     const month = i % 9;
     warm.push(moment(`w-${i}`, new Date(Date.UTC(year, month, 3 + (i % 20), 12)).toISOString(), `Warm ${i}`));
+  }
+  if (opts.onThisDay) {
+    const now = new Date();
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
+    const cx = cv.getContext('2d')!; cx.fillStyle = '#36c'; cx.fillRect(0, 0, 64, 48);
+    const photo = cv.toDataURL('image/jpeg', 0.7);
+    const days: [string, number, number][] = [['t-1a', now.getFullYear() - 1, 10], ['t-1b', now.getFullYear() - 1, 16], ['t-7', now.getFullYear() - 7, 12]];
+    for (const [id, year, hour] of days) {
+      const at = new Date(year, now.getMonth(), now.getDate(), hour).toISOString();
+      await putMomentMedia({ id: `mm-${id}`, kind: 'photo', dataUrl: photo, storedAt: at });
+      warm.push({ ...moment(id, at, `Damals ${id}`), mediaId: `mm-${id}`, mediaKind: 'photo' } as never);
+    }
   }
   warm.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   localStorage.setItem('aregoland_moments', JSON.stringify(warm));

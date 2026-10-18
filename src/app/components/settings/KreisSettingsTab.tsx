@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Archive, Download, Share2 } from "lucide-react";
+import { Archive, CalendarHeart, Download, Share2 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -10,7 +10,17 @@ import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
 import SelectField from "../SelectField";
 import InlineError from "../InlineError";
+import Button from "../Button";
 import { loadPersistedChats } from "@/app/lib/chats";
+import { appLocale } from "@/app/lib/clock-format";
+import {
+  loadOnThisDayHidden,
+  loadOnThisDayOn,
+  saveOnThisDayOn,
+  showOnThisDayAgain,
+  ON_THIS_DAY_EVENT,
+  type OnThisDayHidden,
+} from "@/app/lib/moment-on-this-day";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import {
   loadMomentKeepRule,
@@ -43,7 +53,7 @@ interface KreisSettingsTabProps {
 }
 
 // Struktur A (0 App Module.md 0.1.5, 0.1.61): eine Sektion offen, jede mit ihrer Zusammenfassung.
-export type SectionKey = "keep" | "originals" | "sharing";
+export type SectionKey = "keep" | "originals" | "sharing" | "onThisDay";
 
 const AGE_LABEL: Record<MomentKeepAge, string> = {
   "3m": "kreis.settings.keepAge3m",
@@ -62,8 +72,8 @@ const GROUP_LABEL: Record<MomentKeepGroup, string> = {
  * Einstellungen › Kreis (1490bf, Card 0.1.105). Die Seite des Kreises — was die
  * Momente auf DIESEM Gerät tun: ob es Originale von selbst holt und wie es
  * teilt — und seit 1490bq, wann Originale es verlassen dürfen („Momente
- * aufbewahren", `moment-keep.ts`). „Stichwörter und Personen", „An diesem Tag"
- * und „Ausgeblendet" kommen mit den Stücken, die ihnen eine Wirkung geben.
+ * aufbewahren", `moment-keep.ts`) — und „An diesem Tag" (1490bh). „Stichwörter und
+ * Personen" und „Ausgeblendet" kommen mit den Stücken, die ihnen eine Wirkung geben.
  */
 export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection }: KreisSettingsTabProps) {
   const { t } = useTranslation();
@@ -82,6 +92,18 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
       .catch(() => { if (alive) setCloudReady(false); });
     return () => { alive = false; };
   }, []);
+  // 1490bh: „An diesem Tag" — the switch and the never-show list.
+  const [onThisDay, setOnThisDay] = useState(() => loadOnThisDayOn());
+  const [hidden, setHidden] = useState<OnThisDayHidden[]>(() => loadOnThisDayHidden());
+  const [onThisDayError, setOnThisDayError] = useState<string | null>(null);
+  useEffect(() => {
+    const on = () => { setOnThisDay(loadOnThisDayOn()); setHidden(loadOnThisDayHidden()); };
+    window.addEventListener(ON_THIS_DAY_EVENT, on);
+    return () => window.removeEventListener(ON_THIS_DAY_EVENT, on);
+  }, []);
+  const hiddenLabel = (h: OnThisDayHidden) => h.kind === "moment"
+    ? t("kreis.settings.onThisDayHiddenPicture", { year: h.year })
+    : new Intl.DateTimeFormat(appLocale(), { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${h.date}T12:00:00`));
   const groups = useMemo(() => loadPersistedChats().filter((c) => c.isGroup && !isHiddenConversation(c)), []);
   const changeRule = (next: MomentKeepRule) => {
     if (!saveMomentKeepRule(next)) { setRuleError(t("kreis.settings.keepNotSaved")); return; }
@@ -210,6 +232,55 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 checked={keepSmall}
                 onChange={(next) => { saveKeepSmallDefault(next); setKeepSmall(loadKeepSmallDefault()); }}
               />
+            </div>
+          </CollapsibleSection>
+          <CollapsibleSection
+            variant="card"
+            title={t("kreis.settings.onThisDayTitle")}
+            subtitle={onThisDay ? t("kreis.settings.onThisDayOn") : t("kreis.settings.onThisDayOff")}
+            leading={<SectionTile icon={CalendarHeart} tone="pink" />}
+            isOpen={openSection === "onThisDay"}
+            onToggle={() => toggleSection("onThisDay")}
+          >
+            <div className="p-3 space-y-3">
+              <SettingRow
+                title={t("kreis.settings.onThisDayShow")}
+                hint={t("kreis.settings.onThisDayShowHint")}
+                checked={onThisDay}
+                onChange={(next) => {
+                  if (!saveOnThisDayOn(next)) { setOnThisDayError(t("kreis.settings.keepNotSaved")); return; }
+                  setOnThisDayError(null);
+                  setOnThisDay(loadOnThisDayOn());
+                }}
+              />
+              <p className="text-xs font-medium text-fg-muted">{t("kreis.settings.onThisDayNeverTitle")}</p>
+              {hidden.length === 0 ? (
+                <p className="text-xs text-fg-muted">{t("kreis.settings.onThisDayNeverEmpty")}</p>
+              ) : (
+                <div className="rounded-2xl border border-line divide-y divide-line">
+                  {hidden.map((h) => {
+                    const label = hiddenLabel(h);
+                    return (
+                      <div key={h.kind === "moment" ? `m:${h.id}` : `d:${h.date}`} className="flex items-center gap-3 px-3 py-2">
+                        <p className="flex-1 min-w-0 text-sm text-fg">{label}</p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: label })}
+                          onClick={() => {
+                            if (!showOnThisDayAgain(h)) { setOnThisDayError(t("kreis.settings.keepNotSaved")); return; }
+                            setOnThisDayError(null);
+                            setHidden(loadOnThisDayHidden());
+                          }}
+                        >
+                          {t("kreis.settings.onThisDayShowAgain")}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <InlineError>{onThisDayError}</InlineError>
             </div>
           </CollapsibleSection>
         </div>

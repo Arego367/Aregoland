@@ -111,3 +111,41 @@ test('Alle Momente: the cleanup notice and the gear', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Diesmal nicht' }).click();
   await expect(host.getByText('Am 24. Oktober räumt die App auf.')).toHaveCount(0);
 });
+
+/**
+ * 1490bh: „An diesem Tag" on top of „Alle Momente" — the day, the years and
+ * the count; the sheet per year; „Dieses Bild nie mehr zeigen" and „Tag nie
+ * mehr zeigen" take exactly that out, and the list stands on the settings page.
+ */
+test('Alle Momente: An diesem Tag', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/moments-window.mount.ts');
+    await (m as never as { mountOnThisDay: () => Promise<void> }).mountOnThisDay();
+  });
+  const host = page.locator('#tmp-1490bc');
+  await host.getByRole('button', { name: /Kegelclub/ }).first().click();
+  await host.getByRole('button', { name: 'Alle Momente' }).click();
+  const { day, y1, y7 } = await page.evaluate(() => {
+    const n = new Date();
+    return { day: new Intl.DateTimeFormat('de', { day: 'numeric', month: 'long' }).format(n), y1: n.getFullYear() - 1, y7: n.getFullYear() - 7 };
+  });
+  const card = host.getByRole('button', { name: /An diesem Tag/ });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText(`${day} · ${y1}, ${y7} · 3 Bilder`);
+
+  await card.click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText(`An diesem Tag · ${day}`)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Dieses Bild nie mehr zeigen' })).toHaveCount(3);
+  await sheet.getByRole('button', { name: 'Dieses Bild nie mehr zeigen' }).first().click();
+  await expect(sheet.getByRole('button', { name: 'Dieses Bild nie mehr zeigen' })).toHaveCount(2);
+  await sheet.getByRole('button', { name: `Diesen Tag aus ${y7} nie mehr zeigen` }).click();
+  await expect(sheet.getByRole('button', { name: 'Dieses Bild nie mehr zeigen' })).toHaveCount(1);
+  await sheet.getByRole('button', { name: `Diesen Tag aus ${y1} nie mehr zeigen` }).click();
+  await expect(sheet.getByText('Für heute ist nichts mehr übrig.')).toBeVisible();
+  const hidden = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_on_this_day_hidden') ?? '[]'));
+  expect(hidden.map((h: { kind: string }) => h.kind)).toEqual(['moment', 'day', 'day']);
+  await page.keyboard.press('Escape');
+  await expect(host.getByRole('button', { name: /An diesem Tag/ })).toHaveCount(0);
+});

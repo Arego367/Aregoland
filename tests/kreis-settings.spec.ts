@@ -75,3 +75,25 @@ test('Einstellungen › Kreis: Momente aufbewahren', async ({ page }) => {
   const rule = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_keep_rule') ?? 'null'));
   expect(Object.values(rule.groups)).toEqual(['never']);
 });
+
+/** 1490bh: „An diesem Tag" — on by default, can be switched off; the never-show list with „Zeigen". */
+test('Einstellungen › Kreis: An diesem Tag', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/kreis-settings.mount.ts');
+    await (m as never as { mount: (o: unknown) => Promise<void> }).mount({ hiddenDay: true });
+  });
+  const host = page.locator('#tmp-1490bf');
+  await host.getByRole('button', { name: 'Kreis', exact: true }).click();
+  await host.getByRole('button', { name: /An diesem Tag/ }).click();
+  const sw = host.getByRole('switch', { name: '„An diesem Tag“ zeigen' });
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(host.getByText('18. Oktober 2019')).toBeVisible();
+  await host.getByRole('button', { name: '18. Oktober 2019 wieder zeigen' }).click();
+  await expect(host.getByText('Nichts. Im Rückblick tippst du auf das Auge an einem Bild oder an einem Tag.')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_on_this_day_hidden'))).toBe('[]');
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_on_this_day'))).toBe('0');
+  await expect(host.getByText('Aus', { exact: true })).toBeVisible();
+});
