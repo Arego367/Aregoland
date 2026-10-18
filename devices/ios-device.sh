@@ -11,8 +11,8 @@
 # `ios-device drive [account]`: started as a new device with the page driver
 # (DebugDriver.swift, 3375cc) — its KZSTEP lines, the KZDRIVE end line and
 # result/iphone-drive.png; a failed scenario fails the job. `drive pushtest`
-# sends the notification test and shows the screen 20 s later, the app in the
-# background (3375ab).
+# sends the notification test, ends the app and shows the screen 20 s later
+# (3375ab/3375ac).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 udid=$(iphone_id)
@@ -82,10 +82,25 @@ if [ "${1:-}" = probe ] || [ "${1:-}" = drive ]; then
 	grep -q "$last" "$console" || { echo "error: no ${last#^} line in $wait s"; tail -20 "$console"; drive_failed=1; }
 	grep -q '^KZDRIVE fail' "$console" && drive_failed=1
 	if [ "${2:-}" = pushtest ] && [ -z "${drive_failed:-}" ]; then
-		# the test comes 10 s after it was armed — the app goes to the background
-		# (the iPhone's own Settings app in front) so the notification can show
+		# the test comes 10 s after it was armed — the app is ended (closed, as
+		# after swiping it away; ending the console ends it) and the iPhone's own
+		# Settings app comes to the front, so the notification shows as a banner
+		command -v idevicesyslog >/dev/null || brew install libimobiledevice >/dev/null 2>&1 || true
+		syslog="$KZ_RESULT/.syslog"
+		idevicesyslog -u "$udid" >"$syslog" 2>/dev/null &
+		sys=$!
+		kill "$pid" 2>/dev/null || true
 		xcrun devicectl device process launch --device "$udid" com.apple.Preferences >/dev/null 2>&1 || true
-		sleep 20
+		# a banner stands only a few seconds — a burst of pictures around the 10 s
+		sleep 5
+		for n in 1 2 3 4 5 6 7 8; do
+			xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-push-$n.png" >/dev/null 2>&1 || true
+			sleep 1
+		done
+		kill "$sys" 2>/dev/null || true
+		# the delivery as the iPhone logs it: the extension ran, the notification was shown
+		grep -E "AregolandNotifications|eu\.aregoland\.app" "$syslog" | grep -iE "deliver|present|extension|notification service|didReceive|banner" | tail -15 | cut -c1-240
+		rm -f "$syslog"
 	fi
 	# the picture while the console still holds the app — ending it ends the app
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$shot" 2>&1 | tail -3 || true

@@ -37,6 +37,7 @@ done
 for side in mac phone; do
 	answer=$(sed -n 's/^KZMEDIA //p' "$work/$side.log" | tail -1)
 	echo "$side: ${answer:-no answer (the question is still open)}"
+	[ -n "$answer" ] || grep -E '^KZ' "$work/$side.log" | tail -5
 done
 kill "$phone" 2>/dev/null || true
 pkill -x Aregoland 2>/dev/null || true
