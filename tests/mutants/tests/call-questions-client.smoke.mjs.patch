@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-questions.ts
++++ b/src/app/lib/call-questions.ts
+@@ -348,7 +348,7 @@
+       return;
+     }
+     // A holder cannot slip in another key: the fingerprint must be the server's.
+-    if (key.length !== 32 || (await questionKeyId(key)) !== this.keyId || this.key) return;
++    if (key.length !== 32 || this.key) return; // mutant 556: any handed key is believed
+     this.key = key;
+     this.deps.send({ type: "space_call_qa_key_have", spaceId: this.deps.spaceId, keyId });
+     await this.keyArrived();

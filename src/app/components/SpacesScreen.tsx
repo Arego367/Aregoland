@@ -38,7 +38,8 @@ import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { areChildRoomLikesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, areChildCallVotesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel } from "@/app/lib/child-lock";
+import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from "@/app/lib/call-questions";
 // 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
 // (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
 import {
@@ -958,6 +959,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("aregoland-room-likes-changed", refresh);
+    };
+  }, []);
+  // 556: „Fragen im Anruf hochstimmen" — the guardian's switch (default on);
+  // from 12 the child's own. Live like the likes above.
+  const [childCallVotesBlocked, setChildCallVotesBlocked] = useState(() => areChildCallVotesBlocked());
+  useEffect(() => {
+    const refresh = () => setChildCallVotesBlocked(areChildCallVotesBlocked());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("aregoland-call-votes-changed", refresh);
+    window.addEventListener("aregoland-fsk-updated", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("aregoland-call-votes-changed", refresh);
+      window.removeEventListener("aregoland-fsk-updated", refresh);
     };
   }, []);
   // 2945t: a house above this device's FSK that I am NOT in is not even
@@ -3029,6 +3044,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * to them peer to peer, not through the house mailbox.
    */
   const [spaceCallGuestIds, setSpaceCallGuestIds] = useState<string[]>([]);
+  // 556: the questions of the running house call.
+  const [spaceCallQuestions, setSpaceCallQuestions] = useState<CallQuestionsView>(EMPTY_CALL_QUESTIONS);
   /** The house whose call runs here (the selection may move on meanwhile). */
   const spaceCallSpaceIdRef = useRef<string | null>(null);
 
@@ -3178,6 +3195,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (err.code === "soft_blocked") void refreshMySoftBlocks();
       },
       onModeratorsChange: setSpaceCallModeratorIds,
+      onQuestionsChange: setSpaceCallQuestions,
       onReconnectingChange: setSpaceCallReconnecting,
       onSfuStrandedChange: setSpaceCallSfuStranded,
       onSfuJoined: () => {
@@ -10930,6 +10948,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }}
           onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
           onKick={(id) => spaceCallManagerRef.current?.kick(id)}
+          questions={{
+            view: spaceCallQuestions,
+            votesBlocked: childCallVotesBlocked,
+            onAsk: async (text, anon) => (await spaceCallManagerRef.current?.getQuestions()?.ask(text, anon)) ?? false,
+            onVote: (id, on) => {
+              // 556: the guard sits in the handler too, not only on the button.
+              if (areChildCallVotesBlocked()) return;
+              spaceCallManagerRef.current?.getQuestions()?.vote(id, on);
+            },
+            onModerate: (id, action) => spaceCallManagerRef.current?.getQuestions()?.moderate(id, action),
+            onSetApproval: (on) => spaceCallManagerRef.current?.getQuestions()?.setApproval(on),
+          }}
           guestIds={spaceCallGuestIds}
           // 2956 (0.1.93): invite a contact into THIS call only — a guest seat
           // on the running call, never the roster (2945: the old button wrote

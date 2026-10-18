@@ -15,6 +15,8 @@
  *    die gehören dem Verwalter, nicht dem Kind.
  *  - Haus-Engagement (Like-/Upvote-Zähler, `room_likes`) — liegt am Verwalter-
  *    Kanal und wird mit dem Haus-Komplettumbau separat behandelt (Aras 552o).
+ *  - Votes on questions in a house call (`call_votes`, 556) — also a guardian
+ *    setting, so not the child's to reset.
  *
  * Alles Zurückgesetzte ist reversibel: das Kind (oder sein Verwalter) kann jede
  * Einstellung danach jederzeit wieder anpassen. Kontakte, Nachrichten und das Konto

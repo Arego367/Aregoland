@@ -31,6 +31,7 @@ import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 import { loadFskLevel } from '@/app/lib/child-lock';
+import { CallQuestions, EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -206,6 +207,12 @@ export interface SpaceCallCallbacks {
    * jeder Teilnehmer erfahren, bevor er weiterspricht (DSGVO Art. 13).
    */
   onSfuJoined?: () => void;
+  /**
+   * 556: the questions of this call changed (`call-questions.ts`). Only a
+   * consumer that shows them passes it — without it the manager keeps no
+   * question state and sends no question frame (the circle's group call).
+   */
+  onQuestionsChange?: (view: CallQuestionsView) => void;
 }
 
 /** 2956: The answer to a guest admission (`admitGuest`). */
@@ -304,6 +311,8 @@ export class SpaceCallManager {
   // E2EE: synth. Channel call:<spaceId> ueber distributeOwnSenderKey
   private e2ee: SpaceCallE2EE | null = null;
   private e2eeUnsubscribe: (() => void) | null = null;
+  /** 556: the questions of this call, while it runs (only with `onQuestionsChange`). */
+  private questions: CallQuestions | null = null;
 
   // 448bs: versiegelte SDP/ICE-Pakete, die noch nicht entsiegelt werden konnten,
   // weil der Sender-Key des Absenders noch nicht eingetrudelt ist. Sobald ein
@@ -342,6 +351,8 @@ export class SpaceCallManager {
   getMode(): SpaceCallMode { return this.mode; }
   getModeratorId(): string | null { return this.moderatorId; }
   isModerator(): boolean { return this.myDeviceId != null && this.moderatorIds.has(this.myDeviceId); }
+  /** 556: the questions of the running call, or null (no call, or no consumer for them). */
+  getQuestions(): CallQuestions | null { return this.questions; }
 
   /** 202k: Moderatoren-Menge aus einer Server-Nachricht übernehmen und melden.
    *  Bevorzugt das `moderatorIds`-Array; Alt-Nachrichten mit nur `moderatorId`
@@ -356,6 +367,7 @@ export class SpaceCallManager {
   isGuest(deviceId: string): boolean { return this.guestIds.has(deviceId); }
 
   private applyModerators(msg: any) {
+    const wasModerator = this.isModerator();
     if (Array.isArray(msg.moderatorIds)) {
       this.moderatorIds = new Set(msg.moderatorIds.map((x: any) => String(x)));
       this.moderatorId = msg.moderatorIds.length > 0 ? String(msg.moderatorIds[0]) : null;
@@ -364,6 +376,9 @@ export class SpaceCallManager {
       this.moderatorIds = new Set([this.moderatorId]);
     }
     this.callbacks.onModeratorsChange(Array.from(this.moderatorIds));
+    // 556: a device that became (or stopped being) a moderator sees other
+    // questions — the held and the hidden ones. Fetch its view anew.
+    if (wasModerator !== this.isModerator() && this.state === 'active') this.questions?.sync();
   }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   isScreenSharing(): boolean { return this.screenSharing; }
@@ -536,7 +551,22 @@ export class SpaceCallManager {
         // 448bs: ein neu eingetroffener Sender-Key kann gepufferte, bisher nicht
         // entsiegelbare SDP/ICE-Pakete jetzt verwertbar machen.
         this.flushPendingSealedSignals();
+        // 556: a waiting share of the question key may open with it too.
+        this.questions?.onKeysChanged();
       });
+    }
+
+    // 556: the questions need the call sender keys (the question key is handed
+    // over sealed under them) — no E2EE, no questions.
+    const onQuestionsChange = this.callbacks.onQuestionsChange;
+    if (onQuestionsChange && this.e2ee) {
+      this.questions = new CallQuestions({
+        spaceId,
+        send: (frame) => this.wsTrySend(frame),
+        lineOpen: () => this.ws?.readyState === WebSocket.OPEN,
+        e2ee: this.e2ee,
+        onChange: onQuestionsChange,
+      }, deviceId);
     }
 
     try {
@@ -731,6 +761,10 @@ export class SpaceCallManager {
       case 'space_call_sfu_token':
         this.handleSfuToken(msg);
         break;
+      default:
+        // 556: everything about the call's questions goes to its own module.
+        if (typeof msg.type === 'string' && msg.type.startsWith('space_call_qa_')) this.questions?.handleFrame(msg);
+        break;
       case 'space_call_error':
         console.error('[SpaceCallManager] Server-Fehler:', msg.error);
         this.callbacks.onError({
@@ -762,6 +796,8 @@ export class SpaceCallManager {
     this.sfuUrl = typeof msg.sfuUrl === 'string' ? msg.sfuUrl : null;
 
     this.setState('active');
+    // 556: the server's question state — after a rejoin it may have forgotten it.
+    this.questions?.sync();
 
     // Reconnect geglückt: wir sind wieder beim Signaling angemeldet.
     if (this.reconnecting) {
@@ -1908,6 +1944,12 @@ export class SpaceCallManager {
     }
   }
 
+  /** Like `wsSend`, and says whether the frame went out (556). */
+  private wsTrySend(msg: object): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    try { this.ws.send(JSON.stringify(msg)); return true; } catch { return false; }
+  }
+
   // ── Cleanup ───────────────────────────────────────────────────────────
 
   private cleanup() {
@@ -1957,6 +1999,13 @@ export class SpaceCallManager {
     this.sfuThreshold = DEFAULT_SFU_THRESHOLD;
     this.sfuUrl = null;
     this.participantIds.clear();
+
+    // 556: the questions end with the call.
+    if (this.questions) {
+      this.questions.destroy();
+      this.questions = null;
+      this.callbacks.onQuestionsChange?.(EMPTY_CALL_QUESTIONS);
+    }
 
     // E2EE Subscription aufloesen
     if (this.e2eeUnsubscribe) {

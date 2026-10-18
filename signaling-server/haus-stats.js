@@ -47,6 +47,8 @@ export const HAUS_RELAY_KINDS = Object.freeze({
   node_wishes: { content: true, what: 'node_wishes_send, node to member' },
   // 3400: a visitor's report about the house's public page, node to founder.
   node_report: { content: true, what: 'node_report_send, node to founder (page report)' },
+  // 556: questions in a house call — the Haus' own exchange, sealed.
+  call_questions: { content: true, what: 'space_call_qa_* frames, sealed questions and their order' },
   call_signal: { content: false, what: 'space_call_sdp / space_call_ice, sealed' },
   call_signal_plain: { content: false, what: 'space_call_sdp / space_call_ice with plaintext sdp or candidate' },
 });

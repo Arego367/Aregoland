@@ -37,6 +37,7 @@ import {
   isChildSelfDetermined,
   loadChildCallsEnabled,
   CHILD_WORLD_MODE_KEY,
+  CHILD_CALL_VOTES_KEY,
   CHILD_SPACE_SEARCH_KEY,
   CHILD_STRANGERS_KEY,
 } from "@/app/lib/child-lock";
@@ -67,6 +68,7 @@ export type GuardianLockCategory =
   | "visible_spaces"
   | "fsk"
   | "room_likes"
+  | "call_votes"
   | "world"
   | "calls"
   | "allow_links"
@@ -99,6 +101,8 @@ export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = 
   "visible_spaces",
   "fsk",
   "room_likes",
+  // 556: Einstellungen → Haus mounts the box once the guardian turned it off.
+  "call_votes",
   "world",
   "calls",
   "allow_links",
@@ -178,6 +182,7 @@ const CATEGORIES: readonly GuardianLockCategory[] = [
   "visible_spaces",
   "fsk",
   "room_likes",
+  "call_votes",
   "world",
   "calls",
   "allow_links",
@@ -203,7 +208,7 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
 
 /**
  * Kategorien, bei denen ALLEIN der gespeicherte Wert zählt — der Merker genügt
- * nicht. Drei Fälle, alle aus demselben Grund: der zugestellte Wert kann der
+ * nicht. Mehrere Fälle, alle aus demselben Grund: der zugestellte Wert kann der
  * NORMALZUSTAND sein und schränkt dann nichts ein.
  *  - `quiet_hours`: eine leere bzw. abgeschaltete Ruhezeiten-Vorgabe. Sonst
  *    stünde der Hinweis über dem eigenen Ruhezeiten-Editor des Kindes, ohne dass
@@ -211,6 +216,9 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
  *  - `space_search` (1129b): Default AN. Stellt der Verwalter die Haus-Suche
  *    wieder AN, ist das genau der Normalzustand — ein Hinweis behauptete dann,
  *    das Kind dürfe etwas nicht.
+ *  - `call_votes` (556): default ON like `space_search` — "on" is the normal
+ *    state. For the same reason NOT in {@link STRUCTURAL}: without a guardian
+ *    the child may vote, so a hint there would be false.
  *  - `visible_spaces`: nimmt der Verwalter seine Kalender-Auswahl zurück
  *    („alle"), kommt ein `null` an und das Kind hat keine Whitelist mehr — der
  *    Merker bleibt aber von der Übernahme stehen. Und auch mit Liste gilt nur,
@@ -218,7 +226,7 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
  * Bei allen anderen Kategorien ist jeder zugestellte Wert eine echte Vorgabe
  * (auch „an" oder „normal").
  */
-const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search", "strangers", "visible_spaces"];
+const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search", "strangers", "call_votes", "visible_spaces"];
 
 /**
  * Liegt für diese Kategorie ein vom Verwalter gesetzter Wert im Speicher?
@@ -253,6 +261,9 @@ function hasGuardianValue(kategorie: GuardianLockCategory): boolean {
       case "strangers":
         // 3404i: Default AN, wie `space_search` — nur "false" ist eine Vorgabe.
         return localStorage.getItem(CHILD_STRANGERS_KEY) === "false";
+      case "call_votes":
+        // 556: default ON like `space_search` — only "false" restricts.
+        return localStorage.getItem(CHILD_CALL_VOTES_KEY) === "false";
       default:
         return false;
     }

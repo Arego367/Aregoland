@@ -246,6 +246,8 @@ function buildSettingPayloads(
   if (held.notifications && typeof held.notifications === "object") push("notifications", JSON.stringify(held.notifications));
   if (held.quiet_hours && typeof held.quiet_hours === "object") push("quiet_hours", JSON.stringify(held.quiet_hours));
   if (typeof held.room_likes === "boolean") push("room_likes", String(held.room_likes));
+  // 556: upvoting questions in a house call.
+  if (typeof held.call_votes === "boolean") push("call_votes", String(held.call_votes));
   if (typeof held.world === "string" && held.world) push("world", held.world);
   if (typeof held.allow_links === "boolean") push("allow_links", String(held.allow_links));
   // 1707: „Häuser finden" fehlte hier — nach einem Geräte-Ersatz stand der

@@ -15,7 +15,7 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Home, Bell, BellOff, AtSign, Lock, LogOut } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { areChildRoomLikesBlocked, isChildAccount } from "@/app/lib/child-lock";
+import { areChildCallVotesBlocked, areChildRoomLikesBlocked, isChildAccount } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
   getRoomFloatingSettings,
@@ -58,6 +58,8 @@ import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 const SPACES_KEY = "aregoland_spaces";
 /** Akkordeon-Schlüssel der Verwalter-Karte (Struktur A: eine Karte offen). */
 const GUARDIAN_LIKES_KEY = "__guardianRoomLikes";
+/** 556: accordion key of the "upvote questions in a call" guardian card. */
+const GUARDIAN_CALL_VOTES_KEY = "__guardianCallVotes";
 
 interface MinimalSpaceMember {
   deviceId: string;
@@ -101,6 +103,11 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const roomLikesLock = useGuardianLock("room_likes");
   const [likesBlocked, setLikesBlocked] = useState(() => areChildRoomLikesBlocked());
 
+  // 556: upvoting questions in a house call. Default ON, so the lock (VALUE_ONLY
+  // in guardian-locks) only stands once the guardian has turned it off.
+  const callVotesLock = useGuardianLock("call_votes");
+  const [callVotesBlocked, setCallVotesBlocked] = useState(() => areChildCallVotesBlocked());
+
   useEffect(() => subscribeSpacesChanged(() => setSpaces(loadSpacesLocal())), []);
 
   useEffect(() => {
@@ -109,6 +116,16 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
     window.addEventListener("aregoland-fsk-updated", sync);
     return () => {
       window.removeEventListener("aregoland-room-likes-changed", sync);
+      window.removeEventListener("aregoland-fsk-updated", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setCallVotesBlocked(areChildCallVotesBlocked());
+    window.addEventListener("aregoland-call-votes-changed", sync);
+    window.addEventListener("aregoland-fsk-updated", sync);
+    return () => {
+      window.removeEventListener("aregoland-call-votes-changed", sync);
       window.removeEventListener("aregoland-fsk-updated", sync);
     };
   }, []);
@@ -164,6 +181,29 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
                     der Sperre und ist zugeklappt — der Hinweis wird beim Aufklappen
                     gelesen, nicht mitten in der Sitzung eingeblendet. */}
                 <GuardianLockNotice kategorie="room_likes" />
+              </div>
+            </CollapsibleSection>
+          )}
+
+          {/* 556: same card for upvoting questions in a house call — shown only
+              while the guardian has it turned off (default on, no hint then). */}
+          {callVotesLock.locked && (
+            <CollapsibleSection
+              variant="card"
+              title={t('settings.guardianLock.callVotesRow')}
+              leading={<SectionTile icon={Lock} tone="amber" />}
+              isOpen={openSpaceId === GUARDIAN_CALL_VOTES_KEY}
+              onToggle={() => setOpenSpaceId(openSpaceId === GUARDIAN_CALL_VOTES_KEY ? null : GUARDIAN_CALL_VOTES_KEY)}
+            >
+              <div className="p-3 space-y-3">
+                <SettingRow
+                  title={t('settings.guardianLock.callVotesRow')}
+                  description={t('settings.guardianLock.callVotesRowDesc')}
+                  checked={!callVotesBlocked}
+                  onChange={() => {}}
+                  disabled
+                />
+                <GuardianLockNotice kategorie="call_votes" />
               </div>
             </CollapsibleSection>
           )}

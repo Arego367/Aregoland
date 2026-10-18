@@ -12,7 +12,7 @@ import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-pro
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked, GUARDIAN_FSK_LEVELS, type GuardianFskLevel } from "@/app/auth/fsk";
-import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY } from "@/app/lib/child-lock";
+import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY, CHILD_CALL_VOTES_KEY } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -77,6 +77,8 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "visible_spaces",
   "fsk",
   "room_likes",
+  // 556: upvoting questions in a house call, child under 12 (default ON).
+  "call_votes",
   "world",
   "calls",
   "allow_links",
@@ -149,6 +151,7 @@ const NOT_OPENED: GuardianApplyResult = { applied: false, changed: false, unopen
 export const GUARDIAN_SAFE_STATE: Readonly<Record<string, string>> = {
   allow_links: "false",
   room_likes: "false",
+  call_votes: "false",
   space_search: "false",
   strangers: "false",
   world: "off",
@@ -389,6 +392,22 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
         return { applied: true, changed };
       }
+      case "call_votes": {
+        // 556: may the child under 12 upvote other people's questions in a
+        // house call and see the counts? Asking stays allowed either way.
+        // Default ON (unlike `room_likes`): only "false" blocks, so `changed`
+        // compares against the effective value, absent = on. "true" is written
+        // too, like `space_search`, so the stored value shows the guardian set
+        // it. Read by areChildCallVotesBlocked() (child-lock); the event keeps
+        // the call overlay live.
+        const raw = (payload ?? "").trim();
+        if (raw !== "true" && raw !== "false") return NOT_UNDERSTOOD;
+        const enabled = raw === "true";
+        const changed = (localStorage.getItem(CHILD_CALL_VOTES_KEY) !== "false") !== enabled;
+        writeLocal(CHILD_CALL_VOTES_KEY, raw);
+        window.dispatchEvent(new Event("aregoland-call-votes-changed"));
+        return { applied: true, changed };
+      }
       case "allow_links": {
         // 838: Der Verwalter erlaubt/sperrt das Öffnen von Links fürs FSK-0/6-Kind
         // ("true"/"false"). Default AUS: bis der Verwalter freigibt, sieht das Kind
@@ -620,6 +639,8 @@ export function childSettingToastText(kategorie: string, who: string): string {
       return i18n.t("guardianNotice.setting.fsk", { who });
     case "room_likes":
       return i18n.t("guardianNotice.setting.roomLikes", { who });
+    case "call_votes":
+      return i18n.t("guardianNotice.setting.callVotes", { who });
     case "world":
       return i18n.t("guardianNotice.setting.world", { who });
     case "calls":

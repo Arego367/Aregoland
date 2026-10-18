@@ -337,7 +337,7 @@ function world(devices) {
   // and would measure nothing.
   const bannerNimmt = (k) => !hasGuardianLockNotice(k);
   for (const k of ["language", "start_screen", "notifications", "quiet_hours", "visible_spaces",
-    "fsk", "room_likes", "world", "calls", "allow_links", "space_search", "rewards", "unbekannt"]) {
+    "fsk", "room_likes", "call_votes", "world", "calls", "allow_links", "space_search", "rewards", "unbekannt"]) {
     const imKasten = GUARDIAN_LOCK_NOTICE_CATEGORIES.includes(k);
     ok(hasGuardianLockNotice(k) === imKasten && bannerNimmt(k) === !imKasten,
       `${k}: ${imKasten ? "box, not banner" : "banner, not box"} — exactly one place`);

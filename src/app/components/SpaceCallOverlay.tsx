@@ -13,7 +13,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2, VolumeX,
-  RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff,
+  RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff, MessageCircleQuestion,
 } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
@@ -29,6 +29,8 @@ import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
+import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
+import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -87,6 +89,20 @@ interface SpaceCallOverlayProps {
    * jemand zusammen ist. Der Anruf selbst läuft unverändert weiter.
    */
   locked?: boolean;
+  /**
+   * 556: the questions of this call (`call-questions.ts`). With it the bar
+   * carries „Fragen" and the sheet; without it (the circle's group call)
+   * neither exists.
+   */
+  questions?: {
+    view: CallQuestionsView;
+    /** The guardian turned the child's votes off (`areChildCallVotesBlocked`). */
+    votesBlocked: boolean;
+    onAsk: (text: string, anon: boolean) => Promise<boolean>;
+    onVote: (id: string, on: boolean) => void;
+    onModerate: (id: string, action: CallQuestionAction) => void;
+    onSetApproval: (on: boolean) => void;
+  };
 }
 
 // ── Audio-Level Detection ───────────────────────────────────────────────────
@@ -365,6 +381,7 @@ export default function SpaceCallOverlay({
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
   locked = false,
+  questions,
 }: SpaceCallOverlayProps) {
   const { t } = useTranslation();
   // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
@@ -405,9 +422,13 @@ export default function SpaceCallOverlay({
   const speakerSupported = hasTauriAndroidShell();
   const [speaker, setSpeaker] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // 556: the questions sheet over the call.
+  const [questionsOpen, setQuestionsOpen] = useState(false);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isMod = !!myDeviceId && moderatorIds.includes(myDeviceId);
+  // 556g: open questions; a moderator counts the waiting ones too.
+  const questionCount = questions ? callQuestionsBadgeCount(questions.view.questions, isMod) : 0;
   const isVideoCall = mediaType === 'video';
   const totalParticipants = participants.length + 1; // +1 fuer mich
 
@@ -760,6 +781,23 @@ export default function SpaceCallOverlay({
                 />
               )}
 
+              {/* 556: Fragen — the number of open questions on the button
+                  (0.1.39 count); the button's name says it in words. */}
+              {questions && callState === 'active' && (
+                <span className="relative inline-flex">
+                  <CallControlButton
+                    onClick={() => setQuestionsOpen(true)}
+                    label={questionCount > 0
+                      ? t('spaceCall.questions.buttonCount', { count: questionCount })
+                      : t('spaceCall.questions.button')}
+                    icon={<MessageCircleQuestion size={24} aria-hidden="true" />}
+                  />
+                  <span aria-hidden="true" className="absolute -top-1 -end-1 pointer-events-none">
+                    <Badge form="count" tone="accent" count={questionCount} ariaLabel={t('spaceCall.questions.buttonCount', { count: questionCount })} />
+                  </span>
+                </span>
+              )}
+
               {/* Teilnehmer hinzufügen */}
               {onAddParticipant && (
                 <CallControlButton
@@ -789,6 +827,21 @@ export default function SpaceCallOverlay({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {questions && (
+        <CallQuestionsSheet
+          open={questionsOpen && callState === 'active'}
+          onClose={() => setQuestionsOpen(false)}
+          view={questions.view}
+          isModerator={isMod}
+          votesBlocked={questions.votesBlocked}
+          nameOf={namen}
+          onAsk={questions.onAsk}
+          onVote={questions.onVote}
+          onModerate={questions.onModerate}
+          onSetApproval={questions.onSetApproval}
+        />
+      )}
     </motion.div>
   );
 }

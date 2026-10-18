@@ -66,6 +66,8 @@ export const MIRROR_SETTING_KEYS = [
   "notifications",
   "quiet_hours",
   "room_likes",
+  // 556: upvoting questions in a house call (boolean, default ON).
+  "call_votes",
   "world",
   "allow_links",
   "space_search",
@@ -316,6 +318,7 @@ function parseReportedValue(key: MirrorSettingKey, payload: string): unknown {
     case "world":
       return payload === "on" || payload === "limited" || payload === "off" ? payload : undefined;
     case "room_likes":
+    case "call_votes":
     case "allow_links":
     case "space_search":
     case "strangers":

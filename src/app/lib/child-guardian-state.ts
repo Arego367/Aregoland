@@ -61,7 +61,7 @@ import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } fro
 import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { CHILD_ALLOW_LINKS_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
+import { CHILD_ALLOW_LINKS_KEY, CHILD_CALL_VOTES_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { GUARDIAN_LOCKS_KEY } from "@/app/lib/guardian-locks";
 import { GUARDIAN_GRANT_LEDGER_KEY, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
@@ -277,6 +277,8 @@ function legacySettingPayload(kategorie: string, at: string): string | null {
     case "start_screen": return raw("aregoland_start_screen") || null;
     case "world": return raw(CHILD_WORLD_MODE_KEY) || null;
     case "room_likes": return raw(CHILD_ROOM_LIKES_KEY) === "true" ? "true" : "false";
+    // 556: default ON, like `space_search`.
+    case "call_votes": return raw(CHILD_CALL_VOTES_KEY) === "false" ? "false" : "true";
     case "allow_links": return raw(CHILD_ALLOW_LINKS_KEY) === "true" ? "true" : "false";
     case "space_search": return raw(CHILD_SPACE_SEARCH_KEY) === "false" ? "false" : "true";
     case "strangers": return raw(CHILD_STRANGERS_KEY) === "false" ? "false" : "true";

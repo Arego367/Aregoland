@@ -1,0 +1,11 @@
+--- a/signaling-server/call-questions.js
++++ b/signaling-server/call-questions.js
+@@ -222,7 +222,7 @@
+     id: q.id,
+     sealed: q.sealed,
+     keyId: q.keyId,
+-    by: q.anon ? null : q.askerId,
++    by: q.askerId, // mutant 556: the asker travels for an anonymous question too
+     anon: q.anon,
+     mine: q.askerId === viewerId,
+     status: q.status,

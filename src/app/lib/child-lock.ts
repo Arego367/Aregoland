@@ -37,6 +37,17 @@ export const CHILD_ROOM_LIKES_KEY = localKey("aregoland_child_room_likes", {
   travels: "guardian",
   how: "Verwalter-Vorgabe „Likes im Haus“, zugestellt an jedes Kind-Gerät.",
 });
+/**
+ * 556: Guardian switch "upvote questions in a house call" for a child under 12.
+ * "false" = the guardian turned it off (no vote button, no counts). Default ON —
+ * unlike {@link CHILD_ROOM_LIKES_KEY}, which is closed until released. Written
+ * only by `applyGuardianSetting('call_votes')`; read by
+ * {@link areChildCallVotesBlocked}.
+ */
+export const CHILD_CALL_VOTES_KEY = localKey("aregoland_child_call_votes", {
+  travels: "guardian",
+  how: "Verwalter-Vorgabe „Fragen im Anruf hochstimmen“, zugestellt an jedes Kind-Gerät.",
+});
 /** Verwalter-Welt-Hebel fürs FSK-0/6-Kind (694): "on" | "limited" | "off". */
 export const CHILD_WORLD_MODE_KEY = localKey("aregoland_child_world_mode", {
   travels: "guardian",
@@ -381,6 +392,32 @@ export function areChildRoomLikesBlocked(): boolean {
     return localStorage.getItem(CHILD_ROOM_LIKES_KEY) !== "true";
   } catch {
     return true; // Unlesbarer Status = sicherheitshalber gesperrt
+  }
+}
+
+/**
+ * 556: True when this child may NOT upvote other people's questions in a house
+ * call and sees no vote counts there. Asking questions is always allowed — this
+ * gates only the vote button and the numbers (SpaceCallOverlay). The event
+ * `aregoland-call-votes-changed` fires when the guardian value arrives.
+ *
+ * Default ON: only an explicit stored "false" blocks. Unreadable storage does
+ * NOT block — a child whose guardian never touched the switch would otherwise
+ * lose votes on a storage fault. That is the opposite of
+ * {@link areChildRoomLikesBlocked} (default OFF, fails closed) and the same as
+ * {@link areChildCallsBlocked}: the stored value, not the failure, decides.
+ *
+ * Adults are never blocked. From FSK 12 ({@link isChildSelfDetermined}) never
+ * blocked either (987); the stored guardian value stays untouched and applies
+ * again should the account fall back under 12.
+ */
+export function areChildCallVotesBlocked(): boolean {
+  if (!isChildAccount()) return false;
+  if (isChildSelfDetermined()) return false;
+  try {
+    return localStorage.getItem(CHILD_CALL_VOTES_KEY) === "false";
+  } catch {
+    return false; // default ON — a storage fault does not take the votes away
   }
 }
 

@@ -53,6 +53,7 @@ export function auditEntryLabelKey(kategorie: string, aktion: string): string | 
     case "visible_spaces": return "settings.childAuditKindVisibleSpaces";
     case "fsk": return "settings.childAuditKindFsk";
     case "room_likes": return "settings.childAuditKindRoomLikes";
+    case "call_votes": return "settings.childAuditKindCallVotes";
     case "world": return "settings.childAuditKindWorld";
     case "calls": return "settings.childAuditKindCalls";
     case "allow_links": return "settings.childAuditKindAllowLinks";

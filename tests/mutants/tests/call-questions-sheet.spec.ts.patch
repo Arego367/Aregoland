@@ -1,0 +1,11 @@
+--- a/src/app/components/CallQuestionsSheet.tsx
++++ b/src/app/components/CallQuestionsSheet.tsx
+@@ -89,7 +89,7 @@
+         </p>
+         <div className="mt-2 flex items-center gap-2">
+           <span className="flex-1 min-w-0 truncate text-xs text-fg-muted">{author(q)}</span>
+-          {kind === "open" && !votesBlocked && (
++          {kind === "open" && ( // mutant 556: the child sees votes the guardian turned off
+             <Button
+               onClick={() => onVote(q.id, !q.voted)}
+               aria-label={t("spaces.likeAria")}

@@ -187,6 +187,10 @@ import {
   ensureVaultTable, findVaultDevice, findVaultEudiHash, listVaultDevices, addVaultDevice,
   removeVaultDevice, removeAllVaultDevices, vaultPeerIds, VAULT_ROOM_PREFIX,
 } from './vault-devices.js';
+import {
+  createCallQuestions, claimKey, keyHoldersFor, resetQuestions, askQuestion, voteQuestion,
+  moderateQuestion, questionsSnapshot, questionUpdateFor, readSealed, isKeyId,
+} from './call-questions.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -16602,6 +16606,8 @@ const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'calls_enabled', 'max_call_p
 const GUARDIAN_SETTING_KATEGORIEN = new Set([
   'language', 'start_screen', 'notifications', 'quiet_hours', 'visible_spaces',
   'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search',
+  // 556: upvoting questions in a house call (child under 12, default on).
+  'call_votes',
   // 3404i: „Nachrichten von Unbekannten" fürs Kind unter 12.
   'strangers',
   // Aras 2944q: die Wochen-Belohnung des Kindes.
@@ -37594,6 +37600,119 @@ wss.on('connection', (ws, req) => {
         if (callRoom.size === 0) rooms.delete(callRoomId);
       }
       return;
+    }
+
+    // ── 556: questions in a house call ──────────────────────────────────────
+    //
+    // State and rules in call-questions.js: sealed text the server cannot
+    // read, the asker's id never handed on for an anonymous question, RAM on
+    // the call object only. Every frame needs THIS line to hold the call seat
+    // (2912v); a moderator's frame additionally the proven session and the
+    // server's own moderator check, as at mute and kick.
+    if (typeof msg.type === 'string' && msg.type.startsWith('space_call_qa_')) {
+      const session = wsSessions.get(ws);
+      if (!session) return;
+      const spaceId = String(msg.spaceId ?? '');
+      const call = spaceCalls.get(spaceId);
+      if (!call || !holdsCallSeat(call, session, ws)) return;
+      const me = session.device_id;
+      const qa = (call.questions ??= createCallQuestions());
+      const isMod = () => !!session.auth_owner && isCallModerator(spaceId, call, me);
+      const sendTo = (peer, frame) => {
+        if (peer?.readyState !== 1) return 0;
+        const payload = JSON.stringify(frame);
+        peer.send(payload);
+        hausRelay.count('call_questions', payload.length, 1);
+        return 1;
+      };
+      const meta = () => ({ type: 'space_call_qa_meta', spaceId, keyId: qa.keyId, approval: qa.approval });
+      const broadcast = (frame) => { for (const [, peer] of call.participants) sendTo(peer, frame); };
+      // One changed question to everyone: each gets his own view of it, or
+      // `gone` when it left his view, or nothing.
+      const fanOutQuestions = (changed) => {
+        const mods = new Set(callModeratorIds(spaceId, call));
+        for (const [pid, peer] of call.participants) {
+          for (const q of changed) {
+            const update = questionUpdateFor(q, pid, mods.has(pid));
+            if (!update) continue;
+            sendTo(peer, update.question
+              ? { type: 'space_call_qa_question', spaceId, question: update.question }
+              : { type: 'space_call_qa_gone', spaceId, id: update.gone });
+          }
+        }
+      };
+
+      switch (msg.type) {
+        case 'space_call_qa_sync': {
+          sendTo(ws, meta());
+          sendTo(ws, { type: 'space_call_qa_snapshot', spaceId, questions: questionsSnapshot(qa, me, isMod()) });
+          return;
+        }
+        case 'space_call_qa_key': {
+          const before = qa.keyId;
+          if (claimKey(qa, me, msg.keyId) && before !== qa.keyId) broadcast(meta());
+          else sendTo(ws, meta());
+          return;
+        }
+        case 'space_call_qa_key_have': {
+          if (isKeyId(msg.keyId) && msg.keyId === qa.keyId) qa.holders.add(me);
+          return;
+        }
+        case 'space_call_qa_key_request': {
+          if (qa.keyId === null) { sendTo(ws, meta()); return; }
+          const holders = keyHoldersFor(qa, call.participants.keys(), me);
+          if (holders.length === 0) {
+            // Nobody present can open the questions any more — they go, and
+            // the next asker makes a new key.
+            resetQuestions(qa);
+            broadcast({ ...meta(), reset: true });
+            return;
+          }
+          for (const hid of holders) {
+            sendTo(call.participants.get(hid), { type: 'space_call_qa_key_request', spaceId, fromId: me });
+          }
+          return;
+        }
+        case 'space_call_qa_key_share': {
+          // Only a holder hands the key on, and only to someone in the call.
+          // The receiver checks the fingerprint itself; the server cannot.
+          const sealed = readSealed(msg.sealed);
+          const targetId = String(msg.targetId ?? '');
+          if (!sealed || qa.keyId === null || !qa.holders.has(me)) return;
+          sendTo(call.participants.get(targetId), {
+            type: 'space_call_qa_key_share', spaceId, fromId: me, keyId: qa.keyId, sealed,
+          });
+          return;
+        }
+        case 'space_call_qa_ask': {
+          const result = askQuestion(qa, me, { sealed: msg.sealed, keyId: msg.keyId, anon: msg.anon === true }, Date.now());
+          if (result.error) {
+            sendTo(ws, { type: 'space_call_qa_refused', spaceId, reason: result.error, ref: typeof msg.ref === 'string' ? msg.ref.slice(0, 64) : undefined });
+            if (result.error === 'no_key') sendTo(ws, meta());
+            return;
+          }
+          fanOutQuestions([result.question]);
+          return;
+        }
+        case 'space_call_qa_vote': {
+          const q = voteQuestion(qa, me, msg.id, msg.on === true);
+          if (q) fanOutQuestions([q]);
+          return;
+        }
+        case 'space_call_qa_moderate': {
+          if (!isMod()) return;
+          const changed = moderateQuestion(qa, msg.id, String(msg.action ?? ''));
+          if (changed) fanOutQuestions(changed);
+          return;
+        }
+        case 'space_call_qa_settings': {
+          if (!isMod() || typeof msg.approval !== 'boolean') return;
+          if (qa.approval !== msg.approval) { qa.approval = msg.approval; broadcast(meta()); }
+          return;
+        }
+        default:
+          return;
+      }
     }
 
     // ── Relay (blindes Weiterleiten) ─────────────────────────────────────────

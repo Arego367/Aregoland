@@ -166,6 +166,8 @@ interface ChildGuardianSettings {
   quiet_hours?: QuietHoursSettings;
   // 552h: Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler (Default aus).
   room_likes?: boolean;
+  // 556: upvoting questions in a house call (default ON).
+  call_votes?: boolean;
   // 694: Verwalter-Welt-Hebel fürs FSK-0/6-Kind ("on" | "limited" | "off").
   world?: 'on' | 'limited' | 'off';
   // 838: Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (Default aus).
@@ -1636,7 +1638,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links' | 'space_search' | 'strangers' | 'rewards',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'call_votes' | 'world' | 'allow_links' | 'space_search' | 'strangers' | 'rewards',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -1775,6 +1777,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       if (next === childRoomLikes) return;
       pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, t(next ? 'settings.childRoomLikesOn' : 'settings.childRoomLikesOff'));
     };
+    // 556: may the child upvote other people's questions in a house call and see
+    // the counts? Asking is always allowed. Default ON on the child; unknown here
+    // stays unknown (1764), like every other row.
+    const childCallVotes = knownFlag(childGuardianSettings.call_votes);
+    const setChildCallVotes = (next: boolean) => {
+      if (next === childCallVotes) return;
+      pushGuardianSetting('call_votes', next ? 'true' : 'false', { call_votes: next }, t(next ? 'settings.childCallVotesOn' : 'settings.childCallVotesOff'));
+    };
     // 838: Verwalter erlaubt/sperrt das Öffnen von Links fürs FSK-0/6-Kind. Default
     // aus — bis der Verwalter freigibt, sieht das Kind Links als reinen Text. Wirkt
     // nur bei gelockten Kindern (FSK 0/6); ab FSK 12 steuert das Kind es selbst, der
@@ -1860,7 +1870,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // this device? Then the card explains once why (0.1.65).
     const settingsAnyUnknown = !notifKnown || !quietHoursKnown
       || !childGuardianSettings.language || !childGuardianSettings.start_screen
-      || childCallsEnabled === null || childRoomLikes === null
+      || childCallsEnabled === null || childRoomLikes === null || childCallVotes === null
       || childAllowLinks === null || childSpaceSearch === null || childStrangers === null;
     // 1764: One on/off setting as a choice (ChoicePills, 0.1.15). The state
     // sentence under the row says what holds — or that this device does not know.
@@ -2692,7 +2702,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         Dieselbe Form wie darüber: der Zustand an jeder Zeile,
                         die Erklärung einmal. */}
                     {wartenIn('notifications', 'quiet_hours', 'language', 'start_screen',
-                      'calls', 'strangers', 'room_likes', 'allow_links', 'space_search')
+                      'calls', 'strangers', 'room_likes', 'call_votes', 'allow_links', 'space_search')
                       && <> {t('settings.childSettingsHeldHint')}</>}
                   </p>
                   {/* 1979e (0.1.88): Die zwei Warn-Kästen, die hier standen, sind
@@ -2799,6 +2809,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     stateOn: t('settings.childRoomLikesDescOn'),
                     stateOff: t('settings.childRoomLikesDescOff'),
                     onChange: setChildRoomLikes,
+                  })}
+                  {/* 556: upvoting questions in a house call — directly under
+                      „Gefällt-mir im Haus". Default on; asking stays allowed. */}
+                  {renderOnOffChoice({
+                    title: t('settings.childCallVotesRowTitle'),
+                    kategorie: 'call_votes',
+                    desc: t('settings.childCallVotesChoiceDesc'),
+                    value: childCallVotes,
+                    stateOn: t('settings.childCallVotesDescOn'),
+                    stateOff: t('settings.childCallVotesDescOff'),
+                    onChange: setChildCallVotes,
                   })}
                   {/* 838: Links erlauben — für FSK-0/6-Kinder steuert der Verwalter,
                       ob Links klickbar sind (beim Kind ohne Verwalter-Wert: reiner Text).

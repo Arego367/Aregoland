@@ -197,7 +197,8 @@ try {
   // Kind aber nicht — ein Auftrag, der ins Leere läuft, sieht für den Verwalter
   // aus wie einer, der greift.
   for (const kategorie of ['language', 'start_screen', 'notifications', 'quiet_hours',
-    'visible_spaces', 'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search']) {
+    'visible_spaces', 'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search',
+    'call_votes']) {
     const r = await post('/child-settings/update',
       await signGuardianSettingUpdate(guardian, childId, kategorie, kategorie === 'fsk' ? { fsk_level: 0 } : {}));
     assertEq(r.status, 403, `3 Kategorie ${kategorie} → 403`);
