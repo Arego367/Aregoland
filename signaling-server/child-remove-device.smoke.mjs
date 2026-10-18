@@ -19,6 +19,10 @@
 //   6. Ein Entfernen laesst das KIND nie aus der Familien-Liste fallen — weder
 //      das erfolgreiche noch das abgeprallte. Seit 1375ao haelt genau diese
 //      Zusage Daten fest (siehe unten).
+//   7. 3402: Das entfernte Gerät bekommt seinen Entfernt-Zeitpunkt an die
+//      AL-ID-Zeile (`left_account_at`) — der Beginn seiner 180 Tage. Ohne ihn
+//      blieben AL-ID-Zeile und Bann-Mitnahme für immer stehen (das Aufräumen
+//      selbst misst `deletion-gaps.smoke.mjs`).
 //   5. Die 1046-Regel bleibt unangetastet: nach einem Server-NEUSTART (dort
 //      läuft die Bestands-Heilung `healAccountGuardians`) trägt die verbliebene
 //      Zeile den Verwalter immer noch. Genau das war die Sorge — eine Zeile ohne
@@ -224,6 +228,16 @@ try {
   const nachher = await whoami(verwalter);
   assertEq(nachher.linked_children.length, 2, 'Verwalter sieht zwei Geräte');
   assertTrue(!nachher.linked_children.some((c) => c.child_id === k3.id), 'das entfernte ist raus');
+  // 7) 3402: der Beginn seiner 180 Tage steht an der AL-ID-Zeile.
+  const k3Al = withDb((s) => s.prepare(
+    `SELECT left_account_at AS left FROM al_id_registry WHERE device_id = ?`
+  ).get(k3.id));
+  assertTrue(k3Al != null, 'L0 das entfernte Gerät hat eine AL-ID-Zeile (sonst misst L1 nichts)');
+  assertTrue(typeof k3Al.left === 'string' && Math.abs(Date.parse(k3Al.left) - Date.now()) < 60_000,
+    'L1 und an ihr steht, wann es entfernt wurde');
+  assertTrue(withDb((s) => s.prepare(
+    `SELECT left_account_at AS left FROM al_id_registry WHERE device_id = ?`
+  ).get(k1.id))?.left == null, 'L2 die verbliebenen Geräte tragen keinen Zeitpunkt');
 
   // ── 5) Die 1046-Regel hält den Neustart aus ─────────────────────────────
   // Das ist der Kern der Sorge: `healAccountGuardians` lässt beim Start ALLE

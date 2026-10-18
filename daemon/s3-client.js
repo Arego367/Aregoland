@@ -4,8 +4,9 @@
  * Ersetzt `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` (Grundsatz P2:
  * wir bauen selbst). Nachgebaut ist NUR, was wir wirklich benutzen — fünf
  * Objekt-Operationen im Pfad-Stil und die zwei vorsignierten Adressen. Kein
- * SDK-Umfang darüber hinaus: keine Regions-Erkennung, keine Wiederhol-Logik,
- * kein Auflisten. Mehrteilige Uploads und Bereichs-Lesen kamen mit 2916b dazu:
+ * SDK-Umfang darüber hinaus: keine Regions-Erkennung, keine Wiederhol-Logik.
+ * Auflisten unter einem Präfix kam mit 3402 dazu (Aufräumen). Mehrteilige
+ * Uploads und Bereichs-Lesen kamen mit 2916b dazu:
  * das Nest legt Dateien beliebiger Größe ab, ohne sie ganz in den RAM zu holen.
  *
  * Nichts Neues kommt herein: die Krypto ist `node:crypto` (HMAC-SHA256 +
@@ -187,6 +188,11 @@ export function presignUrl({
 // ── Client ──────────────────────────────────────────────────────────────────
 
 /** Fehler mit HTTP-Status, damit Aufrufer „nicht da" (404) von echten Fehlern trennen können. */
+/** Die fünf vordefinierten XML-Entitäten zurück in Zeichen (Listen-Antwort). */
+function xmlText(v) {
+  return v.replace(/&(lt|gt|quot|apos|amp);/g, (_, e) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e]);
+}
+
 export class S3Error extends Error {
   constructor(message, status) {
     super(message);
@@ -320,6 +326,30 @@ export function createS3Client({ endpoint, region, accessKey, secretKey, bucket 
     async headObject(key) {
       const res = await send('HEAD', key, { timeoutMs: META_TIMEOUT_MS });
       return { contentLength: Number(res.headers.get('content-length')) || 0 };
+    },
+
+    /**
+     * 3402: die Schlüssel unter `prefix` samt `LastModified` (ListObjectsV2,
+     * Seite für Seite). Für das Aufräumen von Dateien ohne Eigentums-Zeile.
+     * @returns {Promise<Array<{key: string, lastModified: string}>>}
+     */
+    async listObjects(prefix) {
+      const out = [];
+      let token = null;
+      do {
+        const query = { 'list-type': '2', prefix };
+        if (token) query['continuation-token'] = token;
+        const xml = await (await send('GET', '', { query, timeoutMs: META_TIMEOUT_MS })).text();
+        for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+          const key = /<Key>([^<]*)<\/Key>/.exec(m[1])?.[1];
+          const lastModified = /<LastModified>([^<]*)<\/LastModified>/.exec(m[1])?.[1] ?? '';
+          if (key) out.push({ key: xmlText(key), lastModified });
+        }
+        const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+          ? /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] : null;
+        token = next ? xmlText(next) : null;
+      } while (token);
+      return out;
     },
 
     /** Existiert der Bucket und stimmen die Zugangsdaten? Wirft bei Nein. */

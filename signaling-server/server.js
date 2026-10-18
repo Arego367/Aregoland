@@ -126,6 +126,7 @@ import {
   getFileUrl,
   getUploadUrl,
   deleteFile,
+  listFiles,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
@@ -1711,6 +1712,11 @@ async function initDb() {
   // Sperrfrist (ein Wechsel je 24 h) hängt daran — es ist KEINE Historie: die
   // alte AL-ID steht nirgends. Für Bestands-Datenbanken nachrüsten.
   try { db.run(`ALTER TABLE al_id_registry ADD COLUMN changed_at TEXT`); } catch {}
+  // 3402: when a guardian took this device out of a child's account
+  // (`removeChildDeviceRow`). From then on the device has no `user_auth` row, so
+  // the inactivity clock never sees it; this is the start of its own 180 days
+  // (`sweepDevicesLeftWithoutAccount`). NULL = never removed.
+  try { db.run(`ALTER TABLE al_id_registry ADD COLUMN left_account_at TEXT DEFAULT NULL`); } catch {}
   // 1094b: Der offene Zwangstausch (2.1.19). Landet eine schon vergebene AL-ID
   // auf der Sperrliste, wird sie getauscht — und der Mensch soll erfahren, WARUM.
   // Bis er das nächste Mal nachweislich anmeldet, steht der Grund hier:
@@ -2135,6 +2141,13 @@ async function initDb() {
       created_at   TEXT NOT NULL
     )
   `);
+  // 3402: the creator of the task the proof belongs to, named by the uploader
+  // at the first mint. The creator removes the task (and with it the proof) or
+  // moves it on to its next occurrence — without this column his delete was
+  // refused and the blob, often a child's photo, stayed until the uploader's
+  // account ended. Only a delete right over the uploader's own blob, which the
+  // uploader hands out himself; NULL = none named (old client, legacy row).
+  try { db.run(`ALTER TABLE room_task_attachment_owners ADD COLUMN creator_id TEXT DEFAULT NULL`); } catch {}
   // 566b/2648af — the support reply keys went with the support path.
   try { db.run(`DROP TABLE IF EXISTS support_reply_tokens`); } catch {}
   db.run(`
@@ -3890,6 +3903,13 @@ function roomTaskAttachmentOwner(s3Key) {
   return rows.length && rows[0].values.length ? String(rows[0].values[0][0]) : null;
 }
 
+// 3402: the creator the uploader named for this key, or null.
+function roomTaskAttachmentCreator(s3Key) {
+  const rows = db.exec(`SELECT creator_id FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
+  const v = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+  return v ? String(v) : null;
+}
+
 // 2945j: Who calls a /room-task-attachments/* route. The session token from the
 // signed WS login, or else a signature of the `x-aregoland-id` over
 // `room-task-attachment|<action>|<id>|<subject>|<ts>` (±5 min; live key or a
@@ -3956,6 +3976,43 @@ async function purgeAttachments(keys) {
     }
     try { db.run(`DELETE FROM room_task_attachment_owners WHERE s3_key = ?`, [key]); } catch {}
   }
+}
+
+// 3402 (card 6.34c): files under `room-task-attachments/` without an owner row.
+// Nobody can reach them any more — the delete right reads that row, and every
+// purge path collects its keys from it — so they lay in the bucket for good:
+// legacy blobs from before 208c, and any blob whose row went while its delete
+// failed. A file younger than a day is left alone: its row is written at the
+// mint, before the PUT, but the sweep must never race an upload in flight.
+// Daily from the maintenance tick; a fixed maximum age for these files waits
+// on Aras (sheet 3394).
+const ORPHAN_ATTACHMENT_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+const ORPHAN_ATTACHMENT_SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
+let lastOrphanAttachmentSweepAt = 0;
+export async function sweepOrphanRoomTaskAttachments({ now = Date.now(), force = false } = {}) {
+  if (!db) return { deleted: 0 };
+  if (!force && now - lastOrphanAttachmentSweepAt < ORPHAN_ATTACHMENT_SWEEP_EVERY_MS) return { deleted: 0 };
+  lastOrphanAttachmentSweepAt = now;
+  let objects;
+  try {
+    objects = await listFiles('room-task-attachments/');
+  } catch (err) {
+    console.error('[Attachment-Sweep] Eimer auflisten fehlgeschlagen:', err.message);
+    return { deleted: 0 };
+  }
+  let deleted = 0;
+  for (const { key, lastModified } of objects) {
+    const modifiedMs = Date.parse(lastModified);
+    if (!Number.isFinite(modifiedMs) || now - modifiedMs < ORPHAN_ATTACHMENT_MIN_AGE_MS) continue;
+    if (roomTaskAttachmentOwner(key) !== null) continue;
+    try {
+      await deleteFile(key);
+      deleted += 1;
+    } catch (err) {
+      console.error('[Attachment-Sweep] Anhang-Blob konnte nicht entfernt werden:', key, err.message);
+    }
+  }
+  return { deleted };
 }
 
 // Alle Häuser, die der Server dieser Gründer-ID zuordnen kann — dieselben zwei
@@ -4106,6 +4163,46 @@ export function purgeSpaceBoundRows(spaceId) {
   // Hauses und dürfen es nicht überleben (R6).
   try { db.run(`DELETE FROM public_space_site WHERE space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [sid]); } catch {}
+}
+
+// 3402: takes one device id out of every channel read list. `instr` finds the
+// candidate rows without parsing all of them; the JSON filter decides — a
+// longer id that merely contains this one stays.
+function stripDeviceFromReadLists(deviceId) {
+  if (!db || !deviceId) return;
+  try {
+    const rows = db.exec(
+      `SELECT space_id, channel_id, reader_ids FROM space_channel_acl WHERE instr(reader_ids, ?) > 0`,
+      [JSON.stringify(String(deviceId))]
+    );
+    const nowIso = new Date().toISOString();
+    for (const [spaceId, channelId, raw] of rows[0]?.values ?? []) {
+      let leser;
+      try { leser = JSON.parse(raw); } catch { continue; }
+      if (!Array.isArray(leser)) continue;
+      const rest = leser.filter((id) => String(id) !== String(deviceId));
+      if (rest.length === leser.length) continue;
+      db.run(
+        `UPDATE space_channel_acl SET reader_ids = ?, updated_at = ? WHERE space_id = ? AND channel_id = ?`,
+        [JSON.stringify(rest), nowIso, spaceId, channelId]
+      );
+    }
+  } catch (err) {
+    console.error('[Account-Delete] Leselisten räumen fehlgeschlagen:', err?.message || err);
+  }
+}
+
+// 3402: the completed take-back orders (`al_id_swap_orders`) whose old AL-ID
+// `sql` reads for `param`. Only done ones: an open order is about a number,
+// not about this person, and waits for its run.
+function dropDoneSwapOrdersOf(sql, param) {
+  if (!db || !param) return;
+  try {
+    const rows = db.exec(sql, [param]);
+    for (const [word] of rows[0]?.values ?? []) {
+      if (word) db.run(`DELETE FROM al_id_swap_orders WHERE al_id = ? AND done_at IS NOT NULL`, [word]);
+    }
+  } catch {}
 }
 
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
@@ -4371,6 +4468,25 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // Zeilen schon entfernt. Steht hier trotzdem, damit auf keinem denkbaren Weg ein
   // Eigentums-Vermerk mit der Aregoland-ID eines gelöschten Kontos zurückbleibt.
   try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [deviceId]); } catch {}
+  // 3402: named as a task's creator on someone else's proof — the right goes,
+  // the blob stays with its uploader.
+  try { db.run(`UPDATE room_task_attachment_owners SET creator_id = NULL WHERE creator_id = ?`, [deviceId]); } catch {}
+  // 3402 (card 6.4): the read lists of other people's houses. The founder
+  // publishes them, and until his next publish the id of a deleted account
+  // stood in every house it was a member of. Stripped here; `version` stays —
+  // it is the founder's own clock, and the next publish replaces the row anyway.
+  stripDeviceFromReadLists(deviceId);
+  // 3402 (card 6.73): node rows keep their claimer and revoker as long as the
+  // house lives. The claimer becomes '' and not NULL: NULL is the pre-248b
+  // legacy state, which anyone may revoke (fail-open) — '' names nobody, so
+  // only the house founder can still revoke or rename it, and a forwarding
+  // node with an owner of '' reads no restricted channel (`forwardOwnerMayRead`).
+  try { db.run(`UPDATE space_nodes SET claimed_by = '' WHERE claimed_by = ?`, [deviceId]); } catch {}
+  try { db.run(`UPDATE space_nodes SET revoked_by = NULL WHERE revoked_by = ?`, [deviceId]); } catch {}
+  // 3402 (card 2.1.19): a completed take-back order names the old AL-ID and why
+  // it was taken. It is read for the notice to the person and goes with him;
+  // the old number is the `forced_word` of his registry row.
+  dropDoneSwapOrdersOf(`SELECT forced_word FROM al_id_registry WHERE device_id = ? AND forced_kind = 'reserved'`, deviceId);
   // 1017a: The AL-ID mapping does NOT survive the account deletion (R6) — it
   // goes with the account. The freed number is free again (Aras, 1694h; see the
   // paragraph above AL_ID_CHANGE_COOLDOWN_MS).
@@ -4475,6 +4591,9 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
   // Aregoland-ID unter diesem EUDI-Hash, alte ID bleibt gelöscht" — solange der
   // Anker stand, holte resolveAccountAlId die alte AL-ID trotzdem zurück.
   if (eudiHash) {
+    // 3402: the take-back order behind a forced swap of the account anchor.
+    dropDoneSwapOrdersOf(`SELECT forced_word FROM al_id_account_anchor WHERE eudi_hash = ? AND forced_kind = 'reserved'`, eudiHash);
+    dropDoneSwapOrdersOf(`SELECT forced_word FROM al_id_profile_anchor WHERE eudi_hash = ? AND forced_kind = 'reserved'`, eudiHash);
     try { db.run(`DELETE FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 597am: the account's vault devices (browser extensions) go with it.
     try { removeAllVaultDevices(db, eudiHash); } catch {}
@@ -4545,7 +4664,7 @@ export async function runAutoCleanup1137c() {
     console.error('[Auto-Cleanup-1137c] user_auth-Read fehlgeschlagen:', err.message);
     return { deleted: 0 };
   }
-  if (!authRows.length) return { deleted: 0 };
+  if (!authRows.length) return { deleted: await sweepDevicesLeftWithoutAccount(cutoffNoEudiMs) };
 
   // eudi_identity_link einlesen — neues Multi-Device-Mapping bevorzugt.
   let linkRows;
@@ -4619,8 +4738,50 @@ export async function runAutoCleanup1137c() {
       console.error('[Auto-Cleanup-1137c] Löschung fehlgeschlagen für', id, err.message);
     }
   }
+  deleted += await sweepDevicesLeftWithoutAccount(cutoffNoEudiMs);
 
   return { deleted };
+}
+
+// 3402 (card 4.52): a device a guardian took out of a child's account keeps its
+// id (it is not wiped) but loses its `user_auth` row — the loop above, which
+// reads `user_auth`, never sees it again. Its AL-ID row and a ban carry stayed
+// for good. 180 days after the removal (the clock of an account without EUDI)
+// without a sign-in, it goes the way an inactive account goes: the whole purge,
+// tombstone included — clients drop it on the 410 (`pruneTombstonedKnownDevices`).
+// Only ids that are in no account at all: no `user_auth`, no link row.
+async function sweepDevicesLeftWithoutAccount(cutoffMs) {
+  if (!db) return 0;
+  const cutoffIso = new Date(cutoffMs).toISOString();
+  const kandidaten = new Set();
+  try {
+    const rows = db.exec(
+      `SELECT r.device_id FROM al_id_registry r
+        WHERE r.kind = 'person' AND r.left_account_at IS NOT NULL AND r.left_account_at < ?
+          AND NOT EXISTS (SELECT 1 FROM user_auth u WHERE u.device_id = r.device_id)
+          AND NOT EXISTS (SELECT 1 FROM eudi_identity_link l WHERE l.device_id = r.device_id)
+       UNION
+       SELECT c.device_id FROM device_ban_anchor_carry c
+        WHERE c.since < ?
+          AND NOT EXISTS (SELECT 1 FROM user_auth u WHERE u.device_id = c.device_id)
+          AND NOT EXISTS (SELECT 1 FROM eudi_identity_link l WHERE l.device_id = c.device_id)`,
+      [cutoffIso, cutoffIso]
+    );
+    for (const [id] of rows[0]?.values ?? []) if (id) kandidaten.add(String(id));
+  } catch (err) {
+    console.error('[Auto-Cleanup-1137c] entfernte Geräte lesen fehlgeschlagen:', err.message);
+    return 0;
+  }
+  let n = 0;
+  for (const id of kandidaten) {
+    try {
+      await purgeSingleDeviceId(id, { reason: 'auto_cleanup' });
+      n += 1;
+    } catch (err) {
+      console.error('[Auto-Cleanup-1137c] entferntes Gerät räumen fehlgeschlagen für', id, err.message);
+    }
+  }
+  return n;
 }
 
 // ── Pay-Status-Maschine (Karenz 7d → Sperre 30d → Lösch) ─────────────────────
@@ -7286,6 +7447,10 @@ export function runMaintenanceTick() {
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
   maintenanceStep('auto-cleanup', () => runAutoCleanup1137c().catch((err) => {
     console.error('[Auto-Cleanup-1137c] unerwarteter Fehler:', err.message);
+  }));
+  // 3402: proof files nobody owns any more — once a day.
+  maintenanceStep('orphan attachments', () => sweepOrphanRoomTaskAttachments().catch((err) => {
+    console.error('[Attachment-Sweep] unerwarteter Fehler:', err.message);
   }));
   // Aufgabe 1168 Sub c: Raum-Pay-Status (Konto-Abo entfällt seit 1270).
   maintenanceStep('space pay status', () => runSpacePayStatusTickSubC().catch((err) => {
@@ -12076,6 +12241,10 @@ function purgeForcedAlIdNotices() {
     db.run(
       `UPDATE al_id_profile_anchor SET forced_word = NULL, forced_at = NULL, forced_kind = NULL
         WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
+    // 3402: the completed take-back order goes with its notice. Its note was
+    // kept for exactly that notice (`alIdSwapOrderNote`), which ends here too.
+    db.run(
+      `DELETE FROM al_id_swap_orders WHERE done_at IS NOT NULL AND done_at < ?`, [cutoff]);
   } catch (err) {
     console.error('[AL-ID-Zwangstausch] Meldungen räumen fehlgeschlagen:', err?.message || err);
   }
@@ -14647,6 +14816,14 @@ function removeChildDeviceRow(child_id, guardian_id) {
   // eben als die gebannte Person — ohne diesen Satz verschwände das mit der
   // Link-Zeile. Der Satz verbietet nichts, er hält nur die Bann-Bindung.
   if (rdAnchor) noteBanAnchorCarry(child_id, rdAnchor);
+  // 3402: the device stands on its own now (no remote wipe, see the endpoint
+  // head) — but with no `user_auth` row the inactivity clock never sees it,
+  // and its AL-ID row and ban carry stood forever. Its 180 days start here;
+  // signing in again gives it a fresh row and the normal clock.
+  try {
+    db.run(`UPDATE al_id_registry SET left_account_at = ? WHERE device_id = ?`,
+      [new Date().toISOString(), child_id]);
+  } catch {}
 
   // Beide Seiten auffrischen. Für die Verwalter-Geräte ist genau DIESE
   // Geräte-Kennung aus der Kinder-Liste gefallen — dieselbe Nachricht wie
@@ -32159,11 +32336,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // für denselben Key holen und sich so zum „Hochlader" umschreiben — und
         // anschließend löschen. Re-Uploads des echten Hochladers nutzen eine neue
         // zufällige attachmentId (→ neuer s3Key), kollidieren also nie.
+        // 3402: the task's creator, named by the uploader — see the column.
+        const creatorId = typeof parsed.taskCreatorId === 'string'
+          && parsed.taskCreatorId.length > 0 && parsed.taskCreatorId.length <= 200
+          && parsed.taskCreatorId !== String(deviceId)
+          ? parsed.taskCreatorId : null;
         db.run(
-          `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at)
-           VALUES (?, ?, ?)
+          `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at, creator_id)
+           VALUES (?, ?, ?, ?)
            ON CONFLICT(s3_key) DO NOTHING`,
-          [s3Key, deviceId, new Date().toISOString()]
+          [s3Key, deviceId, new Date().toISOString(), creatorId]
         );
         // 2945j: the first mint binds the key — a PUT URL for a key bound to
         // another uploader would overwrite his proof. The uploader himself may
@@ -32213,7 +32395,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // Altbestände bleiben löschbar (kein Roster, um den Hochlader nachträglich
         // zu ermitteln); jeder neue Upload ist ab sofort gebunden.
         // 2945j: an unbound legacy blob only for a member of its house.
-        if ((ownerId !== null && ownerId !== String(deviceId)) || (ownerId === null && !isMember)) {
+        // 3402: the task's creator the uploader named — from any device of his
+        // account, and only while he belongs to the house.
+        const creatorId = roomTaskAttachmentCreator(s3Key);
+        const isCreator = creatorId !== null && isMember
+          && (creatorId === String(deviceId)
+            || collectPermittedAccountDeviceIds(String(deviceId)).some((id) => String(id) === creatorId));
+        if ((ownerId !== null && ownerId !== String(deviceId) && !isCreator) || (ownerId === null && !isMember)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'not_attachment_uploader' }));
           return;

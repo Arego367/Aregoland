@@ -151,6 +151,12 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, reply_text, answered_at)
       VALUES (?, ?, ?, ?, ?, ?)`).run(randomBytes(16).toString('hex'), k.alId, k.geraet, Date.now(), k.marke, Date.now()),
   },
+  // 3375bk — the proof of a kept report; the fingerprint is its key, the mark goes there.
+  report_proofs: {
+    markeIn: 'fingerprint',
+    anlegen: (db, k) => db.prepare(`INSERT INTO report_proofs (fingerprint, al_id, device_id, confirmed_at)
+      VALUES (?, ?, ?, ?)`).run(k.marke, k.alId, k.geraet, Date.now()),
+  },
   al_id_exemptions: {
     markeIn: 'note',
     anlegen: (db, k) => db.prepare(`INSERT INTO al_id_exemptions (al_id, note, created_at)

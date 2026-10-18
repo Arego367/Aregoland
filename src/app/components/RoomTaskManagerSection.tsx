@@ -412,13 +412,15 @@ export default function RoomTaskManagerSection({
    */
   const handleUploadAttachment = useCallback(
     async (taskId: string, file: File) => {
+      const task = loadRoomTasks(spaceId).find((t) => t.id === taskId);
       const attachment = await uploadRoomTaskAttachment({
         spaceId,
         file,
         uploadedBy: myDeviceId,
+        taskCreatorId: task?.createdBy,
       });
       // Alten Anhang (falls vorhanden) aus dem Bucket räumen — Best-Effort.
-      const prev = loadRoomTasks(spaceId).find((t) => t.id === taskId)?.proofAttachment;
+      const prev = task?.proofAttachment;
       if (prev && prev.s3Key !== attachment.s3Key) {
         try {
           await deleteRoomTaskAttachment(prev, myDeviceId);

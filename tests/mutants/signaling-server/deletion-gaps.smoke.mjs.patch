@@ -1,0 +1,11 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -4472,7 +4472,6 @@
+   // publishes them, and until his next publish the id of a deleted account
+   // stood in every house it was a member of. Stripped here; `version` stays —
+   // it is the founder's own clock, and the next publish replaces the row anyway.
+-  stripDeviceFromReadLists(deviceId);
+   // 3402 (card 6.73): node rows keep their claimer and revoker as long as the
+   // house lives. The claimer becomes '' and not NULL: NULL is the pre-248b
+   // legacy state, which anyone may revoke (fail-open) — '' names nobody, so

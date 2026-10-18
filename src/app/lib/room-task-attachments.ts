@@ -219,9 +219,13 @@ export async function getPresignedUploadUrl(
   spaceId: string,
   attachmentId: string,
   mimeType: string,
+  taskCreatorId?: string,
 ): Promise<{ url: string; s3Key: string }> {
+  // 3402: the task's creator may delete this proof too (removing the task,
+  // moving it on) — the server only learns who that is from the uploader.
   const res = await postAttachmentRoute('upload-url', deviceId, `${spaceId}/${attachmentId}`, {
     spaceId, attachmentId, mimeType,
+    ...(taskCreatorId && taskCreatorId !== deviceId ? { taskCreatorId } : {}),
   });
   if (!res.ok) throw new Error(`upload-url failed (${res.status})`);
   return res.json();
@@ -280,6 +284,8 @@ export interface UploadAttachmentOptions {
   spaceId: string;
   file: File;
   uploadedBy: string;
+  /** 3402: creator of the task — gets the delete right on the platform fallback. */
+  taskCreatorId?: string;
 }
 
 /**
@@ -289,7 +295,7 @@ export interface UploadAttachmentOptions {
 export async function uploadRoomTaskAttachment(
   opts: UploadAttachmentOptions,
 ): Promise<StoredRoomTaskAttachment> {
-  const { spaceId, file, uploadedBy } = opts;
+  const { spaceId, file, uploadedBy, taskCreatorId } = opts;
   if (!isAcceptedMimeType(file.type)) throw new UnsupportedMimeTypeError(file.type);
   // 536d/524ci: keine harte Größengrenze mehr — der client-direkte Weg stückelt
   // (cloud-transfer-engine), damit auch große Dateien speicherschonend laufen.
@@ -321,7 +327,7 @@ export async function uploadRoomTaskAttachment(
   } else {
     // Plattform-Fallback (CEO-Hartgrenze: bricht im Testfenster NICHT): kein
     // Haus-Anhang-Speicher / keine Brücke online → heutiger Server-signierter Weg.
-    const presigned = await getPresignedUploadUrl(uploadedBy, spaceId, attachmentId, file.type);
+    const presigned = await getPresignedUploadUrl(uploadedBy, spaceId, attachmentId, file.type, taskCreatorId);
     s3Key = presigned.s3Key;
     const putRes = await fetch(resolveAttachmentUrl(presigned.url), {
       method: 'PUT',

@@ -44,6 +44,7 @@ function createNullAdapter(reason) {
     async getFileUrl() { throw new Error(`Storage nicht konfiguriert: ${reason}`); },
     async getUploadUrl() { throw new Error(`Storage nicht konfiguriert: ${reason}`); },
     async deleteFile() { throw new Error(`Storage nicht konfiguriert: ${reason}`); },
+    async listFiles() { throw new Error(`Storage nicht konfiguriert: ${reason}`); },
     async testConnection() {
       console.warn(`[Storage] Null-Adapter aktiv (${reason})`);
       return false;
@@ -75,6 +76,10 @@ function createS3Adapter({ endpoint, region, accessKey, secretKey, bucket }, lab
     },
     async deleteFile(key) {
       await client.deleteObject(key);
+    },
+    // 3402: Schlüssel + LastModified unter einem Präfix (Aufräumen verwaister Anhänge).
+    async listFiles(prefix) {
+      return client.listObjects(prefix);
     },
     async testConnection() {
       try {
@@ -138,6 +143,9 @@ export async function getUploadUrl(key, contentType) {
 }
 export async function deleteFile(key) {
   return defaultAdapter.deleteFile(key);
+}
+export async function listFiles(prefix) {
+  return defaultAdapter.listFiles(prefix);
 }
 export async function testConnection() {
   return defaultAdapter.testConnection();

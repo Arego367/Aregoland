@@ -1,0 +1,13 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -14818,8 +14818,7 @@
+   // and its AL-ID row and ban carry stood forever. Its 180 days start here;
+   // signing in again gives it a fresh row and the normal clock.
+   try {
+-    db.run(`UPDATE al_id_registry SET left_account_at = ? WHERE device_id = ?`,
+-      [new Date().toISOString(), child_id]);
++
+   } catch {}
+ 
+   // Beide Seiten auffrischen. Für die Verwalter-Geräte ist genau DIESE

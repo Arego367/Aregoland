@@ -13,6 +13,9 @@
 //   A5  a signature over another key does not carry (401)
 //   A6  the session token from the WS login is a proof on its own
 //   A7  delete: only the uploader; an unbound legacy blob only for a member
+//   A8  3402: the task's creator the uploader named deletes too (removing the
+//       task) — a member who is neither still cannot, and a named creator
+//       outside the house cannot either
 //
 // A tiny mock S3 answers the DeleteObject calls (204); presigning is local.
 //
@@ -165,6 +168,20 @@ const KEY = `room-task-attachments/${HAUS}/att2945j1`;
   expect(f.status === 403, `A7 unbound legacy blob: non-member cannot delete (HTTP ${f.status})`);
   const m = await call('delete', bob, { s3Key: legacy });
   expect(m.status === 200, `A7 unbound legacy blob: member deletes (HTTP ${m.status})`);
+}
+// A8
+{
+  const K8 = `room-task-attachments/${HAUS}/att3402c1`;
+  const u = await call('upload-url', alice, { spaceId: HAUS, attachmentId: 'att3402c1', mimeType: 'image/png', taskCreatorId: gruender.id });
+  expect(u.status === 200, `A8 the uploader names the task's creator at the mint (HTTP ${u.status})`);
+  const b = await call('delete', bob, { s3Key: K8 });
+  expect(b.status === 403, `A8 a member who is neither uploader nor creator cannot delete (HTTP ${b.status})`);
+  const g = await call('delete', gruender, { s3Key: K8 });
+  expect(g.status === 200 && g.data.ok === true, `A8 the task's creator deletes the proof (HTTP ${g.status})`);
+  const K8f = `room-task-attachments/${HAUS}/att3402c2`;
+  await call('upload-url', alice, { spaceId: HAUS, attachmentId: 'att3402c2', mimeType: 'image/png', taskCreatorId: fremd.id });
+  const f = await call('delete', fremd, { s3Key: K8f });
+  expect(f.status === 403, `A8 a named creator outside the house cannot delete (HTTP ${f.status})`);
 }
 
 for (const ws of leitungen) { try { ws.close(); } catch {} }

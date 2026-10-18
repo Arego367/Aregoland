@@ -267,7 +267,7 @@ export const EXPORT_TABELLEN = {
     // die Haus-ID in `device_id`. Die Geräte-Liste trifft sie darum nicht.
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'al_id', 'kind', 'seq', 'created_at', 'changed_at',
-      'forced_word', 'forced_at', 'forced_kind'],
+      'forced_word', 'forced_at', 'forced_kind', 'left_account_at'],
     weggelassen: {},
   },
   al_id_account_anchor: {
@@ -694,7 +694,9 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Anhänge, die du in Raum-Aufgaben hochgeladen hast (Plattform-Rückfall).',
     wo: (ctx) => ({ sql: inListe('uploader_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['s3_key', 'uploader_id', 'created_at'],
-    weggelassen: {},
+    weggelassen: {
+      creator_id: 'Kennung eines anderen Menschen — des Erstellers der Aufgabe (3402); die Auskunft erzählt nicht über Dritte.',
+    },
   },
 
   // ── Nur als Kategorie: die Sperren (Aras 1142m) ──────────────────────────
