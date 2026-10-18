@@ -91,7 +91,7 @@ export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth
 export async function listSoftBlocks(
   deviceId: string,
   auth: SoftBlockAuth,
-  opts: { includeInactive?: boolean } = {},
+  opts: { includeInactive?: boolean; spaceId?: string } = {},
 ): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion; failed?: true }> {
   // `failed` tells "could not ask" apart from "no blocks": a caller that shows
   // the user's own block keeps what it has instead of clearing it.
@@ -99,6 +99,9 @@ export async function listSoftBlocks(
   const url = new URL(`${BASE}/soft-blocks`, window.location.origin);
   url.searchParams.set('device_id', deviceId);
   if (opts.includeInactive) url.searchParams.set('include_inactive', '1');
+  // 3408: the stage suggestion counts the blocks of this one house and comes
+  // only to who may moderate it; without `spaceId` it stays the first stage.
+  if (opts.spaceId) url.searchParams.set('space_id', opts.spaceId);
   try {
     // Auth (240b/B2): Aufrufer signiert die Abfrage; volle Datensätze (inkl.
     // reason) bekommt nur der Betroffene selbst zurück, sonst nur `suggestion`.

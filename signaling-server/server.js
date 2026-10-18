@@ -5618,12 +5618,14 @@ function findActiveSoftBlock(deviceId, scope, scopeTarget) {
 // Counter pro Aregoland-ID innerhalb eines Zeitfensters — für die 3-Stufen-
 // Eskalation. Zählt alle gesetzten (nicht widerrufenen) Blocks unabhängig vom
 // Status, da auch abgelaufene Blocks für die Eskalation zählen.
-function countSoftBlocksSince(deviceId, sinceIso) {
-  if (!db || !deviceId) return 0;
+// 3408: only the blocks of ONE house (`scope_target`) — a founder's escalation
+// never builds on another house's decisions, and no count crosses houses.
+function countSoftBlocksSince(deviceId, spaceId, sinceIso) {
+  if (!db || !deviceId || !spaceId) return 0;
   const res = db.exec(
     `SELECT COUNT(*) FROM aregoland_soft_blocks
-     WHERE device_id = ? AND status != 'revoked' AND set_at >= ?`,
-    [deviceId, sinceIso]
+     WHERE device_id = ? AND scope_target = ? AND status != 'revoked' AND set_at >= ?`,
+    [deviceId, spaceId, sinceIso]
   );
   if (!res.length || !res[0].values.length) return 0;
   return res[0].values[0][0] | 0;
@@ -5633,12 +5635,16 @@ function countSoftBlocksSince(deviceId, sinceIso) {
 // Stufe 1: 1–2 Tage frei wählbar (Default 1).
 // Stufe 2: >=1 Soft-Block innerhalb 30 Tagen → 7 Tage.
 // Stufe 3: >=1 Soft-Block innerhalb 90 Tagen ZUSÄTZLICH zu Stufe-2-Treffer → 30 Tage.
-function suggestSoftBlockDurationDays(deviceId) {
+// 3408: what everybody who may not moderate the house gets — the plain first
+// stage, the same for every ID, so the answer says nothing about the target.
+const SOFT_BLOCK_NO_SUGGESTION = Object.freeze({ stage: 1, days: 1, count30: 0, count90: 0 });
+
+function suggestSoftBlockDurationDays(deviceId, spaceId) {
   const now = Date.now();
   const since30 = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
   const since90 = new Date(now - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const count30 = countSoftBlocksSince(deviceId, since30);
-  const count90 = countSoftBlocksSince(deviceId, since90);
+  const count30 = countSoftBlocksSince(deviceId, spaceId, since30);
+  const count90 = countSoftBlocksSince(deviceId, spaceId, since90);
   if (count90 >= 2 && count30 >= 1) return { stage: 3, days: 30, count30, count90 };
   if (count30 >= 1) return { stage: 2, days: 7, count30, count90 };
   return { stage: 1, days: 1, count30, count90 };
@@ -21163,8 +21169,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Datensätze (inkl. reason) bekommt NUR der Betroffene selbst
   // (callerId == deviceId, „Aktive Sperren" in den Einstellungen). Andere
   // ausgewiesene Aufrufer (Founder/Admin im Meldungen-Tab) erhalten nur die
-  // Stufen-`suggestion` (Zähler für den Eskalations-Vorschlag) — die UI nutzt
-  // für fremde IDs ohnehin ausschließlich `suggestion`, nie die blocks-Liste.
+  // Stufen-`suggestion` (Zähler für den Eskalations-Vorschlag) — und die seit
+  // 3408 nur mit `space_id` eines Hauses, das sie moderieren dürfen.
   if (req.method === 'GET' && req.url.startsWith('/soft-blocks')) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -21203,16 +21209,22 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const includeInactive = url.searchParams.get('include_inactive') === '1';
-      const suggestion = suggestSoftBlockDurationDays(deviceId);
       // Volle Datensätze nur an den Betroffenen selbst; sonst nur die Zähler.
       // 3301 (U1b): with `space_id`, whoever may set and lift blocks in that
       // house (`mayModerateSpace`) sees the member's ACTIVE blocks there —
       // the founder checks them before a member continues under another of
       // its identities (else the swap would leave the block behind).
+      // 3408: the stage suggestion likewise only to who may moderate
+      // `space_id`, counted over that house's blocks alone; everyone else
+      // (also a caller without `space_id`) gets the neutral first stage.
       const spaceId = url.searchParams.get('space_id');
+      const moderates = !!spaceId && mayModerateSpace(String(spaceId), String(callerId));
+      const suggestion = moderates
+        ? suggestSoftBlockDurationDays(String(deviceId), String(spaceId))
+        : SOFT_BLOCK_NO_SUGGESTION;
       const blocks = String(callerId) === String(deviceId)
         ? listSoftBlocksForUser(deviceId, { includeInactive })
-        : (spaceId && mayModerateSpace(String(spaceId), String(callerId))
+        : (moderates
           ? listSoftBlocksForUser(deviceId, { includeInactive: false }).filter((b) => b.scope_target === String(spaceId) && String(b.expires_at) > new Date().toISOString())
           : []);
       res.writeHead(200, { 'Content-Type': 'application/json' });

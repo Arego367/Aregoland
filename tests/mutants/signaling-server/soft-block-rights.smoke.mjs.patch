@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -5624,7 +5624,7 @@
+   if (!db || !deviceId || !spaceId) return 0;
+   const res = db.exec(
+     `SELECT COUNT(*) FROM aregoland_soft_blocks
+-     WHERE device_id = ? AND scope_target = ? AND status != 'revoked' AND set_at >= ?`,
++     WHERE device_id = ? AND (scope_target = ? OR 1) AND status != 'revoked' AND set_at >= ?`, // mutant 3408: counts every house
+     [deviceId, spaceId, sinceIso]
+   );
+   if (!res.length || !res[0].values.length) return 0;

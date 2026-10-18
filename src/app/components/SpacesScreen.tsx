@@ -5535,20 +5535,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       return;
     }
     const softBlockAuth = { callerId: identity.deviceId, ...softBlockOwner };
+    if (!selectedSpace) return;
     if (report.type === "member") {
       // Member-Report: Ziel ist der gemeldete deviceId.
       const targetUser = report.targetId;
       setSoftBlockSheet({ report });
       setSoftBlockScope('space-post');
       setSoftBlockReason("");
-      const { suggestion } = await listSoftBlocks(targetUser, softBlockAuth);
+      const { suggestion } = await listSoftBlocks(targetUser, softBlockAuth, { spaceId: selectedSpace.id });
       setSoftBlockSuggestion(suggestion);
       setSoftBlockDays(suggestion.days);
       return;
     }
     // Nachrichten-Report: gemeldet ist die Nachricht, gesperrt wird der
     // Verfasser. Verfasser = senderId der Nachricht.
-    if (!selectedSpace) return;
     const channel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
     if (!channel) return;
     const messages = loadSpaceChatMessages(channel.id);
@@ -5562,7 +5562,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSoftBlockSheet({ report });
     setSoftBlockScope('space-post');
     setSoftBlockReason("");
-    const { suggestion } = await listSoftBlocks(targetUser, softBlockAuth);
+    const { suggestion } = await listSoftBlocks(targetUser, softBlockAuth, { spaceId: selectedSpace.id });
     setSoftBlockSuggestion(suggestion);
     setSoftBlockDays(suggestion.days);
   };

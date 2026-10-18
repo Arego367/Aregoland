@@ -40,6 +40,12 @@
 // his own block with the right the block was meant to hold back.
 //  11b. Founder blocks the holder → holder lifts his own block → 403, and he
 //       sets no block while it stands; founder lifts → holder blocks again. [core]
+// 3408: the stage suggestion (`suggestion`, the 30/90-day counters) counts the
+// blocks of ONE house and goes only to who may moderate it — before, it counted
+// every house and went to any signed caller:
+//  14. victim blocked in two houses → each founder with its `space_id` counts
+//      only its own house; a stranger, a founder of another house and a call
+//      without `space_id` get the neutral first stage. [core]
 //
 // Run: node signaling-server/soft-block-rights.smoke.mjs
 
@@ -336,6 +342,29 @@ async function run() {
       const r = await revokeSoftBlock(founder, founderBlockId);
       assertEq(r.status, 200, 'status');
       assertEq(activeRows(victim.id).length, 0, 'active rows');
+    });
+
+    await check('14. stage suggestion: one house, its moderators only [core]', async () => {
+      const otherSpace = gebundeneHausKennung(stranger.id, 'soft-block-suggestion-3408');
+      recordFounder(otherSpace, stranger.id);
+      assertEq((await setSoftBlock(founder, spaceId, victim.id)).status, 200, 'block in house A');
+      assertEq((await setSoftBlock(stranger, otherSpace, victim.id)).status, 200, 'block in house B');
+      const neutral = JSON.stringify({ stage: 1, days: 1, count30: 0, count90: 0 });
+      const own = await listBlocks(founder, victim.id, spaceId);
+      assertEq(own.status, 200, 'founder status');
+      assertEq(own.data.suggestion?.count30, 1, 'founder A counts house A only');
+      assertEq(own.data.suggestion?.stage, 2, 'founder A stage');
+      const b = await listBlocks(stranger, victim.id, otherSpace);
+      assertEq(b.data.suggestion?.count90, 1, 'founder B counts house B only');
+      for (const [label, r] of [
+        ['founder A without space_id', await listBlocks(founder, victim.id, null)],
+        ['founder A asking for house B', await listBlocks(founder, victim.id, otherSpace)],
+        ['founder B asking for house A', await listBlocks(stranger, victim.id, spaceId)],
+        ['admin without the right', await listBlocks(admin, victim.id, spaceId)],
+      ]) {
+        assertEq(r.status, 200, `${label} status`);
+        assertEq(JSON.stringify(r.data.suggestion), neutral, label);
+      }
     });
   } catch (err) {
     checksFail++;
