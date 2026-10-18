@@ -1225,8 +1225,9 @@ export default function ChatScreen({
     startedAt: number;
     activeAt: number;
     wasActive: boolean;
-    // 3426p: outgoing only — the callee's answer arrived ('connecting'), so it
-    // was accepted even if the line never came up before the hang-up.
+    // 3426p: outgoing only — the callee accepted (its 'accepted'/callaccept
+    // signal or its answer arrived), even if the line never came up before the
+    // hang-up.
     answered?: boolean;
   } | null>(null);
 
@@ -1247,6 +1248,11 @@ export default function ChatScreen({
       if (state !== 'ringing') setRemoteAcceptPending(false);
     });
     cm.onPeerRingingChange(setPeerRinging);
+    // 3426aa: the in-call accept takes the same way as the server's callaccept
+    // (666): „Angenommen — Verbindung wird hergestellt …", longer windows.
+    cm.onRemoteAccepted((room) => {
+      window.dispatchEvent(new CustomEvent('aregoland-call-accept-pending', { detail: { room } }));
+    });
     cm.onStreamsChange((local, remote, camUnavail) => {
       setLocalStream(local);
       setRemoteStream(remote);
@@ -1970,6 +1976,8 @@ export default function ChatScreen({
       if (!isOurs) return;
       logCallDiag('Angenommen-Signal vom Angerufenen — warte auf seine Leitung', `room=${shortId(room)}`);
       setRemoteAcceptPending(true);
+      // 3426aa: accepted is answered — a hang-up from here logs a time, not „Keine Antwort".
+      if (callMetaRef.current?.direction === 'outgoing') callMetaRef.current.answered = true;
       // 666k: Wähl-Timer bei JEDEM Signal neu aufziehen (der Angerufene
       // wiederholt es, solange seine Leitung aufbaut), gedeckelt ab dem ersten
       // Signal — Pendant zum Klingelfenster-Deckel im CallManager.

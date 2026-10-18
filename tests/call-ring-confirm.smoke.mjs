@@ -136,11 +136,11 @@ ok("a busy callee does not send 'ringing'", busy !== "" && !busy.includes("'ring
 ok("only the caller's own ringing attempt is confirmed by the signal",
   /case 'ringing':[\s\S]{0,300}if \(this\.state === 'ringing' && this\.isCaller\) \{?\s*this\.ringConfirm\.confirm\(\);/.test(cmSrc));
 ok("a callaccept (accepted on the locked device) also counts as rung",
-  /noteRemoteAcceptPending\(\): void \{[\s\S]{0,200}this\.ringConfirm\.confirm\(\)/.test(cmSrc));
+  /noteRemoteAcceptPending\(\): void \{[\s\S]{0,400}this\.ringConfirm\.confirm\(\)/.test(cmSrc));
 ok("cleanup resets the gate", /private cleanup\(\): void \{[\s\S]{0,1200}this\.ringConfirm\.reset\(\)/.test(cmSrc));
 
 ok("orchestrator never opens a call from a stray 'ringing'",
-  /signal\.action === "ringing"\) return;/.test(orch));
+  /signal\.action === "ringing"( \|\| signal\.action === "accepted")?\) return;/.test(orch));
 ok("orchestrator: any target that rings counts (fan-out)",
   /m\.onPeerRingingChange\(\(\) => this\.emitPeerRinging\(\)\)/.test(orch));
 

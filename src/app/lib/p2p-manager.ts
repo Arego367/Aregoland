@@ -1050,7 +1050,9 @@ export interface CallSignal {
   _t: 'call';
   // 'ringing': callee → caller, „my device shows the incoming ring now"
   // (call-ring-confirm.ts). Older versions ignore the unknown action.
-  action: 'offer' | 'answer' | 'ice' | 'hangup' | 'ringing' | 'record-request' | 'record-accept' | 'record-reject' | 'record-stop';
+  // 'accepted' (3426aa): callee → caller, „the person pressed Accept" — sent
+  // before the camera/microphone opens, so the caller knows at once.
+  action: 'offer' | 'answer' | 'ice' | 'hangup' | 'ringing' | 'accepted' | 'record-request' | 'record-accept' | 'record-reject' | 'record-stop';
   callType: 'audio' | 'video';
   sdp?: string;
   candidate?: RTCIceCandidateInit;

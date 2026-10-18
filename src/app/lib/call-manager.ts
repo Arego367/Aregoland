@@ -54,6 +54,7 @@ type StreamsChangeCb = (
 ) => void;
 type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 type PeerRingingCb = (ringing: boolean) => void;
+type RemoteAcceptedCb = () => void;
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
@@ -176,6 +177,9 @@ export class CallManager {
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
   private peerRingingCb: PeerRingingCb | null = null;
+  private remoteAcceptedCb: RemoteAcceptedCb | null = null;
+  // 3426aa — caller: the callee's 'accepted' came (the person pressed Accept).
+  private remoteAccepted = false;
   // Caller only: does the callee's device really ring yet? Armed when the offer
   // goes out, opened by the callee's 'ringing' signal (or a callaccept — it rang
   // before that), or by the fallback for older callees (call-ring-confirm.ts).
@@ -190,6 +194,8 @@ export class CallManager {
   onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
   onError(cb: ErrorCb) { this.errorCb = cb; }
   onPeerRingingChange(cb: PeerRingingCb) { this.peerRingingCb = cb; }
+  /** 3426aa: the callee's person pressed Accept — before its line stands. */
+  onRemoteAccepted(cb: RemoteAcceptedCb) { this.remoteAcceptedCb = cb; }
 
   /** Arego-IDs fuer Glare-Resolution setzen (niedrigere ID = Caller gewinnt). */
   setDeviceIds(localId: string, peerId: string) {
@@ -399,6 +405,9 @@ export class CallManager {
           this.clearOfferResend();
         }
         break;
+      case 'accepted':
+        if (this.state === 'ringing' && this.isCaller) this.onRemoteAccept();
+        break;
     }
   }
 
@@ -578,6 +587,10 @@ export class CallManager {
     this.clearRingTimeout();
     logCallDiag('acceptCall (Annehmen → verbinden)', `type=${this.type}`);
     this.setState('connecting');
+    // 3426aa: tell the caller now, not with the answer — opening the camera
+    // took the emulators 10–20 s, and the caller kept „Es klingelt …" all
+    // along (a hang-up there logged „Keine Antwort"). First in the queue.
+    this.enqueueSignal({ _t: 'call', action: 'accepted', callType: this.type });
     this.cameraUnavailable = false;
     // 2943 — the caller can hang up while getUserMedia is pending; cleanup() then
     // nulls the PC. Hold this call's PC and token; stop quietly if overtaken.
@@ -888,6 +901,9 @@ export class CallManager {
    */
   noteRemoteAcceptPending(): void {
     if (this.state !== 'ringing') return;
+    // 3426aa: the in-call 'accepted' already did all of it, and the callee
+    // holds the offer — no repeat.
+    if (this.remoteAccepted) return;
     // Accepted means it rang over there — no reason to keep the connecting screen.
     this.ringConfirm.confirm();
     const now = Date.now();
@@ -990,7 +1006,74 @@ export class CallManager {
     this.mediaLostAt = null;
     this.clearConnectTimeout();
     this.clearReconnect();
-    if (this.state === 'connecting') this.setState('active');
+    if (this.state === 'connecting') {
+      this.setState('active');
+      this.reportMediaPath();
+    }
+  }
+
+  /**
+   * 3426aa — caller: the callee's person pressed Accept. Rung over there, the
+   * offer is held; a fresh ring window for its camera/microphone and answer
+   * (it stays 'ringing' until the answer, the screen says „Angenommen —
+   * Verbindung wird hergestellt …").
+   */
+  private onRemoteAccept(): void {
+    this.ringConfirm.confirm();
+    this.offerArrived = true;
+    this.clearOfferResend();
+    if (this.remoteAccepted) return;
+    this.remoteAccepted = true;
+    logCallDiag('Angenommen (Angerufener hat Annehmen gedrückt)');
+    this.startRingTimeout();
+    this.remoteAcceptedCb?.();
+  }
+
+  private mediaReported = false;
+
+  /**
+   * 3426aa — once per call, into the device's call diagnostics: which path the
+   * media took (candidate types only — never an address) and, 10 s later, what
+   * holds the video back (encoder limit, frame rates). A slow call can then be
+   * told apart: relay detour, a busy processor, or our signalling.
+   */
+  private reportMediaPath(): void {
+    if (this.mediaReported || !this.pc) return;
+    this.mediaReported = true;
+    const pc = this.pc;
+    const myGen = this.gen;
+    const read = async (): Promise<Map<string, Record<string, unknown>> | null> => {
+      try {
+        const out = new Map<string, Record<string, unknown>>();
+        (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+        return out;
+      } catch { return null; }
+    };
+    void read().then((stats) => {
+      if (!stats || this.gen !== myGen) return;
+      for (const r of stats.values()) {
+        if (r.type !== 'candidate-pair' || !(r.nominated || r.selected) || r.state !== 'succeeded') continue;
+        const local = stats.get(String(r.localCandidateId));
+        const remote = stats.get(String(r.remoteCandidateId));
+        logCallDiag('Medienweg', `lokal=${local?.candidateType ?? '?'}/${local?.protocol ?? '?'} fern=${remote?.candidateType ?? '?'} rtt=${r.currentRoundTripTime ?? '?'}s`);
+        break;
+      }
+    });
+    if (this.type !== 'video') return;
+    setTimeout(() => {
+      if (this.gen !== myGen) return;
+      void read().then((stats) => {
+        if (!stats || this.gen !== myGen) return;
+        for (const r of stats.values()) {
+          if (r.kind !== 'video') continue;
+          if (r.type === 'outbound-rtp') {
+            logCallDiag('Video gesendet (10 s)', `bremse=${r.qualityLimitationReason ?? '?'} fps=${r.framesPerSecond ?? '?'} kodiert=${r.framesEncoded ?? '?'} kodierer=${r.encoderImplementation ?? '?'} bytes=${r.bytesSent ?? '?'}`);
+          } else if (r.type === 'inbound-rtp') {
+            logCallDiag('Video empfangen (10 s)', `fps=${r.framesPerSecond ?? '?'} dekodiert=${r.framesDecoded ?? '?'} verloren=${r.packetsLost ?? '?'} bytes=${r.bytesReceived ?? '?'}`);
+          }
+        }
+      });
+    }, 10_000);
   }
 
   /**
@@ -1086,6 +1169,8 @@ export class CallManager {
     this.clearOutgoing();
     this.isCaller = false;
     this.remoteAcceptedAt = null; // 666
+    this.remoteAccepted = false; // 3426aa
+    this.mediaReported = false; // 3426aa
     this.ringConfirm.reset();
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
@@ -1111,6 +1196,7 @@ export class CallManager {
     this.streamsChangeCb = null;
     this.errorCb = null;
     this.peerRingingCb = null;
+    this.remoteAcceptedCb = null;
   }
 }
 

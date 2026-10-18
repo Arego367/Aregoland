@@ -45,6 +45,7 @@ type StreamsChangeCb = (
 ) => void;
 type ErrorCb = (err: unknown, phase: "start" | "accept") => void;
 type PeerRingingCb = (ringing: boolean) => void;
+type RemoteAcceptedCb = (roomId: string) => void;
 
 export interface CallOrchestratorOptions {
   /** Sendet ein Anruf-Signal an eine BESTIMMTE Pair-Room (statt fix an eine Room). */
@@ -73,6 +74,7 @@ export class CallOrchestrator {
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
   private peerRingingCb: PeerRingingCb | null = null;
+  private remoteAcceptedCb: RemoteAcceptedCb | null = null;
 
   private lastState: CallState = "idle";
   // 2958kl — the winner's media-drop moment, kept past its teardown for the call log.
@@ -90,6 +92,8 @@ export class CallOrchestrator {
   onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
   onError(cb: ErrorCb) { this.errorCb = cb; }
   onPeerRingingChange(cb: PeerRingingCb) { this.peerRingingCb = cb; }
+  /** 3426aa: a target device's person pressed Accept (its 'accepted' signal). */
+  onRemoteAccepted(cb: RemoteAcceptedCb) { this.remoteAcceptedCb = cb; }
 
   /** Eigene + bekannte Gegenstellen-ID (für Glare-Resolution + Ziel-Auflösung). */
   setDeviceIds(localId: string, peerId: string) {
@@ -238,7 +242,7 @@ export class CallOrchestrator {
     let m = this.managers.get(roomId);
     if (!m) {
       // 'ringing' only answers our own outgoing attempt — never opens a call here.
-      if (signal.action === "hangup" || signal.action === "answer" || signal.action === "ringing") return;
+      if (signal.action === "hangup" || signal.action === "answer" || signal.action === "ringing" || signal.action === "accepted") return;
       const peerId = getPeerIdFromRoomId(roomId, this.localDeviceId) ?? roomId;
       m = this.createManager(roomId, peerId);
       // Eingehend: die UI speist aus dieser Room, solange kein Gewinner feststeht.
@@ -301,6 +305,7 @@ export class CallOrchestrator {
     this.streamsChangeCb = null;
     this.errorCb = null;
     this.peerRingingCb = null;
+    this.remoteAcceptedCb = null;
   }
 
   // ── Intern ───────────────────────────────────────────────────────────────
@@ -315,6 +320,7 @@ export class CallOrchestrator {
     });
     m.onError((err, phase) => this.errorCb?.(err, phase));
     m.onPeerRingingChange(() => this.emitPeerRinging());
+    m.onRemoteAccepted(() => this.remoteAcceptedCb?.(roomId));
     this.managers.set(roomId, m);
     return m;
   }
@@ -325,6 +331,7 @@ export class CallOrchestrator {
     m.onStreamsChange(() => {});
     m.onError(() => {});
     m.onPeerRingingChange(() => {});
+    m.onRemoteAccepted(() => {});
     m.destroy();
   }
 

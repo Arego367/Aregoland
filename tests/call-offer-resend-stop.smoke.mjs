@@ -14,6 +14,10 @@
 //   2. without a 'ringing' (callee not there) the offer is still re-sent.
 //   3. a callaccept after the ring (callee woke from a closed app) still pulls
 //      the offer once more.
+//   4. 3426aa: the callee's 'accepted' goes out the moment Accept is pressed —
+//      before its camera opens (slow on the emulators) and before the answer;
+//      the caller hears it (onRemoteAccepted), stays 'ringing' until the
+//      answer, and a later callaccept pulls no further offer.
 //
 // Counter-check: drop `this.offerArrived = true` in the 'ringing' case of
 // call-manager.ts handleSignal → 1 goes red.
@@ -54,7 +58,8 @@ try {
   Object.defineProperty(globalThis, "navigator", {
     value: {
       userAgent: "node", language: "de", onLine: true,
-      mediaDevices: { getUserMedia: async () => new FakeMediaStream([fakeTrack("audio"), fakeTrack("video")]) },
+      // gumDelay: how long the camera/microphone takes to open (test 4)
+      mediaDevices: { getUserMedia: async () => { if (globalThis.gumDelay) await new Promise((r) => setTimeout(r, globalThis.gumDelay)); return new FakeMediaStream([fakeTrack("audio"), fakeTrack("video")]); } },
     },
     configurable: true,
   });
@@ -161,6 +166,31 @@ console.log("\n── 3. callaccept after the ring still pulls the offer ──"
   t.a.noteRemoteAcceptPending();
   await settle();
   ok(t.offers() === after + 1, `one more offer on the callaccept (${after} → ${t.offers()})`);
+  t.a.destroy(); t.b.destroy();
+}
+
+console.log("\n── 4. 'accepted' before the camera opens ──");
+{
+  const t = setup();
+  const heard = [];
+  t.a.onRemoteAccepted(() => heard.push(Date.now()));
+  await t.a.startCall("video", t.sendA);
+  await settle();
+  globalThis.gumDelay = 400;
+  const accepting = t.b.acceptCall();
+  await settle();
+  ok(t.line.bToA.includes("accepted") && !t.line.bToA.includes("answer"), "'accepted' out, the answer not yet (camera still opening)");
+  ok(heard.length === 1, "caller heard the accept");
+  ok(t.a.getState() === "ringing", "caller waits for the answer in 'ringing'");
+  const before = t.offers();
+  t.a.noteRemoteAcceptPending();
+  await settle();
+  ok(t.offers() === before, "a callaccept after the 'accepted' pulls no further offer");
+  await accepting;
+  await settle();
+  globalThis.gumDelay = 0;
+  ok(t.line.bToA.indexOf("accepted") < t.line.bToA.indexOf("answer"), "'accepted' went before the answer");
+  ok(t.a.getState() === "connecting", "answer arrived — caller connecting");
   t.a.destroy(); t.b.destroy();
 }
 
