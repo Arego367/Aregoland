@@ -38,6 +38,9 @@ struct ShellWebView: NSViewRepresentable {
 
 private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
     let config = WKWebViewConfiguration()
+    #if DEBUG
+    if DebugDriver.fresh { DebugDriver.freshStart(config) }
+    #endif
     config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: ShellOrigin.scheme)
     // Calls start audio and video without a tap on the element.
     #if os(iOS)
@@ -90,6 +93,14 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(frame.isMainFrame && ShellOrigin.matches(origin) ? .grant : .deny)
     }
+
+    #if DEBUG
+    /// The device checks' probe and driver (DebugProbe.swift, DebugDriver.swift), once the page has loaded.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if DebugProbe.wanted { DebugProbe.run(in: webView) }
+        DebugDriver.run(in: webView)
+    }
+    #endif
 
     #if os(macOS)
     /// The Mac's WebView shows no file picker by itself for <input type=file>.

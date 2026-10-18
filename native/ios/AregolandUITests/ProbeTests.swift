@@ -1,0 +1,31 @@
+import XCTest
+
+/// The measurements inside the started page (cover sheet 3375t): the app is
+/// started with `-KZProbe`, the Debug shell lays the probe's answer over the
+/// page as one line (DebugProbe.swift), and this test reads it back, prints
+/// it for the job's log and checks it: a secure context with WebCrypto, and
+/// the CSP holding on the custom scheme (an inline script does not run).
+final class ProbeTests: XCTestCase {
+
+    func testPageMeasurements() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-KZProbe"]
+        app.launch()
+        let line = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'KZPROBE ' OR value BEGINSWITH 'KZPROBE '")).firstMatch
+        let found = line.waitForExistence(timeout: 60)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "probe"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(found, "no probe line after 60 s")
+        let text = line.label.hasPrefix("KZPROBE ") ? line.label : (line.value as? String ?? "")
+        print(text)
+        let json = try XCTUnwrap(text.dropFirst("KZPROBE ".count).data(using: .utf8))
+        let r = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        XCTAssertEqual(r["secure"] as? Bool, true, "not a secure context")
+        XCTAssertEqual(r["aesgcm"] as? Bool, true, "WebCrypto AES-GCM failed")
+        XCTAssertEqual(r["ecdh"] as? Bool, true, "WebCrypto ECDH failed")
+        XCTAssertEqual(r["inlineScriptRan"] as? Bool, false, "the CSP let an inline script run")
+    }
+}

@@ -10,8 +10,9 @@ simulator:
 
 | Job | What it does |
 | --- | --- |
-| `ios-device` | builds, signs for development, installs on the iPhone at the Mac, launch check + screenshot |
-| `mac-build` | the same for the Mac itself |
+| `ios-device` | builds, signs for development, installs on the iPhone at the Mac, launch check + screenshot; `ios-device probe` measures inside the page instead (below) |
+| `mac-build` | the same for the Mac itself, as UI tests: launch check and page probe; `mac-build drive` runs the account flow instead |
+| `apple-pair` | the Mac app makes an account, the iPhone app joins it as a second device (both driven, see below) |
 | `ios-upload` / `mac-upload` | archive, store signing, upload to App Store Connect |
 | `mac-direct` | Developer ID signed, notarized `.dmg` for our own download |
 | `asc-builds` | what App Store Connect made of the uploads |
@@ -22,3 +23,26 @@ icon set from `desktop/src-tauri/icons/icon.png`; the web bundle, the shim and
 the CSP are put into the app by `scripts/embed-web-bundle.sh`. Signing goes
 only through the App Store Connect API key named in the Mac's `$KZ_CONFIG`.
 Minimum: iOS 16, macOS 13.
+
+**The page probe** (3375t): a Debug build started with `-KZProbe` measures
+inside the running page what no one can check by hand on the devices —
+a secure context with WebCrypto (ECDH, AES-GCM, Ed25519) under
+`aregoland://app.localhost`, and the CSP holding on the custom scheme (an
+inline script must not run) — and prints one `KZPROBE {…}` line
+(`AregolandShell/DebugProbe.swift`). On the Mac the UI test `ProbeTests`
+reads and checks it; on the iPhone the job reads the app's console, because
+the iPhone's UI-test automation mode does not come up over ssh. Release
+builds do not contain the probe.
+
+**The page driver** (3375cc): a Debug build started with
+`-KZFresh YES -KZDrive <scenario>` starts as a new device (in-memory website
+data, no app store folder) and walks the scenario inside the page — steps found
+by their visible German text, each printed as `KZSTEP <n> ok|skipped|missing`,
+the end as `KZDRIVE ok|fail …`, also laid over the page
+(`AregolandShell/DebugDriver.swift`). Scenarios: `account` (a new account to
+the start page), `pairhost` and `pairjoin` (the two sides of pairing; values
+the other side shows come in through the job). Run by `ios-device drive
+[account]`, `mac-build drive` (UI test `DriveTests`) and `apple-pair`. Every
+flag carries a value: on the Mac a bare word after a flag pair is read as a
+file to open, and the app then opens no window. Every run leaves one test
+account on the server.

@@ -1,0 +1,60 @@
+#if DEBUG
+import WebKit
+
+/// The measuring probe of the device checks (cover sheet 3375t) — Debug builds
+/// only, and only when the app is started with `-KZProbe` (the UI test and
+/// devices/ios-probe.sh do that). It measures inside the started page what
+/// nobody can check by hand on the iPhone or the Mac: WebCrypto under
+/// `aregoland://app.localhost` (a secure context?), and whether the CSP from
+/// tauri.conf.json really holds on the custom scheme (an inline script must
+/// not run). The answer is printed (`KZPROBE {…}`, the device console) and laid
+/// over the page as one line of text the UI test reads.
+enum DebugProbe {
+    static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-KZProbe") }
+
+    static func run(in webView: WKWebView) {
+        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): print("KZPROBE \(value as? String ?? "\(String(describing: value))")")
+            case .failure(let error): print("KZPROBE {\"probeError\":\"\(error.localizedDescription)\"}")
+            }
+        }
+    }
+
+    private static let script = """
+    const r = { origin: location.origin, secure: window.isSecureContext, subtle: !!(window.crypto && crypto.subtle) };
+    try {
+        const ec = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+        r.ecdh = !!ec.privateKey;
+        const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const box = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, new TextEncoder().encode('kz'));
+        r.aesgcm = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aes, box)) === 'kz';
+        r.ed25519 = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign']).then(() => true, () => false);
+    } catch (e) { r.cryptoError = String(e); }
+    try {
+        const head = await fetch(location.origin + '/', { cache: 'no-store' });
+        r.csp = head.headers.get('content-security-policy');
+    } catch (e) { r.cspFetchError = String(e); }
+    const violations = [];
+    document.addEventListener('securitypolicyviolation', (e) => violations.push(e.violatedDirective));
+    window.__kzInline = false;
+    const inline = document.createElement('script');
+    inline.textContent = 'window.__kzInline = true';
+    document.head.appendChild(inline);
+    await new Promise((done) => setTimeout(done, 300));
+    r.inlineScriptRan = window.__kzInline;
+    r.violations = violations;
+    r.foreignScripts = [...document.scripts].filter((s) => s.src && new URL(s.src).origin !== location.origin).length;
+    r.mediaDevices = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    r.indexedDB = !!window.indexedDB;
+    r.bridge = !!window.__TAURI_INTERNALS__;
+    const line = document.createElement('div');
+    line.setAttribute('role', 'status');
+    line.textContent = 'KZPROBE ' + JSON.stringify(r);
+    line.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#fff;color:#000;font:11px monospace;word-break:break-all;padding:6px';
+    document.body.appendChild(line);
+    return JSON.stringify(r);
+    """
+}
+#endif
