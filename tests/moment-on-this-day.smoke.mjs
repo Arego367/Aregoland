@@ -76,6 +76,18 @@ console.log("── 3) Nie mehr zeigen, und wieder zeigen ──");
   expect("ein unlesbarer Eintrag faellt beim Lesen weg", day.loadOnThisDayHidden(), [{ kind: "moment", id: "a2025", year: 2025 }]);
 }
 
+console.log("── 3b) Ordner nie mehr zeigen (1490bg) ──");
+{
+  store.delete("aregoland_moments_on_this_day_hidden");
+  const albumOf = (id) => (id === "c2019" ? "Herbstferien" : null);
+  ok("ein Album ausblenden", day.hideOnThisDay({ kind: "album", name: "Herbstferien" }));
+  const years = day.momentsOnThisDay(all, TODAY, day.loadOnThisDayHidden(), albumOf);
+  expect("2019 lag nur im Album und fehlt", years.map((y) => y.year), [2025, 2014]);
+  expect("ohne Album-Auskunft bleibt es", day.momentsOnThisDay(all, TODAY, day.loadOnThisDayHidden()).map((y) => y.year), [2025, 2019, 2014]);
+  ok("„Zeigen“", day.showOnThisDayAgain({ kind: "album", name: "herbstferien" }));
+  expect("zurueck", day.momentsOnThisDay(all, TODAY, day.loadOnThisDayHidden(), albumOf).map((y) => y.year), [2025, 2019, 2014]);
+}
+
 console.log("── 4) Ab Werk an ──");
 {
   store.delete("aregoland_moments_on_this_day");

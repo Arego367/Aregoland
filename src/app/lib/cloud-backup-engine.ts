@@ -291,7 +291,7 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
     ],
   },
   // 1490bi: the recipient lists the feed entries point at — without them a restored entry had nobody.
-  kreis: { keys: ['aregoland_moments', 'aregoland_moments_recipients'] },
+  kreis: { keys: ['aregoland_moments', 'aregoland_moments_recipients', 'aregoland_moments_labels'] },
   // Tagebuch: Einträge (Text/Stimmung/Datum) + eigene tägliche Fragen. Die Fotos
   // und Sprachnotizen liegen in der IndexedDB und kommen über die Binär-Quelle
   // derselben Kategorie mit (`diaryBinarySource`, angemeldet in `cloud-backup-sources`).

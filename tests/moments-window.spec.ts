@@ -149,3 +149,81 @@ test('Alle Momente: An diesem Tag', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(host.getByRole('button', { name: /An diesem Tag/ })).toHaveCount(0);
 });
+
+/**
+ * 1490bg: „Nur bei dir" — choose moments, „Ganzen Tag dazu", „Als Album"; in
+ * the full view the album, a free name and a tag; the filters Alben, Personen,
+ * Stichwörter and the search find them; „An diesem Tag" offers „Ordner nie mehr
+ * zeigen" for a day that lies in an album.
+ */
+test('Alle Momente: albums, people, tags', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/moments-window.mount.ts');
+    await (m as never as { mountOnThisDay: () => Promise<void> }).mountOnThisDay();
+  });
+  const host = page.locator('#tmp-1490bc');
+  const { y1, month } = await page.evaluate(() => {
+    const n = new Date();
+    return { y1: n.getFullYear() - 1, month: new Intl.DateTimeFormat('de', { month: 'long' }).format(n) };
+  });
+  await host.getByRole('button', { name: /Kegelclub/ }).first().click();
+  await host.getByRole('button', { name: 'Alle Momente' }).click();
+  await host.getByRole('button', { name: new RegExp(`^${y1}.*Momente`) }).click();
+  await host.getByRole('button', { name: new RegExp(`^${month}.*2 Momente`) }).click();
+
+  // Choose one, then the whole day: both of that day.
+  await host.getByRole('button', { name: 'Auswählen' }).click();
+  const choose = host.getByRole('button', { name: 'Beitrag von Ben auswählen' });
+  await expect(choose).toHaveCount(2);
+  await choose.first().click();
+  await expect(host.getByText('Ein Moment ausgewählt')).toBeVisible();
+  await host.getByRole('button', { name: 'Ganzen Tag dazu' }).click();
+  await expect(host.getByText('2 ausgewählt')).toBeVisible();
+  await host.getByRole('button', { name: 'Als Album' }).click();
+  const albumSheet = page.getByRole('dialog');
+  await expect(albumSheet.getByText('Neues Album aus 2 Momenten')).toBeVisible();
+  await albumSheet.getByLabel('Name des Albums').fill('Herbstferien');
+  await albumSheet.getByRole('button', { name: 'Album anlegen' }).click();
+  // The answer is the album itself.
+  await expect(host.getByText('Herbstferien').first()).toBeVisible();
+  const tiles = host.getByRole('button', { name: 'Beitrag von Ben öffnen' });
+  await expect(tiles).toHaveCount(2);
+
+  // The full view: the album row, a free name, a tag.
+  await tiles.first().click();
+  const view = page.getByRole('dialog');
+  await expect(view.getByText('Nur bei dir')).toBeVisible();
+  await expect(view.getByRole('button', { name: 'Herbstferien' })).toBeVisible();
+  await view.getByRole('button', { name: 'Wer ist drauf?' }).click();
+  const people = page.getByRole('dialog').last();
+  await people.getByLabel('Anderer Name').fill('Uropa Hasan');
+  await people.getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(page.getByRole('button', { name: '„Uropa Hasan“ entfernen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stichwort', exact: true }).last().click();
+  const tagSheet = page.getByRole('dialog').last();
+  await tagSheet.getByLabel('Neues Stichwort').fill('Ausflug');
+  await tagSheet.getByRole('button', { name: 'Stichwort setzen' }).click();
+  await expect(page.getByRole('button', { name: '„Ausflug“ entfernen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The filters and the search find them.
+  await host.getByRole('radio', { name: 'Personen' }).click();
+  await host.getByRole('button', { name: /Uropa Hasan/ }).click();
+  await expect(host.getByText('Alle Momente, an denen du „Uropa Hasan“ markiert hast.')).toBeVisible();
+  await expect(tiles).toHaveCount(1);
+  await host.getByRole('button', { name: 'Suchen' }).click();
+  await host.getByRole('searchbox').fill('aus');
+  await host.getByRole('button', { name: 'Ausflug' }).click();
+  await expect(tiles).toHaveCount(1);
+  await host.getByRole('radio', { name: 'Alben' }).click();
+  await expect(host.getByRole('button', { name: /Herbstferien/ })).toBeVisible();
+  const stored = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_labels') ?? '{}'));
+  expect(stored.albums.map((a: { name: string }) => a.name)).toEqual(['Herbstferien']);
+
+  // „An diesem Tag": that day lies in the album — „Ordner nie mehr zeigen".
+  await host.getByRole('radio', { name: 'Alle' }).click();
+  await host.getByRole('button', { name: /An diesem Tag/ }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Album „Herbstferien“ nie mehr zeigen' })).toBeVisible();
+});

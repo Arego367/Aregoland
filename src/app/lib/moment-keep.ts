@@ -30,7 +30,7 @@
  * losing it costs a new announcement, never a cleanup without one.
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey, placeLocal, readLocal } from "@/app/lib/local-store";
 import { readMomentMediaFlag, writeMomentMediaFlag, getMomentMedia } from "@/app/lib/moment-media";
 import { readAllArchivedMoments } from "@/app/lib/moment-archive";
 import {
@@ -115,7 +115,8 @@ export function loadMomentKeepRule(): MomentKeepRule {
 export function saveMomentKeepRule(rule: MomentKeepRule): boolean {
   const groups: Record<string, MomentKeepGroup> = {};
   for (const [id, v] of Object.entries(rule.groups)) if (v !== "same") groups[id] = v;
-  const ok = writeLocal(RULE_KEY, JSON.stringify({ ...rule, groups }));
+  // Placed counts, shelf included (0.48): it reads back, is retried, and the storage notice tells the person.
+  const ok = placeLocal(RULE_KEY, JSON.stringify({ ...rule, groups })) !== "nowhere";
   if (ok) {
     // A changed rule ends the announced round: it was announced for the old rule.
     // The next one comes with its own announcement (no pause — the person acted).

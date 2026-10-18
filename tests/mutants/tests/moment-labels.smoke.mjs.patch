@@ -1,0 +1,11 @@
+--- a/src/app/lib/moment-labels.ts
++++ b/src/app/lib/moment-labels.ts
+@@ -133,7 +133,7 @@
+ 
+ /** Tags that are not album names — what the „Stichwort" row and the „Stichwörter" view show. */
+ export function momentPlainTags(momentId: string, state: LabelsState = loadMomentLabelsState()): string[] {
+-  return (state.moments[momentId]?.tags ?? []).filter((t) => !isAlbumName(state, t));
++  return state.moments[momentId]?.tags ?? [];
+ }
+ 
+ function withTag(state: LabelsState, ids: readonly string[], word: string): LabelsState {

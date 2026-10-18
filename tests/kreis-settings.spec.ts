@@ -90,7 +90,7 @@ test('Einstellungen › Kreis: An diesem Tag', async ({ page }) => {
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await expect(host.getByText('18. Oktober 2019')).toBeVisible();
   await host.getByRole('button', { name: '18. Oktober 2019 wieder zeigen' }).click();
-  await expect(host.getByText('Nichts. Im Rückblick tippst du auf das Auge an einem Bild oder an einem Tag.')).toBeVisible();
+  await expect(host.getByText('Nichts. Im Rückblick tippst du auf das Auge an einem Bild, einem Tag oder einem Ordner.')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_on_this_day_hidden'))).toBe('[]');
   await sw.click();
   await expect(sw).toHaveAttribute('aria-checked', 'false');

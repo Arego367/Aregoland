@@ -5,6 +5,11 @@ import { useTranslation } from "@/i18n/react";
 import {
   Archive,
   Award,
+  BookImage,
+  Lock,
+  Search,
+  SquareCheck,
+  Tag,
   Baby,
   BarChart3,
   CalendarDays,
@@ -48,6 +53,26 @@ import NoticeBox from "./NoticeBox";
 import Breadcrumb from "./Breadcrumb";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import StatusCard from "./StatusCard";
+import { loadContacts } from "@/app/auth/contacts";
+import {
+  addMomentPerson,
+  addMomentTag,
+  createMomentAlbum,
+  idsWithPerson,
+  idsWithTag,
+  loadMomentLabelsState,
+  markedPeople,
+  momentAlbum,
+  momentLabels,
+  momentPlainTags,
+  MOMENT_LABELS_EVENT,
+  personKey,
+  removeMomentPerson,
+  removeMomentTag,
+  searchMomentLabels,
+  usedTags,
+  type MomentPerson,
+} from "@/app/lib/moment-labels";
 import {
   hideOnThisDay,
   loadOnThisDayHidden,
@@ -1240,6 +1265,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, []);
   /** 1490bc: the window „Alle Momente" of the open group. */
   const [momentsWindowOpen, setMomentsWindowOpen] = useState(false);
+  // 1490bg: the window opened at an album, a person or a tag (from the full view's „Nur bei dir").
+  const [momentsOpenAt, setMomentsOpenAtState] = useState<MomentsOpenAt | null>(null);
+  const setMomentsOpenAt = (at: { filter: MomentsFilter; key: string }) => {
+    setMomentsOpenAtState({ ...at, nonce: Date.now() });
+    setMomentsWindowOpen(true);
+  };
   /**
    * 1490bc: the open group's moments in the cold archive — read once when the
    * group opens, again when the feed changes (the drain moves moments there)
@@ -1824,6 +1855,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         archived={groupArchive?.groupId === openGroup.id ? groupArchive.moments : null}
         archiveFailed={groupArchive?.groupId === openGroup.id && groupArchive.failed}
         onOpenMoment={openMoment}
+        openAt={momentsOpenAt}
       />
       ) : openGroup ? (
       <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
@@ -2561,6 +2593,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             )}
             {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
             <InlineError>{momentError?.where === `heart:${live.id}` ? momentError.text : null}</InlineError>
+
+            {/* 1490bg (0.1.105): what only this person sees about the moment. */}
+            {identity && !isMomentRemoved(live) && (
+              <MomentOwnBox
+                moment={live}
+                onOpenAlbum={(name) => { setMomentView(null); setMomentsOpenAt({ filter: "albums", key: name }); }}
+              />
+            )}
 
             {/* Kommentare — Insert-only, Union per Id. */}
             <div className="space-y-2">
@@ -5923,6 +5963,8 @@ const MOMENTS_ORDER_KEY = localKey("aregoland_moments_order", {
 });
 
 type MomentsFilter = "all" | "albums" | "people" | "tags";
+/** 1490bg: where the window opens — a filter and the album, person key or tag inside it. */
+type MomentsOpenAt = { filter: MomentsFilter; key: string; nonce: number };
 type MomentsOrder = "years" | "months" | "weeks";
 type MomentsLevel = null | { year: number } | { year: number; month: number } | { weekKey: string };
 
@@ -5972,15 +6014,40 @@ function useGrowingCount(total: number, resetKey: string): [number, (el: HTMLEle
  * Nichts davon geht an einen Server — der kalte Bestand liegt auf diesem Gerät
  * (und in der eigenen Wolke, 11.39).
  */
-function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
+function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment, openAt }: {
   warm: Moment[];
   /** `null` = wird noch gelesen. */
   archived: Moment[] | null;
   archiveFailed: boolean;
   onOpenMoment: (m: Moment, archived: boolean) => void;
+  /** 1490bg: open at an album, a person or a tag (the full view's „Nur bei dir"). */
+  openAt?: MomentsOpenAt | null;
 }) {
   const { t, i18n } = useTranslation();
-  const [filter, setFilter] = useState<MomentsFilter>("all");
+  const [filter, setFilter] = useState<MomentsFilter>(openAt?.filter ?? "all");
+  // 1490bg: the album, person or tag opened inside a filter.
+  const [filterKey, setFilterKey] = useState<string | null>(openAt?.key ?? null);
+  useEffect(() => {
+    if (!openAt) return;
+    setFilter(openAt.filter);
+    setFilterKey(openAt.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new jump comes with a new nonce
+  }, [openAt?.nonce]);
+  const labelsTick = useMomentLabelsTick();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the tick is the change signal of the labels
+  const labels = useMemo(() => loadMomentLabelsState(), [labelsTick]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  // 1490bg: „Auswählen" — `null` when not choosing; insertion order keeps the last tapped one last.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [labelSheet, setLabelSheet] = useState<"album" | "tag" | null>(null);
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const toggleSelected = (id: string) => setSelected((cur) => {
+    const next = new Set(cur ?? []);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const go = (f: MomentsFilter, key: string | null) => { setFilter(f); setFilterKey(key); setLevel(null); setSearchOpen(false); setQuery(""); };
   const [size, setSizeState] = useState<"large" | "small">(() => (readLocal(MOMENTS_TILE_SIZE_KEY) === "small" ? "small" : "large"));
   const setSize = (v: "large" | "small") => { setSizeState(v); writeLocal(MOMENTS_TILE_SIZE_KEY, v); };
   const [order, setOrderState] = useState<MomentsOrder>(() => {
@@ -6003,6 +6070,19 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
   const archivedIds = useMemo(() => new Set((archived ?? []).map((m) => m.id)), [archived]);
   const warmIds = useMemo(() => new Set(warm.map((m) => m.id)), [warm]);
   const openOne = (m: Moment) => onOpenMoment(m, !warmIds.has(m.id) && archivedIds.has(m.id));
+  // In „Auswählen" a tap chooses instead of opening.
+  const tapTile = (m: Moment) => (selected ? toggleSelected(m.id) : openOne(m));
+  const wholeDay = () => {
+    const last = selected ? [...selected].pop() : undefined;
+    const ref = last ? all.find((x) => x.m.id === last) : undefined;
+    if (!ref) return;
+    const day = new Date(ref.at).toDateString();
+    setSelected((cur) => {
+      const next = new Set(cur ?? []);
+      for (const x of all) if (new Date(x.at).toDateString() === day) next.add(x.m.id);
+      return next;
+    });
+  };
 
   const monthName = useMemo(() => new Intl.DateTimeFormat(i18n.language, { month: "long" }), [i18n.language]);
   const monthYear = useMemo(() => new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }), [i18n.language]);
@@ -6076,19 +6156,60 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
     periods = [...weeks.entries()].map(([key, e]) => ({ key, label: weekLabel(e.year, e.week), moments: e.moments, open: () => setLevel({ weekKey: key }) }));
   }
 
-  const listKey = `${filter}|${order}|${JSON.stringify(level)}`;
+  // 1490bg: the label views — albums, people, tags, each with its moments in this group.
+  const momentsWith = (ids: Set<string>) => allMoments.filter((m) => ids.has(m.id));
+  let labelGrid: Moment[] | null = null;
+  let labelCrumb: { root: string; here: string; line?: string } | null = null;
+  const albums = filter === "albums" ? labels.albums
+    .map((a) => ({ album: a, moments: momentsWith(idsWithTag(a.name, labels)) }))
+    .filter((x) => x.moments.length > 0) : [];
+  const people = filter === "people" ? markedPeople(labels)
+    .map((p) => ({ person: p, moments: momentsWith(idsWithPerson(personKey(p), labels)) }))
+    .filter((x) => x.moments.length > 0) : [];
+  const tags = filter === "tags" ? usedTags(labels)
+    .map((tag) => ({ tag, moments: momentsWith(idsWithTag(tag, labels)) }))
+    .filter((x) => x.moments.length > 0) : [];
+  if (filter === "albums" && filterKey) {
+    const a = albums.find((x) => x.album.name === filterKey);
+    labelGrid = a?.moments ?? [];
+    labelCrumb = { root: t("kreis.momentsFilterAlbums"), here: filterKey, line: a ? `${monthYear.format(new Date(a.moments[0].createdAt))} · ${count(a.moments.length)}` : undefined };
+  } else if (filter === "people" && filterKey) {
+    const p = people.find((x) => personKey(x.person) === filterKey);
+    const name = p ? personLabel(p.person) : "";
+    labelGrid = p?.moments ?? [];
+    labelCrumb = { root: t("kreis.momentsFilterPeople"), here: name, line: t("kreis.peopleViewLine", { name }) };
+  } else if (filter === "tags" && filterKey) {
+    labelGrid = tags.find((x) => x.tag === filterKey)?.moments ?? [];
+    labelCrumb = { root: t("kreis.momentsFilterTags"), here: filterKey };
+  }
+  const found = searchOpen ? searchMomentLabels(query, labels) : null;
+
+  const listKey = `${filter}|${filterKey}|${order}|${JSON.stringify(level)}`;
   const [shownPeriods, periodSentinel] = useGrowingCount(periods?.length ?? 0, listKey);
   const [shownGrid, gridSentinel] = useGrowingCount(grid?.length ?? 0, listKey);
+  const [shownLabelGrid, labelGridSentinel] = useGrowingCount(labelGrid?.length ?? 0, listKey);
   const filterEmpty = filter === "albums" ? t("kreis.momentsAlbumsEmpty") : filter === "people" ? t("kreis.momentsPeopleEmpty") : t("kreis.momentsTagsEmpty");
+  const filterHint = filter === "albums" ? t("kreis.albumsHint") : filter === "people" ? t("kreis.peopleHint") : t("kreis.tagsHint");
+  const gridClass = `grid gap-1 ${size === "large" ? "grid-cols-2" : "grid-cols-4"}`;
+  const tile = (m: Moment) => (
+    <MomentSquareTile key={m.id} moment={m} onOpen={() => tapTile(m)} selected={selected ? selected.has(m.id) : undefined} />
+  );
+  const selectedIds = selected ? [...selected] : [];
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className={`flex-none border-b border-line ${SCREEN_EDGE} py-2 space-y-2`}>
+        {selected ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-fg" aria-live="polite">{t("kreis.selectedCount", { count: selected.size })}</span>
+            <Button variant="secondary" size="sm" onClick={() => setSelected(null)}>{t("kreis.selectDone")}</Button>
+          </div>
+        ) : (
         <div className="flex items-center gap-2 overflow-x-auto">
           <ChoicePills<MomentsFilter>
             ariaLabel={t("kreis.momentsFilterAria")}
             value={filter}
-            onChange={(v) => { setFilter(v); setLevel(null); }}
+            onChange={(v) => go(v, null)}
             options={[
               { value: "all", label: t("kreis.momentsFilterAll") },
               { value: "albums", label: t("kreis.momentsFilterAlbums") },
@@ -6101,16 +6222,59 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
             {t("kreis.momentsMapLater")}
           </span>
           {/* 1490bq: das Zahnrad — Einstellungen › Kreis mit „Momente aufbewahren" offen (0.1.61). */}
+          {/* 1490bg: Suchen und Auswählen, dann das Zahnrad (0.1.105). */}
           <Button
             variant="ghost"
             size="icon"
             className="shrink-0 ms-auto"
+            aria-label={t("kreis.momentsSearchAria")}
+            aria-expanded={searchOpen}
+            onClick={() => { setSearchOpen((v) => !v); setQuery(""); }}
+          >
+            <Search size={18} aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            aria-label={t("kreis.momentsSelectAria")}
+            onClick={() => { setSelected(new Set()); setSearchOpen(false); }}
+          >
+            <SquareCheck size={18} aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
             aria-label={t("kreis.momentsKeepSettingsAria")}
             onClick={() => window.dispatchEvent(new Event(OPEN_MOMENT_KEEP_EVENT))}
           >
             <Settings2 size={18} aria-hidden="true" />
           </Button>
         </div>
+        )}
+        {searchOpen && !selected && (
+          <div className="space-y-2">
+            <TextField form="search" ariaLabel={t("kreis.momentsSearchAria")} value={query} onChange={setQuery} placeholder={t("kreis.momentsSearchPlaceholder")} autoFocus />
+            {found && query.trim() && (
+              found.albums.length + found.people.length + found.tags.length === 0 ? (
+                <p className="text-xs text-fg-muted">{t("kreis.momentsSearchNothing")}</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {found.albums.map((a) => (
+                    <Button key={`a:${a.name}`} variant="secondary" size="sm" onClick={() => go("albums", a.name)}><BookImage size={14} aria-hidden="true" />{a.name}</Button>
+                  ))}
+                  {found.people.map((p) => (
+                    <Button key={`p:${personKey(p)}`} variant="secondary" size="sm" onClick={() => go("people", personKey(p))}><UsersRound size={14} aria-hidden="true" />{personLabel(p)}</Button>
+                  ))}
+                  {found.tags.map((tag) => (
+                    <Button key={`t:${tag}`} variant="secondary" size="sm" onClick={() => go("tags", tag)}><Tag size={14} aria-hidden="true" />{tag}</Button>
+                  ))}
+                </div>
+              )
+            )}
+          </div>
+        )}
         {filter === "all" && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             {!level ? (
@@ -6143,10 +6307,65 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3">
           {archiveFailed && <NoticeBox tone="warning">{t("kreis.momentsArchiveFailed")}</NoticeBox>}
-          {filter === "all" && !level && <MomentKeepNoticeCard />}
-          {filter === "all" && !level && <OnThisDayCard moments={allMoments} onOpenMoment={openOne} />}
-          {filter !== "all" ? (
-            <p className="text-sm text-fg-muted">{filterEmpty}</p>
+          {filter === "all" && !level && !selected && <MomentKeepNoticeCard />}
+          {filter === "all" && !level && !selected && <OnThisDayCard moments={allMoments} onOpenMoment={openOne} />}
+          {filter !== "all" && labelCrumb ? (
+            <>
+              <Breadcrumb
+                ariaLabel={t("kreis.momentsPathAria")}
+                items={[{ id: "root", label: labelCrumb.root }, { id: "here", label: labelCrumb.here }]}
+                onNavigate={(i) => { if (i === 0) setFilterKey(null); }}
+              />
+              {labelCrumb.line && <p className="text-xs text-fg-muted">{labelCrumb.line}</p>}
+              <div className={gridClass}>{(labelGrid ?? []).slice(0, shownLabelGrid).map(tile)}</div>
+              {labelGrid && shownLabelGrid < labelGrid.length && <div ref={labelGridSentinel} className="h-px" aria-hidden="true" />}
+            </>
+          ) : filter !== "all" ? (
+            <>
+              {filter === "albums" && albums.length > 0 && (
+                <div className="grid grid-cols-2 gap-3">
+                  {albums.map(({ album, moments }) => (
+                    <MomentPeriodTile
+                      key={album.name}
+                      label={album.name}
+                      countLabel={`${monthYear.format(new Date(moments[0].createdAt))} · ${count(moments.length)}`}
+                      moments={moments}
+                      onOpen={() => setFilterKey(album.name)}
+                    />
+                  ))}
+                </div>
+              )}
+              {filter === "people" && people.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {people.map(({ person, moments }) => (
+                    <button
+                      key={personKey(person)}
+                      type="button"
+                      onClick={() => setFilterKey(personKey(person))}
+                      className="flex flex-col items-center gap-1 rounded-xl p-2 text-xs text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
+                    >
+                      <InitialBubble name={personLabel(person)} tone={toneForId(person.deviceId ?? person.name)} />
+                      <span className="truncate max-w-full">{personLabel(person)}</span>
+                      <span className="text-[11px] text-fg-muted">{count(moments.length)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {filter === "tags" && tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map(({ tag, moments }) => (
+                    <Button key={tag} variant="secondary" onClick={() => setFilterKey(tag)} aria-label={`${tag}, ${count(moments.length)}`}>
+                      <Tag size={14} aria-hidden="true" />
+                      {tag}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {((filter === "albums" && !albums.length) || (filter === "people" && !people.length) || (filter === "tags" && !tags.length)) && (
+                <p className="text-sm text-fg-muted">{filterEmpty}</p>
+              )}
+              <p className="flex items-center gap-1.5 text-xs text-fg-muted"><Lock size={12} aria-hidden="true" />{filterHint}</p>
+            </>
           ) : all.length === 0 ? (
             archived === null ? null : <p className="text-sm text-fg-muted">{t("kreis.momentsEmpty")}</p>
           ) : (
@@ -6168,9 +6387,7 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
               {periods && shownPeriods < periods.length && <div ref={periodSentinel} className="h-px" aria-hidden="true" />}
               {grid && (
                 <div className={`grid gap-1 ${size === "large" ? "grid-cols-2" : "grid-cols-4"}`}>
-                  {grid.slice(0, shownGrid).map((m) => (
-                    <MomentSquareTile key={m.id} moment={m} onOpen={() => openOne(m)} />
-                  ))}
+                  {grid.slice(0, shownGrid).map(tile)}
                 </div>
               )}
               {grid && shownGrid < grid.length && <div ref={gridSentinel} className="h-px" aria-hidden="true" />}
@@ -6178,6 +6395,43 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
           )}
         </div>
       </div>
+      {/* 1490bg: „Auswählen" — the bar for the chosen moments (0.1.105). */}
+      {selected && (
+        <div className={`flex-none border-t border-line bg-surface ${SCREEN_EDGE} py-2 space-y-2`}>
+          <Button variant="secondary" size="sm" disabled={!selected.size} onClick={wholeDay}>{t("kreis.selectWholeDay")}</Button>
+          <div className="flex gap-2">
+            <Button variant="primary" block disabled={!selected.size} onClick={() => setLabelSheet("album")}>
+              <BookImage size={16} aria-hidden="true" />
+              {t("kreis.selectAsAlbum")}
+            </Button>
+            <Button variant="secondary" block disabled={!selected.size} onClick={() => setLabelSheet("tag")}>
+              <Tag size={16} aria-hidden="true" />
+              {t("kreis.ownBoxTag")}
+            </Button>
+          </div>
+          <InlineError>{labelError}</InlineError>
+        </div>
+      )}
+      <MomentTagSheet
+        open={labelSheet !== null}
+        album={labelSheet === "album"}
+        title={labelSheet === "album" ? t("kreis.albumSheetTitle", { count: selectedIds.length }) : t("kreis.tagSheetTitle", { count: selectedIds.length })}
+        hint={labelSheet === "album" ? t("kreis.albumSheetHint") : t("kreis.tagSheetHint")}
+        onClose={() => setLabelSheet(null)}
+        onSet={(word) => {
+          if (labelSheet === "album") {
+            const album = createMomentAlbum(word, selectedIds);
+            if (!album) { setLabelError(t("kreis.settings.keepNotSaved")); return; }
+            setLabelError(null); setLabelSheet(null); setSelected(null);
+            go("albums", album.name);
+          } else {
+            if (!addMomentTag(selectedIds, word)) { setLabelError(t("kreis.settings.keepNotSaved")); return; }
+            const tag = usedTags().find((x) => x.trim().toLocaleLowerCase() === word.trim().toLocaleLowerCase()) ?? word.trim();
+            setLabelError(null); setLabelSheet(null); setSelected(null);
+            go("tags", tag);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -6269,6 +6523,184 @@ function MomentKeepNoticeCard() {
   );
 }
 
+/** 1490bg: re-reads the labels whenever they change. */
+function useMomentLabelsTick(): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((n) => n + 1);
+    window.addEventListener(MOMENT_LABELS_EVENT, on);
+    window.addEventListener("storage", on);
+    return () => { window.removeEventListener(MOMENT_LABELS_EVENT, on); window.removeEventListener("storage", on); };
+  }, []);
+  return tick;
+}
+
+/** The name a marked person shows: a contact by the label the app gives it, a free name as written. */
+function personLabel(p: MomentPerson): string {
+  return p.deviceId ? momentAuthorLabel(p.deviceId, p.name as ShareableName) : p.name;
+}
+
+/**
+ * 1490bg (0.1.105): the box „Nur bei dir" in the full view — Personen (by
+ * hand: a contact or a free name), Stichwort, Album (leads to it), Datum. All of
+ * it stays on this phone and in the own cloud's backup; nobody else sees it.
+ * Place and „aus der Aufnahme" come with the share sheet's piece (1490bu).
+ */
+function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (name: string) => void }) {
+  const { t } = useTranslation();
+  const tick = useMomentLabelsTick();
+  const [sheet, setSheet] = useState<"people" | "tag" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the tick is the change signal of the labels
+  const state = useMemo(() => loadMomentLabelsState(), [tick]);
+  const people = momentLabels(moment.id, state).people ?? [];
+  const tags = momentPlainTags(moment.id, state);
+  const album = momentAlbum(moment.id, state);
+  const date = formatWireDate(moment.createdAt, { day: "numeric", month: "long", year: "numeric" });
+  const done = (ok: boolean) => { setError(ok ? null : t("kreis.settings.keepNotSaved")); return ok; };
+  const row = (label: string, children: ReactNode) => (
+    <div className="flex items-start gap-3">
+      <span className="w-20 shrink-0 pt-1.5 text-xs text-fg-muted">{label}</span>
+      <div className="min-w-0 flex-1 flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 p-3 space-y-2">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-fg-muted">
+        <Lock size={12} aria-hidden="true" />
+        {t("kreis.ownBoxTitle")}
+      </p>
+      {row(t("kreis.ownBoxPeople"), (
+        <>
+          {people.map((p) => (
+            <Button key={personKey(p)} variant="soft" size="sm" aria-label={t("kreis.ownBoxRemoveAria", { name: personLabel(p) })} onClick={() => done(removeMomentPerson(moment.id, p))}>
+              {personLabel(p)}
+              <X size={14} aria-hidden="true" />
+            </Button>
+          ))}
+          <Button variant="secondary" size="sm" onClick={() => setSheet("people")}>
+            <Plus size={14} aria-hidden="true" />
+            {t("kreis.ownBoxWho")}
+          </Button>
+        </>
+      ))}
+      {row(t("kreis.ownBoxTag"), (
+        <>
+          {tags.map((tag) => (
+            <Button key={tag} variant="soft" size="sm" aria-label={t("kreis.ownBoxRemoveAria", { name: tag })} onClick={() => done(removeMomentTag(moment.id, tag))}>
+              {tag}
+              <X size={14} aria-hidden="true" />
+            </Button>
+          ))}
+          <Button variant="secondary" size="sm" onClick={() => setSheet("tag")}>
+            <Plus size={14} aria-hidden="true" />
+            {t("kreis.ownBoxTag")}
+          </Button>
+        </>
+      ))}
+      {album && row(t("kreis.ownBoxAlbum"), (
+        <Button variant="secondary" size="sm" onClick={() => onOpenAlbum(album.name)}>
+          <BookImage size={14} aria-hidden="true" />
+          {album.name}
+        </Button>
+      ))}
+      {date && row(t("kreis.ownBoxDate"), <span className="pt-1.5 text-sm text-fg">{date}</span>)}
+      <InlineError>{error}</InlineError>
+      <MomentPeopleSheet
+        open={sheet === "people"}
+        onClose={() => setSheet(null)}
+        onPick={(p) => { if (done(addMomentPerson(moment.id, p))) setSheet(null); }}
+      />
+      <MomentTagSheet
+        open={sheet === "tag"}
+        title={t("kreis.ownBoxTag")}
+        onClose={() => setSheet(null)}
+        onSet={(tag) => { if (done(addMomentTag([moment.id], tag))) setSheet(null); }}
+      />
+    </div>
+  );
+}
+
+/** 1490bg: „Wer ist drauf?" — tap a contact, or write a name (someone without Aregoland). */
+function MomentPeopleSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (p: MomentPerson) => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const contacts = useMemo(() => (open ? loadContacts() : []), [open]);
+  return (
+    <AdaptiveSheet open={open} onClose={onClose} size="md" layer="stacked">
+      <div className="space-y-4">
+        <DialogTitle className="text-lg font-bold text-fg">{t("kreis.ownBoxWho")}</DialogTitle>
+        <p className="text-xs text-fg-muted">{t("kreis.peopleSheetHint")}</p>
+        {contacts.length > 0 && (
+          <div className="grid grid-cols-3 gap-2">
+            {contacts.map((c) => {
+              const label = momentAuthorLabel(c.deviceId, c.displayName as ShareableName);
+              return (
+                <button
+                  key={c.deviceId}
+                  type="button"
+                  onClick={() => onPick({ deviceId: c.deviceId, name: label })}
+                  className="flex flex-col items-center gap-1 rounded-xl p-2 text-xs text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
+                >
+                  <InitialBubble name={label} tone={toneForId(c.deviceId)} />
+                  <span className="truncate max-w-full">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <TextField label={t("kreis.peopleSheetOther")} value={name} onChange={setName} maxLength={60} placeholder={t("kreis.peopleSheetOtherPlaceholder")} />
+        <Button variant="primary" block disabled={!name.trim()} onClick={() => { onPick({ name }); setName(""); }}>
+          {t("kreis.peopleSheetAdd")}
+        </Button>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
+/**
+ * 1490bg: set a tag — or, with `album`, make an album. A new word, or one of
+ * the tags already used. Used by the full view (one moment) and by the
+ * selection in „Alle Momente" (many).
+ */
+function MomentTagSheet({ open, title, hint, album, onClose, onSet }: {
+  open: boolean; title: string; hint?: string; album?: boolean; onClose: () => void; onSet: (tag: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [word, setWord] = useState("");
+  const known = useMemo(() => (open && !album ? usedTags() : []), [open, album]);
+  const submit = (value: string) => { if (!value.trim()) return; onSet(value); setWord(""); };
+  return (
+    <AdaptiveSheet open={open} onClose={onClose} size="md" layer="stacked">
+      <div className="space-y-4">
+        <DialogTitle className="text-lg font-bold text-fg">{title}</DialogTitle>
+        {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+        <TextField
+          label={t(album ? "kreis.albumName" : "kreis.tagNew")}
+          value={word}
+          onChange={setWord}
+          maxLength={60}
+          placeholder={t(album ? "kreis.albumNamePlaceholder" : "kreis.tagNewPlaceholder")}
+        />
+        {known.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {known.map((k) => (
+              <Button key={k} variant="secondary" size="sm" onClick={() => submit(k)}>
+                <Tag size={14} aria-hidden="true" />
+                {k}
+              </Button>
+            ))}
+          </div>
+        )}
+        <p className="flex items-center gap-1.5 text-xs text-fg-muted"><Lock size={12} aria-hidden="true" />{t("kreis.onlyOnYourPhone")}</p>
+        <Button variant="primary" block disabled={!word.trim()} onClick={() => submit(word)}>
+          {t(album ? "kreis.albumCreate" : "kreis.tagSet")}
+        </Button>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
 /** 1490bh: a picture of the look back — a photo itself, a video its still frame (never the video). */
 function OnThisDayThumb({ moment }: { moment: Moment }) {
   const kind = momentMediaKind(moment);
@@ -6300,10 +6732,15 @@ function OnThisDayCard({ moments, onOpenMoment }: { moments: Moment[]; onOpenMom
     return () => window.removeEventListener(ON_THIS_DAY_EVENT, on);
   }, []);
   const today = useMemo(() => new Date(), []);
+  const labelsTick = useMomentLabelsTick();
   const years = useMemo(
-    () => (loadOnThisDayOn() ? momentsOnThisDay(moments, today, loadOnThisDayHidden()) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tick` re-reads the switch and the list
-    [moments, today, tick],
+    () => {
+      if (!loadOnThisDayOn()) return [];
+      const labels = loadMomentLabelsState();
+      return momentsOnThisDay(moments, today, loadOnThisDayHidden(), (id) => momentAlbum(id, labels)?.name ?? null);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tick`/`labelsTick` re-read the switch, the list and the albums
+    [moments, today, tick, labelsTick],
   );
   // An open sheet stays when its last picture was hidden: it then says so.
   if (!years.length && !open) return null;
@@ -6344,18 +6781,24 @@ function OnThisDayCard({ moments, onOpenMoment }: { moments: Moment[]; onOpenMom
           <DialogTitle className="text-lg font-bold text-fg">{t("kreis.onThisDaySheetTitle", { date: day })}</DialogTitle>
           <p className="text-xs text-fg-muted">{t("kreis.onThisDaySheetHint")}</p>
           <InlineError>{error}</InlineError>
-          {years.map((y) => (
+          {years.map((y) => {
+            // 1490bg: a day that lies in an album is hidden as its album („Ordner nie mehr zeigen").
+            const album = momentAlbum(y.moments[0].id)?.name ?? null;
+            return (
             <div key={y.year} className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-fg">{y.year}</p>
+                <p className="text-sm font-semibold text-fg">
+                  {y.year}
+                  {album && <span className="font-normal text-fg-muted"> · <BookImage size={12} className="inline align-[-1px]" aria-hidden="true" /> {album}</span>}
+                </p>
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={t("kreis.onThisDayHideDayAria", { year: y.year })}
-                  onClick={() => hide({ kind: "day", date: y.date })}
+                  aria-label={album ? t("kreis.onThisDayHideAlbumAria", { name: album }) : t("kreis.onThisDayHideDayAria", { year: y.year })}
+                  onClick={() => hide(album ? { kind: "album", name: album } : { kind: "day", date: y.date })}
                 >
                   <EyeOff size={14} aria-hidden="true" />
-                  {t("kreis.onThisDayHideDay")}
+                  {t(album ? "kreis.onThisDayHideAlbum" : "kreis.onThisDayHideDay")}
                 </Button>
               </div>
               <div className="grid grid-cols-3 gap-1">
@@ -6374,7 +6817,8 @@ function OnThisDayCard({ moments, onOpenMoment }: { moments: Moment[]; onOpenMom
                 ))}
               </div>
             </div>
-          ))}
+            );
+          })}
           {!years.length && <p className="text-sm text-fg">{t("kreis.onThisDayEmpty")}</p>}
         </div>
       </AdaptiveSheet>
@@ -6415,7 +6859,12 @@ function MomentCoverImage({ moment }: { moment: Moment }) {
  * Die dichte Kachel des Fensters (0.1.105, Q211): nur das Bild, quadratisch —
  * kein Name, keine Zähler; die Worte stehen in der Vollansicht.
  */
-function MomentSquareTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) {
+function MomentSquareTile({ moment, onOpen, selected }: {
+  moment: Moment;
+  onOpen: () => void;
+  /** 1490bg: set while choosing („Auswählen") — the tile then chooses instead of opening. */
+  selected?: boolean;
+}) {
   const { t } = useTranslation();
   const kind = momentMediaKind(moment);
   const { url, settled } = useMomentMedia(moment, kind === "photo");
@@ -6446,14 +6895,21 @@ function MomentSquareTile({ moment, onOpen }: { moment: Moment; onOpen: () => vo
   } else {
     inner = <span className="text-xs text-fg line-clamp-4 text-center px-2">{moment.text}</span>;
   }
+  const author = momentAuthorLabel(moment.authorDeviceId, moment.authorName);
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={t("kreis.openPostAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })}
-      className="relative aspect-square overflow-hidden bg-surface-2 flex items-center justify-center hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      aria-label={selected === undefined ? t("kreis.openPostAria", { author }) : t("kreis.selectPostAria", { author })}
+      aria-pressed={selected === undefined ? undefined : selected}
+      className={`relative aspect-square overflow-hidden bg-surface-2 flex items-center justify-center hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? "ring-2 ring-inset ring-accent" : ""}`}
     >
       {inner}
+      {selected !== undefined && (
+        <span aria-hidden="true" className={`absolute top-1 end-1 w-6 h-6 rounded-full flex items-center justify-center ${selected ? "bg-accent text-accent-fg" : MEDIA_SURFACE}`}>
+          {selected && <Check size={14} />}
+        </span>
+      )}
     </button>
   );
 }

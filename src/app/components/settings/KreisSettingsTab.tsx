@@ -103,7 +103,9 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   }, []);
   const hiddenLabel = (h: OnThisDayHidden) => h.kind === "moment"
     ? t("kreis.settings.onThisDayHiddenPicture", { year: h.year })
-    : new Intl.DateTimeFormat(appLocale(), { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${h.date}T12:00:00`));
+    : h.kind === "album"
+      ? t("kreis.settings.onThisDayHiddenAlbum", { name: h.name })
+      : new Intl.DateTimeFormat(appLocale(), { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${h.date}T12:00:00`));
   const groups = useMemo(() => loadPersistedChats().filter((c) => c.isGroup && !isHiddenConversation(c)), []);
   const changeRule = (next: MomentKeepRule) => {
     if (!saveMomentKeepRule(next)) { setRuleError(t("kreis.settings.keepNotSaved")); return; }
@@ -261,7 +263,7 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   {hidden.map((h) => {
                     const label = hiddenLabel(h);
                     return (
-                      <div key={h.kind === "moment" ? `m:${h.id}` : `d:${h.date}`} className="flex items-center gap-3 px-3 py-2">
+                      <div key={h.kind === "moment" ? `m:${h.id}` : h.kind === "album" ? `a:${h.name}` : `d:${h.date}`} className="flex items-center gap-3 px-3 py-2">
                         <p className="flex-1 min-w-0 text-sm text-fg">{label}</p>
                         <Button
                           variant="secondary"
