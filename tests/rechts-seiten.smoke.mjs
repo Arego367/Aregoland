@@ -121,6 +121,36 @@ pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps rep
   pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS11P4.includes(w)), '§11 no longer says „own computer", „no external AI provider" or „not your attachments"');
 }
 
+// ── Sections 5 and 7 name every outside service (3397) ──────────────────────
+// Until 3397 section 5 named only FCM (Android) and APNs „(geplant)" and said
+// the browser delivered without a third party, while the server sends to the
+// push services of Google, Mozilla, Microsoft and Apple; section 7 said nothing
+// else went out, while Open-Meteo, Let's Encrypt and a house's node get data.
+// Each name stands in every language; the static page carries the German word
+// for word; the dropped claims stand nowhere.
+const ohneDienst = [];
+for (const name of sprachen) {
+  const d = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8'));
+  const s = d.spaces ?? {};
+  const fehlt = [
+    ['officialPrivacyS5P1', ['FCM', 'APNs', 'Google', 'Microsoft', 'Mozilla', 'Apple']],
+    ['officialPrivacyS5P2', ['Data Privacy Framework']],
+    ['officialPrivacyS7Li1', ['Open-Meteo']],
+    ['officialPrivacyS7Li2', ["Let's Encrypt", 'Certificate Transparency']],
+  ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
+  if (fehlt.length) ohneDienst.push(`${name}: ${fehlt.join(', ')}`);
+}
+pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and Let's Encrypt in all 27 languages${ohneDienst.length ? ' — not in ' + ohneDienst.join('; ') : ''}`);
+{
+  const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
+  const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
+  const de = d.spaces;
+  for (const k of ['officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  const weg = ['(geplant)', 'ohne Drittanbieter-Dienst'];
+  pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS5P1.includes(w)), '§5 no longer says APNs is „geplant" or the browser needs no third party');
+  pruefe(!/EU-gehostet/.test(d.weather.sourceNote), 'the weather footer no longer claims Open-Meteo is EU-hosted');
+}
+
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────
 const statisch = readFileSync('public/datenschutz.html', 'utf-8');
 const appFassung = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces.officialPrivacyS1P2;

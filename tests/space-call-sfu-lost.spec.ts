@@ -81,11 +81,14 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
 
     const { SpaceCallManager } = await import('/src/app/lib/space-call-manager.ts');
     const stranded: boolean[] = [];
+    // 3397: how often the participant was told the call now runs on the node.
+    let sfuJoined = 0;
     const mgr = new SpaceCallManager({
       onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
       onError: () => {}, onModeratorsChange: () => {}, onKicked: () => {},
       onMutedByModerator: () => {}, onScreenShareChange: () => {},
       onSfuStrandedChange: (s: boolean) => stranded.push(s),
+      onSfuJoined: () => { sfuJoined++; },
     } as any);
 
     const me = participants[0];
@@ -111,7 +114,7 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
       ws.onmessage?.({ data: JSON.stringify({ type: 'space_call_sfu_token', requestId: req.requestId, error: 'sfu_unavailable' }) });
       await until(() => offersTo().length > 0, 2000);
       await sleep(200);
-      const out = { mode: mgr.getMode(), offers: offersTo().sort(), stranded: [...stranded] };
+      const out = { mode: mgr.getMode(), offers: offersTo().sort(), stranded: [...stranded], sfuJoined };
       mgr.destroy();
       return out;
     }
@@ -122,7 +125,7 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
     const offersInSfu = offersTo().length;
     const room = (window as any).__fakeRooms.at(-1);
 
-    const out: any = { reachedSfu, offersInSfu };
+    const out: any = { reachedSfu, offersInSfu, sfuJoinedAtSwitch: sfuJoined };
     if (scenario === 'leave') {
       await mgr.leave();
       await sleep(200);
@@ -141,6 +144,7 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
     out.participantsAfterDrop = mgr.getParticipants().map((p: any) => p.deviceId).sort();
     out.tokenRequestsAfterDrop = tokenRequests();
     out.strandedAfterDrop = [...stranded];
+    out.sfuJoinedAfterDrop = sfuJoined;
 
     if (scenario === 'drop-then-ninth') {
       // A ninth joins the mesh of eight (the node still counts as online, so the
@@ -185,6 +189,9 @@ test('SFU dies mid-call with 3 participants: the call goes back to mesh', async 
   // No second attempt at the SFU that just died.
   expect(r.tokenRequestsAfterDrop).toBe(1);
   expect(r.strandedAfterDrop).toEqual([]);
+  // 3397: told once, at the switch; going back to the mesh says nothing more.
+  expect(r.sfuJoinedAtSwitch).toBe(1);
+  expect(r.sfuJoinedAfterDrop).toBe(1);
 });
 
 test('SFU dies mid-call with 10 participants: told plainly, mesh once it fits', async ({ page }) => {
@@ -219,6 +226,8 @@ test('SFU not reachable when the call crosses the threshold: the mesh is built',
   expect(r.mode).toBe('mesh');
   expect(r.offers).toEqual(['AC-B', 'AC-C']);
   expect(r.stranded).toEqual([]);
+  // 3397: the call never reached the node — nobody is told it did.
+  expect(r.sfuJoined).toBe(0);
 });
 
 test('the overlay says it plainly and offers the rejoin', async ({ page }) => {

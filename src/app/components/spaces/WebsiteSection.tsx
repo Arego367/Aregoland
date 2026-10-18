@@ -560,6 +560,15 @@ export default function WebsiteSection({
               Dafür stellst du sie einmal bei deinem Anbieter auf uns um. Verstellst du dort
               später etwas oder läuft sie aus, ist deine Seite unter ihr weg.
             </p>
+            {/* 3397: Das Zertifikat kommt von Let's Encrypt (ISRG, USA), und jedes
+                ausgestellte Zertifikat steht für immer in öffentlichen
+                Zertifikats-Protokollen. Das muss der Gründer wissen, BEVOR er
+                einträgt — danach ist der Name nicht mehr zurückzuholen. */}
+            <p className="text-[11px] text-fg-muted leading-snug">
+              Für die verschlüsselte Verbindung holen wir ein Zertifikat bei Let's Encrypt
+              (Internet Security Research Group, USA). Die Adresse steht danach dauerhaft in
+              öffentlichen Zertifikats-Protokollen — auch wenn du sie später abnimmst.
+            </p>
           </div>
 
           {/* Fehlschlag beim Lesen heißt NICHT „keine Adressen" — dann steht der

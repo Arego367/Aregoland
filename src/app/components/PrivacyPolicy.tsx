@@ -120,9 +120,19 @@ export default function PrivacyPolicy() {
       icon: <Ban size={14} className="text-danger" aria-hidden="true" />,
       title: t("spaces.officialPrivacyS7Title"),
       body: (
-        <p className="text-sm text-fg-muted leading-relaxed">
-          {t("spaces.officialPrivacyS7P1")}
-        </p>
+        <>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS7P1")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS7P2")}
+          </p>
+          <ul className="text-sm text-fg-muted leading-relaxed list-disc ps-5 space-y-1">
+            <li>{t("spaces.officialPrivacyS7Li1")}</li>
+            <li>{t("spaces.officialPrivacyS7Li2")}</li>
+            <li>{t("spaces.officialPrivacyS7Li3")}</li>
+          </ul>
+        </>
       ),
     },
     {

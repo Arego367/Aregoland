@@ -200,6 +200,12 @@ export interface SpaceCallCallbacks {
    * er laeuft dort einfach weiter.
    */
   onSfuStrandedChange?: (stranded: boolean) => void;
+  /**
+   * 3397: Der Anruf laeuft ab jetzt ueber den Knoten des Hauses. Dessen
+   * Betreiber sieht die IP-Adressen und wer wann kommt und geht — das muss
+   * jeder Teilnehmer erfahren, bevor er weiterspricht (DSGVO Art. 13).
+   */
+  onSfuJoined?: () => void;
 }
 
 /** 2956: The answer to a guest admission (`admitGuest`). */
@@ -1026,6 +1032,7 @@ export class SpaceCallManager {
 
       console.log('[SpaceCallManager] Modus → SFU (Teilnehmer:', this.participantIds.size, ')');
       this.emitParticipants();
+      this.callbacks.onSfuJoined?.();
     } catch (err) {
       console.warn('[SpaceCallManager] SFU-Wechsel fehlgeschlagen — bleibe Mesh:', err);
       // Teil-Verbindung sauber abbauen, im Mesh bleiben.

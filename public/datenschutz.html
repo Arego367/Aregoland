@@ -146,17 +146,33 @@
 
     <h2>5. Push-Benachrichtigungen</h2>
     <p>
-      Damit du Nachrichten und Anrufe auch dann empfängst, wenn die App nicht
-      geöffnet ist, nutzen wir die Push-Dienste der jeweiligen Plattform:
+      Damit du Nachrichten, Anrufe und Erinnerungen auch bekommst, wenn die
+      App nicht geöffnet ist, schickt unser Server eine Weckmeldung an den
+      Push-Dienst deines Geräts: in der Android-App an Firebase Cloud
+      Messaging (FCM, Google), in der iPhone-App an den Apple Push
+      Notification Service (APNs, Apple), im Browser und in der
+      installierten Web-App an den Push-Dienst deines Browsers — Google bei
+      Chrome, Opera und anderen Chromium-Browsern, Microsoft bei Edge,
+      Mozilla bei Firefox, Apple bei Safari. Welcher Dienst das ist, legt
+      dein Gerät oder dein Browser fest, nicht wir.
     </p>
-    <ul>
-      <li><strong>Android:</strong> Firebase Cloud Messaging (FCM, Google Ireland Limited).</li>
-      <li><strong>iOS</strong> (geplant): Apple Push Notification Service (APNs, Apple Distribution International Ltd.).</li>
-    </ul>
     <p>
-      An diese Dienste werden ausschließlich die für die Zustellung notwendigen
-      Metadaten übertragen (z. B. Geräte-Token, Zustell-Zeitstempel). Inhalte von
-      Nachrichten oder Anrufen werden nicht übertragen.
+      An diese Dienste geht nur, was die Zustellung braucht: das
+      Geräte-Token oder die Push-Adresse deines Browsers, der Zeitpunkt, die
+      Dringlichkeit und eine kurze Weckmeldung — höchstens mit der Angabe,
+      ob es ein Anruf oder eine Erinnerung ist, ohne Absender und ohne
+      Inhalt. Im Browser ist die Weckmeldung zusätzlich verschlüsselt; der
+      Push-Dienst kann sie nicht lesen. Die Anbieter sitzen in den USA oder
+      übermitteln dorthin: Google, Microsoft und Apple sind nach dem EU-US
+      Data Privacy Framework zertifiziert, für das ein
+      Angemessenheitsbeschluss der EU-Kommission gilt; Mozilla stützt die
+      Übermittlung auf die Standardvertragsklauseln der EU-Kommission.
+    </p>
+    <p>
+      Deine Ruhezeiten und deine Zeitzone bleiben auf deinem Gerät — sie
+      werden nicht an unseren Server oder an Google übertragen. Der Server
+      löst die Benachrichtigung immer aus; dein Gerät entscheidet selbst, ob
+      es während einer Ruhezeit still bleibt (Ton und Banner aus).
     </p>
 
     <h2>6. Cookies und lokaler Speicher</h2>
@@ -179,6 +195,15 @@
       genannten technisch notwendigen Dienstleistern und von dem, was wir nach
       Abschnitt 10 auf eine rechtmäßige Anordnung nennen müssen.
     </p>
+    <p>
+      Ebenfalls ausgenommen sind drei Dienste, die nur dann etwas bekommen,
+      wenn du die jeweilige Funktion nutzt:
+    </p>
+    <ul>
+      <li>Wetter: Für die Vorhersage und die Ortssuche fragt unser Server bei Open-Meteo an (OpenMeteo GmbH, Schweiz). Dorthin gehen dein Suchwort oder die Koordinaten des Orts, auf 2 bis 10 Kilometer gerundet — nicht deine IP-Adresse, nicht deine Aregoland-ID und keine andere Kennung. Für die Schweiz gilt ein Angemessenheitsbeschluss der EU-Kommission.</li>
+      <li>Eigene Adresse für ein Haus: Bringt der Gründer eines Hauses eine eigene Adresse mit (z. B. meinverein.de), holt unser Server dafür ein Zertifikat bei Let's Encrypt (Internet Security Research Group, USA); dorthin geht nur der Name der Adresse. Jedes Zertifikat wird in öffentliche Zertifikats-Protokolle (Certificate Transparency) eingetragen, und die Adresse bleibt dort dauerhaft sichtbar — auch wenn sie später abgenommen wird. Die Übermittlung in die USA ist nötig, damit die gewünschte Adresse funktioniert (Art. 49 Abs. 1 lit. b DSGVO).</li>
+      <li>Knoten eines Hauses: Wird ein Anruf in einem Haus größer (in der Regel ab sieben Teilnehmern) und hat das Haus einen eigenen Knoten, läuft der Anruf über diesen Knoten — einen Rechner, den ein Mitglied des Hauses betreibt, nicht wir. Dessen Betreiber sieht die IP-Adressen aller Teilnehmer, die Gerätekennung, unter der jemand im Anruf ist, und wann wer kommt und geht; Bild und Ton bleiben Ende-zu-Ende verschlüsselt. Der Anruf sagt dir in dem Moment Bescheid, in dem er auf den Knoten wechselt.</li>
+    </ul>
 
     <h2>8. Deine Rechte</h2>
     <p>

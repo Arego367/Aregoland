@@ -3140,6 +3140,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onModeratorsChange: setSpaceCallModeratorIds,
       onReconnectingChange: setSpaceCallReconnecting,
       onSfuStrandedChange: setSpaceCallSfuStranded,
+      onSfuJoined: () => {
+        showAppToast({ text: t("spaceCall.sfuJoinedNotice"), type: "info" });
+      },
       onKicked: () => {
         // Ereignis von woanders (ein Moderator hat gehandelt) — bleibt Toast
         // und läuft jetzt direkt über den Baustein statt über die Prop, die
