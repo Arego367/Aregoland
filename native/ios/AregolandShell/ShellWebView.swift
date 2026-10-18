@@ -54,6 +54,14 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
         config.userContentController.addUserScript(
             WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
     }
+    #if DEBUG
+    // The device checks see whether the page registered its push tokens (3375cn).
+    if DebugDriver.scenario != nil {
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.addEventListener('aregoland-push-register', (e) => { (window.__kzPushRegister = window.__kzPushRegister || []).push(!!(e.detail && e.detail.ok)); });",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+    }
+    #endif
     config.userContentController.addScriptMessageHandler(
         coordinator.ipc, contentWorld: .page, name: IpcHandler.name)
 

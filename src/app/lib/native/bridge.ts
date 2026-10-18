@@ -30,6 +30,8 @@ export interface ShellInfo {
    * signed on the Mac), whichever host its entitlement names. Missing = FCM.
    */
   pushProvider?: 'apns' | 'apns-dev';
+  /** 3375cm: the iPhone's PushKit token for calls ("" until PushKit gave one). */
+  voipToken?: string;
   /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
   hardwareKeystore?: boolean;
   /**
@@ -194,6 +196,8 @@ async function bridgeTauriNativeEvents(): Promise<void> {
       }
     };
     await bridgeOne('fcmTokenChanged', 'aregolandnative:fcm-token-changed');
+    // 3375cn: the iPhone's PushKit token for calls.
+    await bridgeOne('voipTokenChanged', 'aregolandnative:voip-token-changed');
     await bridgeOne('pushWakeup', 'aregolandnative:push-wakeup');
     // 448bv: „Handy entsperrt" — die JS-Hörer (Leitung wecken + Pending flushen,
     // Inbox neu verbinden) warteten seit dem Tauri-Umzug auf einen Sender, den es
@@ -280,32 +284,41 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   if (!info || !(info.fcmAvailable || info.pushProvider)) return () => {};
   const provider = info.pushProvider ?? 'fcm';
 
-  let lastRegistered: string | null = null;
-
-  // 2943 (G LOW 10): focus + visibility + token event fire together — one
-  // registration of the same token at a time, not three parallel posts.
-  let inFlightKey: string | null = null;
-  const registerIfFresh = async (token: string) => {
-    if (!token) return;
-    if (token === lastRegistered) return;
-    const key = token;
-    if (inFlightKey === key) return;
-    inFlightKey = key;
-    try {
-      const wakeKey = await getTauriPushWakeKey();
-      await registerPushToken(identity.deviceId, getSigningKey(identity), token, provider, identity.publicKeyJwk, wakeKey);
-      lastRegistered = token;
-      console.info('[native-bridge] push token registered');
-      // 564b: Push-Diagnose-Sonde mithören lassen (window-Event statt Direkt-Import,
-      // sonst Modul-Zyklus bridge↔diagnostics). Inhaltsfrei — nur „registriert/Fehler".
-      try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: true } })); } catch { /* egal */ }
-    } catch (err) {
-      console.warn('[native-bridge] push register failed', err);
-      try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: false } })); } catch { /* egal */ }
-    } finally {
-      if (inFlightKey === key) inFlightKey = null;
-    }
+  /**
+   * One registrar per token: dedupes the same token (`lastRegistered`) and runs
+   * one registration of it at a time (2943, G LOW 10: focus + visibility +
+   * token event fire together). 3375cn: the iPhone has two — its APNs token for
+   * the lines and its PushKit token for calls (`apns-voip`/`apns-voip-dev`,
+   * no wake key: a call push carries no sealed kind).
+   */
+  const makeRegistrar = (regProvider: Parameters<typeof registerPushToken>[3], withWakeKey: boolean) => {
+    let lastRegistered: string | null = null;
+    let inFlightKey: string | null = null;
+    return async (token: string) => {
+      if (!token) return;
+      if (token === lastRegistered) return;
+      const key = token;
+      if (inFlightKey === key) return;
+      inFlightKey = key;
+      try {
+        const wakeKey = withWakeKey ? await getTauriPushWakeKey() : null;
+        await registerPushToken(identity.deviceId, getSigningKey(identity), token, regProvider, identity.publicKeyJwk, wakeKey);
+        lastRegistered = token;
+        console.info('[native-bridge] push token registered');
+        // 564b: Push-Diagnose-Sonde mithören lassen (window-Event statt Direkt-Import,
+        // sonst Modul-Zyklus bridge↔diagnostics). Inhaltsfrei — nur „registriert/Fehler".
+        try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: true } })); } catch { /* egal */ }
+      } catch (err) {
+        console.warn('[native-bridge] push register failed', err);
+        try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: false } })); } catch { /* egal */ }
+      } finally {
+        if (inFlightKey === key) inFlightKey = null;
+      }
+    };
   };
+  const registerIfFresh = makeRegistrar(provider, true);
+  const voipProvider = info.pushProvider === 'apns' ? 'apns-voip' : info.pushProvider === 'apns-dev' ? 'apns-voip-dev' : null;
+  const registerVoipIfFresh = voipProvider ? makeRegistrar(voipProvider, false) : null;
 
   // Selbst-Heilung (Aufgabe 424): registerIfFresh greift NICHT, wenn beim ersten
   // Aufruf noch kein Token gecacht ist — `getFcmToken()` liefert dann "" und stößt
@@ -322,6 +335,12 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     if (hasPhoneShell()) {
       void getTauriFcmToken().then((t) => { if (t) void registerIfFresh(t); });
     }
+    // 3375cn: the iPhone's PushKit token stands in a fresh shell_info.
+    if (registerVoipIfFresh) {
+      void invokeNativePlugin<ShellInfo | null>('shell_info')
+        .then((fresh) => { if (fresh?.voipToken) void registerVoipIfFresh(fresh.voipToken); })
+        .catch(() => {});
+    }
   };
 
   recheck();
@@ -330,13 +349,19 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     const detail = (e as CustomEvent<{ token?: string }>).detail;
     if (detail?.token) void registerIfFresh(detail.token);
   };
+  const onVoipTokenChanged = (e: Event) => {
+    const detail = (e as CustomEvent<{ token?: string }>).detail;
+    if (detail?.token && registerVoipIfFresh) void registerVoipIfFresh(detail.token);
+  };
   const onVisible = () => { if (document.visibilityState === 'visible') recheck(); };
   window.addEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
+  window.addEventListener('aregolandnative:voip-token-changed', onVoipTokenChanged);
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', recheck);
 
   return () => {
     window.removeEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
+    window.removeEventListener('aregolandnative:voip-token-changed', onVoipTokenChanged);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('focus', recheck);
   };
@@ -377,7 +402,8 @@ export function nativeStopRingtone(): void {
  */
 export function nativeSetIncomingCallerName(name: string): void {
   if (!name) return;
-  if (!hasTauriAndroidShell()) return;
+  // 3375cn: the iPhone puts the name into its CallKit call.
+  if (!hasPhoneShell()) return;
   void invokeNativePlugin<void>('set_incoming_caller_name', { name }).catch(() => {});
 }
 
@@ -461,7 +487,8 @@ export function nativeSetNotifTexts(textsJson: string): void {
  * ein „Fremde erlauben"-Flag, keine Kontaktliste/Namen. No-Op im Browser.
  */
 export function nativeSetCallContacts(contactsJson: string): void {
-  if (!hasTauriAndroidShell()) return;
+  // 3375cn: the iPhone's CallKit gate decides by the same rooms.
+  if (!hasPhoneShell()) return;
   void invokeNativePlugin<void>('set_call_contacts', { contactsJson }).catch(() => {});
 }
 
@@ -591,7 +618,7 @@ const activeNativeCallSources = new Set<NativeCallSource>();
  * `nativeNotifyCallEnded`.
  */
 export function nativeNotifyCallScreenVisible(video = false, source: NativeCallSource = 'p2p'): void {
-  if (!hasTauriAndroidShell()) return;
+  if (!hasPhoneShell()) return; // 3375cn: the iPhone too
   activeNativeCallSources.add(source);
   void invokeNativePlugin<void>('notify_call_screen_visible', { video }).catch(() => {});
 }
@@ -606,7 +633,7 @@ export function nativeNotifyCallScreenVisible(video = false, source: NativeCallS
  * des letzten Anrufs. No-Op im Browser.
  */
 export function nativeNotifyCallEnded(source: NativeCallSource = 'p2p'): void {
-  if (!hasTauriAndroidShell()) return;
+  if (!hasPhoneShell()) return; // 3375cn: the iPhone ends its CallKit call
   activeNativeCallSources.delete(source);
   if (activeNativeCallSources.size > 0) return;
   void invokeNativePlugin<void>('notify_call_ended').catch(() => {});
@@ -633,7 +660,8 @@ export function nativeNotifyCallEnded(source: NativeCallSource = 'p2p'): void {
  */
 export function suppressSystemIncomingCallUi(roomId?: string): void {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-  if (hasTauriAndroidShell()) {
+  // 3375cn: on the iPhone it ends CallKit's ring while the page rings itself.
+  if (hasPhoneShell()) {
     void invokeNativePlugin<void>(
       'cancel_incoming_call_notification',
       roomId ? { room: roomId } : undefined,
@@ -683,7 +711,7 @@ const coldStartFlushGate = createColdStartFlushGate(
 );
 
 export function flushNativeColdStartCalls(): void {
-  if (!hasTauriAndroidShell()) return;
+  if (!hasPhoneShell()) return; // 3375cn: the iPhone buffers its call events too
   // setTimeout(0) BEFORE the door: the very first occasion comes out of a mount
   // effect, and the sibling effects' listeners only stand after it.
   setTimeout(() => coldStartFlushGate.request(), 0);
@@ -732,7 +760,7 @@ export function drainNativeColdStartCalls(
   arrived?: () => boolean,
   timeoutMs = 400,
 ): Promise<void> {
-  if (!hasTauriAndroidShell()) return Promise.resolve();
+  if (!hasPhoneShell()) return Promise.resolve(); // 3375cn
   // Dieser Aufruf ist der Auslöser für den GANZEN nativen Mitschnitt: Erst er
   // lässt die Hülle `callNativeDiag` feuern, aus dem die angekommenen Pushes
   // in die Sonde wandern. Schlug er fehl, verschluckte das leere `catch` es

@@ -78,9 +78,32 @@ if [ "${1:-}" = probe ] || [ "${1:-}" = drive ]; then
 	pid=$!
 	for _ in $(seq 1 "$wait"); do grep -q "$last" "$console" && break; sleep 1; done
 	sleep 2
-	grep -E '^KZ(FRESH|STEP|PROBE|DRIVE|PAGE) ' "$console" || true
+	# the device console ends its lines with \r\n — read without the \r, or every value carries it
+	grep -E '^KZ(FRESH|STEP|PROBE|DRIVE|PAGE) ' "$console" | tr -d '\r' || true
 	grep -q "$last" "$console" || { echo "error: no ${last#^} line in $wait s"; tail -20 "$console"; drive_failed=1; }
 	grep -q '^KZDRIVE fail' "$console" && drive_failed=1
+	if { [ "${2:-}" = callwait ] || [ "${2:-}" = callring ]; } && [ -z "${drive_failed:-}" ]; then
+		# 3375cn: the page registered its PushKit token; the app is ended (closed)
+		# and for 3 minutes the screen is pictured every 4 s while someone sends
+		# this device a call push (the KZVAL deviceId line names it)
+		command -v idevicesyslog >/dev/null || brew install libimobiledevice >/dev/null 2>&1 || true
+		grep -E '^KZVAL (deviceId|pushRegister) ' "$console" | tr -d '\r'
+		sleep 3
+		syslog="$KZ_RESULT/.syslog"
+		idevicesyslog -u "$udid" >"$syslog" 2>/dev/null &
+		sys=$!
+		kill "$pid" 2>/dev/null || true
+		echo "callwait: app ended, waiting for a call push"
+		for n in $(seq 1 45); do
+			xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-call-$n.png" >/dev/null 2>&1 || true
+			sleep 3
+		done
+		kill "$sys" 2>/dev/null || true
+		# what CallKit and our app (its NSLog lines) said about the call
+		grep -E "Aregoland\(|Aregoland\[|reportNewIncomingCall|reportCall|CXEndCall" "$syslog" | grep -E "push: |reportNewIncomingCall|reportCall|CXEndCall" | cut -c1-260 >"$KZ_RESULT/call-syslog.txt"
+		cat "$KZ_RESULT/call-syslog.txt" | tail -20
+		rm -f "$syslog"
+	fi
 	if [ "${2:-}" = pushtest ] && [ -z "${drive_failed:-}" ]; then
 		# the test comes 10 s after it was armed — the app is ended (closed, as
 		# after swiping it away; ending the console ends it) and the iPhone's own

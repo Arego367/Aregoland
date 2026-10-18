@@ -96,6 +96,13 @@ enum DebugDriver {
     static let scenarios: [String: [Step]] = [
         "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
         "pushtest": pushTest,
+        // 3375cn: a new account, then the job ends the app and waits for a call push;
+        // callring opens the contact gate for strangers first, so the push rings
+        "callwait": account,
+        "callring": account + [
+            Step(what: "gate open for strangers", op: ["invoke": "plugin:aregolandnative|set_call_contacts",
+                                                       "args": ["contactsJson": "{\"allowStrangers\":true,\"rooms\":[]}"]]),
+        ],
     ]
 
     private static var started = false
@@ -141,6 +148,15 @@ enum DebugDriver {
             }
             let id = (try? await webView.callAsyncJavaScript(
                 "return localStorage.getItem('aregoland_al_id') || ''", arguments: [:], in: nil, contentWorld: .page)) as? String
+            // the internal device id — for a job that sends this device a push (3375cn)
+            let device = (try? await webView.callAsyncJavaScript(
+                "try { return JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId || '' } catch (e) { return '' }",
+                arguments: [:], in: nil, contentWorld: .page)) as? String
+            if let device, !device.isEmpty { print("KZVAL deviceId \(device)") }
+            if name == "callwait" || name == "callring" { try? await Task.sleep(nanoseconds: 20_000_000_000) } // the registrations run after the start page
+            let registered = (try? await webView.callAsyncJavaScript(
+                "return JSON.stringify(window.__kzPushRegister || [])", arguments: [:], in: nil, contentWorld: .page)) as? String
+            print("KZVAL pushRegister \(registered ?? "?")")
             finish(webView, "KZDRIVE ok \(name) \(id ?? "")")
         }
     }
@@ -238,6 +254,10 @@ enum DebugDriver {
         return best;
     };
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+    if (op.invoke) {
+        try { await window.__TAURI_INTERNALS__.invoke(op.invoke, op.args || {}); return { r: 'ok', v: '' }; }
+        catch (e) { return { r: 'missing', v: String(e) }; }
+    }
     if (op.media) {
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });

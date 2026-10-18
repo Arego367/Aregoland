@@ -64,7 +64,7 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
 
     func pushRegistry(_ registry: PKPushRegistry, didUpdate credentials: PKPushCredentials, for type: PKPushType) {
         let hex = credentials.token.map { String(format: "%02x", $0) }.joined()
-        print("push: PushKit token arrived") // never the token itself
+        NSLog("push: PushKit token arrived") // never the token itself
         guard hex != Self.token else { return }
         UserDefaults.standard.set(hex, forKey: Self.tokenKey)
         ShellEvents.shared.trigger("voipTokenChanged", ["token": hex])
@@ -81,7 +81,8 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         let room = Self.resolve(nonce: data["rn"] as? String, expected: data["rt"] as? String, candidates: storedRooms)
             ?? data["room"] as? String // a server from before 905a
         let callType = (data["callType"] as? String) == "video" ? "video" : "audio"
-        print("push: VoIP \(kind) room=\(room == nil ? "unresolved" : "known")")
+        // NSLog, not print: PushKit starts the app in the background, where only the system log is read
+        NSLog("push: VoIP %@ room=%@", kind, room == nil ? "unresolved" : "known")
 
         if kind == "call" {
             let uuid = UUID()
@@ -99,7 +100,7 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
                 if !self.mayRing(room) {
                     // Apple demands the report; the gate ends it at once (Android: dropped).
                     self.provider.reportCall(with: uuid, endedAt: nil, reason: .unanswered)
-                    print("push: VoIP call outside the contact gate ended")
+                    NSLog("push: VoIP call outside the contact gate ended")
                     return
                 }
                 self.calls[uuid] = Ringing(uuid: uuid, room: room, callType: callType)

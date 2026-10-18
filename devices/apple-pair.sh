@@ -27,7 +27,7 @@ xcrun devicectl device process launch --console --terminate-existing --device "$
 	-KZFresh YES -KZDrive pairjoin >"$phone_log" 2>&1 &
 phone=$!
 
-val() { sed -n "s/^KZVAL $2 //p" "$1" | tail -1; }
+val() { sed -n "s/^KZVAL $2 //p" "$1" | tr -d '\r' | tail -1; } # the device console ends lines with \r\n
 sent_device='' sent_pair=''
 for _ in $(seq 1 600); do
 	if [ -z "$sent_device" ] && code=$(val "$phone_log" deviceCode) && [ -n "$code" ]; then

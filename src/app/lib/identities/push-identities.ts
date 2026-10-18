@@ -33,7 +33,7 @@ export interface PushIdentityProof {
 /** Proofs of every OTHER identity on this install for one registration. */
 export async function pushIdentityProofs(
   callerDeviceId: string,
-  provider: 'fcm' | 'webpush' | 'apns' | 'apns-dev',
+  provider: 'fcm' | 'webpush' | 'apns' | 'apns-dev' | 'apns-voip' | 'apns-voip-dev',
   timestamp: string,
   token: string,
 ): Promise<PushIdentityProof[]> {
