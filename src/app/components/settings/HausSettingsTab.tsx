@@ -15,7 +15,7 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Home, Bell, BellOff, AtSign, Lock, LogOut } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, isChildAccount } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
   getRoomFloatingSettings,
@@ -62,7 +62,6 @@ const GUARDIAN_LIKES_KEY = "__guardianRoomLikes";
 interface MinimalSpaceMember {
   deviceId: string;
   role?: string;
-  is_child?: boolean;
 }
 
 interface MinimalSpace {
@@ -264,12 +263,10 @@ function HouseEditor({
   };
 
   // Eigene Belohnungs-Karte (6.34f, Card 2.4.33): das Kind sieht seine eigene
-  // Punkte/Sterne/Streak-Bilanz für dieses Haus. Sichtbar, sobald das
-  // synchronisierte Mitglieds-Flag `is_child` gesetzt ist — NICHT über
-  // `isRewardActiveForSpace`, weil dessen Kind-Marker nur auf dem Verwalter-
-  // Gerät liegt und nicht synct (211b). Eltern sehen die Bilanz pro Kind im
-  // Mitglieder-Tab (6.46).
-  const myBalance = me?.is_child === true ? getRewardBalance(space.id, me.deviceId) : null;
+  // Punkte/Sterne/Streak-Bilanz für dieses Haus. 3404: Sichtbar für das eigene
+  // Kind-Konto (`isChildAccount`) — der Kind-Status eines Mitglieds steht in
+  // keinem Haus mehr. Eltern sehen die Bilanz ihres Kindes im Alltag (6.34d).
+  const myBalance = me && isChildAccount() ? getRewardBalance(space.id, me.deviceId) : null;
 
   return (
     <div className="p-4 space-y-4">

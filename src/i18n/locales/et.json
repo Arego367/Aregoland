@@ -3168,7 +3168,6 @@
     },
     "rewards": {
       "title": "Minu preemiad",
-      "parentTitle": "{{name}} preemiad",
       "points": "Punktid",
       "stars": "Tähed",
       "streak": "Päevad",
@@ -3290,14 +3289,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Liige",
     "role_guest": "Külaline",
-    "kidProtect": {
-      "badge": "Laps",
-      "badgeHint": "Kaitstud laps selles majas",
-      "body": "Sa saad liikmega {{name}} ühendust võtta ainult maja kanali kaudu — eravestlus pole võimalik. Kui soovid temaga eraviisiliselt suhelda, pöördu eestkostja poole.",
-      "openChannel": "Kirjuta kanalis {{channel}}",
-      "guardianHint": "Eestkostja on {{name}} — küsi temalt otse.",
-      "guardianUnknown": "Eestkostja ei ole selles majas."
-    },
     "tab_news": "Uudised",
     "filterAll": "Kõik",
     "badgeAnnouncement": "Teade",
@@ -3541,8 +3532,6 @@
     "roleChangedText": "{{name}} sai rolli „{{role}}“.",
     "you": "sina",
     "joinedAt": "Liitus",
-    "markAsKid": "Märgi lapseks",
-    "kidServerLocked": "{{name}} on konto kaudu lapsena kinnitatud. Seda märget ei saa siin muuta.",
     "insertContact": "Lisa",
     "insertContactFailed": "Päring kasutajale {{name}} ei õnnestunud. Palun proovi kohe uuesti.",
     "removeContact": "Eemalda kontakt",

@@ -311,12 +311,6 @@ function seedSpaces() {
     { spaceId: SPACE, spaceName: "Haus a", spaceColor: "blue", subToken: "tok-a", subscribedAt: "2026-01-01T00:00:00.000Z", lastSyncedAt: null, visible: true },
     { spaceId: OTHER_SPACE, spaceName: "Haus b", spaceColor: "red", subToken: "tok-b", subscribedAt: "2026-01-01T00:00:00.000Z", lastSyncedAt: null, visible: true },
   ]));
-  // 1197t: Kind-Markierungen im Haus — mit Kinder- und Verwalter-NAMEN. Beide
-  // Häuser, damit belegt ist, dass das andere stehen bleibt.
-  store.set("aregoland_child_in_space", JSON.stringify({
-    [SPACE]: [{ childId: "c1", parentId: "p1", childName: "Kind-Geheim", parentName: "Eltern-Geheim", registeredAt: 1 }],
-    [OTHER_SPACE]: [{ childId: "c2", parentId: "p2", childName: "Kind-Anderes", parentName: "Eltern-Anderes", registeredAt: 2 }],
-  }));
   // 1197t: Die vier Listen ohne Haus-Namenskonvention.
   store.set("aregoland_timetable_entries", JSON.stringify([
     { id: "tt1", spaceId: SPACE, subject: "Mathe" }, { id: "tt2", spaceId: OTHER_SPACE },
@@ -445,10 +439,6 @@ seedSpaces();
       "Kalender: auch der Abo-DATENSATZ ist weg (sonst holt der Kalender das Haus zurück)");
     ok(subs.some(x => x.spaceId === OTHER_SPACE), "… das Abo des anderen Hauses steht");
 
-    const kinder = JSON.parse(store.get("aregoland_child_in_space") ?? "{}");
-    ok(!(SPACE in kinder), "Kind-Markierungen des Hauses weg (Kinder- und Verwalter-Namen)");
-    ok(OTHER_SPACE in kinder, "… die des anderen Hauses nicht");
-
     for (const [key, label] of [
       ["aregoland_timetable_entries", "Stundenplan"],
       ["aregoland_absence_statuses", "Abwesenheiten"],
@@ -498,10 +488,7 @@ seedSpaces();
     ok(OTHER_SPACE in proofs, "… das des anderen Hauses nicht");
 
     const alles = JSON.stringify([...store.values()]);
-    ok(!alles.includes("Kind-Geheim") && !alles.includes("Eltern-Geheim"),
-      "kein Kinder- oder Verwalter-Name dieses Hauses mehr im Speicher");
     ok(!alles.includes("Anfrage-Geheim"), "kein Buchungs-Anfragetext dieses Hauses mehr im Speicher");
-    ok(alles.includes("Kind-Anderes"), "… und das andere Haus ist unangetastet");
   }
 
   ok(!store.has("aregoland_space_chat_read") || !("ch-frei-a" in JSON.parse(store.get("aregoland_space_chat_read"))),

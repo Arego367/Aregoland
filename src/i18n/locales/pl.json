@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Moje nagrody",
-      "parentTitle": "Nagrody: {{name}}",
       "points": "Punkty",
       "stars": "Gwiazdki",
       "streak": "Dni",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Współgospodarz",
     "role_member": "Członek",
     "role_guest": "Gość",
-    "kidProtect": {
-      "badge": "Dziecko",
-      "badgeHint": "Chronione dziecko w tym domu",
-      "body": "Możesz skontaktować się z {{name}} tylko przez kanał domu — bez prywatnej wiadomości. Jeśli chcesz nawiązać prywatny kontakt, zwróć się do opiekuna.",
-      "openChannel": "Napisz w kanale {{channel}}",
-      "guardianHint": "Opiekunem jest {{name}} — napisz bezpośrednio do tej osoby.",
-      "guardianUnknown": "Opiekun nie jest w tym domu."
-    },
     "tab_news": "Aktualności",
     "filterAll": "Wszystkie",
     "badgeAnnouncement": "Ogłoszenie",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} otrzymał rolę «{{role}}».",
     "you": "Ty",
     "joinedAt": "Dołączono",
-    "markAsKid": "Oznacz jako dziecko",
-    "kidServerLocked": "{{name}} jest potwierdzony jako dziecko przez konto. Tego oznaczenia nie można tu zmienić.",
     "insertContact": "Dodaj",
     "insertContactFailed": "Prośba do {{name}} się nie powiodła. Spróbuj ponownie za chwilę.",
     "removeContact": "Usuń kontakt",

@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Моите награди",
-      "parentTitle": "Награди на {{name}}",
       "points": "Точки",
       "stars": "Звезди",
       "streak": "Дни",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Член",
     "role_guest": "Гост",
-    "kidProtect": {
-      "badge": "Дете",
-      "badgeHint": "Защитено дете в този дом",
-      "body": "Можеш да се свържеш с {{name}} само през канала на дома — не и с лично съобщение. Ако искаш да осъществиш личен контакт, обърни се към настойника.",
-      "openChannel": "Писане в канал {{channel}}",
-      "guardianHint": "Настойникът е {{name}} — попитай го директно.",
-      "guardianUnknown": "Настойникът не е в този дом."
-    },
     "tab_news": "Новини",
     "filterAll": "Всички",
     "badgeAnnouncement": "Обява",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} получи ролята «{{role}}».",
     "you": "ти",
     "joinedAt": "Дата на присъединяване",
-    "markAsKid": "Маркиране като дете",
-    "kidServerLocked": "Статусът «дете» за {{name}} идва от акаунта и не може да се променя оттук.",
     "insertContact": "Вмъкване",
     "insertContactFailed": "Заявката до {{name}} не бе успешна. Моля, опитай веднага отново.",
     "removeContact": "Премахване на контакт",

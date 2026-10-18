@@ -10,7 +10,7 @@
 //      guest changes no house metadata, no channel ACL, no room mask, no
 //      schedule; admin/founder/own devices change everything; a custom role
 //      only what it grants.
-//   3. `is_child` never comes from the wire (union path and old-sender path).
+//   3. `is_child` never comes from the wire and none is kept (3404).
 //   4. Join-request quick accept: the server's answer decides — a refused
 //      `respondJoinRequest` writes no roster and sends no house state; a
 //      (3329az: the approval itself moved into `space-join-approve.ts`; here
@@ -125,7 +125,7 @@ ok(sanitizeAttachmentCloudFolder({ folderId: "f1", providers: [{ position: 2, pr
   "a well-formed storage pointer passes, chain sorted");
 ok(sanitizeAttachmentCloudFolder({ folderId: "f1", providers: [{ position: "x", provider: 5 }] }) === undefined, "a malformed chain is dropped");
 
-// ── 3. is_child never from the wire ─────────────────────────────────────────
+// ── 3. is_child never from the wire, never kept ─────────────────────────────────────
 const localRoster = [
   { deviceId: "F", role: "founder", joinedAt: "2026-01-01T00:00:00.000Z" },
   { deviceId: "K", role: "guest", joinedAt: "2026-01-02T00:00:00.000Z", is_child: true, updatedAt: "2026-01-02T00:00:00.000Z" },
@@ -136,10 +136,10 @@ const forged = [
   { deviceId: "N", role: "guest", joinedAt: "2026-01-03T00:00:00.000Z", is_child: false },
 ];
 const union = mergeSpaceRoster({ members: localRoster, removedMembers: [] }, { members: forged, removedMembers: [] }, "F", "F");
-ok(union.members.find(m => m.deviceId === "K")?.is_child === true, "union path: a forged is_child:false does not clear a child marker");
-ok(union.members.find(m => m.deviceId === "N")?.is_child === undefined, "union path: a new member's wire is_child is dropped (left to the lookup)");
+ok(union.members.find(m => m.deviceId === "K")?.is_child === undefined, "union path: no child flag survives — none is kept (3404)");
+ok(union.members.find(m => m.deviceId === "N")?.is_child === undefined, "union path: a new member's wire is_child is dropped");
 const alt = mergeSpaceRoster({ members: localRoster }, { members: forged }, "F", "F");
-ok(alt.members.find(m => m.deviceId === "K")?.is_child === true, "old-sender path: the local child marker stays");
+ok(alt.members.find(m => m.deviceId === "K")?.is_child === undefined, "old-sender path: no child flag survives (3404)");
 ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sender path: a wire is_child is dropped");
 
 // ── 4. Join-request quick accept obeys the server ───────────────────────────
@@ -260,9 +260,9 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
   ok(payload.rooms[0].channels[0].lastMessageTime && payload.rooms[0].channels[0].lastMessage === undefined, "room channel payload: stamp yes, preview no");
 }
 
-// ── 6. Child data only to who needs it (3404) ──────────────────────────────
+// ── 6. Child data only to the child and its guardians (3404) ───────────────
 {
-  const { filterChildConfigsForRecipient, mayReceiveChildData, buildSyncPayload } =
+  const { filterChildConfigsForRecipient, mayReceiveChildData, buildSyncPayload, loadSpaces } =
     await import("../src/app/lib/spaces-domain.ts");
   const { replaceConfigsForSpace, loadScheduleConfigs, saveScheduleConfigs } =
     await import("../src/app/lib/school-schedule.ts");
@@ -272,30 +272,36 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
     { deviceId: "T", role: "Lehrer", roles: ["Lehrer"] },
     { deviceId: "P", role: "guest", roles: ["guest"], memberDevices: { devices: [{ deviceId: "P2" }] } },
     { deviceId: "G", role: "guest", roles: ["guest"] },
-    { deviceId: "K", role: "guest", roles: ["guest"], is_child: true, rewardAwards: [{ id: "t1", points: 3, day: "2026-10-17" }] },
+    { deviceId: "K", role: "guest", roles: ["guest"], rewardAwards: [{ id: "t1", points: 3, day: "2026-10-17" }] },
   ];
   const customRoles = [{ name: "Lehrer", permissions: { manageSchedule: true } }];
   const guardians = { K: new Set(["P"]) };
-  const ctx = { members, customRoles, founderId: "F", myDeviceId: "F", guardiansOf: (c) => guardians[c] ?? new Set() };
+  const ctx = { members, myDeviceId: "P", guardiansOf: (c) => guardians[c] ?? new Set() };
   const cfg = [{ id: "c1", childId: "K", spaceId: "S", busArrival: "07:10", updatedBy: "P", updatedAt: "2026-10-17T08:00:00.000Z" }];
-  const to = (r) => filterChildConfigsForRecipient(cfg, r, ctx).length === 1;
-  ok(to("A") && to("T"), "config: admin and manageSchedule role get it");
-  ok(to("K") && to("P") && to("P2"), "config: the child and its guardian (any of his devices) get it");
+  const to = (r, c = ctx) => filterChildConfigsForRecipient(cfg, r, c).length === 1;
+  ok(to("K") && to("P2"), "config: the child and my own other device get it");
+  ok(to("P", { ...ctx, myDeviceId: "K" }), "config: the child's device hands it to its guardian");
+  ok(!to("F") && !to("A") && !to("T"), "config: founder, admin, manageSchedule role — nothing (no one may tell a child)");
   ok(!to("G") && !to("X") && !to(undefined), "config: a plain member, a stranger, no recipient — nothing");
-  ok(!mayReceiveChildData("rewards", "K", "T", ctx), "ledger: a manageSchedule role without admin gets no ledger");
-  ok(mayReceiveChildData("rewards", "K", "A", ctx) && mayReceiveChildData("rewards", "K", "K", ctx) && mayReceiveChildData("rewards", "K", "P", ctx), "ledger: admin, child, guardian");
-  ok(!mayReceiveChildData("rewards", "K", "P", { ...ctx, guardiansOf: () => new Set() }), "ledger: a device that knows no guardian names none");
+  ok(mayReceiveChildData("K", "K", ctx) && !mayReceiveChildData("K", "A", ctx), "ledger: to the child, not to an admin");
+  ok(!mayReceiveChildData("K", "P", { members, guardiansOf: () => new Set() }), "a device that knows no guardian names none");
 
-  // The real send path.
+  // The real send path, from the guardian's device (P).
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "P", displayName: "P" }));
+  store.set("aregoland_linked_children", JSON.stringify([{ childId: "K", displayName: "K" }]));
   saveScheduleConfigs(cfg);
   const space = { id: "S", name: "H", founderId: "F", members, customRoles, channels: [], rooms: [], posts: [] };
-  const toG = buildSyncPayload(space, "G");
   const toA = buildSyncPayload(space, "A");
-  ok(toG.childScheduleConfigs.length === 0 && toA.childScheduleConfigs.length === 1, "buildSyncPayload: config to admin, not to a plain member");
-  ok(!toG.members.find(m => m.deviceId === "K").rewardAwards && toA.members.find(m => m.deviceId === "K").rewardAwards.length === 1, "buildSyncPayload: ledger to admin, not to a plain member");
+  const toK = buildSyncPayload(space, "K");
+  ok(toA.childScheduleConfigs.length === 0 && toK.childScheduleConfigs.length === 1, "buildSyncPayload: config to the child, not to the admin");
+  ok(!toA.members.find(m => m.deviceId === "K").rewardAwards && toK.members.find(m => m.deviceId === "K").rewardAwards.length === 1, "buildSyncPayload: ledger to the child, not to the admin");
 
-  // Receive: a manager's sync that lacks my child's config does not wipe it;
-  // a newer version of it wins; a foreign child's config is never kept.
+  // A stored child flag goes on load.
+  store.set("aregoland_spaces", JSON.stringify([{ id: "S2", name: "H", founderId: "F", members: [{ deviceId: "K", role: "guest", is_child: true }] }]));
+  ok(loadSpaces()[0].members[0].is_child === undefined, "loadSpaces drops a stored is_child");
+
+  // Receive: a sync that lacks my child's config does not wipe it; a newer
+  // version of it wins; a foreign child's config is never kept.
   saveScheduleConfigs([...cfg, { id: "c2", childId: "Z", spaceId: "S", updatedBy: "Q", updatedAt: "2026-10-01T00:00:00.000Z" }]);
   replaceConfigsForSpace("S", [], (c) => c.childId === "K");
   ok(loadScheduleConfigs().map(c => c.id).join() === "c1", "receive: own child's config kept, a foreign one not");

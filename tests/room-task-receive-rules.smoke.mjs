@@ -226,6 +226,8 @@ ok(assigned.includes(ADMIN) && assigned.includes(MULTI), "role 'admin' reaches t
 
 console.log("\n── Reward ledger: sibling device ──");
 seed();
+// 3404: only a device that knows the child awards — here ME as its guardian.
+localStorage.setItem("aregoland_linked_children", JSON.stringify([{ childId: KID, displayName: "Kid" }]));
 const awarded = awardRoomTaskCompletion(SPACE, [KID_PC], 3, "occ-1");
 ok(awarded.length === 1 && getRewardBalance(SPACE, KID).points === 3, "an award to the sibling device lands on the child's entry");
 

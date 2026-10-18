@@ -3169,7 +3169,6 @@
     },
     "rewards": {
       "title": "Il-premjijiet tiegħi",
-      "parentTitle": "Premjijiet ta’ {{name}}",
       "points": "Punti",
       "stars": "Stilel",
       "streak": "jiem",
@@ -3291,14 +3290,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Membru",
     "role_guest": "Mistieden",
-    "kidProtect": {
-      "badge": "Tifel/tifla",
-      "badgeHint": "Tifel/tifla protett/a f’dan l-ispazju",
-      "body": "Tista’ tilħaq lil {{name}} biss permezz tal-kanal tal-ispazju — l-ebda messaġġ privat. Jekk trid tikkuntattja privatament, kellem lill-kustodju.",
-      "openChannel": "Ikteb fil-kanal {{channel}}",
-      "guardianHint": "Il-kustodju huwa {{name}} — staqsih direttament.",
-      "guardianUnknown": "Il-kustodju mhuwiex f’dan l-ispazju."
-    },
     "tab_news": "Aħbarijiet",
     "filterAll": "Kollha",
     "badgeAnnouncement": "Tħabbira",
@@ -3542,8 +3533,6 @@
     "roleChangedText": "{{name}} irċieva r-rwol “{{role}}”.",
     "you": "int",
     "joinedAt": "Ingħaqad fi",
-    "markAsKid": "Immarka bħala tifel/tifla",
-    "kidServerLocked": "{{name}} huwa kkonfermat bħala tifel/tifla permezz tal-kont. Din il-marka ma tistax tinbidel hawn.",
     "insertContact": "Żid",
     "insertContactFailed": "It-talba lil {{name}} ma rnexxietx. Jekk jogħġbok erġa’ pprova mill-ewwel.",
     "removeContact": "Neħħi l-kuntatt",

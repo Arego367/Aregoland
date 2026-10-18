@@ -3169,7 +3169,6 @@
     },
     "rewards": {
       "title": "مكافآتي",
-      "parentTitle": "مكافآت «{{name}}»",
       "points": "نقاط",
       "stars": "نجوم",
       "streak": "أيام",
@@ -3291,14 +3290,6 @@
     "role_cohost": "Co-Host",
     "role_member": "عضو",
     "role_guest": "ضيف",
-    "kidProtect": {
-      "badge": "طفل",
-      "badgeHint": "طفل محمي في هذه المساحة",
-      "body": "لا يمكنك التواصل مع «{{name}}» إلا عبر قناة المساحة — لا رسائل خاصة. وإذا أردت التواصل بشكل خاص، فتحدث إلى الوصي.",
-      "openChannel": "الكتابة في قناة «{{channel}}»",
-      "guardianHint": "الوصي هو «{{name}}» — اسأله مباشرة.",
-      "guardianUnknown": "الوصي ليس في هذه المساحة."
-    },
     "tab_news": "الأخبار",
     "filterAll": "الكل",
     "badgeAnnouncement": "إعلان",
@@ -3542,8 +3533,6 @@
     "roleChangedText": "تم منح الدور «{{role}}» إلى «{{name}}».",
     "you": "أنت",
     "joinedAt": "تاريخ الانضمام",
-    "markAsKid": "تمييز كطفل",
-    "kidServerLocked": "تم تأكيد «{{name}}» كطفل عبر الحساب. ولا يمكن تغيير هذا التمييز من هنا.",
     "insertContact": "إضافة",
     "insertContactFailed": "لم ينجح الطلب المُرسل إلى «{{name}}». يُرجى المحاولة مرة أخرى بعد قليل.",
     "removeContact": "إزالة جهة الاتصال",

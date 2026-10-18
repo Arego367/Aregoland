@@ -31,10 +31,7 @@ import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { sanitizeIncomingRoomTaskAttachment } from '@/app/lib/room-task-attachments';
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
-import {
-  getKindEntriesInRoom,
-  isProtectedChildInRoom,
-} from '@/app/lib/menschen-kind-schutz';
+import { isMyChild } from '@/app/lib/space-child-guardians';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { memberHasDevice, memberRoleList, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
@@ -108,7 +105,6 @@ interface SpaceMemberLite {
   role: string;
   roles?: string[];
   memberDevices?: { devices?: Array<{ deviceId?: string }> };
-  is_child?: boolean;
   // 1172c: Belohnungs-Ledger pro Kind — ein Eintrag je gutgeschriebenem
   // Aufgaben-Vorkommen, gepflegt in `awardRoomTaskCompletion`. Punkte/Serie
   // werden daraus abgeleitet (`getRewardBalance`); Nicht-Kind-Mitglieder lassen
@@ -512,8 +508,10 @@ function senderStanding(space: SpaceLite, senderId: string): SenderStanding {
   const isFounder = !!space.founderId
     && (space.founderId === senderId || (!!founderMember && memberHasDevice(founderMember, senderId)));
   const roles = member ? memberRoleList(member as Parameters<typeof memberRoleList>[0]) : [];
-  const isChild = member?.is_child === true;
-  const privileged = !isChild && (isFounder || roles.includes('founder') || roles.includes('admin'));
+  // 3404: no device knows any more whether another member is a child, so a
+  // child that a founder made admin counts as admin like anyone (Aras 3404f:
+  // no house-side child rule; the child is protected on its own phone).
+  const privileged = isFounder || roles.includes('founder') || roles.includes('admin');
   const owns = (deviceId: string | undefined): boolean =>
     !!deviceId && (deviceId === senderId || (!!member && memberHasDevice(member, deviceId)));
   return { member, privileged, owns };
@@ -839,16 +837,28 @@ function dayDiff(fromDay: string, toDay: string): number {
 }
 
 /**
- * Ist das Belohnungs-Feature in diesem Raum aktiv? Sichtbarkeits-Heuristik:
- * Familien-Räume (`template === 'family'`) ODER Räume mit mindestens einem
- * per {@link registerKindInRoom} markierten Kind. Andere Räume blenden die
- * Belohnungs-UI komplett aus.
+ * Ist das Belohnungs-Feature in diesem Raum aktiv — AUF DIESEM GERÄT?
+ * Familien-Räume (`template === 'family'`), das eigene Gerät eines Kindes, und
+ * das Gerät eines Verwalters, dessen Kind Mitglied ist. 3404: Wer ein Kind ist,
+ * weiß nur das Kind selbst und sein Verwalter (`space-child-guardians.ts`) —
+ * die frühere Haus-Markierung „Als Kind markieren" gibt es nicht mehr. Andere
+ * Räume blenden die Belohnungs-UI komplett aus.
  */
 export function isRewardActiveForSpace(spaceId: string): boolean {
   const space = loadSpace(spaceId);
   if (!space) return false;
   if (space.template === 'family') return true;
-  return getKindEntriesInRoom(spaceId).length > 0;
+  if (isChildAccount()) return true;
+  return (space.members ?? []).some((m) => !!m && typeof m.deviceId === 'string' && isMyChild(m.deviceId));
+}
+
+/**
+ * 3404: Gets this member points from THIS device? Only the child itself (its own
+ * device ticks its task off) and its guardian know that it is a child.
+ */
+function awardsPointsTo(member: SpaceMemberLite, assigneeId: string, myDeviceId: string): boolean {
+  if (isChildAccount() && (member.deviceId === myDeviceId || memberHasDevice(member, myDeviceId))) return true;
+  return isMyChild(member.deviceId) || isMyChild(assigneeId);
 }
 
 export interface RewardBalance {
@@ -990,9 +1000,10 @@ function liftLegacyBalance(member: SpaceMemberLite & Record<string, unknown>, my
 
 /**
  * Schreibt einen {@link RoomTaskAward} auf den `SpaceMember`-Eintrag in
- * `aregoland_spaces` — einen je Kind und Vorkommen. Nur Mitglieder, die per
- * {@link isProtectedChildInRoom} im Raum als Kind markiert sind, kriegen
- * Punkte — Nicht-Kind-Mitglieder werden übersprungen (keine Schatten-Bilanz).
+ * `aregoland_spaces` — einen je Kind und Vorkommen. Nur Mitglieder, die dieses
+ * Gerät als Kind kennt ({@link awardsPointsTo}: das eigene Kind-Konto oder ein
+ * eigenes verknüpftes Kind), kriegen Punkte — alle anderen werden übersprungen
+ * (keine Schatten-Bilanz).
  *
  * `occurrenceId` (aus `completeRoomTaskOccurrence`) ist der Dedup-Schlüssel:
  * ein bereits gebuchtes Vorkommen wird nicht erneut gutgeschrieben, auch wenn
@@ -1048,13 +1059,7 @@ export function awardRoomTaskCompletion(
     if (idx < 0) idx = members.findIndex((m) => m && memberHasDevice(m, assigneeId));
     if (idx < 0) continue;
     const current = members[idx];
-    // Server-Flag `is_child` aus dem synchronisierten Mitglieds-Eintrag mitgeben.
-    // Die lokale 'aregoland_child_in_space'-Markierung wird nur auf dem
-    // Verwalter-Gerät gesetzt und nicht synchronisiert — ohne dieses Flag
-    // schlägt der Award auf dem Kind-Gerät fehl (211b).
-    const memberIsChild = current.is_child === true;
-    if (!isProtectedChildInRoom(spaceId, current.deviceId, memberIsChild)
-      && !isProtectedChildInRoom(spaceId, assigneeId, memberIsChild)) continue;
+    if (!awardsPointsTo(current, assigneeId, myDeviceId)) continue;
     const awards = liftLegacyBalance(current, myDeviceId);
     // Vorkommen schon gebucht (Doppel-Klick, oder ein anderes Gerät hat den
     // Award bereits hergesynct) → nichts tun. Der Ledger bleibt idempotent.

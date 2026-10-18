@@ -3167,7 +3167,6 @@
     },
     "rewards": {
       "title": "Manas atlīdzības",
-      "parentTitle": "{{name}} atlīdzības",
       "points": "Punkti",
       "stars": "Zvaigznes",
       "streak": "Dienas",
@@ -3289,14 +3288,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Dalībnieks",
     "role_guest": "Viesis",
-    "kidProtect": {
-      "badge": "Bērns",
-      "badgeHint": "Aizsargāts bērns šajā mājā",
-      "body": "Tu vari sazināties ar {{name}} tikai caur mājas kanālu — nav privātas ziņas. Ja vēlies sazināties privāti, uzrunā aizbildni.",
-      "openChannel": "Rakstīt kanālā {{channel}}",
-      "guardianHint": "Aizbildnis ir {{name}} — vaicā viņam tieši.",
-      "guardianUnknown": "Aizbildnis nav šajā mājā."
-    },
     "tab_news": "Jaunumi",
     "filterAll": "Visi",
     "badgeAnnouncement": "Paziņojums",
@@ -3540,8 +3531,6 @@
     "roleChangedText": "{{name}} saņēma lomu „{{role}}“.",
     "you": "tu",
     "joinedAt": "Pievienojās",
-    "markAsKid": "Atzīmēt kā bērnu",
-    "kidServerLocked": "{{name}} ir apstiprināts kā bērns caur kontu. Šo atzīmi šeit nevar mainīt.",
     "insertContact": "Pievienot",
     "insertContactFailed": "Pieprasījums {{name}} neizdevās. Lūdzu, mēģini uzreiz vēlreiz.",
     "removeContact": "Noņemt kontaktu",

@@ -21,7 +21,6 @@ import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
       if (!newLies && !writeLocal(movedLocalKey(newKey), v)) return;
       localStorage.removeItem(oldKey);
     };
-    renameKey('aregoland_kind_in_raum', 'aregoland_child_in_space');
     renameKey('aregoland_verwalter_approved', 'aregoland_guardian_approved');
     const idRaw = readLocal('aregoland_identity');
     if (idRaw) {
@@ -119,4 +118,19 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
 (function dropSelfDeterminedChildLogs() {
   dropLocal('aregoland_child_decision_log');
   dropLocal('aregoland_child_calendar_log');
+})();
+
+/**
+ * 3404 (Aras 3404f): Ein Kind ist in keinem Haus mehr erkennbar. Die Kind-
+ * Markierung des Raum-Managers (`aregoland_child_in_space`, früher
+ * `aregoland_kind_in_raum` — mit Kinder- und Verwalter-Namen) und der Merker
+ * des `is_child`-Nachtrags (`aregoland_is_child_backfill_done`) haben weder
+ * Schreiber noch Leser mehr; sie gehen hier einmalig, durch die Speicher-Tür.
+ * Ein gespeichertes `is_child` an Haus-Mitgliedern fällt in `loadSpaces`.
+ * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+ */
+(function dropHouseChildMarks() {
+  dropLocal('aregoland_child_in_space');
+  dropLocal('aregoland_kind_in_raum');
+  dropLocal('aregoland_is_child_backfill_done');
 })();

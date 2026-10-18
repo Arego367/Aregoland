@@ -3169,7 +3169,6 @@
     },
     "rewards": {
       "title": "Jutalmaim",
-      "parentTitle": "{{name}} jutalmai",
       "points": "Pont",
       "stars": "Csillag",
       "streak": "Nap",
@@ -3291,14 +3290,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Tag",
     "role_guest": "Vendég",
-    "kidProtect": {
-      "badge": "Gyermek",
-      "badgeHint": "Védett gyermek ebben a térben",
-      "body": "{{name}} csak a tér csatornáján keresztül érhető el — privát üzenet nem lehetséges. Ha személyesen szeretnél kapcsolatba lépni, fordulj a gondviselőhöz.",
-      "openChannel": "Írás a(z) {{channel}} csatornában",
-      "guardianHint": "A gondviselő: {{name}} — kérdezd meg őt közvetlenül.",
-      "guardianUnknown": "A gondviselő nincs ebben a térben."
-    },
     "tab_news": "Újdonságok",
     "filterAll": "Összes",
     "badgeAnnouncement": "Közlemény",
@@ -3542,8 +3533,6 @@
     "roleChangedText": "{{name}} megkapta a(z) „{{role}}” szerepkört.",
     "you": "te",
     "joinedAt": "Csatlakozott",
-    "markAsKid": "Megjelölés gyermekként",
-    "kidServerLocked": "{{name}} a fiókján keresztül gyermekként van megerősítve. Ez a jelölés itt nem módosítható.",
     "insertContact": "Hozzáadás",
     "insertContactFailed": "A kérés elküldése nem sikerült. Címzett: {{name}}. Kérjük, próbáld meg mindjárt újra.",
     "removeContact": "Kapcsolat eltávolítása",

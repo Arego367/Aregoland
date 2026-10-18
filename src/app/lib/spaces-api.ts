@@ -31,7 +31,6 @@ import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
-import { notifySpacesChanged } from "@/app/lib/spaces-events";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -1497,11 +1496,8 @@ export interface SpaceSyncPayload {
   template: string;
   color: string;
   founderId: string;
-  // 4.11/366c: `is_child` reist seit der E2E-Verschlüsselung des Voll-Syncs (366c)
-  // NICHT mehr im Payload — der Server sieht nur Ciphertext und kann es nicht mehr
-  // per FSK-Lookup anreichern. Stattdessen holt der EMPFÄNGER das Flag nach dem
-  // Entschlüsseln über `enrichSpaceIsChild` (signierter `/is-child/lookup`).
-  // Bleibt im Typ optional für Abwärtskompat mit Alt-Klartext-Syncs.
+  // 3404: `is_child` is in no payload; an old device's one is dropped on receipt
+  // (`sanitizeIncomingMember`). It stays in the wire type only for that.
   // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —
   // Alt-Clients schicken nur `role`, der Empfänger leitet `roles` daraus ab.
   // 1172c: `rewardAwards` = Belohnungs-Ledger des Kindes (Punkte/Serie werden
@@ -2639,170 +2635,9 @@ export async function setSpaceFskLevels(
   }
 }
 
-/**
- * 4.11: Bulk-Lookup für den is_child-Backfill. Liefert pro angefragter
- * deviceId ein `true` (FSK 6/12 oder Verwalter eingetragen) oder `false`.
- * Bei Netzwerkfehlern leeres Map — Caller behandelt das wie „keine Treffer"
- * und versucht es bei nächstem App-Start erneut (Marker noch nicht gesetzt).
- *
- * Aufgabe 298: Der Aufrufer muss sich ausweisen — x-aregoland-id-Header +
- * ECDSA-Signatur über `is-child-lookup|<callerId>|<timestamp>`. Sonst gibt der
- * Server keinen Kind-Status mehr heraus (anonymes Massen-Abfragen ist zu).
- */
-export async function lookupIsChild(
-  callerId: string,
-  signingKey: SigningKey,
-  deviceIds: string[],
-): Promise<Record<string, boolean>> {
-  return (await lookupIsChildOutcome(callerId, signingKey, deviceIds)).flags;
-}
-
-/**
- * `ok:false` = the server was not asked successfully (refused, offline,
- * unreadable) — worth a retry. `ok:true` with ids missing from `flags` = the
- * server answered and left those ids out on purpose (no shared house with the
- * caller): they stay unknown, no retry and never a cached `false`.
- */
-async function lookupIsChildOutcome(
-  callerId: string,
-  signingKey: SigningKey,
-  deviceIds: string[],
-): Promise<{ ok: boolean; flags: Record<string, boolean> }> {
-  if (!callerId || !Array.isArray(deviceIds) || deviceIds.length === 0) return { ok: true, flags: {} };
-  // The server answers at most IS_CHILD_LOOKUP_CHUNK ids per call and drops
-  // the rest without a word — a large roster left its tail "unknown" while the
-  // caller saw a non-empty answer and set its done-marker. Ask in chunks; the
-  // answer is all-or-nothing, so a caller that gets `{}` retries everything.
-  const ids = Array.from(new Set(deviceIds.filter((id) => typeof id === 'string' && id)));
-  const out: Record<string, boolean> = {};
-  for (let i = 0; i < ids.length; i += IS_CHILD_LOOKUP_CHUNK) {
-    const chunk = ids.slice(i, i + IS_CHILD_LOOKUP_CHUNK);
-    try {
-      const timestamp = Date.now();
-      const canonical = `is-child-lookup|${callerId}|${timestamp}`;
-      const signature = await signData(signingKey, canonical);
-      const res = await fetch(`${BASE}/is-child/lookup`, {
-        method: 'POST',
-        headers: { ...JSON_HEADERS, 'x-aregoland-id': callerId },
-        body: JSON.stringify({ deviceIds: chunk, signature, timestamp }),
-      });
-      if (!res.ok) {
-        // 429 (rate limit), 401 (clock skew / signature) and 5xx were all
-        // silent before; the reason now stands in the console.
-        const code = await res.json().then((j) => (j && typeof j === 'object' && typeof j.error === 'string' ? j.error : '')).catch(() => '');
-        console.warn('[2945] is-child lookup refused', res.status, code);
-        return { ok: false, flags: {} };
-      }
-      const data: unknown = await res.json();
-      if (!data || typeof data !== 'object' || Array.isArray(data)) {
-        console.warn('[2945] is-child lookup: unreadable answer');
-        return { ok: false, flags: {} };
-      }
-      // Only booleans for ids we asked about — anything else is not an answer.
-      for (const id of chunk) {
-        const v = (data as Record<string, unknown>)[id];
-        if (typeof v === 'boolean') out[id] = v;
-      }
-    } catch (err) {
-      console.warn('[2945] is-child lookup failed (offline?)', err);
-      return { ok: false, flags: {} };
-    }
-  }
-  return { ok: true, flags: out };
-}
-
-/** Server cap per `/is-child/lookup` call (`cleanIds.slice(0, 1000)` in server.js). */
-const IS_CHILD_LOOKUP_CHUNK = 1000;
-
-/** One pending retry per house after a failed enrichment (rate limit, offline). */
-const isChildRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-/** Past the server's one-minute rate window. */
-const IS_CHILD_RETRY_MS = 65_000;
-/**
- * Timer retries in a row per house before it waits for the next sync instead.
- * A permanent refusal (401, signature) must not re-arm every 65 s for ever.
- */
-const IS_CHILD_RETRY_MAX = 3;
-const isChildRetryCounts = new Map<string, number>();
-
-/**
- * 366c: Empfänger-seitige `is_child`-Anreicherung nach einem E2E-Voll-Sync.
- * Seit der Hausstand verschlüsselt über `/space-sync` reist, kann der Server die
- * Mitglieder nicht mehr mit dem FSK-abgeleiteten `is_child`-Flag versehen (er
- * sieht nur Ciphertext). Stattdessen fragt der EMPFÄNGER die ihm ohnehin bekannten
- * Mitglieder-IDs des Hauses über den signierten `/is-child/lookup` ab und patcht
- * das Flag lokal — gleiche Quelle (FSK 6/12 ODER eingetragener Verwalter) wie der
- * frühere Server-Lookup, nur ID-Liste statt Klartext-Payload. Spiegelt den
- * einmaligen Backfill (App.tsx, 4.11), läuft aber pro Sync (neue Mitglieder).
- *
- * Liest/schreibt `aregoland_spaces` frisch (der Sync-Apply lief evtl. dazwischen).
- * Gibt `true` zurück, wenn mindestens ein Flag gesetzt wurde — der Aufrufer feuert
- * dann `notifySpacesChanged`. Fehlertolerant: bei Netz-/Datenfehler `false`.
- */
-export async function enrichSpaceIsChild(
-  spaceId: string,
-  callerId: string,
-  signingKey: SigningKey,
-): Promise<boolean> {
-  try {
-    if (!spaceId || !callerId) return false;
-    const raw = readLocal(SPACES_KEY);
-    if (!raw) return false;
-    const probe: any[] = JSON.parse(raw);
-    const sp = Array.isArray(probe) ? probe.find((s) => s?.id === spaceId) : undefined;
-    if (!sp || !Array.isArray(sp.members)) return false;
-    const missing = sp.members
-      .filter((m: any) => m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean')
-      .map((m: any) => m.deviceId as string);
-    if (missing.length === 0) return false;
-    const outcome = await lookupIsChildOutcome(callerId, signingKey, Array.from(new Set(missing)));
-    if (outcome.ok) isChildRetryCounts.delete(spaceId);
-    if (!outcome.ok) {
-      // Not silent any more and not left to "the next sync, maybe": one retry
-      // per house after the rate window, at most IS_CHILD_RETRY_MAX in a row.
-      // The flag stays unknown meanwhile — never guessed.
-      scheduleIsChildRetry(spaceId, callerId, signingKey);
-      return false;
-    }
-    // Ids the server left out (no shared house) stay unknown — no retry loop.
-    const result = outcome.flags;
-    if (Object.keys(result).length === 0) return false;
-    // Frisch nachladen — der Sync-Apply kann zwischenzeitlich geschrieben haben.
-    const raw2 = readLocal(SPACES_KEY);
-    const spaces2: any[] = raw2 ? JSON.parse(raw2) : probe;
-    const sp2 = Array.isArray(spaces2) ? spaces2.find((s) => s?.id === spaceId) : undefined;
-    if (!sp2 || !Array.isArray(sp2.members)) return false;
-    let changed = false;
-    for (const m of sp2.members) {
-      if (
-        m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean'
-        && Object.prototype.hasOwnProperty.call(result, m.deviceId)
-      ) {
-        m.is_child = !!result[m.deviceId];
-        changed = true;
-      }
-    }
-    if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces2));
-    return changed;
-  } catch (err) {
-    console.warn('[2945] is-child enrichment failed', spaceId, err);
-    return false;
-  }
-}
-
-function scheduleIsChildRetry(spaceId: string, callerId: string, signingKey: SigningKey): void {
-  if (isChildRetryTimers.has(spaceId) || typeof setTimeout !== 'function') return;
-  const tries = isChildRetryCounts.get(spaceId) ?? 0;
-  if (tries >= IS_CHILD_RETRY_MAX) return;
-  isChildRetryCounts.set(spaceId, tries + 1);
-  const timer = setTimeout(() => {
-    isChildRetryTimers.delete(spaceId);
-    void enrichSpaceIsChild(spaceId, callerId, signingKey).then((changed) => {
-      if (changed) notifySpacesChanged();
-    }).catch(() => {});
-  }, IS_CHILD_RETRY_MS);
-  isChildRetryTimers.set(spaceId, timer);
-}
+// 3404 (Aras 3404f): `lookupIsChild`/`enrichSpaceIsChild` are gone. No device
+// asks the server any more whether another member is a child (`/is-child/lookup`,
+// card 4.11): a child is to be recognisable nowhere.
 
 // ══ 1617 Schritt D: Gründer-Übertragung beantragen ═══════════════════════════
 //

@@ -260,10 +260,6 @@ const STAYS = {
     "die eigenen Bitten des Kindes, bleiben auf dem Gerät (`aregoland_child_guardian_bitten`, `stays: transport`). Reist es je, gehört das Feld auf die Marke.",
   "src/app/lib/media-retrieval.ts|MediaHolderDevice.name":
     "Name eines GERÄTS, kein Mensch.",
-  "src/app/lib/menschen-kind-schutz.ts|KindInRoomEntry.parentName":
-    "bleibt auf dem Gerät (`aregoland_child_in_space`, `stays: unserved`). Reist es je, gehört das Feld auf die Marke.",
-  "src/app/lib/menschen-kind-schutz.ts|KindInRoomEntry.childName":
-    "bleibt auf dem Gerät (`aregoland_child_in_space`, `stays: unserved`). Reist es je, gehört das Feld auf die Marke.",
   "src/app/lib/menschen.ts|guardianBitteEntry.displayName":
     "Eingabe der Anzeige-Kaskade (`resolvePeerLabel`) für die eigene Menschen-Zeile einer Kontakt-Bitte (2758).",
   "src/app/lib/nest-pairing.ts|NestPairInfo.name":

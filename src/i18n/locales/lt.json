@@ -3167,7 +3167,6 @@
     },
     "rewards": {
       "title": "Mano apdovanojimai",
-      "parentTitle": "Apdovanojimai: {{name}}",
       "points": "Taškai",
       "stars": "Žvaigždutės",
       "streak": "Dienos",
@@ -3289,14 +3288,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Narys",
     "role_guest": "Svečias",
-    "kidProtect": {
-      "badge": "Vaikas",
-      "badgeHint": "Saugomas vaikas šioje Erdvėje",
-      "body": "Su „{{name}}“ galite susisiekti tik per Erdvės kanalą — jokių privačių žinučių. Jei norite susisiekti privačiai, kreipkitės į globėją.",
-      "openChannel": "Rašyti kanale „{{channel}}“",
-      "guardianHint": "Globėjas yra {{name}} — kreipkitės tiesiogiai į jį.",
-      "guardianUnknown": "Globėjo šioje Erdvėje nėra."
-    },
     "tab_news": "Naujienos",
     "filterAll": "Visi",
     "badgeAnnouncement": "Skelbimas",
@@ -3540,8 +3531,6 @@
     "roleChangedText": "{{name}} gavo rolę „{{role}}\".",
     "you": "jūs",
     "joinedAt": "Prisijungė",
-    "markAsKid": "Pažymėti kaip vaiką",
-    "kidServerLocked": "{{name}} per paskyrą patvirtintas kaip vaikas. Šios žymos čia pakeisti negalima.",
     "insertContact": "Pridėti",
     "insertContactFailed": "Užklausa naudotojui {{name}} nepavyko. Bandykite dar kartą po akimirkos.",
     "removeContact": "Pašalinti kontaktą",

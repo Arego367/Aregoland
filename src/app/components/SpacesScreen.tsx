@@ -61,7 +61,7 @@ import { requestSpaceJoinApproval, guardianAskReasonKey } from "@/app/lib/parent
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
-import { loadRoomTasks, createAllowed, getRewardBalance } from "@/app/lib/room-tasks";
+import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
@@ -73,7 +73,6 @@ import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTe
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { encryptStringWithCode, decryptStringWithCode } from "@/app/lib/short-code-crypto";
-import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
@@ -89,10 +88,10 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
-import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
-import { subscribeSpacesChanged, notifySpacesChanged } from "@/app/lib/spaces-events";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
@@ -1262,8 +1261,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [cleanupThreshold, setCleanupThreshold] = useState<CleanupThresholdDays>(180);
   const [cleanupDecisions, setCleanupDecisions] = useState<Record<string, CleanupAction>>({});
   const [cleanupBusy, setCleanupBusy] = useState(false);
-  // Re-Render-Trigger nach Toggle der Kind-in-Raum-Markierung (localStorage-Schreiben)
-  const [kidMarkBump, setKidMarkBump] = useState(0);
+  // Re-render trigger after a contact was removed from a member row (localStorage write).
+  const [memberRowBump, setMemberRowBump] = useState(0);
 
   // Chats
   const [showCreateChannel, setShowCreateChannel] = useState(false);
@@ -2048,26 +2047,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Tut nichts, wenn die Liste schon stimmt.
     void reconcileOwnMemberDevicesForSpace(selectedSpace.id).catch(() => {});
   }, [selectedSpace?.id, identity?.deviceId]);
-
-  // 4.11: The child status of a member is asked of the server after a full
-  // house sync — once. If the server could not answer for a member yet (the
-  // member was not yet on the founder's house list when the sync arrived), it
-  // stayed unknown until the NEXT full sync, which a plain guest may not get
-  // for a long time: the member row then showed no „Kind" badge and offered
-  // „Einfügen". Opening the member list asks again for every member whose
-  // status is still unknown (a no-op when all are known).
-  const unknownChildStatus = activeTab === "members" && !!selectedSpace && !!identity
-    && selectedSpace.members.some(m => m.deviceId !== identity.deviceId && typeof m.is_child !== "boolean");
-  useEffect(() => {
-    if (!unknownChildStatus || !selectedSpace || !identity) return;
-    const auth = tryOwnerAuth(identity);
-    if (!auth) return;
-    void enrichSpaceIsChild(selectedSpace.id, identity.deviceId, auth.signingKey)
-      .then(changed => { if (changed) notifySpacesChanged(); })
-      .catch(() => {});
-    // Once per opening of the list for this house, not per render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unknownChildStatus, selectedSpace?.id, identity?.deviceId]);
 
   // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
   // (Rücknahme-Ansicht im Melde-Dialog) live nachziehen.
@@ -13209,22 +13188,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               };
 
               const allCustomRoles = selectedSpace.customRoles ?? [];
-              // kidMarkBump bewusst referenziert, damit der Re-Render nach Toggle greift
-              void kidMarkBump;
+              // memberRowBump bewusst referenziert, damit der Re-Render nach „Kontakt entfernen" greift
+              void memberRowBump;
 
-              const defaultChannel = selectedSpace.channels.find(c => c.isGlobal) ?? selectedSpace.channels[0];
 
               const renderMember = (member: typeof membersWithDate[0]) => {
                 const isMe = member.deviceId === identity?.deviceId;
                 const name = member.resolvedName;
-                const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.deviceId, member.is_child);
-                const guardianEntry = isKidMarked ? getVerwalterForKindInRoom(selectedSpace.id, member.deviceId) : null;
-                const guardianMember = guardianEntry
-                  ? selectedSpace.members.find(m => memberHasDevice(m, guardianEntry.parentId))
-                  : null;
-                const guardianName = guardianMember
-                  ? memberDisplayName(guardianMember)
-                  : (guardianEntry?.parentName ?? null);
                 const canRemove = canRemoveMembers && !isMe && member.role !== "founder";
 
                 const preview = (
@@ -13250,11 +13220,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-fg-muted ms-1">({t('spaces.you')})</span>}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      {isKidMarked && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-icon-pink-soft text-icon-pink" title={t('spaces.kidProtect.badgeHint')}>
-                          <Shield size={10}  aria-hidden="true" /> {t('spaces.kidProtect.badge')}
-                        </span>
-                      )}
                       <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${ROLE_COLORS[member.role]?.bg ?? "bg-surface-2"} ${ROLE_COLORS[member.role]?.text ?? "text-fg-muted"}`}>
                         {t(`spaces.role_${member.role}`, member.role)}
                       </span>
@@ -13305,124 +13270,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     )}
 
-                    {canManage && !isMe && (() => {
-                      // 220b: Server-Flag (4.11) kann der Eltern-Toggle nicht
-                      // entfernen — der schreibt nur localStorage. Bei
-                      // member.is_child === true Toggle deaktiviert + AN zeigen
-                      // und Hinweis einblenden, statt eine wirkungslose
-                      // Erfolgs-Meldung zu erzeugen.
-                      const isServerChild = member.is_child === true;
-                      return (
-                        <>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <Shield size={12} className="text-icon-pink shrink-0"  aria-hidden="true" />
-                              <span className="text-xs text-fg-muted truncate">{t('spaces.markAsKid')}</span>
-                            </div>
-                            <Toggle
-                              checked={isKidMarked}
-                              tone="pink"
-                              disabled={isServerChild}
-                              aria-label={t('spaces.markAsKid')}
-                              onChange={() => {
-                                if (!identity) return;
-                                if (isKidMarked) {
-                                  // Kein Toast: der Schalter kippt sichtbar um.
-                                  unregisterKindInRoom(selectedSpace.id, member.deviceId);
-                                } else {
-                                  registerKindInRoom(selectedSpace.id, {
-                                    childId: member.deviceId,
-                                    parentId: identity.deviceId,
-                                    parentName: identity.displayName,
-                                    childName: name,
-                                    registeredAt: Date.now(),
-                                  });
-                                }
-                                setKidMarkBump(b => b + 1);
-                              }}
-                            />
-                          </div>
-                          {isServerChild && (
-                            <p className="text-[10px] text-fg-muted leading-relaxed">
-                              {t('spaces.kidServerLocked', { name })}
-                            </p>
-                          )}
-                        </>
-                      );
-                    })()}
-
-                    {/* 1172c: Eltern-Sicht — Bilanz pro Kind in der Mitglieder-Ansicht. */}
-                    {canManage && isKidMarked && (() => {
-                      const balance = getRewardBalance(selectedSpace.id, member.deviceId);
-                      if (!balance) return null;
-                      return (
-                        <div className="bg-warning-soft border border-warning/30 rounded-lg p-2.5">
-                          <div className="flex items-center gap-1.5 mb-2">
-                            <span aria-hidden="true">⭐</span>
-                            <span className="text-[11px] font-semibold text-warning">{t('spaces.rewards.parentTitle', { name })}</span>
-                          </div>
-                          <div className="grid grid-cols-3 gap-1.5 text-center">
-                            <div className="bg-background rounded px-1 py-1">
-                              <div className="text-sm font-bold text-warning" aria-hidden="true">⭐ {balance.stars}</div>
-                              <div className="text-[9px] text-fg-muted uppercase">{t('spaces.rewards.stars')}</div>
-                            </div>
-                            <div className="bg-background rounded px-1 py-1">
-                              <div className="text-sm font-bold text-warning">{balance.points}</div>
-                              <div className="text-[9px] text-fg-muted uppercase">{t('spaces.rewards.points')}</div>
-                            </div>
-                            <div className="bg-background rounded px-1 py-1">
-                              <div className="text-sm font-bold text-warning" aria-hidden="true">🔥 {balance.streak}</div>
-                              <div className="text-[9px] text-fg-muted uppercase">{t('spaces.rewards.streak')}</div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* 4.10: the channel-only bridge stands for EVERY member who
-                        looks at a child — a manager cannot write to the child
-                        privately either. Only the child's own guardian (who
-                        marked it here) does not need it. */}
-                    {isKidMarked && guardianEntry?.parentId !== identity?.deviceId && (
-                      <div className="space-y-2 bg-icon-pink-soft border border-icon-pink/30 rounded-lg p-3">
-                        <p className="text-xs text-icon-pink leading-relaxed">
-                          {t('spaces.kidProtect.body', { name })}
-                        </p>
-                        {defaultChannel && (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setActiveTab("chats");
-                              handleOpenChannel(defaultChannel);
-                            }}
-                            block
-                            className="text-xs font-bold"
-                          >
-                            <MessageCircle size={12}  aria-hidden="true" />
-                            {t('spaces.kidProtect.openChannel', { channel: defaultChannel.name })}
-                          </Button>
-                        )}
-                        {guardianName && (
-                          <div className="text-center text-[10px] text-icon-pink px-2 py-1">
-                            {t('spaces.kidProtect.guardianHint', { name: guardianName })}
-                          </div>
-                        )}
-                        {/* 2955by: „not in this house“ only when this device
-                            KNOWS the guardian and they are not a member. The
-                            guardian entry lies only on the device that marked
-                            the child (`aregoland_child_in_space`); every other
-                            member's device does not know who it is, and there
-                            the sentence claimed an absence it could not see —
-                            the body text above already says to ask the guardian. */}
-                        {!guardianName && guardianEntry && !guardianMember && (
-                          <div className="text-center text-[10px] text-fg-muted px-2 py-1">
-                            {t('spaces.kidProtect.guardianUnknown')}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {!isMe && !isKidMarked && (() => {
+                    {/* 3404 (Aras 3404f): a child is labelled nowhere in a house — no
+                        badge, no protection box, no „Als Kind markieren", no reward
+                        balance for managers, no missing „Einfügen". Nobody can tell
+                        a child from its row; its protection lives on its own phone
+                        (card 4.10). */}
+                    {!isMe && (() => {
                       // 3301 (H4d): in a Haus that knows me under a profile the
                       // relationship is the profile's — its contacts, its request.
                       const asProfile = identity && identity.deviceId !== pageIdentity?.deviceId
@@ -13440,7 +13293,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             // die Zeile aber neu gezeichnet werden, sonst bliebe die
                             // eigene Handlung ohne jede Antwort.
                             setMemberActionError(null);
-                            setKidMarkBump(b => b + 1);
+                            setMemberRowBump(b => b + 1);
                           }}
                           block
                           variant="soft"

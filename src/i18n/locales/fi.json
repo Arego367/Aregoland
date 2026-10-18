@@ -3169,7 +3169,6 @@
     },
     "rewards": {
       "title": "Omat palkkiot",
-      "parentTitle": "Käyttäjän {{name}} palkkiot",
       "points": "Pisteet",
       "stars": "Tähdet",
       "streak": "Päivää",
@@ -3291,14 +3290,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Jäsen",
     "role_guest": "Vieras",
-    "kidProtect": {
-      "badge": "Lapsi",
-      "badgeHint": "Suojattu lapsi tässä tilassa",
-      "body": "Voit tavoittaa käyttäjän {{name}} vain tilan kanavan kautta — ei yksityisviestillä. Jos haluat ottaa yhteyttä yksityisesti, ota yhteyttä huoltajaan.",
-      "openChannel": "Kirjoita kanavalle {{channel}}",
-      "guardianHint": "Huoltaja on {{name}} — ota häneen suoraan yhteyttä.",
-      "guardianUnknown": "Huoltaja ei ole tässä tilassa."
-    },
     "tab_news": "Uutiset",
     "filterAll": "Kaikki",
     "badgeAnnouncement": "Ilmoitus",
@@ -3542,8 +3533,6 @@
     "roleChangedText": "{{name}} sai roolin ”{{role}}”.",
     "you": "sinä",
     "joinedAt": "Liittynyt",
-    "markAsKid": "Merkitse lapseksi",
-    "kidServerLocked": "{{name}} on vahvistettu lapseksi tilin kautta. Tätä merkintää ei voi muuttaa täällä.",
     "insertContact": "Lisää",
     "insertContactFailed": "Pyyntö käyttäjälle {{name}} ei onnistunut. Yritä kohta uudelleen.",
     "removeContact": "Poista kontakti",

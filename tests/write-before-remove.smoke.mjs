@@ -268,15 +268,15 @@ const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
 // ── 3) Legacy key rename (runs once on import) ──────────────────────────────
 {
   reset();
-  localStorage.setItem("aregoland_kind_in_raum", val("kind|", 300));
+  localStorage.setItem("aregoland_verwalter_approved", val("ok|", 300));
   fullWith(50);
   await import("../src/app/lib/legacy-storage-migration.ts?full");
-  ok("3: full device — the old key stays", localStorage.getItem("aregoland_kind_in_raum") === val("kind|", 300));
+  ok("3: full device — the old key stays", localStorage.getItem("aregoland_verwalter_approved") === val("ok|", 300));
   roomy();
   await import("../src/app/lib/legacy-storage-migration.ts?room");
   ok("3: with room it moves, and only then the old key goes",
-     localStorage.getItem("aregoland_child_in_space") === val("kind|", 300)
-     && localStorage.getItem("aregoland_kind_in_raum") === null);
+     localStorage.getItem("aregoland_guardian_approved") === val("ok|", 300)
+     && localStorage.getItem("aregoland_verwalter_approved") === null);
 }
 
 // ── 4) Group event queue migration (runs once per module) ───────────────────

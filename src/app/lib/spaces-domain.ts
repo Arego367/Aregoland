@@ -267,14 +267,10 @@ export interface SpaceMember {
   streak?: number;
   /** YYYY-MM-DD des letzten Erledigungstags — Bestandsfeld, siehe `points`. */
   lastTaskDoneDay?: string;
-  /**
-   * 4.11: Server-propagierter Kind-Flag (`true` für FSK 6/12-Konten,
-   * `false`/`undefined` sonst). Der Empfänger holt es nach jedem Sync über
-   * `/is-child/lookup` (`enrichSpaceIsChild`); der Server reichert den Sync
-   * nicht mehr an (3298). Bestandsdaten ohne Flag zieht der Backfill-useEffect
-   * bei App-Start nach.
-   */
-  is_child?: boolean;
+  // 3404 (Aras 3404f): there is no child flag on a member any more. No device
+  // learns whether another member is a child — `/is-child/lookup` is no longer
+  // asked, a stored flag is dropped on load (`loadSpaces`) and on receipt
+  // (`sanitizeIncomingMember`).
   /**
    * Aufgabe 863: Vom Gründer signierter Rollen-Nachweis für DIESES Mitglied
    * (`admin`/`guest`/Custom — nie `founder`). Reist im Sync mit; der Empfänger
@@ -1280,7 +1276,8 @@ export function loadSpaces(): Space[] {
       // kennt nur founder/admin/guest, also auf "guest" mappen.
       // 187i: zusätzlich `roles` aus `role` auffüllen (Single → Liste), damit das
       // ganze Lese-System (memberRoleList/memberHasRole) konsistent eine Liste sieht.
-      members: (s.members ?? []).map(m => normalizeMemberRoles({ ...m, joinedAt: m.joinedAt ?? s.createdAt })),
+      // 3404: a child flag stored before 3404 goes (see `SpaceMember`).
+      members: (s.members ?? []).map(({ is_child: _c, ...m }: SpaceMember & { is_child?: unknown }) => normalizeMemberRoles({ ...m, joinedAt: m.joinedAt ?? s.createdAt })),
       customRoles: (s.customRoles ?? []).map((cr: any) => ({
         ...cr,
         permissions: {
@@ -1764,31 +1761,28 @@ export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId"
  * (OGS/after-school times, bus times, notes — 6.45) and its reward ledger
  * (`rewardAwards`, 6.34f) used to travel in the full house sync to every
  * member, guests included: the daily routine of every child of a school or club
- * on every member's device. Now only to
+ * on every member's device. Since Aras 3404f no one in a house may be able to
+ * tell a child at all — so not the managers either. Only to
  *
- * - the house managers (founder, admin) — and for the configuration also the
- *   roles with `manageSchedule`, who plan the day around it;
- * - the child itself (any of its member devices);
+ * - the member it is about (any of its member devices);
  * - its guardians — as far as the deciding device knows them
  *   (`guardiansOf`, see `space-child-guardians.ts`; the roster carries no
- *   guardian link, so a manager's device never names one);
+ *   guardian link, so a plain member's or a manager's device never names one);
  * - my own other devices (`self`): they hold what I hold.
  *
  * A recipient that is not in the roster gets nothing. On receipt the same
  * question is asked about this device itself, with `myDeviceId` left out so
- * the `self` shortcut does not apply.
+ * the `self` shortcut does not apply — and about the SENDER, whether he may
+ * hand it to me at all (`use-inbox-listener.ts`).
  */
 export interface ChildDataAudience {
   members: readonly SpaceMember[] | undefined;
-  customRoles: readonly CustomRole[] | undefined;
-  founderId: string | undefined;
   /** The deciding device — only to let my own devices pass; leave out on receipt. */
   myDeviceId?: string;
   guardiansOf: (childId: string) => ReadonlySet<string>;
 }
 
 export function mayReceiveChildData(
-  kind: "schedule" | "rewards",
   childId: string,
   recipientId: string | undefined,
   ctx: ChildDataAudience,
@@ -1796,15 +1790,8 @@ export function mayReceiveChildData(
   if (!childId || !recipientId) return false;
   const recipient = findSpaceMember(ctx.members, recipientId);
   if (!recipient) return false;
-  const auth = spaceSyncSenderAuthority({
-    members: ctx.members,
-    customRoles: ctx.customRoles,
-    founderId: ctx.founderId,
-    senderDeviceId: recipientId,
-    myDeviceId: ctx.myDeviceId,
-  });
-  if (auth.self || auth.founder || auth.admin) return true;
-  if (kind === "schedule" && auth.perms.has("manageSchedule")) return true;
+  const me = ctx.myDeviceId ? findSpaceMember(ctx.members, ctx.myDeviceId) : undefined;
+  if (me && memberHasDevice(me, recipientId)) return true;
   if (memberHasDevice(recipient, childId)) return true;
   const guardians = ctx.guardiansOf(childId);
   if (guardians.size === 0) return false;
@@ -1819,15 +1806,13 @@ export function filterChildConfigsForRecipient(
   ctx: ChildDataAudience,
 ): ChildScheduleConfig[] {
   if (!configs || configs.length === 0) return [];
-  return configs.filter(c => !!c && typeof c.childId === "string" && mayReceiveChildData("schedule", c.childId, recipientId, ctx));
+  return configs.filter(c => !!c && typeof c.childId === "string" && mayReceiveChildData(c.childId, recipientId, ctx));
 }
 
 /** 3404: The audience of this device's own house data — what both send paths use. */
-export function localChildDataAudience(space: Pick<Space, "members" | "customRoles" | "founderId">): ChildDataAudience {
+export function localChildDataAudience(space: Pick<Space, "members">): ChildDataAudience {
   return {
     members: space.members,
-    customRoles: space.customRoles,
-    founderId: space.founderId,
     myDeviceId: loadIdentity()?.deviceId,
     guardiansOf: localGuardiansOfChild,
   };
@@ -2565,11 +2550,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
     // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
     // zu fragen verriete ihm, wer sich für wen interessiert (S2).
-    // 3404: the reward ledger of a child only to managers, the child and its
+    // 3404: a member's reward ledger only to that member and its known
     // guardians (`mayReceiveChildData`) — not the day-by-day record of every
     // child to every member. The receiver unites ledgers, so leaving it out
     // removes nothing there.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.displayNameAt ? { displayNameAt: m.displayNameAt } : {}), ...(m.rewardAwards?.length && mayReceiveChildData("rewards", m.deviceId, recipientId, childAudience) ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.displayNameAt ? { displayNameAt: m.displayNameAt } : {}), ...(m.rewardAwards?.length && mayReceiveChildData(m.deviceId, recipientId, childAudience) ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -2934,9 +2919,8 @@ export function mergeSpaceMembers(
   const wakeMay = wakeChangeGate(existing, opts);
   return incoming.map(inc => {
     const local = localById.get(inc.deviceId);
-    // `is_child` never comes from the wire (see `sanitizeIncomingMember`): the
-    // local, server-derived value stays, an unknown one stays unknown.
-    const { is_child: _wireChild, ...incNoChild } = inc;
+    // 3404: an old sender's `is_child` is dropped (see `sanitizeIncomingMember`).
+    const { is_child: _wireChild, ...incNoChild } = inc as SpaceMember & { is_child?: unknown };
     void _wireChild;
     const normalized = normalizeMemberRoles(incNoChild as SpaceMember);
     // 2957: a wake choice the sender may not set for this member stays local.
@@ -2976,7 +2960,6 @@ function mergeSpaceMembersEntry(
     ...alId,
     ...name,
     ...(rewardAwards ? { rewardAwards } : {}),
-    ...(local.is_child !== undefined ? { is_child: local.is_child } : {}),
     // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
     // hat dazu nichts zu sagen, also den lokalen durchreichen.
     points: local.points,
@@ -3216,12 +3199,9 @@ function sanitizeIncomingMember<M extends SpaceMember>(m: M, nowMs: number): M {
   // fremde Geräte in ein Haus schreiben (S17).
   // 1291: Das Pre-Key-Bündel aus demselben Grund und mit derselben Folge —
   // `computeBestMemberBundles` setzt es geprüft wieder ein (space-member-bundles.ts).
-  // `is_child` is local knowledge as well: honest senders never send it
-  // (`buildSyncPayload`), and this device derives it itself from the server
-  // (`enrichSpaceIsChild`). A sender-supplied boolean would stick, because the
-  // lookup only asks for members whose flag is not a boolean yet — a forged
-  // `false` removed the child-protection marker for good.
-  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined || m.is_child !== undefined
+  // 3404: an `is_child` from an old device is dropped — no device keeps
+  // another member's child status.
+  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined || (m as { is_child?: unknown }).is_child !== undefined
     ? { ...m, memberDevices: undefined, signalBundle: undefined, is_child: undefined }
     : m) as M;
   const clamped = clampMemberStamps(stripped, nowMs);
@@ -3295,9 +3275,7 @@ export function clearRemovedMember(
  *   Rollenwechsel (höheres `updatedAt`, altes `joinedAt`) einen frischen
  *   Re-Join-Anker und das Mitglied fiele einem alten Tombstone zum Opfer.
  *   Belohnungs-Ledger wird immer vereinigt, `points`/`streak`/`lastTaskDoneDay`
- *   bleiben strikt lokal, ein lokal angereichertes `is_child` überlebt einen
- *   Payload ohne das Flag (der Empfänger ermittelt es selbst, es gehört nicht
- *   dem Sender).
+ *   bleiben strikt lokal.
  * - **Tombstones:** Union beider Listen (jüngster `removedAt` pro Gerät); ein
  *   Mitglied fliegt, wenn sein Beitritts-Anker (`joinedAt`, `memberJoinStamp` —
  *   NICHT `updatedAt`, sonst höbe jeder Rollenwechsel die Entfernung auf) nicht
@@ -3453,7 +3431,6 @@ export function mergeSpaceRoster(
         ...alId,
         ...name,
         ...(rewardAwards ? { rewardAwards } : {}),
-        ...(inc.is_child === undefined && localM.is_child !== undefined ? { is_child: localM.is_child } : {}),
         points: localM.points,
         streak: localM.streak,
         lastTaskDoneDay: localM.lastTaskDoneDay,

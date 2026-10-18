@@ -68,8 +68,10 @@ function ok(cond, msg) {
 
 // ── Welt ────────────────────────────────────────────────────────────────────
 // Familien-Raum (Belohnung dort immer aktiv), ein Kind + ein Elternteil.
-// KIND trägt `is_child: true` — der vom Server propagierte Flag, an dem
-// `isProtectedChildInRoom` den Award festmacht.
+// 3404: Kein Haus trägt mehr, wer ein Kind ist. Den Award vergibt nur ein Gerät,
+// das das Kind kennt: das eigene Kind-Konto (Identität `is_child`, Verwalter
+// MUTTER) oder das Gerät des Verwalters (`linked_children`). Das `is_child` an
+// den Mitglieds-Einträgen unten ist Altbestand und wird ignoriert.
 const SPACE = "haus-familie";
 const KIND = "kind-anna@aregoland";
 const MUTTER = "mutter@aregoland";
@@ -89,7 +91,10 @@ function dayOffset(n) {
 /** Setzt die Welt zurück: ein Familien-Raum, Identität = `me`. */
 function seed(me, members) {
   store.clear();
-  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: me, displayName: me }));
+  localStorage.setItem("aregoland_identity", JSON.stringify(me === KIND
+    ? { deviceId: me, displayName: me, is_child: true, guardians: [MUTTER] }
+    : { deviceId: me, displayName: me }));
+  if (me === MUTTER) localStorage.setItem("aregoland_linked_children", JSON.stringify([{ childId: KIND, displayName: "Anna" }]));
   localStorage.setItem(SPACES_KEY, JSON.stringify([{
     id: SPACE,
     name: "Familie",
@@ -134,6 +139,21 @@ console.log("\n── Award: Ledger-Eintrag + Versions-Bump ──");
   awardRoomTaskCompletion(SPACE, [MUTTER], 5, "task-1");
   ok((memberOf(MUTTER).rewardAwards ?? []).length === 0,
     "Nicht-Kind kriegt keine Schatten-Bilanz");
+  // 3404: der Verwalter (verknüpftes Kind) vergibt die Punkte seines Kindes.
+  ok(awardRoomTaskCompletion(SPACE, [KIND], 3, "task-2").length === 1 && memberOf(KIND).rewardAwards.length === 1,
+    "Verwalter-Gerät beschenkt sein verknüpftes Kind");
+}
+
+{
+  // 3404: ein anderes Gerät weiß nicht, dass KIND ein Kind ist — keine Punkte,
+  // auch wenn ein Alt-`is_child` am Eintrag steht.
+  seed("tante@aregoland", [
+    { deviceId: MUTTER, displayName: "Mutter", role: "founder", roles: ["founder"] },
+    { deviceId: "tante@aregoland", displayName: "Tante", role: "admin", roles: ["admin"] },
+    { deviceId: KIND, displayName: "Anna", role: "guest", roles: ["guest"], is_child: true },
+  ]);
+  ok(awardRoomTaskCompletion(SPACE, [KIND], 3, "task-3").length === 0,
+    "ein Gerät, das das Kind nicht kennt, vergibt keine Punkte");
 }
 
 // ── Ableitung: Punkte, Sterne, Serie ────────────────────────────────────────

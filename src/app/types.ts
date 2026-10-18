@@ -1128,12 +1128,12 @@ export interface RoomTask {
    */
   recurrenceStart?: string;
   /**
-   * 1172c: Belohnungs-Punkte. Wenn gesetzt und mindestens ein zugewiesenes
-   * Mitglied per {@link isProtectedChildInRoom} als Kind markiert ist, kriegt
-   * dieses Kind beim Setzen auf `done` die Punkte gutgeschrieben (siehe
+   * 1172c: Belohnungs-Punkte. Wenn gesetzt, kriegt ein zugewiesenes Kind beim
+   * Setzen auf `done` die Punkte gutgeschrieben — von dem Gerät, das es als Kind
+   * kennt: seinem eigenen oder dem seines Verwalters (3404, siehe
    * `awardRoomTaskCompletion` in `room-tasks.ts`). Default beim Anlegen ist
-   * 1 — Aufgaben ohne Feld vergeben keine Punkte. Nur sichtbar in Räumen mit
-   * Template `family` oder mindestens einem markierten Kind.
+   * 1 — Aufgaben ohne Feld vergeben keine Punkte. Nur sichtbar, wo
+   * `isRewardActiveForSpace` gilt.
    */
   rewardPoints?: number;
   /**

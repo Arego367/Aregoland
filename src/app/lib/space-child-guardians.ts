@@ -10,6 +10,10 @@
  * one. A device that knows nothing (a teacher, a plain member) answers with an
  * empty set: it never guesses a guardian.
  *
+ * The reward system asks the same (`room-tasks.ts`): only a child's own device
+ * and its guardians' devices know that a member is a child, so only they award
+ * and show points.
+ *
  * Leaf module: reads only its own storage, imports nothing from the house code.
  */
 
@@ -28,7 +32,7 @@ function isMe(childId: string, myId: string | undefined): boolean {
 }
 
 /** Am I a guardian of `childId` (a linked child, by any of its devices)? */
-function isMyChild(childId: string): boolean {
+export function isMyChild(childId: string): boolean {
   const ids = childIdsOf(childId);
   return loadLinkedChildren().some((c) => ids.has(c.childId));
 }

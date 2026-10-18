@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Moje odměny",
-      "parentTitle": "Odměny uživatele {{name}}",
       "points": "Body",
       "stars": "Hvězdy",
       "streak": "Dny",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Člen",
     "role_guest": "Host",
-    "kidProtect": {
-      "badge": "Dítě",
-      "badgeHint": "Chráněné dítě v tomto domě",
-      "body": "{{name}} můžeš oslovit jen přes kanál domu — žádná soukromá zpráva. Pokud chceš navázat soukromý kontakt, obrať se na opatrovníka.",
-      "openChannel": "Psát v kanálu {{channel}}",
-      "guardianHint": "Opatrovník je {{name}} — zeptej se ho přímo.",
-      "guardianUnknown": "Opatrovník není v tomto domě."
-    },
     "tab_news": "Novinky",
     "filterAll": "Vše",
     "badgeAnnouncement": "Oznámení",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} nyní má roli «{{role}}».",
     "you": "ty",
     "joinedAt": "Členem od",
-    "markAsKid": "Označit jako dítě",
-    "kidServerLocked": "{{name}} je přes účet potvrzen jako dítě. Toto označení zde nelze změnit.",
     "insertContact": "Vložit",
     "insertContactFailed": "Žádost pro uživatele {{name}} se nezdařila. Zkus to prosím hned znovu.",
     "removeContact": "Odebrat kontakt",

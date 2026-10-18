@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Mijn beloningen",
-      "parentTitle": "Beloningen van {{name}}",
       "points": "Punten",
       "stars": "Sterren",
       "streak": "Dagen",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Co-host",
     "role_member": "Lid",
     "role_guest": "Gast",
-    "kidProtect": {
-      "badge": "Kind",
-      "badgeHint": "Beschermd kind in dit huis",
-      "body": "Je kunt {{name}} alleen bereiken via het huiskanaal — geen privébericht. Wil je privé contact opnemen, spreek dan de voogd aan.",
-      "openChannel": "Schrijven in het kanaal {{channel}}",
-      "guardianHint": "Voogd is {{name}} — spreek hem direct aan.",
-      "guardianUnknown": "Voogd is niet in dit huis."
-    },
     "tab_news": "Nieuws",
     "filterAll": "Alle",
     "badgeAnnouncement": "Aankondiging",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} heeft de rol «{{role}}» gekregen.",
     "you": "jij",
     "joinedAt": "Toegetreden",
-    "markAsKid": "Als kind markeren",
-    "kidServerLocked": "{{name}} is via het account bevestigd als kind. Deze markering kan hier niet worden gewijzigd.",
     "insertContact": "Invoegen",
     "insertContactFailed": "Verzoek aan {{name}} is niet gelukt. Probeer het meteen nog eens.",
     "removeContact": "Contact verwijderen",

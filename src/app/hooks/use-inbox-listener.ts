@@ -70,7 +70,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -113,6 +113,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { localGuardiansOfChild, isOwnChildData } from "@/app/lib/space-child-guardians";
+import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, localChildDataAudience, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
@@ -2603,7 +2604,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 1221: `memberDevices` (konto-signierte Geräte-Liste) ebenso —
                 // sonst käme ausgerechnet über den Nachlade-Weg ein Haus an, das
                 // die eigenen Geschwister-Geräte nicht mehr erreicht.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 && mayReceiveChildData('rewards', m.deviceId, msg.requester_id, childAudience3404) ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 && mayReceiveChildData(m.deviceId, msg.requester_id, childAudience3404) ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
@@ -2754,8 +2755,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
         // 366c: E2E-verschlüsselter Voll-Sync. Der Server reicht nur den opaken
         // Envelope durch; hier entschlüsseln und als Klartext-`space_sync` erneut
-        // durch denselben Handler schicken (gleiche Merge-/Filter-/Notify-Logik),
-        // danach is_child empfänger-seitig über /is-child/lookup anreichern.
+        // durch denselben Handler schicken (gleiche Merge-/Filter-/Notify-Logik).
+        // 3404: no child status is asked of the server afterwards any more.
         if (msg.type === 'space_sync_enc' && typeof msg.space_id === 'string' && msg.enc) {
           const id = identity;
           if (!id?.deviceId) return;
@@ -3011,9 +3012,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             handleMessage(ws, {
               data: JSON.stringify({ ...payload, type: 'space_sync', space_id: encSpaceId }),
             } as unknown as MessageEvent, encSender ? { senderDeviceId: encSender } : undefined);
-            enrichSpaceIsChild(encSpaceId, myId, getSigningKey(id)).then((changed) => {
-              if (changed) notifySpacesChanged();
-            }).catch(() => {});
           }).catch(() => {});
           return;
         }
@@ -3903,20 +3901,21 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (Array.isArray((msg as any).schoolHolidays) && may2945('schedule')) {
               replaceHolidaysForSpace(msg.space_id, (msg as any).schoolHolidays);
             }
-            if (Array.isArray((msg as any).childScheduleConfigs) && may2945('schedule')) {
-              // 3404: keep only what this device itself may hold (an old or
-              // careless sender still sends every child's config), and never
-              // let a manager's sync wipe my own child's config.
-              const mine3404 = identity?.deviceId;
-              const audience3404 = {
-                members: mergedMembers,
-                customRoles: matrix925.customRoles as readonly CustomRole[] | undefined,
-                founderId: founderIdToStore863,
-                guardiansOf: localGuardiansOfChild,
-              };
+            if (Array.isArray((msg as any).childScheduleConfigs)) {
+              // 3404: a child's config is the child's and its guardians' — not
+              // the house's. So it is not gated on `manageSchedule` (a guardian
+              // has none, and his config never reached the child that way),
+              // but per config: the SENDER must be one this device would hand
+              // it to (my own device, the child itself, a guardian I know), and
+              // I must be one who may hold it. A sync from anyone else — an old
+              // device still sending every child's config to every member —
+              // changes nothing; my own child's config is never wiped by it.
+              const audience3404 = { members: mergedMembers, guardiansOf: localGuardiansOfChild };
+              const fromSender3404 = ((msg as any).childScheduleConfigs as ChildScheduleConfig[]).filter((c) =>
+                auth2945.self || (!!c && typeof c.childId === 'string' && mayReceiveChildData(c.childId, sender2945, audience3404)));
               replaceConfigsForSpace(
                 msg.space_id,
-                filterChildConfigsForRecipient((msg as any).childScheduleConfigs, mine3404, audience3404),
+                filterChildConfigsForRecipient(fromSender3404, identity?.deviceId, audience3404),
                 (c) => isOwnChildData(c.childId),
               );
             }

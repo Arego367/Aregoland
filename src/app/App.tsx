@@ -223,7 +223,6 @@ import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
 import {
   ensureProfilesInitialized, listOrphanProfileSnapshots,
 } from "@/app/lib/profiles";
-import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/contact-grants";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
@@ -257,9 +256,8 @@ import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
-import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
+import { writeLocal, readLocal } from "@/app/lib/local-store";
 import { hasPrivacyConsent, whenPrivacyConsent } from "@/app/lib/privacy-consent";
-import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
 import { requestHelpSubpage } from "@/app/lib/help-target";
@@ -1174,66 +1172,6 @@ export default function App() {
     void ensureEudiHashRegistered();
   }, [identity?.deviceId]);
 
-
-  // 4.11: is_child-Backfill für Bestandsdaten — einmalig pro Browser-Profil.
-  // Aufgabe 298: Lookup ist jetzt ausweis-pflichtig — wir brauchen die eigene
-  // Identität zum Signieren. Ohne Identität noch nicht laufen (Marker bleibt
-  // ungesetzt), sobald sie da ist greift der Effekt dank Abhängigkeit.
-  useEffect(() => {
-    const MARKER = localKey("aregoland_is_child_backfill_done", {
-      stays: "marker",
-      why: "Einmal-Merker: der is_child-Nachtrag für den Bestand ist auf diesem Gerät gelaufen.",
-    });
-    if (localStorage.getItem(MARKER)) return;
-    if (!identity?.deviceId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        // 2912x: through the door — the write-back below must start from the
-        // list the store holds, shelf included, not from an older raw value.
-        const raw = readLocal(SPACES_KEY);
-        if (!raw) { writeLocal(MARKER, '1'); return; }
-        const spaces: any[] = JSON.parse(raw);
-        if (!Array.isArray(spaces) || spaces.length === 0) {
-          writeLocal(MARKER, '1');
-          return;
-        }
-        const missing = new Set<string>();
-        for (const s of spaces) {
-          if (!Array.isArray(s?.members)) continue;
-          for (const m of s.members) {
-            if (m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean') {
-              missing.add(m.deviceId);
-            }
-          }
-        }
-        if (missing.size === 0) { writeLocal(MARKER, '1'); return; }
-        const ids = Array.from(missing);
-        const result = await lookupIsChild(identity.deviceId, getSigningKey(identity), ids);
-        if (cancelled) return;
-        if (!result || Object.keys(result).length === 0) {
-          // Netzwerk-/Server-Fehler — Marker nicht setzen, beim nächsten Start erneut.
-          return;
-        }
-        let changed = false;
-        for (const s of spaces) {
-          if (!Array.isArray(s?.members)) continue;
-          for (const m of s.members) {
-            if (m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean' && Object.prototype.hasOwnProperty.call(result, m.deviceId)) {
-              m.is_child = !!result[m.deviceId];
-              changed = true;
-            }
-          }
-        }
-        if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces));
-        writeLocal(MARKER, '1');
-      } catch {
-        // Defekte Daten — Marker setzen, damit wir nicht endlos retryen.
-        writeLocal(MARKER, '1');
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [identity?.deviceId]);
 
   // Beim Start: Identität laden oder silent erzeugen, dann Sync starten.
   // Aufgabe 19 — kein Welcome-Screen mehr; Erst-Identität entsteht ohne UI-Schritt.

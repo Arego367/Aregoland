@@ -3169,7 +3169,6 @@
     },
     "rewards": {
       "title": "Mis recompensas",
-      "parentTitle": "Recompensas de {{name}}",
       "points": "Puntos",
       "stars": "Estrellas",
       "streak": "Días",
@@ -3291,14 +3290,6 @@
     "role_cohost": "Co-anfitrión",
     "role_member": "Miembro",
     "role_guest": "Invitado",
-    "kidProtect": {
-      "badge": "Niño",
-      "badgeHint": "Niño protegido en este espacio",
-      "body": "Solo puedes localizar a {{name}} a través del canal del espacio — sin mensaje privado. Si quieres contactar en privado, dirígete al tutor.",
-      "openChannel": "Escribir en el canal {{channel}}",
-      "guardianHint": "El tutor es {{name}} — dirígete a él directamente.",
-      "guardianUnknown": "El tutor no está en este espacio."
-    },
     "tab_news": "Novedades",
     "filterAll": "Todos",
     "badgeAnnouncement": "Anuncio",
@@ -3542,8 +3533,6 @@
     "roleChangedText": "{{name}} ha recibido el rol «{{role}}».",
     "you": "tú",
     "joinedAt": "Se unió",
-    "markAsKid": "Marcar como niño",
-    "kidServerLocked": "{{name}} está confirmado como niño a través de la cuenta. Esta marca no se puede cambiar aquí.",
     "insertContact": "Añadir",
     "insertContactFailed": "La solicitud a {{name}} no ha funcionado. Inténtalo de nuevo enseguida.",
     "removeContact": "Quitar contacto",

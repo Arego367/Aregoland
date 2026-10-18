@@ -3717,7 +3717,6 @@
     },
     "rewards": {
       "title": "Recompensele mele",
-      "parentTitle": "Recompensele lui {{name}}",
       "points": "Puncte",
       "stars": "Stele",
       "streak": "Zile",
@@ -3839,14 +3838,6 @@
     "role_cohost": "Co-gazdă",
     "role_member": "Membru",
     "role_guest": "Oaspete",
-    "kidProtect": {
-      "badge": "Copil",
-      "badgeHint": "Copil protejat în acest spațiu",
-      "body": "Îl/o poți contacta pe {{name}} doar prin canalul spațiului — fără mesaj privat. Dacă vrei să iei legătura în privat, adresează-te tutorelui.",
-      "openChannel": "Scrie în canalul {{channel}}",
-      "guardianHint": "Tutorele este {{name}} — adresează-te lui direct.",
-      "guardianUnknown": "Tutorele nu este în acest spațiu."
-    },
     "tab_news": "Noutăți",
     "filterAll": "Toate",
     "badgeAnnouncement": "Anunț",
@@ -4152,8 +4143,6 @@
     "cleanupApply_other": "Aplică {{count}} modificări",
     "cleanupApplyNone": "Nimic selectat",
     "cleanupDone": "{{guests}} setați ca Oaspete, {{removed}} eliminați.",
-    "markAsKid": "Marchează ca fiind copil",
-    "kidServerLocked": "{{name}} este confirmat ca fiind copil prin cont. Acest marcaj nu poate fi schimbat aici.",
     "insertContact": "Inserează",
     "insertContactFailed": "Cererea către {{name}} nu a funcționat. Te rugăm să încerci din nou imediat.",
     "removeContact": "Elimină contactul",

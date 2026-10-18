@@ -72,9 +72,6 @@ const MAPS_BY_SPACE_ID = [
   "aregoland_space_heartbeats",
   "aregoland_space_gone_action_mirror",
   "aregoland_space_anchor_claims",
-  // 1197t: Wer im Haus als Kind markiert war — mit KINDER- und VERWALTER-NAMEN
-  // (`menschen-kind-schutz.ts`). Das Empfindlichste in der ganzen Liste.
-  "aregoland_child_in_space",
   // 1197t: Das Nachweis-Buch der Rauswürfe. Stand vorher nur im Rauswurf-Pfad
   // (`forgetSpaceRemovals`) und blieb liegen, wenn der Gründer schloss oder ein
   // Mitglied ein totes Haus wegnahm — gegen die eigene „DIE EINE STELLE"-Linie.

@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Mine belønninger",
-      "parentTitle": "Belønninger fra {{name}}",
       "points": "Point",
       "stars": "Stjerner",
       "streak": "Dage",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Medlem",
     "role_guest": "Gæst",
-    "kidProtect": {
-      "badge": "Barn",
-      "badgeHint": "Beskyttet barn i dette hus",
-      "body": "Du kan kun kontakte {{name}} via husets kanal — ingen privat besked. Hvis du vil tage privat kontakt, så kontakt værgen.",
-      "openChannel": "Skriv i kanalen {{channel}}",
-      "guardianHint": "Værgen er {{name}} — kontakt vedkommende direkte.",
-      "guardianUnknown": "Værgen er ikke i dette hus."
-    },
     "tab_news": "Nyheder",
     "filterAll": "Alle",
     "badgeAnnouncement": "Meddelelse",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} har fået rollen «{{role}}».",
     "you": "du",
     "joinedAt": "Tilmeldt",
-    "markAsKid": "Marker som barn",
-    "kidServerLocked": "{{name}} er bekræftet som barn via kontoen. Denne markering kan ikke ændres her.",
     "insertContact": "Indsæt",
     "insertContactFailed": "Anmodning til {{name}} mislykkedes. Prøv igen med det samme.",
     "removeContact": "Fjern kontakt",

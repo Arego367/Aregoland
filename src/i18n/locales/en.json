@@ -3323,7 +3323,6 @@
     },
     "rewards": {
       "title": "My rewards",
-      "parentTitle": "{{name}}'s rewards",
       "points": "Points",
       "stars": "Stars",
       "streak": "days",
@@ -3445,14 +3444,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Member",
     "role_guest": "Guest",
-    "kidProtect": {
-      "badge": "Child",
-      "badgeHint": "Protected Child in this Space",
-      "body": "You can only reach {{name}} through the Space channel — no private message. If you want to get in touch privately, talk to the Guardian.",
-      "openChannel": "Write in the {{channel}} channel",
-      "guardianHint": "The Guardian is {{name}} — ask them directly.",
-      "guardianUnknown": "The Guardian isn't in this Space."
-    },
     "tab_news": "News",
     "filterAll": "All",
     "badgeAnnouncement": "Announcement",
@@ -3696,8 +3687,6 @@
     "roleChangedText": "{{name}} has been given the role „{{role}}“.",
     "you": "you",
     "joinedAt": "Joined",
-    "markAsKid": "Mark as Child",
-    "kidServerLocked": "{{name}} is confirmed as a Child through their account. This mark can't be changed here.",
     "insertContact": "Add",
     "insertContactFailed": "The request to {{name}} didn't work. Please try again in a moment.",
     "removeContact": "Remove contact",

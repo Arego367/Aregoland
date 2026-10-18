@@ -18,7 +18,7 @@
 //   3b. 3005x: the founder applies nothing the server does not confirm as
 //      one person (and past the house's age door): a server no is refused,
 //      no answer is retry-later; the moved entry does not carry the old id's
-//      `is_child` (the founder asks for the new id anew). [core]
+//      a stored `is_child` (3404: none is kept at all). [core]
 //   3c. (3347n) While the founder applies it, the Haus changes (a sync, a
 //      post) and a second copy of the statement arrives: the change stays
 //      (the Haus is not written back from the copy read at the start) and
@@ -204,7 +204,7 @@ const row = S.members.find((m) => m.deviceId === P.deviceId);
 ok(!!row && row.role === "admin" && JSON.stringify(row.roles) === JSON.stringify(["admin", "Kassenwart"]), "3: the entry keeps its role and roles");
 ok(row?.points === 42 && row.joinedAt === T0 && row.rewardAwards?.length === 1, "3: and its points, joinedAt and rewards");
 ok(row?.displayName === "Pia" && row.alId === "AL-PIA-0007", "3: under the new identity's name and AL-ID");
-ok(row && !("is_child" in row), "3b: the old id's child status is not carried — the new id is asked anew [core]");
+ok(row && !("is_child" in row), "3b: the old id's stored child status is not carried [core]");
 ok(row?.roleGrant?.target_device_id === P.deviceId && !row.roleGrant.fake, "3: with a fresh role grant for the new id (the old one is not carried over)");
 ok(!S.members.some((m) => m.deviceId === M.deviceId) && S.removedMembers.some((t) => t.deviceId === M.deviceId), "3: the old id is gone from the roster and tombstoned");
 const room = S.rooms[0];

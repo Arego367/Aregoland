@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Mina belöningar",
-      "parentTitle": "Belöningar för {{name}}",
       "points": "Poäng",
       "stars": "Stjärnor",
       "streak": "Dagar",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Medvärd",
     "role_member": "Medlem",
     "role_guest": "Gäst",
-    "kidProtect": {
-      "badge": "Barn",
-      "badgeHint": "Skyddat barn i det här huset",
-      "body": "Du kan bara nå {{name}} via huskanalen — inget privat meddelande. Om du vill ta privat kontakt, prata med vårdnadshavaren.",
-      "openChannel": "Skriv i kanalen {{channel}}",
-      "guardianHint": "Vårdnadshavare är {{name}} — fråga hen direkt.",
-      "guardianUnknown": "Vårdnadshavaren är inte med i det här huset."
-    },
     "tab_news": "Nyheter",
     "filterAll": "Alla",
     "badgeAnnouncement": "Meddelande",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} har fått rollen «{{role}}».",
     "you": "du",
     "joinedAt": "Gick med",
-    "markAsKid": "Markera som barn",
-    "kidServerLocked": "{{name}} är bekräftad som barn via kontot. Den här markeringen kan inte ändras här.",
     "insertContact": "Lägg till",
     "insertContactFailed": "Förfrågan till {{name}} misslyckades. Försök igen direkt.",
     "removeContact": "Ta bort kontakt",

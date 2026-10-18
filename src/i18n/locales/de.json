@@ -5744,7 +5744,6 @@
     },
     "rewards": {
       "title": "Meine Belohnungen",
-      "parentTitle": "Belohnungen von {{name}}",
       "points": "Punkte",
       "stars": "Sterne",
       "streak": "Tage",
@@ -5915,14 +5914,6 @@
       "roleLost": "Du trägst die Rolle {{role}} nicht mehr.",
       "roomFallback": "Raum",
       "more": "{{first}} (+{{n}} weitere)"
-    },
-    "kidProtect": {
-      "badge": "Kind",
-      "badgeHint": "Geschütztes Kind in diesem Haus",
-      "body": "Du kannst {{name}} nur über den Haus-Kanal erreichen — keine private Nachricht. Wenn du privat Kontakt aufnehmen willst, sprich den Verwalter an.",
-      "openChannel": "Im Kanal {{channel}} schreiben",
-      "guardianHint": "Verwalter ist {{name}} — frag ihn direkt an.",
-      "guardianUnknown": "Verwalter ist nicht in diesem Haus."
     },
     "tab_news": "Neuigkeiten",
     "filterAll": "Alle",
@@ -6360,8 +6351,6 @@
     "cleanupApply_other": "{{count}} Änderungen übernehmen",
     "cleanupApplyNone": "Nichts ausgewählt",
     "cleanupDone": "{{guests}} auf Gast gesetzt, {{removed}} entfernt.",
-    "markAsKid": "Als Kind markieren",
-    "kidServerLocked": "{{name}} ist über das Konto als Kind bestätigt. Diese Markierung lässt sich hier nicht ändern.",
     "insertContact": "Einfügen",
     "insertContactFailed": "Die Anfrage an {{name}} ist nicht rausgegangen. Das lag nicht an deiner Eingabe — versuch es gleich noch einmal.",
     "removeContact": "Kontakt entfernen",

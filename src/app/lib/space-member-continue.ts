@@ -152,9 +152,8 @@ export interface ContinuePatch {
 export function continueMemberInSpace(space: Space, oldId: string, newId: string, patch: ContinuePatch): Space | null {
   const row = (space.members ?? []).find((m) => m.deviceId === oldId);
   if (!row || !newId || oldId === newId) return null;
-  // 3005x: `is_child` is a fact about the old id — the new one is asked anew
-  // (the member list re-queries an unknown status).
-  const { roleGrant: _g, memberDevices: _d, signalBundle: _b, alId: _a, alIdAt: _aa, is_child: _c, ...kept } = row;
+  // 3005x/3404: a stored `is_child` from before 3404 is not carried either.
+  const { roleGrant: _g, memberDevices: _d, signalBundle: _b, alId: _a, alIdAt: _aa, is_child: _c, ...kept } = row as typeof row & { is_child?: unknown };
   void _g; void _d; void _b; void _a; void _aa; void _c;
   const keepName = space.joinIdentityRequirement === 'fullName' || !row.displayName || !patch.displayName;
   const nextRow: SpaceMember = {

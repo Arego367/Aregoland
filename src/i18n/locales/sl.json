@@ -3164,7 +3164,6 @@
     },
     "rewards": {
       "title": "Moje nagrade",
-      "parentTitle": "Nagrade osebe {{name}}",
       "points": "Točke",
       "stars": "Zvezdice",
       "streak": "Dnevi",
@@ -3286,14 +3285,6 @@
     "role_cohost": "Co-Host",
     "role_member": "Član",
     "role_guest": "Gost",
-    "kidProtect": {
-      "badge": "Otrok",
-      "badgeHint": "Zaščiten otrok v tej hiši",
-      "body": "{{name}} lahko dosežeš samo prek kanala hiše — ni zasebnega sporočila. Če želiš vzpostaviti zaseben stik, se obrni na skrbnika.",
-      "openChannel": "Piši v kanalu {{channel}}",
-      "guardianHint": "Skrbnik je {{name}} — vprašaj ga neposredno.",
-      "guardianUnknown": "Skrbnika ni v tej hiši."
-    },
     "tab_news": "Novice",
     "filterAll": "Vse",
     "badgeAnnouncement": "Obvestilo",
@@ -3537,8 +3528,6 @@
     "roleChangedText": "{{name}} ima zdaj vlogo «{{role}}».",
     "you": "ti",
     "joinedAt": "Pridružitev",
-    "markAsKid": "Označi kot otroka",
-    "kidServerLocked": "{{name}} je prek računa potrjen kot otrok. Te oznake tukaj ni mogoče spremeniti.",
     "insertContact": "Vstavi",
     "insertContactFailed": "Zahteva za {{name}} ni uspela. Poskusi takoj znova.",
     "removeContact": "Odstrani stik",
