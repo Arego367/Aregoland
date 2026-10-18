@@ -633,6 +633,10 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             setAdding(false);
             setTicketScan(true);
           }}
+          onTicketPicture={(code) => {
+            setAdding(false);
+            setCardEditing({ kind: "ticket", ticket: null, scanned: [code] });
+          }}
           onScanCard={() => {
             setAdding(false);
             setCardScan(true);

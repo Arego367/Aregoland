@@ -113,3 +113,7 @@ export function stageBarcodeCamera(value: string, format: BarcodeFormat): void {
 export function cardCodes(): Record<string, string> {
   return Object.fromEntries(loadVaultCards().filter((c) => c.kind === 'card').map((c) => [c.name, c.kind === 'card' ? `${c.code.format}:${c.code.value}` : '']));
 }
+
+export function ticketCodes(): Record<string, string> {
+  return Object.fromEntries(loadVaultCards().flatMap((c) => (c.kind === 'ticket' && c.name !== 'Kino: Dune' && c.name !== 'Coldplay' && c.name !== 'Hertha BSC' ? [[c.name, c.seats.map((s) => `${s.code.format}:${s.code.value}`).join('|')]] : [])));
+}

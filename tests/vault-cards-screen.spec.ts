@@ -36,6 +36,8 @@ function pkpass(pass: object): Buffer {
  *     Strichcode, als QR-Code geht es
  *   - Strichcode scannen (597bf): die Kamera zeigt einen Code-39-Strichcode,
  *     der echte Leser liest ihn, die Karte behält Code 39
+ *   - Aus einem Bild (597bh): ein Bildschirmfoto mit dem QR-Code als kleinem
+ *     Teil füllt das Ticket; ein Bild ohne Code wird klar abgesagt
  *   - Wallet-Datei (597bg): ein Konzert-Pass füllt das Ticket, eine
  *     Kundenkarte die Karte; ein Pass nur mit Aztec wird klar abgesagt
  */
@@ -225,5 +227,47 @@ test.describe('Tresor: Karten und Tickets', () => {
     await form.getByLabel('Name').fill('Verein');
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(async () => (await page.evaluate(async (m) => (await import(m)).cardCodes(), MODUL))['Verein']).toBe('code39:A1 B2.$');
+  });
+
+  test('Aus einem Bild: QR-Code im Bildschirmfoto, ohne Code abgesagt', async ({ page }) => {
+    await mount(page);
+    // A phone screenshot (1080 × 2000) with the ticket's QR as a small part of it.
+    const shot = async (withCode: boolean) => {
+      const b64 = await page.evaluate(async (code) => {
+        const { encodeQr } = await import('/src/app/lib/qr-encode.ts');
+        const c = document.createElement('canvas');
+        c.width = 1080;
+        c.height = 2000;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#f2f2f2';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#333';
+        ctx.font = '48px sans-serif';
+        ctx.fillText('Dein Ticket · Die Ärzte · 05.12.2026', 60, 200);
+        if (code) {
+          const m = encodeQr('https://tickets.example/t/AERZTE-7781');
+          const cell = 9;
+          const x0 = 300, y0 = 700;
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(x0 - 40, y0 - 40, m.length * cell + 80, m.length * cell + 80);
+          ctx.fillStyle = '#000';
+          m.forEach((row, y) => row.forEach((dark, x) => { if (dark) ctx.fillRect(x0 + x * cell, y0 + y * cell, cell, cell); }));
+        }
+        return c.toDataURL('image/png').split(',')[1];
+      }, withCode);
+      return Buffer.from(b64, 'base64');
+    };
+    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByTestId('ticket-picture').setInputFiles({ name: 'leer.png', mimeType: 'image/png', buffer: await shot(false) });
+    await expect(page.getByText('In diesem Bild hat Aregoland keinen QR-Code gefunden. Nimm ein Bild, auf dem der Code ganz und scharf zu sehen ist.')).toBeVisible();
+    await page.getByTestId('ticket-picture').setInputFiles({ name: 'ticket.png', mimeType: 'image/png', buffer: await shot(true) });
+    const form = page.getByRole('dialog', { name: 'Ticket' });
+    await expect(form.getByText('QR-Code erkannt.')).toBeVisible();
+    await form.getByLabel('Was').fill('Die Ärzte');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect(form.getByText('Das Datum fehlt. Danach sortiert die Liste.')).toBeVisible();
+    await form.getByRole('textbox', { name: 'Datum' }).fill('05.12.2026');
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(() => page.evaluate(async (m) => (await import(m)).ticketCodes(), MODUL)).toEqual({ 'Die Ärzte': 'qr:https://tickets.example/t/AERZTE-7781' });
   });
 });

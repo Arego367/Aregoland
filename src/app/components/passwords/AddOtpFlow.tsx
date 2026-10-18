@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, ScanBarcode, Ticket, TriangleAlert, Wallet, X, type LucideIcon } from "lucide-react";
+import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, ScanBarcode, Ticket, Image as ImageIcon, TriangleAlert, Wallet, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -25,6 +25,8 @@ import {
 import { TOTP_DEFAULTS, type OtpAlgorithm } from "@/app/lib/passwords/totp";
 import { entryNameFor, hasOtpSecret, type PasswordEntry } from "@/app/lib/passwords/entries";
 import { MAX_PKPASS_BYTES, readWalletFile, type PkpassRefusal, type PkpassResult } from "@/app/lib/passwords/pkpass";
+import { normalizeCode, type VaultCode } from "@/app/lib/passwords/cards";
+import { readQrFromPicture } from "@/app/lib/qr-picture";
 
 /**
  * The ways a 2FA code comes into the vault (`Tresor-597.html` 5): one add
@@ -63,6 +65,8 @@ export interface AddOtpFlowProps {
   onScanCard?: () => void;
   /** List context only (597ay): „Ticket · QR-Code vom Papier scannen". */
   onScanTicket?: () => void;
+  /** List context only (597bh): a picture of a ticket held a QR code — fill the ticket form with it. */
+  onTicketPicture?: (code: VaultCode) => void;
   /** List context only (597bg): a wallet file was read — fill the card or ticket form with it. */
   onWallet?: (result: Extract<PkpassResult, { ok: true }>) => void;
 }
@@ -408,11 +412,22 @@ function SelectSheet({
   );
 }
 
-export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanCard, onScanTicket, onWallet }: AddOtpFlowProps) {
+export default function AddOtpFlow({ context, entries, onClose, onNewPassword, onAccount, onImport, onNewCard, onScanCard, onScanTicket, onTicketPicture, onWallet }: AddOtpFlowProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>({ kind: "menu" });
   const walletInput = useRef<HTMLInputElement>(null);
   const [walletRefusal, setWalletRefusal] = useState<string | null>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const [pictureRefusal, setPictureRefusal] = useState<string | null>(null);
+
+  const pickPicture = async (file: File | undefined) => {
+    if (!file || !onTicketPicture) return;
+    setPictureRefusal(null);
+    const text = await readQrFromPicture(file);
+    const code = text ? normalizeCode(text, "qr") : null;
+    if (code) onTicketPicture(code);
+    else setPictureRefusal(t("passwords.ticketPictureNoCode"));
+  };
 
   const pickWallet = async (file: File | undefined) => {
     if (!file || !onWallet) return;
@@ -531,6 +546,25 @@ export default function AddOtpFlow({ context, entries, onClose, onNewPassword, o
           <>
             <p className="text-xs font-semibold text-fg-muted">{t("passwords.addSectionTicket")}</p>
             <MenuRow icon={Ticket} title={t("passwords.addTicketScan")} hint={t("passwords.addTicketScanHint")} onClick={onScanTicket} />
+            {onTicketPicture && (
+              <>
+                <MenuRow icon={ImageIcon} title={t("passwords.addTicketPicture")} hint={t("passwords.addTicketPictureHint")} onClick={() => pictureInput.current?.click()} />
+                {/* verstecktes Datei-Feld, ausgelöst über die Zeile */}
+                <input
+                  ref={pictureInput}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  data-testid="ticket-picture"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    void pickPicture(file);
+                  }}
+                />
+                <InlineError>{pictureRefusal}</InlineError>
+              </>
+            )}
             {onWallet && (
               <>
                 <MenuRow icon={Wallet} title={t("passwords.addTicketWallet")} hint={t("passwords.addTicketWalletHint")} onClick={() => walletInput.current?.click()} />
