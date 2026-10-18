@@ -105,7 +105,7 @@ import { recordContact } from "@/app/auth/security-lock";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { isTileReachable, subscribeTileGate } from "@/app/lib/tile-gate";
+import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -835,7 +835,8 @@ export default function App() {
   // an der Kachel hier nicht vorbeiführt.
   useEffect(() => {
     const open = () => {
-      if (hasFskFor("tile:money")) setCurrentScreen("money");
+      // 3375cj: the gate also knows the Apple app, which has no Geld tile.
+      if (isTileShown("money")) setCurrentScreen("money");
     };
     window.addEventListener("aregoland-open-money", open);
     return () => window.removeEventListener("aregoland-open-money", open);

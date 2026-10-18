@@ -134,6 +134,16 @@ const loaded = loadDashboardTilePrefs();
 ok(loaded.find((p) => p.id === "menschen")?.customLabel?.length === TILE_LABEL_MAX, "an overlong stored label is capped on load");
 ok(loaded.find((p) => p.id === "calendar")?.customLabel === undefined, "a whitespace-only stored label is dropped on load");
 
+// 3375cj: the Apple app (its own origin aregoland://app.localhost) has no Geld
+// tile — it is the donation, and Apple allows money for the maker only through
+// in-app purchase. Every other tile stays; the browser keeps Geld.
+setState({ level: 18 });
+globalThis.location.protocol = "aregoland:";
+ok(!isTileShown("money") && !isTileReachable("money"), "Apple app: no Geld tile, no way onto the Geld screen");
+ok(DASHBOARD_TILE_DEFAULT_ORDER.filter((id) => id !== "money").every((id) => isTileShown(id)), "Apple app: every other tile stays");
+globalThis.location.protocol = "https:";
+ok(isTileShown("money"), "browser: Geld stays");
+
 if (failed) {
   console.error(`\n${failed} check(s) failed`);
   process.exit(1);

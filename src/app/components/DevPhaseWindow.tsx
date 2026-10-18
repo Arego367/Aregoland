@@ -27,6 +27,7 @@ import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "./ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
+import { isAppleApp } from "@/app/lib/apple-app";
 
 export interface DevPhaseWindowProps {
   open: boolean;
@@ -63,13 +64,14 @@ export default function DevPhaseWindow({ open, onContinue, onClose }: DevPhaseWi
         <Button block onClick={onContinue}>
           {t("money.devWindowContinue")}
         </Button>
-        <button
+        {/* 3375cj: the Apple app asks for no money (App Review 3.1.1). */}
+        {!isAppleApp() && <button
           type="button"
           onClick={openMoney}
           className="inline-flex min-h-11 items-center justify-center text-sm text-accent underline underline-offset-2"
         >
           {t("money.devWindowSupport")}
-        </button>
+        </button>}
       </div>
     </CenteredDialog>
   );

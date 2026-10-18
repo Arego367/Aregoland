@@ -22,6 +22,8 @@ import WorldSettingsTab from "./settings/WorldSettingsTab";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 import SecuritySettingsTab from "./settings/SecuritySettingsTab";
 import TextField from "./TextField";
+import { isAppleApp } from "@/app/lib/apple-app";
+
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -103,7 +105,8 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     money: "tile:money",
     cloud: "tile:cloud",
   };
-  const moduleAllowed = (id: ModuleSettingsId) => hasFskFor(MODULE_TILE[id]);
+  // 3375cj: the Apple app has no Geld (it is the donation, App Review 3.1.1).
+  const moduleAllowed = (id: ModuleSettingsId) => hasFskFor(MODULE_TILE[id]) && !(id === "money" && isAppleApp());
 
   // Sub-Tabs koennen die Settings-Suche oeffnen — sie navigieren zurueck zum
   // Hauptmenue und aktivieren dort den Suche-Toggle.

@@ -8,6 +8,8 @@
  *  2. The guardian switched the world off for a child under 12 (694).
  *  3. The house tile leads nowhere for this account (1129b,
  *     `isSpacesTileHidden`).
+ *  4. The Apple app has no Geld tile: it is the donation, and Apple allows money
+ *     for the maker only through in-app purchase (3375cj, `isAppleApp`).
  *
  * The start page filtered all three, but the other ways onto the same screen
  * did not: the remembered spot (`ui-restore`), the start-screen setting, a
@@ -26,6 +28,7 @@ import { useEffect, useState } from "react";
 import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { isChildWorldOff, CHILD_WORLD_MODE_KEY } from "@/app/lib/child-lock";
 import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
+import { isAppleApp } from "@/app/lib/apple-app";
 import { FSK_STORAGE_KEY } from "@/app/auth/fsk";
 import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import type { DashboardTileId } from "@/app/lib/dashboard-tiles";
@@ -57,6 +60,7 @@ export function isTileShown(id: DashboardTileId): boolean {
   if (!hasFskFor(`tile:${id}`)) return false;
   if (id === "world" && isChildWorldOff()) return false;
   if (id === "community" && isSpacesTileHidden()) return false;
+  if (id === "money" && isAppleApp()) return false;
   return true;
 }
 
