@@ -36,11 +36,16 @@ function files(dir: string): string[] {
   });
 }
 
-/** The app's icon in the sizes the stores want; a missing size is named, not skipped. */
+/**
+ * The icon in the sizes the stores want: the ones rendered from the app's
+ * `icon.svg` (`scripts/extension-icons.ts`, 597r) first; a missing size is
+ * named, not skipped.
+ */
 function copyIcons(target: string): void {
   for (const size of [16, 32, 48, 128]) {
+    const rendered = join(ROOT, "extension/icons", `icon-${size}.png`);
     const candidates = [`icon-${size}.png`, `icon-${size}x${size}.png`, `favicon-${size}x${size}.png`, `pwa-${size}x${size}.png`];
-    const found = candidates.map((c) => join(ICONS, c)).find((p) => existsSync(p));
+    const found = existsSync(rendered) ? rendered : candidates.map((c) => join(ICONS, c)).find((p) => existsSync(p));
     const fallback = join(ICONS, "pwa-192x192.png");
     const src = found ?? (existsSync(fallback) ? fallback : null);
     if (!src) throw new Error(`no app icon for ${size}px in public/`);
