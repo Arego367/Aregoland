@@ -14,9 +14,11 @@
 //   A) ANSEHEN.    `/identity/list` gab jedem, der den Anker kannte, ALLE Zeilen
 //                  darunter. Ein abgespaltenes Profil bekam damit die Geräte des
 //                  Haupt-Kontos samt Namen, Online-Zustand und Wolke-Modus.
-//   B) UMBENENNEN. Der signaturfreie Idempotenz-Pfad von `/identity/link` schrieb
-//                  `device_name` auf JEDE Zeile unter dem Anker — ein Eingriff
-//                  über die Trennungsgrenze hinweg, kein bloßes Anzeige-Problem.
+//   B) UMSCHREIBEN. Der signaturfreie Idempotenz-Pfad von `/identity/link` schrieb
+//                  `device_name` und die Hardware-Merkmale auf JEDE Zeile unter dem
+//                  Anker — ein Eingriff über die Trennungsgrenze hinweg. Den Namen
+//                  hält der Server seit 3409 gar nicht mehr; geprüft wird an
+//                  `key_material`, das der Riegel weiter schützt.
 //
 // Geprüft wird:
 //   1. /identity/list ohne Nachweis (nur Anker) → 401. Der Anker allein öffnet nichts.
@@ -30,9 +32,10 @@
 //      auch nicht die des Haupt-Kontos. Das war die letzte Tür, durch die ein
 //      abgespaltenes Profil über den geteilten Anker an fremde Geräte kam.
 //   9. /identity/link als reiner Herzschlag ohne Nachweis → keine Geräte-Liste zurück.
-//  10. S benennt A um → 403 not_this_device, A's Name unverändert.
-//  11. Auch das Geschwister-Gerät B benennt A nicht um → 403.
-//  12. B benennt SICH SELBST um (signiert) → 200, der neue Name steht in A's Liste.
+//  10. S schreibt A's Hardware-Angabe um → 403 not_this_device, A unverändert.
+//  11. Auch das Geschwister-Gerät B schreibt A nicht um → 403.
+//  12. B meldet SEINE Hardware (signiert) → 200 und steht in A's Liste; ein
+//      mitgeschickter Name wird nicht gespeichert (3409: kein `device_name`).
 //  13. B signiert, setzt aber A's ID in den Body → 403 (fremder Schlüssel zur ID).
 //  14. Der Weg der APP: Ausweis über den `x-session-token` aus dem WS-Handshake —
 //      A sieht seinen Cluster, S nur sich selbst, ohne eine einzige Signatur.
@@ -104,7 +107,7 @@ async function post(path, body, headers = {}) {
   return { status: r.status, json, text };
 }
 const idsOf = (resp) => (resp.json?.linked_identities || []).map((d) => d.device_id).sort();
-const nameOf = (resp, id) => (resp.json?.linked_identities || []).find((d) => d.device_id === id)?.device_name ?? null;
+const keyOf = (resp, id) => (resp.json?.linked_identities || []).find((d) => d.device_id === id)?.key_material ?? null;
 
 let failed = false;
 try {
@@ -121,14 +124,14 @@ try {
   const S = await makeIdentity();         // wird das abgespaltene Profil
 
   assertEq((await post('/eudi/register', await signEudiRegister(A, HASH))).status, 200, 'setup: A registriert (Gründer)');
-  assertEq((await post('/identity/link', await signIdentityLink(A, HASH, { device_name: 'Gerät A' }))).status, 200, 'setup: A verknüpft');
-  assertEq((await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'Gerät B' }))).status, 200, 'setup: B verknüpft');
-  assertEq((await post('/identity/link', await signIdentityLink(NEST, HASH, { role: 'storage', device_name: 'Nest' }))).status, 200, 'setup: Nest verknüpft');
+  assertEq((await post('/identity/link', await signIdentityLink(A, HASH, { key_material: 'software' }))).status, 200, 'setup: A verknüpft');
+  assertEq((await post('/identity/link', await signIdentityLink(B, HASH))).status, 200, 'setup: B verknüpft');
+  assertEq((await post('/identity/link', await signIdentityLink(NEST, HASH, { role: 'storage' }))).status, 200, 'setup: Nest verknüpft');
   // Abgespalten wird per `action:'mark'` (Konto-Hygiene, „dieses Gerät gehört nicht
   // mehr zu mir"). Das Ergebnis ist dieselbe Zeile mit `is_separated=1` wie beim
   // Anlegen eines neuen Profils — nur ohne den FSK-18-Riegel, der allein am
   // ANLEGEN hängt (1057c) und hier nichts prüft, was diese Regression angeht.
-  assertEq((await post('/identity/link', await signIdentityLink(S, HASH, { device_name: 'Zweitprofil' }))).status, 200, 'setup: S verknüpft');
+  assertEq((await post('/identity/link', await signIdentityLink(S, HASH))).status, 200, 'setup: S verknüpft');
   assertEq((await post('/identity/separate', await signIdentitySeparate(A, HASH, 'mark', S.id))).status, 200, 'setup: S abgespalten');
 
   const HAUPT_CLUSTER = [A.id, B.id, NEST.id].sort();
@@ -191,30 +194,34 @@ try {
   assertEq(r9.status, 200, '9 Herzschlag Status (bleibt signaturfrei)');
   assertEq(JSON.stringify(idsOf(r9)), JSON.stringify([]), '9 Herzschlag bekommt keine Geräte-Liste');
 
-  // ── B) Umbenennen ─────────────────────────────────────────────────────────
-  console.log('--- 10) abgespaltenes Profil benennt ein Gerät des Haupt-Kontos um ---');
-  const r10 = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, device_name: 'gekapert' });
-  assertEq(r10.status, 403, '10 fremde Zeile umbenennen Status');
-  assertEq(r10.json?.error, 'not_this_device', '10 fremde Zeile umbenennen Fehler');
+  // ── B) Umschreiben ────────────────────────────────────────────────────────
+  console.log('--- 10) abgespaltenes Profil schreibt ein Gerät des Haupt-Kontos um ---');
+  const r10 = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, key_material: 'hardware-webauthn' });
+  assertEq(r10.status, 403, '10 fremde Zeile umschreiben Status');
+  assertEq(r10.json?.error, 'not_this_device', '10 fremde Zeile umschreiben Fehler');
   const nachher = await post('/identity/list', await signIdentityList(A, HASH));
-  assertEq(nameOf(nachher, A.id), 'Gerät A', '10 A heißt unverändert');
+  assertEq(keyOf(nachher, A.id), 'software', '10 A unverändert');
 
-  console.log('--- 11) auch ein Geschwister-Gerät benennt eine fremde Zeile nicht um ---');
-  const r11 = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, device_name: 'von B gesetzt' });
-  assertEq(r11.status, 403, '11 Geschwister-Umbenennung Status');
-  assertEq(nameOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'Gerät A', '11 A heißt weiter unverändert');
+  console.log('--- 11) auch ein Geschwister-Gerät schreibt eine fremde Zeile nicht um ---');
+  const r11 = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, key_material: 'hardware-android' });
+  assertEq(r11.status, 403, '11 Geschwister-Umschreiben Status');
+  assertEq(keyOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'software', '11 A weiter unverändert');
 
-  console.log('--- 12) ein Gerät setzt seinen EIGENEN Namen ---');
-  const r12 = await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'B neu benannt' }));
-  assertEq(r12.status, 200, '12 eigener Name Status');
-  assertEq(nameOf(await post('/identity/list', await signIdentityList(A, HASH)), B.id), 'B neu benannt', '12 der neue Name steht in der Liste');
+  console.log('--- 12) ein Gerät meldet seine EIGENE Hardware; ein Name bleibt nicht liegen ---');
+  const r12 = await post('/identity/link', await signIdentityLink(B, HASH, { key_material: 'hardware-webauthn', device_name: 'B neu benannt' }));
+  assertEq(r12.status, 200, '12 eigene Angabe Status');
+  const r12list = await post('/identity/list', await signIdentityList(A, HASH));
+  assertEq(keyOf(r12list, B.id), 'hardware-webauthn', '12 die eigene Angabe steht in der Liste');
+  // 3409 (Aras 661g): kein Gerätename auf dem Server — weder in der Liste noch im Bestand.
+  assertEq(r12list.text.includes('B neu benannt'), false, '12 der mitgeschickte Name steht nirgends');
+  assertEq((r12list.json?.linked_identities || []).some((d) => 'device_name' in d), false, '12 keine Zeile trägt device_name');
 
   console.log('--- 13) eigene Signatur, fremde ID im Body ---');
-  const bAufA = await signIdentityLink(B, HASH, { device_name: 'B schreibt auf A' });
+  const bAufA = await signIdentityLink(B, HASH, { key_material: 'hardware-android' });
   bAufA.device_id = A.id;    // Signatur + public_key_jwk bleiben die von B
   const r13 = await post('/identity/link', bAufA);
   assertEq(r13.status, 403, '13 fremde ID mit eigener Signatur Status');
-  assertEq(nameOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'Gerät A', '13 A heißt immer noch unverändert');
+  assertEq(keyOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'software', '13 A immer noch unverändert');
 
   console.log('--- 14) der Weg der App: Ausweis über den Session-Token ---');
   // Die App signiert NICHT pro Abruf (das wäre bei WebAuthn ein Nutzer-Touch auf
@@ -261,9 +268,9 @@ try {
   assertEq(fakeAuthOk.session_token ?? null, null, '15 bekommt aber KEINEN Token');
   const r15 = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': 'aa'.repeat(32) });
   assertEq(r15.status, 401, '15 ein erfundener Token öffnet die Liste nicht');
-  const r15b = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, device_name: 'per Fremd-Token' }, { 'x-session-token': 'aa'.repeat(32) });
-  assertEq(r15b.status, 403, '15 ein erfundener Token benennt auch nichts um');
-  assertEq(nameOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'Gerät A', '15 A heißt unverändert');
+  const r15b = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, key_material: 'hardware-webauthn' }, { 'x-session-token': 'aa'.repeat(32) });
+  assertEq(r15b.status, 403, '15 ein erfundener Token schreibt auch nichts um');
+  assertEq(keyOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'software', '15 A unverändert');
   // Der Kern des Befunds: A's Token muss die fremde Anmeldung ÜBERLEBEN.
   const r15c = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': tokenA });
   assertEq(r15c.status, 200, '15 A’s Token trägt nach der fremden Anmeldung weiter');

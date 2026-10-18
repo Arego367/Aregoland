@@ -21,9 +21,10 @@
 //   9. Fremdes Gerät anhängen (Opfer-Key, fremde Sig.)  → 403 invalid_signature.
 //  10. Abgelaufener Timestamp                           → 400 timestamp_expired.
 //  11. Gültige, vom Gerät signierte Verknüpfung         → 200.
-//  12. Idempotenter Umbenenn-Pfad OHNE Nachweis         → 403 not_this_device (1171).
-//  13. Reiner Herzschlag (kein Name) ohne Nachweis       → 200, bleibt signaturfrei.
-//  14. Eigener Name, vom Gerät selbst nachgewiesen       → 200.
+//  12. Idempotenter Schreib-Pfad (Hardware) OHNE Nachweis → 403 not_this_device (1171).
+//  13. Reiner Herzschlag ohne Nachweis                   → 200, bleibt signaturfrei
+//      (auch mit einem Namen im Body — den hält der Server seit 3409 nicht).
+//  14. Eigene Hardware-Angabe, vom Gerät nachgewiesen    → 200.
 //
 // Lauf: node signaling-server/eudi-identity-auth.smoke.mjs
 
@@ -196,25 +197,27 @@ try {
   assertEq(r11.json?.ok, true, '11 gültige Verknüpfung ok');
 
   // 12) Aufgabe 1171: Der Idempotenz-Zweig war ein SCHREIBWEG AUF FREMDE ZEILEN.
-  //     Er schrieb `device_name` auf jede Zeile unter dem Anker — und der Anker ist
-  //     ein Geheimnis der ganzen Konto-Familie, auch jedes abgespaltenen Profils.
-  //     Bis 1171 stand hier die Erwartung 200 („darf ohne Signatur durch"); genau
-  //     das war die Lücke. Ein Gerät setzt seinen eigenen Namen, nicht den einer
-  //     fremden Zeile — und wer es ist, entscheidet der Nachweis (S17).
-  const r12 = await post('/identity/link', { eudi_hash: LINK_HASH, device_id: device.id, device_name: 'Neuer Name' });
-  assertEq(r12.status, 403, '12 Umbenennen ohne Nachweis Status');
-  assertEq(r12.json?.error, 'not_this_device', '12 Umbenennen ohne Nachweis Fehler');
+  //     Er schrieb `device_name` (seit 3409 weg) und die Hardware-Merkmale auf jede
+  //     Zeile unter dem Anker — und der Anker ist ein Geheimnis der ganzen
+  //     Konto-Familie, auch jedes abgespaltenen Profils. Bis 1171 stand hier die
+  //     Erwartung 200 („darf ohne Signatur durch"); genau das war die Lücke. Ein
+  //     Gerät meldet seine eigene Hardware, nicht die einer fremden Zeile — und
+  //     wer es ist, entscheidet der Nachweis (S17).
+  const r12 = await post('/identity/link', { eudi_hash: LINK_HASH, device_id: device.id, key_material: 'hardware-webauthn' });
+  assertEq(r12.status, 403, '12 Umschreiben ohne Nachweis Status');
+  assertEq(r12.json?.error, 'not_this_device', '12 Umschreiben ohne Nachweis Fehler');
 
-  // 13) Der reine Herzschlag (kein Name, keine Hardware-Angabe) bleibt signaturfrei —
-  //     er behauptet nichts über die Zeile, er frischt nur das Lebenszeichen auf.
-  const r13 = await post('/identity/link', { eudi_hash: LINK_HASH, device_id: device.id });
+  // 13) Der reine Herzschlag (keine Hardware-Angabe) bleibt signaturfrei — er
+  //     behauptet nichts über die Zeile, er frischt nur das Lebenszeichen auf.
+  //     Ein mitgeschickter Name ändert daran nichts: der Server hält keinen (3409).
+  const r13 = await post('/identity/link', { eudi_hash: LINK_HASH, device_id: device.id, device_name: 'Neuer Name' });
   assertEq(r13.status, 200, '13 Herzschlag ohne Signatur Status');
   assertEq(r13.json?.ok, true, '13 Herzschlag ok');
 
-  // 14) Mit Nachweis setzt das Gerät seinen eigenen Namen weiterhin.
-  const r14 = await post('/identity/link', await signIdentityLink(device, LINK_HASH, { device_name: 'Neuer Name' }));
-  assertEq(r14.status, 200, '14 eigener Name mit Nachweis Status');
-  assertEq(r14.json?.ok, true, '14 eigener Name ok');
+  // 14) Mit Nachweis meldet das Gerät seine eigene Hardware weiterhin.
+  const r14 = await post('/identity/link', await signIdentityLink(device, LINK_HASH, { key_material: 'hardware-webauthn' }));
+  assertEq(r14.status, 200, '14 eigene Angabe mit Nachweis Status');
+  assertEq(r14.json?.ok, true, '14 eigene Angabe ok');
 
   console.log('\nALL PASS');
 } catch (e) {

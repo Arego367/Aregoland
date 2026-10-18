@@ -15,6 +15,8 @@
 //   5. gültiger Nachweis         → 202 (buffered, da Ziel offline).
 //   6. über dem Limit (11. Call) → 429 rate_limit.
 //   7. ein Kind unter 12 mit Verwalter → 403 child_locked; ab 12 → 202 (2943 C MED 6).
+//   8. 3409: die Klartext-Karte (`recommended`) geht noch durch, aber gezählt —
+//      die Zeile `legacy contact-share-plaintext` steht im Server-Log.
 //
 // 2943 (B): plus the shared cases of `test-contact-route-cases.mjs` — banned
 // sender, stranger switch, forged relay over `inbox:`, malformed percent path.
@@ -224,6 +226,12 @@ async function run() {
       // sagt der Server nicht, ob zugestellt wurde — `null` statt `false`.
       assertEq(data.delivered, null, 'delivered (ohne Grund: keine Auskunft)');
       assertEq(data.buffered, false, 'buffered (live-only)');
+    });
+
+    await check('contact-share: Klartext-Karte wird gezählt (3409)', async () => {
+      await new Promise((r) => setTimeout(r, 100));
+      const log = childOutput.map(([, l]) => l).join('');
+      assertTrue(/legacy contact-share-plaintext accepted: \d+ since start/.test(log), 'Zähler-Zeile im Server-Log');
     });
 
     await check('contact-share: über dem Limit (11. Call) → 429', async () => {

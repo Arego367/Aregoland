@@ -2526,16 +2526,14 @@ async function initDb() {
   // früher „das primäre Gerät" gebraucht wurde (Kind-Gruppierung, Recovery-Ziel),
   // gilt jetzt deterministisch das ÄLTESTE nicht-abgespaltene Personen-Gerät
   // (created_at ASC, kein Speicher-Gerät).
-  // HINWEIS (Aras-Entscheidung 661g): device_name (Klartext-Gerätename) gehört
-  // nicht auf den Server — beim nächsten Anfassen der EUDI-/Geräte-Anker-Stelle
-  // die Spalte samt Schreib-/Lesepfaden entfernen; der Name lebt dann rein
-  // client-seitig im Geräte-Abgleich. Kein dringender Umbau, nicht erweitern.
+  // Aras-Entscheidung 661g / 3409: kein Gerätename auf dem Server — der Name
+  // lebt rein client-seitig im Geräte-Abgleich (2.7.17). Die frühere Spalte
+  // `device_name` fällt beim Start weg (DROP COLUMN unten).
   db.run(`
     CREATE TABLE IF NOT EXISTS eudi_identity_link (
       eudi_hash      TEXT NOT NULL,
       device_id   TEXT NOT NULL,
       is_separated   INTEGER NOT NULL DEFAULT 0,
-      device_name    TEXT DEFAULT NULL,
       created_at     TEXT NOT NULL,
       last_seen_at   TEXT NOT NULL,
       attestation    TEXT DEFAULT NULL,
@@ -2544,6 +2542,8 @@ async function initDb() {
   `);
   // Sub e Phase 1: attestation-Spalte für hardware-bound-Schlüssel-Attestation (optional, persistiert wenn vom Client geliefert)
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation TEXT DEFAULT NULL`); } catch {}
+  // 3409 (Aras 661g): der Klartext-Gerätename verlässt den Server samt Bestand.
+  try { db.run(`ALTER TABLE eudi_identity_link DROP COLUMN device_name`); } catch {}
   // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend ('software' | 'hardware-webauthn' | 'hardware-android')
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN key_material TEXT DEFAULT NULL`); } catch {}
   // Sub e Phase 2 (1074a): Server-Format-Validierung der Attestation erfolgreich (1) oder nicht/fehlt (0). Voll-Chain-Verifikation = Sub-c.
@@ -2628,8 +2628,8 @@ async function initDb() {
         const created = lastHeartbeat || now;
         db.run(
           `INSERT OR IGNORE INTO eudi_identity_link
-             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at)
-           VALUES (?, ?, 0, NULL, ?, ?)`,
+             (eudi_hash, device_id, is_separated, created_at, last_seen_at)
+           VALUES (?, ?, 0, ?, ?)`,
           [eudiHash, deviceId, created, lastHeartbeat || now]
         );
       }
@@ -14040,7 +14040,7 @@ function derToRawSignatureP256(der) {
 function listLinkedIdentities(eudiHash) {
   if (!db || !eudiHash) return [];
   const rows = db.exec(
-    `SELECT eil.device_id, eil.is_separated, eil.device_name,
+    `SELECT eil.device_id, eil.is_separated,
             eil.created_at, eil.last_seen_at, eil.attestation, eil.key_material,
             eil.attestation_verified, eil.hardware_security_level,
             eil.cloud_device_mode, eil.eudi_verified, eil.is_storage_device,
@@ -14051,7 +14051,7 @@ function listLinkedIdentities(eudiHash) {
     [eudiHash]
   );
   if (!rows.length || !rows[0].values.length) return [];
-  return rows[0].values.map(([id, separated, name, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isStorageDevice, profileRoot]) => {
+  return rows[0].values.map(([id, separated, created, lastSeen, attestation, keyMaterial, attestationVerified, hardwareSecurityLevel, cloudDeviceMode, eudiVerified, isStorageDevice, profileRoot]) => {
     // Aufgabe 1226a / 717: NUR der explizit gesetzte Wert (sonst null). Der
     // Default (Nest/gewähltes Hauptgerät = 'storage', Rest = 'mirror') wird
     // client-seitig aufgelöst (resolveCloudDeviceMode) — nur der Client kennt
@@ -14063,7 +14063,6 @@ function listLinkedIdentities(eudiHash) {
     return {
       device_id: id,
       is_separated: !!separated,
-      device_name: name,
       created_at: created,
       last_seen_at: lastSeen,
       // Sub e Phase 1: Hardware-Attestation vorhanden? 589e: der rohe Blob wird nicht
@@ -17920,6 +17919,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_recommended' }));
         return;
       }
+      // 3409: the plaintext card (a third person's name, id and key) still
+      // passes, counted. The app sends only `sealed` since 2943 (H LOW 10); the
+      // card goes once this line reads zero on the production log (2955cs).
+      if (recId && recName) noteLegacyForm('contact-share-plaintext');
       const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
       const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
       if (!signature || !Number.isFinite(timestamp)) {
@@ -20712,25 +20715,23 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { target_user_id, payload, enc, space_id: bodySpaceId, notice } = JSON.parse(body);
-      // 366c: Zwei Pfade. Neu: `enc` = opaker E2E-Envelope (libsignal-Ciphertext)
-      // + Klartext-`space_id` (Routing/Enforcement) — der Server sieht den
-      // Hausstand nie. Legacy: `payload` = Klartext-JSON (Alt-Clients vor 366c).
-      const spaceId = (typeof bodySpaceId === 'string' && bodySpaceId)
-        || (payload && payload.space_id) || null;
-      if (!target_user_id || (!payload && !enc)) {
+      const { target_user_id, enc, space_id: bodySpaceId, notice } = JSON.parse(body);
+      // 366c: `enc` = opaker E2E-Envelope (libsignal-Ciphertext) + Klartext-
+      // `space_id` (Routing/Enforcement) — der Server sieht den Hausstand nie.
+      // 3409: der alte Klartext-`payload` (Alt-Clients vor 366c) ist weg — der
+      // Zähler `space_sync_plain` stand auf prod 28 Tage bei 0 (18.10.2026).
+      const spaceId = typeof bodySpaceId === 'string' && bodySpaceId ? bodySpaceId : null;
+      if (!target_user_id || !enc) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_user_id und payload/enc erforderlich' }));
+        res.end(JSON.stringify({ error: 'target_user_id und enc erforderlich' }));
         return;
       }
       // 1294: Ohne Haus-Kennung liefen alle Riegel darunter ins Leere (jeder
       // hängt an `if (spaceId)`) — ein Sync ohne Haus ist kein Haus-Sync. Die App
-      // nennt sie immer (`sendSpaceSync` typisiert `space_id: string`). Und der
-      // Legacy-`payload` muss ein Objekt sein: nur daraus baut sich unten ein
-      // Umschlag mit festen Feldern.
-      if (!spaceId || (payload && !enc && (typeof payload !== 'object' || Array.isArray(payload)))) {
+      // nennt sie immer (`sendSpaceSync` typisiert `space_id: string`).
+      if (!spaceId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id und payload-Objekt erforderlich' }));
+        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
         return;
       }
 
@@ -20830,29 +20831,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      // 366c: Verschlüsselter Pfad — der Server reicht nur den opaken Envelope
-      // durch (kein Payload-Parsing, kein is_child-Lookup; die Anreicherung macht
-      // der Empfänger über /is-child/lookup). `space_id` bleibt Klartext fürs
-      // Routing/Enforcement oben und für die Empfänger-Dedup.
-      let msg;
-      if (enc) {
-        msg = JSON.stringify(alsHinweis
-          ? { type: 'space_sync_enc', space_id: spaceId, enc, notice: true }
-          : { type: 'space_sync_enc', space_id: spaceId, enc });
-      } else {
-        // 3298: No `is_child` lookup on this path any more. It enriched the
-        // members of a plaintext payload from the server's records — and since
-        // the route asks no membership, a caller addressing itself with a
-        // made-up house and any ids got back who is a child, past the shared-
-        // house limit of `/is-child/lookup` (2945). The members pass as sent,
-        // like on the `enc` path: nothing added, nothing dropped (dropping a
-        // flag from an adult answers the same question). The receiver fills
-        // the flag over `/is-child/lookup`; no current app sends plaintext.
-        // 1294: `type` NACH dem Spread — sonst gewann ein `type` im Payload des
-        // Aufrufers, und der Endpunkt stellte jede beliebige Nachrichtenart zu
-        // (gemessen mit `join_response`), die `use-inbox-listener.ts` kennt.
-        msg = JSON.stringify({ ...payload, type: 'space_sync' });
-      }
+      // 366c: Der Server reicht nur den opaken Envelope durch (kein Payload-
+      // Parsing, kein is_child-Lookup; die Anreicherung macht der Empfänger über
+      // /is-child/lookup). `space_id` bleibt Klartext fürs Routing/Enforcement
+      // oben und für die Empfänger-Dedup.
+      const msg = JSON.stringify(alsHinweis
+        ? { type: 'space_sync_enc', space_id: spaceId, enc, notice: true }
+        : { type: 'space_sync_enc', space_id: spaceId, enc });
 
       // Online per WebSocket
       const userSockets = onlineUsers.get(target_user_id);
@@ -20897,7 +20882,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         }
       }
       // 3217ce: the envelope passed us — counted even when nobody was online.
-      hausRelay.count(enc ? 'space_sync' : 'space_sync_plain', msg.length, syncKopien);
+      hausRelay.count('space_sync', msg.length, syncKopien);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // 1377f: KEIN `delivered` in der Antwort. Es sagte jeder nachgewiesenen
@@ -28348,8 +28333,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           // eine FRISCHE AL-ID und das Kind wäre für seine Kontakte ein Fremder.
           db.run(
             `INSERT INTO eudi_identity_link
-               (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified)
-             VALUES (?, ?, 0, NULL, ?, ?, 0)`,
+               (eudi_hash, device_id, is_separated, created_at, last_seen_at, eudi_verified)
+             VALUES (?, ?, 0, ?, ?, 0)`,
             [anchor, child_id, nowAnchor, nowAnchor]
           );
           // 1162c: Dritte Anker-Tür — auch hier den frisch gesetzten Anker in
@@ -29744,8 +29729,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const eudiVerified = isFounder ? 1 : 0;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
-           VALUES (?, ?, 0, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+             (eudi_hash, device_id, is_separated, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified)
+           VALUES (?, ?, 0, ?, ?, NULL, ?, ?, ?, ?)`,
           [normalized, device_id, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified]
         );
       } else if (hasAttestationInput) {
@@ -30074,7 +30059,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // zählen als Ein-Geräte-Mitglieder, der Remove-Pfad rührt nichts an.
 
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
-  // Body: { eudi_hash, device_id, device_name?, attestation?, key_material? }. Erstes Gerät wird primär.
+  // Body: { eudi_hash, device_id, attestation?, key_material? }. Erstes Gerät wird primär.
+  // `device_name` speist nur noch die Wartezeile eines Kind-Geräts (child_device_holds).
   // attestation (Sub e Phase 1) ist ein optionaler String — Aregoland persistiert ihn wenn vorhanden.
   // Sub e Phase 2 (1074a): key_material zeigt das Schlüssel-Backend an, attestation_verified
   // wird format-only gegen das jeweilige Schema geprüft (Voll-Chain-Verifikation = Sub-c).
@@ -30134,7 +30120,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      // Bereits unter dieses EUDI verknüpft? — dann nur device_name + last_seen + attestation aktualisieren
+      // Bereits unter dieses EUDI verknüpft? — dann nur last_seen + attestation aktualisieren
       const existing = db.exec(
         `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, id]
@@ -30147,10 +30133,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
       if (existing.length && existing[0].values.length) {
         linkCallerIsDevice = await callerIsDevice(req, id, identityLinkSignedData(id, normalized, timestamp), { signature, timestamp, public_key_jwk });
-        if (hasHardwareInput || typeof device_name === 'string') {
+        if (hasHardwareInput) {
           // Aufgabe 1171: Dieser Zweig war ein SCHREIBWEG AUF FREMDE ZEILEN.
-          // Er schreibt `device_name` (und die Hardware-Merkmale, aus denen die
-          // Geräte-Liste „an Hardware gebunden" ableitet) auf JEDE Zeile unter
+          // Er schrieb `device_name` (seit 3409 weg) und die Hardware-Merkmale, aus denen die
+          // Geräte-Liste „an Hardware gebunden" ableitet, auf JEDE Zeile unter
           // dem Anker — und verlangte dafür bewusst keine Signatur. Der Anker
           // ist aber ein Geheimnis der ganzen Konto-Familie: ein abgespaltenes
           // Profil (2.7.3) konnte damit Geräte des Haupt-Kontos umbenennen,
@@ -30171,20 +30157,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             res.writeHead(403, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               error: 'not_this_device',
-              message: 'Nur das Gerät selbst setzt seinen Namen',
+              message: 'Nur das Gerät selbst meldet seine Hardware',
             }));
             return;
           }
           // attestation = NULL: räumt zugleich evtl. vor 589e gespeicherte Alt-Blobs weg.
           // attestation_verified nur auf 1 hochziehen, nie zurückstufen.
           db.run(
-            `UPDATE eudi_identity_link SET device_name = COALESCE(?, device_name),
-                                          attestation = NULL, last_seen_at = ?,
+            `UPDATE eudi_identity_link SET attestation = NULL, last_seen_at = ?,
                                           key_material = COALESCE(?, key_material),
                                           attestation_verified = CASE WHEN ? = 1 THEN 1 ELSE attestation_verified END,
                                           hardware_security_level = COALESCE(?, hardware_security_level)
              WHERE eudi_hash = ? AND device_id = ?`,
-            [typeof device_name === 'string' ? device_name.slice(0, 80) : null, now, keyMaterialValue, attestationVerified, securityLevelValue, normalized, id]
+            [now, keyMaterialValue, attestationVerified, securityLevelValue, normalized, id]
           );
         } else {
           touchIdentityLastSeen(normalized, id);
@@ -30205,7 +30190,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // dieselbe Vertrauensgrundlage wie /eudi/recover und /identity/list, die
         // den Hash schon als Bearer-Geheimnis behandeln. Der Idempotenz-/Umbenenn-
         // Pfad oben (Zeile bei `existing`) bleibt unsigniert, weil dort kein neues
-        // Gerät angehängt wird (nur device_name/last_seen einer bereits verknüpften
+        // Gerät angehängt wird (nur last_seen/Hardware einer bereits verknüpften
         // Zeile) und der Aufrufer den fremden Geräte-Schlüssel nicht besitzt.
         if (!signature || !timestamp) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -30312,7 +30297,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             res.end(JSON.stringify({ error: 'storage_not_in_profile' }));
             return;
           }
-          const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
           // 3301 (F7): the main device of the same install, when it signs
           // `<carrier>identity_profile_carrier<new id><hash><root><ts>` — the
           // row then leaves the account with that device. Optional.
@@ -30330,9 +30314,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           // the way every profile row is (593a: a profile starts verified).
           db.run(
             `INSERT INTO eudi_identity_link
-               (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device, profile_root, carrier_device_id)
-             VALUES (?, ?, 1, ?, ?, ?, NULL, ?, ?, ?, 1, NULL, 0, ?, ?)`,
-            [normalized, id, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, root, carrier]
+               (eudi_hash, device_id, is_separated, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device, profile_root, carrier_device_id)
+             VALUES (?, ?, 1, ?, ?, NULL, ?, ?, ?, 1, NULL, 0, ?, ?)`,
+            [normalized, id, now, now, keyMaterialValue, attestationVerified, securityLevelValue, root, carrier]
           );
           const userRow = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
           if (userRow.length && userRow[0].values.length) {
@@ -30417,7 +30401,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
         // Aufgabe 1138: neuer EUDI-Hash (erstes Personen-Gerät) → Lifetime-Counter +1.
         if (isFounder) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
-        const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         // Aufgabe 593a: Das Gründungsgerät hat den Konto-Anker selbst gesetzt und
         // gilt als EUDI-bestätigt. Jedes WEITERE (neu angehängte) Gerät startet
         // unbestätigt und muss sich erst per EUDI ausweisen (/identity/confirm-device),
@@ -30432,9 +30415,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const cloudMode = isStorageRole ? 'storage' : null;
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device)
-           VALUES (?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-          [normalized, id, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified, cloudMode, isStorageRole ? 1 : 0]
+             (eudi_hash, device_id, is_separated, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device)
+           VALUES (?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+          [normalized, id, now, now, keyMaterialValue, attestationVerified, securityLevelValue, eudiVerified, cloudMode, isStorageRole ? 1 : 0]
         );
         // Spiegeln in user_auth.eudi_hash für Legacy-Pfade (Backup-Recovery etc.)
         const userExists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
@@ -31225,11 +31208,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // ── POST /identity/separate — abgespaltene ID markieren oder anlegen ─────
   // Body Variante 1 (mark):   { eudi_hash, device_id (Caller), target_device_id, action: 'mark' }
   // Body Variante 2 (create): { eudi_hash, device_id (Caller), action: 'create',
-  //                             new_device_id, device_name? }
+  //                             new_device_id }
   if (req.method === 'POST' && req.url === '/identity/separate') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, action, target_device_id, new_device_id, device_name, signature, timestamp, public_key_jwk,
+      const { eudi_hash, device_id, action, target_device_id, new_device_id, signature, timestamp, public_key_jwk,
         new_public_key_jwk, new_signature } =
         JSON.parse(body);
       if (!eudi_hash || !device_id || !action) {
@@ -31407,7 +31390,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           }));
           return;
         }
-        const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         // Aufgabe 593a: Das abgespaltene Profil ist eine eigenständige Identität,
         // die ein bereits EUDI-bestätigtes Gerät auf derselben Hardware erzeugt —
         // es startet daher bestätigt (eudi_verified=1), sonst sperrte es sich
@@ -31415,9 +31397,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 3301 (F2): the profile's first device is its root (`profile_root`).
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified, profile_root, carrier_device_id)
-           VALUES (?, ?, 1, ?, ?, ?, 1, ?, ?)`,
-          [normalized, newId, name, now, now, newId, device_id]
+             (eudi_hash, device_id, is_separated, created_at, last_seen_at, eudi_verified, profile_root, carrier_device_id)
+           VALUES (?, ?, 1, ?, ?, 1, ?, ?)`,
+          [normalized, newId, now, now, newId, device_id]
         );
         // 3274 (D2): the new profile is the same person — it carries the
         // account's guardians, level and child switches from its first second
@@ -32148,14 +32130,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             }
           }
           const unconfirmed = db.exec(
-            `SELECT device_id, device_name, created_at FROM eudi_identity_link
+            `SELECT device_id, created_at FROM eudi_identity_link
               WHERE eudi_hash = ? AND eudi_verified = 0 AND is_storage_device = 0 AND is_separated = 0
               ORDER BY created_at ASC`,
             [h]
           );
           if (unconfirmed.length) {
-            for (const [did, dname, at] of unconfirmed[0].values) {
-              holds.push({ device_id: did, child_id: rep, device_name: dname ?? null, requested_at: at, state: 'unconfirmed' });
+            // 3409: the server keeps no name for a linked device — the UI says „Neues Gerät".
+            for (const [did, at] of unconfirmed[0].values) {
+              holds.push({ device_id: did, child_id: rep, device_name: null, requested_at: at, state: 'unconfirmed' });
             }
           }
         }

@@ -143,7 +143,7 @@ export const EXPORT_TABELLEN = {
   },
   eudi_identity_link: {
     gruppe: 'geraete',
-    beschreibung: 'Deine Geräte an diesem Konto: Gerätename, wann angelegt, letzter Kontakt, Geräte-Nachweis und ob es ein Speicher-Gerät ist.',
+    beschreibung: 'Deine Geräte an diesem Konto: wann angelegt, letzter Kontakt, Geräte-Nachweis und ob es ein Speicher-Gerät ist.',
     // Konto-weit: alle Geräte unter demselben Anker. Abgespaltene Geräte
     // (`is_separated = 1`) sind ein EIGENES Profil und gehören nicht in diese
     // Auskunft — ihre Daten sind die dieses anderen Profils. 3301 (F2): fragt
@@ -151,7 +151,7 @@ export const EXPORT_TABELLEN = {
     wo: (ctx) => (ctx.profil
       ? { sql: `eudi_hash = ? AND is_separated = 1 AND COALESCE(profile_root, device_id) = ?`, params: [ctx.profil.anker, ctx.profil.root] }
       : { sql: `eudi_hash = ? AND is_separated = 0`, params: [ctx.anker] }),
-    spalten: ['device_id', 'is_separated', 'device_name', 'created_at', 'last_seen_at',
+    spalten: ['device_id', 'is_separated', 'created_at', 'last_seen_at',
       'attestation', 'key_material', 'attestation_verified', 'hardware_security_level',
       'cloud_device_mode', 'is_storage_device', 'eudi_verified', 'profile_root', 'carrier_device_id'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },

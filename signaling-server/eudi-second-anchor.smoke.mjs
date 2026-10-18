@@ -35,6 +35,8 @@
 //   11. Der Backfill legt keine Zweit-Zeile mehr nach, wenn der Legacy-Spiegel
 //       auf etwas anderes zeigt als die Link-Zeile.
 //   12. Geheiltes Gerät: alter Anker weiter 200, entfernter Zweit-Anker 409.
+//   12b. 3409: ein Bestand mit der alten Spalte `device_name` (Klartext-
+//        Gerätename) verliert sie beim Start samt Inhalt (Aras 661g).
 //
 // Lauf 3:
 //   13. Zweiter Start ändert nichts mehr (idempotent, keine Heilungs-Zeile).
@@ -324,9 +326,12 @@ async function run() {
   const ankerZweit = anchor();
   const ankerFremd = anchor();
   withDb((raw) => {
+    // 3409: der Bestand von vor 3409 trug den Gerätenamen im Klartext.
+    raw.exec(`ALTER TABLE eudi_identity_link ADD COLUMN device_name TEXT DEFAULT NULL`);
+    raw.prepare(`UPDATE eudi_identity_link SET device_name = 'Handy von Lena'`).run();
     raw.prepare(
-      `INSERT INTO eudi_identity_link (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at)
-       VALUES (?, ?, 0, NULL, ?, ?)`
+      `INSERT INTO eudi_identity_link (eudi_hash, device_id, is_separated, created_at, last_seen_at)
+       VALUES (?, ?, 0, ?, ?)`
     ).run(ankerZweit, d1.id, '2099-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');
     raw.prepare(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ?`).run(ankerZweit, d1.id);
     // t2 bekommt KEINE zweite Link-Zeile — nur einen Spiegel, der woanders
@@ -367,6 +372,12 @@ async function run() {
     assertEq(zweit.status, 409, 'entfernter Zweit-Anker');
     assertEq(zweit.json?.error, 'device_id_already_linked_to_other_eudi', 'Fehlercode');
     assertEq(ankerVon(d1.id).length, 1, 'Anzahl Link-Zeilen');
+  });
+
+  await check('12b. 3409: die Spalte device_name ist beim Start samt Inhalt weg', async () => {
+    const spalten = withDb((raw) => raw.prepare(`PRAGMA table_info(eudi_identity_link)`).all().map((c) => c.name));
+    assertEq(spalten.includes('device_name'), false, 'Spalte device_name');
+    assertEq(spalten.includes('device_id'), true, 'übrige Spalten stehen');
   });
 
   // ════ Lauf 3 — idempotent ═════════════════════════════════════════════════

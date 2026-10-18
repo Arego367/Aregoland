@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -2543,7 +2543,7 @@
+   // Sub e Phase 1: attestation-Spalte für hardware-bound-Schlüssel-Attestation (optional, persistiert wenn vom Client geliefert)
+   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN attestation TEXT DEFAULT NULL`); } catch {}
+   // 3409 (Aras 661g): der Klartext-Gerätename verlässt den Server samt Bestand.
+-  try { db.run(`ALTER TABLE eudi_identity_link DROP COLUMN device_name`); } catch {}
++  // try { db.run(`ALTER TABLE eudi_identity_link DROP COLUMN device_name`); } catch {}
+   // Sub e Phase 2 (1074a): vom Client gemeldetes Schlüssel-Backend ('software' | 'hardware-webauthn' | 'hardware-android')
+   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN key_material TEXT DEFAULT NULL`); } catch {}
+   // Sub e Phase 2 (1074a): Server-Format-Validierung der Attestation erfolgreich (1) oder nicht/fehlt (0). Voll-Chain-Verifikation = Sub-c.

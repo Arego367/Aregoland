@@ -51,9 +51,10 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`UPDATE user_auth SET backup_s3_key = ? WHERE device_id = ?`)
       .run(k.marke, k.geraet),
   },
+  // 3409: no `device_name` any more — the mark sits in another exported text column.
   eudi_identity_link: {
-    markeIn: 'device_name',
-    anlegen: (db, k) => db.prepare(`UPDATE eudi_identity_link SET device_name = ? WHERE device_id = ?`)
+    markeIn: 'attestation',
+    anlegen: (db, k) => db.prepare(`UPDATE eudi_identity_link SET attestation = ? WHERE device_id = ?`)
       .run(k.marke, k.geraet),
   },
   // 597am: a browser extension as vault device of the account.

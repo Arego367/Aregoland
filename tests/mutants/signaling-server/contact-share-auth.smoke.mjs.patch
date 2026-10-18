@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -17922,7 +17922,7 @@
+       // 3409: the plaintext card (a third person's name, id and key) still
+       // passes, counted. The app sends only `sealed` since 2943 (H LOW 10); the
+       // card goes once this line reads zero on the production log (2955cs).
+-      if (recId && recName) noteLegacyForm('contact-share-plaintext');
++      if (false && recId && recName) noteLegacyForm('contact-share-plaintext');
+       const signature = typeof parsed.signature === 'string' ? parsed.signature : null;
+       const timestamp = typeof parsed.timestamp === 'number' ? parsed.timestamp : NaN;
+       if (!signature || !Number.isFinite(timestamp)) {

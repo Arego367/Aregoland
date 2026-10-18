@@ -8,13 +8,10 @@
 //     `enc`-Blob kommt UNVERÄNDERT an, und es leckt KEIN Klartext (kein
 //     `members`, kein `payload`, kein `is_child`).
 //  2. Fail-closed: POST /space-sync ohne Session-Token → 401 (240e bleibt).
-//  3. Legacy-Klartext-Pfad (Alt-Clients vor 366c): POST mit `payload` wird
-//     weiter als `type:'space_sync'` mit Mitgliederliste relayt (Abwärtskompat).
-//  3d. 3298: the plaintext path is no child oracle — members pass as sent,
-//     no `is_child` added or dropped from the server's records.
-//  4. Bad request: weder `payload` noch `enc` → 400.
-//  3b/3c/8. 1294: fester Typ (ein `type` im Payload schreibt den Umschlag nicht
-//     um), `space_id` Pflicht, und ein gebanntes Ziel bekommt nichts —
+//  3. 3409: der Klartext-Pfad (Alt-Clients vor 366c) ist zu — `payload` ohne
+//     `enc` → 400, beim Ziel kommt nichts an; `space_id` Pflicht (1294).
+//  4. Bad request: kein `enc` → 400.
+//  8. 1294: ein gebanntes Ziel bekommt nichts —
 //     außer einem kleinen verschlüsselten Hinweis mit `notice: true` (2961an).
 //  5. GRÖSSE (Befund 814, Fix 815): Bodies in Alltagsgröße gehen DURCH —
 //     ~200 KB (echter Haus-Voll-Sync mit Icon nach E2E-Envelope) und ~470 KB
@@ -187,104 +184,36 @@ async function run() {
   });
   assertEq(res.status, 401, 'space-sync without token → 401 (fail-closed)');
 
-  // — 3. Legacy-Klartext-Pfad (Abwärtskompat) —
+  // — 3. 3409: der alte Klartext-Pfad (Alt-Clients vor 366c) ist zu. Ein
+  // `payload` ohne `enc` → 400, und beim Ziel kommt nichts an — in keiner Form
+  // (mit und ohne space_id, mit überschriebenem Typ, als Liste oder Text).
   const legacyPayload = {
     space_id: SPACE_ID,
     name: 'Legacy Haus',
-    description: '',
-    template: 'community',
-    color: 'from-purple-600 to-fuchsia-500',
     founderId: SENDER,
     members: [{ deviceId: SENDER, displayName: 'Sender', role: 'founder' }],
     channels: [],
-    customRoles: [],
-    tags: [],
     visibility: 'private',
   };
   received = collectMessages(targetWs, 600);
-  res = await fetch(`${BASE}/space-sync`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
-    body: JSON.stringify({ target_user_id: TARGET, payload: legacyPayload }),
-  });
-  assertEq(res.status, 200, 'legacy space-sync status');
-  msgs = await received;
-  const legacyMsg = msgs.find((m) => m.type === 'space_sync');
-  assertTrue(!!legacyMsg, 'target received legacy space_sync');
-  assertEq(legacyMsg.space_id, SPACE_ID, 'legacy msg carries space_id');
-  assertTrue(Array.isArray(legacyMsg.members) && legacyMsg.members.length === 1, 'legacy members relayed');
-
-  // — 3b. 1294: Der Typ ist fest. Ein `type` im Payload des Aufrufers darf den
-  // Umschlag nicht umschreiben — vorher kam hier ein `join_response` beim Ziel an.
-  received = collectMessages(targetWs, 600);
-  res = await fetch(`${BASE}/space-sync`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
-    body: JSON.stringify({
-      target_user_id: TARGET,
-      payload: { ...legacyPayload, type: 'join_response', action: 'approve', space_name: 'Deine Klasse 7b' },
-    }),
-  });
-  assertEq(res.status, 200, '1294: überschriebener Typ — status');
-  msgs = await received;
-  assertTrue(!msgs.find((m) => m.type === 'join_response'), '1294: kein join_response beim Ziel');
-  assertTrue(!!msgs.find((m) => m.type === 'space_sync' && m.space_name === 'Deine Klasse 7b'), '1294: kam als space_sync an');
-
-  // — 3c. 1294: Ohne Haus-Kennung kein Haus-Sync (die Riegel hängen an ihr),
-  // und ein Legacy-Payload, der kein Objekt ist, ergibt keinen Umschlag.
   for (const [label, body] of [
-    ['enc ohne space_id', { target_user_id: TARGET, enc }],
-    ['payload ohne space_id', { target_user_id: TARGET, payload: { name: 'x' } }],
+    ['payload ohne enc', { target_user_id: TARGET, payload: legacyPayload }],
+    ['payload mit space_id', { target_user_id: TARGET, space_id: SPACE_ID, payload: legacyPayload }],
+    ['payload mit Typ', { target_user_id: TARGET, space_id: SPACE_ID, payload: { ...legacyPayload, type: 'join_response' } }],
     ['payload als Liste', { target_user_id: TARGET, space_id: SPACE_ID, payload: ['a'] }],
     ['payload als Text', { target_user_id: TARGET, space_id: SPACE_ID, payload: 'join_response' }],
+    // 1294: ohne Haus-Kennung kein Haus-Sync (die Riegel hängen an ihr).
+    ['enc ohne space_id', { target_user_id: TARGET, enc }],
   ]) {
     res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
       body: JSON.stringify(body),
     });
-    assertEq(res.status, 400, `1294: ${label} → 400`);
+    assertEq(res.status, 400, `3409: ${label} → 400`);
   }
-
-  // — 3d. 3298: No child oracle. The caller addresses ITSELF with a made-up
-  // house and lists ids of strangers — before, the server looked each one up
-  // and wrote `is_child` into the members it handed back. Now the plaintext
-  // path passes the members through as sent: no flag added for a child, none
-  // dropped for an adult (dropping would answer the same question).
-  {
-    const STRANGER_CHILD = 'stranger-child-3298';
-    const STRANGER_ADULT = 'stranger-adult-3298';
-    const raw = new Database(TEST_DB);
-    try {
-      raw.pragma('busy_timeout = 5000');
-      const now = new Date().toISOString();
-      const put = raw.prepare(
-        `INSERT INTO user_auth (device_id, fsk_stufe, guardian_1, letzter_heartbeat) VALUES (?, ?, ?, ?)`,
-      );
-      put.run(STRANGER_CHILD, 12, 'some-guardian-3298', now);
-      put.run(STRANGER_ADULT, 18, null, now);
-    } finally { raw.close(); }
-    received = collectMessages(senderWs, 600);
-    res = await fetch(`${BASE}/space-sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
-      body: JSON.stringify({
-        target_user_id: SENDER,
-        payload: {
-          ...legacyPayload,
-          space_id: 'sp-made-up-3298',
-          members: [{ deviceId: STRANGER_CHILD }, { deviceId: STRANGER_ADULT, is_child: true }],
-        },
-      }),
-    });
-    assertEq(res.status, 200, '3298: self-addressed legacy sync — status');
-    msgs = await received;
-    const own = msgs.find((m) => m.type === 'space_sync' && m.space_id === 'sp-made-up-3298');
-    assertTrue(!!own, '3298: the caller got its own sync back');
-    const byId = Object.fromEntries(own.members.map((m) => [m.deviceId, m]));
-    assertTrue(byId[STRANGER_CHILD].is_child === undefined, '3298: no is_child added for a stranger child');
-    assertTrue(byId[STRANGER_ADULT].is_child === true, '3298: the sent is_child of a stranger adult stays as sent');
-  }
+  msgs = await received;
+  assertTrue(!msgs.find((m) => m.type === 'space_sync' || m.type === 'join_response'), '3409: kein Klartext-Sync beim Ziel');
 
   // — 4. Bad request: weder payload noch enc —
   res = await fetch(`${BASE}/space-sync`, {
@@ -425,7 +354,7 @@ async function run() {
     headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
     body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, payload: legacyPayload }),
   });
-  assertEq(res.status, 200, '1294: gebanntes Ziel, Legacy — status');
+  assertEq(res.status, 400, '1294/3409: gebanntes Ziel, Klartext — abgewiesen');
   msgs = await received;
   assertTrue(!msgs.find((m) => m.space_id === SPACE_ID), '1294: gebanntes Ziel bekommt nichts aus diesem Haus');
   // 2961an: Eins geht am Bann vorbei — der HINWEIS (Rauswurf 6.98, Tod 6.87),
@@ -444,7 +373,7 @@ async function run() {
     headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
     body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, payload: legacyPayload, notice: true }),
   });
-  assertEq(res.status, 200, '2961an: Klartext-„Hinweis" — status');
+  assertEq(res.status, 400, '2961an/3409: Klartext-„Hinweis" — abgewiesen');
   res = await fetch(`${BASE}/space-sync`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },

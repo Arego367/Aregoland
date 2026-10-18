@@ -428,7 +428,7 @@ async function postJson(serverUrl, path, body) {
  * cloud_device_mode='storage' im selben Aufruf und lehnt ab, falls das Konto noch
  * kein Personen-Gerät hat (611d — ein Nest bootstrappt nie ein Konto).
  */
-async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, deviceName, log }) {
+async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, log }) {
   const privateKey = await importPrivateKey(identity.privateKeyJwk);
   const timestamp = new Date().toISOString();
   const signature = await signWithKey(privateKey, `${deviceId}identity_link${eudiHash}${timestamp}`);
@@ -443,7 +443,8 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
   const link = await postJson(serverUrl, '/identity/link', {
     eudi_hash: eudiHash,
     device_id: deviceId,
-    device_name: deviceName,
+    // 3409: no name — the server keeps none (2.7.17); the Nest's name stays on
+    // the Nest and in the account's own device roster.
     key_material: 'software',
     public_key_jwk: identity.publicKeyJwk,
     signature,
@@ -539,7 +540,6 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     eudiHash,
     identity,
     deviceId,
-    deviceName: cfg.deviceName,
     log,
   });
 

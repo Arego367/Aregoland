@@ -257,7 +257,8 @@ try {
   console.log('--- 9) Bestand: gekoppelt, nie freigegeben ---');
   const list9 = await holdsList(G);
   assertEq(holdOf(list9, L.id)?.state, 'unconfirmed', '9 L steht als unconfirmed da');
-  assertEq(holdOf(list9, L.id)?.device_name, 'Altes Tablet', '9 mit seinem Namen');
+  // 3409: the server keeps no name for a linked device — the guardian sees „Neues Gerät".
+  assertEq(holdOf(list9, L.id)?.device_name, null, '9 ohne Namen (der Server hält keinen)');
   assertEq((await holdAnswer(X, K.id, L.id, false)).status, 403, '9 X kann L nicht entfernen');
   const r9 = await holdAnswer(G, K.id, L.id, false);
   assertEq(r9.json?.state, 'removed', '9 Nein nimmt L heraus');

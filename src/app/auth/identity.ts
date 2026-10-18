@@ -1517,7 +1517,6 @@ export type CloudDeviceMode = 'storage' | 'mirror';
 export interface LinkedDevice {
   deviceId: string;
   isSeparated: boolean;
-  deviceName: string | null;
   createdAt: string;
   lastSeenAt: string;
   online: boolean;
@@ -1541,7 +1540,6 @@ export interface LinkedDevice {
 interface ServerLinkedRow {
   device_id: string;
   is_separated: boolean;
-  device_name: string | null;
   created_at: string;
   last_seen_at: string;
   online?: boolean;
@@ -1560,7 +1558,6 @@ function mapLinked(rows: ServerLinkedRow[] | undefined): LinkedDevice[] {
   return rows.map(r => ({
     deviceId: r.device_id,
     isSeparated: !!r.is_separated,
-    deviceName: r.device_name ?? null,
     createdAt: r.created_at,
     lastSeenAt: r.last_seen_at,
     online: !!r.online,
@@ -2023,7 +2020,7 @@ export async function addThisDeviceToEudi(
       body: JSON.stringify({
         eudi_hash: normalized,
         device_id: identity.deviceId,
-        device_name: deviceName ?? defaultDeviceName(),
+        // 3409: the device name stays on the devices (2.7.17) — never to the server.
         key_material: identity.keyMaterial ?? 'software',
         public_key_jwk: identity.publicKeyJwk,
         signature,
@@ -2511,8 +2508,8 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
 // nicht mehr zu (nur das Gerät selbst setzt seinen Namen), und gebraucht wird es
 // auch nicht mehr: Geräte-Namen leben seit 941 im Steckbrief und reisen P2P über
 // den Konto-Geräte-Topf (`renameAccountDevice` in lib/account-devices.ts) — der
-// Server erfährt sie gar nicht. Der `device_name` in der Registry ist nur noch
-// der Name, den ein Gerät beim Verknüpfen über sich selbst gemeldet hat.
+// Server erfährt sie gar nicht. Seit 3409 hat die Registry auch keine
+// `device_name`-Spalte mehr.
 
 // ── Automatische Hauptgerät-Wahl (717, Welle B) ─────────────────────────────
 //

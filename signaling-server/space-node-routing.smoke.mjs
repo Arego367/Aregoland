@@ -359,21 +359,21 @@ async function run() {
   assertTrue(!!sessionToken, 'space-sync sender got session_token');
   res = await fetch(`${BASE}/space-sync`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
-    body: JSON.stringify({ target_user_id: targetUser, payload: { space_id: SPACE_ID, name: 'Test-Space' } }),
+    body: JSON.stringify({ target_user_id: targetUser, space_id: SPACE_ID, enc: { v: 1, sender_device_id: SYNC_SENDER, signal_message: 'ct' } }),
   });
   assertEq(res.status, 200, 'space-sync status');
   assertJsonContentType(res, 'space-sync content-type');
   // 240e: ohne Token muss /space-sync fail-closed mit 401 ablehnen.
   const resNoToken = await fetch(`${BASE}/space-sync`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ target_user_id: targetUser, payload: { space_id: SPACE_ID, name: 'Test-Space' } }),
+    body: JSON.stringify({ target_user_id: targetUser, space_id: SPACE_ID, enc: { v: 1, sender_device_id: SYNC_SENDER, signal_message: 'ct' } }),
   });
   assertEq(resNoToken.status, 401, 'space-sync without token rejected (fail-closed)');
   syncWs.close();
   await new Promise(r => setTimeout(r, 200));
-  assertTrue(publicChatMsgs.haus.some(m => m.type === 'space_sync' && m.space_id === SPACE_ID),
-    'haus-weit got space_sync');
-  assertTrue(!publicChatMsgs.disney.some(m => m.type === 'space_sync'),
+  assertTrue(publicChatMsgs.haus.some(m => m.type === 'space_sync_enc' && m.space_id === SPACE_ID),
+    'haus-weit got space_sync_enc');
+  assertTrue(!publicChatMsgs.disney.some(m => m.type === 'space_sync_enc'),
     'disney did NOT get space_sync (scoped node skipped for full-sync)');
 
   // — 9. Knoten offline → is_online wechselt auf false —

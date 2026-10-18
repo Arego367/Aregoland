@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -20721,7 +20721,7 @@
+       // 3409: der alte Klartext-`payload` (Alt-Clients vor 366c) ist weg — der
+       // Zähler `space_sync_plain` stand auf prod 28 Tage bei 0 (18.10.2026).
+       const spaceId = typeof bodySpaceId === 'string' && bodySpaceId ? bodySpaceId : null;
+-      if (!target_user_id || !enc) {
++      if (!target_user_id) {
+         res.writeHead(400, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'target_user_id und enc erforderlich' }));
+         return;

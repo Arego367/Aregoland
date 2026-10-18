@@ -39,7 +39,8 @@ export const HAUS_RELAY_KINDS = Object.freeze({
   room_meta: { content: true, what: 'space-meta: room frames (version probes, bundles), relayed' },
   room_mls: { content: true, what: 'space-mls: room frames (commits, welcomes), relayed' },
   space_sync: { content: true, what: 'POST /space-sync, sealed envelope' },
-  space_sync_plain: { content: true, what: 'POST /space-sync, legacy plaintext payload' },
+  // 3409: refused since; the kind stays so the 28-day sum keeps showing zero.
+  space_sync_plain: { content: true, what: 'POST /space-sync, legacy plaintext payload (refused since 3409)' },
   key_share: { content: true, what: 'POST /space-sender-key-share' },
   sync_request: { content: true, what: 'POST /space-sync-request to the founder' },
   node_send: { content: true, what: 'POST /space-node-send, member to node' },

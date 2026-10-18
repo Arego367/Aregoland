@@ -47,7 +47,7 @@ globalThis.fetch = async (url) => {
     await new Promise((r) => setTimeout(r, 20));
     return {
       ok: true, status: 200,
-      json: async () => ({ linked_identities: [{ device_id: "aaaa1111", device_name: "A", is_separated: false }] }),
+      json: async () => ({ linked_identities: [{ device_id: "aaaa1111", is_separated: false }] }),
     };
   }
   throw new Error("offline");
@@ -64,8 +64,8 @@ const { listLinkedDevices } = await import("../src/app/auth/identity.ts");
 const lists = await Promise.all([1, 2, 3, 4, 5].map(() => listLinkedDevices()));
 ok(listCalls === 1, `1 five asks at the same moment → one /identity/list (was ${listCalls})`);
 ok(lists.every((l) => l.length === 1 && l[0].deviceId === "aaaa1111"), "1 … every caller has the answer");
-lists[0][0].deviceName = "changed by one caller";
-ok(lists[1][0].deviceName === "A", "1 … each caller holds its own copy");
+lists[0][0].deviceId = "changed by one caller";
+ok(lists[1][0].deviceId === "aaaa1111", "1 … each caller holds its own copy");
 await listLinkedDevices();
 ok(listCalls === 2, "1 an ask after the answer goes to the server again");
 

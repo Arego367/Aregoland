@@ -565,7 +565,6 @@ export async function createSeparatedProfile(
   internalName: string,
   eudiHash: string,
   callerIdentity: UserIdentity,
-  deviceName?: string,
 ): Promise<ProfileMeta> {
   const trimmed = internalName.trim() || "Neues Profil";
   const keyPair = await generateIdentityKeyPair();
@@ -591,7 +590,7 @@ export async function createSeparatedProfile(
       device_id: callerIdentity.deviceId,
       action: "create",
       new_device_id: newDeviceId,
-      device_name: deviceName ?? trimmed,
+      // 3409: no name — the profile's name stays on the device (4.86).
       signature,
       timestamp,
       public_key_jwk: callerIdentity.publicKeyJwk,
