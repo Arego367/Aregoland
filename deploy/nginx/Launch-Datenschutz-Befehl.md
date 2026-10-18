@@ -1,7 +1,9 @@
 # Launch-Rezept: nginx datenschutz-dicht machen
 
-**Wann:** EINMAL beim echten Start (Live-Gang), nicht jetzt in der Testphase.
-**Wer:** Aras, auf dem Server (eingeloggt als `root`).
+**Wann:** JETZT (3411, 18.10.2026) — die Datenschutzerklärung sagt schon heute
+„IP-Adressen werden nicht in Server-Logs gespeichert“, also muss das jetzt stimmen,
+nicht erst beim Live-Gang. Danach nur noch, wenn der Server neu aufgesetzt wird.
+**Wer:** arego-ki (oder Aras), auf dem App-Server als `root`.
 **Was:** Den ganzen Block unten **in einem Stück** ins Server-Terminal einfügen und Enter
 drücken. Mehr ist nicht zu tun — der Befehl prüft sich selbst, sichert vorher alles
 und sagt am Ende klar `FERTIG` oder `PROBLEM`.
@@ -9,7 +11,7 @@ und sagt am Ende klar `FERTIG` oder `PROBLEM`.
 Hintergrund (DSGVO-Aufgabe 535, Aras' Vorgabe): Der Server soll **keine
 Besucher-IP** in seinen Protokollen aufbewahren. Die normalen Zugriffsprotokolle
 sind im Code schon aus (`access_log off` in jedem Block von `aregoland.conf`).
-Dieser Befehl erledigt die **zwei** Dinge, die nur direkt auf dem Server gehen:
+Dieser Befehl erledigt die **drei** Dinge, die nur direkt auf dem Server gehen:
 
 1. **Greift unsere Einstellung überhaupt?** Er stellt sicher, dass die aktive
    nginx-Datei ein **Verweis** auf unsere Repo-Datei ist (kein eigener Abklatsch).
@@ -17,7 +19,9 @@ Dieser Befehl erledigt die **zwei** Dinge, die nur direkt auf dem Server gehen:
 2. **Fehler-Protokoll IP-frei.** Das zweite, zentrale Protokoll (`error_log` in
    `/etc/nginx/nginx.conf`) kann bei Verbindungs-/Verschlüsselungs-Fehlern eine
    IP enthalten. Der Befehl leitet es nach `/dev/null` um — es wird also nichts
-   mehr gespeichert.
+   mehr gespeichert. Das globale `access_log` dort wird ebenfalls `off`.
+3. **Alte Protokolle weg.** Die bisherigen `error.log*` (14 Tage Rotation, voll
+   mit Client-IPs, gemessen 18.10.2026) werden gelöscht.
 
 ---
 
@@ -64,10 +68,23 @@ else
   fi
   echo "Fehler-Protokoll auf /dev/null gesetzt (keine IP mehr gespeichert)."
 fi
+if grep -Eq '^[[:space:]]*access_log[[:space:]]+/' "$NGINX_MAIN"; then
+  [ -f "$NGINX_MAIN.backup-$STAMP" ] || cp -a "$NGINX_MAIN" "$NGINX_MAIN.backup-$STAMP"
+  sed -i -E 's|^([[:space:]]*)access_log[[:space:]]+/.*|\1access_log off;|' "$NGINX_MAIN"
+  echo "Globales Zugriffs-Protokoll auf off gesetzt."
+else
+  echo "OK: globales Zugriffs-Protokoll schreibt in keine Datei."
+fi
 
-# 3) Prüfen + neu laden ------------------------------------------------------
+# 3) Prüfen + neu laden, dann alte Protokolle löschen ------------------------
 if nginx -t; then
-  nginx -s reload && echo "FERTIG: nginx neu geladen. Datenschutz-Logging aktiv (keine IP mehr im Protokoll)."
+  nginx -s reload || { echo "PROBLEM: nginx reload fehlgeschlagen."; exit 1; }
+  sleep 2
+  rm -f /var/log/nginx/error.log.* /var/log/nginx/access.log.*
+  : > /var/log/nginx/error.log
+  : > /var/log/nginx/access.log
+  echo "Alte Protokolle gelöscht: $(ls /var/log/nginx/)"
+  echo "FERTIG: nginx neu geladen. Datenschutz-Logging aktiv (keine IP mehr im Protokoll)."
 else
   echo "PROBLEM: nginx-Test fehlgeschlagen — NICHTS neu geladen."
   echo "         Sicherungen mit Endung .backup-$STAMP zurückspielen, dann melden."
@@ -85,6 +102,8 @@ AREGOLAND_LAUNCH
 - **Ändert nur, wenn nötig.** Steht der Verweis schon / ist das Fehler-Protokoll
   schon IP-frei, meldet er nur `OK` und fasst nichts an. Mehrfaches Einfügen ist
   unschädlich.
+- **Löscht die alten Protokolle erst nach erfolgreichem Neuladen** — vorher
+  bleiben sie, damit ein `PROBLEM` noch nachvollziehbar ist.
 - **Lädt nur neu, wenn `nginx -t` sauber durchläuft.** Schlägt der Test fehl,
   bleibt der laufende Server unverändert — kein Ausfallrisiko.
 
