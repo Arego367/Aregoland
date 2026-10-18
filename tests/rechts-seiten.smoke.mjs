@@ -151,6 +151,25 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   pruefe(!/EU-gehostet/.test(d.weather.sourceNote), 'the weather footer no longer claims Open-Meteo is EU-hosted');
 }
 
+// ── What lies readable on our server is named (3398b) ───────────────────────
+// §2/§4/§10/§12 said the server holds no content and names only in the person
+// directory and the imprint — false for the public house page, the short code
+// and the founder-transfer request. The exceptions paragraph stands in both
+// versions, and the old „only where you gave them yourself" sentence is gone.
+{
+  const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
+  const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
+  pruefe(['182 Tage', 'Kurzcode', 'Haus zu übertragen'].every((w) => de.officialPrivacyS4P3.includes(w) && html.includes(w)),
+    '§4 names the public page (182 days), the short code and the founder-transfer request in app and static page');
+  const weg = 'Namen und Anschriften liegen nur dort bei uns, wo du sie uns selbst gegeben hast';
+  pruefe(!html.includes(weg) && !de.officialPrivacyS10P2.includes(weg), '§10 no longer says names lie only where you gave them yourself');
+  const ohneVerweis = sprachen.filter((name) => {
+    const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
+    return !/4/.test(s.officialPrivacyS2P2 ?? '') || !/4/.test(s.officialPrivacyS10P1 ?? '') || !/4/.test(s.officialPrivacyDevP2 ?? '');
+  });
+  pruefe(ohneVerweis.length === 0, `§2, §10 and §12 point to the exceptions in section 4 in every language${ohneVerweis.length ? ' — not in ' + ohneVerweis.join(', ') : ''}`);
+}
+
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────
 const statisch = readFileSync('public/datenschutz.html', 'utf-8');
 const appFassung = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces.officialPrivacyS1P2;

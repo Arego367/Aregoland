@@ -16700,6 +16700,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {t(abgebend ? 'spaces.founderHandoverStatusPendingHint' : 'spaces.founderHandoverStatusPendingReceiver',
                                   { name: empfaengerName })}
                               </p>
+                              {/* 3398b (GDPR Art. 14): the named person learns what the
+                                  requester told us about them, while we hold it. */}
+                              {!abgebend && (
+                                <p className="text-[11px] text-warning leading-relaxed">{t('spaces.founderHandoverReceiverDataNote')}</p>
+                              )}
                               {/* 1617 Schritt AF Punkt 4 (**P14**): die Reihenfolge steht dort, wo
                                   der Gründer sie zerstören kann. Ein laufender Antrag verfällt mit
                                   seiner Konto-Löschung — `purgeSingleDeviceId` räumt die Antrags-
