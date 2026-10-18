@@ -172,6 +172,8 @@ interface ChildGuardianSettings {
   allow_links?: boolean;
   // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
   space_search?: boolean;
+  // 3404i: Verwalter-Schalter „Nachrichten von Unbekannten" fürs Kind unter 12 (Default AN).
+  strangers?: boolean;
   // Aras 2944q: Wochen-Belohnung des Kindes (`{enabled, preset, scheme}`), gilt
   // auch ab FSK 12 (2944z). Gelesen nur über `parseGuardianRewardSetting`.
   rewards?: GuardianRewardSetting;
@@ -1634,7 +1636,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links' | 'space_search' | 'rewards',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links' | 'space_search' | 'strangers' | 'rewards',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -1794,6 +1796,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       if (next === childSpaceSearch) return;
       pushGuardianSetting('space_search', next ? 'true' : 'false', { space_search: next }, t(next ? 'settings.childSpaceSearchOn' : 'settings.childSpaceSearchOff'));
     };
+    // 3404i (Aras 3404f/3404r): „Nachrichten von Unbekannten" — AN (Default):
+    // ein Fremder kommt zuerst hierher, der Verwalter entscheidet. AUS: auf dem
+    // Kind-Gerät quittiert und sofort verworfen, hier kommt nichts an. Nur unter
+    // 12; ab 12 ist die ganze Karte weg und das Kind entscheidet selbst (4.12).
+    const childStrangers = knownFlag(childGuardianSettings.strangers);
+    const setChildStrangers = (next: boolean) => {
+      if (next === childStrangers) return;
+      pushGuardianSetting('strangers', next ? 'true' : 'false', { strangers: next }, t('settings.childStrangersRowTitle'));
+    };
     // Aras 2944q: die Wochen-Belohnung des Kindes stellt nur der Verwalter ein
     // — auch ab FSK 12 (2944z, die eine Ausnahme von 987). Gesendet wird immer
     // der ganze Wert `{enabled, preset, scheme}`; die festgeschriebenen Wochen
@@ -1850,7 +1861,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const settingsAnyUnknown = !notifKnown || !quietHoursKnown
       || !childGuardianSettings.language || !childGuardianSettings.start_screen
       || childCallsEnabled === null || childRoomLikes === null
-      || childAllowLinks === null || childSpaceSearch === null;
+      || childAllowLinks === null || childSpaceSearch === null || childStrangers === null;
     // 1764: One on/off setting as a choice (ChoicePills, 0.1.15). The state
     // sentence under the row says what holds — or that this device does not know.
     const renderOnOffChoice = (row: {
@@ -2681,7 +2692,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         Dieselbe Form wie darüber: der Zustand an jeder Zeile,
                         die Erklärung einmal. */}
                     {wartenIn('notifications', 'quiet_hours', 'language', 'start_screen',
-                      'calls', 'room_likes', 'allow_links', 'space_search')
+                      'calls', 'strangers', 'room_likes', 'allow_links', 'space_search')
                       && <> {t('settings.childSettingsHeldHint')}</>}
                   </p>
                   {/* 1979e (0.1.88): Die zwei Warn-Kästen, die hier standen, sind
@@ -2767,6 +2778,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   })}
                   {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                   <InlineError>{callsSwitchError}</InlineError>
+                  {/* 3404i: Nachrichten von Unbekannten — direkt unter „Anrufe". */}
+                  {renderOnOffChoice({
+                    title: t('settings.childStrangersRowTitle'),
+                    kategorie: 'strangers',
+                    desc: t('settings.childStrangersChoiceDesc'),
+                    value: childStrangers,
+                    stateOn: t('settings.childStrangersDescOn'),
+                    stateOff: t('settings.childStrangersDescOff'),
+                    onChange: setChildStrangers,
+                  })}
                   {/* 552h: Gefällt-mir/Upvote im Haus — beim Kind ohne Verwalter-Wert aus
                       (EU-Leitlinie 6.3.1.9). Der Verwalter schaltet die Zähler hier
                       bewusst frei. */}

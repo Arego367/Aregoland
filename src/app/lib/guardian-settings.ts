@@ -12,7 +12,7 @@ import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-pro
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked, GUARDIAN_FSK_LEVELS, type GuardianFskLevel } from "@/app/auth/fsk";
-import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY } from "@/app/lib/child-lock";
+import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -82,6 +82,9 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "allow_links",
   // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
   "space_search",
+  // 3404i (Aras 3404r): Verwalter-Schalter „Nachrichten von Unbekannten" fürs
+  // Kind unter 12 (Default AN = Weiterleitung an den Verwalter).
+  "strangers",
   // Aras 2944q: die Wochen-Belohnung eines Kind-Kontos setzt nur der Verwalter
   // (JSON `{enabled, preset, scheme}`, nie die festgeschriebenen Wochen). Die
   // eine Kategorie, die auch ab FSK 12 gilt (Aras 2944z, Ausnahme von 987).
@@ -147,6 +150,7 @@ export const GUARDIAN_SAFE_STATE: Readonly<Record<string, string>> = {
   allow_links: "false",
   room_likes: "false",
   space_search: "false",
+  strangers: "false",
   world: "off",
   visible_spaces: "[]",
   fsk: "0",
@@ -457,6 +461,22 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         window.dispatchEvent(new Event("aregoland-space-search-changed"));
         return { applied: true, changed };
       }
+      case "strangers": {
+        // 3404i (Aras 3404f): „Nachrichten von Unbekannten". AUS = ein Fremder
+        // wird auf diesem Gerät quittiert und sofort verworfen (Nachricht,
+        // Anruf, Kontakt-Anfrage) — nichts an den Verwalter, nichts gespeichert
+        // (`routeStrangerForChildLock`, Inbox `contact_request`). AN (Default) =
+        // die Weiterleitung an den Verwalter wie bisher. Wie `space_search`
+        // wird auch ein "true" geschrieben, damit der Merker zeigt, dass der
+        // Verwalter hier etwas gesetzt hat.
+        //
+        // `changed` bleibt false: das Kind bekommt dazu keine Meldung — „Kind
+        // sieht nichts davon" (Aras 3404f), auch nicht, dass es den Schalter gibt.
+        const raw = (payload ?? "").trim();
+        if (raw !== "true" && raw !== "false") return NOT_UNDERSTOOD;
+        writeLocal(CHILD_STRANGERS_KEY, raw);
+        return { applied: true, changed: false };
+      }
       case "rewards": {
         // Aras 2944q: der Verwalter stellt die Wochen-Belohnung des Kindes ein
         // (an/aus, Beispiel, eigenes Wochenziel/Bonus); das Kind sieht sie nur
@@ -608,6 +628,10 @@ export function childSettingToastText(kategorie: string, who: string): string {
       return i18n.t("guardianNotice.setting.allowLinks", { who });
     case "space_search":
       return i18n.t("guardianNotice.setting.spaceSearch", { who });
+    // 3404i: never shown today (`changed` stays false for `strangers`), but a
+    // category of its own keeps its own sentence for whoever asks.
+    case "strangers":
+      return i18n.t("guardianNotice.setting.strangers", { who });
     case "rewards":
       return i18n.t("guardianNotice.setting.rewards", { who });
     default:

@@ -3,7 +3,7 @@
 // Pro Nutzer ein server-seitiges Flag (user_auth.accept_unknown_requests):
 //   - GET  /contact-request-policy/:id   liest es (eigentümer-signiert).
 //   - POST /contact-request-policy        setzt es (eigentümer-signiert).
-// Steht es auf aus, weist /contact-request mit 403 `requests_disabled` ab —
+// Steht es auf aus, nimmt /contact-request die Anfrage an wie eine zugestellte (202) und verwirft sie (3404o; bis dahin 403 `requests_disabled`) —
 // der Absender bekommt das offen angezeigt (kein Versteckspiel). Server-seitig,
 // weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
 //
@@ -14,7 +14,7 @@
 //   2. POST unsigniert           → 401 signature_required.
 //   3. POST fremde Signatur      → 401 invalid_signature.
 //   4. POST accept=false (gültig)→ 200, GET spiegelt accept=false.
-//   5. /contact-request ans Ziel → 403 requests_disabled (nicht zugestellt).
+//   5. /contact-request ans Ziel → 202 wie zugestellt, kommt aber nicht an (3404o).
 //   6. POST accept=true (gültig) → 200, /contact-request → 202 (buffered).
 //   7. POST für eine gelöschte Kennung → 410 account_deleted, keine neue Zeile
 //      (2943 MED 9).
@@ -191,10 +191,14 @@ async function run() {
       assertEq(data.accept, false, 'accept default');
     });
 
-    await check('Default ab 12 → /contact-request 403 requests_disabled (2943bv)', async () => {
+    // 3404o (Aras 3404f): a refused request answers like a delivered one — no
+    // 403, no error word. Before, 202 vs 403 told a stranger whether a target
+    // that never chose was under 12.
+    await check('Default ab 12 → /contact-request 202 wie zugestellt, ohne Absage-Wort (3404o)', async () => {
       const { status, data } = await sendContactRequest(alice, victim.deviceId);
-      assertEq(status, 403, 'status');
-      assertEq(data.error, 'requests_disabled', 'error');
+      assertEq(status, 202, 'status');
+      assertEq(data.error, undefined, 'no error word');
+      assertEq(data.buffered, false, 'buffered');
     });
 
     await check('Default unter 12 → GET accept=true, die Anfrage kommt an der Annahme vorbei zum Verwalter-Weg (2943bv)', async () => {
@@ -224,10 +228,17 @@ async function run() {
       assertEq(get.data.accept, false, 'get accept');
     });
 
-    await check('/contact-request bei aus → 403 requests_disabled (nicht zugestellt)', async () => {
+    await check('/contact-request bei aus → 202, kommt aber beim live verbundenen Ziel nicht an (3404o)', async () => {
+      const live = await online(TEST_PORT, { id: victim.deviceId, jwk: victim.publicKeyJwk, priv: victim.privateKey });
+      let reached = 0;
+      live.on('message', (m) => { try { if (JSON.parse(m.toString()).type === 'contact_request') reached++; } catch { /* other frame */ } });
       const { status, data } = await sendContactRequest(alice, victim.deviceId);
-      assertEq(status, 403, 'status');
-      assertEq(data.error, 'requests_disabled', 'error');
+      assertEq(status, 202, 'status');
+      assertEq(data.error, undefined, 'no error word');
+      await new Promise((r) => setTimeout(r, 300));
+      assertEq(reached, 0, 'frames at the target');
+      live.close();
+      await new Promise((r) => setTimeout(r, 250));
     });
 
     await check('POST accept=true → 200, /contact-request → 202 (live-only, Ziel offline → nicht zugestellt)', async () => {

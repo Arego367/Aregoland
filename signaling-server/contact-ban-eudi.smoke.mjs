@@ -4,7 +4,7 @@
 // Nutzer eine Person, kommt diese auch mit einem NEUEN Profil (andere device_id,
 // gleicher EUDI-Hash) nicht mehr per Kontakt-Anfrage durch. Der Server löst den
 // Hash beim Setzen auf und spiegelt den Block über alle Profile der Person. Die
-// Abweisung ist bewusst identisch zum 343c-Schutzschalter (`requests_disabled`),
+// Abweisung ist bewusst identisch zum 343c-Schutzschalter — seit 3404o beide 202 wie zugestellt —,
 // damit die geblockte Person den Block-Status nicht ableiten kann.
 //
 // Geprüft wird:
@@ -28,6 +28,15 @@ import Database from 'better-sqlite3';
 import { makeIdentity, online, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+
+// 3404o: a refused request answers 202 like a delivered one — what tells them
+// apart is only whether the target got it. The target's line counts the frames.
+function countRequests(ws) {
+  const seen = { n: 0 };
+  ws.on('message', (m) => { try { if (JSON.parse(m.toString()).type === 'contact_request') seen.n++; } catch { /* other frame */ } });
+  return seen;
+}
+const settle = () => new Promise((r) => setTimeout(r, 300));
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('contact-ban-eudi-smoke.db');
@@ -165,21 +174,33 @@ async function run() {
       assertEq(data.ok, true, 'ok');
     });
 
-    await check('Direkter Block: alice → victim → 403 requests_disabled', async () => {
+    // 3404o: from here the victim is live (at 6, so strangers' requests are
+    // taken at all) and counts what reaches it.
+    const victimSocket = await online(TEST_PORT, victim, { fsk: 6 });
+    sockets.push(victimSocket);
+    const reached = countRequests(victimSocket);
+
+    await check('Direkter Block: alice → victim → 202 wie zugestellt, kommt aber nicht an (3404o)', async () => {
       const { status, data } = await sendContactRequest(alice, victim.id);
-      assertEq(status, 403, 'status');
-      assertEq(data.error, 'requests_disabled', 'error');
+      assertEq(status, 202, 'status');
+      assertEq(data.buffered, false, 'buffered');
+      assertEq(data.error, undefined, 'no error word');
+      await settle();
+      assertEq(reached.n, 0, 'frames at the victim');
     });
 
-    await check('Neues Profil derselben Person: alice2 → victim → 403 (EUDI-Spiegel)', async () => {
-      const { status, data } = await sendContactRequest(alice2, victim.id);
-      assertEq(status, 403, 'status');
-      assertEq(data.error, 'requests_disabled', 'error');
+    await check('Neues Profil derselben Person: alice2 → victim → 202, kommt nicht an (EUDI-Spiegel)', async () => {
+      const { status } = await sendContactRequest(alice2, victim.id);
+      assertEq(status, 202, 'status');
+      await settle();
+      assertEq(reached.n, 0, 'frames at the victim');
     });
 
-    await check('Unbeteiligter Dritter: mallory → victim → 202 (nicht geblockt)', async () => {
+    await check('Unbeteiligter Dritter: mallory → victim → 202 und kommt an (nicht geblockt)', async () => {
       const { status } = await sendContactRequest(mallory, victim.id);
       assertEq(status, 202, 'status');
+      await settle();
+      assertEq(reached.n, 1, 'frames at the victim');
     });
 
     await check('Aufheben (victim entblockt alice) → 200', async () => {

@@ -53,6 +53,15 @@ import { makeIdentity, online, signEudiRegister, signIdentityLink } from './test
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
+// 3404o: a refused request answers 202 like a delivered one — what tells them
+// apart is only whether the target got it. The target's line counts the frames.
+function countRequests(ws) {
+  const seen = { n: 0 };
+  ws.on('message', (m) => { try { if (JSON.parse(m.toString()).type === 'contact_request') seen.n++; } catch { /* other frame */ } });
+  return seen;
+}
+const settle = () => new Promise((r) => setTimeout(r, 300));
+
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('eudi-second-anchor-smoke.db');
@@ -277,18 +286,26 @@ async function run() {
   sockets.push(await online(TEST_PORT, alice2, { fsk: 18 }));
   sockets.push(await online(TEST_PORT, mallory, { fsk: 18 }));
 
-  await check('8a. Block gesetzt → alice → victim → 403 requests_disabled', async () => {
+  // 3404o: a refused request answers 202 like a delivery; the victim, live at
+  // 6 (so strangers' requests are taken at all), counts what reaches it.
+  const victimSocket = await online(TEST_PORT, victim, { fsk: 6 });
+  sockets.push(victimSocket);
+  const reached = countRequests(victimSocket);
+
+  await check('8a. Block gesetzt → alice → victim → 202, kommt nicht an', async () => {
     const gesetzt = await setContactBan(victim, alice.id);
     assertEq(gesetzt.status, 200, 'Block-Status');
-    const { status, data } = await sendContactRequest(alice, victim.id);
-    assertEq(status, 403, 'status');
-    assertEq(data.error, 'requests_disabled', 'error');
+    const { status } = await sendContactRequest(alice, victim.id);
+    assertEq(status, 202, 'status');
+    await settle();
+    assertEq(reached.n, 0, 'frames at the victim');
   });
 
-  await check('8b. Zweites Profil derselben Person → 403 (Anker-Spiegel greift)', async () => {
-    const { status, data } = await sendContactRequest(alice2, victim.id);
-    assertEq(status, 403, 'status');
-    assertEq(data.error, 'requests_disabled', 'error');
+  await check('8b. Zweites Profil derselben Person → 202, kommt nicht an (Anker-Spiegel greift)', async () => {
+    const { status } = await sendContactRequest(alice2, victim.id);
+    assertEq(status, 202, 'status');
+    await settle();
+    assertEq(reached.n, 0, 'frames at the victim');
   });
 
   await check('8c. Ausweg über den Zweit-Anker → 409, Block bleibt [Kern]', async () => {
@@ -296,13 +313,16 @@ async function run() {
     assertEq(status, 409, 'status');
     assertEq(json?.error, 'device_id_already_linked_to_other_eudi', 'error');
     assertEq(ankerVon(alice.id).length, 1, 'Anzahl Link-Zeilen');
-    const nachher = await sendContactRequest(alice, victim.id);
-    assertEq(nachher.status, 403, 'status nach dem Versuch');
+    await sendContactRequest(alice, victim.id);
+    await settle();
+    assertEq(reached.n, 0, 'frames at the victim after the attempt');
   });
 
-  await check('9. Unbeteiligter Dritter → 202 (nicht mitgeblockt)', async () => {
+  await check('9. Unbeteiligter Dritter → 202 und kommt an (nicht mitgeblockt)', async () => {
     const { status } = await sendContactRequest(mallory, victim.id);
     assertEq(status, 202, 'status');
+    await settle();
+    assertEq(reached.n, 1, 'frames at the victim');
   });
 
   // Eigenes Gerät für die Heilung — ohne Geschwister. Ein Anker, an dem ein

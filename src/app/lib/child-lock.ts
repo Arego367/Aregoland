@@ -54,6 +54,18 @@ export const CHILD_SPACE_SEARCH_KEY = localKey("aregoland_child_space_search", {
   how: "Verwalter-Vorgabe „Haus-Suche erlaubt“, zugestellt an jedes Kind-Gerät.",
 });
 /**
+ * 3404i (Aras 3404f/3404r): Verwalter-Schalter „Nachrichten von Unbekannten"
+ * fürs Kind unter 12. "false" = Fremde dürfen dem Kind nicht schreiben, es nicht
+ * anrufen und nicht anfragen — auf dem Kind-Gerät quittiert und sofort
+ * verworfen, nichts geht an den Verwalter, nichts wird gespeichert. Default AN
+ * (= die Weiterleitung an den Verwalter, 4.9). Geschrieben ausschließlich von
+ * `applyGuardianSetting('strangers')`; gelesen von {@link isChildStrangersOff}.
+ */
+export const CHILD_STRANGERS_KEY = localKey("aregoland_child_strangers", {
+  travels: "guardian",
+  how: "Verwalter-Vorgabe „Nachrichten von Unbekannten“, zugestellt an jedes Kind-Gerät.",
+});
+/**
  * Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (838). "true" = der
  * Verwalter erlaubt dem Kind das Öffnen von Links; sonst werden Links als reiner
  * Text gezeigt. Geschrieben ausschließlich von `applyGuardianSetting('allow_links')`;
@@ -399,6 +411,23 @@ export function loadChildWorldMode(): ChildWorldMode {
 /** True, wenn der Verwalter die Welt fürs Kind ganz abgeschaltet hat (694). */
 export function isChildWorldOff(): boolean {
   return loadChildWorldMode() === "off";
+}
+
+/**
+ * 3404i: Hat der Verwalter „Nachrichten von Unbekannten" ausgeschaltet? Nur für
+ * ein Kind unter 12 (wie jeder Verwalter-Hebel, ab 12 entscheidet das Kind über
+ * seine eigene Einstellung „Nachrichten und Anrufe von Unbekannten", 4.12).
+ * Default AN — nur ein ausdrückliches "false" schaltet ab; ein Speicher-Fehler
+ * lässt die Weiterleitung an den Verwalter stehen, er sieht den Fremden dann.
+ */
+export function isChildStrangersOff(): boolean {
+  if (!isChildAccount()) return false;
+  if (isChildSelfDetermined()) return false;
+  try {
+    return localStorage.getItem(CHILD_STRANGERS_KEY) === "false";
+  } catch {
+    return false;
+  }
 }
 
 /**

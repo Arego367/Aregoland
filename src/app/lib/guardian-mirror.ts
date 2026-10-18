@@ -69,6 +69,7 @@ export const MIRROR_SETTING_KEYS = [
   "world",
   "allow_links",
   "space_search",
+  "strangers",
   "fsk",
   // Aras 2944q: die Wochen-Belohnung als `{enabled, preset, scheme}` (ohne Wochen).
   "rewards",
@@ -317,6 +318,7 @@ function parseReportedValue(key: MirrorSettingKey, payload: string): unknown {
     case "room_likes":
     case "allow_links":
     case "space_search":
+    case "strangers":
       return payload === "true" ? true : payload === "false" ? false : undefined;
     case "notifications":
     case "quiet_hours": {

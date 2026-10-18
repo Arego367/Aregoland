@@ -57,6 +57,7 @@ export function auditEntryLabelKey(kategorie: string, aktion: string): string | 
     case "calls": return "settings.childAuditKindCalls";
     case "allow_links": return "settings.childAuditKindAllowLinks";
     case "space_search": return "settings.childAuditKindSpaceSearch";
+    case "strangers": return "settings.childAuditKindStrangers";
     case "rewards": return "settings.childAuditKindRewards";
 
     // ── Konto-Anker ─────────────────────────────────────────────────────────

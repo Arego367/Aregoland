@@ -3,7 +3,7 @@
  * No React, no module-side-effects.
  */
 
-import { isChildStrangerScreened } from "@/app/lib/child-lock";
+import { isChildStrangerScreened, isChildStrangersOff } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { loadGroupMembers, groupRosterNameOf, type GroupMember } from "@/app/lib/menschen-group-members";
@@ -496,6 +496,11 @@ export function routeStrangerForChildLock(args: {
   publicKeyJwk?: JsonWebKey;
 }): boolean {
   if (!isChildStrangerScreened()) return false;
+  // 3404i (Aras 3404f): the guardian switched „Nachrichten von Unbekannten" off
+  // — the stranger is intercepted and goes nowhere: not to the guardian, not
+  // into this device. The callers acknowledge it as never filed, so the sender
+  // sees an ordinary delivery and learns nothing.
+  if (isChildStrangersOff()) return true;
   // 2943cz: what the guardian approves must arrive complete at the child — the
   // child saves the contact only with its key, and a name frozen as „Unbekannt"
   // stays „Unbekannt" for good (0.1.60). The message and call paths had

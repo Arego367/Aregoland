@@ -31,10 +31,11 @@ const KEY = { kty: "EC", crv: "P-256", x: "x", y: "y" };
 const fn = cut("src/app/lib/app-helpers.ts", "routeStrangerForChildLock").text;
 ok(!!fn, "setup: routeStrangerForChildLock found");
 
-function run({ senderName, publicKeyJwk, known = null, roster = null, learnedName = null, learnedKey = KEY, screened = true }) {
+function run({ senderName, publicKeyJwk, known = null, roster = null, learnedName = null, learnedKey = KEY, screened = true, strangersOff = false }) {
   const sent = [];
   const route = drive(fn, {
     isChildStrangerScreened: () => screened,
+    isChildStrangersOff: () => strangersOff,
     forwardStrangerRequestToGuardians: (req) => sent.push(req),
     i18n: { t: () => "Unbekannt" },
     isDeviceId: (s) => /^[0-9a-f]{24}$/i.test(s),
@@ -54,6 +55,12 @@ function run({ senderName, publicKeyJwk, known = null, roster = null, learnedNam
   ok(routed === true, "below 12 the stranger goes to the guardians");
   ok(req?.fromPublicKeyJwk === KEY, "1) no key handed in → the learned (self-certified) key travels");
   ok(req?.fromDisplayName === "Prüf-B", "2) the placeholder is no name → the group roster's name travels");
+}
+{
+  // 3404i: the guardian switched „Nachrichten von Unbekannten" off — intercepted
+  // (the caller acknowledges it as never filed), and nothing goes to the guardians.
+  const { routed, req } = run({ senderName: "Unbekannt", roster: "Prüf-B", strangersOff: true });
+  ok(routed === true && req === undefined, "3404i switch off → intercepted, nothing forwarded");
 }
 {
   const { req } = run({ senderName: "Unbekannt", known: "Bea" , roster: "Prüf-B" });

@@ -43,7 +43,7 @@ import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild, l
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
-import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
+import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
@@ -656,6 +656,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       //   davon nichts (3023, Aras 3022 Q27).
       // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
       if (isChildLocked()) {
+        // 3404i: „Nachrichten von Unbekannten" vom Verwalter aus → die Anfrage
+        // geht nirgends hin, weder an den Verwalter noch auf dieses Gerät.
+        if (isChildStrangersOff()) return;
         // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",
         // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
         // die treffende Formulierung; angenommen wird über denselben

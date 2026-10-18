@@ -252,6 +252,7 @@ function buildSettingPayloads(
   // Schalter beim Kind wieder auf seiner Vorgabe, obwohl ein Verwalter ihn
   // gesetzt hatte, und niemand erfuhr es.
   if (typeof held.space_search === "boolean") push("space_search", String(held.space_search));
+  if (typeof held.strangers === "boolean") push("strangers", String(held.strangers));
   // 2944q: the weekly reward, read as strictly as the child reads it — a held
   // value it would refuse is not sent and stays `unbuilt` (1979d).
   const rewardsHeld = held.rewards !== undefined && held.rewards !== null ? parseGuardianRewardSetting(held.rewards) : null;

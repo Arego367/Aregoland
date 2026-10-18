@@ -210,7 +210,8 @@ try {
   {
     ok(teenBefore.status === 200, `A7 setup: the request without guardian was made before the level (${teenBefore.status})`);
     const r = await respond(teen.id, HOUSE, 'approve');
-    ok(r.status === 403 && r.json?.error === 'fsk_zu_niedrig', `A7 approval of a non-guardian row stays refused (${r.status} ${r.json?.error})`);
+    // 3404o: one neutral code for the founder — no age in the answer.
+    ok(r.status === 403 && r.json?.error === 'join_not_possible', `A7 approval of a non-guardian row stays refused (${r.status} ${r.json?.error})`);
   }
 
   // ── B: the same child at 12 ───────────────────────────────────────────────

@@ -15510,6 +15510,18 @@ function linkedFallbackIds(targetDeviceId) {
   return profile ? listProfileDeviceIds(profile.eudiHash, profile.profileRoot).filter((id) => id !== targetDeviceId) : [];
 }
 
+/**
+ * 3404o: would `deliverLiveOnly` reach this target right now? Only for an
+ * answer that has to look like a delivery without delivering (a refused
+ * contact request) — the same live sockets, its own or a linked device's.
+ */
+function wouldDeliverLive(targetDeviceId) {
+  const open = (sockets) => !!sockets && [...sockets].some((s) => s.readyState === 1);
+  if (open(onlineUsers.get(targetDeviceId))) return true;
+  const fallback = getOnlineLinkedFallbackSockets(targetDeviceId);
+  return !!fallback && open(fallback.sockets);
+}
+
 function getOnlineLinkedFallbackSockets(targetDeviceId) {
   if (!db || !targetDeviceId) return null;
   const ids = linkedFallbackIds(targetDeviceId);
@@ -16590,6 +16602,8 @@ const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'calls_enabled', 'max_call_p
 const GUARDIAN_SETTING_KATEGORIEN = new Set([
   'language', 'start_screen', 'notifications', 'quiet_hours', 'visible_spaces',
   'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search',
+  // 3404i: „Nachrichten von Unbekannten" fürs Kind unter 12.
+  'strangers',
   // Aras 2944q: die Wochen-Belohnung des Kindes.
   'rewards',
 ]);
@@ -17817,30 +17831,21 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      // 418b: Persönlicher Kontakt-Block auf EUDI-Hash-Ebene. Hat das Ziel den
-      // Absender (oder ein anderes Profil derselben Person) dauerhaft blockiert,
-      // kommt die Anfrage nicht durch — auch mit frischer Aregoland-ID nicht, weil
-      // der Block über den EUDI-Hash spiegelt. Antwort bewusst identisch zum
-      // 343c-Schutzschalter (`requests_disabled`): der Absender kann nicht
-      // unterscheiden, ob er gezielt blockiert ist oder das Ziel generell keine
-      // Anfragen Unbekannter annimmt — kein Block-Status-Leak an die geblockte
-      // Person. Geht der Policy-Prüfung voraus, damit der Block unabhängig von der
-      // accept_unknown_requests-Einstellung greift.
-      if (isContactBanned(targetId, senderId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requests_disabled' }));
-        return;
-      }
-
-      // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten". Steht er beim
-      // Ziel auf aus (accept_unknown_requests = 0), wird NICHT zugestellt — der
-      // Absender bekommt es offen angezeigt (403 requests_disabled), statt im
-      // Dunkeln zu tappen. 2943bv: nie gesetzt = aus ab 12, an darunter (dort
-      // laufen die Anfragen über die Verwalter-Bridge, 4.9 / 4.31, siehe
-      // `guarded` unten) — `acceptsUnknownRequests`.
-      if (!acceptsUnknownRequests(targetId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requests_disabled' }));
+      // 3404o (Aras 3404f): a refused request answers like a delivered one.
+      // Before, a ban or the 343c switch (`accept_unknown_requests`) answered
+      // 403 `requests_disabled` and a delivery 202 — and since a target that
+      // never chose follows the age default (on below 12, off from 12), a
+      // stranger read „202 = under 12" off the status. Now every refusal is
+      // dropped and answered 202 with the presence word a live target would
+      // give (`zustellAuskunft`: null without a reason, null for a ban): no
+      // block, no switch, no age is told to the sender. 418b's rule (ban and
+      // switch look alike) still holds — both look like a delivery now.
+      if (isContactBanned(targetId, senderId) || !acceptsUnknownRequests(targetId)) {
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          delivered: zustellAuskunft(senderId, targetId, wouldDeliverLive(targetId), genanntesHaus(parsed.space_id)),
+          buffered: false,
+        }));
         return;
       }
 
@@ -20697,15 +20702,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           return;
         }
         // 2945ak: a request the guardian brought passes the level downward.
+        // 3404o (Aras 3404f): the founder learns THAT the approval did not go
+        // through, never why — `fsk_zu_niedrig` (with the house level) and
+        // `join_no_guardian` told him the applicant's age. One neutral code;
+        // the app only reads ok / not ok (`respondJoinRequest`).
         const approveFskDenial = joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
-        if (approveFskDenial) {
+        if (approveFskDenial || (getAccountFsk(user_id) < SELF_DETERMINATION_FSK && !hasConfirmedGuardian(user_id))) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(approveFskDenial));
-          return;
-        }
-        if (getAccountFsk(user_id) < SELF_DETERMINATION_FSK && !hasConfirmedGuardian(user_id)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'join_no_guardian' }));
+          res.end(JSON.stringify({ error: 'join_not_possible' }));
           return;
         }
       }
@@ -33603,7 +33607,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // schlicht keine Weckrufe angemeldet hat — der häufigste Normalfall
       // überhaupt. Ein eigener Zweig wäre schneller zurück und damit selbst die
       // Auskunft „du bist gesperrt".
-      const rows = (!isTest && isContactBanned(target_device_id, device_id))
+      // 3404o: a contact-request wake to a target that refuses requests (its
+      // switch, or the age default from 12) finds no tokens either — the
+      // request itself was dropped and answered like a delivery
+      // (`/contact-request`), so its wake must not ring „Neue Kontakt-Anfrage".
+      const refusedRequestWake = !isTest && wakeKind === 'contact' && !acceptsUnknownRequests(target_device_id);
+      const rows = (!isTest && (isContactBanned(target_device_id, device_id) || refusedRequestWake))
         ? []
         : db.exec(
             `SELECT token, provider FROM push_tokens WHERE device_id = ?`,

@@ -38,6 +38,7 @@ import {
   loadChildCallsEnabled,
   CHILD_WORLD_MODE_KEY,
   CHILD_SPACE_SEARCH_KEY,
+  CHILD_STRANGERS_KEY,
 } from "@/app/lib/child-lock";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
@@ -70,6 +71,7 @@ export type GuardianLockCategory =
   | "calls"
   | "allow_links"
   | "space_search"
+  | "strangers"
   | "rewards";
 
 /**
@@ -180,6 +182,7 @@ const CATEGORIES: readonly GuardianLockCategory[] = [
   "calls",
   "allow_links",
   "space_search",
+  "strangers",
   "rewards",
 ];
 
@@ -215,7 +218,7 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
  * Bei allen anderen Kategorien ist jeder zugestellte Wert eine echte Vorgabe
  * (auch „an" oder „normal").
  */
-const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search", "visible_spaces"];
+const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search", "strangers", "visible_spaces"];
 
 /**
  * Liegt für diese Kategorie ein vom Verwalter gesetzter Wert im Speicher?
@@ -247,6 +250,9 @@ function hasGuardianValue(kategorie: GuardianLockCategory): boolean {
         // Ein gespeichertes "true" ist der Normalzustand und darf keinen Hinweis
         // erzeugen, das Kind dürfe etwas nicht.
         return localStorage.getItem(CHILD_SPACE_SEARCH_KEY) === "false";
+      case "strangers":
+        // 3404i: Default AN, wie `space_search` — nur "false" ist eine Vorgabe.
+        return localStorage.getItem(CHILD_STRANGERS_KEY) === "false";
       default:
         return false;
     }

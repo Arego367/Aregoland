@@ -193,11 +193,13 @@ async function run() {
       });
     }
 
-    await check('R1 approval to a requester below the house level → 403 fsk_zu_niedrig, nothing delivered', async () => {
+    // 3404o: the founder learns that it did not go through, never the
+    // applicant's age — one neutral code, no house level in the answer.
+    await check('R1 approval to a requester below the house level → 403 join_not_possible, nothing delivered', async () => {
       const before = inbox.young.length;
       const r = await respond('approve');
       assertEq(r.status, 403, 'status');
-      assertEq(r.json?.error, 'fsk_zu_niedrig', 'reason');
+      assertEq(JSON.stringify(r.json), '{"error":"join_not_possible"}', 'answer');
       await pause(300);
       const got = inbox.young.slice(before).filter((m) => m.type === 'join_response');
       assertEq(got.length, 0, 'join_response frames at the requester');
