@@ -17,6 +17,10 @@ const closeWs = mode === "close-ws";
 // of the app document or anything in this profile.
 const blankFirst = mode === "blank-first";
 const staticPage = mode === "static";
+// 3382bo: `close-idb` = like `static`, but the page's IndexedDB connections are
+// closed (and the inventory taken) before it navigates — whether tearing down
+// live connections/transactions wedges the tab.
+const closeIdb = mode === "close-idb";
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
 
@@ -34,12 +38,34 @@ const INIT = `(() => {
     req.addEventListener("error", () => say("idb error " + name + " " + (req.error && req.error.name)));
     req.addEventListener("success", () => {
       say("idb success " + name);
+      try { conns.add(req.result); } catch {}
       try { req.result.addEventListener("versionchange", (e) => say("idb versionchange " + name + " -> " + e.newVersion)); } catch {}
     });
     return req;
   };
+  // 3382bo: the live connections and running transactions of this document.
+  const conns = new Set();
+  const txs = new Set();
+  window.__probeIdb = { conns, txs };
   const close = IDBDatabase.prototype.close;
-  IDBDatabase.prototype.close = function () { say("idb close " + this.name); return close.call(this); };
+  IDBDatabase.prototype.close = function () { say("idb close " + this.name); conns.delete(this); return close.call(this); };
+  const transaction = IDBDatabase.prototype.transaction;
+  IDBDatabase.prototype.transaction = function (stores, mode, opts) {
+    const tx = opts === undefined ? transaction.call(this, stores, mode) : transaction.call(this, stores, mode, opts);
+    const info = { db: this.name, mode: mode || "readonly", at: Math.round(performance.now()) };
+    txs.add(info);
+    const done = () => txs.delete(info);
+    tx.addEventListener("complete", done); tx.addEventListener("abort", done); tx.addEventListener("error", done);
+    return tx;
+  };
+  window.__probeInventory = async () => {
+    const out = {};
+    out.connections = [...conns].map((d) => d.name);
+    out.transactions = [...txs].map((t) => t.db + ":" + t.mode + "@" + t.at);
+    try { const q = await navigator.locks.query(); out.locksHeld = (q.held || []).map((l) => l.name + ":" + l.mode); out.locksPending = (q.pending || []).map((l) => l.name + ":" + l.mode); } catch (e) { out.locks = "query failed " + e; }
+    out.visibility = document.visibilityState; out.focus = document.hasFocus();
+    return out;
+  };
   const del = IDBFactory.prototype.deleteDatabase;
   IDBFactory.prototype.deleteDatabase = function (name) {
     const req = del.call(this, name);
@@ -100,8 +126,8 @@ const INIT = `(() => {
     const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
     sockets.push(ws);
     const t0 = Math.round(performance.now());
-    say("ws open " + String(url).replace(/\?.*$/, ""));
-    ws.addEventListener("close", (e) => say("ws closed " + String(url).replace(/\?.*$/, "") + " code=" + e.code + " after " + (Math.round(performance.now()) - t0) + "ms"));
+    say("ws open " + String(url).split("?")[0]);
+    ws.addEventListener("close", (e) => say("ws closed " + String(url).split("?")[0] + " code=" + e.code + " after " + (Math.round(performance.now()) - t0) + "ms"));
     return ws;
   };
   window.WebSocket.prototype = WS.prototype;
@@ -169,13 +195,20 @@ const INIT = `(() => {
   await page.screenshot({ path: path.join(out, "1-first-load.png"), timeout: 10000 }).catch((e) => log(`shot 1: ${e.message}`));
 
   openNow("before reload");
+  const inv = await Promise.race([page.evaluate(() => window.__probeInventory && window.__probeInventory()), new Promise((r) => setTimeout(() => r("inventory timed out"), 10000))]).catch((e) => `inventory failed: ${e.message}`);
+  log(`INVENTORY before reload: ${JSON.stringify(inv)}`);
+  if (closeIdb) {
+    const n = await page.evaluate(() => { const c = [...(window.__probeIdb?.conns ?? [])]; c.forEach((d) => { try { d.close(); } catch {} }); return c.map((d) => d.name); }).catch((e) => `failed ${e.message}`);
+    log(`close-idb: closed ${JSON.stringify(n)}`);
+    await page.waitForTimeout(2000);
+  }
   if (closeWs) {
     const n = await page.evaluate(() => { const s = window.__probeSockets || []; s.forEach((w) => { try { w.close(); } catch {} }); return s.length; }).catch((e) => `failed ${e.message}`);
     log(`close-ws: closed ${n} socket(s) from the page`);
     await page.waitForTimeout(3000);
     openNow("after close-ws");
   }
-  if (staticPage) {
+  if (staticPage || closeIdb) {
     const staticUrl = new URL("/datenschutz.html", url).href;
     log(`static: goto ${staticUrl}`);
     await page.goto(staticUrl, { waitUntil: "commit", timeout: 60000 }).catch((e) => log(`static goto: ${e.message}`));
