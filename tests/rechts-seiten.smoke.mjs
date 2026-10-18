@@ -146,6 +146,10 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
   for (const k of ['officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  // 3401: the house's storage provider, and that nothing loads before a tap.
+  pruefe(html.includes(de.officialPrivacyS7P3), 'datenschutz.html carries officialPrivacyS7P3 word for word');
+  pruefe(['Speicher-Anbieter', 'antippst', 'IP-Adresse'].every((w) => de.officialPrivacyS7P3.includes(w)),
+    '§7 names the house storage provider, the tap and the IP address');
   const weg = ['(geplant)', 'ohne Drittanbieter-Dienst'];
   pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS5P1.includes(w)), '§5 no longer says APNs is „geplant" or the browser needs no third party');
   pruefe(!/EU-gehostet/.test(d.weather.sourceNote), 'the weather footer no longer claims Open-Meteo is EU-hosted');
