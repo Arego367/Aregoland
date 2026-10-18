@@ -15,7 +15,9 @@
 # ihren eigenen Tag:
 #
 #   windows-v0.0.<n>   Assets: der Windows-Installer (+ Updater-Signatur)
-#   linux-v0.0.<n>     Assets: AppImage + .deb (+ Updater-Signatur)
+#   linux-v0.0.<n>     Assets: das AppImage (+ Updater-Signatur) — seit 3425af
+#                      das einzige Linux-Paket: es trägt unsere eigene WebKit-
+#                      Fassung; .deb und .rpm (System-WebKit) gibt es nicht mehr.
 #
 # Vorher lief beides unter EINEM Tag `desktop-v<version>`, und die Zahl kam aus
 # `tauri.conf.json` — die wiederum bei jedem Android-Release mitgehoben wurde.
@@ -205,7 +207,7 @@ log "Icon-Set aus icons/icon.png erzeugen…"
 # wegräumen, sonst hängt eine Signatur einer früheren Version am neuen Release.
 LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
 WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
-${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/deb/"*.deb "${LINUX_BUNDLE_DIR}/deb/"*.deb.sig "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage.sig 2>/dev/null || true
+${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage.sig 2>/dev/null || true
 ${build_windows} && rm -f "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe.sig 2>/dev/null || true
 
 # Die sichtbare Version dieser Fassung ephemer in tauri.conf.json setzen. Tauri
@@ -222,13 +224,13 @@ set_config_version() {
 # Schritt 3 — Linux-Bundle nativ (optional).
 if [[ "${build_linux}" == true ]]; then
   set_config_version "${LINUX_VERSION}"
-  log "Linux-Bundle (AppImage + deb)…"
+  log "Linux-Bundle (AppImage)…"
   if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
     # Ohne Schlüssel baut Tauri die Updater-Signaturen nicht — sie kommen danach
     # vom Signier-Konto, Datei für Datei (2650w).
-    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles deb,appimage --config '{"bundle":{"createUpdaterArtifacts":false}}' )
+    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles appimage --config '{"bundle":{"createUpdaterArtifacts":false}}' )
     commit="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
-    for f in "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/deb/"*.deb; do
+    for f in "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage; do
       [[ -f "$f" ]] || continue
       sig="$(sudo -n -u "${AREGOLAND_SIGNER}" /usr/local/sbin/aregoland-sign updater-linux "${commit}" < "$f")" \
         && [[ -n "${sig}" ]] || fail "Signier-Konto hat $(basename "$f") nicht signiert"
@@ -236,7 +238,7 @@ if [[ "${build_linux}" == true ]]; then
       log "  signiert: $(basename "$f").sig"
     done
   else
-    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles deb,appimage )
+    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles appimage )
   fi
 fi
 
@@ -311,8 +313,6 @@ target_asset_name() {   # $1 = Quelldatei, $2 = System-Teil, $3 = Version
   case "${base}" in
     *-setup.exe|*.exe) printf 'Aregoland-%s-v%s.exe%s' "$2" "$3" "${sig}" ;;
     *.AppImage)        printf 'Aregoland-%s-v%s.AppImage%s' "$2" "$3" "${sig}" ;;
-    *.deb)             printf 'Aregoland-%s-v%s.deb%s' "$2" "$3" "${sig}" ;;
-    *.rpm)             printf 'Aregoland-%s-v%s.rpm%s' "$2" "$3" "${sig}" ;;
     *) fail "Unbekannte Artefakt-Endung '${base}' — das Namens-Schema kennt sie nicht. Lieber hier abbrechen als eine Datei mit Bau-Werkzeug-Namen veröffentlichen." ;;
   esac
 }
@@ -385,7 +385,6 @@ $(for f in "${artifacts[@]}"; do
     case "$n" in
       *.sig) ;;
       *.AppImage) echo "| \`$n\` | portabel, einfach ausführen |" ;;
-      *.deb) echo "| \`$n\` | Debian / Ubuntu |" ;;
       *.exe) echo "| \`$n\` | Installer |" ;;
     esac
   done)
@@ -464,9 +463,8 @@ NOTE
 # aus (classifyDownloadAsset), sie tauchen also nur im Updater auf.
 if [[ "${build_linux}" == true ]]; then
   mapfile -t LINUX_ARTIFACTS < <(find \
-    "${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage" \
-    -maxdepth 1 -type f \( -name "*.deb" -o -name "*.deb.sig" \
-      -o -name "*.AppImage" -o -name "*.AppImage.sig" \) 2>/dev/null)
+    "${LINUX_BUNDLE_DIR}/appimage" \
+    -maxdepth 1 -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" \) 2>/dev/null)
   [[ ${#LINUX_ARTIFACTS[@]} -gt 0 ]] || fail "Keine Linux-Artefakte gefunden — Build-Output prüfen"
   stage_artifacts Linux "${LINUX_VERSION}" "${LINUX_ARTIFACTS[@]}"
   publish_edition linux "${LINUX_VERSION}" "${STAGED[@]}"

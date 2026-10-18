@@ -47,7 +47,7 @@ Voraussetzungen: Node 22.23.2 (fest gepinnt: `.nvmrc`, `toolchain.lock`, `REPROD
 cd /pfad/zu/aregoland
 pnpm install && pnpm exec vite build --outDir dist --emptyOutDir   # Web-Bundle nach dist/
 cd desktop/src-tauri
-cargo tauri build                # nativer Build (.AppImage/.deb auf Linux, .exe/.msi auf Windows)
+cargo tauri build                # nativer Build (.AppImage auf Linux, .exe/.msi auf Windows)
 ```
 
 Der Web-Build ist PFLICHT und läuft zuerst: `frontendDist` zeigt auf `../../dist`, die Hülle
@@ -132,8 +132,8 @@ Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`
 und `desktop-autobuild.yml`) rufen `release.sh` seit 2650w nur noch mit
 `DESKTOP_PLATFORMS=windows` auf — Linux (seit 497b im Download-Tab) baut
 `linux.yml` (2912z). Windows-Installer (`*-setup.exe`, NSIS)
-werden via `cargo-xwin` aus Linux cross-kompiliert; die Linux-Bundles (`.deb` +
-`.AppImage`) baut der Server nativ (Build-Pakete siehe `release.sh`-Kopf). MSI/WiX
+werden via `cargo-xwin` aus Linux cross-kompiliert; das Linux-Paket — seit 3425af
+nur noch das `.AppImage`, kein `.deb`/`.rpm` — baut der Server nativ (Build-Pakete siehe `release.sh`-Kopf). MSI/WiX
 (braucht Wine) bleibt ausgelassen.
 
 Das Installer-Icon wird in `desktop/release.sh` (Schritt 2) bei JEDEM Build frisch

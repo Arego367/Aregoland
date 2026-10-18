@@ -5,7 +5,7 @@ name: Linux — build, sign, release (2650w)
 #   * BUILD — on the runner of `build-linux` (label `linux`, no root, its own
 #     workspace and Rust toolchain on the build server's volume).
 #   * SIGN — desktop/release.sh with AREGOLAND_SIGNER: Tauri builds without the
-#     key, each AppImage and .deb goes to
+#     key, the AppImage (the only Linux package since 3425af) goes to
 #     `sudo -u signer /usr/local/sbin/aregoland-sign updater-linux <commit>`,
 #     the answer is its `.sig`. The key never comes near this job.
 #   * RELEASE — to Forgejo with the release-only token in build-linux's home

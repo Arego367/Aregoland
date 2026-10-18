@@ -35,9 +35,7 @@
     "active": true,
     "createUpdaterArtifacts": true,
     "targets": [
-      "deb",
       "appimage",
-      "rpm",
       "msi",
       "nsis"
     ],
@@ -54,12 +52,6 @@
     "windows": {
       "nsis": {
         "installerHooks": "installer-hooks.nsh"
-      }
-    },
-    "linux": {
-      "deb": {
-        "conflicts": ["aregoland-desktop"],
-        "replaces": ["aregoland-desktop"]
       }
     }
   }
