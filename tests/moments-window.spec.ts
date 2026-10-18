@@ -64,3 +64,50 @@ test('Alle Momente: years from feed and archive, down to an archived moment', as
   expect(await weekTiles.count()).toBeGreaterThan(first);
   await expect(host.getByRole('button', { name: /\d+\. KW 2019/ }).first()).toBeVisible();
 });
+
+/**
+ * 1490bq: the announced cleanup on top of „Alle Momente" — only with the own
+ * cloud; „Ansehen" lists the years with „Behalten"; „Behalten" takes a year
+ * out; „Diesmal nicht" ends the round. The gear asks for the settings page.
+ */
+test('Alle Momente: the cleanup notice and the gear', async ({ page }) => {
+  await page.goto('/');
+  // Without the own cloud the same round shows nothing.
+  await page.evaluate(async () => {
+    const m = await import('/tests/moments-window.mount.ts');
+    await (m as never as { mountWithCleanup: (c: boolean) => Promise<void> }).mountWithCleanup(false);
+  });
+  let host = page.locator('#tmp-1490bc');
+  await host.getByRole('button', { name: /Kegelclub/ }).first().click();
+  await host.getByRole('button', { name: 'Alle Momente' }).click();
+  await expect(host.getByRole('button', { name: /2019.*12 Momente/ })).toBeVisible();
+  await expect(host.getByText('Am 24. Oktober räumt die App auf.')).toHaveCount(0);
+
+  // The gear: the way to Einstellungen › Kreis, „Momente aufbewahren".
+  await page.evaluate(() => {
+    (window as never as { __keep: number }).__keep = 0;
+    window.addEventListener('aregoland-open-moment-keep', () => { (window as never as { __keep: number }).__keep++; });
+  });
+  await host.getByRole('button', { name: 'Momente aufbewahren einstellen' }).click();
+  expect(await page.evaluate(() => (window as never as { __keep: number }).__keep)).toBe(1);
+
+  await page.evaluate(async () => {
+    const m = await import('/tests/moments-window.mount.ts');
+    await (m as never as { mountWithCleanup: (c: boolean) => Promise<void> }).mountWithCleanup(true);
+  });
+  host = page.locator('#tmp-1490bc');
+  await host.getByRole('button', { name: /Kegelclub/ }).first().click();
+  await host.getByRole('button', { name: 'Alle Momente' }).click();
+  await expect(host.getByText('Am 24. Oktober räumt die App auf.')).toBeVisible();
+  await expect(host.getByText('15 Originale aus 2018 bis 2019 gehen in deine Wolke. Hier bleibt die kleine Fassung. Jeder Moment bleibt sichtbar.')).toBeVisible();
+
+  await host.getByRole('button', { name: 'Ansehen' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Was am 24. Oktober passiert')).toBeVisible();
+  await expect(sheet.getByText('12 Originale')).toBeVisible();
+  await sheet.getByRole('button', { name: '2019 behalten' }).click();
+  await expect(sheet.getByText('12 Originale')).toHaveCount(0);
+  await expect(sheet.getByText('3 Originale')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Diesmal nicht' }).click();
+  await expect(host.getByText('Am 24. Oktober räumt die App auf.')).toHaveCount(0);
+});

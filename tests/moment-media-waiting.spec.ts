@@ -11,7 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo', cellular: boolean): Promise<void> {
+async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud', cellular: boolean): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ({ l, cell }) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: cell ? 'cellular' : 'wifi' } });
@@ -122,4 +122,16 @@ test('1490bf: with the default from Einstellungen › Kreis, „Bleibt klein“ 
   await page.locator('input[type="file"]').setInputFiles({ name: 'wiese.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(page.getByRole('switch', { name: 'Bleibt klein' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByText('Original löschen?')).toHaveCount(0);
+});
+
+test('1490bq: the original lies in the own cloud — the small version, „Original laden“', async ({ page }) => {
+  await oeffne(page, 'inCloud', false);
+  await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
+  const img = page.getByRole('img', { name: /Foto von Ben/ });
+  await expect(img).toBeVisible();
+  await expect(page.getByText('Das Original liegt in deiner Wolke. Hier ist die kleine Fassung.')).toBeVisible();
+  // This device has no cloud set up: the line says so, the small version stays.
+  await page.getByRole('button', { name: 'Original laden' }).click();
+  await expect(page.getByText('Deine Wolke ist gerade nicht erreichbar. Hier bleibt die kleine Fassung.')).toBeVisible();
+  await expect(img).toBeVisible();
 });

@@ -17,7 +17,7 @@ import { putMomentMedia } from '@/app/lib/moment-media';
 let root: Root | null = null;
 const NOOP = () => {};
 
-export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo'): Promise<void> {
+export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud'): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -49,11 +49,20 @@ export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo'):
     const cx = cv.getContext('2d')!; cx.fillStyle = '#c33'; cx.fillRect(0, 0, 64, 48);
     await putMomentMedia({ id: 'mm-small-1490be', kind: 'photo', dataUrl: cv.toDataURL('image/jpeg', 0.7), storedAt: now });
   }
+  if (lage === 'inCloud') {
+    // 1490bq: the cleanup rule took the original to the own cloud — only the small version lies here.
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
+    const cx = cv.getContext('2d')!; cx.fillStyle = '#3c3'; cx.fillRect(0, 0, 64, 48);
+    await putMomentMedia({ id: 'mm-cloud-1490bq', kind: 'photo', dataUrl: '', inCloud: true, storedAt: now });
+    await putMomentMedia({ id: 'mm-cloud-1490bq.s', kind: 'photo', dataUrl: cv.toDataURL('image/jpeg', 0.7), storedAt: now });
+  }
   localStorage.setItem('aregoland_moments', JSON.stringify([{
     id: 'moment-1490af', authorDeviceId: BEN, authorName: 'Ben', text: 'Alle neune, in Zeitlupe.',
     createdAt: now, updatedAt: now, groupId, groupIdVetted: true,
     recipients: [{ deviceId: me, name: 'Ich' }],
-    ...(lage === 'small'
+    ...(lage === 'inCloud'
+      ? { mediaId: 'mm-cloud-1490bq', mediaKind: 'photo' }
+      : lage === 'small'
       ? { mediaId: 'mm-small-1490be', mediaKind: 'photo', mediaSmall: true, mediaWaiting: { kind: 'photo', bytes: 4 * 1024 * 1024, cause: 'small', peer: BEN } }
       : lage === 'smallVideo'
         ? { mediaId: 'mm-small-1490be', mediaKind: 'video', mediaSmall: true, mediaWaiting: { kind: 'video', bytes: 300 * 1024 * 1024, cause: 'small', peer: BEN } }

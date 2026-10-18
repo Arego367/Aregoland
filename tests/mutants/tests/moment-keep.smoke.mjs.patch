@@ -1,0 +1,11 @@
+--- a/src/app/lib/moment-keep.ts
++++ b/src/app/lib/moment-keep.ts
+@@ -328,7 +328,7 @@
+   const byId = new Map(list.map((c) => [c.mediaId, c]));
+   const items: MomentKeepRound["items"] = [];
+   for (const id of due) {
+-    if (!inCloud.has(id) || !(await originalHere(id))) continue;
++    if (!(await originalHere(id))) continue;
+     items.push({ mediaId: id, year: new Date(byId.get(id)!.createdAt).getFullYear() });
+   }
+   if (!items.length) return null;

@@ -28,6 +28,7 @@ import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
 import { reduceMirrorMedia, reduceColdestUnderPressure, noticeIfDeviceStorageTight } from '@/app/lib/media-mirror-reduce';
 import { CLOUD_BACKUP_NOT_RUN_EVENT } from '@/app/lib/cloud-backup-scheduler';
+import { tendMomentKeep } from '@/app/lib/moment-keep';
 
 let started = false;
 
@@ -123,6 +124,9 @@ export function initCloudBackupSources(): void {
       void (async () => {
         await reduceMirrorMedia();
         await reduceColdestUnderPressure();
+        // 1490bq: „Momente aufbewahren" — right after a run the own cloud copies
+        // are freshest. Runs an announced round on its day, announces the next.
+        await tendMomentKeep();
         // 940: Zum Schluss der Hinweis — beide Reduktionen sind durch, der Wolke-
         // Cache ist ggf. geräumt. Ist es DANN noch eng und fehlt die Erlaubnis,
         // sagt die App Bescheid, statt still nichts zu tun. Deckt den Fall ohne

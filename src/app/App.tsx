@@ -452,7 +452,7 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
-  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup"; nonce: number } | null>(null);
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep"; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
@@ -1655,6 +1655,19 @@ export default function App() {
     };
     window.addEventListener("aregoland-open-cloud-backup", handler);
     return () => window.removeEventListener("aregoland-open-cloud-backup", handler);
+  }, []);
+
+  // 1490bq: das Zahnrad in „Alle Momente" führt auf Einstellungen › Kreis, mit
+  // „Momente aufbewahren" offen (0.1.61 — die Einstellung steht auf der Seite ihres Themas).
+  useEffect(() => {
+    const handler = () => {
+      setSettingsDeepLink({ submenu: "kreis-keep", nonce: Date.now() });
+      setCurrentScreen("settings");
+    };
+    // The name of `OPEN_MOMENT_KEEP_EVENT` (moment-keep.ts) — as a string here, so
+    // App.tsx does not load the moments chain for a listener.
+    window.addEventListener("aregoland-open-moment-keep", handler);
+    return () => window.removeEventListener("aregoland-open-moment-keep", handler);
   }, []);
 
   // Und für den angekommenen Test-Weckruf: zurück in die Benachrichtigungs-

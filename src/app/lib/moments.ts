@@ -539,7 +539,72 @@ export async function inlineMomentMedia(moment: Moment, keepId = false): Promise
  */
 export async function readMomentMediaUrl(mediaId: string): Promise<StorageRead<string>> {
   if (!mediaId) return { value: null, failure: null };
-  return readStorage(async () => (await getMomentMedia(mediaId))?.dataUrl || null);
+  return readStorage(async () => {
+    const media = await getMomentMedia(mediaId);
+    // 1490bq: the original lies in the own cloud — what shows here is the small version.
+    if (media?.inCloud) return (await getMomentMedia(momentSmallId(mediaId)))?.dataUrl || null;
+    return media?.dataUrl || null;
+  });
+}
+
+/**
+ * 1490bq: did the cleanup rule move this medium's original to the own cloud?
+ * Then what lies here is the small version, and „Original laden" fetches the
+ * original from there ({@link fetchMomentOriginalFromCloud}).
+ */
+export async function isMomentOriginalInCloud(mediaId: string): Promise<boolean> {
+  if (!mediaId) return false;
+  try {
+    return (await getMomentMedia(mediaId))?.inCloud === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 1490bq: „Original laden" — the original of a medium the cleanup rule moved,
+ * from the own cloud, for display only: it is not stored here again (the rule
+ * would take it right back). `null`: the cloud is not reachable or holds no
+ * copy — the small version stays. No Aregoland server on the way (the way of
+ * the diary, `fetchDiaryMediaOriginal`).
+ */
+export async function fetchMomentOriginalFromCloud(mediaId: string): Promise<string | null> {
+  if (!mediaId) return null;
+  try {
+    const { fetchBinaryItemFromCloud } = await import("@/app/lib/cloud-backup-engine");
+    const blob = await fetchBinaryItemFromCloud("kreis", mediaId);
+    if (!blob) return null;
+    const dataUrl = await blob.text();
+    return dataUrl.startsWith("data:") ? dataUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 1490bq: take a medium's original off this device — ONLY for an id the caller
+ * has just proven to lie in the own cloud (851: never the only copy). The small
+ * version stays in its own record (made here if it is missing); without one,
+ * nothing happens — every moment stays visible. `storedAt` is kept, so the
+ * backup sees the item unchanged and its `read` refuses it anyway.
+ *
+ * `true` = the original is gone from here and the record says where it is.
+ */
+export async function reduceMomentOriginalToCloud(mediaId: string): Promise<boolean> {
+  try {
+    const media = await getMomentMedia(mediaId);
+    if (!media || media.inCloud || !media.dataUrl) return false;
+    const smallId = momentSmallId(mediaId);
+    if (!(await getMomentMedia(smallId))?.dataUrl) {
+      const small = media.preview || (await makeMomentSmall(media.dataUrl, media.kind));
+      if (!small) return false;
+      await putMomentMedia({ id: smallId, kind: "photo", dataUrl: small, storedAt: media.storedAt });
+    }
+    await putMomentMedia({ id: mediaId, kind: media.kind, dataUrl: "", inCloud: true, storedAt: media.storedAt });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -874,22 +939,86 @@ export function drainMomentOverflow(): Promise<void> {
     for (;;) {
       const all = loadMoments();
       if (all.length <= MOMENTS_CAP) return;
+      const keep = fairWarmMomentIds(all, MOMENTS_CAP);
       const sorted = [...all].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? ""));
-      const leaving = sorted.slice(MOMENTS_CAP)
-        .filter((m) => m?.id && !m.photo && !m.video)
+      const leaving = sorted.filter((m) => m?.id && !keep.has(m.id))
+        .filter((m) => !m.photo && !m.video)
         .slice(0, MOMENTS_ARCHIVE_BATCH);
       if (leaving.length === 0) return;
-      await archiveMoments(leaving);
-      // Frisch lesen: zwischen Ablegen und Wegnehmen liegt ein `await`, und in
-      // dieser Zeit kann jeder Weg in den Feed geschrieben haben.
-      const before = loadMoments();
-      const moved = new Map(leaving.map((m) => [m.id, m.updatedAt ?? ""]));
-      const next = before.filter((m) => !(moved.has(m?.id) && moved.get(m.id) === (m.updatedAt ?? "")));
-      if (next.length === before.length) return;
-      if (!storeFeed(next)) return;
-      notify();
-      if (next.length <= MOMENTS_CAP) return;
+      if (!(await moveToArchive(leaving))) return;
+      if (loadMoments().length <= MOMENTS_CAP) return;
     }
+  });
+}
+
+/**
+ * 1490bq: which moments stay WARM under the cap — fair across groups, so one
+ * loud group does not push a quiet one out (card 0.1.105, „Jede Gruppe zählt
+ * für sich"). Max-min shares: the smallest groups keep all they have, the rest
+ * of the cap is split evenly among the larger ones, each keeping its NEWEST.
+ * What the even split leaves over (rounding) goes to the newest moments not yet
+ * kept. Moments without a group (family moments, old ones) count as one group.
+ * Nothing leaves the device: the overflow moves to the cold archive, and „Alle
+ * Momente" reads both.
+ */
+export function fairWarmMomentIds(all: readonly Moment[], cap: number): Set<string> {
+  const byGroup = new Map<string, Moment[]>();
+  for (const m of all) {
+    if (!m?.id) continue;
+    const key = m.groupId ?? "";
+    const list = byGroup.get(key);
+    if (list) list.push(m); else byGroup.set(key, [m]);
+  }
+  const newestFirst = (a: Moment, b: Moment) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? "");
+  const groups = [...byGroup.values()].sort((a, b) => a.length - b.length);
+  const keep = new Set<string>();
+  let room = cap;
+  groups.forEach((list, i) => {
+    const share = Math.floor(room / (groups.length - i));
+    const take = Math.min(list.length, share);
+    for (const m of [...list].sort(newestFirst).slice(0, take)) keep.add(m.id);
+    room -= take;
+  });
+  if (room > 0) {
+    for (const m of [...all].sort(newestFirst)) {
+      if (room <= 0) break;
+      if (!m?.id || keep.has(m.id)) continue;
+      keep.add(m.id);
+      room--;
+    }
+  }
+  return keep;
+}
+
+/**
+ * Lay moments into the cold archive, then take them out of the warm feed — the
+ * order is the whole contract (see {@link drainMomentOverflow}). Only what
+ * stands UNCHANGED (id + stamp) is taken out. `false`: nothing moved.
+ * Runs inside the archive queue.
+ */
+async function moveToArchive(leaving: readonly Moment[]): Promise<boolean> {
+  await archiveMoments(leaving);
+  // Frisch lesen: zwischen Ablegen und Wegnehmen liegt ein `await`, und in
+  // dieser Zeit kann jeder Weg in den Feed geschrieben haben.
+  const before = loadMoments();
+  const moved = new Map(leaving.map((m) => [m.id, m.updatedAt ?? ""]));
+  const next = before.filter((m) => !(moved.has(m?.id) && moved.get(m.id) === (m.updatedAt ?? "")));
+  if (next.length === before.length) return false;
+  if (!storeFeed(next)) return false;
+  notify();
+  return true;
+}
+
+/**
+ * 1490bq: the cleanup rule moves a moment whose original went to the own cloud
+ * into the cold archive (card 11.8). Same queue and same order as the drain.
+ */
+export function archiveWarmMoments(ids: readonly string[]): Promise<void> {
+  const wanted = new Set(ids.filter(Boolean));
+  if (!wanted.size) return Promise.resolve();
+  return queueArchiveWork(async () => {
+    const leaving = loadMoments().filter((m) => wanted.has(m?.id) && !m.photo && !m.video);
+    if (leaving.length) await moveToArchive(leaving);
   });
 }
 

@@ -45,7 +45,7 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep"; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
 }
 
@@ -55,6 +55,8 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
   // damit ein zweiter Sprung die Seite auch dann öffnet, wenn sie schon offen war.
   const [cloudInitialView, setCloudInitialView] = useState<{ view: "cloud-scope"; nonce: number } | null>(null);
+  // 1490bq: Kreis opened from the gear in „Alle Momente" — „Momente aufbewahren" open; `nonce` as key like above.
+  const [kreisInitial, setKreisInitial] = useState<{ section: "keep"; nonce: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -72,6 +74,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu("module");
       setModuleSubmenuId("cloud");
       setCloudInitialView({ view: "cloud-scope", nonce: notificationDeepLink.nonce });
+    } else if (notificationDeepLink.submenu === "kreis-keep") {
+      setActiveSubmenu("module");
+      setModuleSubmenuId("kreis");
+      setKreisInitial({ section: "keep", nonce: notificationDeepLink.nonce });
     } else {
       setActiveSubmenu(notificationDeepLink.submenu);
       setModuleSubmenuId(null);
@@ -79,7 +85,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); };
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
@@ -149,7 +155,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
   if (moduleOpen && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "kreis") return <KreisSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "kreis") return <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;

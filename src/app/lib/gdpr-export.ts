@@ -21,7 +21,7 @@ import {
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { getMomentMedia } from "@/app/lib/moment-media";
-import { readArchivedMomentsOfActiveProfile } from "@/app/lib/moments";
+import { momentSmallId, readArchivedMomentsOfActiveProfile } from "@/app/lib/moments";
 import { getDiaryMedia } from "@/app/lib/diary-media";
 import { ZipWriter } from "@/app/lib/zip-writer";
 import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
@@ -865,7 +865,9 @@ async function loadMediaForRef(ref: ChatMediaRef): Promise<{ kind: ChatMediaKind
   try {
     if (ref.origin === "moment") {
       const media = await getMomentMedia(ref.mediaId);
-      return media?.dataUrl ? { kind: "photo", dataUrl: media.dataUrl } : null;
+      // 1490bq: the cleanup rule moved the original to the own cloud — the small version lies here.
+      const dataUrl = media?.inCloud ? (await getMomentMedia(momentSmallId(ref.mediaId)))?.dataUrl : media?.dataUrl;
+      return dataUrl ? { kind: "photo", dataUrl } : null;
     }
     const media = await getDiaryMedia(ref.mediaId);
     // A preview-only device holds the reduced image; the original lies in the own cloud.

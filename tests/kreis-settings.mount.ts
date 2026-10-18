@@ -10,7 +10,8 @@ import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } fr
 let root: Root | null = null;
 const NOOP = () => {};
 
-export async function mount(): Promise<void> {
+/** 1490bq: `group` adds the group „Kegelclub"; `keepLink` opens the page as the gear in „Alle Momente" does. */
+export async function mount(opts: { group?: boolean; keepLink?: boolean } = {}): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -18,6 +19,13 @@ export async function mount(): Promise<void> {
   localStorage.setItem('aregoland_identity', JSON.stringify({ ...kp, deviceId: me, displayName: 'Ich', keyType: 'jwk', createdAt: '2026-01-01T08:00:00.000Z' }));
   localStorage.setItem('aregoland_language', 'de');
   localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'kreis-settings' }));
+  if (opts.group) {
+    const groupId = 'group-' + 'e'.repeat(24);
+    localStorage.setItem('aregoland_chats', JSON.stringify([{
+      id: groupId, name: 'Kegelclub', avatarUrl: '', isGroup: true, lastMessage: '', roomId: groupId,
+      time: '10:00', sortKey: 1_772_000_000_000, unreadCount: 0,
+    }]));
+  }
   const host = document.createElement('div');
   host.id = 'tmp-1490bf';
   host.style.cssText = 'position:fixed;inset:0;z-index:50;overflow:auto;background:var(--color-background, #fff)';
@@ -25,6 +33,8 @@ export async function mount(): Promise<void> {
   root = createRoot(host);
   root.render(React.createElement(SettingsScreen, {
     onBack: NOOP, onResetAccount: NOOP, onOpenProfile: NOOP, onOpenQRCode: NOOP, onOpenHelp: NOOP, onOpenDevices: NOOP,
+    notificationDeepLink: opts.keepLink ? { submenu: 'kreis-keep', nonce: 1 } : null,
+    onNotificationDeepLinkConsumed: NOOP,
   } as never));
   await new Promise((r) => setTimeout(r, 300));
 }

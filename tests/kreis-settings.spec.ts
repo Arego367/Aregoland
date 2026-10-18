@@ -36,3 +36,42 @@ test('Einstellungen › Kreis: Originale and Teilen', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_keep_small_default'))).toBe('1');
   await expect(host.getByText('Bleibt klein', { exact: true }).first()).toBeVisible();
 });
+
+/**
+ * 1490bq: „Momente aufbewahren" — RadioCards with their values as pills, the
+ * summary follows, the rule is stored on this device; without the own cloud
+ * the notice says the rule does nothing; one row per group. The gear's way in
+ * (deep link `kreis-keep`) opens the page with this section open.
+ */
+test('Einstellungen › Kreis: Momente aufbewahren', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/kreis-settings.mount.ts');
+    await (m as never as { mount: (o: unknown) => Promise<void> }).mount({ group: true, keepLink: true });
+  });
+  const host = page.locator('#tmp-1490bf');
+  // Opened like the gear does: the page Kreis, „Momente aufbewahren" open.
+  await expect(host.getByRole('heading', { name: 'Kreis' })).toBeVisible();
+  const age = host.getByRole('radio', { name: /Nach Alter/ });
+  await expect(age).toBeVisible();
+  await expect(host.getByRole('radio', { name: /Alles behalten/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(host.getByText('Ohne Wolke tut die Regel nichts. Alles bleibt auf diesem Gerät. Die Regel bleibt eingestellt und greift, sobald eine Wolke da ist.')).toBeVisible();
+
+  await age.click();
+  await expect(host.getByText('Älter als', { exact: true })).toBeVisible();
+  await host.getByRole('radio', { name: '2 Jahre' }).click();
+  await expect(host.getByText('Älter als 2 Jahre').first()).toBeVisible();
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_keep_rule') ?? 'null'))).toMatchObject({ mode: 'age', age: '2y' });
+
+  await host.getByRole('radio', { name: /Beides/ }).click();
+  await host.getByRole('radio', { name: '5 GB' }).click();
+  await expect(host.getByText('5 GB frei oder älter als 2 Jahre')).toBeVisible();
+
+  // One row per group.
+  await expect(host.getByText('Je Gruppe')).toBeVisible();
+  await host.getByRole('button', { name: 'Kegelclub' }).click();
+  await page.getByRole('menuitemradio', { name: 'Nie auslagern' }).click();
+  await expect(host.getByRole('button', { name: 'Kegelclub' })).toContainText('Nie auslagern');
+  const rule = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_keep_rule') ?? 'null'));
+  expect(Object.values(rule.groups)).toEqual(['never']);
+});

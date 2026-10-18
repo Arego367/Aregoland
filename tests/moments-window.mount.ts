@@ -10,14 +10,37 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import KreisScreen from '@/app/components/KreisScreen';
 import { archiveMoments, deleteArchivedMoments, readAllArchivedMoments } from '@/app/lib/moment-archive';
+import { writeMomentMediaFlag } from '@/app/lib/moment-media';
 import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 
 let root: Root | null = null;
 const NOOP = () => {};
 
-export async function mount(): Promise<void> {
+/**
+ * 1490bq: the same window on a device with its own cloud and an announced
+ * cleanup round (24 October: 2019 with 12 originals, 2018 with 3). The cloud
+ * is only configured, never reached — the round lies ahead, so nothing lists.
+ */
+export async function mountWithCleanup(cloud = true): Promise<void> {
+  await mount({ cloud });
+}
+
+export async function mount(opts: { cloud?: boolean } = {}): Promise<void> {
   unmount();
   localStorage.clear();
+  await writeMomentMediaFlag('keep-round', null);
+  await writeMomentMediaFlag('keep-next-not-before', null);
+  if (opts.cloud !== undefined) {
+    if (opts.cloud) {
+      localStorage.setItem('aregoland_backup_cloud_access', JSON.stringify({ provider: 's3', config: { endpoint: 'https://s3.invalid', bucket: 'b' } }));
+      localStorage.setItem('aregoland_eudi_hash', 'moments-window');
+    }
+    const items = [
+      ...Array.from({ length: 12 }, (_, i) => ({ mediaId: `mm-a${i}`, year: 2019 })),
+      ...Array.from({ length: 3 }, (_, i) => ({ mediaId: `mm-b${i}`, year: 2018 })),
+    ];
+    await writeMomentMediaFlag('keep-round', { day: '2026-10-24', items, kept: [] });
+  }
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
   const me = await deriveDeviceIdFromJwk(kp.publicKeyJwk);
   const identity = { ...kp, deviceId: me, displayName: 'Ich', keyType: 'jwk', createdAt: '2026-01-01T08:00:00.000Z' };

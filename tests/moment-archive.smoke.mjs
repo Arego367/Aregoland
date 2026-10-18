@@ -140,7 +140,7 @@ async function lege(n, ab = 0, basis = BASIS) {
  * dauert, bleibt eher stehen. Was hier entsteht, ist bewusst dieselbe Form, die
  * `writeMoments` ablegt: neueste zuerst.
  */
-function ballast(n, ab, basis) {
+function ballast(n, ab, basis, groupId) {
   const vorhanden = loadMoments();
   const neu = [];
   for (let i = ab; i < ab + n; i++) {
@@ -149,6 +149,7 @@ function ballast(n, ab, basis) {
       id: `moment-${String(i).padStart(4, "0")}`,
       authorDeviceId: "peer-a", authorName: "Mama", text: `Nr ${i}`,
       createdAt: at, updatedAt: at, recipients: [{ deviceId: "me-1", name: "Ich" }],
+      ...(groupId ? { groupId } : {}),
     });
   }
   const alle = [...neu, ...vorhanden]
@@ -430,7 +431,9 @@ console.log("── 7) Austritt und Umzug fassen den kalten Bestand mit an ─�
   idb.reset();
   const g1 = await legeEigenen({ groupId: "g-alt" });
   const g2 = await legeEigenen({ groupId: "g-alt" });
-  ballast(CAP, 2, Date.now() + 60_000);        // 200 neuere draengen beide hinaus
+  // 200 neuere DERSELBEN Gruppe draengen beide hinaus — seit 1490bq zaehlt jede
+  // Gruppe fuer sich, eine fremde laute Gruppe draengte sie nicht mehr (9).
+  ballast(CAP, 2, Date.now() + 60_000, "g-alt");
   await drainMomentOverflow();
   expect("beide Gruppen-Momente liegen kalt", (await kalteIds()).sort(), [g1.id, g2.id].sort());
 
@@ -467,7 +470,7 @@ console.log("── 8) Das Hausrecht der Gruenderin gilt auch kalt ──");
     authorDeviceId: "ICH", text: "mein Beitrag", groupId: "g-x",
     moderators: ["GRUENDER"], photo: "data:image/jpeg;base64,DDDD",
   });
-  ballast(CAP, 1, Date.now() + 60_000);
+  ballast(CAP, 1, Date.now() + 60_000, "g-x");
   await drainMomentOverflow();
   expect("mein Beitrag liegt kalt", await kalteIds(), [meiner.id]);
 

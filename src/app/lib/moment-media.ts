@@ -122,6 +122,14 @@ export interface MomentMedia {
    * all there is (the entry says so: `mediaSmall`) or where none could be made.
    */
   preview?: string;
+  /**
+   * 1490bq: the cleanup rule took the original off this device — it lies in the
+   * own cloud (proven before, `listOwnBinaryItemIdsInCloud`), `dataUrl` is
+   * empty and the small version stays in its own record. `storedAt` stays what
+   * it was, so the backup sees the item unchanged and never uploads again;
+   * `read` gives `null` for it on top (see {@link momentMediaBinarySource}).
+   */
+  inCloud?: true;
   storedAt: string;
 }
 
@@ -361,7 +369,11 @@ export function momentMediaBinarySource(): BinarySource {
       const media = await getMomentMedia(id);
       // `null` statt eines leeren Blobs — sonst überschriebe die leere Hülle
       // beim Zurückholen womöglich das echte Original (Muster wie Chat/Tagebuch).
-      return media && media.dataUrl ? new Blob([media.dataUrl]) : null;
+      // 1490bq: an original the cleanup rule moved to the own cloud is never
+      // read for upload — not its empty shell, and never its small version in
+      // its place: the cloud copy is the only original left.
+      if (!media || media.inCloud) return null;
+      return media.dataUrl ? new Blob([media.dataUrl]) : null;
     },
     has: (id) => hasMomentMedia(id),
     write: async (item, blob) => {

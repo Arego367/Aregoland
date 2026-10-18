@@ -3,6 +3,7 @@ import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
+  Archive,
   Award,
   Baby,
   BarChart3,
@@ -47,6 +48,16 @@ import NoticeBox from "./NoticeBox";
 import Breadcrumb from "./Breadcrumb";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import StatusCard from "./StatusCard";
+import {
+  keepMomentKeepYear,
+  MOMENT_KEEP_EVENT,
+  OPEN_MOMENT_KEEP_EVENT,
+  readMomentKeepNotice,
+  runMomentKeepRound,
+  stopMomentKeepRound,
+  tendMomentKeep,
+  type MomentKeepNotice,
+} from "@/app/lib/moment-keep";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
 import EntityCard from "./EntityCard";
@@ -239,6 +250,8 @@ import {
   momentMediaKind,
   askMomentMedia,
   readMomentSmallUrl,
+  isMomentOriginalInCloud,
+  fetchMomentOriginalFromCloud,
   mayModerateMoment,
   moderationGroupIdOf,
   removeMomentLocal,
@@ -5640,7 +5653,10 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
   const { url, settled, failure, recheck, rechecking } = useMomentMedia(moment);
   const kind = momentMediaKind(moment);
   const poster = useMomentSmall(moment, kind === "video" && !moment.mediaSmall);
+  const inCloud = useMomentInCloud(moment);
   if (!kind) return null;
+  // 1490bq: the cleanup rule moved the original to the own cloud — the small version shows, „Original laden" fetches it.
+  if (inCloud && url) return <MomentCloudOriginal moment={moment} kind={kind} small={url} />;
   // 1490be/bd: a small version is a picture. For a video its still frame, blurred
   // in the video's own shape — it does not play; the box below fetches it.
   if (moment.mediaSmall && url) {
@@ -5678,6 +5694,67 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
   }
   return (
     <img src={url} alt={t("kreis.momentPhotoAlt", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+  );
+}
+
+/** 1490bq: did the cleanup rule move this moment's original to the own cloud? */
+function useMomentInCloud(moment: Moment): boolean {
+  const mediaId = moment.mediaSmall ? null : (moment.mediaId ?? null);
+  const [read, setRead] = useState<{ id: string; inCloud: boolean } | null>(null);
+  useEffect(() => {
+    if (!mediaId) return;
+    let alive = true;
+    void isMomentOriginalInCloud(mediaId).then((inCloud) => { if (alive) setRead({ id: mediaId, inCloud }); });
+    return () => { alive = false; };
+  }, [mediaId]);
+  return !!mediaId && read?.id === mediaId && read.inCloud;
+}
+
+/**
+ * 1490bq: a moment whose original lies in the own cloud — the small version
+ * here (for a video its still frame, blurred in its shape), the sentence where
+ * the original is, and „Original laden". The original is fetched for display
+ * only and not stored again; if the cloud cannot be reached, the line says so
+ * and the small version stays.
+ */
+function MomentCloudOriginal({ moment, kind, small }: { moment: Moment; kind: "photo" | "video"; small: string }) {
+  const { t } = useTranslation();
+  const [original, setOriginal] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const author = momentAuthorLabel(moment.authorDeviceId, moment.authorName);
+  const load = async () => {
+    if (!moment.mediaId) return;
+    setLoading(true);
+    setError(null);
+    const url = await fetchMomentOriginalFromCloud(moment.mediaId);
+    setLoading(false);
+    if (url) setOriginal(url); else setError(t("kreis.momentOriginalLoadFailed"));
+  };
+  if (original) {
+    return kind === "video"
+      ? <video src={original} poster={small} controls playsInline preload="metadata" aria-label={t("kreis.momentVideoAria", { author })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
+      : <img src={original} alt={t("kreis.momentPhotoAlt", { author })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />;
+  }
+  return (
+    <div className="space-y-2">
+      {kind === "video" ? (
+        <div className="w-full rounded-2xl overflow-hidden bg-surface-2">
+          <img src={small} alt={t("kreis.momentVideoStillAlt", { author })} className="w-full h-auto max-h-[50vh] object-cover blur-md scale-110" />
+        </div>
+      ) : (
+        <img src={small} alt={t("kreis.momentPhotoAlt", { author })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+      )}
+      <div className="w-full rounded-2xl bg-surface-2 px-3 py-3 space-y-1">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-sm text-fg">{t("kreis.momentOriginalInCloud")}</p>
+          <Button variant="soft" size="sm" className="shrink-0" disabled={loading} onClick={() => void load()}>
+            {t("kreis.momentOriginalLoad")}
+          </Button>
+        </div>
+        <InlineError>{error}</InlineError>
+      </div>
+    </div>
   );
 }
 
@@ -6014,6 +6091,16 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
           <span className="shrink-0 inline-flex items-center min-h-[36px] px-3 rounded-full border border-dashed border-line-strong text-xs text-fg-muted whitespace-nowrap">
             {t("kreis.momentsMapLater")}
           </span>
+          {/* 1490bq: das Zahnrad — Einstellungen › Kreis mit „Momente aufbewahren" offen (0.1.61). */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 ms-auto"
+            aria-label={t("kreis.momentsKeepSettingsAria")}
+            onClick={() => window.dispatchEvent(new Event(OPEN_MOMENT_KEEP_EVENT))}
+          >
+            <Settings2 size={18} aria-hidden="true" />
+          </Button>
         </div>
         {filter === "all" && (
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -6047,6 +6134,7 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3">
           {archiveFailed && <NoticeBox tone="warning">{t("kreis.momentsArchiveFailed")}</NoticeBox>}
+          {filter === "all" && !level && <MomentKeepNoticeCard />}
           {filter !== "all" ? (
             <p className="text-sm text-fg-muted">{filterEmpty}</p>
           ) : all.length === 0 ? (
@@ -6081,6 +6169,93 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * 1490bq (0.1.105, Q210/Q217): the announced cleanup — a warning StatusCard on
+ * top of „Alle Momente" with „Ansehen" (the sheet: the years, „Behalten" each,
+ * „Diesmal nicht", „Jetzt schon") and „Diesmal nicht". Only with the own cloud
+ * (`readMomentKeepNotice` gives `null` without one). Opening the window also
+ * tends the rule: a round due today runs, the next is announced.
+ */
+function MomentKeepNoticeCard() {
+  const { t } = useTranslation();
+  const [notice, setNotice] = useState<MomentKeepNotice | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const read = () => { void readMomentKeepNotice().then((n) => { if (alive) setNotice(n); }); };
+    void tendMomentKeep().then(read);
+    window.addEventListener(MOMENT_KEEP_EVENT, read);
+    return () => { alive = false; window.removeEventListener(MOMENT_KEEP_EVENT, read); };
+  }, []);
+  if (!notice) return null;
+  const date = formatWireDate(`${notice.day}T12:00:00`, { day: "numeric", month: "long" });
+  const total = notice.years.reduce((n, y) => n + y.count, 0);
+  const newest = notice.years[0].year;
+  const oldest = notice.years[notice.years.length - 1].year;
+  const years = newest === oldest ? String(newest) : t("kreis.keepNoticeYears", { from: oldest, to: newest });
+  const act = async (job: () => Promise<unknown>, close = true) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await job();
+      if (close) setSheetOpen(false);
+    } catch {
+      setError(t("kreis.keepFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <StatusCard
+        tone="warning"
+        icon={<Archive size={18} />}
+        title={t("kreis.keepNoticeTitle", { date })}
+        description={t("kreis.keepNoticeBody", { count: total, years })}
+        action={(
+          <div className="flex flex-col gap-1.5">
+            <Button variant="soft" size="sm" onClick={() => setSheetOpen(true)}>{t("kreis.keepNoticeView")}</Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void act(() => stopMomentKeepRound())}>{t("kreis.keepNoticeStop")}</Button>
+          </div>
+        )}
+      />
+      {!sheetOpen && <InlineError>{error}</InlineError>}
+      <AdaptiveSheet open={sheetOpen} onClose={() => setSheetOpen(false)} size="md">
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">{t("kreis.keepSheetTitle", { date })}</DialogTitle>
+          <NoticeBox tone="info">{t("kreis.keepSheetBody")}</NoticeBox>
+          <div className="rounded-2xl border border-line divide-y divide-line">
+            {notice.years.map((y) => (
+              <div key={y.year} className="flex items-center gap-3 px-3 py-2.5">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-fg">{y.year}</p>
+                  <p className="text-xs text-fg-muted">{t("kreis.keepSheetYearCount", { count: y.count })}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={t("kreis.keepSheetKeepAria", { year: y.year })}
+                  onClick={() => void act(() => keepMomentKeepYear(y.year), false)}
+                >
+                  {t("kreis.keepSheetKeep")}
+                </Button>
+              </div>
+            ))}
+          </div>
+          <InlineError>{error}</InlineError>
+          <div className="flex gap-2">
+            <Button variant="secondary" block disabled={busy} onClick={() => void act(() => stopMomentKeepRound())}>{t("kreis.keepNoticeStop")}</Button>
+            <Button variant="primary" block disabled={busy} onClick={() => void act(() => runMomentKeepRound({ now: true }))}>{t("kreis.keepSheetNow")}</Button>
+          </div>
+        </div>
+      </AdaptiveSheet>
+    </>
   );
 }
 
