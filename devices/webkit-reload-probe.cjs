@@ -3,7 +3,10 @@
 const path = require("node:path");
 const { webkit } = require(require.resolve("playwright", { paths: [process.cwd()] }));
 
-const [profile, url, out] = process.argv.slice(2);
+const [profile, url, out, mode = ""] = process.argv.slice(2);
+// 3382bc: `block-sw` = the same run with service workers blocked for the
+// context — tells whether the stuck request waits on the worker.
+const blockSw = mode === "block-sw";
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
 
@@ -79,10 +82,23 @@ const INIT = `(() => {
   document.addEventListener("DOMContentLoaded", () => say("DOMContentLoaded"));
   addEventListener("load", () => say("load"));
   setInterval(() => say("alive " + document.readyState), 10000);
+  // 3382bc: the service worker this document runs under, and every registration.
+  const swReport = () => {
+    try {
+      const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+      say("sw: controller " + (c ? c.scriptURL + " (" + c.state + ")" : "none"));
+      navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then((rs) => {
+        say("sw: " + rs.length + " registration(s) " + rs.map((r) => r.scope + " active=" + (r.active ? r.active.state : "-") + " waiting=" + (r.waiting ? "yes" : "no") + " installing=" + (r.installing ? "yes" : "no")).join(" | "));
+      }, (e) => say("sw: getRegistrations failed " + e));
+    } catch (e) { say("sw: report failed " + e); }
+  };
+  swReport();
+  setTimeout(swReport, 12000);
 })();`;
 
 (async () => {
-  const ctx = await webkit.launchPersistentContext(profile, { headless: true });
+  const ctx = await webkit.launchPersistentContext(profile, { headless: true, ...(blockSw ? { serviceWorkers: "block" } : {}) });
+  log(`mode ${blockSw ? "block-sw (service workers blocked)" : "normal"}`);
   await ctx.addInitScript(INIT);
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.on("console", (m) => log(`[${m.type()}] ${m.text().slice(0, 400)}`));
@@ -92,6 +108,8 @@ const INIT = `(() => {
   page.on("requestfailed", (r) => log(`requestfailed ${r.url()} ${r.failure()?.errorText}`));
   const kinds = new Set(["document", "script", "stylesheet"]);
   page.on("requestfinished", (r) => { if (kinds.has(r.resourceType())) log(`finished ${r.resourceType()} ${r.url()}`); });
+  // 3382bc: who answered — the network or a service worker.
+  page.on("response", (r) => { if (kinds.has(r.request().resourceType())) log(`answered-by ${r.fromServiceWorker() ? "service-worker" : "network"} ${r.url()}`); });
   page.on("request", (r) => { if (kinds.has(r.resourceType())) log(`request ${r.resourceType()} ${r.url()}`); });
   page.on("response", (r) => { if (kinds.has(r.request().resourceType())) log(`response ${r.status()} ${r.url()}`); });
 

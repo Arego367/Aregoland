@@ -1,0 +1,11 @@
+--- a/src/sw.ts
++++ b/src/sw.ts
+@@ -874,7 +874,7 @@
+     await fireDueReminders();
+     await scheduleNextCheck();
+   })().catch(() => {});
+-  await Promise.race([pass, new Promise<void>((done) => setTimeout(done, ACTIVATE_REMINDER_BOUND_MS))]);
++  await pass; // mutant 3382bc: the activation waits for the reminder pass, however long
+ }
+ 
+ self.addEventListener("activate", (event) => {

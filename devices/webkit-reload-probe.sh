@@ -6,12 +6,14 @@
 # requests of both documents. Finds where a reload of an account with contacts
 # hangs (tester finding 3382z).
 #
-#   kz-device mac start <folder> webkit-reload-probe [profile-dir] [url]
+#   kz-device mac start <folder> webkit-reload-probe [profile-dir] [url] [block-sw]
 #
+# block-sw: the same run with service workers blocked (3382bc).
 # profile-dir defaults to the tester's WebKit profile under ~/kz-testkonten.
 set -u
 profile=${1:-}
 url=${2:-https://app.aregoland.eu/}
+mode=${3:-}
 if [ -z "$profile" ]; then
 	profile=$(find "$HOME/kz-testkonten" -maxdepth 2 -type d -iname '*webkit*' 2>/dev/null | grep -iv webkit2 | head -1)
 fi
@@ -27,6 +29,6 @@ npx --yes playwright install webkit >/dev/null 2>&1 || echo "playwright install 
 # a copy: a profile in use by another run would refuse a second browser
 copy="$work/profile-copy"
 rm -rf "$copy" && cp -R "$profile" "$copy"
-node "$KZ_SRC/devices/webkit-reload-probe.cjs" "$copy" "$url" "$KZ_RESULT" 2>&1 | tee "$KZ_RESULT/probe.log"
+node "$KZ_SRC/devices/webkit-reload-probe.cjs" "$copy" "$url" "$KZ_RESULT" "$mode" 2>&1 | tee "$KZ_RESULT/probe.log"
 rm -rf "$copy"
 exit 0

@@ -855,14 +855,30 @@ self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
+/**
+ * 3382bc: the longest the activation waits for the reminder pass.
+ *
+ * While a worker is ACTIVATING, every fetch of the pages it controls waits
+ * for it (Service Worker spec, „Handle Fetch"). The pass reads IndexedDB and
+ * shows notifications; on an account with due reminders one of those steps
+ * did not settle in WebKit, the worker stayed „activating", and a reloaded
+ * page never got its first script (`/boot-theme.js`): a blank page for good
+ * (full check 3382z/an/bc). The pass goes on after this bound — it only no
+ * longer holds the pages.
+ */
+const ACTIVATE_REMINDER_BOUND_MS = 3_000;
+
+async function activateWorker(): Promise<void> {
+  await self.clients.claim();
+  const pass = (async () => {
+    await fireDueReminders();
+    await scheduleNextCheck();
+  })().catch(() => {});
+  await Promise.race([pass, new Promise<void>((done) => setTimeout(done, ACTIVATE_REMINDER_BOUND_MS))]);
+}
+
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    (async () => {
-      await self.clients.claim();
-      await fireDueReminders();
-      await scheduleNextCheck();
-    })()
-  );
+  event.waitUntil(activateWorker());
 });
 
 // ── Web-Push (VAPID) push event handler (350a) ───────────────────────────────
