@@ -153,7 +153,7 @@ import {
   unpackPlaintext,
   type WireFrame,
 } from '@/app/lib/wire-frame';
-import { RelayChannel, RELAY_HELLO, decodeRelayPayload, noteWebrtcUnavailable, webrtcAvailable } from '@/app/lib/relay-channel';
+import { RelayChannel, RELAY_FILE_MAX_BYTES, RELAY_HELLO, decodeRelayPayload, noteWebrtcUnavailable, webrtcAvailable } from '@/app/lib/relay-channel';
 import {
   RENEGOTIATE_CLEANUP_MS,
   renegotiateAfterCleanup,
@@ -2233,6 +2233,11 @@ export const PAIR_REFUSED_EVENT = 'aregoland-pair-refused';
  * The manager stops sending that file to that room (`sendFile` /
  * `sendGroupFile` return false at once); whoever shows the message marks it
  * failed from this event.
+ *
+ * 3425 (step c): also with reason `relay_too_large` — not the receiver's
+ * answer but this line's: it runs over the server relay and the file is above
+ * `RELAY_FILE_MAX_BYTES`. Not remembered here (the next line may be a data
+ * channel); the sender's entry ends all the same.
  */
 export const FILE_REFUSED_EVENT = 'aregoland-file-refused';
 const FILE_REFUSALS: readonly IncomingRefusal[] = ['invalid', 'too_large', 'no_storage'];
@@ -3658,8 +3663,9 @@ export class P2PManager {
     // Durch die gemeinsame Schleuse (894): Chat-Medien haben Vorrang, eine
     // laufende Sicherung weicht ihnen zurück. Der Platz wird auch bei Abbruch
     // (`channel_closed`) wieder frei.
-    // 3425: no files over the relay yet — the entry stays parked.
-    if (this.relayRefusesFile(c)) throw new Error('relay_no_files');
+    // 3425: above the relay's file bound nothing of it goes (the entry points
+    // refuse first; this holds for a resume as well).
+    if (this.relayRefusesFile(c, source.size)) throw new Error('relay_file_too_large');
     const pass = enterTransferGate(kind, 'send');
     try {
       for (let i = fromIdx; i < totalChunks; i++) {
@@ -3731,10 +3737,11 @@ export class P2PManager {
     if (this.isFileRefused(roomId, msgId)) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (this.relayRefusesFile(c)) return false; // 3425: no files over the relay yet
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const blob = typeof source === 'string' ? base64StringToBlob(source, fileMime) : source;
+      // 3425: over the relay only up to its file bound — a larger one ends here.
+      if (this.relayRefusesFile(c, blob.size)) { this.refuseOverRelay(roomId, msgId, blob.size); return false; }
       const totalChunks = chunkCountForSize(blob.size);
       const chunkId = msgId;
 
@@ -4039,7 +4046,9 @@ export class P2PManager {
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (this.relayRefusesFile(c) && (moment.photo || moment.video)) return false; // 3425: no media over the relay yet
+    // 3425: media over the relay only up to its file bound (the small version
+    // of 1490be is at most 2 MiB and always fits).
+    if (this.relayRefusesFile(c, Math.floor(((moment.photo ?? moment.video ?? '').length * 3) / 4))) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = MOMENT_CHUNK_CHARS; // 3005x: the receiver holds chunks to this
@@ -4282,7 +4291,7 @@ export class P2PManager {
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (this.relayRefusesFile(c)) return false; // 3425: no files over the relay yet
+    if (this.relayRefusesFile(c, Math.floor(((att.dataUrl ?? '').length * 3) / 4))) return false; // 3425: relay file bound
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = 14_000;
@@ -4805,8 +4814,10 @@ export class P2PManager {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
-      // 3425: no files over the relay yet — this member's entry stays parked.
-      if (this.relayRefusesFile(c)) {
+      // 3425: this member's line runs over the relay and the file is above its
+      // bound — this member's entry ends (the others still get it).
+      if (this.relayRefusesFile(c, blob.size)) {
+        this.refuseOverRelay(roomId, args.msgId, blob.size);
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -4962,7 +4973,6 @@ export class P2PManager {
   ): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (this.relayRefusesFile(c)) return false; // 3425: no files over the relay yet
     if (this.isBlockedRoom(roomId)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
@@ -5773,11 +5783,24 @@ export class P2PManager {
   }
 
   /**
-   * 3425: files do not go over the relay yet — their bound comes with their
-   * own step (card 4.126). The entry stays parked; over a data channel it goes.
+   * 3425 (step c): is this a relay line, and the file above its bound
+   * (`RELAY_FILE_MAX_BYTES`, card 4.126)? Over a data channel every size goes.
    */
-  private relayRefusesFile(c: Conn | undefined): boolean {
-    return !!c?.relayLine && c.channel === (c.relayLine as unknown);
+  private relayRefusesFile(c: Conn | undefined, bytes: number): boolean {
+    return !!c?.relayLine && c.channel === (c.relayLine as unknown) && bytes > RELAY_FILE_MAX_BYTES;
+  }
+
+  /**
+   * 3425 (step c): a file too large for the relay line — said once, and the
+   * sender's entry ends through the same event as a receiver's refusal
+   * (`FILE_REFUSED_EVENT` → `endPendingFileTrying`): „nicht zugestellt", with
+   * „erneut senden" where the chat offers it. Nothing of the file went out.
+   */
+  private refuseOverRelay(roomId: string, msgId: string, bytes: number): void {
+    logDiag('connection', 'Datei zu groß für das Server-Relay', `room=${diagShortId(roomId)} ${Math.round(bytes / 1024)} KiB > ${Math.round(RELAY_FILE_MAX_BYTES / 1024)} KiB`);
+    try {
+      window.dispatchEvent(new CustomEvent(FILE_REFUSED_EVENT, { detail: { roomId, msgId, reason: 'relay_too_large' } }));
+    } catch { /* no window */ }
   }
 
   /**

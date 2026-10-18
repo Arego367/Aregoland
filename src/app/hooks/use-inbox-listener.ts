@@ -36,7 +36,7 @@ import { maybeCheckSuspension } from "@/app/auth/device-suspension";
 import { loadFsk, applyAccountFsk, applySyncedAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
-import { savePersistedChat, loadPersistedChats, getContactStatus, identityChatRowFor, type ContactStatus } from "@/app/lib/chats";
+import { savePersistedChat, loadPersistedChats, getContactStatus, identityChatRowFor, endPendingFileTrying, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
 import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild, loadLinkedChildren, getChildDisplayName } from "@/app/lib/guardian-children";
@@ -161,7 +161,7 @@ import { answerContactRequest, postContactRequestNotice, requestActionsOn } from
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
-import { type P2PManager, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
+import { type P2PManager, FILE_REFUSED_EVENT, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
@@ -4844,6 +4844,19 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     listenEarly(window, PAIR_REFUSED_EVENT, onPairRefused, 'use-inbox-listener');
 
+    // 2943 (I MED 4) / 3425: a file that will not go on this line — the
+    // receiver refused it for good, or the line runs over the server relay and
+    // the file is above its bound. Trying ends for THIS file in THIS room
+    // (**S2**); it stays with the sender as „nicht zugestellt" (**P16**), and
+    // „erneut senden" starts it again. Before, nobody listened: the entry
+    // tried on for seven days without a byte on the wire.
+    const onFileRefused = (e: Event) => {
+      const d = (e as CustomEvent<{ roomId?: unknown; msgId?: unknown }>).detail;
+      if (typeof d?.roomId !== 'string' || typeof d?.msgId !== 'string') return;
+      void endPendingFileTrying(d.roomId, d.msgId);
+    };
+    listenEarly(window, FILE_REFUSED_EVENT, onFileRefused, 'use-inbox-listener');
+
     // 1377f: Aufträge, die das Ziel in 30 Tagen nicht abgeschlossen hat, enden —
     // und das wird gesagt, nicht verschwiegen (P16, P14). Die Wortwahl sagt
     // nichts über die andere Person (angekommen? abgelehnt? — das bleibt ihre
@@ -4890,6 +4903,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener(HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged);
       window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
       window.removeEventListener(PAIR_REFUSED_EVENT, onPairRefused);
+      window.removeEventListener(FILE_REFUSED_EVENT, onFileRefused);
       window.removeEventListener(CONTACT_OUTBOX_EXPIRED, onOutboxExpired);
       window.removeEventListener(CONTACT_OUTBOX_DROPPED, onOutboxDropped);
       // 1247: Der Hinweis gehört zur laufenden Verbindung dieses Kontos. Beim
