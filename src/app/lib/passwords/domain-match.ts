@@ -10,13 +10,55 @@
  *   first labels are the entry's domain reversed (`de.sparkasse.app` for
  *   `sparkasse.de`).
  * - Nothing known → nothing matches.
+ *
+ * 3005aa: the registrable domain comes from the public suffix list (vendored,
+ * `public-suffix-data.ts`, refreshed by `scripts/update-public-suffix-list.mjs`)
+ * INCLUDING its private section. A hand list of two-label endings treated
+ * shared hosts as one site — a password saved for `alice.github.io` was offered
+ * on `mallory.github.io`. Now each of them is a site of its own, and a host
+ * that IS a public suffix only matches itself.
  */
+import { PUBLIC_SUFFIX_RULES } from "./public-suffix-data";
 
-/** Second-level labels under which a registrable domain has three labels. */
-const TWO_LABEL_SUFFIXES = new Set([
-  "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au", "co.jp", "co.nz",
-  "com.br", "com.tr", "co.at", "or.at", "com.mx", "co.in", "co.za",
-]);
+type SuffixRules = { normal: Set<string>; wildcard: Set<string>; exception: Set<string> };
+let rules: SuffixRules | null = null;
+
+/** The list, parsed once on first use. */
+function suffixRules(): SuffixRules {
+  if (rules) return rules;
+  const parsed: SuffixRules = { normal: new Set(), wildcard: new Set(), exception: new Set() };
+  for (const rule of PUBLIC_SUFFIX_RULES.split("\n")) {
+    if (rule.startsWith("!")) parsed.exception.add(rule.slice(1));
+    else if (rule.startsWith("*.")) parsed.wildcard.add(rule.slice(2));
+    else if (rule) parsed.normal.add(rule);
+  }
+  rules = parsed;
+  return parsed;
+}
+
+/** How many trailing labels form the public suffix (the list's algorithm; default rule `*`). */
+function publicSuffixLabelCount(labels: string[]): number {
+  const { normal, wildcard, exception } = suffixRules();
+  const n = labels.length;
+  // An exception rule prevails: its public suffix is the rule minus its first label.
+  for (let i = 0; i < n; i++) {
+    if (exception.has(labels.slice(i).join("."))) return n - i - 1;
+  }
+  let best = 1;
+  for (let i = 0; i < n; i++) {
+    const candidate = labels.slice(i).join(".");
+    if (normal.has(candidate)) best = Math.max(best, n - i);
+    if (i > 0 && wildcard.has(candidate)) best = Math.max(best, n - i + 1);
+  }
+  return best;
+}
+
+/** The registrable domain, or `null` when the host is itself a public suffix. */
+export function registrableDomainOrNull(host: string): string | null {
+  const labels = host.toLowerCase().split(".").filter(Boolean);
+  const suffix = publicSuffixLabelCount(labels);
+  return labels.length > suffix ? labels.slice(-(suffix + 1)).join(".") : null;
+}
 
 /** `https://Login.GitHub.com:443/x` → `login.github.com`; `null` when it is no host name. */
 export function hostOf(value: string): string | null {
@@ -33,12 +75,13 @@ export function hostOf(value: string): string | null {
   return v;
 }
 
-/** `login.github.com` → `github.com`, `shop.example.co.uk` → `example.co.uk`. */
+/**
+ * `login.github.com` → `github.com`, `shop.example.co.uk` → `example.co.uk`,
+ * `alice.github.io` → `alice.github.io`. A host that is itself a public suffix
+ * stands for itself (`github.io` → `github.io`), so it matches only itself.
+ */
 export function registrableDomain(host: string): string {
-  const labels = host.split(".").filter(Boolean);
-  if (labels.length <= 2) return labels.join(".");
-  const lastTwo = labels.slice(-2).join(".");
-  return TWO_LABEL_SUFFIXES.has(lastTwo) ? labels.slice(-3).join(".") : lastTwo;
+  return registrableDomainOrNull(host) ?? host.toLowerCase().split(".").filter(Boolean).join(".");
 }
 
 export function entryMatches(entryHint: string | null | undefined, webDomain: string | null | undefined, packageName?: string | null): boolean {

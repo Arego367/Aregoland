@@ -1,11 +1,12 @@
+diff --git a/src/app/lib/passwords/domain-match.ts b/src/app/lib/passwords/domain-match.ts
 --- a/src/app/lib/passwords/domain-match.ts
 +++ b/src/app/lib/passwords/domain-match.ts
-@@ -48,7 +48,7 @@
-     const page = hostOf(webDomain);
-     const entry = hostOf(hint);
-     if (!page || !entry) return false;
--    return registrableDomain(page) === registrableDomain(entry);
-+    return page.endsWith(registrableDomain(entry)); // mutant 597aw: a suffix match lets look-alikes in
-   }
-   const pkg = (packageName ?? "").trim();
-   if (!pkg) return false;
+@@ -56,7 +56,7 @@
+ /** The registrable domain, or `null` when the host is itself a public suffix. */
+ export function registrableDomainOrNull(host: string): string | null {
+   const labels = host.toLowerCase().split(".").filter(Boolean);
+-  const suffix = publicSuffixLabelCount(labels);
++  const suffix = 1;
+   return labels.length > suffix ? labels.slice(-(suffix + 1)).join(".") : null;
+ }
+ 

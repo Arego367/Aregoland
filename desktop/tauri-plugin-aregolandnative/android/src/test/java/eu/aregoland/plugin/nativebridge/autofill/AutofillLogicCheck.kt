@@ -67,6 +67,18 @@ object AutofillLogicCheck {
         check("look-alike prefix", AutofillMatch.matches("github.com", "evilgithub.com", "com.android.chrome"), false)
         check("two-label suffix", AutofillMatch.matches("example.co.uk", "shop.example.co.uk", "com.android.chrome"), true)
         check("other site under the same two-label suffix", AutofillMatch.matches("example.co.uk", "other.co.uk", "com.android.chrome"), false)
+        // 3005aa: the public suffix list incl. its private section (shared hosts).
+        check("shared host: another person's site", AutofillMatch.matches("alice.github.io", "mallory.github.io", "com.android.chrome"), false)
+        check("shared host: same site with www", AutofillMatch.matches("foo.github.io", "www.foo.github.io", "com.android.chrome"), true)
+        check("shared host pages.dev", AutofillMatch.matches("alice.pages.dev", "mallory.pages.dev", "com.android.chrome"), false)
+        check("two-label suffix: same site under b.co.uk", AutofillMatch.matches("a.b.co.uk", "c.b.co.uk", "com.android.chrome"), true)
+        check("wildcard rule *.ck", AutofillMatch.registrable("www.shop.co.ck"), "shop.co.ck")
+        check("exception rule !www.ck", AutofillMatch.registrable("a.www.ck"), "www.ck")
+        for (shared in listOf("herokuapp.com", "vercel.app", "netlify.app", "blogspot.com")) {
+            check("shared host $shared", AutofillMatch.matches("alice.$shared", "evil.$shared", "com.android.chrome"), false)
+        }
+        check("foo.com.cn does not collapse to com.cn", AutofillMatch.registrable("shop.foo.com.cn"), "foo.com.cn")
+        check("co.kr", AutofillMatch.registrable("www.naver.co.kr"), "naver.co.kr")
         check("an app name never matches a web page", AutofillMatch.matches("com.github.android", "evil.example", "com.android.chrome"), false)
 
         // ── Apps: exact package or the reversed domain ──────────────────────
