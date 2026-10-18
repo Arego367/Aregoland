@@ -283,6 +283,10 @@ export function getProbeText(id: ProbeId, title: string, since = 0): string {
   lines.push(`Stand der App: ${appStateLabel()}`);
   lines.push(`Plattform: ${platform}`);
   if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
+  // 3390d: a browser driven by a test run (Playwright, WebDriver) says so — the
+  // CEO's daily round puts such reports behind the real ones as „Testlauf"
+  // (CC `diagnoseTestkonten.ts`); its reloads and clock jumps read like storms.
+  if (typeof navigator !== "undefined" && navigator.webdriver === true) lines.push("Gesteuert: ja (automatisierter Browser)");
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
   lines.push(`Einträge: ${entries.length}`);
   lines.push("──────────────────────────────");

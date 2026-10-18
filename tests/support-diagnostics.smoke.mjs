@@ -38,6 +38,12 @@ check("die Einträge aller Sonden zählen", supportDiagnosticsCount() === 3, Str
 check("jede Sonde mit Einträgen steht im Text", text.includes("Aregoland — Titel connection") && text.includes("Aregoland — Titel push"), text);
 check("eine Sonde ohne Einträge nicht", !text.includes("Titel sync"), text);
 
+// 3390d: a driven browser says so in the head (the CEO round marks it „Testlauf").
+check("ein normaler Browser trägt keine Steuer-Zeile", !text.includes("Gesteuert:"), text);
+Object.defineProperty(globalThis, "navigator", { value: { ...(globalThis.navigator ?? {}), webdriver: true }, configurable: true });
+check("ein gesteuerter Browser sagt es im Kopf", buildSupportDiagnostics(title).includes("\nGesteuert: ja (automatisierter Browser)\n"));
+Object.defineProperty(globalThis, "navigator", { value: { ...(globalThis.navigator ?? {}), webdriver: false }, configurable: true });
+
 for (let i = 0; i < 240; i++) logDiag("connection", "x".repeat(2500));
 for (let i = 0; i < 240; i++) logDiag("push", "y".repeat(2500));
 const lang = buildSupportDiagnostics(title);
