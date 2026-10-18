@@ -33,6 +33,7 @@
  */
 
 import type { RoomTaskAttachment } from '@/app/types';
+import { stripMediaMetadata } from '@/app/lib/media-metadata';
 import { signData } from '@/app/auth/crypto';
 import { getSessionToken } from '@/app/auth/session-token';
 import { getSigningKey } from '@/app/auth/identity';
@@ -295,8 +296,13 @@ export interface UploadAttachmentOptions {
 export async function uploadRoomTaskAttachment(
   opts: UploadAttachmentOptions,
 ): Promise<StoredRoomTaskAttachment> {
-  const { spaceId, file, uploadedBy, taskCreatorId } = opts;
-  if (!isAcceptedMimeType(file.type)) throw new UnsupportedMimeTypeError(file.type);
+  const { spaceId, uploadedBy, taskCreatorId } = opts;
+  if (!isAcceptedMimeType(opts.file.type)) throw new UnsupportedMimeTypeError(opts.file.type);
+  // 3405b: a proof photo goes to the task's readers (with `whole_space` every
+  // member) — the camera's position (often a child's home), capture time and
+  // device are taken out before it is encrypted. A broken picture throws
+  // `MediaMetadataError` and is not sent raw instead.
+  const file = await stripMediaMetadata(opts.file);
   // 536d/524ci: keine harte Größengrenze mehr — der client-direkte Weg stückelt
   // (cloud-transfer-engine), damit auch große Dateien speicherschonend laufen.
 

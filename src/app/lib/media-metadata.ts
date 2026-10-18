@@ -20,6 +20,8 @@
 //     are turned into `free` boxes of the same size with zeroed contents, so
 //     no offset in the file moves and the video bytes are not touched. The
 //     creation and modification times in `mvhd`, `tkhd` and `mdhd` are zeroed.
+//   • HEIF/HEIC/AVIF (3405b): the same container, but the picture lives in
+//     `meta` — only the bytes of the Exif and XMP items are zeroed in place.
 //
 // The JPEG/PNG/WebP walk is the same as the support window's on the server
 // (`signaling-server/support-attachment.js`) — by the format's own structure,
@@ -245,6 +247,8 @@ export async function stripVideoMetadata(blob: Blob): Promise<Blob | null> {
   if (blob.size < 8) return null;
   const first = await readBytes(blob, 0, 8);
   if (!ISO_FIRST_BOXES.has(latin1(first, 4, 8))) return null;
+  // A HEIF picture keeps the picture itself in `meta` — never blanked here.
+  if (await isHeif(blob)) return null;
   const parts: BlobPart[] = [];
   let i = 0;
   while (i < blob.size) {
@@ -280,6 +284,145 @@ export async function stripVideoMetadata(blob: Blob): Promise<Blob | null> {
   return new Blob(parts, { type: blob.type });
 }
 
+// ── HEIF/HEIC/AVIF pictures (ISO base media too, but the picture is IN `meta`) ──
+//
+// A HEIF file keeps its picture as items described by the top-level `meta`
+// box — blanking that box (as for a video) would destroy the picture. Here
+// only the bytes of the `Exif` items and the XMP items (`mime`,
+// application/rdf+xml) are zeroed where `iloc` says they lie; no box changes
+// size, no offset moves. Orientation lives in `irot`/`imir`, not in EXIF.
+
+const HEIF_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1", "avif", "avis", "mif2"]);
+
+/** True when the blob starts with an `ftyp` naming a HEIF brand. */
+async function isHeif(blob: Blob): Promise<boolean> {
+  if (blob.size < 16) return false;
+  const h = await readBytes(blob, 0, Math.min(blob.size, 64));
+  if (latin1(h, 4, 8) !== "ftyp") return false;
+  const end = Math.min(u32be(h, 0), h.length);
+  if (HEIF_BRANDS.has(latin1(h, 8, 12))) return true;
+  for (let i = 16; i + 4 <= end; i += 4) if (HEIF_BRANDS.has(latin1(h, i, i + 4))) return true;
+  return false;
+}
+
+/** Reads an unsigned big-endian number of `n` bytes (0, 4 or 8). */
+function uintN(b: Uint8Array, i: number, n: number): number {
+  if (n === 0) return 0;
+  if (n === 4) return u32be(b, i);
+  if (n === 8) return u32be(b, i) * 2 ** 32 + u32be(b, i + 4);
+  throw new MediaMetadataError("heif_broken");
+}
+
+/** Child boxes of `b[from, to)` as [type, start, payloadStart, end]. */
+function childBoxes(b: Uint8Array, from: number, to: number): Array<[string, number, number, number]> {
+  const out: Array<[string, number, number, number]> = [];
+  let i = from;
+  while (i + 8 <= to) {
+    let size = u32be(b, i);
+    let head = 8;
+    if (size === 1) { size = uintN(b, i + 8, 8); head = 16; } else if (size === 0) size = to - i;
+    if (size < head || i + size > to) throw new MediaMetadataError("heif_broken");
+    out.push([latin1(b, i + 4, i + 8), i, i + head, i + size]);
+    i += size;
+  }
+  return out;
+}
+
+/** The [from, to) file ranges of the Exif and XMP items of one `meta` box lying at `metaAt`. */
+function heifMetadataRanges(meta: Uint8Array, metaAt: number): Array<[number, number]> {
+  // `meta` is a FullBox: 4 bytes version/flags before its children.
+  const top = childBoxes(meta, 0, meta.length)[0];
+  if (!top) throw new MediaMetadataError("heif_broken");
+  const kids = childBoxes(meta, top[2] + 4, top[3]);
+  const find = (t: string) => kids.find((k) => k[0] === t);
+  const iinf = find("iinf");
+  const iloc = find("iloc");
+  if (!iinf || !iloc) return [];
+
+  // Which item ids are metadata.
+  const wanted = new Set<number>();
+  const iv = meta[iinf[2]];
+  const entriesAt = iinf[2] + 4 + (iv === 0 ? 2 : 4);
+  for (const [type, , p, end] of childBoxes(meta, entriesAt, iinf[3])) {
+    if (type !== "infe") continue;
+    const v = meta[p];
+    if (v < 2) continue;
+    let q = p + 4;
+    const id = v === 2 ? u16be(meta, q) : u32be(meta, q);
+    q += v === 2 ? 2 : 4;
+    q += 2; // item_protection_index
+    const itemType = latin1(meta, q, q + 4);
+    q += 4;
+    if (itemType === "Exif") wanted.add(id);
+    if (itemType === "mime") {
+      let z = q;
+      while (z < end && meta[z] !== 0) z++;
+      if (latin1(meta, q, z).toLowerCase().includes("rdf+xml")) wanted.add(id);
+    }
+  }
+  if (!wanted.size) return [];
+
+  const idat = find("idat");
+  const ranges: Array<[number, number]> = [];
+  let q = iloc[2];
+  const v = meta[q];
+  q += 4;
+  const offSize = meta[q] >> 4, lenSize = meta[q] & 15, baseSize = meta[q + 1] >> 4, idxSize = v >= 1 ? meta[q + 1] & 15 : 0;
+  q += 2;
+  const count = v < 2 ? u16be(meta, q) : u32be(meta, q);
+  q += v < 2 ? 2 : 4;
+  for (let k = 0; k < count; k++) {
+    const id = v < 2 ? u16be(meta, q) : u32be(meta, q);
+    q += v < 2 ? 2 : 4;
+    const method = v >= 1 ? u16be(meta, q) & 15 : 0;
+    if (v >= 1) q += 2;
+    q += 2; // data_reference_index
+    const base = uintN(meta, q, baseSize);
+    q += baseSize;
+    const extents = u16be(meta, q);
+    q += 2;
+    for (let e = 0; e < extents; e++) {
+      q += idxSize;
+      const off = uintN(meta, q, offSize);
+      q += offSize;
+      const len = uintN(meta, q, lenSize);
+      q += lenSize;
+      if (q > iloc[3]) throw new MediaMetadataError("heif_broken");
+      if (!wanted.has(id)) continue;
+      if (len === 0) throw new MediaMetadataError("heif_broken");
+      if (method === 0) ranges.push([base + off, base + off + len]);
+      else if (method === 1 && idat) ranges.push([metaAt + idat[2] + base + off, metaAt + idat[2] + base + off + len]);
+      else throw new MediaMetadataError("heif_broken");
+    }
+  }
+  return ranges;
+}
+
+/** The HEIF picture with its Exif/XMP items zeroed, or null when it is no HEIF file. */
+export async function stripHeifMetadata(blob: Blob): Promise<Blob | null> {
+  if (!(await isHeif(blob))) return null;
+  const ranges: Array<[number, number]> = [];
+  let i = 0;
+  while (i + 8 <= blob.size) {
+    const h = await readBytes(blob, i, Math.min(i + 16, blob.size));
+    let size = u32be(h, 0);
+    if (size === 1) size = uintN(h, 8, 8); else if (size === 0) size = blob.size - i;
+    if (size < 8 || i + size > blob.size) throw new MediaMetadataError("heif_broken");
+    if (latin1(h, 4, 8) === "meta") ranges.push(...heifMetadataRanges(await readBytes(blob, i, i + size), i));
+    i += size;
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const parts: BlobPart[] = [];
+  let at = 0;
+  for (const [from, to] of ranges) {
+    if (from < at || to > blob.size) throw new MediaMetadataError("heif_broken");
+    parts.push(blob.slice(at, from), new Uint8Array(to - from));
+    at = to;
+  }
+  parts.push(blob.slice(at));
+  return new Blob(parts, { type: blob.type });
+}
+
 // ── One door for a picked file ─────────────────────────────────────────────
 
 /**
@@ -293,6 +436,8 @@ export async function stripMediaMetadata(file: File): Promise<File> {
     if (!clean) return file;
     return new File([clean], file.name, { type: file.type });
   }
+  const heif = await stripHeifMetadata(file);
+  if (heif) return new File([heif], file.name, { type: file.type });
   const video = await stripVideoMetadata(file);
   if (!video) return file;
   return new File([video], file.name, { type: file.type });

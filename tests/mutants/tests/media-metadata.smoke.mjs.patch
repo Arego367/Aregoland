@@ -1,6 +1,6 @@
 --- a/src/app/lib/media-metadata.ts
 +++ b/src/app/lib/media-metadata.ts
-@@ -219,7 +219,7 @@
+@@ -221,7 +221,7 @@
      }
      if (size < head || i + size > to) throw new MediaMetadataError("video_broken");
      const end = i + size;

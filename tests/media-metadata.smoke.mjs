@@ -11,12 +11,19 @@
 //   4. PNG-Text und WebP-EXIF sind weg.
 //   5. Was wir nicht kennen (PDF, WebM), kommt unverändert zurück; ein
 //      kaputtes JPEG wird abgelehnt, nicht roh durchgereicht.
+//   6. HEIC (3405b): das Bild steht IN `meta` — nur die Exif- und XMP-Einträge
+//      werden genullt (per `iloc`, im `mdat` und in `idat`), Bild und Kästen
+//      bleiben; der Video-Weg lässt ein HEIC unangetastet.
+//   7. Nachweisfoto einer Raum-Aufgabe: ein JPEG mit GPS geht ohne in
+//      `encryptBlob` (Quelltext-Probe: `uploadRoomTaskAttachment` ruft
+//      `stripMediaMetadata` vor `encryptBlob`).
 //
 // Lauf:  npx tsx tests/media-metadata.smoke.mjs
 
 import {
   stripMediaMetadata,
   stripImageMetadata,
+  stripVideoMetadata,
   MediaMetadataError,
 } from "../src/app/lib/media-metadata.ts";
 
@@ -134,6 +141,55 @@ const wOut = stripImageMetadata(webp);
 ok("webp: EXIF + XMP gone", !has(wOut, "GPS-Berlin") && !has(wOut, "<xmp/>"));
 ok("webp: VP8X flags cleared", (wOut[20] & 0x0c) === 0);
 ok("webp: RIFF size follows", Buffer.from(wOut).readUInt32LE(4) === wOut.length - 8);
+
+// ── 6 HEIC ──────────────────────────────────────────────────────────────────
+const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
+const full = (type, v, ...body) => box(type, new Uint8Array([v, 0, 0, 0]), ...body);
+function sampleHeic() {
+  const ftyp = box("ftyp", enc("heic"), u32(0), enc("mif1heic"));
+  const picture = enc("HEVC-PICTURE-DATA");
+  const exif = cat(u32(6), enc("Exif\0\0MM\0*GPS 52.52 13.40 iPhone 15"));
+  const xmp = enc("<x:xmpmeta>Berlin</x:xmpmeta>");
+  const idatXmp = enc("<x:xmpmeta>Hamburg</x:xmpmeta>");
+  const infe = (id, type, extra = new Uint8Array(0)) => full("infe", 2, u16(id), u16(0), enc(type), extra);
+  const iinf = full("iinf", 0, u16(4),
+    infe(1, "hvc1"), infe(2, "Exif"),
+    infe(3, "mime", cat(enc("application/rdf+xml\0"))),
+    infe(4, "mime", cat(enc("application/rdf+xml\0"))));
+  // iloc v1: offset 4, length 4, base 0, index 0; item 4 lies in idat (method 1).
+  const ilocFor = (offPic, offExif, offXmp) => full("iloc", 1, new Uint8Array([0x44, 0x00]), u16(4),
+    u16(1), u16(0), u16(0), u16(1), u32(offPic), u32(picture.length),
+    u16(2), u16(0), u16(0), u16(1), u32(offExif), u32(exif.length),
+    u16(3), u16(0), u16(0), u16(1), u32(offXmp), u32(xmp.length),
+    u16(4), u16(1), u16(0), u16(1), u32(0), u32(idatXmp.length));
+  const build = (offs) => full("meta", 0, full("hdlr", 0, u32(0), enc("pict"), new Uint8Array(13)), box("pitm", new Uint8Array(6)), ilocFor(...offs), iinf, box("idat", idatXmp));
+  const metaLen = build([0, 0, 0]).length;
+  const mdatStart = ftyp.length + metaLen + 8;
+  const meta = build([mdatStart, mdatStart + picture.length, mdatStart + picture.length + exif.length]);
+  return cat(ftyp, meta, box("mdat", picture, exif, xmp));
+}
+{
+  const heic = sampleHeic();
+  ok("heic: sample carries GPS and XMP", has(heic, "GPS 52.52") && has(heic, "Berlin") && has(heic, "Hamburg"));
+  const out = await bytesOf(await stripMediaMetadata(new File([heic], "p.heic", { type: "image/heic" })));
+  ok("heic: same length", out.length === heic.length);
+  ok("heic: Exif item zeroed", !has(out, "GPS 52.52") && !has(out, "iPhone"));
+  ok("heic: XMP in mdat and idat zeroed", !has(out, "Berlin") && !has(out, "Hamburg"));
+  ok("heic: picture kept", has(out, "HEVC-PICTURE-DATA"));
+  ok("heic: meta, iinf, iloc kept", has(out, "meta") && has(out, "iinf") && has(out, "iloc") && has(out, "hvc1"));
+  ok("heic: the video walk leaves a HEIC alone", (await stripVideoMetadata(new Blob([heic]))) === null);
+}
+
+// ── 7 Proof photo of a room task ────────────────────────────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/lib/room-task-attachments.ts", import.meta.url), "utf8");
+  const fn = src.slice(src.indexOf("export async function uploadRoomTaskAttachment"));
+  const strip = fn.indexOf("stripMediaMetadata(opts.file)");
+  const encrypt = fn.indexOf("encryptBlob(file");
+  ok("proof: uploadRoomTaskAttachment strips before encryptBlob", strip > 0 && encrypt > strip);
+  ok("proof: nothing reads the raw file after the strip", !/opts\.file(?!\.type)/.test(fn.slice(strip + 30)));
+}
 
 // ── 5 Unknown stays ─────────────────────────────────────────────────────────
 const pdf = new File([enc("%PDF-1.7 GPS Berlin")], "a.pdf", { type: "application/pdf" });
