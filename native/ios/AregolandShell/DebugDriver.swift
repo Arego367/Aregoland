@@ -125,6 +125,32 @@ enum DebugDriver {
         Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
     ]
 
+    /// Chat with a device that is not driven here (3426l) — an Android phone a
+    /// tester holds: its short code comes from the job (`ios-device drive
+    /// chatcode <code>`), the iPhone adds it, opens the one chat it then has,
+    /// writes, and waits for an answer that contains „Antwort 3426"; a photo
+    /// goes the same way and the chat is read out after a minute.
+    static let chatCode: [Step] = adultAccount + [
+        Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
+        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
+        Step(what: "type the short code", op: ["field": "Kurzcode", "input": "contactCode", "timeout": 120000]),
+        Step(what: "add", op: ["text": "Kontakt hinzufügen", "exact": true, "button": true, "click": true]),
+        Step(what: "added", op: ["text": "Kontakt wurde hinzugefügt", "timeout": 60000]),
+        Step(what: "own AL-ID", op: ["local": "aregoland_al_id", "as": "alId"]),
+        Step(what: "back to the start page", op: ["selector": "[aria-label='Zurück']", "click": true, "optional": true, "timeout": 5000]),
+        Step(what: "Menschen again", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true, "optional": true, "timeout": 5000]),
+        // a fresh device has this one contact only — its chat, whatever name the other side gave itself
+        Step(what: "the chat", op: ["selector": "button[aria-label^='Chat mit ']", "click": true, "timeout": 60000]),
+        Step(what: "write", op: ["field": "Nachricht...", "value": "Hallo vom iPhone 3426"]),
+        Step(what: "send", op: ["selector": "[aria-label='Senden']", "click": true]),
+        Step(what: "own message shown", op: ["text": "Hallo vom iPhone 3426", "timeout": 15000]),
+        Step(what: "answer arrived", op: ["text": "Antwort 3426", "timeout": 600000]),
+        Step(what: "photo", op: ["file": "input[type=file][accept^='image/*']"]),
+        Step(what: "chat after the photos", op: ["dump": true, "wait": 60000]),
+        Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
+    ]
+
     /// Camera and microphone once (3375cd): the system's question stays on the
     /// screen until a person answers it — `apple-permissions` lays it on both
     /// devices and leaves; a later run of the same scenario says at once
@@ -147,7 +173,7 @@ enum DebugDriver {
     static let scenarios: [String: [Step]] = [
         "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
         "pushtest": pushTest,
-        "chathost": chatHost, "chatguest": chatGuest,
+        "chathost": chatHost, "chatguest": chatGuest, "chatcode": chatCode,
         // 3375cn: a new account, then the job ends the app and waits for a call push;
         // callring opens the contact gate for strangers first, so the push rings
         "callwait": account,

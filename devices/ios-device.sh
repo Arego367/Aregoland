@@ -12,7 +12,10 @@
 # (DebugDriver.swift, 3375cc) — its KZSTEP lines, the KZDRIVE end line and
 # result/iphone-drive.png; a failed scenario fails the job. `drive pushtest`
 # sends the notification test, ends the app and shows the screen 20 s later
-# (3375ab/3375ac).
+# (3375ab/3375ac). `drive chatcode <short code>` chats with a device not driven
+# here (3426l): the code — an Android phone's „Kurzcode zum Durchsagen" — is
+# handed to the iPhone once it started fresh; the other side answers with a
+# message containing „Antwort 3426" within 10 minutes.
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 udid=$(iphone_id)
@@ -73,10 +76,24 @@ if [ "${1:-}" = probe ] || [ "${1:-}" = probefresh ] || [ "${1:-}" = drive ]; th
 	if [ "$1" = probe ]; then args=(-KZProbe) last='^KZPROBE ' wait=60
 	elif [ "$1" = probefresh ]; then args=(-KZFresh YES -KZProbe) last='^KZPROBE ' wait=60 # the in-memory store of the drive runs
 	else args=(-KZFresh YES -KZDrive "${2:-account}") last='^KZDRIVE ' wait=300; fi
+	if [ "${2:-}" = chatcode ]; then
+		[ -n "${3:-}" ] || { echo "error: drive chatcode needs the other device's short code"; exit 2; }
+		wait=1200
+	fi
 	shot="$KZ_RESULT/iphone-$1.png"
 	console="$KZ_RESULT/.console.log"
 	xcrun devicectl device process launch --console --terminate-existing --device "$udid" eu.aregoland.app -- "${args[@]}" >"$console" 2>&1 &
 	pid=$!
+	if [ "${2:-}" = chatcode ]; then
+		# after the fresh start, which removes an earlier run's input file
+		for _ in $(seq 1 60); do grep -q '^KZFRESH ' "$console" && break; sleep 1; done
+		python3 -c 'import json,sys; print(json.dumps({"contactCode": sys.argv[1]}))' "$3" >"$KZ_RESULT/.input.json"
+		xcrun devicectl device copy to --device "$udid" --domain-type appDataContainer \
+			--domain-identifier eu.aregoland.app --source "$KZ_RESULT/.input.json" \
+			--destination Documents/kz-input.json >/dev/null 2>&1 || echo "error: short code not handed to the iPhone"
+		rm -f "$KZ_RESULT/.input.json"
+		echo "job: short code handed to the iPhone"
+	fi
 	for _ in $(seq 1 "$wait"); do grep -q "$last" "$console" && break; sleep 1; done
 	sleep 2
 	# the device console ends its lines with \r\n — read without the \r, or every value carries it
