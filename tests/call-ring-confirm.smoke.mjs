@@ -134,7 +134,7 @@ const busy = between(handleOffer, "} else if (this.state !== 'idle') {", "return
 ok("a busy callee does not send 'ringing'", busy !== "" && !busy.includes("'ringing'"));
 
 ok("only the caller's own ringing attempt is confirmed by the signal",
-  /case 'ringing':[\s\S]{0,300}if \(this\.state === 'ringing' && this\.isCaller\) this\.ringConfirm\.confirm\(\);/.test(cmSrc));
+  /case 'ringing':[\s\S]{0,300}if \(this\.state === 'ringing' && this\.isCaller\) \{?\s*this\.ringConfirm\.confirm\(\);/.test(cmSrc));
 ok("a callaccept (accepted on the locked device) also counts as rung",
   /noteRemoteAcceptPending\(\): void \{[\s\S]{0,200}this\.ringConfirm\.confirm\(\)/.test(cmSrc));
 ok("cleanup resets the gate", /private cleanup\(\): void \{[\s\S]{0,1200}this\.ringConfirm\.reset\(\)/.test(cmSrc));

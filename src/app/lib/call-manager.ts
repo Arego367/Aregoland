@@ -119,6 +119,9 @@ export class CallManager {
   // Klingeln. Dieselbe Objekt-Referenz behält ihren beim ersten Senden gesetzten
   // Nonce, sodass jede Wiederholung als Doppelgänger desselben Offers erkennbar ist.
   private offerSignal: CallSignal | null = null;
+  // 3426p — the callee's 'ringing' came back: the offer arrived, the periodic
+  // resend stops (see handleSignal). Set per attempt in startCall.
+  private offerArrived = false;
   // 750 — SDP des zuletzt angenommenen Remote-Offers (Angerufener). Erkennt
   // Doppelgänger des Anrufer-Offers (538af-Wiederholung alle 2 s, Relay-Doppel-
   // zustellung), die an der Nonce-Dedup des Transports (isNewCallSignal,
@@ -326,6 +329,7 @@ export class CallManager {
       // 538af — Offer als feste Referenz halten und periodisch wiederholen (s.u.),
       // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
       this.offerSignal = { _t: 'call', action: 'offer', callType: type, sdp: offer.sdp };
+      this.offerArrived = false;
       this.enqueueSignal(this.offerSignal);
       this.startOfferResend();
       // Wait for the callee's 'ringing' signal before the UI says „Es klingelt …".
@@ -382,7 +386,18 @@ export class CallManager {
       case 'ringing':
         // Only our own outgoing attempt can be confirmed; a stray signal in any
         // other state (callee side, after the call) changes nothing.
-        if (this.state === 'ringing' && this.isCaller) this.ringConfirm.confirm();
+        if (this.state === 'ringing' && this.isCaller) {
+          this.ringConfirm.confirm();
+          this.offerArrived = true;
+          // 3426p: it rings over there, so the offer (and the candidates resent
+          // with it) arrived — stop re-sending. Every resend is sealed again
+          // through the one Signal session per peer, whose lock runs encrypt and
+          // decrypt one after the other on both devices; the pile held the
+          // callee's answer back 6–12 s, the caller kept „Es klingelt …" after
+          // the accept. A callee waking from a closed app still pulls the offer
+          // with its callaccept signal (noteRemoteAcceptPending).
+          this.clearOfferResend();
+        }
         break;
     }
   }
@@ -810,7 +825,7 @@ export class CallManager {
       const delay = tick < OFFER_RESEND_FAST_COUNT ? OFFER_RESEND_FAST_MS : OFFER_RESEND_INTERVAL_MS;
       this.resendTimer = setTimeout(() => {
         this.resendTimer = null;
-        if (this.state !== 'ringing' || !this.offerSignal) return;
+        if (this.state !== 'ringing' || !this.offerSignal || this.offerArrived) return;
         tick++;
         this.resendOfferNow();
         schedule();

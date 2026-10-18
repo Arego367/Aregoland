@@ -1225,6 +1225,9 @@ export default function ChatScreen({
     startedAt: number;
     activeAt: number;
     wasActive: boolean;
+    // 3426p: outgoing only — the callee's answer arrived ('connecting'), so it
+    // was accepted even if the line never came up before the hang-up.
+    answered?: boolean;
   } | null>(null);
 
   // Arego-IDs fuer Glare-Resolution setzen
@@ -1532,7 +1535,7 @@ export default function ChatScreen({
     const endedAt = lostAt !== null && lostAt >= meta.activeAt ? lostAt : Date.now();
     const durationSeconds = meta.wasActive
       ? Math.max(0, Math.round((endedAt - meta.activeAt) / 1000))
-      : null;
+      : meta.answered ? 0 : null;
     const ts = meta.startedAt || Date.now();
     const callMsg = buildCallChatMessage({ callType, direction, durationSeconds, timestamp: ts });
     appendOwnMessage(callMsg); // 896: sofort persistent, nicht erst im Effekt
@@ -1596,6 +1599,7 @@ export default function ChatScreen({
       }));
     }
     // Verbunden → Gesprächsdauer ab hier zählen.
+    if (callState === 'connecting' && callMetaRef.current?.direction === 'outgoing') callMetaRef.current.answered = true;
     if (callState === 'active' && prev !== 'active' && callMetaRef.current && !callMetaRef.current.wasActive) {
       callMetaRef.current.activeAt = Date.now();
       callMetaRef.current.wasActive = true;
