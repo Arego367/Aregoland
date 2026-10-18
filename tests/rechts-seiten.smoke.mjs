@@ -102,6 +102,25 @@ for (const name of sprachen) {
 pruefe(gaps.length === 0, `all ${dePrivacy.length} privacy keys stand in all 27 languages${gaps.length ? ' — missing in ' + gaps.join('; ') : ''}`);
 pruefe(stale.length === 0, `no language keeps a privacy key de.json dropped${stale.length ? ' — ' + stale.join('; ') : ''}`);
 
+// ── Section 11 names the support model (3395) ───────────────────────────────
+// Until 3395 section 11 said the support AI ran on our own computer, read only
+// the text and never the attachments — while every request went to Claude
+// (Anthropic, USA) with its images and diagnostics. Both versions now name it,
+// in every language, and the dropped claims stand nowhere.
+const ohneAnbieter = [];
+for (const name of sprachen) {
+  const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
+  if (!['Claude', 'Anthropic PBC'].every((t) => (s.officialPrivacyS11P4 ?? '').includes(t)) || !(s.officialPrivacyS11P4c ?? '').includes('Claude')) ohneAnbieter.push(name);
+}
+pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps reports from it in all 27 languages${ohneAnbieter.length ? ' — not in: ' + ohneAnbieter.join(', ') : ''}`);
+{
+  const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
+  const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
+  for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  const weg = ['eigenen Rechner von Aregoland', 'kein externer KI-Anbieter', 'nicht deine Anhänge', 'Deine Anhänge sieht nur unser Team'];
+  pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS11P4.includes(w)), '§11 no longer says „own computer", „no external AI provider" or „not your attachments"');
+}
+
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────
 const statisch = readFileSync('public/datenschutz.html', 'utf-8');
 const appFassung = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces.officialPrivacyS1P2;

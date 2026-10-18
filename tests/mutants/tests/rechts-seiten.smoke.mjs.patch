@@ -1,0 +1,11 @@
+--- a/public/datenschutz.html
++++ b/public/datenschutz.html
+@@ -273,7 +273,7 @@
+       Anliegen ein und entwirft eine Antwort aus der Bedienungsanleitung. Jede
+       Antwort liest ein Mensch aus unserem Team und gibt sie frei, bevor sie
+       dich erreicht; ohne diese Freigabe geht nichts an dich. Alle Anhänge,
+-      auch die PDFs, sieht außerdem unser Team. Sonst geben wir nichts an
++      auch die PDFs, sieht außerdem unser Team. Deine Anhänge sieht nur unser Team (mutant 3395: the dropped claim is back). Sonst geben wir nichts an
+       Dritte weiter.
+     </p>
+     <p>

@@ -188,10 +188,11 @@ export default function PrivacyPolicy() {
     },
     {
       // 2729bg — the support window (Aras 2729av/2729bj): what is kept, with
-      // the AL-ID and the attachments, and when it is finally gone. No
-      // provider or place is named, only that it stays in the EU. 3295x — P4b:
+      // the AL-ID and the attachments, and when it is finally gone. 3295x — P4b:
       // a rough line on the diagnostics switch, the follow-up and „Hast du
-      // gefunden" (Aras: in now, made precise at the rewrite).
+      // gefunden" (Aras: in now, made precise at the rewrite). 3395 — P4 names
+      // the drafting model (Claude, Anthropic PBC, USA) and what it gets; P4c
+      // says a report never goes to it.
       icon: <LifeBuoy size={14} className="text-icon-teal" aria-hidden="true" />,
       title: t("spaces.officialPrivacyS11Title"),
       body: (
