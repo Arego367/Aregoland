@@ -3175,6 +3175,10 @@ async function initDb() {
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(device_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(device_id, scope, scope_target, status)`); } catch {}
+  // 3398c: `reason` holds only the sealed form now (`enc:pw1:`, opened by the
+  // blocked person alone). A reason a founder typed before lay here readable —
+  // blanked once; on every later start this finds nothing.
+  try { db.run(`UPDATE aregoland_soft_blocks SET reason = '' WHERE reason != '' AND reason NOT LIKE 'enc:pw1:%'`); } catch {}
 
   // 3299 (Aras 3217 Q113): the house ban is ONE slim list per house. The house
   // names a profile; we resolve it to its account anchor and keep only the
@@ -5590,13 +5594,22 @@ function broadcastToSpaceInsiders(spaceId, msg) {
 // Status-Maschine: 'active' → 'expired' (Maintenance-Tick) oder 'revoked'
 // (Admin). Helper liefern Lese- und Enforcement-Pfade.
 
+// 3398c: the reason travels sealed for the blocked person (`reason_sealed`,
+// PWCv1 `enc:pw1:`); the server cannot read it. `reason` stays in the answer,
+// always empty, for apps from before that read it.
+const SOFT_BLOCK_SEALED_PREFIX = 'enc:pw1:';
+function sealedSoftBlockReason(stored) {
+  return typeof stored === 'string' && stored.startsWith(SOFT_BLOCK_SEALED_PREFIX) ? stored : null;
+}
+
 function softBlockRowToObject(row) {
   return {
     id: row[0],
     device_id: row[1],
     scope: row[2],
     scope_target: row[3],
-    reason: row[4] ?? '',
+    reason: '',
+    reason_sealed: sealedSoftBlockReason(row[4]),
     set_by: row[5],
     set_at: row[6],
     expires_at: row[7],
@@ -5902,6 +5915,8 @@ const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call']);
 // 2912v: bounds of POST /soft-block (the reason is relayed to the blocked
 // person over WS), and the per-founder pot.
 const SOFT_BLOCK_REASON_MAX = 500;
+// 3398c: 500 characters sealed (UTF-8, PWCv1 header + tag, base64) stay under this.
+const SOFT_BLOCK_SEALED_MAX = 4096;
 const SOFT_BLOCK_SCOPE_TARGET_MAX = 128;
 const SOFT_BLOCK_SETS_PER_MINUTE = 20;
 const softBlockSetRateLimit = new Map(); // callerId → [timestamp, ...]
@@ -20795,7 +20810,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             scope: block.scope,
             scope_target: block.scope_target,
             expires_at: block.expires_at,
-            reason: block.reason,
+            reason: '',
+            reason_sealed: block.reason_sealed,
           }));
           return;
         }
@@ -21071,7 +21087,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { device_id, scope, scope_target, reason, duration_days, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
+      const { device_id, scope, scope_target, reason, reason_sealed, duration_days, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
       if (!device_id || !scope || !scope_target || !set_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_id, scope, scope_target, set_by erforderlich' }));
@@ -21103,9 +21119,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // reason URI-encoded, so a `|` in it cannot shift the fields). The old
       // canonical without them is still accepted for clients from before —
       // BACKWARD COMPATIBILITY, remove the fallback once clients are updated.
+      //
+      // 3398c: v3 puts the SEALED reason under the signature instead — the
+      // plaintext never leaves the setter's device. A v2/legacy call (apps from
+      // before) is still accepted, but its readable `reason` is not kept.
+      const sealedIn = typeof reason_sealed === 'string' && reason_sealed ? reason_sealed : '';
+      const v3Canonical = `soft-block-set:v3|${callerId}|${device_id}|${scope}|${scope_target}|${duration_days}|${sealedIn}|${timestamp}`;
       const canonical = `soft-block-set:v2|${callerId}|${device_id}|${scope}|${scope_target}|${duration_days}|${encodeURIComponent(String(reason ?? ''))}|${timestamp}`;
       const legacyCanonical = `soft-block-set|${callerId}|${device_id}|${scope}|${scope_target}|${timestamp}`;
-      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
+      const v3Ok = await verifyIdentityOwnership(String(callerId), String(signature), v3Canonical, set_by_public_key_jwk);
+      const sigOk = v3Ok
+        || await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
         || await verifyIdentityOwnership(String(callerId), String(signature), legacyCanonical, set_by_public_key_jwk);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -21118,7 +21142,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       if (typeof scope_target !== 'string' || scope_target.length > SOFT_BLOCK_SCOPE_TARGET_MAX
-        || (reason != null && (typeof reason !== 'string' || reason.length > SOFT_BLOCK_REASON_MAX))) {
+        || (reason != null && (typeof reason !== 'string' || reason.length > SOFT_BLOCK_REASON_MAX))
+        || (reason_sealed != null && (typeof reason_sealed !== 'string' || reason_sealed.length > SOFT_BLOCK_SEALED_MAX
+          || (reason_sealed !== '' && !reason_sealed.startsWith(SOFT_BLOCK_SEALED_PREFIX))))) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'field_too_long' }));
         return;
@@ -21154,7 +21180,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           ok: true, existing: true,
-          block: { id: sid, device_id, scope, scope_target, reason: sreason ?? '', set_by: sby, set_at: sat, expires_at: sexp, status: 'active' },
+          block: { id: sid, device_id, scope, scope_target, reason: '', reason_sealed: sealedSoftBlockReason(sreason), set_by: sby, set_at: sat, expires_at: sexp, status: 'active' },
         }));
         return;
       }
@@ -21165,18 +21191,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const id = `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      // 3398c: only a sealed reason under the v3 signature is kept.
+      const storedReason = v3Ok ? sealedIn : '';
       const now = new Date();
       const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
       db.run(
         `INSERT INTO aregoland_soft_blocks (id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
-        [id, String(device_id), String(scope), String(scope_target), String(reason ?? ''), String(set_by), now.toISOString(), expiresAt.toISOString()]
+        [id, String(device_id), String(scope), String(scope_target), storedReason, String(set_by), now.toISOString(), expiresAt.toISOString()]
       );
       // Online-Empfang: dem Betroffenen Bescheid geben, damit seine UI live
       // den neuen Block anzeigt (und ggf. laufende Aktionen zurückzieht).
       const userSockets = onlineUsers.get(String(device_id));
       if (userSockets) {
-        const msg = JSON.stringify({ type: 'soft_block_set', id, scope, scope_target, expires_at: expiresAt.toISOString(), reason: reason ?? '' });
+        const msg = JSON.stringify({ type: 'soft_block_set', id, scope, scope_target, expires_at: expiresAt.toISOString(), reason: '', reason_sealed: storedReason || null });
         for (const ws of userSockets) {
           if (ws.readyState === 1) ws.send(msg);
         }
@@ -21186,7 +21214,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         ok: true,
         block: {
           id, device_id, scope, scope_target,
-          reason: String(reason ?? ''),
+          reason: '', reason_sealed: storedReason || null,
           set_by, set_at: now.toISOString(), expires_at: expiresAt.toISOString(),
           status: 'active',
         },
@@ -35122,7 +35150,8 @@ wss.on('connection', (ws, req) => {
             scope: callBlock.scope,
             scope_target: callBlock.scope_target,
             expires_at: callBlock.expires_at,
-            reason: callBlock.reason,
+            reason: '',
+            reason_sealed: callBlock.reason_sealed,
           }));
           return;
         }
@@ -37366,7 +37395,8 @@ wss.on('connection', (ws, req) => {
               scope: block.scope,
               scope_target: block.scope_target,
               expires_at: block.expires_at,
-              reason: block.reason,
+              reason: '',
+              reason_sealed: block.reason_sealed,
             }));
           } catch {}
           return;

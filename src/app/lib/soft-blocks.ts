@@ -10,6 +10,10 @@
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
+import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { loadIdentity } from '@/app/auth/identity';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -36,7 +40,11 @@ export interface SoftBlock {
   device_id: string;
   scope: SoftBlockScope;
   scope_target: string;
+  /** Readable reason — on this device only: the setter's own copy, or the
+   *  blocked person's after opening `reason_sealed`. The server sends ''. */
   reason: string;
+  /** 3398c: the reason sealed for the blocked person (`enc:pw1:`). */
+  reason_sealed?: string | null;
   set_by: string;
   set_at: string;
   expires_at: string;
@@ -62,26 +70,62 @@ export interface SetSoftBlockInput {
 }
 
 /**
+ * 3398c: the reason sealed for the blocked person, with the key learned from
+ * meeting them (the same source as the cross-owner copy, 374-A). '' when there
+ * is no reason or no learned key — then the block goes without one, and only
+ * the setter's own copy keeps it.
+ */
+async function sealReasonFor(deviceId: string, reason: string): Promise<string> {
+  if (!reason) return '';
+  const jwk = getLearnedIdentityKey(deviceId);
+  if (!jwk) return '';
+  try { return await encryptStringForRecipient(deviceId, jwk, reason); } catch { return ''; }
+}
+
+/**
  * Setzt einen neuen Soft-Block. Liefert den Eintrag zurück. `auth.callerId` muss
  * gleich `input.set_by` sein — der Server prüft die Signatur (240b/B1).
+ *
+ * 3398c: the reason never goes to the server readable — only sealed for the
+ * blocked person, and that sealed form is under the signature (v3).
  */
 export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth): Promise<SoftBlock | null> {
   try {
     const timestamp = Date.now();
-    // 2945: reason and duration_days are under the signature (v2, reason URI-encoded).
-    const canonical = `soft-block-set:v2|${auth.callerId}|${input.device_id}|${input.scope}|${input.scope_target}|${input.duration_days}|${encodeURIComponent(String(input.reason ?? ''))}|${timestamp}`;
+    const reason = String(input.reason ?? '').trim();
+    const reasonSealed = await sealReasonFor(input.device_id, reason);
+    const canonical = `soft-block-set:v3|${auth.callerId}|${input.device_id}|${input.scope}|${input.scope_target}|${input.duration_days}|${reasonSealed}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
+    const { reason: _readable, ...rest } = input;
+    void _readable;
     const res = await fetch(`${BASE}/soft-block`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
-      body: JSON.stringify({ ...input, signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk }),
+      body: JSON.stringify({ ...rest, reason_sealed: reasonSealed, signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return data.block ?? null;
+    const block = (data.block ?? null) as SoftBlock | null;
+    // The setter's own copy keeps what they typed.
+    return block ? { ...block, reason } : null;
   } catch {
     return null;
   }
+}
+
+/** 3398c: open the sealed reasons of MY blocks (the blocked person is the recipient). */
+async function openReasons(blocks: SoftBlock[], myDeviceId: string): Promise<SoftBlock[]> {
+  const identity = loadIdentity();
+  const openingKey = identity && identity.deviceId === myDeviceId ? getOpeningKey(identity) : null;
+  return Promise.all(blocks.map(async (b) => {
+    const sealed = b.reason_sealed;
+    if (!openingKey || typeof sealed !== 'string' || !isEncryptedRecipientName(sealed)) return { ...b, reason: '' };
+    try {
+      return { ...b, reason: await decryptStringFromSender(openingKey, myDeviceId, sealed) };
+    } catch {
+      return { ...b, reason: '' };
+    }
+  }));
 }
 
 /**
@@ -113,7 +157,11 @@ export async function listSoftBlocks(
       headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
     });
     if (!res.ok) return empty;
-    return await res.json();
+    const data = await res.json() as { blocks?: SoftBlock[]; suggestion: SoftBlockSuggestion };
+    const blocks = Array.isArray(data.blocks) && deviceId === auth.callerId
+      ? await openReasons(data.blocks, deviceId)
+      : (data.blocks ?? []);
+    return { ...data, blocks };
   } catch {
     return empty;
   }

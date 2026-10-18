@@ -46,6 +46,11 @@
 //  14. victim blocked in two houses → each founder with its `space_id` counts
 //      only its own house; a stranger, a founder of another house and a call
 //      without `space_id` get the neutral first stage. [core]
+// 3398c: the reason a founder types about a member is not ours to read —
+//  15. an old-form call with a readable reason → the block stands, the reason
+//      is in no row and no answer; a v3 call with a sealed reason → only the
+//      sealed form lies in the row, goes back as `reason_sealed`, never as
+//      `reason`; a "sealed" reason without the PWCv1 prefix → 400. [core]
 //
 // Run: node signaling-server/soft-block-rights.smoke.mjs
 
@@ -169,6 +174,20 @@ function recordFounder(spaceId, founderId) {
     `INSERT INTO space_subscriptions (space_id, gruender_id, created_at, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(space_id) DO UPDATE SET gruender_id = excluded.gruender_id, updated_at = excluded.updated_at`,
   ).run(spaceId, founderId, now, now));
+}
+function reasonRows(targetId) {
+  return withDb((raw) => raw.prepare(`SELECT reason FROM aregoland_soft_blocks WHERE device_id = ?`).all(targetId).map((r) => r.reason));
+}
+async function setSealedSoftBlock(caller, spaceId, targetId, sealed, ts = Date.now()) {
+  const scope = 'space-post';
+  const signature = await signCanonical(caller.priv, `soft-block-set:v3|${caller.id}|${targetId}|${scope}|${spaceId}|3|${sealed}|${ts}`);
+  return json(await fetch(`${BASE}/soft-block`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': caller.id },
+    body: JSON.stringify({
+      device_id: targetId, scope, scope_target: spaceId, reason_sealed: sealed, duration_days: 3,
+      set_by: caller.id, signature, timestamp: ts, set_by_public_key_jwk: caller.jwk,
+    }),
+  }));
 }
 function blockRows(targetId) {
   return withDb((raw) => raw.prepare(`SELECT id, status FROM aregoland_soft_blocks WHERE device_id = ?`).all(targetId));
@@ -365,6 +384,31 @@ async function run() {
         assertEq(r.status, 200, `${label} status`);
         assertEq(JSON.stringify(r.data.suggestion), neutral, label);
       }
+    });
+
+    await check('15. the reason is never readable on the server — old form dropped, sealed form only [core]', async () => {
+      const plainTarget = await makeIdentity();
+      const old = await setSoftBlock(founder, spaceId, plainTarget.id, { reason: 'Lesbarer-Grund-3398' });
+      assertEq(old.status, 200, 'old form still accepted');
+      assertEq(old.data.block?.reason, '', 'answer carries no readable reason');
+      assertEq(reasonRows(plainTarget.id)[0], '', 'row carries no readable reason');
+      const asFounder = await listBlocks(founder, plainTarget.id, spaceId);
+      assertEq(JSON.stringify(asFounder.data).includes('Lesbarer-Grund-3398'), false, 'list carries no readable reason');
+
+      const sealedTarget = await makeIdentity();
+      const sealed = 'enc:pw1:' + Buffer.from('opaque-3398').toString('base64');
+      const r = await setSealedSoftBlock(founder, spaceId, sealedTarget.id, sealed);
+      assertEq(r.status, 200, 'v3 status');
+      assertEq(r.data.block?.reason, '', 'v3 answer reason');
+      assertEq(r.data.block?.reason_sealed, sealed, 'v3 answer reason_sealed');
+      assertEq(reasonRows(sealedTarget.id)[0], sealed, 'row holds the sealed form');
+      const own = await listBlocks(sealedTarget, sealedTarget.id, null);
+      assertEq(own.data.blocks?.[0]?.reason, '', 'own list reason');
+      assertEq(own.data.blocks?.[0]?.reason_sealed, sealed, 'own list reason_sealed');
+
+      const bad = await setSealedSoftBlock(founder, spaceId, (await makeIdentity()).id, 'Klartext-als-Siegel');
+      assertEq(bad.status, 400, 'unprefixed sealed status');
+      assertEq(bad.data.error, 'field_too_long', 'unprefixed sealed error');
     });
   } catch (err) {
     checksFail++;
