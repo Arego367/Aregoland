@@ -16,6 +16,11 @@
 //      `mutable-content` set; `s` opens under the registered wake key to the
 //      kind and the test mark.
 //   4. Apple answers 410 → the row is gone (the next wake-up finds no token).
+//   6. 3375cl: a PushKit token (`apns-voip-dev`) registers (hex only); a call
+//      to that device goes as ONE voip push (topic eu.aregoland.app.voip,
+//      priority 10, expiration 0, payload _t/aps/rn/rt/callType — no room, no
+//      id in clear) and no line to its alert token; a cancel follows as
+//      `callcancel`; the VoIP providers are no alert providers.
 //   5. The module alone: sync is a silent background push (priority 5, no
 //      alert), quiet drops the sound, 400 BadDeviceToken counts as gone and
 //      another 400 does not, a 403 ExpiredProviderToken renews the JWT, a
@@ -37,7 +42,7 @@ import { makeIdentityWide } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import Database from 'better-sqlite3';
-import { sendApns, apnsPayload, providerToken } from './apns.js';
+import { sendApns, sendApnsVoip, apnsPayload, apnsVoipPayload, providerToken, isApnsProvider } from './apns.js';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -249,6 +254,61 @@ try {
   const malformed = await sendApns(cfg, 'apns', 'zz-not-hex', { kind: 'message' });
   const noCfg = await sendApns(null, 'apns', token, { kind: 'message' });
   check(!malformed.ok && !noCfg.ok && seen.length === n, '5 malformed token / no config → nothing sent');
+
+  // 6 — 3375cl: the PushKit token rings, the alert token of the same device does not
+  {
+    nextAnswer = { status: 200, body: '' };
+    const alertToken = 'ef'.repeat(32);
+    const voipToken = 'cd'.repeat(32);
+    check((await register(me, alertToken, 'apns-dev')).status === 200, '6 the alert token registered again');
+    const badVoip = await register(me, 'not-hex', 'apns-voip-dev');
+    check(badVoip.status === 400 && badVoip.json?.error === 'invalid_token', `6 a non-hex PushKit token is refused (${badVoip.status})`);
+    check((await register(me, voipToken, 'apns-voip-dev')).status === 200, '6 the PushKit token registered (apns-voip-dev)');
+    const caller = await makeIdentityWide();
+    const room = 'room-3375cl';
+    const callTs = new Date().toISOString();
+    const before = seen.length;
+    const call = await post('/push/call', {
+      device_id: caller.id, target_device_id: me.id, room, callType: 'video', timestamp: callTs, sig_v: 2,
+      public_key_jwk: caller.jwk,
+      signature: await sign(caller, v2('push-call', [caller.id, me.id, room, 'video', callTs])),
+    });
+    check(call.status === 200, `6 the call is accepted (${call.status})`);
+    await waitSeen(before + 1);
+    await new Promise((r) => setTimeout(r, 400));
+    const sent = seen.slice(before);
+    check(sent.length === 1, `6 exactly one push for the call (${sent.length}) — no line to the alert token besides`);
+    const v = sent[0];
+    check(v?.headers[':path'] === `/3/device/${voipToken}`, '6 it goes to the PushKit token');
+    check(v?.headers['apns-topic'] === 'eu.aregoland.app.voip' && v?.headers['apns-push-type'] === 'voip'
+      && v?.headers['apns-priority'] === '10' && v?.headers['apns-expiration'] === '0', '6 topic .voip, push type voip, priority 10, expiration 0');
+    const vb = JSON.parse(v?.body || '{}');
+    check(Object.keys(vb).sort().join(',') === '_t,aps,callType,rn,rt' && vb._t === 'call' && vb.callType === 'video',
+      `6 payload is _t/aps/rn/rt/callType only (${Object.keys(vb)})`);
+    check(!JSON.stringify(vb).includes(room) && !JSON.stringify(vb).includes(caller.id) && !JSON.stringify(vb).includes(me.id),
+      '6 neither the room nor a device id in clear');
+
+    const cancelTs = new Date().toISOString();
+    const before2 = seen.length;
+    const cancel = await post('/push/cancel', {
+      device_id: caller.id, target_device_id: me.id, room, timestamp: cancelTs, sig_v: 2, public_key_jwk: caller.jwk,
+      signature: await sign(caller, v2('push-cancel', [caller.id, me.id, room, cancelTs])),
+    });
+    check(cancel.status === 200, `6 the cancel is accepted (${cancel.status})`);
+    await waitSeen(before2 + 1);
+    await new Promise((r) => setTimeout(r, 300));
+    const c = seen.slice(before2);
+    check(c.length === 1 && c[0].headers[':path'] === `/3/device/${voipToken}` && JSON.parse(c[0].body)._t === 'callcancel',
+      `6 the cancel reaches the PushKit token as callcancel, nothing to the alert token (${c.length})`);
+
+    // the module alone
+    check(!isApnsProvider('apns-voip') && !isApnsProvider('apns-voip-dev'), '6 the VoIP providers are no alert providers (other wake-ups pass them by)');
+    check(apnsVoipPayload({ action: 'reject', rn: 'a', rt: 'b' })._t === 'callreject' && apnsVoipPayload({ action: 'accept', rn: 'a', rt: 'b' })._t === 'callaccept'
+      && !('callType' in apnsVoipPayload({ action: 'cancel', rn: 'a', rt: 'b' })), '6 accept/reject/cancel map like sendFcmCall, the type only on the ring');
+    const n6 = seen.length;
+    const wrong = await sendApnsVoip(cfg, 'apns', voipToken, { action: 'ring', rn: 'a', rt: 'b' });
+    check(!wrong.ok && seen.length === n6, '6 sendApnsVoip refuses an alert provider');
+  }
 } catch (e) {
   failed++;
   console.log('FAIL', e?.message || e);

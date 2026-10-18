@@ -208,7 +208,7 @@ try {
     const token = 'whatever';
     const timestamp = new Date().toISOString();
     const signature = await sign(bob, bob.id + token + timestamp);
-    const r = await post('/push/register', { device_id: bob.id, token, provider: 'apns', signature, timestamp });
+    const r = await post('/push/register', { device_id: bob.id, token, provider: 'gcm', signature, timestamp });
     assertEq(r.status, 400, '4 bad provider status');
     assertEq(r.json?.error, 'invalid_provider', '4 bad provider error');
   }

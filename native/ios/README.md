@@ -54,3 +54,12 @@ the Mac never opens the development push connection, so a development build
 gets no token there — `ios-device … adhoc` builds the Debug code ad-hoc signed
 with production push instead, and `ios-device drive pushtest adhoc` sends the
 notification test with the app in the background.
+
+**Notification texts (3375ac):** the extension `AregolandNotifications`
+(iPhone/iPad only, embedded in the app) opens the sealed kind of a wake-up and
+puts in the kind's line in the person's language; quiet hours and the switches
+make it silent — and drop it once Apple grants the filtering entitlement
+(`AregolandNotificationFiltering` in its Info.plist plus the entitlement). App
+and extension share their data (texts, switches, quiet hours, wake key) in the
+keychain group `<team>.eu.aregoland.shared` (`AregolandShared/NotifShared.swift`)
+— not an App Group, which the App Store Connect key may not register.

@@ -134,7 +134,7 @@ import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_T
 import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
-import { loadApnsConfig, sendApns, isApnsProvider, isValidApnsToken } from './apns.js';
+import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
@@ -2440,11 +2440,12 @@ async function initDb() {
   // Push-Tokens für Wakeup-Service (ARE-345). Aufgabe 350a: zweiter Provider
   // 'webpush' (VAPID-Web-Push für Browser/PWA) neben 'fcm' (native Android-Hülle).
   // 3375aa: 'apns' / 'apns-dev' — the Apple app (production / development builds).
+  // 3375cl: 'apns-voip' / 'apns-voip-dev' — its PushKit token, for calls alone.
   db.run(`
     CREATE TABLE IF NOT EXISTS push_tokens (
       device_id TEXT NOT NULL,
       token        TEXT NOT NULL,
-      provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev')),
+      provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev','apns-voip','apns-voip-dev')),
       updated_at   INTEGER NOT NULL,
       PRIMARY KEY (device_id, token)
     )
@@ -2455,17 +2456,21 @@ async function initDb() {
   try {
     const ptSchema = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_tokens'`);
     const ptSql = ptSchema.length && ptSchema[0].values.length ? String(ptSchema[0].values[0][0] || '') : '';
-    // 3375aa: the same rebuild once more when the Apple providers are missing.
-    if (ptSql && !/apns-dev/.test(ptSql)) {
+    // 3375aa: the same rebuild once more when the Apple providers are missing;
+    // 3375cl: and again for the VoIP ones.
+    if (ptSql && !/apns-voip-dev/.test(ptSql)) {
+      // 3407's wake key, where the stored table has it already, comes along —
+      // dropping it would send that install's wake-ups unsealed until it registers again.
+      const keep = /\bwake_key\b/.test(ptSql);
       db.run(`
         CREATE TABLE push_tokens_mig (
           device_id TEXT NOT NULL,
           token        TEXT NOT NULL,
-          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev')),
-          updated_at   INTEGER NOT NULL,
+          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev','apns-voip','apns-voip-dev')),
+          updated_at   INTEGER NOT NULL,${keep ? '\n          wake_key TEXT,' : ''}
           PRIMARY KEY (device_id, token)
         );
-        INSERT INTO push_tokens_mig SELECT device_id, token, provider, updated_at FROM push_tokens;
+        INSERT INTO push_tokens_mig SELECT device_id, token, provider, updated_at${keep ? ', wake_key' : ''} FROM push_tokens;
         DROP TABLE push_tokens;
         ALTER TABLE push_tokens_mig RENAME TO push_tokens;
       `);
@@ -2487,7 +2492,7 @@ async function initDb() {
         CREATE TABLE push_tokens_slim (
           device_id TEXT NOT NULL,
           token        TEXT NOT NULL,
-          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev')),
+          provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush','apns','apns-dev','apns-voip','apns-voip-dev')),
           updated_at   INTEGER NOT NULL,
           PRIMARY KEY (device_id, token)
         );
@@ -8145,16 +8150,22 @@ async function sendCallSignalPush(req, res, { senderId, targetId, room, action, 
   if (isContactBanned(targetId, senderId)) return;
   const targetIds = [...getLinkedDeviceIds(targetId)];
   const placeholders = targetIds.map(() => '?').join(',');
-  const rows = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`, targetIds);
-  for (const [token, provider] of rows[0]?.values ?? []) {
+  const rows = db.exec(`SELECT device_id, token, provider FROM push_tokens WHERE device_id IN (${placeholders})`, targetIds)[0]?.values ?? [];
+  const ringsByCallKit = voipDevices(rows);
+  for (const [deviceId, token, provider] of rows) {
     try {
       if (provider === 'fcm') {
         const r = await sendFcmCall(token, room, action);
         if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+      } else if (isApnsVoipProvider(provider)) {
+        // 3375cl: the CallKit call on the iPhone ends with it (cancel/reject/accept).
+        const r = await sendApnsVoipCall(provider, token, room, action);
+        if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
       } else if (isApnsProvider(provider)) {
-        // 3375aa: until the Apple app rings through CallKit (3375ad) only the
-        // ring is a line; cancel/reject/accept have nothing on the device to end.
-        if (action === 'ring') {
+        // 3375aa: an Apple app without a PushKit token has only the ring's line;
+        // cancel/reject/accept have nothing on the device to end. One with a
+        // PushKit token rings through CallKit above, not twice.
+        if (action === 'ring' && !ringsByCallKit.has(deviceId)) {
           const r = await sendApnsWake(provider, token, { kind: 'call' });
           if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
         }
@@ -16996,6 +17007,21 @@ function wakeupData(wakeKey, kind, test, quiet) {
 }
 
 /** APNs with the token's wake key (3407) — the kind travels sealed there too. */
+/**
+ * 3375cl: a call push to the iPhone app's PushKit token — the same blinded room
+ * (905a) and actions as sendFcmCall, so the app resolves the room the way
+ * Android does and reports the call to CallKit.
+ */
+function sendApnsVoipCall(provider, token, room, action = 'ring', callType = 'audio') {
+  const { rn, rt } = blindCallRoom(room);
+  return sendApnsVoip(apnsConfig, provider, token, { action, rn, rt, callType });
+}
+
+/** 3375cl: the devices among these rows that ring through CallKit (a PushKit token). */
+function voipDevices(rows) {
+  return new Set(rows.filter(([, , provider]) => isApnsVoipProvider(provider)).map(([deviceId]) => deviceId));
+}
+
 function sendApnsWake(provider, token, what) {
   return sendApns(apnsConfig, provider, token, { ...what, wakeKey: pushWakeKey(token) });
 }
@@ -33163,13 +33189,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      if (provider !== 'fcm' && provider !== 'webpush' && !isApnsProvider(provider)) {
+      if (provider !== 'fcm' && provider !== 'webpush' && !isApnsProvider(provider) && !isApnsVoipProvider(provider)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_provider' }));
         return;
       }
-      // 3375aa: an APNs device token is hex — anything else never reaches Apple.
-      if (isApnsProvider(provider) && !isValidApnsToken(token)) {
+      // 3375aa: an APNs device token is hex — anything else never reaches Apple
+      // (3375cl: the PushKit token likewise).
+      if ((isApnsProvider(provider) || isApnsVoipProvider(provider)) && !isValidApnsToken(token)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_token' }));
         return;
@@ -34020,7 +34047,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const rows = callBanned
         ? []
         : db.exec(
-            `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
+            `SELECT device_id, token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
             targetIds
           );
       if (!rows.length || !rows[0].values.length) {
@@ -34032,7 +34059,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       let pushed = 0;
       const fails = [];
-      for (const [token, provider] of rows[0].values) {
+      // 3375cl: an iPhone with a PushKit token rings through CallKit — its
+      // APNs token gets no call line besides.
+      const ringsByCallKit = voipDevices(rows[0].values);
+      for (const [deviceId, token, provider] of rows[0].values) {
         try {
           if (provider === 'fcm') {
             // 538g: FCM-Ergebnis auswerten — nur bei echter Annahme (200) zählen.
@@ -34041,6 +34071,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             else fails.push(`fcm:${r ? r.status : '?'}`);
             // 2912v: a dead FCM token (404 UNREGISTERED) is cleared like a gone web-push.
             if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+          } else if (isApnsVoipProvider(provider)) {
+            const r = await sendApnsVoipCall(provider, token, room, 'ring', callType);
+            if (r.ok) pushed++;
+            else fails.push(`voip:${r.status}${r.reason ? `/${r.reason}` : ''}`);
+            if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+          } else if (isApnsProvider(provider) && ringsByCallKit.has(deviceId)) {
+            continue;
           } else if (isApnsProvider(provider)) {
             const r = await sendApnsWake(provider, token, { kind: callType === 'video' ? 'videocall' : 'call' });
             if (r.ok) pushed++;

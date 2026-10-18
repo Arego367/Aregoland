@@ -29,9 +29,16 @@ import { sealWake } from './wake-seal.js';
 
 export const APNS_TOPIC = 'eu.aregoland.app';
 export const APNS_PROVIDERS = Object.freeze(['apns', 'apns-dev']);
+// 3375cl: the PushKit token of the iPhone app — a token of its own, for calls
+// alone (CallKit). Kept apart from APNS_PROVIDERS on purpose: every other
+// wake-up loop asks isApnsProvider and must never send a VoIP token a line.
+export const APNS_VOIP_TOPIC = `${APNS_TOPIC}.voip`;
+export const APNS_VOIP_PROVIDERS = Object.freeze(['apns-voip', 'apns-voip-dev']);
 const HOSTS = Object.freeze({
   apns: 'https://api.push.apple.com',
   'apns-dev': 'https://api.sandbox.push.apple.com',
+  'apns-voip': 'https://api.push.apple.com',
+  'apns-voip-dev': 'https://api.sandbox.push.apple.com',
 });
 /** Same deadline as every other push request (web-push.js PUSH_FETCH_TIMEOUT_MS). */
 const SEND_TIMEOUT_MS = 5000;
@@ -46,6 +53,10 @@ const ALERT_KINDS = new Set([
 
 export function isApnsProvider(provider) {
   return APNS_PROVIDERS.includes(provider);
+}
+
+export function isApnsVoipProvider(provider) {
+  return APNS_VOIP_PROVIDERS.includes(provider);
 }
 
 /** A device token is 32 bytes, sent as hex; Apple reserves the right to grow it. */
@@ -142,18 +153,55 @@ function session(origin) {
  */
 export async function sendApns(cfg, provider, token, what = {}, opts = {}) {
   if (!cfg || !isApnsProvider(provider) || !isValidApnsToken(token)) return { ok: false, gone: false, status: 0 };
-  const origin = opts.origin || cfg.origin || HOSTS[provider];
   const { pushType, priority, body } = apnsPayload(what);
+  // An undelivered wake-up older than an hour is worth nothing (the app
+  // catches up when it opens) — the same horizon as the reminder TTL.
+  return deliver(cfg, provider, token, { topic: APNS_TOPIC, pushType, priority, body,
+    expiration: Math.floor(Date.now() / 1000) + 3600 }, opts);
+}
+
+/**
+ * 3375cl: the payload of a call push to the PushKit token — what sendFcmCall
+ * gives Android, no more: `_t` (call, callcancel, callaccept, callreject), the
+ * blinded room `rn`/`rt` (905a; only the receiving device resolves it) and on
+ * the ring the call type. Content-free, nothing about the caller. `aps` stays
+ * empty: PushKit wakes the app, which reports the call to CallKit itself.
+ */
+export function apnsVoipPayload({ action = 'ring', rn, rt, callType = 'audio' } = {}) {
+  const t = action === 'cancel' ? 'callcancel' : action === 'reject' ? 'callreject' : action === 'accept' ? 'callaccept' : 'call';
+  const body = { aps: {}, _t: t, rn: String(rn), rt: String(rt) };
+  if (t === 'call') body.callType = callType === 'video' ? 'video' : 'audio';
+  return body;
+}
+
+/**
+ * 3375cl: one call push to the PushKit token (push type `voip`, topic
+ * `eu.aregoland.app.voip`, priority 10). A ring is worthless once the caller
+ * gave up, so Apple tries it once (`apns-expiration` 0). Answers as sendApns.
+ */
+export async function sendApnsVoip(cfg, provider, token, what = {}, opts = {}) {
+  if (!cfg || !isApnsVoipProvider(provider) || !isValidApnsToken(token)) return { ok: false, gone: false, status: 0 };
+  return deliver(cfg, provider, token, { topic: APNS_VOIP_TOPIC, pushType: 'voip', priority: '10',
+    body: apnsVoipPayload(what), expiration: 0 }, opts);
+}
+
+/**
+ * One request to Apple: `ok` when Apple accepted it, `gone` when the token is
+ * dead (410, or a token Apple calls bad for this topic/host) so the caller
+ * clears the row; `status`/`reason` for the log.
+ *
+ * @param opts.origin only for the smoke test (a local HTTP/2 stand-in).
+ */
+async function deliver(cfg, provider, token, { topic, pushType, priority, body, expiration }, opts) {
+  const origin = opts.origin || cfg.origin || HOSTS[provider];
   const headers = {
     ':method': 'POST',
     ':path': `/3/device/${token}`,
     authorization: `bearer ${providerToken(cfg)}`,
-    'apns-topic': APNS_TOPIC,
+    'apns-topic': topic,
     'apns-push-type': pushType,
     'apns-priority': priority,
-    // An undelivered wake-up older than an hour is worth nothing (the app
-    // catches up when it opens) — the same horizon as the reminder TTL.
-    'apns-expiration': String(Math.floor(Date.now() / 1000) + 3600),
+    'apns-expiration': String(expiration),
     'content-type': 'application/json',
   };
   let s;
