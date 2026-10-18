@@ -1,13 +1,14 @@
 // 3382bc — the service worker's activation does not hold the pages
 // (src/sw.ts `activateWorker`, cut out of the file and driven).
 //
-// THE FINDING (full check 3382, Playwright WebKit on the mac): an account with
-// data loaded once, but a reload never rendered; the reloaded document asked
-// for `/boot-theme.js` and never got it. While a worker is ACTIVATING, every
-// fetch of the pages it controls waits for it — and the activation awaited the
-// reminder pass (IndexedDB reads, notifications), which did not settle there.
-// Now the activation claims the pages first and waits for the pass at most
-// `ACTIVATE_REMINDER_BOUND_MS`; the pass itself is not cut off.
+// WHY: while a worker is ACTIVATING, every fetch of the pages it controls
+// waits for it — and the activation awaited the reminder pass (IndexedDB
+// reads, notifications) unbounded; one step that did not settle kept every
+// page without its scripts. Now the activation claims the pages first and
+// waits for the pass at most `ACTIVATE_REMINDER_BOUND_MS`; the pass itself is
+// not cut off. (Built while chasing the WebKit reload hang of the full check
+// 3382 — that hang was not this, Playwright WebKit ran without a worker — but
+// the bound stands on its own.)
 //
 // HOLDS:
 //   A1  a pass that never settles: the activation still ends, after the bound

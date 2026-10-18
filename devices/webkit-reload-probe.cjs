@@ -7,6 +7,10 @@ const [profile, url, out, mode = ""] = process.argv.slice(2);
 // 3382bc: `block-sw` = the same run with service workers blocked for the
 // context — tells whether the stuck request waits on the worker.
 const blockSw = mode === "block-sw";
+// 3382bh: `close-ws` = close every WebSocket of the page right before the
+// reload — tells whether the old document's open sockets starve the new
+// document's first uncached request (HTTP/1.1, a few connections per host).
+const closeWs = mode === "close-ws";
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
 
@@ -82,6 +86,20 @@ const INIT = `(() => {
   document.addEventListener("DOMContentLoaded", () => say("DOMContentLoaded"));
   addEventListener("load", () => say("load"));
   setInterval(() => say("alive " + document.readyState), 10000);
+  // 3382bh: every WebSocket this document opens, so the probe can count and close them.
+  const sockets = [];
+  window.__probeSockets = sockets;
+  const WS = window.WebSocket;
+  window.WebSocket = function (url, protocols) {
+    const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
+    sockets.push(ws);
+    const t0 = Math.round(performance.now());
+    say("ws open " + String(url).replace(/\?.*$/, ""));
+    ws.addEventListener("close", (e) => say("ws closed " + String(url).replace(/\?.*$/, "") + " code=" + e.code + " after " + (Math.round(performance.now()) - t0) + "ms"));
+    return ws;
+  };
+  window.WebSocket.prototype = WS.prototype;
+  for (const k of ["CONNECTING", "OPEN", "CLOSING", "CLOSED"]) window.WebSocket[k] = WS[k];
   // 3382bc: the service worker this document runs under, and every registration.
   const swReport = () => {
     try {
@@ -107,6 +125,23 @@ const INIT = `(() => {
   page.on("crash", () => log("CRASH"));
   page.on("requestfailed", (r) => log(`requestfailed ${r.url()} ${r.failure()?.errorText}`));
   const kinds = new Set(["document", "script", "stylesheet"]);
+  // 3382bh: every request of the page that has not finished — what holds a
+  // connection when the reload starts.
+  const inFlight = new Map();
+  page.on("request", (r) => inFlight.set(r, { t: Date.now(), type: r.resourceType(), url: r.url() }));
+  page.on("requestfinished", (r) => inFlight.delete(r));
+  page.on("requestfailed", (r) => inFlight.delete(r));
+  const sockets = new Map();
+  page.on("websocket", (ws) => {
+    sockets.set(ws, Date.now());
+    log(`websocket open ${ws.url().replace(/\?.*$/, "")}`);
+    ws.on("close", () => { log(`websocket closed ${ws.url().replace(/\?.*$/, "")} after ${Math.round((Date.now() - sockets.get(ws)) / 1000)}s`); sockets.delete(ws); });
+  });
+  const openNow = (label) => {
+    const reqs = [...inFlight.values()].map((v) => `${v.type} ${v.url.replace(/\?.*$/, "")} (${Math.round((Date.now() - v.t) / 1000)}s)`);
+    log(`OPEN ${label}: ${sockets.size} websocket(s), ${reqs.length} request(s) in flight${reqs.length ? ": " + reqs.join(" | ") : ""}`);
+    for (const u of [...sockets.keys()].map((w) => w.url().replace(/\?.*$/, ""))) log(`OPEN ${label}: websocket ${u}`);
+  };
   page.on("requestfinished", (r) => { if (kinds.has(r.resourceType())) log(`finished ${r.resourceType()} ${r.url()}`); });
   // 3382bc: who answered — the network or a service worker.
   page.on("response", (r) => { if (kinds.has(r.request().resourceType())) log(`answered-by ${r.fromServiceWorker() ? "service-worker" : "network"} ${r.url()}`); });
@@ -127,9 +162,19 @@ const INIT = `(() => {
   await state("first load");
   await page.screenshot({ path: path.join(out, "1-first-load.png"), timeout: 10000 }).catch((e) => log(`shot 1: ${e.message}`));
 
+  openNow("before reload");
+  if (closeWs) {
+    const n = await page.evaluate(() => { const s = window.__probeSockets || []; s.forEach((w) => { try { w.close(); } catch {} }); return s.length; }).catch((e) => `failed ${e.message}`);
+    log(`close-ws: closed ${n} socket(s) from the page`);
+    await page.waitForTimeout(3000);
+    openNow("after close-ws");
+  }
   log("RELOAD");
   await page.reload({ waitUntil: "commit", timeout: 60000 }).catch((e) => log(`reload: ${e.message}`));
-  await page.waitForTimeout(60000);
+  await page.waitForTimeout(5000);
+  openNow("5 s after reload");
+  await page.waitForTimeout(55000);
+  openNow("60 s after reload");
   await state("after reload");
   await page.screenshot({ path: path.join(out, "2-after-reload.png"), timeout: 10000 }).catch((e) => log(`shot 2: ${e.message}`));
   await ctx.close().catch(() => {});

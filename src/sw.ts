@@ -860,11 +860,12 @@ self.addEventListener("install", () => {
  *
  * While a worker is ACTIVATING, every fetch of the pages it controls waits
  * for it (Service Worker spec, „Handle Fetch"). The pass reads IndexedDB and
- * shows notifications; on an account with due reminders one of those steps
- * did not settle in WebKit, the worker stayed „activating", and a reloaded
- * page never got its first script (`/boot-theme.js`): a blank page for good
- * (full check 3382z/an/bc). The pass goes on after this bound — it only no
- * longer holds the pages.
+ * shows notifications — any step of it that does not settle would keep the
+ * worker „activating" and every page it controls without its scripts. The
+ * pass goes on after this bound; it only no longer holds the pages.
+ * (Built while chasing the WebKit reload hang of the full check 3382; that
+ * hang turned out NOT to be this — Playwright WebKit ran without any worker,
+ * 3382bh — but the bound stands on its own.)
  */
 const ACTIVATE_REMINDER_BOUND_MS = 3_000;
 
