@@ -3589,6 +3589,7 @@ dependencies = [
 name = "tauri-plugin-aregolandnative"
 version = "0.1.0"
 dependencies = [
+ "ring",
  "serde",
  "serde_json",
  "tauri",

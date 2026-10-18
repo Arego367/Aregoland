@@ -28,5 +28,11 @@ serde_json = "1"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography"] }
 
+# 3406c (Aras 3406e): Linux seals the mirror with AES-256-GCM under a key kept
+# in the Secret Service (libsecret, loaded at run time — no crate for it).
+# `ring` is already in the build through rustls (reqwest rustls-tls).
+[target.'cfg(target_os = "linux")'.dependencies]
+ring = "0.17"
+
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }
