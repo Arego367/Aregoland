@@ -34769,6 +34769,73 @@ function takeInboxRelayBytes(ws, room, bytes) {
   return true;
 }
 
+// ── 3425: chat_relay — the live relay for a 1:1 line without WebRTC ─────────
+//
+// A device that cannot open a data channel (the Linux shell on Ubuntu's
+// WebKitGTK has no RTCPeerConnection, measured in 3424; a browser with WebRTC
+// off) sends the frames it would have put on the channel here instead, while
+// both sides are online. The payload is that frame, already sealed end to end
+// by the pair's Signal session — the server cannot read it and keeps NOTHING:
+// no queue, no log of contents, no retry. It hands the frame to the other
+// side's online lines in this pair room, or it drops it. Either way the sender
+// is told (`chat_relay_result`), so it keeps "wait locally, wake, resend" when
+// nobody took it.
+//
+// Only pair rooms `<A>:<B>` — the room a 1:1 conversation lives in. Only the
+// OTHER identity's lines count: a copy to the sender's own seat is no handover.
+// A blocked pair (`paarRaumGesperrt`) hands over nothing, which reads to the
+// sender exactly like "not online" (the `joined` receipt already said
+// `abgewiesen`, 1831).
+//
+// Bounds: text and control frames only (files come over their own bound, 3425
+// step d). A frame above CHAT_RELAY_FRAME_MAX is refused whole; per line a
+// frame bucket and a byte bucket, far above a person typing and below a pump.
+// The copies go through the same fan-out budget as every relayed frame
+// (`relayFanOut`) — transport memory only, gone once the peer has read it.
+const CHAT_RELAY_FRAME_MAX = 64 * 1024;
+const CHAT_RELAY_FRAMES_BURST = 60;
+const CHAT_RELAY_FRAMES_PER_SECOND = 20;
+const CHAT_RELAY_BYTES_BURST = 4 * CHAT_RELAY_FRAME_MAX;
+const CHAT_RELAY_BYTES_PER_SECOND = 128 * 1024;
+function relayChatFrame(ws, msg, relayRoom, rawText) {
+  const ack = typeof msg.ack === 'string' && msg.ack.length > 0 && msg.ack.length <= 64 ? msg.ack : null;
+  const answer = (handedOver, reason) => {
+    try {
+      ws.send(JSON.stringify({
+        type: 'chat_relay_result', room: relayRoom, handedOver,
+        ...(reason ? { reason } : {}), ...(reason === 'too_large' ? { max_bytes: CHAT_RELAY_FRAME_MAX } : {}),
+        ...(ack ? { ack } : {}),
+      }));
+    } catch { /* line gone */ }
+  };
+  if (!pairRoomMembers(relayRoom)) return answer(false, 'not_pair_room');
+  if (typeof msg.payload !== 'string' || msg.payload.length === 0) return answer(false, 'bad_frame');
+  if (rawText.length > CHAT_RELAY_FRAME_MAX) return answer(false, 'too_large');
+  const now = Date.now();
+  refillBucket(ws, '_chatRelayFrames', CHAT_RELAY_FRAMES_BURST, CHAT_RELAY_FRAMES_PER_SECOND, now);
+  refillBucket(ws, '_chatRelayBytes', CHAT_RELAY_BYTES_BURST, CHAT_RELAY_BYTES_PER_SECOND, now);
+  if (ws._chatRelayFrames < 1 || ws._chatRelayBytes < rawText.length) return answer(false, 'rate_limit');
+  ws._chatRelayFrames -= 1;
+  ws._chatRelayBytes -= rawText.length;
+
+  const room = rooms.get(relayRoom);
+  const sender = leitungsKennung(ws, relayRoom);
+  if (!room || sender === null || paarRaumGesperrt(relayRoom)) return answer(false, 'no_peer');
+  // Rebuilt, not passed through: only the sealed payload rides along, always
+  // named with its room (a mux line could not place it otherwise).
+  const frame = new PreparedFrame(JSON.stringify({ type: 'chat_relay', room: relayRoom, payload: msg.payload }));
+  const targets = [];
+  for (const peer of room) {
+    if (peer === ws || peer.readyState !== 1) continue;
+    const other = leitungsKennung(peer, relayRoom);
+    if (other === null || other === sender) continue;
+    targets.push({ peer, frame });
+  }
+  if (targets.length === 0) return answer(false, 'no_peer');
+  if (!relayFanOut.relay(targets)) return answer(false, 'busy');
+  return answer(true);
+}
+
 // 2943 (MED 8): a relayed frame that finds nobody wakes the target only for a
 // PROVEN sender (or a house node) the target has not blocked. Before, any
 // anonymous line woke any device once a minute, for ever, and a blocked person
@@ -34856,6 +34923,8 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'node_report',
   // 3301 (F6): the answers to a second identity's proof on a line.
   'auth_identity_ok', 'auth_identity_error',
+  // 3425: the chat relay's answer to its sender.
+  'chat_relay_result',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -37561,6 +37630,9 @@ wss.on('connection', (ws, req) => {
     // (Anmeldung fehlt, Bann, Kanal-Erlaubnisliste), auch den nächsten, den
     // jemand einbaut.
     if (!ws._rooms.has(relayRoom)) return;
+
+    // 3425: the live chat relay has its own bounds and its own answer.
+    if (msg.type === 'chat_relay') { relayChatFrame(ws, msg, relayRoom, rawText); return; }
 
     // 2943 (step C): the server's own frame types never ride the open inbox
     // relay. Anybody may join `inbox:<victim>` to deliver (`relayToInbox`), and
