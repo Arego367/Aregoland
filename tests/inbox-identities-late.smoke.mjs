@@ -103,10 +103,16 @@ try {
   ws.send(JSON.stringify({ type: "auth", deviceId: K.id, publicKeyJwk: K.jwk, hideOnlineStatus: true, ...(await lineProof(null, K, "auth", { nonce })) }));
   await settle(500);
   ok(mainFrames.some((m) => m.type === "auth_ok" && m.proven === true), "setup: the main line is proven");
+  // 3386h: a call parked as P (a leave request) is told the moment P's token is there.
+  const arrived = [];
+  const unsubArrived = inbox.onIdentityTokenArrived((deviceId) => arrived.push({ deviceId, token: inbox.getIdentitySessionToken("profile-P") }));
   ok(await inbox.proveIdentitiesOnLine(ws, K.id) === 1, "setup: P is proven at the line's login");
   await settle(600);
   const tokenP = inbox.getIdentitySessionToken("profile-P");
   ok(typeof tokenP === "string", "setup: P holds its token");
+  ok(arrived.length === 1 && arrived[0].deviceId === P.id && arrived[0].token === tokenP,
+    "3386h: the token listener hears P's device id, with the token already readable");
+  unsubArrived();
 
   // 1. A profile made while the line is open (the join dialog's „neu").
   ok((await post("/identity/separate", await signIdentitySeparate(K, HASH, "create", R))).status === 200, "setup: profile R made after the login");

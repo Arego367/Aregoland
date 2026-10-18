@@ -6,7 +6,8 @@
  * ({@link leaveTargets}). The server buffers nothing (S2) and relays a house
  * packet only to a device online right now, so the request stays parked until
  * one of them answers with `space-leave-done` — sent again at every login of
- * the inbox line and every few minutes while the app runs
+ * the inbox line (as soon as the signing identity holds its token there) and
+ * every few minutes while the app runs
  * ({@link startSpaceLeaveResends}). The house itself is cleared on this
  * device at once by the caller (card 6.99 purge); the parked request does not
  * need it. It carries the device id it was signed as, and is sent as that
@@ -33,7 +34,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { getSessionToken } from '@/app/auth/session-token';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
-import { getIdentitySessionToken } from '@/app/lib/identities/inbox-identities';
+import { getIdentitySessionToken, onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
 import { quietAfterFor, triesUntilFor, tryingEnded } from '@/app/lib/delivery-pipeline';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
@@ -247,14 +248,24 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
 /** How often the parked requests go out again while the app runs. */
 export const LEAVE_RESEND_INTERVAL_MS = 5 * 60 * 1000;
 let resendTimer: ReturnType<typeof setInterval> | null = null;
+let tokenUnsub: (() => void) | null = null;
 
 /**
  * Called when the inbox line is logged in: one run now, then every
- * {@link LEAVE_RESEND_INTERVAL_MS}. A further identity's token comes a moment
- * after the line's own login, so its request goes out with the next run.
+ * {@link LEAVE_RESEND_INTERVAL_MS}. A request signed as a further identity
+ * (the Haus profile) has no token yet at the line's own login — that one goes
+ * out the moment the identity is proven on the line (3386h; before, it waited
+ * for the first tick, up to five minutes).
  */
 export function startSpaceLeaveResends(): void {
   if (readPending().length > 0) void sendPendingLeaves().catch(() => 0);
+  if (!tokenUnsub) {
+    tokenUnsub = onIdentityTokenArrived((deviceId) => {
+      if (!readPending().some((p) => p.leave.device_id === deviceId)) return;
+      // After a run still under way (it found no token), not swallowed by it.
+      void (sending ?? Promise.resolve(0)).then(() => sendPendingLeaves()).catch(() => 0);
+    });
+  }
   if (resendTimer) return;
   resendTimer = setInterval(() => {
     if (readPending().length === 0) return;
@@ -265,6 +276,8 @@ export function startSpaceLeaveResends(): void {
 export function stopSpaceLeaveResends(): void {
   if (resendTimer) clearInterval(resendTimer);
   resendTimer = null;
+  tokenUnsub?.();
+  tokenUnsub = null;
 }
 
 /**

@@ -130,6 +130,19 @@ let currentOwnDeviceId: string | null = null;
 const proofsOnLine = new WeakMap<WebSocket, Map<string, number>>();
 const PROOFS_PER_LINE = 3;
 
+/** 3386h: told the device id of every further identity that got its token on the line. */
+const tokenListeners = new Set<(deviceId: string) => void>();
+
+/**
+ * 3386h: run `fn` whenever a further identity is proven on the line and holds
+ * its token — the moment a call as that identity can go out. Returns the
+ * unsubscribe function.
+ */
+export function onIdentityTokenArrived(fn: (deviceId: string) => void): () => void {
+  tokenListeners.add(fn);
+  return () => { tokenListeners.delete(fn); };
+}
+
 function joinInbox(ws: WebSocket, deviceId: string): void {
   try { ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${deviceId}` })); } catch { /* line gone */ }
 }
@@ -241,6 +254,9 @@ export function routeIdentityFrame(
     if (msg.type === 'auth_identity_ok') {
       if (typeof msg.session_token === 'string' && msg.session_token) {
         setIdentitySessionToken(identityId, msg.session_token);
+        for (const fn of tokenListeners) {
+          try { fn(deviceId); } catch { /* a listener never breaks the line */ }
+        }
       }
       provenOnLine.set(deviceId, identityId);
       if (handlers.has(identityId)) joinInbox(ws, deviceId);
