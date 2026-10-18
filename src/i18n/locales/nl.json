@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Afspraken",
     "icsExportContentBirthdays": "Verjaardagen",
     "icsExportContentBlocks": "Tijdblokken",
-    "icsExportShieldNote": "Privé-afspraken (met actief privacyschild) worden anoniem als «bezet» geëxporteerd — titel, locatie en beschrijving blijven leeg in het bestand.",
     "icsExportShareTitle": "Aregoland-kalender",
     "icsExportBtn": "Bestand aanmaken",
     "icsExportGenerating": "Bestand wordt aangemaakt…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "Per huis waar je lid van bent, stel je hier je persoonlijke opties in: of het huis in je personenlijst verschijnt, hoe je meldingen krijgt en – als oprichter of beheerder – of je apparaat meehelpt met doorsturen in het huisnetwerk.",
     "empty": "Je bent nog geen lid van een huis.",
-    "tabHint": "Tip: dezelfde instellingen vind je ook binnen het huis, onder het tabblad met de huisnaam.",
     "attachmentStorage": {
       "label": "Bijlage-opslag",
       "desc": "Waar de bijlagen van de huistaken (foto's, PDF's) naartoe gaan. Kies je hier een eigen huisopslag, dan gaan de bestanden rechtstreeks van apparaat naar opslag – niet meer via onze server.",

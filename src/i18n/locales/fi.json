@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Tapaamiset",
     "icsExportContentBirthdays": "Syntymäpäivät",
     "icsExportContentBlocks": "Aikalohkot",
-    "icsExportShieldNote": "Yksityiset tapaamiset (aktiivisella tietosuojakilvellä) viedään nimettömästi ”varattuna” — otsikko, paikka ja kuvaus jäävät tiedostossa tyhjiksi.",
     "icsExportShareTitle": "Aregoland-kalenteri",
     "icsExportBtn": "Luo tiedosto",
     "icsExportGenerating": "Tiedostoa luodaan…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Jokaiselle tilalle, jonka jäsen olet, voit täällä asettaa omat henkilökohtaiset asetuksesi: näkyykö tila Ihmiset-listassasi, miten sinulle ilmoitetaan ja – perustajana tai ylläpitäjänä – auttaako laitteesi viestien välittämisessä tilan verkossa.",
     "empty": "Et ole vielä minkään tilan jäsen.",
-    "tabHint": "Vinkki: Samat asetukset löytyvät myös tilan sisältä, sen nimen mukaan nimetyltä välilehdeltä.",
     "attachmentStorage": {
       "label": "Liitteiden tallennustila",
       "desc": "Minne tilan tehtävien liitteet (kuvat, PDF:t) menevät. Jos valitset täällä oman tilan tallennustilan, tiedostot kulkevat suoraan laitteelta tallennustilaan – eivät enää palvelimemme kautta.",

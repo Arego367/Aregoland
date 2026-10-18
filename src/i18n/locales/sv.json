@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Möten",
     "icsExportContentBirthdays": "Födelsedagar",
     "icsExportContentBlocks": "Tidsblock",
-    "icsExportShieldNote": "Privata möten (med aktiv sekretesskärm) exporteras anonymt som «upptagen» — titel, plats och beskrivning lämnas tomma i filen.",
     "icsExportShareTitle": "Aregoland-kalender",
     "icsExportBtn": "Skapa fil",
     "icsExportGenerating": "Filen skapas…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "För varje hus där du är medlem ställer du här in dina personliga alternativ: om huset visas i din personlista, hur du blir aviserad och – som grundare eller administratör – om din enhet hjälper till att vidarebefordra i husets nätverk.",
     "empty": "Du är ännu inte medlem i något hus.",
-    "tabHint": "Tips: Samma inställningar hittar du även inne i huset under fliken med husets namn.",
     "attachmentStorage": {
       "label": "Bilagelagring",
       "desc": "Vart bilagorna till husets uppgifter (foton, PDF-filer) går. Om du väljer en egen huslagring här går filerna direkt från enhet till lagring – inte längre via vår server.",

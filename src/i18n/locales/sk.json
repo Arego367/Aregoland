@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Termíny",
     "icsExportContentBirthdays": "Narodeniny",
     "icsExportContentBlocks": "Časové bloky",
-    "icsExportShieldNote": "Súkromné termíny (s aktívnym ochranným štítom) sa exportujú anonymne ako «obsadené» — názov, miesto a popis zostanú v súbore prázdne.",
     "icsExportShareTitle": "Kalendár Aregoland",
     "icsExportBtn": "Vytvoriť súbor",
     "icsExportGenerating": "Súbor sa vytvára…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "Pre každý dom, v ktorom si členom, si tu nastavuješ svoje osobné možnosti: či sa dom zobrazuje v tvojom zozname ľudí, ako budeš upozorňovaný a – ako zakladateľ alebo správca – či tvoje zariadenie pomáha s preposielaním v sieti domu.",
     "empty": "Zatiaľ nie si členom žiadneho domu.",
-    "tabHint": "Tip: Rovnaké nastavenia nájdeš aj priamo v dome, na karte s názvom domu.",
     "attachmentStorage": {
       "label": "Úložisko príloh",
       "desc": "Kam smerujú prílohy úloh domu (fotky, PDF). Ak si tu zvolíš vlastné úložisko domu, súbory pôjdu priamo zo zariadenia do úložiska – už nie cez náš server.",

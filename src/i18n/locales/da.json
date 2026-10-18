@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Aftaler",
     "icsExportContentBirthdays": "Fødselsdage",
     "icsExportContentBlocks": "Tidsblokke",
-    "icsExportShieldNote": "Private aftaler (med aktivt Privacy-Shield) eksporteres anonymt som «optaget» — titel, sted og beskrivelse forbliver tomme i filen.",
     "icsExportShareTitle": "Aregoland-kalender",
     "icsExportBtn": "Opret fil",
     "icsExportGenerating": "Filen oprettes…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "For hvert hus, du er medlem af, indstiller du her dine personlige valg: om huset vises på din personliste, hvordan du får notifikationer, og – som grundlægger eller administrator – om din enhed hjælper med at videresende i husets netværk.",
     "empty": "Du er endnu ikke medlem af noget hus.",
-    "tabHint": "Tip: Du finder de samme indstillinger også inde i huset under fanen med husets navn.",
     "attachmentStorage": {
       "label": "Vedhæftningslager",
       "desc": "Hvor vedhæftningerne til husets opgaver (fotos, PDF'er) gemmes. Vælger du her et eget hus-lager, sendes filerne direkte fra enhed til lager – ikke længere via vores server.",

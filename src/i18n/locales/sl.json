@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Termini",
     "icsExportContentBirthdays": "Rojstni dnevi",
     "icsExportContentBlocks": "Časovni bloki",
-    "icsExportShieldNote": "Zasebni termini (z aktivnim ščitom zasebnosti) bodo izvoženi anonimno kot «zasedeno» — naslov, kraj in opis ostanejo v datoteki prazni.",
     "icsExportShareTitle": "Aregoland koledar",
     "icsExportBtn": "Ustvari datoteko",
     "icsExportGenerating": "Datoteka se ustvarja…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "Za vsako hišo, katere član si, tukaj nastaviš svoje osebne možnosti: ali se hiša prikaže na tvojem seznamu ljudi, kako boš obveščen in – kot ustanovitelj ali skrbnik – ali tvoja naprava pomaga pri posredovanju v omrežju hiše.",
     "empty": "Še nisi član nobene hiše.",
-    "tabHint": "Nasvet: Enake nastavitve najdeš tudi znotraj hiše, pod zavihkom z imenom hiše.",
     "attachmentStorage": {
       "label": "Shramba za priloge",
       "desc": "Kam gredo priloge hišnih nalog (fotografije, datoteke PDF). Če tukaj izbereš lastno shrambo hiše, gredo datoteke neposredno iz naprave v shrambo – ne več prek našega strežnika.",

@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Avtaler",
     "icsExportContentBirthdays": "Bursdager",
     "icsExportContentBlocks": "Tidsblokker",
-    "icsExportShieldNote": "Private avtaler (med aktivt personvernskjold) eksporteres anonymt som «opptatt» — tittel, sted og beskrivelse forblir tomme i filen.",
     "icsExportShareTitle": "Aregoland-kalender",
     "icsExportBtn": "Opprett fil",
     "icsExportGenerating": "Oppretter fil…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "Her stiller du inn dine personlige valg for hvert hus du er medlem i: om huset vises i personlisten din, hvordan du blir varslet, og – som grunnlegger eller administrator – om enheten din hjelper til med videresending i husets nettverk.",
     "empty": "Du er ennå ikke medlem i noe hus.",
-    "tabHint": "Tips: Du finner de samme innstillingene også inne i huset, under fanen med husnavnet.",
     "attachmentStorage": {
       "label": "Vedleggslagring",
       "desc": "Hvor vedleggene til husets oppgaver (bilder, PDF-er) går. Velger du en egen huslagring her, går filene direkte fra enhet til lagring – ikke lenger via serveren vår.",

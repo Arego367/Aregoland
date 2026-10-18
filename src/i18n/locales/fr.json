@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Rendez-vous",
     "icsExportContentBirthdays": "Anniversaires",
     "icsExportContentBlocks": "Blocs de temps",
-    "icsExportShieldNote": "Les rendez-vous privés (avec bouclier de confidentialité actif) sont exportés anonymement comme « occupé » — le titre, le lieu et la description restent vides dans le fichier.",
     "icsExportShareTitle": "Calendrier Aregoland",
     "icsExportBtn": "Créer le fichier",
     "icsExportGenerating": "Création du fichier…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Pour chaque espace dont tu es membre, tu règles ici tes options personnelles : si l'espace apparaît dans ta liste Personnes, comment tu es notifié et — en tant que fondateur ou tuteur — si ton appareil aide à relayer au sein du réseau de l'espace.",
     "empty": "Tu n'es encore membre d'aucun espace.",
-    "tabHint": "Astuce : tu retrouves ces mêmes paramètres aussi à l'intérieur de l'espace, sous l'onglet portant le nom de l'espace.",
     "attachmentStorage": {
       "label": "Stockage des pièces jointes",
       "desc": "Où vont les pièces jointes des tâches de l'espace (photos, PDF). Si tu choisis ici un stockage propre à l'espace, les fichiers circulent directement de l'appareil au stockage — plus par notre serveur.",

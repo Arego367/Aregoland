@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Compromissos",
     "icsExportContentBirthdays": "Aniversários",
     "icsExportContentBlocks": "Blocos de tempo",
-    "icsExportShieldNote": "Os compromissos privados (com escudo de privacidade ativo) são exportados anonimamente como «ocupado» — o título, o local e a descrição ficam vazios no ficheiro.",
     "icsExportShareTitle": "Calendário Aregoland",
     "icsExportBtn": "Criar ficheiro",
     "icsExportGenerating": "A criar o ficheiro…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Para cada espaço de que és membro, defines aqui as tuas opções pessoais: se o espaço aparece na tua lista Pessoas, como és notificado e – como fundador ou tutor – se o teu dispositivo ajuda a reencaminhar na rede do espaço.",
     "empty": "Ainda não és membro de nenhum espaço.",
-    "tabHint": "Sugestão: encontras as mesmas definições também dentro do espaço, no separador com o nome do espaço.",
     "attachmentStorage": {
       "label": "Armazenamento de anexos",
       "desc": "Para onde vão os anexos das tarefas do espaço (fotos, PDFs). Se escolheres aqui um armazenamento próprio do espaço, os ficheiros passam diretamente do dispositivo para o armazenamento – já não pelo nosso servidor.",

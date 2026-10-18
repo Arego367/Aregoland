@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Termini",
     "icsExportContentBirthdays": "Rođendani",
     "icsExportContentBlocks": "Vremenski blokovi",
-    "icsExportShieldNote": "Privatni termini (s aktivnim Privacy-Shieldom) izvoze se anonimno kao «zauzeto» — naslov, mjesto i opis ostaju prazni u datoteci.",
     "icsExportShareTitle": "Aregoland kalendar",
     "icsExportBtn": "Stvori datoteku",
     "icsExportGenerating": "Datoteka se stvara…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "Za svaku kuću u kojoj si član, ovdje postavljaš svoje osobne opcije: hoće li se kuća pojaviti na tvom popisu ljudi, kako ćeš biti obaviješten/a i — kao osnivač ili administrator — hoće li tvoj uređaj pomagati u prosljeđivanju u kućnoj mreži.",
     "empty": "Još nisi član nijedne kuće.",
-    "tabHint": "Savjet: Iste postavke pronaći ćeš i unutar kuće, na kartici s imenom kuće.",
     "attachmentStorage": {
       "label": "Pohrana privitaka",
       "desc": "Kamo idu privici kućnih zadataka (fotografije, PDF-ovi). Ako ovdje odabereš vlastitu pohranu kuće, datoteke idu izravno s uređaja u pohranu — više ne preko našeg poslužitelja.",

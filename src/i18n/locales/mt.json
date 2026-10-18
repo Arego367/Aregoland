@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Appuntamenti",
     "icsExportContentBirthdays": "Għeluq snin",
     "icsExportContentBlocks": "Blokki tal-ħin",
-    "icsExportShieldNote": "L-appuntamenti privati (bit-tarka tal-privatezza attiva) jiġu esportati b’mod anonimu bħala “okkupat” — it-titlu, il-post u d-deskrizzjoni jibqgħu vojta fil-fajl.",
     "icsExportShareTitle": "Kalendarju Aregoland",
     "icsExportBtn": "Oħloq il-fajl",
     "icsExportGenerating": "Il-fajl qed jinħoloq…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Għal kull spazju li fih int membru, hawnhekk tissettja l-għażliet personali tiegħek: jekk l-ispazju jidhirx fil-lista tan-Nies tiegħek, kif tiġi nnotifikat u – bħala fundatur jew kustodju – jekk l-apparat tiegħek jgħinx fir-rilej fin-netwerk tal-ispazju.",
     "empty": "Għadek m’intix membru fl-ebda spazju.",
-    "tabHint": "Tip: l-istess issettjar issibu wkoll ġewwa l-ispazju, taħt it-tab bl-isem tal-ispazju.",
     "attachmentStorage": {
       "label": "Ħażna tal-mehmużin",
       "desc": "Fejn imorru l-mehmużin tal-kompiti tal-ispazju (ritratti, PDFs). Jekk hawn tagħżel ħażna tal-ispazju tiegħek stess, il-fajls jgħaddu direttament mill-apparat għall-ħażna – mhux aktar mis-server tagħna.",

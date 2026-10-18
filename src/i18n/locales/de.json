@@ -4144,8 +4144,8 @@
     "icsExportContentEvents": "Termine",
     "icsExportContentBirthdays": "Geburtstage",
     "icsExportContentBlocks": "Zeitblöcke",
-    "icsExportShieldNote": "Private Termine (mit aktivem Privacy-Shield) werden anonym als „belegt“ exportiert — Titel, Ort und Beschreibung bleiben in der Datei leer.",
     "icsExportShareTitle": "Aregoland-Kalender",
+    "icsExportBusyNote": "Termine, die nur als „belegt“ gezeigt werden, kommen anonym in die Datei — Titel, Ort und Beschreibung bleiben leer.",
     "icsExportBtn": "Datei erstellen",
     "icsExportGenerating": "Datei wird erstellt…",
     "icsExportDoneTitle": "Fertig",
@@ -4203,7 +4203,6 @@
   "hausSettings": {
     "intro": "Pro Haus, in dem du Mitglied bist, stellst du hier deine persönlichen Optionen ein: ob das Haus in deiner Menschen-Liste auftaucht, wie du benachrichtigt wirst und – als Gründer oder Verwalter – ob dein Gerät beim Weiterleiten im Haus-Netzwerk hilft.",
     "empty": "Du bist noch in keinem Haus Mitglied.",
-    "tabHint": "Tipp: Dieselben Einstellungen findest du auch innerhalb des Hauses unter dem Tab mit dem Hausnamen.",
     "lookOwn": "Mein eigenes Aussehen behalten",
     "lookOwnDesc": "Dieses Haus bringt eigene Farben mit. Schalte hier um, wenn du im Haus lieber deine eigenen siehst. Das Haus erfährt davon nichts.",
     "leave": "Haus verlassen",

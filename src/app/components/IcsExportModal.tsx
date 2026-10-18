@@ -349,7 +349,7 @@ export default function IcsExportModal({ onClose }: Props) {
         {/* ── Privacy-Shield-Hinweis ─────────────────────────────────────── */}
         <p className="text-xs text-fg-muted italic mb-5 flex items-start gap-1.5">
           <FileText size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-          {t("calendar.icsExportShieldNote")}
+          {t("calendar.icsExportBusyNote")}
         </p>
 
         {/* ── Aktion ─────────────────────────────────────────────────────── */}

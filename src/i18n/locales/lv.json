@@ -2067,7 +2067,6 @@
     "icsExportContentEvents": "Tikšanās",
     "icsExportContentBirthdays": "Dzimšanas dienas",
     "icsExportContentBlocks": "Laika bloki",
-    "icsExportShieldNote": "Privātas tikšanās (ar aktīvu privātuma aizsardzību) tiek eksportētas anonīmi kā „aizņemts\" — nosaukums, vieta un apraksts failā paliek tukši.",
     "icsExportShareTitle": "Aregoland kalendārs",
     "icsExportBtn": "Izveidot failu",
     "icsExportGenerating": "Fails tiek izveidots…",
@@ -2080,7 +2079,6 @@
   "hausSettings": {
     "intro": "Katrai mājai, kurā esi dalībnieks, šeit iestati savas personīgās opcijas: vai māja parādās tavā cilvēku sarakstā, kā tiec informēts un – ja esi dibinātājs vai administrators – vai tava ierīce palīdz pārsūtīt datus mājas tīklā.",
     "empty": "Tu vēl neesi dalībnieks nevienā mājā.",
-    "tabHint": "Padoms: tos pašus iestatījumus atradīsi arī mājas iekšienē, cilnē ar mājas nosaukumu.",
     "attachmentStorage": {
       "label": "Pielikumu krātuve",
       "desc": "Kur nonāk mājas uzdevumu pielikumi (fotoattēli, PDF faili). Ja šeit izvēlies savu mājas krātuvi, faili tiek pārsūtīti tieši no ierīces uz krātuvi – vairs ne caur mūsu serveri.",

@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Kohtumised",
     "icsExportContentBirthdays": "Sünnipäevad",
     "icsExportContentBlocks": "Ajaplokid",
-    "icsExportShieldNote": "Privaatsed kohtumised (aktiivse privaatsuskaitsega) eksporditakse anonüümselt kui „hõivatud“ — pealkiri, asukoht ja kirjeldus jäävad failis tühjaks.",
     "icsExportShareTitle": "Aregolandi kalender",
     "icsExportBtn": "Loo fail",
     "icsExportGenerating": "Faili luuakse…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Iga maja kohta, kus oled liige, saad siin määrata oma isiklikud valikud: kas maja ilmub sinu inimeste loendisse, kuidas sind teavitatakse ja – asutaja või administraatorina – kas sinu seade aitab maja võrgus andmeid edastada.",
     "empty": "Sa ei ole veel üheski majas liige.",
-    "tabHint": "Vihje: samad seaded leiad ka maja seest, maja nimega vahelehe alt.",
     "attachmentStorage": {
       "label": "Manuste salvestusruum",
       "desc": "Kuhu lähevad maja ülesannete manused (fotod, PDF-id). Kui valid siin oma maja salvestusruumi, liiguvad failid otse seadmest salvestusruumi – enam mitte meie serveri kaudu.",

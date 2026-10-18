@@ -2067,7 +2067,6 @@
     "icsExportContentEvents": "Susitikimai",
     "icsExportContentBirthdays": "Gimtadieniai",
     "icsExportContentBlocks": "Laiko blokai",
-    "icsExportShieldNote": "Privatūs susitikimai (su aktyviu privatumo skydu) eksportuojami anonimiškai kaip „užimta“ — pavadinimas, vieta ir aprašymas faile lieka tušti.",
     "icsExportShareTitle": "Aregoland kalendorius",
     "icsExportBtn": "Sukurti failą",
     "icsExportGenerating": "Failas kuriamas…",
@@ -2080,7 +2079,6 @@
   "hausSettings": {
     "intro": "Kiekvienai erdvei, kurios esate narys, čia nustatote savo asmenines parinktis: ar erdvė rodoma jūsų Žmonių sąraše, kaip jus pasiekia pranešimai ir – jei esate įkūrėjas ar administratorius – ar jūsų įrenginys padeda persiųsti duomenis erdvės tinkle.",
     "empty": "Kol kas nesate jokios erdvės narys.",
-    "tabHint": "Patarimas: tuos pačius nustatymus rasite ir erdvės viduje, skirtuke su erdvės pavadinimu.",
     "attachmentStorage": {
       "label": "Priedų saugykla",
       "desc": "Kur patenka erdvės užduočių priedai (nuotraukos, PDF failai). Jei čia pasirenkate savo erdvės saugyklą, failai keliauja tiesiai iš įrenginio į saugyklą – nebe per mūsų serverį.",

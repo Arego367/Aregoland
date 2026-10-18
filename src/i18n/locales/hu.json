@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Találkozók",
     "icsExportContentBirthdays": "Születésnapok",
     "icsExportContentBlocks": "Időblokkok",
-    "icsExportShieldNote": "A privát találkozók (bekapcsolt adatvédelmi pajzzsal) névtelenül, „foglalt” állapotként kerülnek exportálásra — a cím, a helyszín és a leírás üresen marad a fájlban.",
     "icsExportShareTitle": "Aregoland-naptár",
     "icsExportBtn": "Fájl létrehozása",
     "icsExportGenerating": "A fájl készül…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Minden térnél, amelynek tagja vagy, itt állíthatod be a személyes beállításaidat: megjelenjen-e a tér az Emberek listádban, hogyan kapj értesítést, és – alapítóként vagy adminként – segítsen-e az eszközöd a továbbításban a tér hálózatában.",
     "empty": "Még egyetlen térnek sem vagy tagja.",
-    "tabHint": "Tipp: ugyanezeket a beállításokat a téren belül is megtalálod, a tér nevét viselő lapon.",
     "attachmentStorage": {
       "label": "Mellékletek tárhelye",
       "desc": "Ide kerülnek a tér feladatainak mellékletei (fotók, PDF-ek). Ha itt saját tér-tárhelyet választasz, a fájlok közvetlenül az eszközről a tárhelyre kerülnek – nem a szerverünkön keresztül.",

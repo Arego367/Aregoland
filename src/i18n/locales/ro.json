@@ -2545,7 +2545,6 @@
     "icsExportContentEvents": "Evenimente",
     "icsExportContentBirthdays": "Zile de naștere",
     "icsExportContentBlocks": "Blocuri de timp",
-    "icsExportShieldNote": "Evenimentele private (cu Privacy-Shield activ) sunt exportate anonim ca «ocupat» — titlul, locul și descrierea rămân goale în fișier.",
     "icsExportShareTitle": "Calendar Aregoland",
     "icsExportBtn": "Creează fișierul",
     "icsExportGenerating": "Fișierul se creează…",
@@ -2590,7 +2589,6 @@
   "hausSettings": {
     "intro": "Pentru fiecare spațiu în care ești membru, îți setezi aici opțiunile personale: dacă spațiul apare în lista ta de persoane, cum ești notificat și — ca fondator sau administrator — dacă dispozitivul tău ajută la retransmitere în rețeaua spațiului.",
     "empty": "Nu ești încă membru în niciun spațiu.",
-    "tabHint": "Sfat: Aceleași setări le găsești și în interiorul spațiului, la fila cu numele spațiului.",
     "attachmentStorage": {
       "label": "Stocare pentru atașamente",
       "desc": "Unde ajung atașamentele sarcinilor din spațiu (fotografii, PDF-uri). Dacă alegi aici o stocare proprie a spațiului, fișierele merg direct de la dispozitiv la stocare — nu mai trec prin serverul nostru.",

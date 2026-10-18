@@ -130,7 +130,7 @@ import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvi
 import { loadContacts } from "@/app/auth/contacts";
 import CalendarSettingsTab, { type CalendarSettingsSection } from "./settings/CalendarSettingsTab";
 import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
-import { loadDaysConfig, saveDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
+import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
 import { DatePickerSheet } from "./DateTimePickers";
 import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
@@ -1377,12 +1377,17 @@ export default function CalendarScreen({
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
   const [view, setView] = useState<View>("alltag");
+  // 3382ce: a day tapped in Monat opens that ONE day — for this visit only.
+  // Saving the count of 1 overwrote the person's own „Tage-Ansicht" count for
+  // good; the view picker brings the saved count back (`pickView`).
   const switchToDayView = (d: Date) => {
-    const cfg: DaysConfig = { ...daysConfig, count: 1 };
-    setDaysConfig(cfg);
-    saveDaysConfig(cfg);
+    setDaysConfig({ ...daysConfig, count: 1 });
     setDaysAnchor(d);
     setView("days");
+  };
+  const pickView = (v: View) => {
+    if (v === "days") setDaysConfig(loadDaysConfig());
+    setView(v);
   };
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [daysConfig, setDaysConfig] = useState<DaysConfig>(loadDaysConfig);
@@ -3385,7 +3390,7 @@ export default function CalendarScreen({
             id: v,
             label: viewName(v),
             active: view === v,
-            onClick: () => setView(v),
+            onClick: () => pickView(v),
           }))}
         />
         <span className="flex-1" />

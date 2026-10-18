@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Appuntamenti",
     "icsExportContentBirthdays": "Compleanni",
     "icsExportContentBlocks": "Blocchi di tempo",
-    "icsExportShieldNote": "Gli appuntamenti privati (con lo scudo privacy attivo) vengono esportati in modo anonimo come «occupato» — titolo, luogo e descrizione restano vuoti nel file.",
     "icsExportShareTitle": "Calendario Aregoland",
     "icsExportBtn": "Crea il file",
     "icsExportGenerating": "Creazione del file…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Per ogni spazio di cui sei membro, qui imposti le tue opzioni personali: se lo spazio compare nel tuo elenco Persone, come vieni avvisato e – come fondatore o tutore – se il tuo dispositivo aiuta a inoltrare nella rete dello spazio.",
     "empty": "Non sei ancora membro di nessuno spazio.",
-    "tabHint": "Suggerimento: le stesse impostazioni le trovi anche dentro lo spazio, nella scheda con il nome dello spazio.",
     "attachmentStorage": {
       "label": "Archivio allegati",
       "desc": "Dove vanno gli allegati delle attività dello spazio (foto, PDF). Se scegli qui un archivio proprio dello spazio, i file passano direttamente da dispositivo a archivio – non più tramite il nostro server.",

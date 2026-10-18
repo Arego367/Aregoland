@@ -2224,7 +2224,6 @@
     "icsExportContentEvents": "Events",
     "icsExportContentBirthdays": "Birthdays",
     "icsExportContentBlocks": "Time blocks",
-    "icsExportShieldNote": "Private events (with the privacy shield on) are exported anonymously as “busy” — the title, location and description stay empty in the file.",
     "icsExportShareTitle": "Aregoland calendar",
     "icsExportBtn": "Create file",
     "icsExportGenerating": "Creating file…",
@@ -2237,7 +2236,6 @@
   "hausSettings": {
     "intro": "For each Space you're a Member of, you set your personal options here: whether the Space shows up in your People list, how you get notified and — as a Founder or Guardian — whether your device helps relay traffic within the Space network.",
     "empty": "You're not a Member of any Space yet.",
-    "tabHint": "Tip: You'll find the same settings inside the Space too, under the tab with the Space's name.",
     "attachmentStorage": {
       "label": "Attachment storage",
       "desc": "Where the attachments of the Space tasks (photos, PDFs) go. If you pick your own Space storage here, the files travel straight from device to storage — no longer through our server.",

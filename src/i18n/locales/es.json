@@ -2068,7 +2068,6 @@
     "icsExportContentEvents": "Citas",
     "icsExportContentBirthdays": "Cumpleaños",
     "icsExportContentBlocks": "Bloques de tiempo",
-    "icsExportShieldNote": "Las citas privadas (con escudo de privacidad activo) se exportan de forma anónima como «ocupado» — el título, el lugar y la descripción quedan vacíos en el archivo.",
     "icsExportShareTitle": "Calendario de Aregoland",
     "icsExportBtn": "Crear archivo",
     "icsExportGenerating": "Creando el archivo…",
@@ -2081,7 +2080,6 @@
   "hausSettings": {
     "intro": "Por cada espacio del que eres miembro, aquí configuras tus opciones personales: si el espacio aparece en tu lista de Personas, cómo recibes las notificaciones y — como fundador o tutor — si tu dispositivo ayuda a reenviar dentro de la red del espacio.",
     "empty": "Aún no eres miembro de ningún espacio.",
-    "tabHint": "Consejo: estos mismos ajustes también los encuentras dentro del espacio, en la pestaña con el nombre del espacio.",
     "attachmentStorage": {
       "label": "Almacenamiento de adjuntos",
       "desc": "A dónde van los adjuntos de las tareas del espacio (fotos, PDF). Si eliges aquí un almacenamiento propio del espacio, los archivos van directamente del dispositivo al almacenamiento, ya no a través de nuestro servidor.",

@@ -270,11 +270,9 @@ function HouseEditor({
 
   return (
     <div className="p-4 space-y-4">
-      {/* Graue Erklärzeile direkt am Anfang des aufgeklappten Inhalts (Struktur A) */}
-      <p className="text-xs text-fg-muted leading-relaxed">
-        {t('hausSettings.tabHint')}
-      </p>
-
+      {/* 3382ce: the grey tip line pointed to „the tab with the house name“
+          inside the house — there is no such tab; these settings live only
+          here (Einstellungen → Haus). */}
       {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f) */}
       {myBalance && (
         <NoticeBox tone="warning" icon={<span className="text-base">⭐</span>}>

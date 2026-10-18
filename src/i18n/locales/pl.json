@@ -2065,7 +2065,6 @@
     "icsExportContentEvents": "Terminy",
     "icsExportContentBirthdays": "Urodziny",
     "icsExportContentBlocks": "Bloki czasowe",
-    "icsExportShieldNote": "Prywatne terminy (z aktywną ochroną prywatności) są eksportowane anonimowo jako «zajęte» — tytuł, miejsce i opis pozostają w pliku puste.",
     "icsExportShareTitle": "Kalendarz Aregoland",
     "icsExportBtn": "Utwórz plik",
     "icsExportGenerating": "Tworzenie pliku…",
@@ -2078,7 +2077,6 @@
   "hausSettings": {
     "intro": "Dla każdego domu, którego jesteś członkiem, ustawiasz tutaj swoje osobiste opcje: czy dom pojawia się na Twojej liście osób, jak jesteś powiadamiany oraz — jako założyciel lub administrator — czy Twoje urządzenie pomaga w przekazywaniu w sieci domu.",
     "empty": "Nie jesteś jeszcze członkiem żadnego domu.",
-    "tabHint": "Wskazówka: Te same ustawienia znajdziesz też wewnątrz domu, w zakładce z nazwą domu.",
     "attachmentStorage": {
       "label": "Magazyn załączników",
       "desc": "Dokąd trafiają załączniki zadań domowych (zdjęcia, PDF-y). Jeśli wybierzesz tutaj własny magazyn domu, pliki będą przesyłane bezpośrednio z urządzenia do magazynu — już nie przez nasz serwer.",
