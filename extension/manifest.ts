@@ -23,7 +23,13 @@ export function buildManifest(browser: Browser, version: string): Record<string,
     // 597ax: the fill card — in the top frame of every web page, so a login field
     // can get its card on focus. It holds no vault; it asks the background,
     // which answers from the page's domain only.
-    content_scripts: [{ matches: ["http://*/*", "https://*/*"], js: ["content.js"], run_at: "document_idle", all_frames: false }],
+    // 597cv: `webauthn-page.js` in the page's own world (MAIN), before the page's
+    // scripts, wraps navigator.credentials for passkeys; both at document_start so
+    // the relay stands before a page asks.
+    content_scripts: [
+      { matches: ["http://*/*", "https://*/*"], js: ["content.js"], run_at: "document_start", all_frames: false },
+      { matches: ["https://*/*"], js: ["webauthn-page.js"], run_at: "document_start", all_frames: false, world: "MAIN" },
+    ],
     icons: { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
     minimum_chrome_version: browser === "chromium" ? "116" : undefined,
   };

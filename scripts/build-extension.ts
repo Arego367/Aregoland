@@ -20,12 +20,12 @@ const ICONS = join(ROOT, "public");
 const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
 const server = process.argv.includes("--server=dev") ? "dev" : "live";
 
-for (const config of ["vite.extension.config.ts", "vite.extension-content.config.ts"]) {
-  // 597ax: the content script is its own build (one classic script), after the main one.
+// 597ax/597cv: each content script is its own build (one classic script), after the main one.
+for (const [config, entry] of [["vite.extension.config.ts", ""], ["vite.extension-content.config.ts", "content"], ["vite.extension-content.config.ts", "webauthn-page"]]) {
   execFileSync(process.execPath, [join(ROOT, "node_modules/vite/bin/vite.js"), "build", "--config", config], {
     cwd: ROOT,
     stdio: "inherit",
-    env: { ...process.env, AREGOLAND_EXTENSION_SERVER: server },
+    env: { ...process.env, AREGOLAND_EXTENSION_SERVER: server, AREGOLAND_CONTENT_ENTRY: entry },
   });
 }
 

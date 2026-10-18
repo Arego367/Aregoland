@@ -18,7 +18,9 @@ export type Request =
   | { kind: "pair-pin"; pin: string }
   | { kind: "wipe" }
   | { kind: "vault" }
-  | { kind: "fill"; tabId: number; id: string };
+  | { kind: "fill"; tabId: number; id: string }
+  | { kind: "passkey-request"; reqId: string }
+  | { kind: "passkey-answer"; reqId: string; choice: "use" | "browser" | "cancel"; id?: string };
 
 export interface StateAnswer {
   lock: "unpaired" | "locked" | "unlocked";
@@ -52,3 +54,16 @@ export type FillAnswer = { ok: true } | { ok: false; reason: "locked" | "unknown
 export type UnlockAnswer = { ok: true } | { ok: false; reason: "wrong_pin" | "wait" | "no_pin" | "quick_failed"; waitMs?: number };
 export type PairQrAnswer = { qr: string; deviceId: string };
 export type PairCodeAnswer = { ok: boolean };
+
+/** 597cv: what the passkey window shows for a page's request. */
+export type PasskeyPromptAnswer =
+  | { ok: false; gone: true }
+  | {
+      ok: true;
+      kind: "get" | "create";
+      /** The site (rpId) asking. */
+      site: string;
+      locked: boolean;
+      /** Unlocked only: the passkeys the vault has for it. */
+      rows: { id: string; userName: string; createdAt: string; createdOn: string }[];
+    };

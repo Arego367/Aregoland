@@ -23,6 +23,7 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { loadPasswordEntries, PASSWORDS_CHANGED_EVENT } from "./entries";
 import { VAULT_FILTERS_CHANGED_EVENT, VAULT_FILTER_MENU_EVENT, loadFilterMenu, loadVaultFilters } from "./vault-filters";
+import { VAULT_PASSKEYS_CHANGED_EVENT, loadPasskeys } from "./passkeys";
 import {
   VAULT_ROOM_PREFIX,
   deriveVaultChannelId,
@@ -89,6 +90,7 @@ class VaultFeed {
     // 597aw: the extension's filter menu follows the own filters and the menu switches.
     window.addEventListener(VAULT_FILTERS_CHANGED_EVENT, this.onVaultChanged);
     window.addEventListener(VAULT_FILTER_MENU_EVENT, this.onVaultChanged);
+    window.addEventListener(VAULT_PASSKEYS_CHANGED_EVENT, this.onVaultChanged);
     await this.reseed();
     this.reseedTimer = setInterval(() => void this.reseed(), RESEED_MS);
   }
@@ -102,6 +104,7 @@ class VaultFeed {
       window.removeEventListener(PASSWORDS_CHANGED_EVENT, this.onVaultChanged);
       window.removeEventListener(VAULT_FILTERS_CHANGED_EVENT, this.onVaultChanged);
       window.removeEventListener(VAULT_FILTER_MENU_EVENT, this.onVaultChanged);
+      window.removeEventListener(VAULT_PASSKEYS_CHANGED_EVENT, this.onVaultChanged);
     }
     this.mesh?.stop();
     this.mesh = null;
@@ -149,6 +152,7 @@ class VaultFeed {
       items: vaultItems(entries),
       filters: snapshotFilters(loadVaultFilters(), new Set(entries.map((e) => e.id))),
       hiddenFilters: loadFilterMenu().hidden,
+      passkeys: loadPasskeys(),
     });
     this.mesh.sendTo(peerId, JSON.stringify(frame));
   }

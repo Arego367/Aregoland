@@ -212,3 +212,30 @@ document.addEventListener("keydown", (ev) => {
 
 window.addEventListener("scroll", place, { passive: true, capture: true });
 window.addEventListener("resize", place);
+
+// ── passkeys (597cv): relay between the page script (MAIN world) and the background ──
+
+const WEBAUTHN_IN = "aregoland-webauthn-request";
+const WEBAUTHN_OUT = "aregoland-webauthn-answer";
+
+window.addEventListener("message", (ev) => {
+  // Only this window's own messages; the request is no more than the page could ask the browser itself.
+  if (ev.source !== window || ev.data?.type !== WEBAUTHN_IN || typeof ev.data.id !== "string") return;
+  const { id, ...request } = ev.data as Record<string, unknown> & { id: string };
+  const reply = (answer: Record<string, unknown>) => window.postMessage({ ...answer, type: WEBAUTHN_OUT, id }, window.location.origin);
+  let port: chrome.runtime.Port;
+  try {
+    port = chrome.runtime.connect({ name: "passkey" });
+  } catch {
+    reply({ ok: false });
+    return;
+  }
+  let answered = false;
+  port.onMessage.addListener((answer) => {
+    answered = true;
+    reply(answer as Record<string, unknown>);
+    port.disconnect();
+  });
+  port.onDisconnect.addListener(() => { if (!answered) reply({ ok: false }); });
+  port.postMessage(request);
+});

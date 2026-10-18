@@ -9,7 +9,7 @@
  */
 
 import { TEXTS, fill } from "./texts";
-import type { FillAnswer, PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
+import type { FillAnswer, PairCodeAnswer, PairQrAnswer, PasskeyPromptAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
 import { base32Decode } from "@/app/lib/passwords/base32";
 import { splitCode, totp, totpSecondsLeft } from "@/app/lib/passwords/totp";
 import { entryMatches } from "@/app/lib/passwords/domain-match";
@@ -49,14 +49,14 @@ function icon(name: keyof typeof ICONS, size = 18): SVGSVGElement {
   return svg;
 }
 
-/** Head instead of AppHeader (0.1.101): mark, „Aregoland", the state as a chip under it, lock, close. */
-function head(s: StateAnswer): HTMLElement {
+/** Head instead of AppHeader (0.1.101): mark, „Aregoland" (or the prompt's title), the state as a chip under it, lock, close. */
+function head(s: StateAnswer, title: string = TEXTS.name): HTMLElement {
   const minutes = s.until ? Math.max(1, Math.ceil((s.until - Date.now()) / 60_000)) : null;
   const chip =
     s.lock === "unpaired" ? TEXTS.stateUnpaired : s.lock === "locked" ? TEXTS.stateLocked : minutes ? fill(TEXTS.stateUnlockedFor, { m: minutes }) : TEXTS.stateUnlocked;
-  const title = el("div", { className: "title" }, el("h1", { textContent: TEXTS.name }), el("span", { className: `chip ${s.lock}`, textContent: chip }));
-  const kids: (Node | string)[] = [el("span", { className: "mark", textContent: "A", ariaHidden: "true" }), title];
-  if (s.lock === "unlocked") {
+  const titleBox = el("div", { className: "title" }, el("h1", { textContent: title }), el("span", { className: `chip ${s.lock}`, textContent: chip }));
+  const kids: (Node | string)[] = [el("span", { className: "mark", textContent: "A", ariaHidden: "true" }), titleBox];
+  if (s.lock === "unlocked" && title === TEXTS.name) {
     kids.push(el("button", { className: "icon", type: "button", ariaLabel: TEXTS.lock, title: TEXTS.lock, onclick: async () => { await ask({ kind: "lock" }); void render(); } }, icon("lock")));
   }
   kids.push(el("button", { className: "icon", type: "button", ariaLabel: TEXTS.close, title: TEXTS.close, onclick: () => window.close() }, icon("x")));
@@ -345,8 +345,73 @@ async function renderLocked(s: StateAnswer): Promise<void> {
   input.focus();
 }
 
+// ── a page's passkey request (597cv) ─────────────────────────────────────────
+
+const passkeyReq = new URLSearchParams(location.search).get("passkey");
+
+async function renderPasskey(s: StateAnswer, reqId: string): Promise<void> {
+  const req = await ask<PasskeyPromptAnswer>({ kind: "passkey-request", reqId });
+  if (!req.ok) {
+    app.replaceChildren(head(s), el("p", { textContent: TEXTS.pkGone }));
+    setTimeout(() => window.close(), 1200);
+    return;
+  }
+  app.replaceChildren(head(s, req.kind === "get" ? TEXTS.pkGetTitle : TEXTS.pkCreateTitle));
+  app.append(el("p", { textContent: fill(TEXTS.pkAsks, { site: req.site }) }));
+  const answer = async (choice: "use" | "browser" | "cancel", id?: string) => {
+    await ask({ kind: "passkey-answer", reqId, choice, id });
+  };
+  if (req.kind === "create") {
+    app.append(
+      el("p", { className: "note", textContent: TEXTS.pkCreateNote }),
+      el("button", { type: "button", className: "primary", textContent: TEXTS.pkToBrowser, onclick: async () => { await answer("browser"); window.close(); } }),
+      el("button", { type: "button", textContent: TEXTS.pkCancel, onclick: async () => { await answer("cancel"); window.close(); } }),
+      el("p", { className: "fine", textContent: TEXTS.pkToBrowserHint }),
+    );
+    return;
+  }
+  if (req.locked) {
+    app.append(el("p", { textContent: TEXTS.pkUnlockFirst }));
+    await renderLocked(s);
+    return;
+  }
+  if (!req.rows.length) {
+    app.append(
+      el("p", { textContent: fill(TEXTS.pkNone, { site: req.site }) }),
+      el("button", { type: "button", className: "primary", textContent: TEXTS.pkToBrowserOnly, onclick: async () => { await answer("browser"); window.close(); } }),
+    );
+    return;
+  }
+  let picked = req.rows[0].id;
+  const list = el("ul", { className: "pk", role: "radiogroup", ariaLabel: TEXTS.pkGetTitle });
+  for (const row of req.rows) {
+    const made = new Date(row.createdAt).toLocaleDateString("de", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const item = el("li", {
+      className: "row", role: "radio", tabIndex: 0, ariaChecked: String(row.id === picked),
+      onclick: () => { picked = row.id; list.querySelectorAll("li").forEach((li) => li.setAttribute("aria-checked", String(li === item))); },
+    }, el("div", { className: "nm" }, el("span", { className: "tile tone-indigo", textContent: (req.site[0] ?? "?").toUpperCase(), ariaHidden: "true" }),
+      el("span", { className: "names" }, el("span", { textContent: row.userName || req.site }), el("small", { textContent: fill(TEXTS.pkMadeOn, { date: made, device: row.createdOn }) }))));
+    list.append(item);
+  }
+  app.append(
+    list,
+    el("button", {
+      type: "button", className: "primary", textContent: TEXTS.pkSignIn,
+      onclick: async () => {
+        await answer("use", picked);
+        app.replaceChildren(head(s, TEXTS.pkGetTitle), el("p", { className: "ok", textContent: TEXTS.pkDone }),
+          el("button", { type: "button", className: "primary", textContent: TEXTS.pkFinish, onclick: () => window.close() }));
+        setTimeout(() => window.close(), 1500);
+      },
+    }),
+    el("button", { type: "button", textContent: TEXTS.pkOtherWay, onclick: async () => { await answer("browser"); window.close(); } }),
+    el("p", { className: "fine", textContent: TEXTS.pkOtherWayHint }),
+  );
+}
+
 async function render(): Promise<void> {
   const s = await ask<StateAnswer>({ kind: "state" });
+  if (passkeyReq && s.lock !== "unpaired") return renderPasskey(s, passkeyReq);
   app.replaceChildren(head(s));
   if (s.removed) {
     app.append(

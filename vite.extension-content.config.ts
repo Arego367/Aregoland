@@ -1,11 +1,15 @@
 /**
- * The extension's content script (597ax) — built on its own, because a content
+ * The extension's content scripts — built on their own, because a content
  * script is one classic script: no `import`, no shared chunks. Library mode,
  * IIFE, into the same `dist-extension/build` as the rest (run after
- * `vite.extension.config.ts`, which empties the folder).
+ * `vite.extension.config.ts`, which empties the folder). One build per script,
+ * picked by `AREGOLAND_CONTENT_ENTRY`: `content` (597ax, the fill card) and
+ * `webauthn-page` (597cv, the page's own world).
  */
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
+
+const entry = process.env.AREGOLAND_CONTENT_ENTRY ?? "content";
 
 export default defineConfig({
   root: resolve(import.meta.dirname, "extension/src"),
@@ -19,10 +23,10 @@ export default defineConfig({
     minify: false,
     sourcemap: false,
     lib: {
-      entry: resolve(import.meta.dirname, "extension/src/content.ts"),
+      entry: resolve(import.meta.dirname, `extension/src/${entry}.ts`),
       formats: ["iife"],
-      name: "AregolandFill",
-      fileName: () => "content.js",
+      name: entry === "content" ? "AregolandFill" : "AregolandWebauthn",
+      fileName: () => `${entry}.js`,
     },
   },
 });

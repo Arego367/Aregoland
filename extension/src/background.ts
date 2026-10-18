@@ -10,13 +10,15 @@
 
 import { SealedStore, type KV, type LockState, type DeviceKey, type SealedState } from "./sealed-store";
 import { TEXTS } from "./texts";
-import type { FillAnswer, PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
+import type { FillAnswer, PairCodeAnswer, PairQrAnswer, PasskeyPromptAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
 import { fillLogin } from "./fill-login";
 import type { FieldKind } from "./fields";
 import type { ContentRequest, SuggestAnswer, SuggestRow, TakeAnswer as CsTakeAnswer } from "./content-protocol";
 import { base32Decode } from "@/app/lib/passwords/base32";
 import { totp, totpSecondsLeft } from "@/app/lib/passwords/totp";
 import { entryMatches } from "@/app/lib/passwords/domain-match";
+import { assertion, clientDataJSON, fromB64url, rpIdAllowed, toB64url } from "@/app/lib/passwords/webauthn";
+import type { VaultPasskey } from "@/app/lib/passwords/passkeys";
 import type { EngineCall, TakeAnswer } from "./engine-protocol";
 import type { EngineEvent } from "./engine";
 import type { VaultAnchor, VaultItem, VaultSnapshot } from "@/app/lib/passwords/vault-material";
@@ -258,6 +260,9 @@ async function answer(req: Request): Promise<unknown> {
         return { ok: false, reason: "failed" } satisfies FillAnswer;
       }
     }
+    case "passkey-request":
+    case "passkey-answer":
+      return answerPasskey(req);
     case "wipe":
       await stopEngine().catch(() => {});
       await store.wipe();
@@ -329,6 +334,131 @@ async function answerContent(req: ContentRequest, page: { host: string; tabId: n
 }
 
 const CONTENT_KINDS = new Set(["cs-suggest", "cs-take", "cs-open"]);
+
+// ── passkeys on the PC (597cv) ──────────────────────────────────────────────
+
+/** A page's passkey request while the person decides in the window. */
+interface PendingPasskey {
+  kind: "get" | "create";
+  port: chrome.runtime.Port;
+  rpId: string;
+  origin: string;
+  challenge: string;
+  allow: string[];
+  windowId?: number;
+  done: boolean;
+}
+const pendingPasskeys = new Map<string, PendingPasskey>();
+
+function settle(reqId: string, answer: Record<string, unknown>): void {
+  const p = pendingPasskeys.get(reqId);
+  if (!p || p.done) return;
+  p.done = true;
+  pendingPasskeys.delete(reqId);
+  try {
+    p.port.postMessage(answer);
+  } catch {
+    /* the page is gone */
+  }
+}
+
+/** The vault's passkeys a page may use: the rpId allowed for the page, the same rpId, in `allow` if the page names any. */
+async function passkeysFor(rpId: string, allow: string[]): Promise<VaultPasskey[] | null> {
+  if ((await store.lockState()) !== "unlocked") return null;
+  const snap = (await store.read())?.snapshot as VaultSnapshot | undefined;
+  return (snap?.passkeys ?? []).filter((pk) => pk.rpId === rpId.toLowerCase() && (!allow.length || allow.includes(pk.id)));
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "passkey" || !port.sender || port.sender.id !== chrome.runtime.id) return;
+  const page = pageOf(port.sender);
+  let origin = "";
+  try {
+    origin = port.sender.url ? new URL(port.sender.url).origin : "";
+  } catch {
+    origin = "";
+  }
+  port.onMessage.addListener((raw) => {
+    void (async () => {
+      const m = raw as { kind?: string; rpId?: string; challenge?: string; allow?: unknown };
+      const rpId = typeof m.rpId === "string" ? m.rpId.toLowerCase() : "";
+      const lock = await store.lockState();
+      // Unpaired, no web page, or an rpId the page may not use: the browser takes it, as if we were not there.
+      if (lock === "unpaired" || !page || !origin.startsWith("https://") || !rpIdAllowed(rpId, page.host)) {
+        port.postMessage(m.kind === "create" ? { pass: true } : { ok: false });
+        return;
+      }
+      const allow = Array.isArray(m.allow) ? m.allow.filter((x): x is string => typeof x === "string") : [];
+      if (m.kind === "get") {
+        const mine = await passkeysFor(rpId, allow);
+        // Unlocked and nothing for this site: no window at all.
+        if (mine && !mine.length) { port.postMessage({ ok: false }); return; }
+      } else if (m.kind !== "create") {
+        port.postMessage({ ok: false });
+        return;
+      }
+      const reqId = crypto.randomUUID();
+      const pending: PendingPasskey = { kind: m.kind, port, rpId, origin, challenge: typeof m.challenge === "string" ? m.challenge : "", allow, done: false };
+      pendingPasskeys.set(reqId, pending);
+      port.onDisconnect.addListener(() => {
+        pendingPasskeys.delete(reqId);
+        if (pending.windowId !== undefined) void chrome.windows.remove(pending.windowId).catch(() => {});
+      });
+      const win = await chrome.windows.create({ url: chrome.runtime.getURL(`popup.html?passkey=${reqId}`), type: "popup", width: 380, height: 560 });
+      pending.windowId = win.id;
+    })();
+  });
+});
+
+// The window closed without a decision: a sign-in goes on to the browser, a creation too.
+chrome.windows.onRemoved.addListener((windowId) => {
+  for (const [reqId, p] of pendingPasskeys) {
+    if (p.windowId === windowId) settle(reqId, p.kind === "create" ? { pass: true } : { ok: false });
+  }
+});
+
+async function answerPasskey(req: Extract<Request, { kind: "passkey-request" | "passkey-answer" }>): Promise<unknown> {
+  const p = pendingPasskeys.get(req.reqId);
+  if (!p) return { ok: false, gone: true } satisfies PasskeyPromptAnswer;
+  if (req.kind === "passkey-request") {
+    const lock = await store.lockState();
+    const rows = (await passkeysFor(p.rpId, p.allow)) ?? [];
+    return {
+      ok: true,
+      kind: p.kind,
+      site: p.rpId,
+      locked: lock !== "unlocked",
+      rows: rows.map((r) => ({ id: r.id, userName: r.userName, createdAt: r.createdAt, createdOn: r.createdOn })),
+    } satisfies PasskeyPromptAnswer;
+  }
+  // passkey-answer
+  if (p.kind === "create") {
+    settle(req.reqId, req.choice === "cancel" ? { cancel: true } : { pass: true });
+    return { ok: true };
+  }
+  if (req.choice !== "use" || !req.id) {
+    settle(req.reqId, { ok: false });
+    return { ok: true };
+  }
+  const mine = await passkeysFor(p.rpId, p.allow);
+  const pk = mine?.find((x) => x.id === req.id);
+  if (!pk) return { ok: false };
+  const clientData = clientDataJSON("webauthn.get", fromB64url(p.challenge), p.origin);
+  // The person picked it in our window while the extension was unlocked: user verified.
+  const a = await assertion(pk.rpId, pk.privateKey, clientData, true);
+  await store.touch();
+  settle(req.reqId, {
+    ok: true,
+    credential: {
+      id: pk.id,
+      clientDataJSON: toB64url(clientData),
+      authenticatorData: toB64url(a.authenticatorData),
+      signature: toB64url(a.signature),
+      userHandle: pk.userHandle,
+    },
+  });
+  return { ok: true };
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 597ax: a content script (same id, a web page's url) reaches only its own

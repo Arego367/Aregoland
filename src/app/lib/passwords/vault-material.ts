@@ -22,6 +22,7 @@
  */
 
 import type { PasswordEntry } from "./entries";
+import type { VaultPasskey } from "./passkeys";
 
 export const VAULT_ROOM_PREFIX = "vtrtc:";
 
@@ -90,6 +91,8 @@ export interface VaultSnapshot {
   filters?: VaultSnapshotFilter[];
   /** 597aw: built-in filters taken out of the menu. */
   hiddenFilters?: string[];
+  /** 597cv: the passkeys — the extension signs in with them (it never makes or changes one). */
+  passkeys?: VaultPasskey[];
 }
 
 export function vaultItems(entries: PasswordEntry[]): VaultItem[] {

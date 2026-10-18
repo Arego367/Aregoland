@@ -2,6 +2,7 @@ import { test, expect, chromium, type Page, type BrowserContext } from "@playwri
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { join, resolve } from "node:path";
 
 /**
@@ -285,6 +286,100 @@ test("pair, set the PIN, receive the vault, see a new entry arrive", async ({ br
   expect(win.url()).toContain("popup.html?tab=");
   await expect(win.getByRole("button", { name: "Entsperren" })).toBeVisible();
   await win.close();
+  // Unlock again for the passkey part.
+  await pop.goto(`chrome-extension://${extId}/popup.html`);
+  await pop.locator("#pin").fill("246810");
+  await pop.getByRole("button", { name: "Entsperren" }).click();
+  await expect(pop.locator("header .chip")).toHaveText(/^entsperrt/);
+
+  // ── passkeys on the PC (597cv) ──
+  const pk = await phone.evaluate(async () => {
+    const { makePasskeyKey } = await import("/src/app/lib/passwords/webauthn.ts");
+    const { addPasskey } = await import("/src/app/lib/passwords/passkeys.ts");
+    const { loadPasswordEntries } = await import("/src/app/lib/passwords/entries.ts");
+    const gh = loadPasswordEntries().find((e) => e.name === "GitHub")!;
+    const key = await makePasskeyKey();
+    addPasskey({ id: key.credentialId, entryId: gh.id, rpId: "github.com", userName: "aras-wilkat", userHandle: "dXNlci0x", privateKey: key.privateJwk, createdAt: "2026-10-02T10:00:00Z", createdOn: "Pixel 8" });
+    return { id: key.credentialId, x: key.publicJwk.x!, y: key.publicJwk.y! };
+  });
+  const page = '<!doctype html><title>login</title><p>login</p>';
+  for (const host of ["login.github.com", "github.com.evil.example"]) {
+    await extCtx!.route(`https://${host}/**`, (route) => route.fulfill({ contentType: "text/html", body: page }));
+  }
+  const ask = (p: import("@playwright/test").Page, rpId: string, kind: "get" | "create" = "get") => p.evaluate(async ([rp, k]) => {
+    const challenge = new Uint8Array([7, 7, 7, 1, 2, 3, 4, 5]);
+    const b64 = (b: ArrayBuffer | null) => (b ? btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : null);
+    try {
+      if (k === "create") {
+        await navigator.credentials.create({ publicKey: { challenge, rp: { id: rp, name: "x" }, user: { id: new Uint8Array([1]), name: "a", displayName: "a" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }], timeout: 3000 } });
+        return { created: true };
+      }
+      const c = (await navigator.credentials.get({ publicKey: { challenge, rpId: rp, allowCredentials: [], timeout: 3000 } })) as PublicKeyCredential;
+      const r = c.response as AuthenticatorAssertionResponse;
+      return { id: c.id, isPkc: c instanceof PublicKeyCredential, clientDataJSON: b64(r.clientDataJSON), authenticatorData: b64(r.authenticatorData), signature: b64(r.signature), userHandle: b64(r.userHandle) };
+    } catch (e) {
+      return { error: (e as DOMException).name };
+    }
+  }, [rpId, kind] as const);
+  // The phone's new passkey reaches the extension with the next snapshot.
+  await expect.poll(async () => pop.evaluate(async () => {
+    const v = (await chrome.runtime.sendMessage({ kind: "vault" })) as { ok: boolean };
+    return v.ok;
+  }), { timeout: 30_000 }).toBe(true);
+  await site.goto("https://login.github.com/");
+  let result: Record<string, unknown> = {};
+  await expect.poll(async () => {
+    const opened = extCtx!.waitForEvent("page", { timeout: 4000 }).catch(() => null);
+    const pending = ask(site, "github.com");
+    const prompt = await opened;
+    if (!prompt) { await pending; return false; }
+    await expect(prompt.getByRole("heading", { name: "Mit Passkey anmelden" })).toBeVisible();
+    await expect(prompt.getByText("github.com fragt nach einem Passkey.")).toBeVisible();
+    await expect(prompt.getByText("aras-wilkat")).toBeVisible();
+    await expect(prompt.getByText("angelegt 02.10.2026 auf Pixel 8")).toBeVisible();
+    await prompt.getByRole("button", { name: "Anmelden", exact: true }).click();
+    result = await pending;
+    return true;
+  }, { timeout: 40_000, intervals: [2000] }).toBe(true);
+  expect(result.id).toBe(pk.id);
+  expect(result.isPkc).toBe(true);
+  const fromB64 = (t: string) => Buffer.from(t.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  const cd = JSON.parse(fromB64(result.clientDataJSON as string).toString());
+  expect(cd).toMatchObject({ type: "webauthn.get", origin: "https://login.github.com", challenge: "BwcHAQIDBAU" });
+  const ad = fromB64(result.authenticatorData as string);
+  expect(ad.subarray(0, 32).equals(createHash("sha256").update("github.com").digest())).toBe(true);
+  const pub = createPublicKey({ key: { kty: "EC", crv: "P-256", x: pk.x, y: pk.y }, format: "jwk" });
+  const signed = Buffer.concat([ad, createHash("sha256").update(fromB64(result.clientDataJSON as string)).digest()]);
+  expect(verify("sha256", signed, pub, fromB64(result.signature as string))).toBe(true);
+  expect(result.userHandle).toBe("dXNlci0x");
+
+  // „Anders anmelden": the request goes on to the browser (which has nothing here and refuses).
+  {
+    const opened = extCtx!.waitForEvent("page");
+    const pending = ask(site, "github.com");
+    const prompt = await opened;
+    await prompt.getByRole("button", { name: "Anders anmelden" }).click();
+    expect((await pending).error).toBeTruthy();
+  }
+  // Creating: the window says it, „Abbrechen" refuses as a browser does.
+  {
+    const opened = extCtx!.waitForEvent("page");
+    const pending = ask(site, "github.com", "create");
+    const prompt = await opened;
+    await expect(prompt.getByRole("heading", { name: "Neuer Passkey" })).toBeVisible();
+    await expect(prompt.getByText("Neue Passkeys legst du am Handy an.", { exact: false })).toBeVisible();
+    await prompt.getByRole("button", { name: "Abbrechen" }).click();
+    expect((await pending).error).toBe("NotAllowedError");
+  }
+  // A look-alike site asking for github.com: no window of ours at all.
+  await site.goto("https://github.com.evil.example/");
+  let windowOpened = false;
+  const watch = (p: import("@playwright/test").Page) => { if (p.url().includes("passkey=")) windowOpened = true; };
+  extCtx!.on("page", watch);
+  expect((await ask(site, "github.com")).error).toBeTruthy();
+  await site.waitForTimeout(800);
+  extCtx!.off("page", watch);
+  expect(windowOpened).toBe(false);
   await site.close();
 
   // Nothing readable at rest: no password, no note in the extension's storage.

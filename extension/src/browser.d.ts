@@ -55,6 +55,21 @@ declare namespace chrome {
   }
   // 597ax: the window opened from the fill card, as a small window of its own.
   namespace windows {
-    function create(details: { url: string; type: "popup" | "normal"; width?: number; height?: number }): Promise<unknown>;
+    function create(details: { url: string; type: "popup" | "normal"; width?: number; height?: number }): Promise<{ id?: number }>;
+    function remove(windowId: number): Promise<void>;
+    const onRemoved: { addListener(cb: (windowId: number) => void): void };
+  }
+  // 597cv: a passkey request holds a port open while the person decides in the window.
+  namespace runtime {
+    interface Port {
+      name: string;
+      sender?: MessageSender;
+      postMessage(message: unknown): void;
+      disconnect(): void;
+      onMessage: { addListener(cb: (message: unknown) => void): void };
+      onDisconnect: { addListener(cb: () => void): void };
+    }
+    function connect(info: { name: string }): Port;
+    const onConnect: { addListener(cb: (port: Port) => void): void };
   }
 }
