@@ -1,0 +1,10 @@
+--- a/src/app/lib/server-base.ts
++++ b/src/app/lib/server-base.ts
+@@ -60,7 +60,6 @@
+ export function isEmbeddedShell(): boolean {
+   if (typeof window === 'undefined') return false;
+   if (!isTauri()) return false;
+-  if (window.location.protocol === 'tauri:') return true;
+   const host = window.location.hostname;
+   if (BACKEND_ORIGIN_HOSTS.has(window.location.host)) return false;
+   if (host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;

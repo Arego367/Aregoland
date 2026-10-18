@@ -49,12 +49,18 @@ const BACKEND_ORIGIN_HOSTS = new Set([
  * - Reiner Browser/PWA: `isTauri()` falsch → immer `false` (location = Backend).
  * - Alte Remote-Hülle (lädt app.aregoland.eu): Host IST Backend → `false`.
  * - Eingebettete Hülle (Origin tauri.localhost o.ä.): `true`.
+ * - WebKit-Hülle (Linux, macOS): Origin `tauri://localhost` — der Hostname ist
+ *   dort schlicht `localhost`. Das eigene Schema entscheidet, nicht der Name:
+ *   immer `true` (3406o — vorher hielt sich die Linux-App für einen
+ *   Entwickler-Rechner, sprach ihr lokales Bündel statt den Server an und kam
+ *   nie online).
  * - Lokale IP / `localhost` beim Entwickeln: als Backend behandelt (`false`),
  *   damit `tauri dev` / Dev-Server unverändert same-origin sprechen.
  */
 export function isEmbeddedShell(): boolean {
   if (typeof window === 'undefined') return false;
   if (!isTauri()) return false;
+  if (window.location.protocol === 'tauri:') return true;
   const host = window.location.hostname;
   if (BACKEND_ORIGIN_HOSTS.has(window.location.host)) return false;
   if (host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;

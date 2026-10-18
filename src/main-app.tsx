@@ -287,11 +287,13 @@
   // Hauptseiten (aregoland.eu/.de/.com) cachen sich keine App-Shell ein.
   {
     const host = self.location.hostname;
-    const isAppDomain =
+    // 3406o: the WebKit shell (Linux, macOS) lies on `tauri://localhost` —
+    // `localhost` by name, but the embedded bundle, not a dev server.
+    const isAppDomain = self.location.protocol !== "tauri:" && (
       host.startsWith("app.") ||
       host.startsWith("dev.") ||
       host === "localhost" ||
-      /^\d+\.\d+\.\d+\.\d+$/.test(host);
+      /^\d+\.\d+\.\d+\.\d+$/.test(host));
     // Service-Worker NICHT im eingebetteten Bundle (Weg A, Origin tauri.localhost):
     // die Shell liegt lokal, ein Precache/Netz-first-Navigations-SW ist unnötig
     // und der Push läuft nativ (FCM), nicht über den Web-Push-SW.
