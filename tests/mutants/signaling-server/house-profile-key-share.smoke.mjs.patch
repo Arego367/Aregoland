@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -22787,7 +22787,7 @@
+       // (`auth_identity` on its person's line) is not in `onlineUsers`. Without
+       // this it never got a chat key, and every message stayed unreadable
+       // („Noch keine Nachrichten“ while the writer had the chat open).
+-      if (sendToIdentityLines(String(target_user_id), msg) > 0) { delivered = true; schluesselKopien++; }
++      void 0;
+       hausRelay.count('key_share', msg.length, schluesselKopien); // 3217ce
+       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Sender teilt den
+       // Sender-Key beim nächsten gemeinsamen Online-Fenster erneut.

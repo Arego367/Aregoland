@@ -22783,6 +22783,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           if (ws.readyState === 1) { ws.send(msg); delivered = true; schluesselKopien++; }
         }
       }
+      // 2957dn: like `/space-sync` (3382ag) — a member that is a Haus profile
+      // (`auth_identity` on its person's line) is not in `onlineUsers`. Without
+      // this it never got a chat key, and every message stayed unreadable
+      // („Noch keine Nachrichten“ while the writer had the chat open).
+      if (sendToIdentityLines(String(target_user_id), msg) > 0) { delivered = true; schluesselKopien++; }
       hausRelay.count('key_share', msg.length, schluesselKopien); // 3217ce
       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Sender teilt den
       // Sender-Key beim nächsten gemeinsamen Online-Fenster erneut.
@@ -22993,6 +22998,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           if (ws.readyState === 1) { ws.send(msg); anfrageKopien++; }
         }
       }
+      // 2957dn: a founder carried as a Haus profile gets the ask tagged for it.
+      anfrageKopien += sendToIdentityLines(String(founder_id), msg);
       hausRelay.count('sync_request', msg.length, anfrageKopien); // 3217ce
       // Nicht puffern — Sync-Requests nur wenn Founder online
 
