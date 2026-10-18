@@ -994,10 +994,6 @@ else if (process.env.SUPPORT_INTAKE_STUB === '1') console.warn('[support] SUPPOR
 // answers nothing without it. Its own token, not AREGOLAND_ADMIN_TOKEN: it can
 // store a reply for a ticket and nothing else.
 const SUPPORT_REPLY_TOKEN = process.env.SUPPORT_REPLY_TOKEN || '';
-// 3400at — CC's token for the age-rating floor door alone (POST/DELETE
-// /admin/space-fsk-floor): CC sets the floor when Aras said yes to a page
-// report. Not AREGOLAND_ADMIN_TOKEN; empty → only the admin token opens it.
-const FSK_FLOOR_TOKEN = process.env.FSK_FLOOR_TOKEN || '';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 // 2648af removed the old bot writes; since 2729 the server writes exactly one
 // thing to Forgejo again: the support window's issue in SUPPORT_INTAKE_REPO
@@ -17313,7 +17309,6 @@ function pageReportRoutes(checkAdminAuth) {
     takeRateSlot,
     founderOf: (spaceId) => getSpaceFounderId(spaceId),
     // 3400at: CC's own token for this one door (Aras' yes on a page report), and the house's levels now.
-    floorTokenOk: (req) => !!FSK_FLOOR_TOKEN && bearerMatches(req.headers['authorization'], FSK_FLOOR_TOKEN, timingSafeEqual),
     currentLevels: (spaceId) => spaceBaseFskLevels(spaceId),
     // A wake-up only: the founder's app reads the statement with his signed FSK status.
     tellFounder: (deviceId, frame) => {

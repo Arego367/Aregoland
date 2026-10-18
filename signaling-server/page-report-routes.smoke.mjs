@@ -63,7 +63,6 @@ const routes = createPageReportRoutes({
   checkAdminAuth: (req) => (req.headers.authorization === `Bearer ${ADMIN}` ? { ok: true } : { ok: false, status: 403, error: 'forbidden' }),
   supportForgejo: () => ({ base: 'http://forgejo.invalid', repo: 'a/b', token: 't', fetchFn: fakeFetch }),
   founderOf: (id) => (id === 'space-1' ? 'AC-founder' : null),
-  floorTokenOk: (req) => req.headers.authorization === 'Bearer cc-floor',
   currentLevels: (id) => (id === 'space-3' ? [6, 12, 16, 18] : id === 'space-4' ? [16, 18] : [18]),
   tellFounder: (dev, frame) => told.push({ dev, frame }),
 });
@@ -132,13 +131,13 @@ ok((await post('/admin/space-fsk-floor', { ...floorBody, level: 6, from: 16 }, {
 const lift = await fetch(`${base}/admin/space-fsk-floor/space-1`, { method: 'DELETE', headers: { Authorization: `Bearer ${ADMIN}` } });
 ok(lift.status === 200 && aregolandFskFloor(db, 'space-1') === null, 'the floor lifts again');
 
-// 3400at — CC's own narrow token, `from` read from the house.
-const cc = { Authorization: 'Bearer cc-floor' };
-const viaCc = await post('/admin/space-fsk-floor', { space_id: 'space-3', level: 16, category: 'inappropriate', reason: 'Nach einer Meldung.', by_report: true }, cc);
-ok(viaCc.status === 200 && (await viaCc.json()).floor?.from === 6, 'CC\'s token sets the floor; `from` is the house\'s lowest level now');
-ok((await post('/admin/space-fsk-floor', { space_id: 'space-4', level: 16, category: 'other', reason: 'x' }, cc)).status === 409, 'a house already at that level is not raised (409)');
-ok((await post('/admin/space-fsk-floor', { space_id: 'space-3', level: 18, category: 'other', reason: 'x' }, { Authorization: 'Bearer falsch' })).status === 403, 'a wrong token opens nothing');
-ok((await fetch(`${base}/admin/space-fsk-floor/space-3`, { method: 'DELETE', headers: cc })).status === 200, 'CC\'s token lifts it too');
+// 3400at/3400bi — `from` read from the house; only the admin token, never CC.
+const adm = { Authorization: `Bearer ${ADMIN}` };
+const noFrom = await post('/admin/space-fsk-floor', { space_id: 'space-3', level: 16, category: 'inappropriate', reason: 'Nach einer Meldung.', by_report: true }, adm);
+ok(noFrom.status === 200 && (await noFrom.json()).floor?.from === 6, 'without `from` it is the house\'s lowest level now');
+ok((await post('/admin/space-fsk-floor', { space_id: 'space-4', level: 16, category: 'other', reason: 'x' }, adm)).status === 409, 'a house already at that level is not raised (409)');
+ok((await post('/admin/space-fsk-floor', { space_id: 'space-3', level: 18, category: 'other', reason: 'x' }, { Authorization: 'Bearer cc-floor' })).status === 403, 'no second token opens it (3400bi: CC sets no age rating)');
+ok((await fetch(`${base}/admin/space-fsk-floor/space-3`, { method: 'DELETE', headers: adm })).status === 200, 'the admin token lifts it');
 
 server.close();
 rmSync(dir, { recursive: true, force: true });
