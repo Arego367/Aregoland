@@ -52,6 +52,10 @@ const setup = () => {
 };
 setup();
 
+// The manager first, as the app loads it: importing `moments.ts` first runs
+// into the import cycle around `circle-receipts.ts` (`__name is not a function`,
+// see `circle-receipt-queues.ts`).
+await import("../src/app/lib/p2p-manager.ts");
 const M = await import("../src/app/lib/moments.ts");
 const { readAllArchivedMoments, archiveMoments, readArchivedMoment } = await import("../src/app/lib/moment-archive.ts");
 const SC = await import("../src/app/lib/share-consent.ts");

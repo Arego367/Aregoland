@@ -16,6 +16,8 @@ import {
   GripVertical,
   Heart,
   Image as ImageIcon,
+  Phone,
+  Video,
   Link as LinkIcon,
   ListChecks,
   ListTodo,
@@ -42,6 +44,8 @@ import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import NoticeBox from "./NoticeBox";
+import Breadcrumb from "./Breadcrumb";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import StatusCard from "./StatusCard";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
@@ -214,6 +218,11 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import type { TaskList } from "@/app/types";
 import {
   MOMENTS_EVENT,
+  readArchivedMomentsOfActiveProfile,
+  readArchivedMomentNow,
+  setOwnArchivedMomentHeart,
+  addOwnArchivedMomentComment,
+  removeArchivedMomentLocal,
   activeHearts,
   addOwnMoment,
   addOwnMomentComment,
@@ -1000,31 +1009,44 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (auch auf dem Gerät, an dem er entstand). Die Gruppen-Trennung bleibt: die
   // Empfänger-Prüfung darunter ist unverändert, und meine eigenen Geräte stehen
   // nie in einer Empfänger-Liste.
+  /**
+   * Gehört dieser Moment in DIESE Gruppe? Eine Regel für den warmen Feed und —
+   * seit 1490bc — den kalten Bestand im Fenster „Alle Momente".
+   */
+  const groupRoundDevices = useMemo(() => {
+    const cache = new Map<string, Set<string>>();
+    return (chatId: string) => {
+      let set = cache.get(chatId);
+      if (!set) { set = new Set([...(groupFoldedDevicesById[chatId] ?? []), ...ownDeviceIds]); cache.set(chatId, set); }
+      return set;
+    };
+  }, [groupFoldedDevicesById, ownDeviceIds]);
+  const momentInGroup = useCallback((m: Moment, chatId: string): boolean => {
+    const devices = groupRoundDevices(chatId);
+    if (m.family) {
+      // Alt-Bestand: ein früherer Familien-Moment. Er bleibt sichtbar, aber
+      // nur in der Gruppe, in der er entstanden ist — erkannt am Alt-Präfix
+      // der Kennung (`fg-`) und daran, dass der Autor in ihrer Mitglieder-
+      // Runde liegt. Nach Autor-Zugehörigkeit gefiltert, NICHT nach Empfängern
+      // (ein Kind getrennter Eltern sendete an die Vereinigung mehrerer
+      // Familien). Nie in einer anderen Gruppe → 609cc bleibt dicht.
+      return isLegacyFamilyGroupId(chatId) && devices.has(m.authorDeviceId);
+    }
+    // Die Kennung ist beim Empfang gegen die Mitgliedschaft des Autors
+    // geprüft (`moments.ts`), beim eigenen Post und beim Geräte-Abgleich
+    // stammt sie von mir selbst — hier zählt sie ohne weitere Bedingung.
+    if (m.groupId) return m.groupId === chatId;
+    if (!devices.has(m.authorDeviceId)) return false;
+    const recipients = m.recipients ?? [];
+    return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
+  }, [groupRoundDevices]);
   const groupMomentsById = useMemo(() => {
     const map: Record<string, Moment[]> = {};
     for (const chat of allGroups) {
-      const devices = new Set([...(groupFoldedDevicesById[chat.id] ?? []), ...ownDeviceIds]);
-      map[chat.id] = snapshot.moments.filter((m) => {
-        if (m.family) {
-          // Alt-Bestand: ein früherer Familien-Moment. Er bleibt sichtbar, aber
-          // nur in der Gruppe, in der er entstanden ist — erkannt am Alt-Präfix
-          // der Kennung (`fg-`) und daran, dass der Autor in ihrer Mitglieder-
-          // Runde liegt. Nach Autor-Zugehörigkeit gefiltert, NICHT nach Empfängern
-          // (ein Kind getrennter Eltern sendete an die Vereinigung mehrerer
-          // Familien). Nie in einer anderen Gruppe → 609cc bleibt dicht.
-          return isLegacyFamilyGroupId(chat.id) && devices.has(m.authorDeviceId);
-        }
-        // Die Kennung ist beim Empfang gegen die Mitgliedschaft des Autors
-        // geprüft (`moments.ts`), beim eigenen Post und beim Geräte-Abgleich
-        // stammt sie von mir selbst — hier zählt sie ohne weitere Bedingung.
-        if (m.groupId) return m.groupId === chat.id;
-        if (!devices.has(m.authorDeviceId)) return false;
-        const recipients = m.recipients ?? [];
-        return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
-      });
+      map[chat.id] = snapshot.moments.filter((m) => momentInGroup(m, chat.id));
     }
     return map;
-  }, [allGroups, groupFoldedDevicesById, ownDeviceIds, snapshot]);
+  }, [allGroups, momentInGroup, snapshot]);
 
   // Bestands-Momente: Gruppen-Kennung nachtragen (1076). Läuft bei jeder Änderung
   // an Gruppen oder Momenten und ist ein No-Op, sobald nichts mehr offen ist —
@@ -1185,6 +1207,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
   /**
+   * 1490bc: the open moment lies only in the COLD archive (opened from the
+   * window „Alle Momente"). Then `momentView` is the copy read from there, and
+   * heart, comment and withdrawal go through the archive's own paths.
+   */
+  const [momentViewArchived, setMomentViewArchived] = useState(false);
+  const openMoment = useCallback((m: Moment, archived: boolean) => {
+    setMomentViewArchived(archived);
+    setMomentView(m);
+  }, []);
+  /** 1490bc: the window „Alle Momente" of the open group. */
+  const [momentsWindowOpen, setMomentsWindowOpen] = useState(false);
+  /**
+   * 1490bc: the open group's moments in the cold archive — read once when the
+   * group opens, again when the feed changes (the drain moves moments there)
+   * or an archived moment changed here. `null` = not read yet.
+   */
+  const [groupArchive, setGroupArchive] = useState<{ groupId: string; moments: Moment[]; failed: boolean } | null>(null);
+  const [archiveTick, setArchiveTick] = useState(0);
+  /** 1490bc: is this moment in the warm feed? Read at the moment of the action. */
+  const isWarmMoment = (id: string) => loadMoments().some((m) => m.id === id);
+  /**
    * Absage zu einer eigenen Handlung am Moment (1381). `where` sagt, unter
    * WELCHEM Knopf sie steht — in einer Ansicht mit Herz, Kommentar und
    * Zurückziehen wäre sonst nicht zu sehen, welcher gemeint ist
@@ -1263,6 +1306,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setMomentError(null);
       const me = meInGroup(moment.groupId); // 3301 (H5c)
       if (!me) return; // 3347g: not under the page in a profile's group
+      if (!isWarmMoment(moment.id)) {
+        // 1490bc: a moment that lies only in the archive — the same message, through the archive.
+        void setOwnArchivedMomentHeart(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, on).then(async (archived) => {
+          if ("blocked" in archived) {
+            setMomentError({ where: `heart:${moment.id}`, text: momentBlockedText(archived.blocked) });
+            return;
+          }
+          window.dispatchEvent(new CustomEvent("aregoland-send-moment-react", {
+            detail: { msg: archived.done, recipientDeviceIds: momentFanoutTargets(moment) },
+          }));
+          const fresh = await readArchivedMomentNow(moment.id);
+          if (fresh) setMomentView((cur) => (cur?.id === fresh.id ? fresh : cur));
+          setArchiveTick((n) => n + 1);
+        });
+        return;
+      }
       const result = setOwnMomentHeart(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, on);
       // Nichts gespeichert heißt: nichts gesendet. Ein Herz, das nur bei den
       // anderen ankäme, stünde hier beim nächsten Blick nicht da (1381).
@@ -1286,6 +1345,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setMomentError(null);
       const me = meInGroup(moment.groupId); // 3301 (H5c)
       if (!me) return false; // 3347g: not under the page in a profile's group
+      if (!isWarmMoment(moment.id)) {
+        // 1490bc: through the archive, see the heart above.
+        return addOwnArchivedMomentComment(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, text).then(async (archived) => {
+          if ("blocked" in archived) {
+            if (archived.blocked !== "empty") setMomentError({ where: `comment:${moment.id}`, text: momentBlockedText(archived.blocked) });
+            return false;
+          }
+          window.dispatchEvent(new CustomEvent("aregoland-send-moment-comment", {
+            detail: { msg: archived.done, recipientDeviceIds: momentFanoutTargets(moment) },
+          }));
+          const fresh = await readArchivedMomentNow(moment.id);
+          if (fresh) setMomentView((cur) => (cur?.id === fresh.id ? fresh : cur));
+          setArchiveTick((n) => n + 1);
+          return true;
+        });
+      }
       const result = addOwnMomentComment(moment.id, { deviceId: me, name: ownShareableNameAs(me) }, text);
       if ("blocked" in result) {
         // `empty` ist kein Fehler — da war schlicht nichts zu senden.
@@ -1320,21 +1395,33 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // durch, läge der Moment hier weiter, während er bei allen anderen
       // verschwindet — und zurückziehen ließe er sich nie wieder.
       setMomentError(null);
+      const sendRevoke = () => {
+        const msg: MomentRevokeMessage = {
+          _t: "moment_revoke",
+          momentId: moment.id,
+          authorDeviceId: moment.authorDeviceId,
+          deletedAt: new Date().toISOString(),
+        };
+        window.dispatchEvent(
+          new CustomEvent("aregoland-send-moment-revoke", {
+            detail: { msg, recipientDeviceIds: Array.from(ids), groupId: moment.groupId },
+          }),
+        );
+      };
+      if (!isWarmMoment(moment.id)) {
+        // 1490bc: a moment that lies only in the archive — taken away there first, then out (1381).
+        return removeArchivedMomentLocal(moment.id).then((ok) => {
+          if (!ok) { setMomentError({ where: `revoke:${moment.id}`, text: momentBlockedText("gone") }); return false; }
+          sendRevoke();
+          setArchiveTick((n) => n + 1);
+          return true;
+        });
+      }
       if (!removeMomentLocal(moment.id)) {
         setMomentError({ where: `revoke:${moment.id}`, text: momentBlockedText("storage") });
         return false;
       }
-      const msg: MomentRevokeMessage = {
-        _t: "moment_revoke",
-        momentId: moment.id,
-        authorDeviceId: moment.authorDeviceId,
-        deletedAt: new Date().toISOString(),
-      };
-      window.dispatchEvent(
-        new CustomEvent("aregoland-send-moment-revoke", {
-          detail: { msg, recipientDeviceIds: Array.from(ids), groupId: moment.groupId },
-        }),
-      );
+      sendRevoke();
       return true;
     },
     [identity, meInGroup, recipientDevicesOf, ownDeviceIds, momentBlockedText],
@@ -1356,22 +1443,34 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // Wie beim eigenen Rückzug: erst hier weg, dann hinaus (1381).
       setMomentError(null);
       dropMomentFromPending(moment.id);
+      const sendRemoval = () => {
+        const msg: MomentRevokeMessage = {
+          _t: "moment_revoke",
+          momentId: moment.id,
+          authorDeviceId: moment.authorDeviceId,
+          deletedAt: new Date().toISOString(),
+          removedBy: { name: ownShareableNameAs(meInGroup(moment.groupId)) },
+        };
+        window.dispatchEvent(
+          new CustomEvent("aregoland-send-moment-revoke", {
+            detail: { msg, recipientDeviceIds: momentFanoutTargets(moment), groupId: moment.groupId },
+          }),
+        );
+      };
+      if (!isWarmMoment(moment.id)) {
+        // 1490bc: the founder removes a moment that lies only in the archive.
+        return removeArchivedMomentLocal(moment.id).then((ok) => {
+          if (!ok) { setMomentError({ where: `moderate:${moment.id}`, text: momentBlockedText("gone") }); return false; }
+          sendRemoval();
+          setArchiveTick((n) => n + 1);
+          return true;
+        });
+      }
       if (!removeMomentLocal(moment.id)) {
         setMomentError({ where: `moderate:${moment.id}`, text: momentBlockedText("storage") });
         return false;
       }
-      const msg: MomentRevokeMessage = {
-        _t: "moment_revoke",
-        momentId: moment.id,
-        authorDeviceId: moment.authorDeviceId,
-        deletedAt: new Date().toISOString(),
-        removedBy: { name: ownShareableNameAs(meInGroup(moment.groupId)) },
-      };
-      window.dispatchEvent(
-        new CustomEvent("aregoland-send-moment-revoke", {
-          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment), groupId: moment.groupId },
-        }),
-      );
+      sendRemoval();
       return true;
     },
     [identity, meInGroup, momentFanoutTargets, momentBlockedText],
@@ -1459,14 +1558,40 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // devices) — it is gone from the feed, so the sheet goes
   // too instead of showing a stale copy with heart and comment still live.
   useEffect(() => {
-    if (momentViewId && !snapshot.moments.some((m) => m.id === momentViewId)) setMomentView(null);
-  }, [momentViewId, snapshot.moments]);
+    // 1490bc: not for a moment opened from the archive — it was never in the feed.
+    if (momentViewId && !momentViewArchived && !snapshot.moments.some((m) => m.id === momentViewId)) setMomentView(null);
+  }, [momentViewId, momentViewArchived, snapshot.moments]);
 
   // 3110: Das Fenster einer Gruppe — der Weg in den Chat oben, darunter jeder
   // sichtbare Bereich als eigene Karte, „Gruppe verwalten" als letzte Karte.
   // Gibt es die Gruppe nicht mehr (entfernt, verlassen), schließt das Fenster
   // von selbst und der Kreis steht wieder da.
   const openGroup = openGroupId ? allGroups.find((c) => c.id === openGroupId) ?? null : null;
+  // 1490bc: a different group (or none) — the window „Alle Momente" belongs to the one it was opened in.
+  useEffect(() => { setMomentsWindowOpen(false); }, [openGroupId]);
+  // 1490bc: the open group's moments in the cold archive. Read when the group
+  // opens and again, a moment later, when the feed changed — the drain moves
+  // moments there on a write — or an archived moment changed here. Only while a
+  // group window is open: the Kreis list never reads the archive (**P10**).
+  useEffect(() => {
+    if (!openGroupId) { setGroupArchive(null); return; }
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const load = () => {
+      void readArchivedMomentsOfActiveProfile().then(
+        (all) => { if (alive) setGroupArchive({ groupId: openGroupId, moments: all.filter((m) => momentInGroup(m, openGroupId)), failed: false }); },
+        () => { if (alive) setGroupArchive({ groupId: openGroupId, moments: [], failed: true }); },
+      );
+    };
+    const later = () => { if (timer) clearTimeout(timer); timer = setTimeout(load, 1_000); };
+    load();
+    window.addEventListener(MOMENTS_EVENT, later);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(MOMENTS_EVENT, later);
+    };
+  }, [openGroupId, momentInGroup, archiveTick]);
   useEffect(() => {
     if (openGroupId && !openGroup) setOpenGroupId(null);
   }, [openGroupId, openGroup]);
@@ -1545,7 +1670,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       } else if (area === "moments") {
         sections.push(
           <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
-            onOpenMoment={(m) => setMomentView(m)}
+            olderOnly={gMoments.length === 0 && groupArchive?.groupId === chat.id && groupArchive.moments.length > 0}
+            onOpenMoment={(m) => openMoment(m, false)}
+            onOpenAll={() => setMomentsWindowOpen(true)}
             canShare={contribute} onShare={() => setComposeGroup(chat)}
             onHide={() => hideArea("moments")} groupName={chat.name} />,
         );
@@ -1600,13 +1727,28 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const unread = chat.unreadCount;
     return (
       <>
-        <Button variant="primary" block onClick={() => onOpenGroupChat(chat)}>
-          <MessageCircle size={18} aria-hidden="true" />
-          {unread > 0 ? t("kreis.groupOpenChatUnread", { count: unread }) : t("kreis.groupOpenChat")}
-        </Button>
+        {/* 1490bc (0.1.105, Q218): Anruf und Videoanruf stehen links neben
+            „Chat öffnen" statt im Kopf — weich im Akzent, der Chat füllt den
+            Rest. Der Chat-Kopf behält seine Knöpfe (0.1.1, Ausnahme 3). */}
+        <div className="flex items-center gap-2">
+          {!ended && (
+            <>
+              <Button variant="soft" size="icon" onClick={() => startGroupCallForGroup(chat, "video")} aria-label={t("chat.callVideo")}>
+                <Video size={20} aria-hidden="true" />
+              </Button>
+              <Button variant="soft" size="icon" onClick={() => startGroupCallForGroup(chat, "audio")} aria-label={t("chat.callAudio")}>
+                <Phone size={20} aria-hidden="true" />
+              </Button>
+            </>
+          )}
+          <Button variant="primary" className="flex-1" onClick={() => onOpenGroupChat(chat)}>
+            <MessageCircle size={18} aria-hidden="true" />
+            {unread > 0 ? t("kreis.groupOpenChatUnread", { count: unread }) : t("kreis.groupOpenChat")}
+          </Button>
+        </div>
         {/* Die Absage zum Gruppen-Anruf steht unter dem Weg in den Chat, die
-            Knöpfe dazu im Kopf. Der Bereich steht immer (1745), sonst bleibt
-            sie stumm. */}
+            Knöpfe daneben. Der Bereich steht immer (1745), sonst bleibt sie
+            stumm. */}
         <InlineError>{groupCallError?.chatId === chat.id ? groupCallError.text : null}</InlineError>
         {sections.length > 0 ? (
           sections.map((node, i) => (
@@ -1633,8 +1775,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Die drei Fenster des Kreises teilen Kopf-Menü und Rahmen; nur Titel,
   // Zurück und (bei einer Gruppe) Anruf/Video unterscheiden sich.
-  const openGroupEnded = openGroup ? endedGroupIds.has(openGroup.id) : false;
-  const windowHeader = openGroup
+  const windowHeader = openGroup && momentsWindowOpen
+    ? { title: t("kreis.momentsWindowTitle"), onBack: () => setMomentsWindowOpen(false) }
+    : openGroup
     ? { title: openGroup.name, onBack: () => setOpenGroupId(null) }
     : kidsWindowOpen && kidsWindowAvailable
       ? { title: snapshot.isChild ? t("kreis.childrenTitleOwn") : t("kreis.childrenTitle"), onBack: () => setKidsWindowOpen(false) }
@@ -1649,13 +1792,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        callActions={openGroup && !openGroupEnded ? {
-          onAudio: () => startGroupCallForGroup(openGroup, "audio"),
-          onVideo: () => startGroupCallForGroup(openGroup, "video"),
-        } : undefined}
       />
 
-      {openGroup ? (
+      {openGroup && momentsWindowOpen ? (
+      <MomentsWindow
+        key={`moments-${openGroup.id}`}
+        warm={groupMomentsById[openGroup.id] ?? []}
+        archived={groupArchive?.groupId === openGroup.id ? groupArchive.moments : null}
+        archiveFailed={groupArchive?.groupId === openGroup.id && groupArchive.failed}
+        onOpenMoment={openMoment}
+      />
+      ) : openGroup ? (
       <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
           {renderGroupWindow(openGroup)}
@@ -2307,6 +2454,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       >
         {momentView && (() => {
           // Live-Stand aus dem Snapshot — Herzen/Kommentare aktualisieren im offenen Sheet.
+          // 1490bc: an archived moment has no warm copy — the copy read from the archive is its state.
           const live = snapshot.moments.find((m) => m.id === momentView.id) ?? momentView;
           const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === meInGroup(live.groupId)) : false;
           // 0.1.78: a moment of a group I was taken out of reads; heart,
@@ -2416,7 +2564,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 actionLabel={t("kreis.memberRemoveAction")}
                 actionAriaLabel={t("kreis.momentRevokeAria")}
                 actionVariant="danger"
-                onAction={() => { if (revokeOwnMoment(live)) setMomentView(null); }}
+                onAction={() => { void Promise.resolve(revokeOwnMoment(live)).then((ok) => { if (ok) setMomentView(null); }); }}
               />
             )}
             {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
@@ -2521,9 +2669,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           // Ging es nicht, bleibt die Vollansicht mit ihrer Absage offen — sonst
           // stünde der Moment nach dem Schließen unverändert da und niemand
           // wüsste warum (1381).
-          const done = moderateConfirm ? removeForeignMoment(moderateConfirm) : false;
+          const target = moderateConfirm;
           setModerateConfirm(null);
-          if (done) setMomentView(null);
+          if (!target) return;
+          void Promise.resolve(removeForeignMoment(target)).then((done) => { if (done) setMomentView(null); });
         }}
       />
 
@@ -3314,10 +3463,14 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
 }
 
 /** Der Momente-Bereich einer Gruppe (eigenständig ausblendbar). */
-function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, onShare, onHide, groupName }: {
+function GroupMomentsSection({ moments, likesBlocked, olderOnly, onOpenMoment, onOpenAll, canShare, onShare, onHide, groupName }: {
   moments: Moment[];
   likesBlocked: boolean;
+  /** 1490bc: no moment in the warm feed, but older ones lie in the archive — „Noch keine" would be wrong. */
+  olderOnly: boolean;
   onOpenMoment: (m: Moment) => void;
+  /** 1490bc: opens the window „Alle Momente". */
+  onOpenAll: () => void;
   canShare: boolean;
   onShare: () => void;
   onHide: () => void;
@@ -3339,14 +3492,19 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
           <EyeOff size={14} aria-hidden="true" />
         </button>
       </div>
-      {moments.length === 0 ? (
-        <p className="text-xs text-fg-muted">{t("kreis.groupMomentsEmpty")}</p>
-      ) : (
+      {moments.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
           {moments.slice(0, 4).map((moment) => (
             <MomentTile key={moment.id} moment={moment} likesBlocked={likesBlocked} onOpen={() => onOpenMoment(moment)} />
           ))}
         </div>
+      ) : !olderOnly ? (
+        <p className="text-xs text-fg-muted">{t("kreis.groupMomentsEmpty")}</p>
+      ) : null}
+      {/* 1490bc (0.1.105): der Weg zu allen Momenten dieser Gruppe — auch zu
+          denen, die schon im kalten Bestand liegen. */}
+      {(moments.length > 0 || olderOnly) && (
+        <Button variant="secondary" block className="mt-2" onClick={onOpenAll}>{t("kreis.momentsAll")}</Button>
       )}
       {canShare && <AddEntryButton className="mt-2" onClick={onShare} label={t("kreis.familyMomentsShare")} />}
     </div>
@@ -5520,11 +5678,11 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
  * The tile of a moment whose medium waits (1490af): the sign of what it is and
  * its size, on the media label (0.1.27) — no picture, because none is here.
  */
-function MomentTileWaiting({ moment }: { moment: Moment }) {
+function MomentTileWaiting({ moment, square }: { moment: Moment; square?: boolean }) {
   const waiting = moment.mediaWaiting;
   if (!waiting) return null;
   return (
-    <span className="relative aspect-video bg-surface flex items-center justify-center">
+    <span className={`relative ${square ? "w-full h-full" : "aspect-video"} bg-surface flex items-center justify-center`}>
       {waiting.kind === "video" ? (
         <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
           <Play size={18} className="ms-0.5" />
@@ -5574,6 +5732,336 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
     return <span aria-hidden="true" className="block w-full aspect-video bg-surface" />;
   }
   return null;
+}
+
+/**
+ * 1490bc (0.1.105): ab welcher Kachel-Größe das Fenster „Alle Momente" zeigt —
+ * eine Ansicht dieses Geräts, kein Inhalt.
+ */
+const MOMENTS_TILE_SIZE_KEY = localKey("aregoland_moments_tile_size", {
+  stays: "device",
+  why: "Wie groß die Kacheln im Fenster „Alle Momente“ sind, ist eine Ansicht dieses Geräts.",
+});
+/** 1490bc: wie das Fenster „Alle Momente" ordnet — dieselbe Lage wie die Kachel-Größe. */
+const MOMENTS_ORDER_KEY = localKey("aregoland_moments_order", {
+  stays: "device",
+  why: "Wonach das Fenster „Alle Momente“ ordnet, ist eine Ansicht dieses Geräts.",
+});
+
+type MomentsFilter = "all" | "albums" | "people" | "tags";
+type MomentsOrder = "years" | "months" | "weeks";
+type MomentsLevel = null | { year: number } | { year: number; month: number } | { weekKey: string };
+
+/** ISO-Woche (Montag bis Sonntag) — „42. KW 2026" nennt das Jahr der Woche, nicht des Tages. */
+function isoWeekOf(d: Date): { year: number; week: number } {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const year = t.getUTCFullYear();
+  const week = Math.ceil(((t.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 + 1) / 7);
+  return { year, week };
+}
+
+interface MomentPeriod {
+  key: string;
+  label: string;
+  moments: Moment[];
+  open: () => void;
+}
+
+/** So viele Einträge kommen auf einmal; der Rest, wenn der Mensch dorthin scrollt (**P10**). */
+const MOMENTS_PIECE = 24;
+
+/**
+ * Wächst, sobald sein Ende in Sicht kommt — die Monats- und Wochen-Listen und
+ * das Raster laden so Stück für Stück (**P10**).
+ */
+function useGrowingCount(total: number, resetKey: string): [number, (el: HTMLElement | null) => void] {
+  const [shown, setShown] = useState(MOMENTS_PIECE);
+  useEffect(() => { setShown(MOMENTS_PIECE); }, [resetKey]);
+  const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!sentinel || shown >= total) return;
+    if (typeof IntersectionObserver === "undefined") { setShown(total); return; }
+    const obs = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setShown((n) => Math.min(total, n + MOMENTS_PIECE));
+    }, { rootMargin: "600px 0px" });
+    obs.observe(sentinel);
+    return () => obs.disconnect();
+  }, [sentinel, shown, total]);
+  return [Math.min(shown, total), setSentinel];
+}
+
+/**
+ * Das Fenster „Alle Momente" einer Gruppe (1490bc, 0.1.105): alle ihre Momente,
+ * die warmen und die im kalten Bestand, nach Jahren, Monaten oder Wochen.
+ * Nichts davon geht an einen Server — der kalte Bestand liegt auf diesem Gerät
+ * (und in der eigenen Wolke, 11.39).
+ */
+function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment }: {
+  warm: Moment[];
+  /** `null` = wird noch gelesen. */
+  archived: Moment[] | null;
+  archiveFailed: boolean;
+  onOpenMoment: (m: Moment, archived: boolean) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [filter, setFilter] = useState<MomentsFilter>("all");
+  const [size, setSizeState] = useState<"large" | "small">(() => (readLocal(MOMENTS_TILE_SIZE_KEY) === "small" ? "small" : "large"));
+  const setSize = (v: "large" | "small") => { setSizeState(v); writeLocal(MOMENTS_TILE_SIZE_KEY, v); };
+  const [order, setOrderState] = useState<MomentsOrder>(() => {
+    const raw = readLocal(MOMENTS_ORDER_KEY);
+    return raw === "months" || raw === "weeks" ? raw : "years";
+  });
+  const setOrder = (v: MomentsOrder) => { setOrderState(v); writeLocal(MOMENTS_ORDER_KEY, v); setLevel(null); };
+  const [level, setLevel] = useState<MomentsLevel>(null);
+
+  // Warm gewinnt: liegt ein Moment (wieder) im Feed, gilt der Feed.
+  const all = useMemo(() => {
+    const warmIds = new Set(warm.map((m) => m.id));
+    const merged = [...warm, ...(archived ?? []).filter((m) => !warmIds.has(m.id))];
+    return merged
+      .map((m) => ({ m, at: Date.parse(m.createdAt) }))
+      .filter((x) => Number.isFinite(x.at))
+      .sort((a, b) => b.at - a.at);
+  }, [warm, archived]);
+  const archivedIds = useMemo(() => new Set((archived ?? []).map((m) => m.id)), [archived]);
+  const warmIds = useMemo(() => new Set(warm.map((m) => m.id)), [warm]);
+  const openOne = (m: Moment) => onOpenMoment(m, !warmIds.has(m.id) && archivedIds.has(m.id));
+
+  const monthName = useMemo(() => new Intl.DateTimeFormat(i18n.language, { month: "long" }), [i18n.language]);
+  const monthYear = useMemo(() => new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }), [i18n.language]);
+
+  const years = useMemo(() => {
+    const map = new Map<number, Moment[]>();
+    for (const { m, at } of all) {
+      const y = new Date(at).getFullYear();
+      (map.get(y) ?? map.set(y, []).get(y)!).push(m);
+    }
+    return [...map.entries()];
+  }, [all]);
+  const monthsOf = useCallback((year: number | null) => {
+    const map = new Map<string, { year: number; month: number; moments: Moment[] }>();
+    for (const { m, at } of all) {
+      const d = new Date(at);
+      if (year !== null && d.getFullYear() !== year) continue;
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      let e = map.get(key);
+      if (!e) { e = { year: d.getFullYear(), month: d.getMonth(), moments: [] }; map.set(key, e); }
+      e.moments.push(m);
+    }
+    return [...map.values()];
+  }, [all]);
+  const weeks = useMemo(() => {
+    const map = new Map<string, { year: number; week: number; moments: Moment[] }>();
+    for (const { m, at } of all) {
+      const w = isoWeekOf(new Date(at));
+      const key = `${w.year}-${w.week}`;
+      let e = map.get(key);
+      if (!e) { e = { ...w, moments: [] }; map.set(key, e); }
+      e.moments.push(m);
+    }
+    return map;
+  }, [all]);
+
+  const count = (n: number) => t("kreis.momentsCount", { count: n });
+  const weekLabel = (year: number, week: number) => t("kreis.momentsWeekLabel", { week, year });
+  const monthLabel = (year: number, month: number) => monthYear.format(new Date(year, month, 1));
+
+  // Was gerade zu sehen ist: Zeitraum-Kacheln oder das Raster eines Zeitraums.
+  let periods: MomentPeriod[] | null = null;
+  let grid: Moment[] | null = null;
+  let crumbs: { label: string; go: () => void }[] = [];
+  let periodCols = 3;
+  if (level && "weekKey" in level) {
+    const w = weeks.get(level.weekKey);
+    grid = w?.moments ?? [];
+    crumbs = [{ label: t("kreis.momentsAllWeeks"), go: () => setLevel(null) }, { label: w ? weekLabel(w.year, w.week) : "", go: () => {} }];
+  } else if (level && "month" in level) {
+    grid = monthsOf(level.year).find((e) => e.month === level.month)?.moments ?? [];
+    const here = order === "months" ? monthLabel(level.year, level.month) : monthName.format(new Date(level.year, level.month, 1));
+    crumbs = order === "months"
+      ? [{ label: t("kreis.momentsAllMonths"), go: () => setLevel(null) }, { label: here, go: () => {} }]
+      : [{ label: t("kreis.momentsAllYears"), go: () => setLevel(null) }, { label: String(level.year), go: () => setLevel({ year: level.year }) }, { label: here, go: () => {} }];
+  } else if (level && "year" in level) {
+    periods = monthsOf(level.year).map((e) => ({
+      key: `${e.year}-${e.month}`, label: monthName.format(new Date(e.year, e.month, 1)), moments: e.moments,
+      open: () => setLevel({ year: e.year, month: e.month }),
+    }));
+    crumbs = [{ label: t("kreis.momentsAllYears"), go: () => setLevel(null) }, { label: String(level.year), go: () => {} }];
+  } else if (order === "years") {
+    periods = years.map(([y, ms]) => ({ key: String(y), label: String(y), moments: ms, open: () => setLevel({ year: y }) }));
+    periodCols = 2;
+  } else if (order === "months") {
+    periods = monthsOf(null).map((e) => ({
+      key: `${e.year}-${e.month}`, label: monthLabel(e.year, e.month), moments: e.moments,
+      open: () => setLevel({ year: e.year, month: e.month }),
+    }));
+  } else {
+    periods = [...weeks.entries()].map(([key, e]) => ({ key, label: weekLabel(e.year, e.week), moments: e.moments, open: () => setLevel({ weekKey: key }) }));
+  }
+
+  const listKey = `${filter}|${order}|${JSON.stringify(level)}`;
+  const [shownPeriods, periodSentinel] = useGrowingCount(periods?.length ?? 0, listKey);
+  const [shownGrid, gridSentinel] = useGrowingCount(grid?.length ?? 0, listKey);
+  const filterEmpty = filter === "albums" ? t("kreis.momentsAlbumsEmpty") : filter === "people" ? t("kreis.momentsPeopleEmpty") : t("kreis.momentsTagsEmpty");
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className={`flex-none border-b border-line ${SCREEN_EDGE} py-2 space-y-2`}>
+        <div className="flex items-center gap-2 overflow-x-auto">
+          <ChoicePills<MomentsFilter>
+            ariaLabel={t("kreis.momentsFilterAria")}
+            value={filter}
+            onChange={(v) => { setFilter(v); setLevel(null); }}
+            options={[
+              { value: "all", label: t("kreis.momentsFilterAll") },
+              { value: "albums", label: t("kreis.momentsFilterAlbums") },
+              { value: "people", label: t("kreis.momentsFilterPeople") },
+              { value: "tags", label: t("kreis.momentsFilterTags") },
+            ]}
+          />
+          {/* Nur der Platz für die Karte (Q213) — sie ist nicht entworfen, darum kein Knopf. */}
+          <span className="shrink-0 inline-flex items-center min-h-[36px] px-3 rounded-full border border-dashed border-line-strong text-xs text-fg-muted whitespace-nowrap">
+            {t("kreis.momentsMapLater")}
+          </span>
+        </div>
+        {filter === "all" && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {!level ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-fg-muted">{t("kreis.momentsOrderLabel")}</span>
+                <ChoicePills<MomentsOrder>
+                  ariaLabel={t("kreis.momentsOrderLabel")}
+                  value={order}
+                  onChange={setOrder}
+                  options={[
+                    { value: "years", label: t("kreis.momentsOrderYears") },
+                    { value: "months", label: t("kreis.momentsOrderMonths") },
+                    { value: "weeks", label: t("kreis.momentsOrderWeeks") },
+                  ]}
+                />
+              </div>
+            ) : <span />}
+            <ChoicePills<"large" | "small">
+              ariaLabel={t("kreis.momentsSizeAria")}
+              value={size}
+              onChange={setSize}
+              options={[
+                { value: "large", label: t("kreis.momentsSizeLarge") },
+                { value: "small", label: t("kreis.momentsSizeSmall") },
+              ]}
+            />
+          </div>
+        )}
+      </div>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3">
+          {archiveFailed && <NoticeBox tone="warning">{t("kreis.momentsArchiveFailed")}</NoticeBox>}
+          {filter !== "all" ? (
+            <p className="text-sm text-fg-muted">{filterEmpty}</p>
+          ) : all.length === 0 ? (
+            archived === null ? null : <p className="text-sm text-fg-muted">{t("kreis.momentsEmpty")}</p>
+          ) : (
+            <>
+              {crumbs.length > 0 && (
+                <Breadcrumb
+                  ariaLabel={t("kreis.momentsPathAria")}
+                  items={crumbs.map((c, i) => ({ id: String(i), label: c.label }))}
+                  onNavigate={(i) => crumbs[i]?.go()}
+                />
+              )}
+              {periods && (
+                <div className={`grid gap-3 ${periodCols === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                  {periods.slice(0, shownPeriods).map((p) => (
+                    <MomentPeriodTile key={p.key} label={p.label} countLabel={count(p.moments.length)} moments={p.moments} onOpen={p.open} />
+                  ))}
+                </div>
+              )}
+              {periods && shownPeriods < periods.length && <div ref={periodSentinel} className="h-px" aria-hidden="true" />}
+              {grid && (
+                <div className={`grid gap-1 ${size === "large" ? "grid-cols-2" : "grid-cols-4"}`}>
+                  {grid.slice(0, shownGrid).map((m) => (
+                    <MomentSquareTile key={m.id} moment={m} onOpen={() => openOne(m)} />
+                  ))}
+                </div>
+              )}
+              {grid && shownGrid < grid.length && <div ref={gridSentinel} className="h-px" aria-hidden="true" />}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Eine Zeitraum-Kachel (0.1.105): 2×2-Deckbild aus den ersten Fotos, darunter Name und Anzahl. */
+function MomentPeriodTile({ label, countLabel, moments, onOpen }: { label: string; countLabel: string; moments: Moment[]; onOpen: () => void }) {
+  const cover = moments.filter((m) => momentHasMedia(m) && momentMediaKind(m) === "photo").slice(0, 4);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="text-start rounded-2xl overflow-hidden bg-surface border border-line hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <span className="grid grid-cols-2 grid-rows-2 aspect-square gap-px bg-line" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="block bg-surface-2 overflow-hidden">
+            {cover[i] && <MomentCoverImage moment={cover[i]} />}
+          </span>
+        ))}
+      </span>
+      <span className="block px-2.5 py-2">
+        <span className="block text-sm font-semibold text-fg truncate">{label}</span>
+        <span className="block text-[11px] text-fg-muted truncate">{countLabel}</span>
+      </span>
+    </button>
+  );
+}
+
+function MomentCoverImage({ moment }: { moment: Moment }) {
+  const { url } = useMomentMedia(moment);
+  return url ? <img src={url} alt="" className="w-full h-full object-cover" /> : null;
+}
+
+/**
+ * Die dichte Kachel des Fensters (0.1.105, Q211): nur das Bild, quadratisch —
+ * kein Name, keine Zähler; die Worte stehen in der Vollansicht.
+ */
+function MomentSquareTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const kind = momentMediaKind(moment);
+  const { url, settled } = useMomentMedia(moment, kind === "photo");
+  let inner: ReactNode;
+  if (isMomentRemoved(moment)) {
+    inner = <Trash2 size={18} className="text-fg-muted" aria-hidden="true" />;
+  } else if (!momentHasMedia(moment) && moment.mediaWaiting) {
+    inner = <MomentTileWaiting moment={moment} square />;
+  } else if (kind === "video") {
+    inner = (
+      <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+        <Play size={18} className="ms-0.5" />
+      </span>
+    );
+  } else if (kind === "photo" && url) {
+    inner = <img src={url} alt="" aria-hidden="true" className="w-full h-full object-cover" />;
+  } else if (kind === "photo" && settled) {
+    inner = <ImagePlaceholder decorative className="w-full h-full" />;
+  } else if (kind === "photo") {
+    inner = null;
+  } else {
+    inner = <span className="text-xs text-fg line-clamp-4 text-center px-2">{moment.text}</span>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("kreis.openPostAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })}
+      className="relative aspect-square overflow-hidden bg-surface-2 flex items-center justify-center hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {inner}
+    </button>
+  );
 }
 
 /** Echter Moment als Raster-Kachel: Foto/Video bzw. Text, darunter Autor + Zähler. */
@@ -5639,7 +6127,7 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
 }
 
 /** Kommentar-Eingabe der Vollansicht (Enter oder Knopf sendet). */
-function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean }) {
+function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean | Promise<boolean> }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const send = () => {
@@ -5647,7 +6135,7 @@ function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean }) {
     if (!trimmed) return;
     // Nur leeren, wenn der Kommentar wirklich liegt — sonst wäre der Text weg
     // UND nirgends angekommen (1381).
-    if (onSend(trimmed)) setText("");
+    void Promise.resolve(onSend(trimmed)).then((ok) => { if (ok) setText(""); });
   };
   return (
     <div className="flex items-center gap-2">

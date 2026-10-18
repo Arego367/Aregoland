@@ -1,0 +1,72 @@
+/**
+ * Test helper for `moments-window.spec.ts` (1490bc, card 0.1.105 / 11.8).
+ * Served by the Vite dev server like the other `*.mount.ts`.
+ *
+ * A group „Kegelclub" with 30 moments in the warm feed (2025 and 2026) and 12
+ * that lie only in the cold archive (2019) — the case nobody could reach
+ * before: the window must show all three years and open the archived ones.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import KreisScreen from '@/app/components/KreisScreen';
+import { archiveMoments, deleteArchivedMoments, readAllArchivedMoments } from '@/app/lib/moment-archive';
+import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } from '@/app/auth/crypto';
+
+let root: Root | null = null;
+const NOOP = () => {};
+
+export async function mount(): Promise<void> {
+  unmount();
+  localStorage.clear();
+  const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const me = await deriveDeviceIdFromJwk(kp.publicKeyJwk);
+  const identity = { ...kp, deviceId: me, displayName: 'Ich', keyType: 'jwk', createdAt: '2026-01-01T08:00:00.000Z' };
+  localStorage.setItem('aregoland_identity', JSON.stringify(identity));
+  localStorage.setItem('aregoland_language', 'de');
+  localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'moments-window' }));
+
+  const BEN = 'BEN-HANDY';
+  const groupId = 'group-' + 'd'.repeat(24);
+  localStorage.setItem('aregoland_group_meta', JSON.stringify({ [groupId]: { id: groupId, name: 'Kegelclub', createdAt: '2019-01-02T03:04:05.000Z' } }));
+  localStorage.setItem('aregoland_group_members', JSON.stringify({ [groupId]: [
+    { deviceId: BEN, displayName: 'Ben', role: 'owner' }, { deviceId: me, displayName: 'Ich', role: 'member' },
+  ] }));
+  localStorage.setItem('aregoland_device_sync_known_devices', JSON.stringify([]));
+  localStorage.setItem('aregoland_chats', JSON.stringify([{
+    id: groupId, name: 'Kegelclub', avatarUrl: '', isGroup: true, lastMessage: '', roomId: groupId,
+    time: '10:00', sortKey: 1_772_000_000_000, unreadCount: 0,
+  }]));
+  localStorage.setItem('aregoland_group_area_config', JSON.stringify({
+    [groupId]: { groupId, enabled: ['moments'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: BEN },
+  }));
+  const moment = (id: string, at: string, text: string) => ({
+    id, authorDeviceId: BEN, authorName: 'Ben', text, createdAt: at, updatedAt: at, groupId, groupIdVetted: true,
+    recipients: [{ deviceId: me, name: 'Ich' }],
+  });
+  const warm = [];
+  for (let i = 0; i < 30; i++) {
+    const year = i < 18 ? 2026 : 2025;
+    const month = i % 9;
+    warm.push(moment(`w-${i}`, new Date(Date.UTC(year, month, 3 + (i % 20), 12)).toISOString(), `Warm ${i}`));
+  }
+  warm.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  localStorage.setItem('aregoland_moments', JSON.stringify(warm));
+  const old = (await readAllArchivedMoments()).map((m) => m.id);
+  if (old.length) await deleteArchivedMoments(old);
+  const cold = [];
+  for (let i = 0; i < 12; i++) cold.push(moment(`a-${i}`, new Date(Date.UTC(2019, 2, 1 + i, 12)).toISOString(), `Alt ${i}`));
+  await archiveMoments(cold);
+
+  const host = document.createElement('div');
+  host.id = 'tmp-1490bc';
+  host.style.cssText = 'position:fixed;inset:0;z-index:50;overflow:auto;background:var(--color-background, #fff)';
+  document.body.appendChild(host);
+  root = createRoot(host);
+  root.render(React.createElement(KreisScreen, {
+    onBack: NOOP, onOpenProfile: NOOP, onOpenQRCode: NOOP, onOpenSettings: NOOP, onOpenHelp: NOOP,
+    identity,
+  } as never));
+  await new Promise((r) => setTimeout(r, 300));
+}
+
+export function unmount(): void { root?.unmount(); root = null; document.getElementById('tmp-1490bc')?.remove(); }

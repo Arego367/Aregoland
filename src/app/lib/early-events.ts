@@ -57,6 +57,8 @@ export const EARLY_EVENTS: Readonly<Record<EarlyTarget, readonly string[]>> = {
     "aregolandnative:user-unlocked",
     "aregoland-send-mls-welcome",
     "aregoland-history-restore-flush",
+    // 1490af: „Video laden" on a waiting moment medium — the ask must not get lost before the piece listens.
+    "aregoland-moment-media-ask",
     "aregoland-sending-resend",
     "aregoland-fsk-updated",
     "aregoland-profile-updated",

@@ -75,6 +75,10 @@ const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
 const idb = makeIndexedDB({ fail: () => idbTot });
 globalThis.indexedDB = idb.indexedDB;
 
+// The manager first, as the app loads it: importing `moments.ts` first runs
+// into the import cycle around `circle-receipts.ts` (`__name is not a function`,
+// see `circle-receipt-queues.ts`).
+await import("../src/app/lib/p2p-manager.ts");
 const {
   addOwnMoment, loadMoments, drainMomentOverflow, removeMomentLocal,
   applyRemoteMomentRevoke, removeGroupMomentsLocal, moveGroupMomentsLocal,

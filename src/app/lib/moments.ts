@@ -1388,6 +1388,70 @@ function mutateArchivedMoment(momentId: string, actor: string, mutate: (m: Momen
   }).then(() => done, () => false);
 }
 
+/**
+ * 1490bc: the window „Alle Momente" opens moments that lie only in the COLD
+ * archive. A heart or comment there goes into that archived copy through the
+ * archive's own queue, then out like any other — the same wire message as the
+ * warm path. `blocked: "gone"` = the moment is not in the archive (any more) or
+ * no longer accepts it (removed by the group).
+ */
+export async function setOwnArchivedMomentHeart(
+  momentId: string,
+  me: { deviceId: string; name: ShareableName },
+  on: boolean,
+): Promise<MomentAction<MomentReactMessage>> {
+  const at = new Date().toISOString();
+  const ok = await mutateArchivedMoment(momentId, me.deviceId, (m) => ({
+    ...m,
+    hearts: unionHearts(m.hearts, [{ deviceId: me.deviceId, name: me.name, at, on }]),
+  }));
+  if (!ok) return { blocked: "gone" };
+  return { done: { _t: "moment_react", momentId, deviceId: me.deviceId, name: me.name, on, at } };
+}
+
+/** 1490bc: an own comment on an archived moment — see {@link setOwnArchivedMomentHeart}. */
+export async function addOwnArchivedMomentComment(
+  momentId: string,
+  me: { deviceId: string; name: ShareableName },
+  text: string,
+): Promise<MomentAction<MomentCommentMessage>> {
+  const trimmed = text.trim();
+  if (!trimmed) return { blocked: "empty" };
+  const comment: MomentComment = {
+    id: newMomentId().replace("moment-", "comment-"),
+    authorDeviceId: me.deviceId,
+    authorName: me.name,
+    text: trimmed,
+    createdAt: new Date().toISOString(),
+  };
+  const ok = await mutateArchivedMoment(momentId, me.deviceId, (m) => ({ ...m, comments: unionComments(m.comments, [comment]) }));
+  if (!ok) return { blocked: "gone" };
+  return { done: { _t: "moment_comment", momentId, comment } };
+}
+
+/**
+ * 1490bc: take an archived moment away on this account — the own withdrawal or
+ * the founder's removal of a moment that lies only in the cold archive. Like
+ * {@link removeMomentLocal}: the copy, its medium, and the delete note to my
+ * other devices; `false` = it was not in the archive.
+ */
+export function removeArchivedMomentLocal(momentId: string): Promise<boolean> {
+  let done = false;
+  return queueArchiveWork(async () => {
+    const stored = await readArchivedMoment(momentId);
+    if (!stored) return;
+    await deleteArchivedMoments([momentId]);
+    dropMomentMedia([stored.mediaId]);
+    if (!applyingSynced) syncRemove(POT_MOMENT, momentId);
+    done = true;
+  }).then(() => done, () => false);
+}
+
+/** 1490bc: the archived copy as it lies now (after a heart or comment), or `null`. */
+export function readArchivedMomentNow(momentId: string): Promise<Moment | null> {
+  return readArchivedMoment(momentId).then((m) => m ?? null, () => null);
+}
+
 /** Eigenen Kommentar anlegen — liefert die Wire-Nachricht für den Fanout. */
 export function addOwnMomentComment(
   momentId: string,

@@ -92,6 +92,10 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", display
 // 2950d: ein fremder Moment wird nur von jemandem angenommen, den ich kenne.
 store.set("aregoland_contacts", JSON.stringify([{ deviceId: "MIA", name: "Mia" }]));
 
+// The manager first, as the app loads it: importing `moments.ts` first runs
+// into the import cycle around `circle-receipts.ts` (`__name is not a function`,
+// see `circle-receipt-queues.ts`).
+await import("../src/app/lib/p2p-manager.ts");
 const {
   addOwnMoment, addOwnMomentComment, addMomentPending, applyReceivedMoment,
   initMomentSync, loadMomentPending, loadMoments, momentsStorageFailure,
