@@ -9,7 +9,8 @@
 // and a question there could not be answered.
 //
 // Linux has no key store without a further library — there the commands answer
-// `mirror_seal_unavailable` and the app keeps the mirror as before (card 0.13).
+// `mirror_seal_unavailable` and the app keeps NO mirror at all (3406, card
+// 0.13): never the plaintext, and a file from before is removed.
 //
 // Error texts the app reads (`storage-mirror-boot.ts`, `idb-mirror.ts`):
 //   `mirror_key_gone`         — this blob will never open here (other user,

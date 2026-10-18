@@ -6,7 +6,8 @@
  * Eintrag selbst (`diary.ts`) hält nur die Medien-Ids und bleibt damit klein.
  *
  * Eiserne Regel: Nichts davon geht je an einen SERVER — kein Upload, kein
- * Index, keine Liste. Ein Tagebuch ist das Privateste, was die App hat.
+ * Index, keine Liste. Ein Tagebuch ist das Privateste, was die App hat — darum
+ * liegen die Bytes auf dem Gerät versiegelt (3406, unten „At rest").
  *
  * Die EIGENE CLOUD des Nutzers ist kein Server in diesem Sinne: dorthin sichert
  * der Nutzer seine Medien, wenn er es will (`diaryBinarySource`, unten) —
@@ -18,6 +19,7 @@
 import type { BinarySource } from "@/app/lib/cloud-backup-engine";
 import { makePreviewFromDataUrl, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
+import { sealText, openText, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 
 const DB_NAME = "aregoland-diary-media";
 const STORE = "media";
@@ -43,6 +45,97 @@ export interface DiaryMedia {
    */
   preview?: string;
   storedAt: string;
+}
+
+// ── At rest: sealed, not plaintext (3406) ───────────────────────────────────
+//
+// The same rule as chat media (`chat-media.ts`, 2943 I): what lies in the
+// store is a {@link StoredDiaryMedia}. `id`, `kind` and `storedAt` stay
+// readable — they ARE the indexes the backup engine and the reduction run
+// walk by key cursor, without opening a single record. The medium itself
+// (DataURL and preview) is sealed with the device's non-extractable at-rest
+// key (`media-at-rest.ts`). Every reader goes through {@link getDiaryMedia},
+// which opens it — so display, sync, cloud backup and export get plaintext
+// exactly as before, and the cloud upload is sealed again under the cloud key.
+//
+// Records written before 3406 are plaintext; they are read as they are and
+// re-written sealed in the background on first read ({@link resealLegacy}).
+
+/** Sealed part of a stored record. */
+interface SealedDiaryMedia {
+  v: 1;
+  /** JSON `{ dataUrl, preview }`. */
+  head: SealedBytes;
+}
+
+/** A record as it lies in IndexedDB: sealed (`sealed` set) or legacy plaintext. */
+type StoredDiaryMedia =
+  Pick<DiaryMedia, "id" | "kind" | "storedAt">
+  & Partial<Pick<DiaryMedia, "dataUrl" | "preview">>
+  & { sealed?: SealedDiaryMedia };
+
+const aadOf = (id: string) => `aregoland-diary-media|${id}|head`;
+
+async function sealDiaryMedia(m: DiaryMedia): Promise<StoredDiaryMedia> {
+  const head = await sealText(JSON.stringify({ dataUrl: m.dataUrl, preview: m.preview }), aadOf(m.id));
+  return { id: m.id, kind: m.kind, storedAt: m.storedAt, sealed: { v: 1, head } };
+}
+
+/**
+ * Open a stored record. `null` when it cannot be opened (at-rest key lost,
+ * record tampered with or copied under another id): that reads as "not here",
+ * and the retrieval path (own devices, own cloud) fetches it again — never a
+ * half-open medium.
+ */
+async function openDiaryMedia(r: StoredDiaryMedia): Promise<DiaryMedia | null> {
+  if (!r.sealed) return { ...r, dataUrl: r.dataUrl ?? "" } as DiaryMedia;
+  try {
+    if (!isSealedBytes(r.sealed.head)) return null;
+    const head = JSON.parse(await openText(r.sealed.head, aadOf(r.id))) as { dataUrl?: string; preview?: string };
+    const out: DiaryMedia = { id: r.id, kind: r.kind, storedAt: r.storedAt, dataUrl: head.dataUrl ?? "" };
+    if (head.preview !== undefined) out.preview = head.preview;
+    return out;
+  } catch (err) {
+    console.warn("[diary-media] sealed record could not be opened", r.id, err);
+    return null;
+  }
+}
+
+/** Ids whose legacy record is being re-sealed right now. */
+const resealing = new Set<string>();
+
+/**
+ * Re-write a legacy plaintext record sealed — compare-and-swap: only if the
+ * record still is EXACTLY the plaintext that was read. A put in between (a
+ * reduction to the preview, a re-store) wins; this never writes old content
+ * over a newer one.
+ */
+async function resealLegacy(legacy: DiaryMedia): Promise<void> {
+  if (resealing.has(legacy.id)) return;
+  resealing.add(legacy.id);
+  try {
+    const sealed = await sealDiaryMedia(legacy);
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const os = tx.objectStore(STORE);
+      const req = os.get(legacy.id);
+      req.onsuccess = () => {
+        const cur = req.result as StoredDiaryMedia | undefined;
+        if (cur && !cur.sealed && (cur.dataUrl ?? "") === legacy.dataUrl && cur.preview === legacy.preview) {
+          os.put(sealed);
+        }
+      };
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
+    });
+  } catch {
+    // Best effort: the next read tries again.
+  } finally {
+    resealing.delete(legacy.id);
+  }
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -116,10 +209,12 @@ export function isDiaryStorageFull(error: unknown): boolean {
 
 /** Legt ein Medium ab (idempotent — gleiche Id überschreibt sich selbst). */
 export async function putDiaryMedia(media: DiaryMedia): Promise<void> {
+  // Sealed BEFORE the transaction: an `await` inside it would let it commit.
+  const stored = await sealDiaryMedia(media);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(media);
+    tx.objectStore(STORE).put(stored);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     // A full quota often surfaces only at commit: then the transaction aborts
@@ -129,16 +224,23 @@ export async function putDiaryMedia(media: DiaryMedia): Promise<void> {
   });
 }
 
-/** Holt ein Medium oder `null`. */
+/**
+ * Holt ein Medium oder `null` — immer im Klartext (3406: geöffnet aus dem
+ * versiegelten Datensatz). Jeder Leser geht hier durch.
+ */
 export async function getDiaryMedia(id: string): Promise<DiaryMedia | null> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  const stored = await new Promise<StoredDiaryMedia | null>((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
     tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
     const req = tx.objectStore(STORE).get(id);
-    req.onsuccess = () => resolve((req.result as DiaryMedia) ?? null);
+    req.onsuccess = () => resolve((req.result as StoredDiaryMedia | undefined) ?? null);
     req.onerror = () => reject(req.error);
   });
+  if (!stored) return null;
+  const media = await openDiaryMedia(stored);
+  if (media && !stored.sealed && (media.dataUrl || media.preview)) void resealLegacy(media);
+  return media;
 }
 
 /** Liegt dieses Medium hier? Fragt gezielt, ohne die Bytes zu laden. */
@@ -229,7 +331,8 @@ export async function deleteDiaryMedia(ids: string[]): Promise<void> {
  * localStorage-Wert in der Kategorie `diary` mit — die Medien liegen hier in
  * der IndexedDB und brauchen den Binär-Weg.
  *
- * BYTE-FORMAT: die DataURL, wie sie hier liegt (`data:image/jpeg;base64,…`).
+ * BYTE-FORMAT: die DataURL, wie `getDiaryMedia` sie geöffnet liefert
+ * (`data:image/jpeg;base64,…`) — nie der versiegelte Datensatz (3406).
  * Der Motor sichert nur Bytes und kennt keinen MIME-Typ — der steckt aber im
  * DataURL-Kopf, und daraus leitet sich auch `kind` (Foto/Sprachnotiz) wieder
  * ab. So kommt ein Medium vollständig zurück, ohne dass der Motor etwas über

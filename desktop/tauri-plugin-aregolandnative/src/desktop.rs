@@ -245,8 +245,8 @@ impl<R: Runtime> AregolandNative<R> {
     }
 
     // 2949bi: Windows seals with DPAPI (bound to the Windows user profile);
-    // Linux answers `mirror_seal_unavailable` and the app keeps the mirror as
-    // before there (`mirror_seal.rs`).
+    // Linux answers `mirror_seal_unavailable` and the app keeps no mirror
+    // there (3406, `mirror_seal.rs`).
     pub fn mirror_seal(&self, data_b64: String) -> crate::Result<MirrorBlob> {
         crate::mirror_seal::seal(&data_b64)
             .map(|data_b64| MirrorBlob { data_b64 })

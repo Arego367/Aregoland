@@ -8,15 +8,18 @@
 //   1. With a key store the file is `{v:2, db, sealed}` and carries none of the
 //      plaintext (no session record, no key bytes readable).
 //   2. The start opens it to the same dump.
-//   3. A shell without a key store (desktop, an older Android shell) keeps the
-//      plaintext `v:1` file as before; the start reads such a file unchanged.
+//   3. A shell without a key store (Linux desktop, an older Android shell)
+//      writes no mirror at all — never the plaintext (3406); a `v:1` file left
+//      from before is still read unchanged by the start.
 //   4. A key store that refuses for another reason: nothing is written (null),
 //      never the plaintext — also when its text contains „not found" (4b);
-//      an older shell without the command keeps the plaintext (4c).
+//      an older shell without the command writes no plaintext either (4c).
 //   5. Key store reset (`mirror_key_gone`): the file is deleted, the start gets
 //      `null` (no restore, no plaintext fallback, no crash).
 //   6. Any other refusal at the start throws — the restore counts as failed and
 //      the file stays.
+//   7. A dump on a shell without a key store writes no file and removes the
+//      plaintext one left from before (3406).
 //
 // Mutant (tests/mutants/tests/idb-mirror-sealed.smoke.mjs.patch): a refusing key
 // store falls back to the plaintext — 4 goes red.
@@ -69,7 +72,7 @@ async function shell(cmd, args) {
 }
 globalThis.__TAURI_INTERNALS__ = { invoke: (cmd, args) => shell(cmd, args), transformCallback: () => 0 };
 
-const { mirrorFileBody } = await import('../src/app/lib/native/idb-mirror.ts');
+const { mirrorFileBody, MIRROR_UNSEALABLE } = await import('../src/app/lib/native/idb-mirror.ts');
 const { openMirrorFile } = await import('../src/app/lib/native/storage-mirror-boot.ts');
 const invoke = (cmd, args) => shell(cmd, args);
 
@@ -91,8 +94,8 @@ ok('2 the start opens it to the same dump', JSON.stringify(opened) === payload);
 
 mode = 'none';
 const plainBody = await mirrorFileBody(DB, payload);
-ok('3 without a key store the file stays the v:1 plaintext', plainBody === payload);
-ok('3 … and the start reads such a file unchanged', JSON.stringify(await openMirrorFile(invoke, DB, plainBody)) === payload);
+ok('3 without a key store no file is written — never the v:1 plaintext', plainBody === MIRROR_UNSEALABLE);
+ok('3 … and a v:1 file from before is still read unchanged by the start', JSON.stringify(await openMirrorFile(invoke, DB, payload)) === payload);
 
 mode = 'refuse';
 ok('4 a refusing key store writes nothing — never the plaintext', (await mirrorFileBody(DB, payload)) === null);
@@ -102,7 +105,7 @@ ok('4 a refusing key store writes nothing — never the plaintext', (await mirro
 mode = 'keyNotFound';
 ok('4b a key-store error „Key not found" writes nothing — never the plaintext', (await mirrorFileBody(DB, payload)) === null);
 mode = 'oldShell';
-ok('4c an older shell that does not know the command keeps the plaintext as before', (await mirrorFileBody(DB, payload)) === payload);
+ok('4c an older shell that does not know the command writes no plaintext either', (await mirrorFileBody(DB, payload)) === MIRROR_UNSEALABLE);
 
 mode = 'keystore';
 deviceKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); // key store reset
@@ -115,6 +118,46 @@ mode = 'refuse';
 let threw = false;
 try { await openMirrorFile(invoke, DB, sealedBody); } catch { threw = true; }
 ok('6 any other refusal at the start throws (the file stays)', threw);
+
+// 7 (3406): a real dump on a shell that cannot seal removes the old file and
+// writes none. IndexedDB stand-in: the Signal store exists with one session.
+const puts = [];
+const origShell = shell;
+globalThis.__TAURI_INTERNALS__.invoke = (cmd, args) => {
+  if (cmd === 'app_storage_write' || cmd === 'app_storage_rename') { puts.push(args.storageKey ?? args.toKey); return null; }
+  return origShell(cmd, args);
+};
+globalThis.indexedDB = {
+  open: () => {
+    const req = {};
+    queueMicrotask(() => {
+      req.result = {
+        objectStoreNames: { contains: () => true },
+        transaction: () => {
+          const tx = {};
+          tx.objectStore = () => ({
+            keyPath: null,
+            getAllKeys: () => ({ result: ['peer-1'] }),
+            getAll: () => ({ result: [{ record: 'SESSION-SECRET-BYTES' }] }),
+          });
+          setTimeout(() => tx.oncomplete?.(), 0);
+          return tx;
+        },
+        close() {},
+      };
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+const { initIdbMirror, notifyIdbMirror } = await import('../src/app/lib/native/idb-mirror.ts');
+mode = 'none';
+deleted.length = 0;
+initIdbMirror();
+notifyIdbMirror(DB);
+await new Promise((r) => setTimeout(r, 2_300));
+ok('7 a dump without a key store writes no file', puts.length === 0);
+ok('7 … and removes the plaintext file from before', deleted.includes(`idb/${DB}.json`));
 
 console.log(failed ? '\nES GIBT ROTE PRUEFUNGEN' : '\nidb-mirror-sealed: all green');
 process.exit(failed ? 1 : 0);

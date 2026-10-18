@@ -294,7 +294,8 @@ type MirrorDump = {
 
 /**
  * 2949be: a mirror file as written — `v:1` plaintext (before 2949be, or a
- * shell without a key store) or `v:2` sealed with the key store
+ * shell without a key store before 3406; still read so such a device can
+ * restore once, the next dump removes it) or `v:2` sealed with the key store
  * (`MirrorSealKey.kt`). Sealed: opened here, BEFORE anything is restored.
  * `mirror_key_gone` (the key store was reset, or another key sealed it) drops
  * the file and returns `null` — the device starts as it did before there was

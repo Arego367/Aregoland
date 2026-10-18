@@ -179,8 +179,13 @@ export function decodeIdbValue(v: unknown): unknown {
 // the file is now `{v:2, db, sealed}`; the start opens it before restoring
 // (`storage-mirror-boot.ts`). A shell without one answers
 // `mirror_seal_unavailable` (desktop, until its own step) or does not know the
-// command (an older Android shell with this bundle) — there the file stays as
-// before. A key store that refuses for any other reason writes nothing.
+// command (an older Android shell with this bundle). 3406: there NOTHING is
+// written any more — a plaintext copy of the message keys in the data folder
+// is exactly what the sealing is there to prevent — and a file left from
+// before is removed at the next dump. The price, named in card 0 §0.13: on
+// such a shell a cleared browser store cannot be restored from the mirror.
+// A key store that refuses for any other reason writes nothing either, but
+// keeps the file as it is (it may be a sealed one that still opens).
 
 /** The native plugin that holds the key (`plugin:aregolandnative|…`). */
 export const MIRROR_PLUGIN = 'aregolandnative';
@@ -188,7 +193,7 @@ export const MIRROR_PLUGIN = 'aregolandnative';
 /** File form of a sealed mirror. */
 export const MIRROR_SEALED_VERSION = 2;
 
-/** `true` when the shell has no key store for the mirror (stays plaintext there). */
+/** `true` when the shell has no key store for the mirror (no mirror there, 3406). */
 export function isMirrorSealUnavailable(err: unknown): boolean {
   const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err ?? '');
   // 2949bl: only the forms that say the COMMAND is unknown, and only for
@@ -202,15 +207,19 @@ export function isMirrorSealUnavailable(err: unknown): boolean {
     || /not_supported:[^\n]*\|mirror_seal\b/.test(msg);
 }
 
+/** {@link mirrorFileBody}: the shell cannot seal — no file at all (3406). */
+export const MIRROR_UNSEALABLE = 'unsealable';
+
 /**
  * What goes into the mirror file for `payload` (the `v:1` dump): sealed
- * `{v:2, db, sealed}`, the plaintext itself where the shell has no key store,
- * or `null` — write nothing.
+ * `{v:2, db, sealed}`; {@link MIRROR_UNSEALABLE} where the shell has no key
+ * store — write nothing and remove the file, never the plaintext (3406); or
+ * `null` — the key store refused this time: write nothing, keep the file.
  */
-export async function mirrorFileBody(db: string, payload: string): Promise<string | null> {
+export async function mirrorFileBody(db: string, payload: string): Promise<string | typeof MIRROR_UNSEALABLE | null> {
   const sealed = await sealMirrorPayload(payload);
   if (sealed === 'failed') return null;
-  if (sealed === 'unavailable') return payload;
+  if (sealed === 'unavailable') return MIRROR_UNSEALABLE;
   return JSON.stringify({ v: MIRROR_SEALED_VERSION, db, sealed });
 }
 
@@ -307,6 +316,12 @@ async function dumpDb(spec: MirroredDbSpec): Promise<void> {
     // NOTHING (never the plaintext); the file there stays as it was and the
     // next occasion tries again.
     if (file === null) throw new Error('idb_mirror_seal_failed');
+    // 3406: a shell that cannot seal keeps no mirror — and no plaintext file
+    // from before either. The state itself lives on in IndexedDB.
+    if (file === MIRROR_UNSEALABLE) {
+      await appStorageDelete(idbMirrorFile(spec.db));
+      return;
+    }
     await appStoragePut(idbMirrorFile(spec.db), new TextEncoder().encode(file));
   } finally {
     db.close();

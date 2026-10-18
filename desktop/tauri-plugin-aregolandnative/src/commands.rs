@@ -397,8 +397,8 @@ pub(crate) fn set_call_audio_mode<R: Runtime>(
 }
 
 /// 2949be: seals one native IndexedDB mirror file with the AndroidKeyStore key
-/// (`MirrorSealKey.kt`). Desktop: `mirror_seal_unavailable` — there the mirror
-/// stays as before until its own key store is built.
+/// (`MirrorSealKey.kt`). Windows: DPAPI. Linux: `mirror_seal_unavailable` —
+/// there the app keeps no mirror until its own key store is built (3406).
 #[tauri::command]
 pub(crate) fn mirror_seal<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
     app.aregolandnative().mirror_seal(data_b64)

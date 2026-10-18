@@ -67,6 +67,7 @@ globalThis.indexedDB = {
 };
 
 const diary = await import("../src/app/lib/diary.ts");
+const media = await import("../src/app/lib/diary-media.ts");
 const WANTS = "aregoland_diary_media_wants";
 const PHOTO = "data:image/jpeg;base64,AAAA";
 const VOICE = "data:audio/webm;base64,BBBB";
@@ -91,7 +92,9 @@ localStorage.setItem(WANTS, JSON.stringify([
   events.length = 0;
   const got = await diary.retrieveDiaryMediaFromCloud("p-fund", "photo", async () => PHOTO);
   ok("Fund: true", got === true);
-  ok("Fund: die Bytes liegen unter derselben Id, als Foto", rows.get("p-fund")?.dataUrl === PHOTO && rows.get("p-fund")?.kind === "photo");
+  const stored = await media.getDiaryMedia("p-fund");
+  ok("Fund: die Bytes liegen unter derselben Id, als Foto", stored?.dataUrl === PHOTO && stored?.kind === "photo");
+  ok("Fund: im Speicher versiegelt, nicht im Klartext (3406)", !!rows.get("p-fund")?.sealed && rows.get("p-fund")?.dataUrl === undefined);
   ok("Fund: der Wunsch fällt weg", !wantIds().includes("p-fund") && wantIds().includes("p-leer"));
   ok("Fund: DIARY_EVENT feuert, die Stelle liest neu", events.includes(diary.DIARY_EVENT));
 }

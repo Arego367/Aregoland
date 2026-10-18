@@ -1,0 +1,11 @@
+--- a/src/app/lib/diary-media.ts
++++ b/src/app/lib/diary-media.ts
+@@ -214,7 +214,7 @@
+   const db = await openDb();
+   await new Promise<void>((resolve, reject) => {
+     const tx = db.transaction(STORE, "readwrite");
+-    tx.objectStore(STORE).put(stored);
++    tx.objectStore(STORE).put(media); // mutant 3406: the plaintext record lands in the store
+     tx.oncomplete = () => resolve();
+     tx.onerror = () => reject(tx.error);
+     // A full quota often surfaces only at commit: then the transaction aborts
