@@ -27,9 +27,12 @@
  * once the line is back, exactly as after a lost data channel.
  *
  * A frame above {@link RELAY_FRAME_MAX_CHARS} is refused at `send` (it throws,
- * the caller reports „not sent" and the entry stays parked). Files go in their
- * usual chunks up to {@link RELAY_FILE_MAX_BYTES}; a larger one is refused
- * before it starts (`P2PManager.relayRefusesFile`, 3425 step c).
+ * the caller reports „not sent" and the entry stays parked). Files of any size
+ * go in the chunks they always had (14,000 base64 characters → a relay frame
+ * of about 14.5 KiB compact, 19 KiB in the text format), with the same resume
+ * point as over a data channel (`file_resume`). No size bound (Aras 3425q):
+ * slow is fine — measured through the real signaling server with this pacing,
+ * 1 MiB took 12.8 s compact and 17.6 s in the text format.
  */
 
 import { bytesToBase64 } from '@/app/lib/wire-frame';
@@ -47,20 +50,6 @@ const BINARY_PREFIX = 'b';
  * room, ack) takes well under 256 characters of the rest.
  */
 export const RELAY_FRAME_MAX_CHARS = 64 * 1024 - 1024;
-
-/**
- * 3425 (step c): the largest file that goes over a relay line. Files travel in
- * the chunks they always had (14,000 base64 characters → a relay frame of about
- * 14.5 KiB compact, 19 KiB in the text format — far below the frame bound).
- * MEASURED through the real signaling server with this class pacing: 1 MiB of
- * file took 12.8 s compact and 17.6 s in the text format (80 / 58 KiB/s of
- * file, 107–111 KiB/s on the wire), 100 of 100 frames handed over, no
- * `rate_limit`. 5 MiB is therefore at most about a minute and a half per file
- * and one line's share of the server stays at about 110 KiB/s for that time.
- * A larger file is refused before its first byte; the sender sees it as not
- * delivered (card 4.126).
- */
-export const RELAY_FILE_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * The pace, below the server's per-line buckets (60 frames at once, then 20 a
