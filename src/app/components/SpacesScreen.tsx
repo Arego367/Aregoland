@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
   Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
-  Heart, Home, Clock, Globe,
+  Heart, Home, Clock, Globe, ExternalLink,
   Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
@@ -90,7 +90,7 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -109,9 +109,7 @@ import { founderAclsOf } from "@/app/lib/space-acl";
 import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
-import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval } from "@/app/lib/calendar-subscriptions";
-import { askGuardiansForCalendar } from "@/app/lib/guardian-bitte-state";
-import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
+import { broadcastSpaceCalendar } from "@/app/lib/calendar-subscriptions";
 import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
@@ -144,6 +142,11 @@ import { spaceTextClass, spaceTextMutedClass, type SpaceTextColor } from "@/app/
 // Haus-Ansicht ist genau die Reichweite, in der er gilt.
 import { TINT_CHOICES, TINT_KEY, type TintChoice } from "@/app/lib/theme";
 import { useSpaceLook } from "@/app/hooks/use-space-look";
+import { usePageReports } from "@/app/hooks/use-page-reports";
+import PageReportSheet, { type PageReportStart } from "./PageReportSheet";
+import { FskFloorStatement, FskFloorWarning } from "./spaces/FskFloorStatement";
+import { fskFloorSeen, markFskFloorSeen } from "@/app/lib/fsk-floor-seen";
+import { fetchNodePage } from "@/app/lib/page-report-net";
 import Tabs from "./Tabs";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
@@ -1052,6 +1055,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // kann der Gründer einzelne Toggle umlegen.
   const [selectedFeatures, setSelectedFeatures] = useState<SpaceFeatures>(() => ({ ...ALL_FEATURES_OFF }));
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
+  // 3400 (card 0.1.104 ⑧): reports about the house's public page — the house's
+  // node seals them to the founder's devices only, so only there is this list
+  // ever filled.
+  const pageReports = usePageReports(selectedSpace?.id, !!selectedSpace);
+  // 3400 (card 0.1.104 ⑧/⑨): Aregoland raised this house's age rating — our
+  // statement of reasons, read with the founder-signed FSK status.
+  const [fskFloor, setFskFloor] = useState<FskFloor | null>(null);
+  const [fskFloorSeenBump, setFskFloorSeenBump] = useState(0);
   // 3301 (H1): me in the OPEN Haus (its profile when bound, else the page's identity).
   const identity = useMemo(() => meIn(selectedSpace?.id), [meIn, selectedSpace?.id]);
 
@@ -1708,6 +1719,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // hat nicht geklappt). Sie steht an der Kachel, an der getippt wurde, und
   // bleibt dort — dasselbe Muster wie der Grund einer geschlossenen Anfrage.
   const [discoverError, setDiscoverError] = useState<{ spaceId: string; text: string } | null>(null);
+  // 3400 (card 0.1.104 ⑦): „Melden" on a found house — its page is fetched
+  // from its node first, so the report holds what the node serves.
+  const [discoverReport, setDiscoverReport] = useState<PageReportStart | null>(null);
+  const [discoverReportBusy, setDiscoverReportBusy] = useState<string | null>(null);
+  const openDiscoverReport = async (ps: PublicSpace) => {
+    setDiscoverReportBusy(ps.space_id);
+    const snapshot = ps.page_url ? await fetchNodePage(ps.page_url, ps.name) : null;
+    setDiscoverReportBusy(null);
+    setDiscoverReport({
+      house: { name: ps.name, alHId: ps.al_id ?? null, spaceId: ps.space_id },
+      snapshot,
+      target: { kind: "house", id: null, title: null },
+    });
+  };
   // Absage beim Buchen eines Termins. Das Blatt bleibt dafür offen, bis die
   // Antwort da ist — vorher schloss es sofort, und die Absage kam als Toast in
   // eine Ansicht, in der der gewählte Termin gar nicht mehr stand (0.1.56).
@@ -1732,12 +1757,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
     return () => window.removeEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
   }, [openChannel]);
-  // 2758 (0.1.74): Die Kalender-Bitte an die Verwalter lebt in den
-  // Kalender-Einstellungen. Der Haus-Treffer ist nur die Tür: dort weicht der
-  // Knopf dem Schildchen „Verwalter gefragt" — auch nach einem Neuladen, denn
-  // die Bitte steht im Speicher, nicht in `useState`.
-  const calendarBitten = useGuardianBitten("calendar");
-  const calendarRequested = useMemo(() => new Set(calendarBitten.map((o) => o.bitte.spaceId)), [calendarBitten]);
   // Eine gestellte Termin-Anfrage liegt beim Moderator, nicht in der eigenen
   // Ansicht — das Blatt bleibt darum offen und trägt die Bestätigung (0.1.56).
   const [bookingRequestDone, setBookingRequestDone] = useState(false);
@@ -2391,14 +2410,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
   }, [accountFsk]);
 
-  // Aufgabe 1082: abonnierte Community-Kalender (Set von spaceIds für UI-Feedback)
-  const [subscribedSpaceIds, setSubscribedSpaceIds] = useState<Set<string>>(() =>
-    new Set(loadSubscriptions().map(s => s.spaceId))
-  );
-  useEffect(() => {
-    const refresh = () => setSubscribedSpaceIds(new Set(loadSubscriptions().map(s => s.spaceId)));
-    return subscribeSubscriptionsChanged(refresh);
-  }, []);
+  // 3400: „Kalender abonnieren" stand im Haus-Treffer und ist mit ihm gegangen
+  // (die Termine liegen auf dem Knoten des Hauses, card 0.1.104 ⑦).
 
   // Die Häuser, deren Anker-Aufruf gerade läuft — eine Klinke gegen Gleichlauf,
   // keine Anzeige. Darum ein `useRef`: ein Zustand würde bei jedem Aufruf neu
@@ -2795,6 +2808,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Settings-Tab wechselt — gleicher Weg wie beim URL-Antrag darüber. Nur der
   // Gründer braucht ihn: er ist der Einzige, der den Schutz-Antrag neu stellen
   // kann, und die Schutz-Sektion sieht ohnehin nur er.
+  // 3400u: the founder's device hands the house's page to its node once per
+  // session (a node that was offline or is new has it then), and asks the
+  // node for the page reports it keeps when „Meldungen" opens.
+  const sitePublishedThisSession = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!selectedSpace || view !== "detail" || !identity || selectedSpace.founderId !== identity.deviceId) return;
+    if (sitePublishedThisSession.current.has(selectedSpace.id)) return;
+    sitePublishedThisSession.current.add(selectedSpace.id);
+    void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(selectedSpace.id)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view, identity?.deviceId]);
+  useEffect(() => {
+    if (!selectedSpace || activeTab !== "reports" || !identity || selectedSpace.founderId !== identity.deviceId) return;
+    void import("@/app/lib/space-site-node").then((m) => m.askNodesForPageReports(selectedSpace.id)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, activeTab, identity?.deviceId]);
+
+  // 3400: the floor for the founder, on every open of the house — the
+  // warning above the overview rows must not wait for the settings tab.
+  useEffect(() => {
+    if (!selectedSpace || view !== "detail" || !identity || selectedSpace.founderId !== identity.deviceId) {
+      setFskFloor(null);
+      return;
+    }
+    let auth: { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey };
+    try { auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }; } catch { setFskFloor(null); return; }
+    let cancelled = false;
+    fetchFskStatus(selectedSpace.id, identity.deviceId, auth).then((status) => {
+      // `null` = server not reached → nothing is claimed, the last answer stays.
+      if (!cancelled && status) setFskFloor(status.floor);
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view, identity?.deviceId]);
+
   useEffect(() => {
     if (!selectedSpace || view !== "detail" || activeTab !== "settings") return;
     if (selectedSpace.founderId !== identity?.deviceId) {
@@ -9836,7 +9884,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             werden. Bei zwei Zeilen ist Schluss: sonst schöbe ein
                             langer Name die Nachbar-Treffer auseinander. */}
                         <div id={`discover-name-${ps.space_id}`} className="font-bold text-sm line-clamp-2 break-words">{ps.name}</div>
-                        {ps.beschreibung && <div className="text-[11px] text-fg-muted truncate">{ps.beschreibung}</div>}
+                        {/* 3400 (card 0.1.104 ⑦): Beschreibung, Schlagworte und
+                            Mitgliederzahl stehen nicht mehr hier — die Seite eines
+                            Hauses liegt auf seinem Knoten, nicht bei uns (3400q).
+                            Neu der Weg dorthin. */}
                         {/* 1207: Die Merkmale brechen als GANZE um (`flex-wrap`,
                             je `whitespace-nowrap`) — vorher brach der Text in
                             ihnen um, und „FSK 0, 6, 12, 16, 18" stand dreizeilig
@@ -9859,10 +9910,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </span>
                             );
                           })()}
-                          <span className="text-[10px] text-fg-muted whitespace-nowrap">{t('spaces.discoverMembers', { count: ps.mitgliederzahl })}</span>
-                          {ps.tags.length > 0 && (
-                            <span className="text-[10px] text-fg-muted">• {ps.tags.slice(0, 2).join(", ")}</span>
-                          )}
                         </div>
                         {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses.
                             1100e: In der Trefferliste steht eine Zeile je Haus — hier
@@ -9874,6 +9921,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <span className="block truncate text-[10px] font-mono text-fg-muted" aria-label={t('spaces.discoverAlIdAria', { id: ps.al_id })}>{ps.al_id}</span>
                           </div>
                         )}
+                        {(() => {
+                          let host = "";
+                          try { host = ps.page_url ? new URL(ps.page_url).host : ""; } catch { host = ""; }
+                          return host ? (
+                            <a
+                              href={ps.page_url!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-1 inline-flex items-center gap-1 min-h-[24px] text-[11px] text-accent underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded break-all"
+                            >
+                              <Globe size={11} aria-hidden="true" />{host}<ExternalLink size={10} aria-hidden="true" />
+                              <span className="sr-only">{t('spaces.discoverPageOpens')}</span>
+                            </a>
+                          ) : null;
+                        })()}
                       </div>
                       <div className="flex flex-col items-end gap-1.5 shrink-0 ms-auto">
                         {banNotice ? (
@@ -9941,62 +10003,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {t('spaces.discoverJoin')}
                           </Button>
                         )}
-                        {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt.
-                            Aufgabe 154k/154q: Ab FSK 12 abonniert das Kind selbst (FSK-Treppe).
-                            Unter FSK 12 (FSK 0/6) darf es NICHT direkt abonnieren — der Knopf
-                            wird stattdessen zur Anfrage an die Verwalter; erst nach signierter
-                            Freigabe landet das Abo beim Kind (Aras-Entscheidung 154q, ersetzt den
-                            harten Block aus 154o). Ein bereits freigegebenes Abo kann das Kind
-                            wieder beenden. */}
-                        {subscribedSpaceIds.has(ps.space_id) ? (
-                          <Button
-                            variant="soft"
-                            tone="accent"
-                            size="sm"
-                            onClick={async () => {
-                              await unsubscribeFromSpaceCalendar(ps.space_id);
-                            }}
-                            className="text-[10px] font-bold"
-                          >
-                            <Calendar size={10}  aria-hidden="true" /> {t('calendar.unsubscribeCalendar')}
-                          </Button>
-                        ) : isChildCalendarSubscribeRequiresApproval() && calendarRequested.has(ps.space_id) ? (
-                          // Die Tür behält nur, was eine Tür behält: dass die
-                          // Bitte raus ist — kein Zeichen, kein zweites Fragen.
-                          // Das Zeichen steht einmal, an ihrem Platz (0.1.59).
-                          <Badge tone="neutral">{t('spaces.joinWaitingGuardian')}</Badge>
-                        ) : isChildCalendarSubscribeRequiresApproval() ? (
-                          <Button
-                            variant="soft"
-                            tone="accent"
-                            size="sm"
-                            onClick={() => {
-                              setDiscoverError(null);
-                              // 2158: Liegt die Bitte nirgends, steht der Grund an
-                              // der Kachel.
-                              const askReason = guardianAskReasonKey(askGuardiansForCalendar({ id: ps.space_id, name: ps.name }));
-                              if (askReason) setDiscoverError({ spaceId: ps.space_id, text: t(askReason) });
-                            }}
-                            className="text-[10px] font-bold"
-                          >
-                            <Calendar size={10}  aria-hidden="true" />
-                            {t('calendar.requestCalendar')}
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="soft"
-                            tone="accent"
-                            size="sm"
-                            onClick={async () => {
-                              setDiscoverError(null);
-                              const sub = await subscribeToSpaceCalendar({ id: ps.space_id, name: ps.name, color: "purple" });
-                              if (!sub) setDiscoverError({ spaceId: ps.space_id, text: t('calendar.subscribeFailed') });
-                            }}
-                            className="text-[10px] font-bold"
-                          >
-                            <Calendar size={10}  aria-hidden="true" /> {t('calendar.subscribeCalendar')}
-                          </Button>
-                        )}
+                        {/* 3400 (card 0.1.104 ⑦): „Kalender abonnieren" ist weg — die
+                            Termine lagen bei uns und liegen jetzt auf dem Knoten des
+                            Hauses. Neu: „Melden" — an den Gründer über seinen Knoten
+                            und/oder an uns, für die Altersstufe. */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-[10px] font-bold text-fg-muted"
+                          aria-describedby={`discover-name-${ps.space_id}`}
+                          disabled={discoverReportBusy === ps.space_id}
+                          onClick={() => void openDiscoverReport(ps)}
+                        >
+                          <Flag size={10} aria-hidden="true" /> {t('spaces.discoverReport')}
+                        </Button>
                       </div>
                       {/* 1220 (**P14**): Der Grund steht dort, wo es nicht ging —
                           an der Kachel, an der eben noch „Angefragt" stand — und
@@ -11395,7 +11415,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // 2702: Wünsche — the house switch, and FSK 12 (0.1.94: below it the tile is not there).
                 if (tk === "wishes" && (spaceFeatures.wishes !== true || !hasFskFor("space-feature:wishes"))) return false;
                 // Reports-Tab: nur wenn ich Empfänger mindestens einer Meldung bin.
-                if (tk === "reports" && myReportInbox.length === 0) return false;
+                if (tk === "reports" && myReportInbox.length === 0 && pageReports.length === 0) return false;
                 // Aufgabe 1293: Abwesenheit/Buchungen werden als Tiles statt Aktionsbuttons gerendert —
                 // gleiche Permission- und Feature-Gates wie die ehemaligen Buttons.
                 if (tk === "reportAbsence" && (!canReportAbsence || !spaceFeatures.absence)) return false;
@@ -11513,7 +11533,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   };
                 })(),
                 reports: (() => {
-                  const openInbox = myReportInbox.filter(r => !isReportSeen(r.id)).length;
+                  const openInbox = myReportInbox.filter(r => !isReportSeen(r.id)).length
+                    + pageReports.filter(r => !isReportSeen(r.id)).length;
                   return {
                     icon: Flag, color: "text-warning", tile: "bg-icon-amber-solid",
                     label: t('spaces.reportsTab'), desc: t('spaces.reportsTabDesc'),
@@ -11582,6 +11603,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               return (
                 <>
+                  {/* 3400 (card 0.1.104 ⑧): Aregoland raised the age rating — the
+                      founder reads it here until he has opened the statement. */}
+                  {fskFloor && selectedSpace.founderId === identity?.deviceId && !fskFloorSeen(selectedSpace.id, fskFloor) && fskFloorSeenBump >= 0 && (
+                    <FskFloorWarning
+                      floor={fskFloor}
+                      onOpen={() => {
+                        markFskFloorSeen(selectedSpace.id, fskFloor);
+                        setFskFloorSeenBump((b) => b + 1);
+                        setActiveTab("settings");
+                        setSettingsOpen({ spaceFsk: true });
+                      }}
+                    />
+                  )}
                   {/* Space-Info */}
                   <div className="bg-surface rounded-xl border border-line p-4 mb-2">
                     {selectedSpace.description && <p className="text-sm text-fg-muted mb-2">{selectedSpace.description}</p>}
@@ -16162,13 +16196,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     mit Freigabe liest der Gründer hier das Ergebnis
                                     seines Antrags, statt nur auf die E-Mail
                                     angewiesen zu sein. */}
-                                <span className="font-medium text-fg">FSK {spaceFskLevels(selectedSpace).join(', ')}</span>
+                                <span className="font-medium text-fg">
+                                  {fskFloor ? t('spaces.fskFloorSetBy', { levels: spaceFskLevels(selectedSpace).join(', ') }) : `FSK ${spaceFskLevels(selectedSpace).join(', ')}`}
+                                </span>
                               </div>
                               <div className="flex items-center justify-between text-xs">
                                 <span className="text-fg-muted">{t('spaces.fskStatusModule')}</span>
                                 <span className="font-medium text-fg">{(selectedSpace.features?.fsk ?? true) ? t('spaces.fskModuleOn') : t('spaces.fskModuleOff')}</span>
                               </div>
                             </div>
+
+                            {/* 3400 (card 0.1.104 ⑨, DSA Art. 17): why we raised it. */}
+                            {fskFloor && <FskFloorStatement floor={fskFloor} houseName={selectedSpace.name} />}
 
                             {/* 1134a: Freigabe ist mit dem Gründer-Wechsel erloschen.
                                 Steht ÜBER der Erklärung und dem Formular — es ist die
@@ -16194,7 +16233,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <SelectField<FskLevel>
                                   value={spaceFskFrom}
                                   onChange={(v) => { setSpaceFskFrom(v); setSpaceFskError(null); if (spaceFskTo !== null && v > spaceFskTo) setSpaceFskTo(v); }}
-                                  options={FSK_LEVELS.map((l) => ({ value: l, label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}` }))}
+                                  // 3400 (3400aj): below our floor the levels stand there, locked (0.1.32).
+                                  options={FSK_LEVELS.map((l) => ({
+                                    value: l,
+                                    label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}`,
+                                    ...(fskFloor && l < fskFloor.level ? { disabled: true, icon: <Lock size={12} aria-hidden="true" /> } : {}),
+                                  }))}
                                   ariaLabel={t('spaces.spaceFskFromAria')}
                                   size="sm"
                                   className="flex-1"
@@ -16217,6 +16261,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <p className="text-[11px] text-fg-muted">
                                 {t('spaces.spaceFskCurrent', { levels: spaceFskLevels(selectedSpace).join(', ') })}
                               </p>
+                              {fskFloor && fskFloor.level > 0 && (
+                                <p className="text-[11px] text-fg-muted flex items-start gap-1.5">
+                                  <Lock size={11} className="shrink-0 mt-0.5" aria-hidden="true" />
+                                  <span>{t(FSK_LEVELS.filter((l) => l < fskFloor.level).length > 1 ? 'spaces.fskFloorLocked' : 'spaces.fskFloorLockedOne', {
+                                    locked: (() => {
+                                      const below = FSK_LEVELS.filter((l) => l < fskFloor.level);
+                                      return below.length > 1 ? `${below.slice(0, -1).join(', ')} ${t('spaces.fskFloorAnd')} ${below[below.length - 1]}` : String(below[0]);
+                                    })(),
+                                    to: fskFloor.level,
+                                  })}</span>
+                                </p>
+                              )}
                               {/* Der Grund steht dort, wo es nicht ging, und bleibt
                                   stehen, bis der nächste Versuch startet (**P14**, 0.1.56). */}
                               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
@@ -17959,11 +18015,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 handleOpenPermanentBanBagatelle={handleOpenPermanentBanBagatelle}
                 handleRevokePermanentBan={handleRevokePermanentBan}
                 moderationError={moderationError}
+                pageReports={pageReports}
+                onEditPage={() => { setActiveTab("settings"); setSettingsOpen({ website: true }); }}
               />
             )}
           </div>
         </div>
       </div>
+
+      {/* 3400 (card 0.1.104 ④/⑦): „Melden" aus „Häuser entdecken". */}
+      <PageReportSheet open={!!discoverReport} onClose={() => setDiscoverReport(null)} start={discoverReport} />
 
       {/* ── ABSENCE REPORT MODAL ── */}
         {showAbsenceModal && (

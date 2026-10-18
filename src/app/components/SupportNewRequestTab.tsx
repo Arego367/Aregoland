@@ -34,6 +34,7 @@ import {
   SUPPORT_FAILURE_KEY, SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, newSupportRequestId, sendSupportMessage, type SupportSendFailure,
 } from "@/app/lib/support-message";
 import { recordSupportTicket } from "@/app/lib/support-tickets";
+import { takeSupportDraft } from "@/app/lib/help-target";
 import { buildSupportDiagnostics, supportDiagnosticsCount } from "@/app/lib/support-diagnostics";
 import { bedienungVorschlaege, useBedienungBodies, useBedienungIndex } from "@/app/hooks/use-bedienung";
 
@@ -54,7 +55,8 @@ export default function SupportNewRequestTab({
   onBack, onSent, onOpenChapter, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp,
 }: SupportNewRequestTabProps) {
   const { t, i18n } = useTranslation();
-  const [text, setText] = useState("");
+  // 3400: „Uns antworten" under our statement of reasons hands its text in once.
+  const [text, setText] = useState(() => takeSupportDraft() ?? "");
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<SupportSendFailure | null>(null);
   const [files, setFiles] = useState<File[]>([]);

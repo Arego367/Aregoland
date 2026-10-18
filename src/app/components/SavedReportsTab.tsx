@@ -13,7 +13,7 @@
  * is not sent; „Löschen" with the two-stage delete (0.1.8).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Flag, Send, Trash2, FileText, ShieldCheck, Share2 } from "lucide-react";
+import { ArrowLeft, Flag, Send, Trash2, FileText, ShieldCheck, Share2, CheckCircle2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -25,8 +25,8 @@ import StatusDot from "./StatusDot";
 import { ConfirmDialog } from "./ui/AppDialog";
 import { appLocale } from "@/app/lib/clock-format";
 import {
-  deleteSavedReport, ensureSavedReportProof, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
-  SAVED_REPORTS_EVENT, type SavedReport, type SavedReportMessage,
+  checkSavedReport, deleteSavedReport, ensureSavedReportProof, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
+  SAVED_REPORTS_EVENT, type SavedReport, type SavedReportCheck, type SavedReportMessage,
 } from "@/app/lib/saved-reports";
 import {
   hideSupportTicket, loadReportTickets, markSupportTicketRead, supportWhen, SUPPORT_TICKETS_EVENT, type SupportTicket,
@@ -34,6 +34,9 @@ import {
 import { postReport, REPORT_REASONS } from "@/app/lib/report-send";
 import { newSupportRequestId } from "@/app/lib/support-message";
 import { buildReportFiles, shareReportFiles } from "@/app/lib/report-share";
+import NoticeBox from "./NoticeBox";
+import PageReportSheet from "./PageReportSheet";
+import { pageQuote } from "@/app/lib/page-report";
 
 type Entry =
   | { kind: "saved"; id: string; at: number; rep: SavedReport; ticket: SupportTicket | null }
@@ -73,6 +76,11 @@ function fullTime(ms: number): string {
 function useContentLine() {
   const { t } = useTranslation();
   return (rep: SavedReport): string => {
+    // 3400 — a page report holds no messages: the line names what was reported.
+    if (rep.page) {
+      const tg = rep.page.report.target;
+      return tg.kind === "house" ? t("pageReport.wholeHouse") : t("pageReport.bereich", { name: tg.title ?? tg.id ?? "" });
+    }
     const n = (k: SavedReportMessage["kind"]) => rep.messages.filter((m) => m.kind === k).length;
     const parts = [t("help.reportCountMessages", { count: rep.messages.length })];
     for (const [k, key] of [["photo", "reportCountPhotos"], ["voice", "reportCountVoice"], ["video", "reportCountVideos"], ["file", "reportCountFiles"]] as const) {
@@ -177,6 +185,10 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
   const [requestId] = useState(() => newSupportRequestId());
   const [sharing, setSharing] = useState(false);
   const [shareRefusal, setShareRefusal] = useState<string | null>(null);
+  // 3400 (card 0.1.104 ⑤): „Jetzt prüfen" and, for a page report, „Jetzt senden …".
+  const [check, setCheck] = useState<SavedReportCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [sendPage, setSendPage] = useState(false);
   const ticket = entry.ticket;
   const rep = entry.kind === "saved" ? entry.rep : null;
   const sentAt = rep ? rep.sentAt : entry.at;
@@ -215,6 +227,15 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
     }
   };
 
+  const checkNow = async () => {
+    if (!rep || checking) return;
+    setChecking(true);
+    setCheck(await checkSavedReport(rep).catch(() => ({ state: "offline" as const })));
+    setChecking(false);
+  };
+  /** Date and time to the second in UTC — what „Jetzt prüfen" names. */
+  const utcTime = (ms: number) => new Date(ms).toLocaleString(appLocale(), { timeZone: "UTC", dateStyle: "medium", timeStyle: "medium" });
+
   const remove = async () => {
     if (rep) await deleteSavedReport(rep.id);
     if (ticket) hideSupportTicket(ticket.ticket);
@@ -239,7 +260,24 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
             </Badge>
           </div>
 
-          {rep ? (
+          {rep?.page ? (
+            <SettingsCard>
+              {kv(t("help.reportReported"), rep.page.report.target.kind === "house"
+                ? t("help.reportPageHouse", { house: rep.page.report.snapshot.house })
+                : t("help.reportPageBereich", { name: rep.page.report.target.title ?? rep.page.report.target.id ?? "", house: rep.page.report.snapshot.house }))}
+              {kv(t("help.reportHouse"), rep.target.alId, true)}
+              {rep.page.report.snapshot.url && kv(t("help.reportAddress"), rep.page.report.snapshot.url + (rep.page.report.target.id ? `#${rep.page.report.target.id}` : ""), true)}
+              {rep.page.report.snapshot.host && kv(t("help.reportServedBy"), rep.page.nodeOk
+                ? t("help.reportServedByOk", { host: rep.page.report.snapshot.host })
+                : t("help.reportServedByBad", { host: rep.page.report.snapshot.host }))}
+              {rep.page.report.snapshot.host && kv(t("help.reportLooked"), `„${pageQuote(rep.page.report.snapshot.data, rep.page.report.target)}“`)}
+              {kv(t("help.reportOwnAlId"), rep.reporter.alId, true)}
+              {kv(t("help.reportDevice"), rep.device)}
+              {kv(t("help.reportSavedAt"), fullTime(rep.savedAt))}
+              {kv(t("help.reportReasons"), rep.page.report.reasons.map((r) => (r === "copyright" ? t("pageReport.reasonCopyright") : t(`chat.report.reason.${r}`))).join(", "))}
+              {kv(t("help.reportNote"), rep.note)}
+            </SettingsCard>
+          ) : rep ? (
             <SettingsCard>
               {kv(t("help.reportReported"), rep.target.name)}
               {kv(t("help.reportTheirAlId"), rep.target.alId, true)}
@@ -294,6 +332,26 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                   </p>
                   <p className="text-xs font-mono text-fg-muted break-all mt-2">{rep.proof.fingerprint}</p>
                   <p className="text-xs text-fg-muted mt-2">{t("help.reportProofWhat")}</p>
+                  <p className="text-xs text-fg-muted mt-2">{t("help.reportCheckFileHint")}</p>
+                  <Button variant="secondary" block className="mt-3" onClick={() => void checkNow()} disabled={checking}>
+                    {checking ? t("help.reportChecking") : t("help.reportCheckNow")}
+                  </Button>
+                  {check?.state === "ok" && (
+                    <NoticeBox tone="accent" className="mt-2" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
+                      <span className="text-sm"><b>{t("help.reportCheckOkTitle")}</b> {t("help.reportCheckOkBody", { when: utcTime(check.since) })}</span>
+                    </NoticeBox>
+                  )}
+                  {check?.state === "changed" && (
+                    <NoticeBox tone="danger" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                      <span className="text-sm"><b>{t("help.reportCheckChangedTitle")}</b> {t("help.reportCheckChangedBody")}</span>
+                    </NoticeBox>
+                  )}
+                  {check?.state === "unknown" && (
+                    <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                      <span className="text-sm"><b>{t("help.reportCheckUnknownTitle")}</b> {t("help.reportCheckUnknownBody")}</span>
+                    </NoticeBox>
+                  )}
+                  <InlineError>{check?.state === "offline" ? t("chat.report.refusalOffline") : null}</InlineError>
                 </>
               ) : (
                 <p className="text-sm text-fg-muted">{t("help.reportProofNone")}</p>
@@ -302,7 +360,13 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
           )}
 
           <div className="flex flex-col gap-2 pt-2">
-            {rep && rep.sentAt === null && (
+            {rep && rep.sentAt === null && rep.page && (
+              <Button block onClick={() => setSendPage(true)}>
+                <Send size={18} aria-hidden="true" />
+                {t("help.reportSendLater")}
+              </Button>
+            )}
+            {rep && rep.sentAt === null && !rep.page && (
               <>
                 <Button block onClick={() => void sendNow()} disabled={busy}>
                   <Send size={18} aria-hidden="true" />
@@ -331,6 +395,19 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
           </div>
         </div>
       </div>
+      {rep?.page && (
+        <PageReportSheet
+          open={sendPage}
+          onClose={() => setSendPage(false)}
+          start={{
+            house: { name: rep.page.report.snapshot.house, alHId: rep.target.alId, spaceId: rep.page.report.snapshot.data.space?.id ?? null },
+            snapshot: rep.page.report.snapshot.host ? rep.page.report.snapshot : null,
+            target: rep.page.report.target,
+            fields: rep.page.report,
+            savedId: rep.id,
+          }}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

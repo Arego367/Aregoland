@@ -171,12 +171,14 @@ export async function relabelSpaceNode(
  * The caller seals (`space-wishes-node.ts`); this only carries it, under the
  * proven session. Same `ok` whether the node is online or not.
  */
-export async function postSealedToNode(spaceId: string, nodeId: string, enc: string, sessionToken: string): Promise<boolean> {
+export async function postSealedToNode(spaceId: string, nodeId: string, enc: string, sessionToken: string, kind: 'wishes' | 'site' = 'wishes'): Promise<boolean> {
   try {
     const res = await fetch(`${BASE}/space-node-send`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-session-token': sessionToken },
-      body: JSON.stringify({ node_id: nodeId, space_id: spaceId, enc }),
+      // 3400: `kind: 'site'` — the house's public page (space-site-node.ts);
+      // the server stamps it `node_site` and takes it only from the founder.
+      body: JSON.stringify({ node_id: nodeId, space_id: spaceId, enc, ...(kind === 'site' ? { kind } : {}) }),
     });
     return res.ok;
   } catch {

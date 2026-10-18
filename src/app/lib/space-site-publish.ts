@@ -293,7 +293,11 @@ export async function publishSiteBlock(
         public_key_jwk: identity.publicKeyJwk,
       }),
     });
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      // 3400u: the house's page lies on its node — the changed page goes there.
+      void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
+      return { ok: true };
+    }
 
     // **P16** — was nicht wirklich abgelegt wurde, gilt als nicht geschehen.
     // Every refusal gets its own code (and so its own sentence); "did not work"

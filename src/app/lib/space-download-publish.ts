@@ -161,6 +161,20 @@ function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
 }
 
 /**
+ * 3400 — the public download entries as they go out, built once for both ways
+ * out: our server (until 3400v) and the house's node (space-site-node.ts).
+ * Only open, listed entries whose seal holds.
+ */
+export async function publicDownloadsWire(spaceId: string): Promise<PublicDownloadWire[]> {
+  const listed = publicSpaceDownloads(spaceId).filter((e) => e.access === 'open' && e.publicListed);
+  const entries: SpaceIndexDownloadRecord[] = [];
+  for (const e of listed) {
+    if (await downloadSealIsValid(e)) entries.push(e);
+  }
+  return entries.map(toWire);
+}
+
+/**
  * Den aktuellen Stand der öffentlich gestellten Dateien an den Server pushen.
  * Voll-Ersatz. `false`, wenn ich nicht der Gründer bin, nicht unterschreiben
  * kann oder der Server ablehnt — der Aufrufer ruft fire-and-forget, der nächste
@@ -181,12 +195,9 @@ export async function broadcastPublicDownloads(spaceId: string): Promise<boolean
   if (!identity || !amFounder(spaceId, identity)) return false;
   const base = signalingBaseUrl();
   if (!base) return false;
-  const listed = publicSpaceDownloads(spaceId).filter((e) => e.access === 'open' && e.publicListed);
-  const entries: SpaceIndexDownloadRecord[] = [];
-  for (const e of listed) {
-    if (await downloadSealIsValid(e)) entries.push(e);
-  }
-  const downloadsJson = JSON.stringify(entries.map(toWire));
+  const downloadsJson = JSON.stringify(await publicDownloadsWire(spaceId));
+  // 3400u: the house's page lies on its node — the files' list goes there too.
+  void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
   const timestamp = Date.now();
   const canonical = `downloads-broadcast|${spaceId}|${identity.deviceId}|${timestamp}|${downloadsJson}`;
   let signature: string;

@@ -52,6 +52,10 @@ const ContactRequestDialog = lazy(() => backgroundPiece().then((m) => ({ default
 const AlIdForcedNoticeDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.AlIdForcedNoticeDialog })));
 const ThemeLinkDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ThemeLinkDialog })));
 const PendingShareDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.PendingShareDialog })));
+// 3400 (card 0.1.104 ④): a report handed over from a public page in the
+// address fragment. Loaded only when the app was opened with one.
+const PageReportHandover = lazy(() => import("./components/PageReportHandover"));
+const OPENED_WITH_PAGE_REPORT = typeof location !== "undefined" && location.hash.startsWith("#melden=");
 const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
@@ -259,7 +263,7 @@ import { writeLocal, readLocal } from "@/app/lib/local-store";
 import { hasPrivacyConsent, whenPrivacyConsent } from "@/app/lib/privacy-consent";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
-import { requestHelpSubpage } from "@/app/lib/help-target";
+import { requestHelpSubpage, OPEN_SUPPORT_DRAFT_EVENT } from "@/app/lib/help-target";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
@@ -822,9 +826,17 @@ export default function App() {
       window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT));
     };
     window.addEventListener(OPEN_SUPPORT_EVENT, openSupport);
+    // 3400: „Uns antworten" under a statement of reasons — „Neues Anliegen"
+    // with the text in it (help-target.ts keeps sub page and text until Hilfe stands).
+    const openDraft = () => {
+      navigateTo("help");
+      window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT));
+    };
+    window.addEventListener(OPEN_SUPPORT_DRAFT_EVENT, openDraft);
     return () => {
       window.removeEventListener("aregoland-open-emergency-help", open);
       window.removeEventListener(OPEN_SUPPORT_EVENT, openSupport);
+      window.removeEventListener(OPEN_SUPPORT_DRAFT_EVENT, openDraft);
     };
   }, []);
 
@@ -5099,6 +5111,9 @@ export default function App() {
         onDismiss={handleDismissContactShare}
         result={contactShareResult}
       /></AfterPaint>
+
+      {/* 3400: „In der App öffnen" von einer öffentlichen Seite — erst mit Identität (die Kopie wird mit der AL-ID unterschrieben). */}
+      {OPENED_WITH_PAGE_REPORT && <AfterPaint><PageReportHandover ready={!!identity} /></AfterPaint>}
 
       {/* 864: Dialog auf eine eingehende Freigabe („X möchte … mit dir teilen"). */}
       <AfterPaint><PendingShareDialog

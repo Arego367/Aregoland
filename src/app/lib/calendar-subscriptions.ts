@@ -736,6 +736,12 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
     // (Titel/Beschreibung/Ort) sieht der Signaling-Server dadurch nie — sie laufen
     // ohnehin nur über den verschlüsselten Hausstand-Abgleich an die Mitglieder.
     const publicEvents = events.filter(e => e.public === true);
+    // 3400u: the house's page lies on its node — the events go there too
+    // (space-site-node.ts). Our server's copy goes with 3400v.
+    void import("@/app/lib/space-site-node").then((m) => {
+      m.noteSiteEvents(spaceId, publicEvents);
+      void m.publishSiteToNodes(spaceId);
+    }).catch(() => {});
     const eventsJson = JSON.stringify(publicEvents);
     // 2944c #14: Der Server nimmt je Haus nur einen jüngeren Schnappschuss als
     // den letzten an (409 sonst) — zwei in derselben Millisekunde zählen hoch.

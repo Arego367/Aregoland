@@ -80,6 +80,7 @@ import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type Spac
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
 import { isSpaceWishesMessage, applyIncomingSpaceWishes, applyIncomingNodeWishes } from "@/app/lib/space-wishes";
+import { applyIncomingPageReport } from "@/app/lib/page-reports";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
@@ -2749,6 +2750,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // inside is checked against its own signer (`space-wishes.ts`).
         if (msg.type === 'node_wishes') {
           applyIncomingNodeWishes(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
+          return;
+        }
+
+        // 3400: a visitor reported the house's public page — its node sealed the
+        // report to this (founder) device; node and house stamped by the server.
+        if (msg.type === 'node_report') {
+          applyIncomingPageReport(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
           return;
         }
 

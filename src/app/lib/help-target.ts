@@ -65,7 +65,7 @@ export function takeHelpTarget(): HelpTarget | null {
  * wer „Hilfe holen" tippte, landete auf der Startseite der Hilfe statt bei den
  * Notrufnummern. Das gemerkte Ziel wartet, bis die Seite steht.
  */
-export type HelpSubpage = "emergency" | "support";
+export type HelpSubpage = "emergency" | "support" | "newRequest";
 
 let pendingSubpage: HelpSubpage | null = null;
 
@@ -84,4 +84,30 @@ export function takeHelpSubpage(): HelpSubpage | null {
   const page = pendingSubpage;
   pendingSubpage = null;
   return page;
+}
+
+// ── 3400: „Neues Anliegen" with a text already in it ────────────────────────
+//
+// „Uns antworten" under our statement of reasons (card 0.1.104 ⑨, DSA Art. 17)
+// opens a new support request with the statement already written in — „die
+// Begründung steht in deiner Nachricht schon drin". The text waits here until
+// the request screen takes it, the same way the sub page waits above.
+
+/** Fired to open „Neues Anliegen" with the waiting text; App.tsx switches to Hilfe. */
+export const OPEN_SUPPORT_DRAFT_EVENT = "aregoland-open-support-draft";
+
+let pendingDraft: string | null = null;
+
+/** Opens „Neues Anliegen" with `text` in its field. */
+export function requestSupportDraft(text: string): void {
+  pendingDraft = text;
+  pendingSubpage = "newRequest";
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OPEN_SUPPORT_DRAFT_EVENT));
+}
+
+/** The waiting text, taken once — the request screen starts empty every other time. */
+export function takeSupportDraft(): string | null {
+  const d = pendingDraft;
+  pendingDraft = null;
+  return d;
 }

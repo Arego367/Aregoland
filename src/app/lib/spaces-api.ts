@@ -80,6 +80,10 @@ export interface PublicSpace {
   // 3299: set only when this house bans the asking person (over all his
   // profiles) — the row then shows the notice instead of „Beitreten".
   ban?: { banned_until: string | null; objection_contact: string | null };
+  // 3400: where the house's node serves its public page (https, no path) —
+  // set only for a house whose house-wide node serves one. The page itself
+  // never lies with us (3400q).
+  page_url?: string | null;
 }
 
 // Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
@@ -2336,6 +2340,37 @@ async function postFskHeartbeat(spaceId: string, gruenderId: string, auth: Space
 }
 
 /** Antwort von `GET /fsk/status/:id` (6.49). */
+/**
+ * 3400 — our statement of reasons when we raised a house's age rating (DSA
+ * Art. 17): what, since when, which reason, our own words, on what ground,
+ * whether a report triggered it. Never who reported.
+ */
+export interface FskFloor {
+  level: FskLevel;
+  /** The house's lowest level before we raised it. */
+  from: FskLevel;
+  setAt: string;
+  /** The report reason it falls under (`REPORT_REASONS` in report-intake.js). */
+  category: string;
+  /** Our own words. */
+  reason: string;
+  byReport: boolean;
+}
+
+function readFskFloor(raw: unknown): FskFloor | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const f = raw as Record<string, unknown>;
+  const level = normalizeFskLevels(f.level)?.[0];
+  const from = normalizeFskLevels(f.from)?.[0];
+  if (level === undefined || from === undefined || typeof f.set_at !== 'string') return null;
+  return {
+    level, from, setAt: f.set_at,
+    category: typeof f.category === 'string' ? f.category : 'other',
+    reason: typeof f.reason === 'string' ? f.reason.slice(0, 2000) : '',
+    byReport: f.by_report === true,
+  };
+}
+
 export interface FskApprovalStatus {
   /** true = das Haus darf unter FSK 18 (Hand-Freigabe + frisches Lebenszeichen). */
   approved: boolean;
@@ -2349,6 +2384,12 @@ export interface FskApprovalStatus {
   letzter_heartbeat: string | null;
   /** 1134a: Freigabe ist beim Gründer-Wechsel erloschen. */
   revoked: boolean;
+  /**
+   * 3400 (card 0.1.104 ⑨, DSA Art. 17): Aregoland raised the house's age
+   * rating — the founder cannot set it below `level` until we lift it. Null
+   * when we never did (or lifted it again).
+   */
+  floor: FskFloor | null;
 }
 
 /**
@@ -2397,6 +2438,7 @@ export async function fetchFskStatus(
       fsk_stufen: normalizeFskLevels(data.fsk_stufen) ?? normalizeFskLevels(fsk_stufe) ?? [18],
       letzter_heartbeat: typeof data.letzter_heartbeat === 'string' ? data.letzter_heartbeat : null,
       revoked: !!data.revoked,
+      floor: readFskFloor(data.aregoland_floor),
     };
   } catch {
     return null;

@@ -100,7 +100,11 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
   // request it answers, or the list when several came.
   useEffect(() => {
     const handler = () => {
-      takeHelpSubpage();
+      // 3400: „Uns antworten" — a new request with the statement already in it.
+      if (takeHelpSubpage() === "newRequest") {
+        setActive("newRequest");
+        return;
+      }
       const ticket = takeSupportThread();
       if (ticket) {
         setThread({ ticket, from: "main" });

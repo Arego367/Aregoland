@@ -3,7 +3,7 @@
 // Soft-Blocks bzw. Permanent-Bans übernehmen die Handler im Parent (SpacesScreen).
 
 import { appLocale } from "@/app/lib/clock-format";
-import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check } from "lucide-react";
+import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check, Globe, Pencil, Mail } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { memberHasDevice, memberHasRole, memberCanModerateBlocks } from "@/app/lib/spaces-domain";
 import { roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
@@ -15,7 +15,9 @@ import { formatSpaceBanDay, type SpaceBan } from "@/app/lib/space-bans";
 import { memberDisplayName, isReportSeen } from "@/app/lib/spaces-domain";
 import { formatBlockExpiry } from "@/app/lib/soft-blocks";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
-import Button from "../Button";
+import Button, { buttonClasses } from "../Button";
+import type { FounderPageReport } from "@/app/lib/page-reports";
+import { mailtoHref } from "@/app/lib/mailto-href";
 import InlineError from "../InlineError";
 
 interface ReportsTabProps {
@@ -38,6 +40,13 @@ interface ReportsTabProps {
    * mehr zu sehen, welche gemeint war.
    */
   moderationError?: { reportId: string; text: string } | null;
+  /**
+   * 3400 (card 0.1.104 ⑧): reports about the house's public page, from its
+   * node — only the founder has them. Empty for everyone else.
+   */
+  pageReports?: FounderPageReport[];
+  /** „Seite bearbeiten": the house's website settings. */
+  onEditPage?: () => void;
 }
 
 export default function ReportsTab({
@@ -54,6 +63,8 @@ export default function ReportsTab({
   handleOpenPermanentBanBagatelle,
   handleRevokePermanentBan,
   moderationError,
+  pageReports = [],
+  onEditPage,
 }: ReportsTabProps) {
   const { t } = useTranslation();
   const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
@@ -74,8 +85,15 @@ export default function ReportsTab({
     // the reports delivered and the tab shown, and an empty inbox.
     .filter(r => r.targetRoleId !== undefined && !!myMember && memberHasRole(myMember, r.targetRoleId))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  const openReports = inbox.filter(r => !isReportSeen(r.id));
-  const seenReports = inbox.filter(r => isReportSeen(r.id));
+  // 3400: the page's reports stand with the house's own, newest first — one inbox.
+  type Entry = { at: number; house?: SpaceReport; page?: FounderPageReport };
+  const entries: Entry[] = [
+    ...inbox.map((r) => ({ at: new Date(r.createdAt).getTime(), house: r })),
+    ...pageReports.map((p) => ({ at: Date.parse(p.receivedAt), page: p })),
+  ].sort((a, b) => b.at - a.at);
+  const idOf = (e: Entry) => (e.house ? e.house.id : e.page!.id);
+  const openReports = entries.filter(e => !isReportSeen(idOf(e)));
+  const seenReports = entries.filter(e => isReportSeen(idOf(e)));
   void reportSeenBump;
 
   const findMember = (aid: string | undefined) => aid ? selectedSpace.members.find(m => memberHasDevice(m, aid)) : undefined;
@@ -270,6 +288,77 @@ export default function ReportsTab({
     );
   };
 
+  /** A report about the public page (0.1.104 ⑧) — who reported stays unknown. */
+  const renderPageRow = (p: FounderPageReport) => {
+    const seen = isReportSeen(p.id);
+    const was = p.target.kind === "house"
+      ? t("pageReport.wholeHouse")
+      : t("pageReport.bereich", { name: p.target.title ?? p.target.id ?? "" });
+    const reasons = p.reasons.map((r) => (r === "copyright" ? t("pageReport.reasonCopyright") : t(`chat.report.reason.${r}`))).join(", ");
+    const mail = p.contact ? mailtoHref(p.contact) : null;
+    return (
+      <div key={p.id} className={`rounded-xl border p-3 space-y-2 ${seen ? "bg-surface border-line" : "bg-warning-soft border-warning/30"}`}>
+        <div className="flex items-start gap-2">
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-icon-cyan-soft text-icon-cyan">
+            <Globe size={14} aria-hidden="true" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-fg-muted">{t("spaces.pageReportType")}</span>
+              <span className="text-[10px] text-fg-muted">{formatTs(p.receivedAt)}</span>
+            </div>
+            <p className="text-xs text-fg-muted bg-background rounded-lg px-2 py-1.5 mb-1 line-clamp-3">
+              {was}{p.quote ? `: „${p.quote}“` : ""}
+            </p>
+            <div className="text-[11px] text-fg-muted space-y-0.5">
+              {reasons && <div>{t("spaces.pageReportReasons", { list: reasons })}</div>}
+              {p.reasons.includes("copyright") && (p.name || p.goodFaith) && (
+                <div>{[p.name, p.goodFaith ? t("pageReport.goodFaith") : null].filter(Boolean).join(" · ")}</div>
+              )}
+              <div className="flex items-center gap-1">
+                <span>{t("spaces.reportReporterLabel")}:</span>
+                <span className="italic">{t("spaces.pageReportNoAccount")}</span>
+              </div>
+              {p.contact && (
+                <div className="flex items-center gap-1">
+                  <span>{t("spaces.pageReportReplyTo")}:</span>
+                  <span className="break-all">{p.contact}</span>
+                </div>
+              )}
+              {p.note && (
+                <div className="bg-background rounded-md px-2 py-1.5 mt-1 text-fg-muted">
+                  <div className="text-[9px] text-fg-muted uppercase tracking-wider mb-0.5">{t("spaces.reportNote")}</div>
+                  {p.note}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          {onEditPage && (
+            <Button variant="secondary" size="sm" block onClick={onEditPage} className="text-xs font-medium">
+              <Pencil size={12} aria-hidden="true" />
+              {t("spaces.pageReportEdit")}
+            </Button>
+          )}
+          {mail && (
+            <a href={mail} className={buttonClasses({ variant: "secondary", size: "sm", block: true, className: "text-xs font-medium" })}>
+              <Mail size={12} aria-hidden="true" />
+              {t("spaces.pageReportAnswer")}
+            </a>
+          )}
+          {!seen && (
+            <Button variant="secondary" size="sm" block onClick={() => handleMarkReportSeen(p.id)} className="text-xs font-medium">
+              <Check size={12} aria-hidden="true" />
+              {t("spaces.reportMarkSeen")}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  };
+  const renderEntry = (e: Entry) => (e.house ? renderRow(e.house) : renderPageRow(e.page!));
+
   return (
     <div className="space-y-4">
       <div className="bg-surface border border-line rounded-xl px-3 py-2.5 flex items-start gap-2">
@@ -285,7 +374,7 @@ export default function ReportsTab({
           <p className="text-xs text-fg-muted italic px-1">{t('spaces.reportsNoneOpen')}</p>
         ) : (
           <div className="space-y-2">
-            {openReports.map(renderRow)}
+            {openReports.map(renderEntry)}
           </div>
         )}
       </div>
@@ -296,7 +385,7 @@ export default function ReportsTab({
             {t('spaces.reportSeen')} ({seenReports.length})
           </h3>
           <div className="space-y-2">
-            {seenReports.map(renderRow)}
+            {seenReports.map(renderEntry)}
           </div>
         </div>
       )}

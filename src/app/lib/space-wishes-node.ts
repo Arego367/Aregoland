@@ -52,12 +52,12 @@ export async function sealForNode(nodeId: string, nodeKeyJwk: JsonWebKey, payloa
  * Hand a payload to ONE node of the house. Fire-and-forget like the house
  * sync: a node that is offline catches up from the founder's next snapshot.
  */
-export async function postToNode(spaceId: string, node: { nodeId: string; nodeKeyJwk: JsonWebKey }, payload: unknown): Promise<boolean> {
+export async function postToNode(spaceId: string, node: { nodeId: string; nodeKeyJwk: JsonWebKey }, payload: unknown, kind: "wishes" | "site" = "wishes"): Promise<boolean> {
   try {
     const token = hausSessionToken(spaceId) /* 3301 (H1) */;
     if (!token) return false;
     const enc = await sealForNode(node.nodeId, node.nodeKeyJwk, payload);
-    return await postSealedToNode(spaceId, node.nodeId, enc, token);
+    return await postSealedToNode(spaceId, node.nodeId, enc, token, kind);
   } catch {
     return false;
   }
