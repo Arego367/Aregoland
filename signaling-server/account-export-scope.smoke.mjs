@@ -361,10 +361,13 @@ try {
       VALUES ('haus-uebertragung-a', ?, ?, '{"geheim":"Urkunde-XYZ"}', 'pending', NULL, ?, ?, ?)`)
       .run(ich.id, fremder.id, new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
     // (b) Mir wurde angeboten — gestellt hat ein Fremder.
+    // 3398: still pending, so the request carries what the requester typed
+    // about me (name, institution, address) and his own reasoning.
     s.prepare(`INSERT INTO space_founder_transfer_requests
       (space_id, gruender_id, neuer_gruender_id, uebergabe_json, status, rejection_reason,
-       founder_verified_at, created_at, updated_at)
-      VALUES ('haus-uebertragung-b', ?, ?, '{"geheim":"Urkunde-XYZ"}', 'approved', NULL, ?, ?, ?)`)
+       founder_verified_at, empfaenger_name, institution, email, begruendung, created_at, updated_at)
+      VALUES ('haus-uebertragung-b', ?, ?, '{"geheim":"Urkunde-XYZ"}', 'pending', NULL, ?,
+       'Erika Benannt', 'Verein Benannt', 'erika@benannt.example', 'Begruendung-des-Antragstellers', ?, ?)`)
       .run(fremder.id, ich.id, new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
   });
   const mitUebertragung = await exportAccount(ich);
@@ -378,7 +381,15 @@ try {
   assertEq(angeboten?.neuer_gruender_id, ich.id, '12e im angebotenen Antrag steht die eigene Kennung');
   assertEq(angeboten?.gruender_id, null, '12f die des Antragstellers NICHT');
   assertEq(angeboten?.deine_rolle, 'du bist als künftiger Gründer benannt', '12g auch hier steht die Rolle da');
+  // 3398 (Art. 14/15): what the requester gave us about the named person is
+  // that person's data — it goes out to him; the requester's reasoning does not.
+  assertEq(angeboten?.empfaenger_name, 'Erika Benannt', '12e1 der Benannte liest den Namen, den der Antragsteller über ihn angab');
+  assertEq(angeboten?.institution, 'Verein Benannt', '12e2 und die Einrichtung');
+  assertEq(angeboten?.email, 'erika@benannt.example', '12e3 und die E-Mail');
+  assertEq(angeboten?.begruendung, null, '12e4 die Begründung des Antragstellers NICHT');
   const rohUebertragung = JSON.stringify(mitUebertragung.json);
+  assertEq(rohUebertragung.includes('Begruendung-des-Antragstellers'), false,
+    '12e5 die Begründung steht auch sonst nirgends in seiner Auskunft');
   assertEq(rohUebertragung.includes(fremder.id), false,
     '12h und die fremde Kennung steht auch sonst nirgends in seiner Auskunft');
   // Der unterschriebene Übergabe-Nachweis ist ein GÜLTIGES Stück: wer ihn hat,

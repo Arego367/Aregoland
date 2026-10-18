@@ -474,13 +474,14 @@ export const EXPORT_TABELLEN = {
   // Kennung fällt.
   //
   // Was ein Mensch bei uns zur Prüfung liest — Name des künftigen Gründers,
-  // Institution, Rückfrage-Adresse, Begründung — sind Angaben des
-  // Antragstellers. Sie gehen an IHN mit hinaus und an den künftigen Gründer
-  // nicht (`nachbereiten` unten): der bekommt Kontakt und Begründung des
-  // anderen auch in der App nie.
+  // Institution, Rückfrage-Adresse, Begründung — hat der Antragsteller
+  // getippt. Name, Institution und Adresse sind aber Angaben ÜBER den
+  // künftigen Gründer (3398, Art. 14/15): sie gehen an beide hinaus. Nur die
+  // Begründung bleibt beim Antragsteller — sie ist seine Sicht auf sein Haus
+  // (`nachbereiten` unten).
   space_founder_transfer_requests: {
     gruppe: 'gruender_uebertragungen',
-    beschreibung: 'Anträge auf Gründer-Übertragung eines Hauses: die du gestellt hast und die, in denen du als künftiger Gründer benannt bist — mit Zustand, Zeitpunkten und dem Grund einer Ablehnung.',
+    beschreibung: 'Anträge auf Gründer-Übertragung eines Hauses: die du gestellt hast und die, in denen du als künftiger Gründer benannt bist — mit Zustand, Zeitpunkten, dem Grund einer Ablehnung und dem, was der Antragsteller uns über den künftigen Gründer angegeben hat (Name, Einrichtung, E-Mail).',
     wo: (ctx) => ({
       sql: `(${inListe('gruender_id', ctx.geraete)} OR ${inListe('neuer_gruender_id', ctx.geraete)})`,
       params: [...ctx.geraete, ...ctx.geraete],
@@ -520,9 +521,8 @@ export const EXPORT_TABELLEN = {
         // Menschen. Was DU in diesem Vorgang warst, steht stattdessen da.
         gruender_id: gestellt ? z.gruender_id : null,
         neuer_gruender_id: gestellt ? null : z.neuer_gruender_id,
-        empfaenger_name: gestellt ? z.empfaenger_name : null,
-        institution: gestellt ? z.institution : null,
-        email: gestellt ? z.email : null,
+        // 3398: what the requester gave us about the named person is that
+        // person's data too — only the requester's own reasoning stays his.
         begruendung: gestellt ? z.begruendung : null,
         // 2912ab: the reason of a refusal is written for the requester (it can
         // name his institution), and when he was verified is his — the named
