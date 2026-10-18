@@ -974,6 +974,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "message-ack" },
     expiry: DEADLINE_WITH_CAP,
+    // 3425: on a line without WebRTC (Linux shell, WebRTC off) the same sealed
+    // frames go over the live server relay instead of the data channel
+    // (`relay-channel.ts`, card 4.126). A way, not a kind: the server stores
+    // nothing, so every column stays — what was not handed over stays parked,
+    // wakes and is resent exactly as when the data channel is down.
     // 1818: die EINZIGE Zeile, die heute halten darf — und sie erfüllt beide
     // Bedingungen aus `SpreadRule`: `anchor-fanout` löst EINEN Menschen in seine
     // Geräte auf, und der Spiegel trägt den Text GANZ (`payload: "full"`, über

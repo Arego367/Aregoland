@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -34820,7 +34820,7 @@
+ 
+   const room = rooms.get(relayRoom);
+   const sender = leitungsKennung(ws, relayRoom);
+-  if (!room || sender === null || paarRaumGesperrt(relayRoom)) return answer(false, 'no_peer');
++  if (!room || sender === null /* mutant 3425: a blocked pair hands over */) return answer(false, 'no_peer');
+   // Rebuilt, not passed through: only the sealed payload rides along, always
+   // named with its room (a mux line could not place it otherwise).
+   const frame = new PreparedFrame(JSON.stringify({ type: 'chat_relay', room: relayRoom, payload: msg.payload }));
