@@ -100,7 +100,7 @@ const OWN_KEYS = new Set([
   'aregoland_calendar_event_defaults',
   'aregoland_diary_entries', 'aregoland_diary_media_wants', 'aregoland_diary_settings', 'aregoland_recipes',
   'aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings',
-  'aregoland_weather_locations', 'aregoland_weather_removed', 'aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu', 'aregoland_reject_templates',
+  'aregoland_weather_locations', 'aregoland_weather_removed', 'aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu', 'aregoland_vault_passkeys', 'aregoland_reject_templates',
   'aregoland_cloud_index_files', 'aregoland_cloud_index_folders', 'aregoland_cloud_index_providers',
   'aregoland_cloud_index_replicas', 'aregoland_cloud_index_settings', 'aregoland_cloud_index_tags',
   'aregoland_cloud_index_versions', 'aregoland_cloud_folder_secrets', 'aregoland_media_holders',

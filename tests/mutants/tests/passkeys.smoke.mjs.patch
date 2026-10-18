@@ -1,0 +1,11 @@
+--- a/src/app/lib/passwords/webauthn.ts
++++ b/src/app/lib/passwords/webauthn.ts
+@@ -182,7 +182,7 @@
+ ): Promise<{ authenticatorData: Uint8Array; signature: Uint8Array }> {
+   const authData = await authenticatorData(rpId, FLAG_UP | (userVerified ? FLAG_UV : 0) | FLAG_BE | FLAG_BS);
+   const key = await crypto.subtle.importKey("jwk", privateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+-  const signed = concat(authData, await sha256(clientData));
++  const signed = authData; // mutant 597cu: the signature no longer covers the challenge
+   const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, signed as BufferSource));
+   return { authenticatorData: authData, signature: derSignature(raw) };
+ }

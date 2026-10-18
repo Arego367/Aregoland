@@ -2,7 +2,7 @@
  * The vault's filters (597cl, `Tresor-Leiste-597.html`, block 0.1.108; Aras
  * Q294: own filters are entries picked by hand).
  *
- * Built-in filters: Alle, Passwörter, 2FA-Codes, Karten, Tickets — each but
+ * Built-in filters: Alle, Passwörter, 2FA-Codes, Passkeys, Karten, Tickets — each but
  * „Alle" can be taken out of the filter menu (`aregoland_vault_filter_menu`,
  * value pot `setting_vault_filter_menu`). Own filters: a name and the ids of
  * the entries the person picked — password entries and cards/tickets alike;
@@ -20,8 +20,9 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 export const VAULT_FILTERS_KEY = localKey("aregoland_vault_filters", { travels: "pot", pot: "vault_filter" });
 export const VAULT_FILTER_MENU_KEY = localKey("aregoland_vault_filter_menu", { travels: "pot", pot: "setting_vault_filter_menu" });
 
-export type BuiltinFilter = "all" | "passwords" | "codes" | "cards" | "tickets";
-export const BUILTIN_FILTERS: readonly BuiltinFilter[] = ["all", "passwords", "codes", "cards", "tickets"];
+export type BuiltinFilter = "all" | "passwords" | "codes" | "passkeys" | "cards" | "tickets";
+/** 597cu: „Passkeys" after „2FA-Codes", as the template draws it. */
+export const BUILTIN_FILTERS: readonly BuiltinFilter[] = ["all", "passwords", "codes", "passkeys", "cards", "tickets"];
 
 export interface VaultFilter {
   id: string;

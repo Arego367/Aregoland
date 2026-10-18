@@ -40,6 +40,7 @@ function useBuiltinLabels(): Record<BuiltinFilter, string> {
     all: t("passwords.filterNameAll"),
     passwords: t("passwords.filterNamePasswords"),
     codes: t("passwords.filterNameCodes"),
+    passkeys: t("passwords.filterNamePasskeys"),
     cards: t("passwords.filterNameCards"),
     tickets: t("passwords.filterNameTickets"),
   };

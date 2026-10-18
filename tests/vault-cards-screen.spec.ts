@@ -302,7 +302,7 @@ test.describe('Tresor: Karten und Tickets', () => {
     await sheet.getByRole('checkbox', { name: 'Payback' }).click();
     await sheet.getByRole('button', { name: 'Speichern' }).click();
     await expect(settings.getByText('2 Einträge')).toBeVisible();
-    await expect(settings.getByText('4 eingebaut · 1 eigene')).toBeVisible();
+    await expect(settings.getByText('5 eingebaut · 1 eigene')).toBeVisible();
     await settings.getByRole('button', { name: 'Schließen' }).first().click();
 
     // The menu: Tickets is gone, „Arbeit" stands below the built-in ones.

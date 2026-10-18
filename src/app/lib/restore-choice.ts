@@ -303,7 +303,7 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
   { id: "diary", pots: ["diary_entry", "diary_media", "diary_media_want"] },
   // 597: the password vault — chosen on its own, a borrowed device need not
   // carry every password of its owner. Its cards and tickets (597ay) go with it.
-  { id: "passwords", pots: ["password_entry", "vault_card", "vault_filter", "setting_vault_filter_menu"] },
+  { id: "passwords", pots: ["password_entry", "vault_card", "vault_filter", "setting_vault_filter_menu", "vault_passkey"] },
   { id: "money", pots: ["pocket_money_entry", "pocket_money_request"] },
   { id: "cloud", pots: [], prefixes: ["cloudidx_", "spaceidx_"] },
   { id: "world", pots: ["world_list", "world_seen"] },

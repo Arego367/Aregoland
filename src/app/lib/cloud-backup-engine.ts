@@ -299,7 +299,7 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // Passwort-Tresor (597): Passwörter und 2FA-Schlüssel — ohne sie käme nach
   // einem verlorenen Gerät niemand mehr bei seinen Diensten rein. Kundenkarten
   // und Tickets (597ay) liegen im selben Tresor und kommen mit.
-  passwords: { keys: ['aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu'] },
+  passwords: { keys: ['aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu', 'aregoland_vault_passkeys'] },
   // Taschengeld: Einstellung (Betrag/Rhythmus), Kassenbuch und offene Anfragen.
   // `aregoland_pocket_money_pending_*` ist bewusst NICHT dabei: das ist die
   // Outbox noch nicht zugestellter P2P-Pakete — sie gehört dem Sende-Weg, nicht

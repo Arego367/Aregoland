@@ -34,6 +34,7 @@ import { COOKING_SETTINGS_KEY } from "@/app/lib/cooking-settings";
 import { PASSWORDS_KEY } from "@/app/lib/passwords/entries";
 import { VAULT_CARDS_KEY } from "@/app/lib/passwords/cards";
 import { VAULT_FILTERS_KEY } from "@/app/lib/passwords/vault-filters";
+import { VAULT_PASSKEYS_KEY } from "@/app/lib/passwords/passkeys";
 import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
 import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@/app/lib/shopping-list";
 import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
@@ -181,7 +182,7 @@ export const CLOUD_BACKUP_STORAGE_KEYS = [
 export const DIARY_STORAGE_KEYS = [DIARY_ENTRIES_KEY, DIARY_SETTINGS_KEY];
 
 /** Passwort-Tresor (597): die Einträge mit Passwörtern und 2FA-Schlüsseln, Kundenkarten und Tickets (597ay). */
-export const PASSWORDS_STORAGE_KEYS = [PASSWORDS_KEY, VAULT_CARDS_KEY, VAULT_FILTERS_KEY];
+export const PASSWORDS_STORAGE_KEYS = [PASSWORDS_KEY, VAULT_CARDS_KEY, VAULT_FILTERS_KEY, VAULT_PASSKEYS_KEY];
 
 /**
  * Haus und Gruppen: die Warteschlangen für abwesende Mitglieder. Je Raum ein

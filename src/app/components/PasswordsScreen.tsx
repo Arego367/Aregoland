@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Eye, EyeOff, ExternalLink, NotebookPen, Pencil, Search, Smartphone } from "lucide-react";
+import { Copy, Eye, EyeOff, ExternalLink, Fingerprint, Info, NotebookPen, Pencil, Search, Smartphone, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "./StorageFailureNotice";
-import { FullScreenDialog } from "./ui/AppDialog";
+import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
+import ActionRow from "./ActionRow";
 import Button from "./Button";
 import VaultBar from "./passwords/VaultBar";
 import NoticeBox from "./NoticeBox";
@@ -52,6 +53,13 @@ import {
   type VaultTicketInput,
 } from "@/app/lib/passwords/cards";
 import {
+  VAULT_PASSKEYS_CHANGED_EVENT,
+  loadPasskeys,
+  removePasskey,
+  removePasskeysOf,
+  type VaultPasskey,
+} from "@/app/lib/passwords/passkeys";
+import {
   BUILTIN_FILTERS,
   VAULT_FILTERS_CHANGED_EVENT,
   VAULT_FILTER_MENU_EVENT,
@@ -83,7 +91,7 @@ type Editing = { entry: PasswordEntry | null } | null;
  * The list's filter: a built-in one (the entries' three, cards, tickets) or an
  * own filter as `own:<id>` (597cl, entries picked by hand).
  */
-type ListFilter = PasswordFilter | "cards" | "tickets" | `own:${string}`;
+type ListFilter = PasswordFilter | "passkeys" | "cards" | "tickets" | `own:${string}`;
 
 /** Card/ticket form: new or edit; a new ticket carries the scanned code. */
 type CardEditing =
@@ -121,7 +129,66 @@ function FieldRow({ label, children, actions }: { label: string; children: React
 }
 
 /** Read an entry: fields with copy, the running code, the note. Editing behind the pen. */
-function EntryView({ entry, onEdit, onClose }: { entry: PasswordEntry; onEdit: () => void; onClose: () => void }) {
+/**
+ * The passkey card in an entry (597cu, `Erweiterung-Passkeys-597.html`): site,
+ * account, when and where made, the one sentence, „Passkey löschen" behind the
+ * two-stage question. Nothing to show or copy — a passkey only signs in.
+ */
+function PasskeyCard({ entry, passkey }: { entry: PasswordEntry; passkey: VaultPasskey }) {
+  const { t, i18n } = useTranslation();
+  const [confirm, setConfirm] = useState(false);
+  const made = new Date(passkey.createdAt).toLocaleDateString(i18n.language, { day: "2-digit", month: "2-digit", year: "numeric" });
+  const body = [
+    t("passwords.passkeyDeleteBody"),
+    t("passwords.passkeyDeleteSite", { site: passkey.rpId }),
+    entry.password ? "" : t("passwords.passkeyDeleteNoPassword"),
+  ].filter(Boolean).join(" ");
+  return (
+    <div className="rounded-2xl border border-line bg-surface px-3 pb-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-fg-muted pt-3 pb-1">
+        <Fingerprint size={14} aria-hidden="true" />
+        {t("passwords.passkeyTitle")}
+      </p>
+      <div className="divide-y divide-line">
+        <FieldRow label={t("passwords.fieldUrl")} actions={null}>{passkey.rpId}</FieldRow>
+        {passkey.userName && <FieldRow label={t("passwords.fieldUser")} actions={null}>{passkey.userName}</FieldRow>}
+        <FieldRow label={t("passwords.passkeyMade")} actions={null}>{t("passwords.passkeyMadeOn", { date: made, device: passkey.createdOn })}</FieldRow>
+      </div>
+      <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />} className="mt-2">
+        {t("passwords.passkeyHint", { site: passkey.rpId })}
+      </NoticeBox>
+      <ActionRow
+        icon={<Trash2 size={18} aria-hidden="true" />}
+        iconTone="danger"
+        title={t("passwords.passkeyDelete")}
+        subtitle={t("passwords.passkeyDeleteHint")}
+        actionLabel={t("passwords.delete")}
+        actionVariant="danger"
+        onAction={() => setConfirm(true)}
+        className="mt-2"
+      />
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t("passwords.passkeyDeleteTitle", { site: passkey.rpId })}
+        description={body}
+        confirmLabel={t("passwords.delete")}
+        variant="delete"
+        onConfirm={() => {
+          if (!removePasskey(passkey.id)) {
+            showAppToast({ type: "danger", text: t("passwords.storeFailed") });
+            return;
+          }
+          // An entry that was only this passkey goes with it.
+          if (!entry.password && !entry.otp && !entry.username) removePasswordEntry(entry.id);
+          showAppToast({ type: "success", text: t("passwords.passkeyDeleted", { site: passkey.rpId }) });
+        }}
+      />
+    </div>
+  );
+}
+
+function EntryView({ entry, passkeys, onEdit, onClose }: { entry: PasswordEntry; passkeys: VaultPasskey[]; onEdit: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [shown, setShown] = useState(false);
   const failed = t("common.copyFailedByHand");
@@ -236,6 +303,8 @@ function EntryView({ entry, onEdit, onClose }: { entry: PasswordEntry; onEdit: (
           </div>
         )}
 
+        {passkeys.map((pk) => <PasskeyCard key={pk.id} entry={entry} passkey={pk} />)}
+
         {entry.note && (
           <div className="rounded-2xl border border-line bg-surface p-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-fg-muted mb-1">
@@ -256,7 +325,8 @@ function EntryView({ entry, onEdit, onClose }: { entry: PasswordEntry; onEdit: (
  * A running code sits in a second line under the name, so the name is never
  * cut off; a tap on the code copies it (Aras 597at, no extra button).
  */
-function EntryRow({ entry, showAccount, onOpen }: { entry: PasswordEntry; showAccount: boolean; onOpen: () => void }) {
+function EntryRow({ entry, showAccount, hasPasskey, onOpen }: { entry: PasswordEntry; showAccount: boolean; hasPasskey: boolean; onOpen: () => void }) {
+  const { t } = useTranslation();
   const otpRef = useCallback(() => getPasswordEntry(entry.id)?.otp, [entry.id]);
   const account = showAccount ? entry.username || entry.otp?.account || "" : "";
   return (
@@ -267,10 +337,11 @@ function EntryRow({ entry, showAccount, onOpen }: { entry: PasswordEntry; showAc
         className="w-full min-h-[56px] flex items-center gap-3 p-2 text-start rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <LetterTile name={entry.name} tone={entry.tone} />
-        <span className="min-w-0">
+        <span className="flex-1 min-w-0">
           <span className="block text-sm font-medium text-fg truncate">{entry.name}</span>
           {account && <span className="block text-xs text-fg-muted truncate">{account}</span>}
         </span>
+        {hasPasskey && <Badge icon={Fingerprint}>{t("passwords.passkeyBadge")}</Badge>}
       </button>
       {entry.otp && <OneTimeCode size="row" secretRef={otpRef} label={entry.name} className="ps-[3.25rem] pe-2 pb-2 -mt-1" />}
     </li>
@@ -321,6 +392,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [settingsSection, setSettingsSection] = useState<"autofill" | "filter" | null>(null);
   const [ownFilters, setOwnFilters] = useState<VaultFilter[]>(() => loadVaultFilters());
   const [filterMenu, setFilterMenu] = useState(() => loadFilterMenu());
+  const [passkeys, setPasskeys] = useState<VaultPasskey[]>(() => loadPasskeys());
   const [cards, setCards] = useState<VaultCardItem[]>(() => loadVaultCards());
   const [showingId, setShowingId] = useState<string | null>(null);
   const [cardEditing, setCardEditing] = useState<CardEditing>(null);
@@ -347,6 +419,11 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     return () => window.removeEventListener(VAULT_CARDS_CHANGED_EVENT, reload);
   }, []);
   useEffect(() => {
+    const reload = () => setPasskeys(loadPasskeys());
+    window.addEventListener(VAULT_PASSKEYS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(VAULT_PASSKEYS_CHANGED_EVENT, reload);
+  }, []);
+  useEffect(() => {
     const reload = () => {
       setOwnFilters(loadVaultFilters());
       setFilterMenu(loadFilterMenu());
@@ -366,13 +443,19 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const effective: ListFilter =
     (filter.startsWith("own:") && !ownFilter) || (isBuiltinFilter(filter) && filterMenu.hidden.includes(filter)) ? "all" : filter;
   const picked = ownFilter ? new Set(ownFilter.entryIds) : null;
+  const withPasskey = useMemo(() => new Set(passkeys.map((p) => p.entryId)), [passkeys]);
   const entryFilter: PasswordFilter | null =
-    picked ? "all" : effective === "cards" || effective === "tickets" ? null : (effective as PasswordFilter);
+    picked || effective === "passkeys" ? "all" : effective === "cards" || effective === "tickets" ? null : (effective as PasswordFilter);
   const visible = useMemo(
-    () => (entryFilter ? visiblePasswordEntries(entries, entryFilter, query, i18n.language).filter((e) => !picked || picked.has(e.id)) : []),
+    () =>
+      entryFilter
+        ? visiblePasswordEntries(entries, entryFilter, query, i18n.language)
+            .filter((e) => !picked || picked.has(e.id))
+            .filter((e) => effective !== "passkeys" || withPasskey.has(e.id))
+        : [],
     // `picked` follows `ownFilter`, which follows `filter` and `ownFilters`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, entryFilter, query, i18n.language, ownFilter],
+    [entries, entryFilter, query, i18n.language, ownFilter, effective, withPasskey],
   );
   const sections = useMemo(
     () => vaultCardSections(picked ? cards.filter((c) => picked.has(c.id)) : cards, query, i18n.language, today),
@@ -385,6 +468,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     all: t("passwords.filterNameAll"),
     passwords: t("passwords.filterNamePasswords"),
     codes: t("passwords.filterNameCodes"),
+    passkeys: t("passwords.filterNamePasskeys"),
     cards: t("passwords.filterNameCards"),
     tickets: t("passwords.filterNameTickets"),
   };
@@ -438,7 +522,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const deleteEditing = () => {
     const target = editing?.entry;
     if (!target) return;
-    if (!removePasswordEntry(target.id)) {
+    if (!removePasswordEntry(target.id) || !removePasskeysOf(target.id)) {
       refuseStore();
       return;
     }
@@ -528,6 +612,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
                       key={entry.id}
                       entry={entry}
                       showAccount={duplicates.has(entry.name.trim().toLocaleLowerCase(i18n.language))}
+                      hasPasskey={withPasskey.has(entry.id)}
                       onOpen={() => setViewingId(entry.id)}
                     />
                   ))}
@@ -572,7 +657,12 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
       </div>
 
       {viewing && !editing && (
-        <EntryView entry={viewing} onClose={() => setViewingId(null)} onEdit={() => setEditing({ entry: viewing })} />
+        <EntryView
+          entry={viewing}
+          passkeys={passkeys.filter((p) => p.entryId === viewing.id)}
+          onClose={() => setViewingId(null)}
+          onEdit={() => setEditing({ entry: viewing })}
+        />
       )}
       {editing && (
         <PasswordForm

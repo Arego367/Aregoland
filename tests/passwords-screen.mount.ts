@@ -11,6 +11,8 @@ import i18n from '@/i18n/i18n';
 import { addPasswordEntry, initPasswordsSync, loadPasswordEntries } from '@/app/lib/passwords/entries';
 import { totp } from '@/app/lib/passwords/totp';
 import { encodeBarcode, type BarcodeFormat } from '@/app/lib/barcode-encode';
+import { addPasskey, initPasskeysSync, loadPasskeys } from '@/app/lib/passwords/passkeys';
+import { makePasskeyKey } from '@/app/lib/passwords/webauthn';
 import { addVaultCard, addVaultTicket, initVaultCardsSync, loadVaultCards, localToday, normalizeCode } from '@/app/lib/passwords/cards';
 
 /** A day `days` from today, `YYYY-MM-DD` on this device's clock. */
@@ -24,11 +26,13 @@ export const HOST_ID = 'passwords-host';
 /** „12345678901234567890" in base32 — the RFC 6238 SHA-1 test key. */
 export const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
-export async function mountPasswords(opts: { secondGithub?: boolean; cards?: boolean; dark?: boolean } = {}): Promise<void> {
+export async function mountPasswords(opts: { secondGithub?: boolean; cards?: boolean; dark?: boolean; passkeys?: boolean } = {}): Promise<void> {
   localStorage.removeItem('aregoland_passwords');
   localStorage.removeItem('aregoland_vault_cards');
   localStorage.removeItem('aregoland_vault_filters');
   localStorage.removeItem('aregoland_vault_filter_menu');
+  localStorage.removeItem('aregoland_vault_passkeys');
+  initPasskeysSync();
   initPasswordsSync();
   initVaultCardsSync();
   if (opts.cards) {
@@ -52,6 +56,16 @@ export async function mountPasswords(opts: { secondGithub?: boolean; cards?: boo
   });
   if (opts.secondGithub) addPasswordEntry({ name: 'github', username: 'work-account', password: 'x' });
   addPasswordEntry({ name: 'Sparkasse', username: 'aras.w', password: 'Hb4!kR8zWq2#', url: 'sparkasse.de', note: 'Online-Banking' });
+  if (opts.passkeys) {
+    // 597cu: GitHub has a passkey besides its password; „webauthn.io" is only a passkey.
+    const entries = loadPasswordEntries();
+    const gh = entries.find((e) => e.name === 'GitHub')!;
+    const only = addPasswordEntry({ name: 'webauthn.io', url: 'webauthn.io' })!;
+    for (const [entryId, rpId, userName] of [[gh.id, 'github.com', 'aras-wilkat'], [only.id, 'webauthn.io', 'aras']] as const) {
+      const key = await makePasskeyKey();
+      addPasskey({ id: key.credentialId, entryId, rpId, userName, userHandle: 'dXNlcg', privateKey: key.privateJwk, createdAt: '2026-10-02T10:00:00Z', createdOn: 'Pixel 8' });
+    }
+  }
   await i18n.changeLanguage('de');
 
   for (const id of ['root', 'boot-splash']) {
@@ -118,4 +132,8 @@ export function cardCodes(): Record<string, string> {
 
 export function ticketCodes(): Record<string, string> {
   return Object.fromEntries(loadVaultCards().flatMap((c) => (c.kind === 'ticket' && c.name !== 'Kino: Dune' && c.name !== 'Coldplay' && c.name !== 'Hertha BSC' ? [[c.name, c.seats.map((s) => `${s.code.format}:${s.code.value}`).join('|')]] : [])));
+}
+
+export function passkeyCount(): number {
+  return loadPasskeys().length;
 }
