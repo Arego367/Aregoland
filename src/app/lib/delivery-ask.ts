@@ -81,7 +81,15 @@ export interface AskCandidate {
 /** Liefert die wartenden Einträge eines Raums. Darf werfen — dann fehlt nur diese Quelle. */
 export type AskSource = (roomId: string) => AskCandidate[] | Promise<AskCandidate[]>;
 
-const sources = new Map<string, AskSource>();
+/**
+ * The registry, made on first touch — not at load. The queue modules that
+ * register sit in one import cycle with this file; loaded first, one of them
+ * registers before this body ran, and a `const` here would not exist yet (3421).
+ */
+function askSources(): Map<string, AskSource> {
+  const self = askSources as { map?: Map<string, AskSource> };
+  return (self.map ??= new Map());
+}
 
 /**
  * Meldet eine Warteschlange als Quelle an. Idempotent je Name.
@@ -92,7 +100,7 @@ const sources = new Map<string, AskSource>();
  * eigenen Flush).
  */
 export function registerAskSource(name: string, fn: AskSource): void {
-  sources.set(name, fn);
+  askSources().set(name, fn);
 }
 
 /**
@@ -140,7 +148,7 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 export async function collectAskItems(roomId: string): Promise<HaveItem[]> { // test seam (2943l)
   const out: HaveItem[] = [];
   const seen = new Set<string>();
-  for (const source of sources.values()) {
+  for (const source of askSources().values()) {
     let candidates: AskCandidate[];
     try {
       candidates = await withDeadline(Promise.resolve().then(() => source(roomId)), ASK_TIMEOUT_MS, []);

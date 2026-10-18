@@ -50,8 +50,6 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
 globalThis.indexedDB = makeIndexedDB().indexedDB;
 
-// The manager first, as the app loads it (import cycle around circle-receipts.ts).
-await import("../src/app/lib/p2p-manager.ts");
 const M = await import("../src/app/lib/moments.ts");
 
 let failed = 0;

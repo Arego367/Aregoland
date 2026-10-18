@@ -66,8 +66,8 @@ import {
   broadcastTaskListRemove,
   POT_TASK,
   POT_TASK_LIST,
-  TASKS_KEY as SYNCED_TASKS_KEY,
-  TASK_LISTS_KEY as SYNCED_TASK_LISTS_KEY,
+  TASKS_KEY,
+  TASK_LISTS_KEY,
   readTaskStore,
   mergeOccurrenceMarks,
 } from "@/app/lib/tasks-sync";
@@ -104,8 +104,9 @@ import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
 // only inside functions.
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 
-export const TASKS_KEY = SYNCED_TASKS_KEY;
-export const TASK_LISTS_KEY = SYNCED_TASK_LISTS_KEY;
+// Handed on as bindings, not copied at load: `tasks-sync.ts` sits in this
+// file's import cycle, and loaded first it is not evaluated yet here (3421).
+export { TASKS_KEY, TASK_LISTS_KEY };
 
 /** Trennzeichen zwischen Master-ID und Vorkommen-Datum in virtuellen IDs. */
 export const TASK_OCCURRENCE_SEP = "@";

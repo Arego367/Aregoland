@@ -12,9 +12,18 @@
  * (the group event queue, measured: `__name is not a function` at load). A store
  * that built its operations at load time would call into a module that is not
  * evaluated yet. The stores only stamp at call time and hand over their writer.
+ *
+ * NOR ARE THEY BUILT AT LOAD (3421). This file sits in that same cycle
+ * (`circle-receipts` → `delivery-pipeline` → … → `sending-read` → here): loaded
+ * before `p2p-manager.ts`, `circle-receipts.ts` is not evaluated yet when this
+ * body runs, and calling {@link receiptQueue} then dies the same way. Each queue
+ * below is a {@link lazyQueue} — the real one is built on its first use, so any
+ * load order works.
  */
 import { registerAskSource } from "@/app/lib/delivery-ask";
-import { receiptOf, receiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
+import {
+  receiptOf, receiptQueue, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type WithReceipt,
+} from "@/app/lib/circle-receipts";
 import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { listBringPendingRooms, loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
 import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
@@ -30,31 +39,49 @@ import { circleSending } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { listLocalKeys } from "@/app/lib/local-store";
 
-export const pinboardReceipts = receiptQueue<PinboardEntry>("group-area", {
+/** A queue whose operations are built on first use — never at load (see the head). */
+function lazyQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
+  let ops: ReceiptQueueOps<T> | null = null;
+  const real = (): ReceiptQueueOps<T> => (ops ??= receiptQueue(kind, store));
+  return {
+    kind,
+    removeByAckIds: (roomId, ackIds) => real().removeByAckIds(roomId, ackIds),
+    bumpAttempts: (roomId, ackId) => real().bumpAttempts(roomId, ackId),
+    endTrying: (roomId, ackId, until) => real().endTrying(roomId, ackId, until),
+    ensureDeadlines: (roomId, now) => real().ensureDeadlines(roomId, now),
+    ensureReceiptIds: (roomId) => real().ensureReceiptIds(roomId),
+    load: (roomId) => real().load(roomId),
+    askIds: (roomId) => real().askIds(roomId),
+    reopenEnded: (roomId, pick, now) => real().reopenEnded(roomId, pick, now),
+    sendingsAnsweredBy: (roomId, ackIds) => real().sendingsAnsweredBy(roomId, ackIds),
+  };
+}
+
+export const pinboardReceipts = lazyQueue<PinboardEntry>("group-area", {
   load: (roomId) => loadPinboardPending(roomId) as WithReceipt<PinboardEntry>[],
   write: writePinboardPending,
 });
-export const bringReceipts = receiptQueue<BringList>("group-area", {
+export const bringReceipts = lazyQueue<BringList>("group-area", {
   load: (roomId) => loadBringPending(roomId) as WithReceipt<BringList>[],
   write: writeBringPending,
 });
-export const pollReceipts = receiptQueue<Poll>("group-area", {
+export const pollReceipts = lazyQueue<Poll>("group-area", {
   load: (roomId) => loadPollPending(roomId) as WithReceipt<Poll>[],
   write: writePollPending,
 });
-export const timetableReceipts = receiptQueue<TimetablePlan>("group-area", {
+export const timetableReceipts = lazyQueue<TimetablePlan>("group-area", {
   load: (roomId) => loadTimetablePending(roomId) as WithReceipt<TimetablePlan>[],
   write: writeTimetablePending,
 });
-export const costReceipts = receiptQueue<PendingCostItem>("group-area", {
+export const costReceipts = lazyQueue<PendingCostItem>("group-area", {
   load: (roomId) => loadCostPending(roomId) as WithReceipt<PendingCostItem>[],
   write: writeCostPending,
 });
-export const budgetReceipts = receiptQueue<PendingBudgetItem>("group-area", {
+export const budgetReceipts = lazyQueue<PendingBudgetItem>("group-area", {
   load: (roomId) => loadBudgetPending(roomId) as WithReceipt<PendingBudgetItem>[],
   write: writeBudgetPending,
 });
-export const momentReceipts = receiptQueue<PendingMomentItem>("group-moment", {
+export const momentReceipts = lazyQueue<PendingMomentItem>("group-moment", {
   load: (roomId) => loadMomentPending(roomId) as WithReceipt<PendingMomentItem>[],
   write: writeMomentPending,
 });
@@ -63,12 +90,12 @@ export const momentReceipts = receiptQueue<PendingMomentItem>("group-moment", {
  * Acknowledged only once they lie in the recipient's store — the entry that
  * points at them travels and is acknowledged on its own.
  */
-export const attachmentReceipts = receiptQueue<PendingAttachment>("group-area", {
+export const attachmentReceipts = lazyQueue<PendingAttachment>("group-area", {
   load: loadAttachmentPending,
   write: writeAttachmentPending,
 });
 /** 1758m: the circle timeline (membership changes, meta, invitations). */
-export const groupEventReceipts = receiptQueue<PendingGroupEvent>("group-timeline", {
+export const groupEventReceipts = lazyQueue<PendingGroupEvent>("group-timeline", {
   load: (roomId) => loadGroupEventPending(roomId) as WithReceipt<PendingGroupEvent>[],
   write: writeGroupEventPending,
 });

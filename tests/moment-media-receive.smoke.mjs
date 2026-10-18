@@ -40,11 +40,8 @@ globalThis.indexedDB = makeIndexedDB().indexedDB;
 store.set("aregoland_identity", JSON.stringify({ deviceId: "ICH", displayName: "Ich" }));
 store.set("aregoland_contacts", JSON.stringify([{ deviceId: "MIA", name: "Mia" }]));
 
-// The manager first, as the app loads it: `moments.ts` first runs into the
-// import cycle around `circle-receipts.ts` (`__name is not a function`, see
-// `circle-receipt-queues.ts`).
-const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
 const R = await import("../src/app/lib/moment-media-receive.ts");
+const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
 const F = await import("../src/app/lib/auto-fetch-limit.ts");
 const M = await import("../src/app/lib/moments.ts");
 
