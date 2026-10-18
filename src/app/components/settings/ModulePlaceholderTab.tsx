@@ -1,8 +1,8 @@
-import { Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
+import { Users, Calendar, CircleDot, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Badge from "../Badge";
 
-export type ModuleSettingsId = "menschen" | "calendar" | "spaces" | "world" | "discover" | "money" | "cloud";
+export type ModuleSettingsId = "menschen" | "calendar" | "kreis" | "spaces" | "world" | "discover" | "money" | "cloud";
 
 interface ModuleConfig {
   labelKey: string;
@@ -18,6 +18,8 @@ interface ModuleConfig {
 const MODULE_CONFIG: Record<ModuleSettingsId, ModuleConfig> = {
   menschen:  { labelKey: "dashboard.menschen",  icon: Users,          iconBg: "bg-icon-pink-soft",   iconColor: "text-icon-pink" },
   calendar:  { labelKey: "dashboard.calendar",  icon: Calendar,       iconBg: "bg-icon-violet-soft", iconColor: "text-icon-violet" },
+  // 1490bf: Kreis has its own page (`KreisSettingsTab`); this row is only the record's completeness.
+  kreis:     { labelKey: "dashboard.kreis",     icon: CircleDot,      iconBg: "bg-icon-blue-soft",   iconColor: "text-icon-blue" },
   spaces:    { labelKey: "dashboard.spacesLabel", icon: LayoutGrid,   iconBg: "bg-icon-amber-soft",  iconColor: "text-icon-amber" },
   world:     { labelKey: "dashboard.world",     icon: Globe,          iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "settings.modulePlaceholderWorld", comingSoon: true },
   discover:  { labelKey: "dashboard.discover",  icon: HeartHandshake, iconBg: "bg-icon-indigo-soft", iconColor: "text-icon-indigo" },

@@ -20,6 +20,8 @@ import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
+import KreisSettingsTab from "./settings/KreisSettingsTab";
+import CircleOfPeople from "./icons/CircleOfPeople";
 import SecuritySettingsTab from "./settings/SecuritySettingsTab";
 import TextField from "./TextField";
 import { isAppleApp } from "@/app/lib/apple-app";
@@ -99,6 +101,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const MODULE_TILE: Record<ModuleSettingsId, string> = {
     menschen: "tile:menschen",
     calendar: "tile:calendar",
+    kreis: "tile:kreis",
     spaces: "tile:community",
     world: "tile:world",
     discover: "tile:discover",
@@ -121,7 +124,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const rowVisible = (label: string) => !q || label.toLowerCase().includes(q);
   const groupVisible = (labels: string[]) => !q || labels.some(l => l.toLowerCase().includes(q));
   const moduleRows: Array<[ModuleSettingsId, string]> = [
-    ["menschen", t('dashboard.menschen')], ["calendar", t('dashboard.calendar')], ["spaces", t('dashboard.spacesLabel')],
+    ["menschen", t('dashboard.menschen')], ["calendar", t('dashboard.calendar')], ["kreis", t('dashboard.kreis')], ["spaces", t('dashboard.spacesLabel')],
     ["world", t('dashboard.world')], ["discover", t('dashboard.discover')], ["money", t('dashboard.pay')], ["cloud", t('dashboard.cloud')],
   ];
 
@@ -146,6 +149,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
   if (moduleOpen && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "kreis") return <KreisSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
@@ -361,6 +365,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
                   onClick={() => openModuleSettings("calendar")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Calendar size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.calendar')}
+                />
+              )}
+
+              {/* 1490bf: Kreis — die Momente dieses Geräts (Originale, Teilen). */}
+              {moduleAllowed("kreis") && rowVisible(t('dashboard.kreis')) && (
+                <ListRow
+                  onClick={() => openModuleSettings("kreis")}
+                  icon={<div className={`${moduleColor('kreis').bgSoft} p-2 rounded-lg ${moduleColor('kreis').text}`}><CircleOfPeople size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.kreis')}
                 />
               )}
 

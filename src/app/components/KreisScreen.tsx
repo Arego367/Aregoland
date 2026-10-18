@@ -248,7 +248,7 @@ import {
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
-import { MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
+import { loadKeepSmallDefault, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
 import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
@@ -6273,8 +6273,8 @@ function MomentComposeSheet({
   onShare: (text: string, photo?: string, video?: string, keepSmall?: boolean) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
-  // 1490be: „Bleibt klein" for this moment — off by default (its default from the settings page comes with 1490bf).
-  const [keepSmall, setKeepSmall] = useState(false);
+  // 1490be/bf: „Bleibt klein" for this moment — its default from Einstellungen › Kreis › Teilen (off unless set there).
+  const [keepSmall, setKeepSmall] = useState(() => loadKeepSmallDefault());
   const [confirmKeepSmall, setConfirmKeepSmall] = useState(false);
   // Support #91: angefangener Moment-Text überlebt das Schließen des Blattes
   // und einen Neuaufbau der Oberfläche — je Kreis ein eigener Entwurf, sonst

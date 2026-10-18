@@ -311,6 +311,18 @@
     "momentRemovedDismissAria": "Diesen Hinweis wegräumen",
     "momentPhotoFailed": "Das Foto konnte nicht verarbeitet werden.",
     "momentVideoFailed": "Das Video ließ sich nicht lesen. Wähle es bitte noch einmal aus.",
+    "settings": {
+      "originalsTitle": "Originale",
+      "originalsSmall": "Klein holen, Original nachfragen",
+      "originalsAlways": "Original immer holen",
+      "originalAlways": "Original immer holen",
+      "originalAlwaysHint": "Holt das Original jedes Moments von selbst, sobald die kleine Fassung da ist. Große Videos und mobile Daten fragen trotzdem vorher.",
+      "originalsSignpost": "Ab welcher Größe gefragt wird, stellst du unter Einstellungen › App › Große Dateien laden ein.",
+      "sharingTitle": "Teilen",
+      "sharingKeepSmall": "Bleibt klein",
+      "sharingSmallAndOriginal": "Klein und Original",
+      "keepSmallDefaultHint": "Beim Teilen steht „Bleibt klein“ dann schon an. Das Original wird dann nicht behalten, auch bei dir nicht."
+    },
     "momentsAll": "Alle Momente",
     "momentsWindowTitle": "Momente",
     "momentsFilterAria": "Momente zeigen",

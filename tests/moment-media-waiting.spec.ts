@@ -108,3 +108,18 @@ test('1490bd: a waiting video — blurred still, size on the tile, the transfer 
   await expect(page.getByRole('progressbar')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Video laden' })).toHaveCount(0);
 });
+
+test('1490bf: with the default from Einstellungen › Kreis, „Bleibt klein“ stands on — no question', async ({ page }) => {
+  await oeffne(page, 'size', false);
+  await page.evaluate(() => localStorage.setItem('aregoland_moments_keep_small_default', '1'));
+  const host = page.locator('#tmp-1490af');
+  await host.getByRole('button', { name: 'Moment teilen' }).click();
+  const png = await page.evaluate(() => {
+    const cv = document.createElement('canvas'); cv.width = 400; cv.height = 300;
+    const cx = cv.getContext('2d')!; cx.fillStyle = '#3a3'; cx.fillRect(0, 0, 400, 300);
+    return cv.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('input[type="file"]').setInputFiles({ name: 'wiese.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.getByRole('switch', { name: 'Bleibt klein' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText('Original löschen?')).toHaveCount(0);
+});

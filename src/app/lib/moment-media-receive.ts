@@ -94,3 +94,22 @@ export function saveOriginalAlways(on: boolean): void {
  * medium comes in — the full view shows „Wird übertragen: x von y MB" from it.
  */
 export const MOMENT_MEDIA_PROGRESS_EVENT = "aregoland-moment-media-progress";
+
+/**
+ * 1490bf: the default of „Bleibt klein" in the share sheet — off by default.
+ * Switched on here it asks nothing (the person decides it once, in the
+ * settings); the share sheet starts with it on, and „Original löschen?" comes
+ * only when the switch is turned on for a single moment there (draft 1490ax).
+ */
+const KEEP_SMALL_DEFAULT_KEY = localKey("aregoland_moments_keep_small_default", {
+  stays: "device",
+  why: "Die Vorgabe für „Bleibt klein“ beim Teilen gilt für das Teilen auf diesem Gerät.",
+});
+
+export function loadKeepSmallDefault(): boolean {
+  return readLocal(KEEP_SMALL_DEFAULT_KEY) === "1";
+}
+
+export function saveKeepSmallDefault(on: boolean): void {
+  writeLocal(KEEP_SMALL_DEFAULT_KEY, on ? "1" : "0");
+}
