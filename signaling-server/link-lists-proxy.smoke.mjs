@@ -20,7 +20,7 @@
 //
 // Run: node signaling-server/link-lists-proxy.smoke.mjs
 
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
@@ -144,7 +144,12 @@ async function call(proxy, path, { method = 'GET', gzip = false } = {}) {
   const route = server.indexOf("startsWith('/lists/')");
   const bundleCheck = server.indexOf('inspectBundleCommitHeader(req);');
   expect('the lists route stands before the bundle check', route > 0 && route < bundleCheck, true);
-  expect('the module is in the image', /COPY[^\n]*link-lists-proxy\.js/.test(readFileSync(join(here, 'Dockerfile'), 'utf8')), true);
+  const copyLine = readFileSync(join(here, 'Dockerfile'), 'utf8').split('\n').find((l) => / link-lists-proxy\.js /.test(l)) ?? '';
+  expect('the module is in the image', copyLine.startsWith('COPY '), true);
+  // 3410e: an insertion once ate the space after the next name — every file
+  // the line copies must exist, or two modules silently leave the image.
+  const named = copyLine.split(/\s+/).filter((w) => /\.m?js$/.test(w));
+  expect('every file on that COPY line exists', named.filter((f) => !existsSync(join(here, f))), []);
   const nginx = readFileSync(join(root, 'deploy/nginx/snippets/aregoland-api-locations.conf'), 'utf8');
   const loc = nginx.match(/location \/lists\/ \{([^}]*)\}/)?.[1] ?? '';
   expect('nginx routes /lists/ without a client address', [loc.includes('proxy_pass'), /X-Real-IP\s+""/.test(loc), /X-Forwarded-For\s+""/.test(loc), loc.includes('$remote_addr')], [true, true, true, false]);
