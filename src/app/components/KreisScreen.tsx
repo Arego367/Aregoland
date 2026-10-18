@@ -1252,6 +1252,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    */
   const momentBlockedText = useCallback(
     (blocked: MomentBlocked) => {
+      if (blocked === "nosmall") return t("kreis.composeKeepSmallFailed");
       if (blocked !== "storage") return t("kreis.momentGone");
       return momentsStorageFailure() === "blocked" ? t("kreis.storageBlockedBody") : t("kreis.momentStorageFull");
     },
@@ -2513,6 +2514,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {live.mediaWaiting && !momentHasMedia(live)
               ? <MomentWaitingMedia moment={live} failText={momentBlockedText("storage")} />
               : <MomentFullMedia moment={live} />}
+            {/* 1490be: the small version lies here — the original can be asked for, or there is none. */}
+            {live.mediaSmall && live.mediaWaiting && <MomentWaitingMedia moment={live} failText={momentBlockedText("storage")} />}
+            {live.mediaSmall && live.keepsSmall && <p className="text-xs text-fg-muted">{t("kreis.momentKeptSmall")}</p>}
             {live.text && <p className="text-sm text-fg whitespace-pre-wrap">{live.text}</p>}
 
             {/* Herz — Kind-Gate wie im Haus: bei Sperre weder Knopf noch Zähler.
@@ -2687,7 +2691,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           circleLabel={composeGroup.name}
           members={groupMemberPersonsById[composeGroup.id] ?? []}
           onClose={() => setComposeGroup(null)}
-          onShare={async (text, photo, video) => {
+          onShare={async (text, photo, video, keepSmall) => {
             const persons = groupMemberPersonsById[composeGroup.id] ?? [];
             // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
             // alle reist, nimmt die Sende-Fassung (0.1.60).
@@ -2703,6 +2707,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               text,
               photo,
               video,
+              keepSmall,
               recipients,
               // Der Zuordnungs-Anker (1076): der Moment bleibt in DIESER Gruppe,
               // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
@@ -5593,6 +5598,12 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
   const { url, settled, failure, recheck, rechecking } = useMomentMedia(moment);
   const kind = momentMediaKind(moment);
   if (!kind) return null;
+  // 1490be: a small version is a picture — for a video its still frame; it does not play.
+  if (moment.mediaSmall && url) {
+    return (
+      <img src={url} alt={t(kind === "video" ? "kreis.momentVideoStillAlt" : "kreis.momentPhotoAlt", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+    );
+  }
   if (!url) {
     return (
       <div className="w-full rounded-2xl bg-surface-2 aspect-video flex items-center justify-center px-4 py-3">
@@ -5646,16 +5657,20 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
           ? <Play size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />
           : <ImageIcon size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-fg">{t(video ? "kreis.momentVideoWaiting" : "kreis.momentPhotoWaiting", { size })}</p>
+          <p className="text-sm text-fg">
+            {waiting.bytes > 0
+              ? t(video ? "kreis.momentVideoWaiting" : "kreis.momentPhotoWaiting", { size })
+              : t(video ? "kreis.momentVideoWaitingNoSize" : "kreis.momentPhotoWaitingNoSize")}
+          </p>
           <p className="text-[11px] text-fg-muted">
-            {waiting.asked
+            {waiting.asked || waiting.autoAsk
               ? t("kreis.momentMediaAsked")
-              : t(waiting.cause === "cellular" ? "kreis.momentMediaHeldCellular" : "kreis.momentMediaHeldSize")}
+              : t(waiting.cause === "cellular" ? "kreis.momentMediaHeldCellular" : waiting.cause === "small" ? "kreis.momentMediaHeldSmall" : "kreis.momentMediaHeldSize")}
           </p>
         </div>
-        {!waiting.asked && (
+        {!waiting.asked && !waiting.autoAsk && (
           <Button variant="soft" size="sm" className="shrink-0" onClick={() => (isOnCellular() ? setConfirmCellular(true) : ask())}>
-            {t(video ? "kreis.momentVideoLoad" : "kreis.momentPhotoLoad")}
+            {t(video ? "kreis.momentVideoLoad" : waiting.cause === "small" ? "kreis.momentOriginalAsk" : "kreis.momentPhotoLoad")}
           </Button>
         )}
       </div>
@@ -5705,7 +5720,18 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
   // `wanted: false` beim Video — der Haken läuft (Regeln der Haken), lädt aber
   // nichts. Für ein Play-Zeichen ein 3-MB-Video aus dem Speicher zu holen wäre
   // genau das, was **P10** verbietet.
-  const { url, settled } = useMomentMedia(moment, kind === "photo");
+  const { url, settled } = useMomentMedia(moment, kind === "photo" || !!moment.mediaSmall);
+  // 1490be: the small version of a video is its still frame — shown, with the play sign on it.
+  if (kind === "video" && moment.mediaSmall && url) {
+    return (
+      <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
+        <img src={url} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover" />
+        <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+          <Play size={18} className="ms-0.5" />
+        </span>
+      </span>
+    );
+  }
   if (kind === "video") {
     return (
       <span className="relative aspect-video bg-surface flex items-center justify-center">
@@ -6031,17 +6057,21 @@ function MomentCoverImage({ moment }: { moment: Moment }) {
 function MomentSquareTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) {
   const { t } = useTranslation();
   const kind = momentMediaKind(moment);
-  const { url, settled } = useMomentMedia(moment, kind === "photo");
+  const { url, settled } = useMomentMedia(moment, kind === "photo" || !!moment.mediaSmall);
   let inner: ReactNode;
   if (isMomentRemoved(moment)) {
     inner = <Trash2 size={18} className="text-fg-muted" aria-hidden="true" />;
   } else if (!momentHasMedia(moment) && moment.mediaWaiting) {
     inner = <MomentTileWaiting moment={moment} square />;
   } else if (kind === "video") {
+    // 1490be: the still frame of the small version under the play sign, where it lies here.
     inner = (
-      <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
-        <Play size={18} className="ms-0.5" />
-      </span>
+      <>
+        {moment.mediaSmall && url && <img src={url} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover" />}
+        <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+          <Play size={18} className="ms-0.5" />
+        </span>
+      </>
     );
   } else if (kind === "photo" && url) {
     inner = <img src={url} alt="" aria-hidden="true" className="w-full h-full object-cover" />;
@@ -6174,9 +6204,12 @@ function MomentComposeSheet({
    * Ein zugegangenes Blatt könnte den Grund nur einem Toast mitgeben, und der
    * ist weg, bevor der Mensch das nächste Mal hinschaut (0.1.56).
    */
-  onShare: (text: string, photo?: string, video?: string) => Promise<string | null>;
+  onShare: (text: string, photo?: string, video?: string, keepSmall?: boolean) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
+  // 1490be: „Bleibt klein" for this moment — off by default (its default from the settings page comes with 1490bf).
+  const [keepSmall, setKeepSmall] = useState(false);
+  const [confirmKeepSmall, setConfirmKeepSmall] = useState(false);
   // Support #91: angefangener Moment-Text überlebt das Schließen des Blattes
   // und einen Neuaufbau der Oberfläche — je Kreis ein eigener Entwurf, sonst
   // stünde der für Runde A gedachte Text im Feld für Runde B.
@@ -6282,6 +6315,31 @@ function MomentComposeSheet({
           </span>
           <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
         </div>
+        {/* 1490be (0.1.105): alle bekommen zuerst die kleine Fassung; „Bleibt
+            klein" heißt, das Original gibt es danach nirgends mehr — darum die
+            Rückfrage vor dem Einschalten, nicht danach. */}
+        {(photo || video) && (
+          <>
+            <NoticeBox tone="info">{t("kreis.composeSmallFirst")}</NoticeBox>
+            <SettingRow
+              title={t("kreis.composeKeepSmall")}
+              hint={t("kreis.composeKeepSmallHint")}
+              checked={keepSmall}
+              onChange={(next) => { if (next) setConfirmKeepSmall(true); else setKeepSmall(false); }}
+            />
+            <ConfirmDialog
+              open={confirmKeepSmall}
+              onOpenChange={setConfirmKeepSmall}
+              layer="stacked"
+              variant="delete"
+              title={t("kreis.composeKeepSmallConfirmTitle")}
+              description={t("kreis.composeKeepSmallConfirmBody")}
+              confirmLabel={t("kreis.composeKeepSmallConfirm")}
+              cancelLabel={t("common.cancel")}
+              onConfirm={() => setKeepSmall(true)}
+            />
+          </>
+        )}
         {/* Die Absage zum gewählten Bild/Video steht im Blatt, unter der
             Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl.
             Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
@@ -6297,7 +6355,7 @@ function MomentComposeSheet({
             // `busy` hält den Knopf dabei zu — sonst legte ein zweiter Tipper
             // denselben Moment ein zweites Mal an.
             setBusy(true);
-            void onShare(text.trim(), photo, video)
+            void onShare(text.trim(), photo, video, keepSmall && !!(photo || video))
               .then((failed) => {
                 if (failed) { setShareError(failed); return; }
                 // Erst jetzt: der Entwurf ist verzichtbar, wenn der Moment liegt.

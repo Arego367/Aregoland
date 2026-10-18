@@ -13,10 +13,18 @@
  */
 import { loadAutoFetchLimit, AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, type AutoFetchLimit } from "@/app/lib/auto-fetch-limit";
 import { isOnCellular } from "@/app/lib/network-type";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import type { MomentMediaHoldCause, MomentMediaKind } from "@/app/lib/moment-media";
 
 /** The chunk size of `sendMoment` — the receiver holds every chunk to it (3005x). */
 export const MOMENT_CHUNK_CHARS = 14_000;
+
+/**
+ * 1490be: the most a small version may announce and still be taken in by
+ * itself. A 640-px JPEG is far below; a head above it is decided like any
+ * medium, so „small" is no way around the receive bound.
+ */
+export const MOMENT_SMALL_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * The size a head stands for. The sender's own figure (`mediaBytes`) is used
@@ -60,3 +68,23 @@ export const MOMENT_MEDIA_ASK_EVENT = "aregoland-moment-media-ask";
 
 /** One ask per line and moment within this time — a transfer under way is not started twice. */
 export const MOMENT_MEDIA_ASK_SPACING_MS = 10 * 60_000;
+
+/**
+ * 1490be: „Original immer holen" — off by default. On, this device asks for the
+ * original of every moment as soon as the small version is here; the original
+ * then still passes the value and the mobile-data rule above. A device setting
+ * (its network, its space), so it stays here. Its switch stands on the settings
+ * page Kreis, section „Originale" (1490bf).
+ */
+const ORIGINAL_ALWAYS_KEY = localKey("aregoland_moments_original_always", {
+  stays: "device",
+  why: "Ob dieses Gerät die Originale der Momente von selbst holt, hängt an seinem Netz und seinem Platz.",
+});
+
+export function loadOriginalAlways(): boolean {
+  return readLocal(ORIGINAL_ALWAYS_KEY) === "1";
+}
+
+export function saveOriginalAlways(on: boolean): void {
+  writeLocal(ORIGINAL_ALWAYS_KEY, on ? "1" : "0");
+}

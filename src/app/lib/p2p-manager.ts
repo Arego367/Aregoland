@@ -160,7 +160,7 @@ import {
   renegotiateNextStep,
   renegotiateReset,
 } from '@/app/lib/renegotiate-ladder';
-import { MOMENT_CHUNK_CHARS, momentHeadBytes } from '@/app/lib/moment-media-receive';
+import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
 /** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
@@ -249,6 +249,10 @@ export interface P2PIdentityInfo {
    *  quittiert Bereiche, aber keinen Anhang — auf ihre Quittung zu warten
    *  hiesse, jeden Anhang bis zum Deckel neu zu schicken. */
   attachmentAckCapable?: boolean;
+  /** 1490be: Die Gegenseite liest die kleine Fassung eines Moment-Mediums
+   *  (`mediaForm: 'small'` am Kopf) und fragt das Original nach. Wer es nicht
+   *  ansagt, bekommt das Original wie bisher. */
+  momentSmallCapable?: boolean;
 }
 
 /**
@@ -1023,6 +1027,8 @@ interface Conn {
    *  gesetzt und vergessen an derselben Stelle wie {@link peerGroupAreaAckCapable}.
    *  Ohne Ansage räumt der eigene Sende-Erfolg den Eintrag, wie vor 2950q. */
   peerAttachmentAckCapable?: boolean;
+  /** 1490be: die Gegenseite liest die kleine Fassung eines Moments (`momentSmallCapable`). */
+  peerMomentSmallCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1449,6 +1455,8 @@ export interface MomentWire {
    * zu vergleichen.
    */
   family?: boolean;
+  /** 1490be: the author's „Bleibt klein" — there is no original, only the small version. */
+  keepsSmall?: true;
 }
 
 /** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */
@@ -1469,6 +1477,14 @@ export interface MomentStartMessage {
   mediaBytes?: number;
   /** 1490af: this transfer's id — a `moment_media_hold` names it to stop the chunks. */
   sendId?: string;
+  /**
+   * 1490be: the chunks carry the SMALL version (a JPEG, for a video its still
+   * frame) of a medium of kind `mediaKind`; the original stays at the sender.
+   * Only towards a peer that announced `momentSmallCapable`.
+   */
+  mediaForm?: 'small';
+  /** 1490be: how big the original is — 0 = there is none („Bleibt klein"). */
+  originalBytes?: number;
 }
 
 /**
@@ -2378,7 +2394,7 @@ export class P2PManager {
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) | null = null;
   private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) | null = null;
   private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) | null = null;
-  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld) => ReceiptResult) | null = null;
+  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) | null = null;
   /** 1490af: may this head's medium be taken in? No callback = take (tests, old wiring). */
   private momentMediaAdmitCb: ((roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) | null = null;
   private momentMediaRequestCb: ((roomId: string, msg: MomentMediaRequestMessage) => void) | null = null;
@@ -2407,7 +2423,7 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; lastAt: number; ob?: string }>();
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
   /** 3005x: runs while half moments are open, drops the idle ones (`sweepMomentBuffers`). */
   private momentSweepTimer: ReturnType<typeof setInterval> | null = null;
   private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number; ob?: string }>();
@@ -2679,6 +2695,8 @@ export class P2PManager {
   peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
+  /** 1490be: does the peer read a moment's small version (and ask for the original)? */
+  peerSupportsMomentSmall(roomId: string): boolean { return this.conns.get(roomId)?.peerMomentSmallCapable === true; }
   /** 1758m: quittiert die Gegenseite Kreis-Lebenslauf-Ereignisse? */
   peerSupportsGroupTimelineAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupTimelineAckCapable === true; }
   /**
@@ -2743,7 +2761,7 @@ export class P2PManager {
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) { this.taskInviteDeclineCb = cb; }
   onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) { this.taskApprovalReportCb = cb; }
   onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) { this.taskApprovalDecisionCb = cb; }
-  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld) => ReceiptResult) { this.momentPostCb = cb; }
+  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) { this.momentPostCb = cb; }
   onMomentMediaAdmit(cb: (roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) { this.momentMediaAdmitCb = cb; }
   onMomentMediaRequest(cb: (roomId: string, msg: MomentMediaRequestMessage) => void) { this.momentMediaRequestCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => ReceiptResult) { this.momentRevokeCb = cb; }
@@ -3980,7 +3998,17 @@ export class P2PManager {
    * Chat-Datei-Mechanik (Backpressure wie sendFile). Fail-closed wie Gruppen-
    * Pakete: über eine ungeprüfte Leitung geht kein Moment raus.
    */
-  async sendMoment(room: SendRoom, moment: MomentWire & { photo?: string; video?: string }, ob?: string | null): Promise<boolean> {
+  async sendMoment(
+    room: SendRoom,
+    moment: MomentWire & { photo?: string; video?: string },
+    ob?: string | null,
+    /**
+     * 1490be: the small version of the medium and how big the original is. A
+     * peer that reads the small form gets this instead of the original; any
+     * other peer gets the original as before.
+     */
+    small?: { small: string; originalBytes: number; kind: MomentMediaKind } | null,
+  ): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMoment');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
@@ -3988,8 +4016,9 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = MOMENT_CHUNK_CHARS; // 3005x: the receiver holds chunks to this
-      const media = moment.photo ?? moment.video ?? '';
-      const mediaKind: 'photo' | 'video' = moment.video ? 'video' : 'photo';
+      const useSmall = !!small && c.peerMomentSmallCapable === true;
+      const media = useSmall ? small!.small : (moment.photo ?? moment.video ?? '');
+      const mediaKind: 'photo' | 'video' = useSmall ? small!.kind : (moment.video ? 'video' : 'photo');
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       const { photo: _drop, video: _drop2, ...wire } = moment;
       // 1490af: size and transfer id ride on the head — the receiver decides
@@ -4000,6 +4029,7 @@ export class P2PManager {
       const start: MomentStartMessage = {
         _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind,
         ...(media ? { mediaBytes, sendId } : {}),
+        ...(useSmall ? { mediaForm: 'small' as const, originalBytes: small!.originalBytes } : {}),
         ...(ob ? { _ob: ob } : {}),
       };
       const startEncrypted = await this.encryptForConn(c, await groupPacketJson(start, moment.groupId), 'moment_start');
@@ -5672,6 +5702,7 @@ export class P2PManager {
       payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       payload.attachmentAckCapable = true; // 2950q: Kreis-Anhänge werden quittiert, wenn sie liegen
+      payload.momentSmallCapable = true; // 1490be: kleine Fassung eines Moments gelesen, Original wird nachgefragt
       // 3301 (H4b): the bundle of the identity this side runs as.
       const ownBundle = this.bundleOf(c);
       if (ownBundle) payload.signalBundle = ownBundle;
@@ -5800,6 +5831,7 @@ export class P2PManager {
           c.peerPlanAckCapable = info.planAckCapable === true; // 1975
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           c.peerAttachmentAckCapable = info.attachmentAckCapable === true; // 2950q
+          c.peerMomentSmallCapable = info.momentSmallCapable === true; // 1490be
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
@@ -6079,7 +6111,12 @@ export class P2PManager {
         // without it, and its chunks find nothing to land in.
         const kind: MomentMediaKind = start.mediaKind === 'video' ? 'video' : 'photo';
         const bytes = momentHeadBytes(start.totalChunks, start.mediaBytes);
-        const verdict = this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
+        // 1490be: a small version is taken in by itself — it is what everyone
+        // gets first. Bounded all the same: a head that only CLAIMS to be small
+        // but announces more than MOMENT_SMALL_MAX_BYTES goes through the
+        // decision like any medium.
+        const smallForm = start.mediaForm === 'small' && bytes <= MOMENT_SMALL_MAX_BYTES;
+        const verdict = smallForm ? 'take' : this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
         if (verdict !== 'take') {
           this.momentBuffers.delete(key);
           this.momentHeld.set(key, { kind, bytes, cause: verdict, ...(typeof start.sendId === 'string' ? { sendId: start.sendId } : {}) });
@@ -6104,6 +6141,7 @@ export class P2PManager {
           received: 0,
           mediaKind: start.mediaKind ?? 'photo',
           lastAt: Date.now(),
+          ...(smallForm ? { small: { originalBytes: Number.isSafeInteger(start.originalBytes) && (start.originalBytes as number) >= 0 ? start.originalBytes as number : 0 } } : {}),
           // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
           // wenn der ganze Moment abgelegt ist.
           ...(start._ob ? { ob: start._ob } : {}),
@@ -6166,10 +6204,13 @@ export class P2PManager {
         this.momentBuffers.delete(key);
         let media = '';
         for (let i = 0; i < buf.totalChunks; i++) media += buf.chunks.get(i);
-        const filed = this.momentPostCb?.(
-          c.roomId,
-          buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
-        );
+        // 1490be: a small version is an image whatever the moment holds; its kind travels beside it.
+        const filed = buf.small
+          ? this.momentPostCb?.(c.roomId, { ...buf.moment, photo: media }, undefined, { kind: buf.mediaKind, originalBytes: buf.small.originalBytes })
+          : this.momentPostCb?.(
+            c.roomId,
+            buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
+          );
         if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack'); // 1758l
       }
     }
@@ -7066,6 +7107,7 @@ export class P2PManager {
     c.peerGroupTimelineAckCapable = undefined; // 1758m
     c.peerSpreadAckCapable = undefined; // 1818
     c.peerAttachmentAckCapable = undefined; // 2950q
+    c.peerMomentSmallCapable = undefined; // 1490be
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.
     c.peerCompactWire = undefined;

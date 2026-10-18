@@ -11,7 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-async function oeffne(page: Page, lage: 'size' | 'cellular', cellular: boolean): Promise<void> {
+async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small', cellular: boolean): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ({ l, cell }) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: cell ? 'cellular' : 'wifi' } });
@@ -55,4 +55,41 @@ test('on mobile data the yes is asked once more', async ({ page }) => {
   await expect(page.getByText('Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.')).toBeVisible();
   asked = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]')[0]?.mediaWaiting?.asked === true);
   expect(asked).toBe(true);
+});
+
+test('1490be: the small version of a photo, and „Original nachfragen“', async ({ page }) => {
+  await oeffne(page, 'small', false);
+  await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
+  const img = page.getByRole('img', { name: /Foto von Ben/ });
+  await expect(img).toBeVisible();
+  await expect(page.getByText('Foto, 4 MB')).toBeVisible();
+  await expect(page.getByText('Hier liegt die kleine Fassung. Das Original hat, wer es geschickt hat.')).toBeVisible();
+  await page.getByRole('button', { name: 'Original nachfragen' }).click();
+  await expect(page.getByText('Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.')).toBeVisible();
+  await expect(img).toBeVisible();
+});
+
+test('1490be: „Bleibt klein“ asks before, and only the small version is kept', async ({ page }) => {
+  await oeffne(page, 'size', false);
+  const host = page.locator('#tmp-1490af');
+  await host.getByRole('button', { name: 'Moment teilen' }).click();
+  // A real photo: the small version is made in this browser.
+  const png = await page.evaluate(() => {
+    const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 1200;
+    const cx = cv.getContext('2d')!; cx.fillStyle = '#36c'; cx.fillRect(0, 0, 1600, 1200);
+    return cv.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('input[type="file"]').setInputFiles({ name: 'see.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.getByText('Alle bekommen zuerst eine kleine Fassung. Das Original holt sich, wer es sehen will.')).toBeVisible();
+  await page.getByRole('switch', { name: 'Bleibt klein' }).click();
+  await expect(page.getByText('Original löschen?')).toBeVisible();
+  await page.getByRole('button', { name: 'Original löschen' }).click();
+  await page.getByRole('button', { name: 'Ja, original löschen' }).or(page.getByRole('button', { name: /^Ja,/ })).first().click();
+  await expect(page.getByRole('switch', { name: 'Bleibt klein' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Teilen', exact: true }).click();
+  await expect.poll(async () => page.evaluate(() => {
+    const feed = JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]');
+    const mine = feed.find((m: { authorDeviceId: string; keepsSmall?: boolean }) => m.keepsSmall === true);
+    return mine ? `${mine.mediaSmall === true}:${typeof mine.mediaId}` : 'none';
+  })).toBe('true:string');
 });

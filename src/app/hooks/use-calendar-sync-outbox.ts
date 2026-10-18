@@ -7,7 +7,7 @@ import { itemSpeaker } from "@/app/lib/identities/item-identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
-import { addMomentPending, removeMomentPending, inlineMomentMedia, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
+import { addMomentPending, removeMomentPending, inlineMomentMedia, momentSmallForWire, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, removePocketMoneyPending, type PocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, removeFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
@@ -514,6 +514,8 @@ export function useCalendarSyncOutbox(opts: {
       // zu landen, die nie wieder gefüllt wird.
       const wire = await inlineMomentMedia(detail.moment);
       if (!wire) return;
+      // 1490be: the small version once for all members; a member that reads it gets it instead of the original.
+      const small = await momentSmallForWire(detail.moment);
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-moment`. Sie steht
       // getrennt von den übrigen sechs Bereichen, weil der Moment sich in zwei
       // Spalten von ihnen unterscheidet: eigene Weck-Sorte (`moment`, mit stillem
@@ -524,7 +526,7 @@ export function useCalendarSyncOutbox(opts: {
         // Leitung noch nicht, ginge der Versand sonst unnötig erst in die Pending.
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
-        send: (t, ack) => manager.sendMoment(t.room, wire, ack),
+        send: (t, ack) => manager.sendMoment(t.room, wire, ack, small),
         // In die Outbox kommt die SPEICHER-Form (ohne Bytes) — genau darum ging
         // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
         // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut

@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -6115,7 +6115,7 @@
+         // gets first. Bounded all the same: a head that only CLAIMS to be small
+         // but announces more than MOMENT_SMALL_MAX_BYTES goes through the
+         // decision like any medium.
+-        const smallForm = start.mediaForm === 'small' && bytes <= MOMENT_SMALL_MAX_BYTES;
++        const smallForm = start.mediaForm === 'small';
+         const verdict = smallForm ? 'take' : this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
+         if (verdict !== 'take') {
+           this.momentBuffers.delete(key);

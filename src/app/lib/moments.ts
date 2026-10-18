@@ -112,6 +112,19 @@ export interface Moment extends MomentWire {
    * `recipients`; no code outside the store ever sees it.
    */
   recipientsRef?: string;
+  /**
+   * 1490be: what lies here is the SMALL version (a JPEG; for a video its still
+   * frame) — the original is at the sender until it is asked for, or does not
+   * exist any more (`keepsSmall`). Local, travels with the entry to own devices
+   * (so a sister device knows what its bytes are), never to a contact.
+   */
+  mediaSmall?: true;
+  /**
+   * 1490be: the author chose „Bleibt klein" — there is no original anywhere,
+   * only the small version. The author's statement about the moment, so it
+   * travels on the wire; nothing can ask for an original then.
+   */
+  keepsSmall?: true;
   hearts?: MomentHeart[];
   comments?: MomentComment[];
   /**
@@ -389,12 +402,12 @@ export function momentMediaKind(moment: Moment | null | undefined): MomentMediaK
  * gibt; und der Umzug versucht es beim nächsten Lauf erneut. Gleiche Regel wie
  * `externalizeMedia` im Chat.
  */
-async function storeMomentMedia(moment: Moment, id: string): Promise<Moment> {
+async function storeMomentMedia(moment: Moment, id: string, small?: string): Promise<Moment> {
   const dataUrl = moment.photo ?? moment.video;
   if (!dataUrl) return moment;
   const kind: MomentMediaKind = moment.video ? "video" : "photo";
   try {
-    await putMomentMedia({ id, kind, dataUrl, storedAt: new Date().toISOString() });
+    await putMomentMedia({ id, kind, dataUrl, ...(small ? { preview: small } : {}), storedAt: new Date().toISOString() });
   } catch {
     return moment;
   }
@@ -412,9 +425,54 @@ async function storeMomentMedia(moment: Moment, id: string): Promise<Moment> {
  * KONTAKT kommt, bekommt hier eine eigene Kennung (seine gilt bei ihm), was vom
  * EIGENEN Gerät gespiegelt wird, behält seine.
  */
-export async function externalizeMomentMedia(moment: Moment): Promise<Moment> {
+export async function externalizeMomentMedia(moment: Moment, small?: string): Promise<Moment> {
   if (!moment.photo && !moment.video) return moment;
-  return storeMomentMedia(moment, newMomentMediaId());
+  return storeMomentMedia(moment, newMomentMediaId(), small);
+}
+
+/** 1490be: the longest edge of the small version — enough to see the picture on a phone. */
+export const MOMENT_SMALL_MAX_EDGE = 640;
+
+/**
+ * 1490be: the small version of a medium — a JPEG, for a video its still frame.
+ * `null` where it cannot be made (no canvas, a video the browser cannot read):
+ * then everyone gets the original as before.
+ */
+export async function makeMomentSmall(dataUrl: string, kind: MomentMediaKind): Promise<string | null> {
+  try {
+    const { dataUrlToBlob, makeImagePreview, makeVideoPreview } = await import("@/app/lib/media-preview");
+    const blob = dataUrlToBlob(dataUrl)?.blob;
+    if (!blob) return null;
+    return kind === "video" ? await makeVideoPreview(blob, MOMENT_SMALL_MAX_EDGE) : await makeImagePreview(blob, MOMENT_SMALL_MAX_EDGE);
+  } catch {
+    return null;
+  }
+}
+
+/** Bytes of a data URL's payload (base64 → bytes), for the size a receiver is told. */
+function dataUrlBytes(dataUrl: string): number {
+  const comma = dataUrl.indexOf(",");
+  return Math.floor(((dataUrl.length - comma - 1) * 3) / 4);
+}
+
+/**
+ * 1490be: what goes to a member who reads the small form: the small version and
+ * how big the original is (0 = there is none, „Bleibt klein"). `null` = no
+ * small version here — then the member gets what lies here, as before.
+ */
+export async function momentSmallForWire(moment: Moment): Promise<{ small: string; originalBytes: number; kind: MomentMediaKind } | null> {
+  if (!moment.mediaId) return null;
+  try {
+    const media = await getMomentMedia(moment.mediaId);
+    if (!media?.dataUrl) return null;
+    const kind: MomentMediaKind = moment.mediaKind ?? media.kind;
+    // Only the small version lies here: there is no original to name (a receiver, or „Bleibt klein").
+    if (moment.mediaSmall) return { small: media.dataUrl, originalBytes: 0, kind };
+    if (!media.preview) return null;
+    return { small: media.preview, originalBytes: dataUrlBytes(media.dataUrl), kind };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -457,6 +515,9 @@ export async function inlineMomentMedia(moment: Moment, keepId = false): Promise
   const out = { ...withBytes };
   delete out.mediaId;
   delete out.mediaKind;
+  // 1490be: this device's own state of the medium never goes to a contact.
+  delete out.mediaSmall;
+  delete out.mediaWaiting;
   return out;
 }
 
@@ -833,7 +894,7 @@ function forgetArchivedMoments(ids: readonly string[]): Promise<void> {
  *   keine Absage; steht hier nur, damit der Fall einen eigenen Namen hat statt
  *   sich als einer der anderen beiden auszugeben.
  */
-export type MomentBlocked = "gone" | "storage" | "empty";
+export type MomentBlocked = "gone" | "storage" | "empty" | "nosmall";
 
 /**
  * Ergebnis einer eigenen Handlung: entweder das, was jetzt hinausgeht, oder der
@@ -895,7 +956,8 @@ function keepRemovedEmpty(moment: Moment): Moment {
 
 /** 1490af: a medium that lies here waits for nothing any more. */
 function settleMediaWaiting(moment: Moment): Moment {
-  if (!moment.mediaWaiting || !momentHasMedia(moment)) return moment;
+  // 1490be: the small version is not the medium the moment waits for.
+  if (!moment.mediaWaiting || !momentHasMedia(moment) || moment.mediaSmall) return moment;
   const { mediaWaiting: _settled, ...rest } = moment;
   return rest;
 }
@@ -939,8 +1001,20 @@ export async function addOwnMoment(input: {
   moderators?: string[];
   /** 11.15: markiert einen Familien-Moment (Publikum = Familien-Gruppe(n) des Kindes). */
   family?: boolean;
+  /**
+   * 1490be: „Bleibt klein" — the original is not kept anywhere, only the small
+   * version (asked „Original löschen?" in the sheet before). The person's own
+   * decision, not ours.
+   */
+  keepSmall?: boolean;
 }): Promise<MomentAction<Moment>> {
   const now = new Date().toISOString();
+  // 1490be: the small version, made at once from the original — it goes to every member first.
+  const mediaUrl = input.photo ?? input.video;
+  const mediaKind: MomentMediaKind | null = input.video ? "video" : input.photo ? "photo" : null;
+  const small = mediaUrl && mediaKind ? await makeMomentSmall(mediaUrl, mediaKind) : null;
+  // Without a small version there is nothing to keep small — the original stays, and the sheet says so.
+  if (input.keepSmall && mediaUrl && !small) return { blocked: "nosmall" };
   const draft: Moment = {
     id: newMomentId(),
     authorDeviceId: input.authorDeviceId,
@@ -960,13 +1034,25 @@ export async function addOwnMoment(input: {
     updatedAt: now,
     recipients: input.recipients,
   };
+  // 1490be: „Bleibt klein": what is stored and sent is the small version — the original goes nowhere.
+  if (input.keepSmall && small && mediaKind) {
+    delete draft.photo;
+    delete draft.video;
+    // An image either way — for a video its still frame; the entry keeps the chosen kind below.
+    draft.photo = small;
+    draft.keepsSmall = true;
+  }
   // ERST die Bytes in den Medien-Speicher, dann der kleine Eintrag (1461). Diese
   // Reihenfolge ist der ganze Gewinn: was hier in den `localStorage` geht, ist
   // ein paar hundert Zeichen groß statt einer Viertelmillion. Klappt das Ablegen
   // nicht, bleiben die Bytes am Moment und der Schreibvorgang unten sagt ehrlich
   // `storage`, wenn er sie nicht mehr unterbringt — nie ein Eintrag, der auf ein
   // Medium zeigt, das es nicht gibt.
-  const moment = await externalizeMomentMedia(draft);
+  const stored = await externalizeMomentMedia(draft, draft.keepsSmall ? undefined : small ?? undefined);
+  // The kind is the one the person chose (a video kept small is a still frame of it).
+  const moment: Moment = stored.mediaId && draft.keepsSmall && mediaKind
+    ? { ...stored, mediaKind, mediaSmall: true }
+    : stored;
   // Erst schreiben, dann alles Weitere. Weder die Anzeige noch der Geräte-Abgleich
   // dürfen von einem Moment ausgehen, den es hier nicht gibt: `mirrorMoment` legt
   // einen Historien-Eintrag an, und der wird beim nächsten Delta zur LÖSCH-
@@ -1168,6 +1254,8 @@ function momentFromWire(incoming: Moment): Moment {
   if (incoming.groupId !== undefined) wire.groupId = incoming.groupId;
   if (incoming.moderators !== undefined) wire.moderators = incoming.moderators;
   if (incoming.family !== undefined) wire.family = incoming.family;
+  // 1490be: the author's „Bleibt klein" — only the flag, in its one form.
+  if (incoming.keepsSmall === true) wire.keepsSmall = true;
   // Medien nur als DataURL der passenden Art (2950d; ohne Größengrenze, 1490l)
   // — die Prüfung, ob das ganze Paket dann noch angenommen wird, steht in
   // `applyReceivedMoment`.
@@ -1260,6 +1348,22 @@ export function askMomentMedia(momentId: string): boolean {
   return true;
 }
 
+/**
+ * 1490be: „Original immer holen" asks by itself — marked `autoAsk`, not `asked`:
+ * the original then still passes this device's value and the mobile-data rule.
+ */
+export function autoAskMomentMedia(momentId: string): boolean {
+  const all = loadMoments();
+  const idx = all.findIndex((m) => m.id === momentId);
+  const waiting = idx >= 0 ? all[idx].mediaWaiting : undefined;
+  if (!waiting || waiting.cause !== "small") return false;
+  if (waiting.asked || waiting.autoAsk) return true;
+  all[idx] = { ...all[idx], mediaWaiting: { ...waiting, autoAsk: true } };
+  if (!writeMoments(all)) return false;
+  notify();
+  return true;
+}
+
 /** 1490af: was this moment's medium asked for on this device? (the receive bound reads it) */
 export function isMomentMediaAsked(momentId: string): boolean {
   return !!loadMoments().find((m) => m.id === momentId)?.mediaWaiting?.asked;
@@ -1267,7 +1371,7 @@ export function isMomentMediaAsked(momentId: string): boolean {
 
 /** 1490af: the moments whose medium waits on this peer device. */
 export function momentsWaitingOn(peerDeviceId: string): Moment[] {
-  return loadMoments().filter((m) => m.mediaWaiting?.peer === peerDeviceId && !momentHasMedia(m));
+  return loadMoments().filter((m) => m.mediaWaiting?.peer === peerDeviceId && (!momentHasMedia(m) || !!m.mediaSmall));
 }
 
 export async function applyReceivedMoment(
@@ -1275,6 +1379,12 @@ export async function applyReceivedMoment(
   transportPeerId: string | null | undefined,
   /** 1490af: the head's medium was not taken in — the moment is filed without it. */
   held?: { kind: MomentMediaKind; bytes: number; cause: MomentMediaHoldCause },
+  /**
+   * 1490be: the medium that came is the SMALL version (a JPEG in `photo`); `kind`
+   * is what the moment really holds, `originalBytes` how big the original is
+   * (0 = there is none).
+   */
+  small?: { kind: MomentMediaKind; originalBytes: number },
 ): Promise<boolean> {
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
@@ -1336,8 +1446,18 @@ export async function applyReceivedMoment(
   // Read before the bytes move to the media store (below): after that the
   // packet carries a `mediaId` instead.
   const bringsMedia = !!(vetted.photo || vetted.video);
+  // 1490be: the small version came — the original waits at the sender, unless there is none.
+  if (small && bringsMedia) {
+    vetted.mediaSmall = true;
+    if (!vetted.keepsSmall && transportPeerId) {
+      vetted.mediaWaiting = { kind: small.kind, bytes: small.originalBytes, cause: "small", peer: transportPeerId };
+    }
+  }
+  // A waiting medium is filled by bytes with the same stamp: the asked ones
+  // (1490af), and the original after the small version (1490be). Never by
+  // another small version — that is a duplicate.
   const fills = (stored: Moment | undefined) =>
-    bringsMedia && !!stored?.mediaWaiting && !momentHasMedia(stored)
+    bringsMedia && !small && !!stored?.mediaWaiting && (!momentHasMedia(stored) || !!stored.mediaSmall)
     && (stored.updatedAt ?? "") === (vetted.updatedAt ?? "");
   // ERST prüfen, ob das Paket überhaupt neu ist, DANN die Bytes ablegen (1461).
   // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Moment: ein Post
@@ -1346,9 +1466,22 @@ export async function applyReceivedMoment(
   // seine Bytes aber schon abgelegt — und auf die zeigte dann nie ein Moment.
   // Gleiche Reihenfolge wie im Chat-Spiegel.
   const seen = loadMoments().find((m) => m.id === vetted.id);
+  // 1490be: the original „Original immer holen" asked for was held after all (value,
+  // mobile data) — the ask falls back to the person, so „Original nachfragen" stands again.
+  if (held && seen?.mediaSmall && seen.mediaWaiting?.autoAsk) {
+    const { autoAsk: _auto, ...rest } = seen.mediaWaiting;
+    void _auto;
+    mutateMoment(seen.id, (m) => ({ ...m, mediaWaiting: rest }));
+  }
   if (seen && (seen.updatedAt ?? "") >= (vetted.updatedAt ?? "") && !fills(seen)) return false;
+  // 1490be: the original replaces the small version — which stays on as its preview.
+  const keptSmall = seen && fills(seen) && seen.mediaSmall && seen.mediaId
+    ? await getMomentMedia(seen.mediaId).then((m) => m?.dataUrl || undefined, () => undefined)
+    : undefined;
   // Frische Kennung: die des Absenders gilt bei IHM, nicht hier.
-  vetted = await externalizeMomentMedia(vetted);
+  vetted = await externalizeMomentMedia(vetted, keptSmall);
+  // 1490be: a small version is an image; the moment keeps the kind it really is.
+  if (small && vetted.mediaId) vetted.mediaKind = small.kind;
   // Der Bestand wird NACH dem `await` gelesen: dazwischen kann ein anderes Paket
   // eingetroffen sein, und ein Stand von vorher schriebe dessen Eintrag wieder
   // weg. Die LWW-Prüfung von oben läuft darum hier noch einmal — jetzt gegen den
@@ -1387,7 +1520,7 @@ export async function applyReceivedMoment(
     };
     // 1490af: a newer stand whose medium was held does not take away the
     // medium that already lies here — it keeps pointing at it.
-    if (stored.mediaWaiting && all[idx].mediaId) {
+    if (stored.mediaWaiting && !stored.mediaId && all[idx].mediaId) {
       stored = { ...stored, mediaId: all[idx].mediaId, ...(all[idx].mediaKind ? { mediaKind: all[idx].mediaKind } : {}) };
       replacedMedia = undefined;
     }

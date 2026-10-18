@@ -158,8 +158,8 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
-import { decideMomentMediaReceive, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS } from "@/app/lib/moment-media-receive";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS } from "@/app/lib/moment-media-receive";
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
@@ -1124,7 +1124,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
       if (!peerId) return;
       for (const m of momentsWaitingOn(peerId)) {
-        if (!m.mediaWaiting?.asked) continue;
+        if (!m.mediaWaiting?.asked && !m.mediaWaiting?.autoAsk) continue;
         const key = `${roomId}|${m.id}`;
         if (Date.now() - (momentMediaAskedAt.get(key) ?? 0) < MOMENT_MEDIA_ASK_SPACING_MS) continue;
         if (await manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId: m.id })) momentMediaAskedAt.set(key, Date.now());
@@ -1156,7 +1156,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // stand das Mitglied im Sende-Buch für immer auf „wird zugestellt".
             const wire = await inlineMomentMedia(item.moment);
             if (!wire) { endMomentPostTrying(roomId, item); return 'skip'; }
-            return resendFromQueue(moment, (raum) => manager.sendMoment(raum, wire, ob));
+            const small = await momentSmallForWire(item.moment); // 1490be
+            return resendFromQueue(moment, (raum) => manager.sendMoment(raum, wire, ob, small));
           }
           if (item.kind === 'revoke') return resendFromQueue(moment, (raum) => manager.sendMomentRevoke(raum, mitKennung(item.msg), item.groupId ?? sendingGroupIdOfMoment(item.momentId)));
           if (item.kind === 'react') return resendFromQueue(moment, (raum) => manager.sendMomentReact(raum, mitKennung(item.msg), sendingGroupIdOfMoment(item.momentId)));
@@ -2587,7 +2588,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
     // konto-gebunden zum Transport-Peer gehören — Prüfung in moments.ts).
-    manager.onMomentPost(async (roomId, moment, held) => {
+    manager.onMomentPost(async (roomId, moment, held, small) => {
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
@@ -2595,7 +2596,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // der Eintrag in den Feed. Die Meldung hängt weiter am ECHTEN Ergebnis —
       // 873g/G10: `applyReceivedMoment` liefert true nur bei wirklich
       // neuem/neuerem Moment (ein Re-Delivery desselben gibt false).
-      const applied = await applyReceivedMoment(moment, peerId, held);
+      const applied = await applyReceivedMoment(moment, peerId, held, small);
+      // 1490be: „Original immer holen" asks for the original as soon as the small version is here.
+      if (applied && small && !moment.keepsSmall && loadOriginalAlways() && autoAskMomentMedia(moment.id)) {
+        window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: moment.id } }));
+      }
       if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
         setToast({
           text: i18n.t('settings.notifToastNewMoment'),
@@ -2621,7 +2626,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
         if (!peerId) return;
         const moment = loadMoments().find((m) => m.id === msg.momentId);
-        if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment)) return;
+        // 1490be: only an original is sent on an ask — a device that holds the small version has none to give.
+        if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment) || moment.mediaSmall) return;
         if (!moment.recipients.some((r) => isSenderAccountProven(r.deviceId, peerId))) return;
         const key = `${roomId}|${moment.id}`;
         if (Date.now() - (momentMediaAnswered.get(key) ?? 0) < MOMENT_MEDIA_ASK_SPACING_MS) return;

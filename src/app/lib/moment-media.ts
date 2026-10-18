@@ -82,9 +82,10 @@ export type MomentMediaKind = "photo" | "video";
 /**
  * Why a moment's medium was not taken in on arrival (1490af, card 11.9):
  * `size` — larger than this device's „Große Dateien laden" value; `cellular` —
- * a video while the device is on mobile data.
+ * a video while the device is on mobile data; `small` (1490be) — the small
+ * version lies here, the original waits at the sender until asked for.
  */
-export type MomentMediaHoldCause = "size" | "cellular";
+export type MomentMediaHoldCause = "size" | "cellular" | "small";
 
 /**
  * A medium that is announced but not here: the moment stands, its bytes wait
@@ -100,6 +101,12 @@ export interface MomentMediaWaiting {
   peer: string;
   /** The person said „laden": the next head for this moment is taken in. */
   asked?: true;
+  /**
+   * 1490be: „Original immer holen" asked for it by itself. Unlike `asked`, the
+   * original then still passes this device's value and the mobile-data rule
+   * (1490af) — the setting fetches, it does not overrule the hold.
+   */
+  autoAsk?: true;
 }
 
 /** Ein Medium eines Moments. `id` ist der Primärschlüssel. */
@@ -108,6 +115,13 @@ export interface MomentMedia {
   kind: MomentMediaKind;
   /** Vollständige DataURL (`data:<mime>;base64,…`) — der MIME steckt im Kopf. */
   dataUrl: string;
+  /**
+   * 1490be: the small version (JPEG; for a video its still frame), made at
+   * posting from the original that lies in `dataUrl`. It goes to every member
+   * first; the original only on request. Absent where the small version is
+   * all there is (the entry says so: `mediaSmall`) or where none could be made.
+   */
+  preview?: string;
   storedAt: string;
 }
 
