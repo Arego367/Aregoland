@@ -1475,6 +1475,13 @@ export interface MomentWire {
    * itself never carries it: the metadata is stripped before it goes (3405).
    */
   place?: { lat: number; lon: number };
+  /**
+   * 1490bv: the author's own tags of this moment (album name included) — ONLY
+   * when the author has „Meine mitgeben" on and left it on for this moment.
+   * A receiver takes them in only with „Von anderen annehmen", as a suggestion.
+   * Names of people never travel.
+   */
+  tags?: string[];
 }
 
 /** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */

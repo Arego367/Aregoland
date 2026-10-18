@@ -296,7 +296,7 @@ import {
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
-import { loadKeepSmallDefault, loadSendPlaceDefault, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
+import { loadGiveTags, loadKeepSmallDefault, loadSendPlaceDefault, loadTakeTags, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
 import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
@@ -2774,6 +2774,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               keepSmall,
               // 1490bu: the place goes on the line only with „Ort mitschicken".
               ...(extra?.place && extra.sendPlace ? { place: extra.place } : {}),
+              // 1490bv: the tags go on the line only with „Stichwörter mitgeben".
+              ...(extra?.giveTags?.length ? { tags: extra.giveTags } : {}),
               recipients,
               // Der Zuordnungs-Anker (1076): der Moment bleibt in DIESER Gruppe,
               // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
@@ -6571,6 +6573,12 @@ function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (n
   const date = formatWireDate(own.takenAt ?? moment.createdAt, { day: "numeric", month: "long", year: "numeric" });
   const place = own.place ?? moment.place ?? null;
   const placeSent = !own.place && !!moment.place;
+  // 1490bv: tags the author sent along — a suggestion while „Von anderen annehmen" is on; one's own only on a tap.
+  const authorName = momentAuthorLabel(moment.authorDeviceId, moment.authorName);
+  const ownTagsNow = momentLabels(moment.id, state).tags ?? [];
+  const suggestions = loadTakeTags()
+    ? (moment.tags ?? []).filter((tag) => !ownTagsNow.some((x) => x.toLocaleLowerCase() === tag.toLocaleLowerCase()))
+    : [];
   const done = (ok: boolean) => { setError(ok ? null : t("kreis.settings.keepNotSaved")); return ok; };
   const row = (label: string, children: ReactNode) => (
     <div className="flex items-start gap-3">
@@ -6618,6 +6626,23 @@ function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (n
           {album.name}
         </Button>
       ))}
+      {suggestions.length > 0 && row(t("kreis.ownBoxSuggest"), (
+        <>
+          {suggestions.map((tag) => (
+            <Button
+              key={tag}
+              variant="secondary"
+              size="sm"
+              aria-label={t("kreis.ownBoxSuggestAria", { tag, name: authorName })}
+              onClick={() => done(addMomentTag([moment.id], tag))}
+            >
+              <Plus size={14} aria-hidden="true" />
+              {tag}
+              <span className="text-[11px] text-fg-muted">{t("kreis.ownBoxSuggestFrom", { name: authorName })}</span>
+            </Button>
+          ))}
+        </>
+      ))}
       {date && row(t("kreis.ownBoxDate"), (
         <span className="pt-1.5 text-sm text-fg">
           {date}
@@ -6654,6 +6679,8 @@ interface MomentShareExtra {
   sendPlace?: boolean;
   album?: string;
   tags?: string[];
+  /** 1490bv: the tags that go WITH the moment („Stichwörter mitgeben") — album name first. */
+  giveTags?: string[];
 }
 
 /** 1490bu: the compass words of a place, in the app language. */
@@ -7107,6 +7134,9 @@ function MomentComposeSheet({
   const [album, setAlbum] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [labelSheet, setLabelSheet] = useState<"album" | "tag" | null>(null);
+  // 1490bv: „Stichwörter mitgeben" for this moment — offered only with „Meine mitgeben" on, then on by default.
+  const giveOffered = useMemo(() => loadGiveTags(), []);
+  const [giveTags, setGiveTags] = useState(true);
   // 1490be/bf: „Bleibt klein" for this moment — its default from Einstellungen › Kreis › Teilen (off unless set there).
   const [keepSmall, setKeepSmall] = useState(() => loadKeepSmallDefault());
   const [confirmKeepSmall, setConfirmKeepSmall] = useState(false);
@@ -7270,6 +7300,14 @@ function MomentComposeSheet({
             {t("kreis.ownBoxTag")}
           </Button>
         </div>
+        {giveOffered && (album || tags.length > 0) && (
+          <SettingRow
+            title={t("kreis.composeGiveTags")}
+            hint={[album, ...tags].filter(Boolean).join(" · ")}
+            checked={giveTags}
+            onChange={setGiveTags}
+          />
+        )}
         <MomentAlbumPickSheet
           open={labelSheet === "album"}
           value={album}
@@ -7306,6 +7344,7 @@ function MomentComposeSheet({
               ...(photo && captured?.place ? { place: captured.place, sendPlace } : {}),
               ...(album ? { album } : {}),
               ...(tags.length ? { tags } : {}),
+              ...(giveOffered && giveTags && (album || tags.length) ? { giveTags: [...(album ? [album] : []), ...tags] } : {}),
             })
               .then((failed) => {
                 if (failed) { setShareError(failed); return; }

@@ -9,6 +9,7 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
+import { loadTakeTags } from "@/app/lib/moment-media-receive";
 import { announceCirclePending, noteCircleParked, receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
@@ -1172,6 +1173,8 @@ export async function addOwnMoment(input: {
   keepSmall?: boolean;
   /** 1490bu: „Ort mitschicken" — the photo's place, given only when the person switched it on. */
   place?: { lat: number; lon: number };
+  /** 1490bv: „Stichwörter mitgeben" — the moment's own tags, given only when the person chose to. */
+  tags?: readonly string[];
 }): Promise<MomentAction<Moment>> {
   const now = new Date().toISOString();
   // 1490be: the small version, made at once from the original — it goes to every member first.
@@ -1196,6 +1199,7 @@ export async function addOwnMoment(input: {
       : {}),
     ...(input.family ? { family: true } : {}),
     ...(wirePlace(input.place) ? { place: wirePlace(input.place)! } : {}),
+    ...(wireTags(input.tags) ? { tags: wireTags(input.tags)! } : {}),
     createdAt: now,
     updatedAt: now,
     recipients: input.recipients,
@@ -1415,6 +1419,19 @@ function wirePlace(p: unknown): { lat: number; lon: number } | null {
   return { lat: Math.round(v.lat * 1e5) / 1e5, lon: Math.round(v.lon * 1e5) / 1e5 };
 }
 
+/** 1490bv: tags in their one form — up to 20 distinct non-empty words of up to 60 characters — or null. */
+function wireTags(t: unknown): string[] | null {
+  if (!Array.isArray(t)) return null;
+  const out: string[] = [];
+  for (const x of t) {
+    if (typeof x !== "string") continue;
+    const w = x.replace(/\s+/g, " ").trim().slice(0, 60);
+    if (w && !out.some((o) => o.toLocaleLowerCase() === w.toLocaleLowerCase())) out.push(w);
+    if (out.length >= 20) break;
+  }
+  return out.length ? out : null;
+}
+
 function momentFromWire(incoming: Moment): Moment {
   const wire: Moment = {
     id: incoming.id,
@@ -1433,6 +1450,9 @@ function momentFromWire(incoming: Moment): Moment {
   // 1490bu: the place the author chose to send — only in its one form, two numbers in range.
   const place = wirePlace(incoming.place);
   if (place) wire.place = place;
+  // 1490bv: tags someone sent along — only with „Von anderen annehmen", and only in their one form.
+  const tags = loadTakeTags() ? wireTags(incoming.tags) : null;
+  if (tags) wire.tags = tags;
   // Medien nur als DataURL der passenden Art (2950d; ohne Größengrenze, 1490l)
   // — die Prüfung, ob das ganze Paket dann noch angenommen wird, steht in
   // `applyReceivedMoment`.

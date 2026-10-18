@@ -131,3 +131,40 @@ export function loadSendPlaceDefault(): boolean {
 export function saveSendPlaceDefault(on: boolean): void {
   writeLocal(SEND_PLACE_DEFAULT_KEY, on ? "1" : "0");
 }
+
+/**
+ * 1490bv: „Meine mitgeben" — off by default. On, the share sheet offers to
+ * send this moment's own tags (album name included) with it; the person
+ * switches that off per moment. Names of people are never sent — they are
+ * about others.
+ */
+const GIVE_TAGS_KEY = localKey("aregoland_moments_tags_give", {
+  stays: "device",
+  why: "Ob beim Teilen auf diesem Gerät die eigenen Stichwörter angeboten werden, ist eine Vorgabe dieses Geräts.",
+});
+
+/**
+ * 1490bv: „Von anderen annehmen" — off by default. Off, tags someone sent
+ * along are dropped at the door; on, they wait in „Nur bei dir" as a
+ * suggestion and become one's own only on a tap.
+ */
+const TAKE_TAGS_KEY = localKey("aregoland_moments_tags_take", {
+  stays: "device",
+  why: "Ob mitgeschickte Stichwörter auf diesem Gerät als Vorschlag angenommen werden, entscheidet dieses Gerät.",
+});
+
+export function loadGiveTags(): boolean {
+  return readLocal(GIVE_TAGS_KEY) === "1";
+}
+
+export function saveGiveTags(on: boolean): void {
+  writeLocal(GIVE_TAGS_KEY, on ? "1" : "0");
+}
+
+export function loadTakeTags(): boolean {
+  return readLocal(TAKE_TAGS_KEY) === "1";
+}
+
+export function saveTakeTags(on: boolean): void {
+  writeLocal(TAKE_TAGS_KEY, on ? "1" : "0");
+}

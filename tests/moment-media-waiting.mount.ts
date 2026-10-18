@@ -17,7 +17,7 @@ import { putMomentMedia } from '@/app/lib/moment-media';
 let root: Root | null = null;
 const NOOP = () => {};
 
-export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent'): Promise<void> {
+export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent' | 'tagsSent'): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -42,6 +42,8 @@ export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' |
     [groupId]: { groupId, enabled: ['moments'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: BEN },
   }));
   const now = new Date().toISOString();
+  // 1490bv: this device takes tags from others (as a suggestion).
+  if (lage === 'tagsSent') localStorage.setItem('aregoland_moments_tags_take', '1');
   const bytes = lage === 'size' ? 300 * 1024 * 1024 : 12 * 1024 * 1024;
   if (lage === 'small' || lage === 'smallVideo') {
     // A real little JPEG (red square), drawn here so the full view shows a picture.
@@ -60,7 +62,10 @@ export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' |
     id: 'moment-1490af', authorDeviceId: BEN, authorName: 'Ben', text: 'Alle neune, in Zeitlupe.',
     createdAt: now, updatedAt: now, groupId, groupIdVetted: true,
     recipients: [{ deviceId: me, name: 'Ich' }],
-    ...(lage === 'placeSent'
+    ...(lage === 'tagsSent'
+      // 1490bv: Ben gave his tags along.
+      ? { tags: ['Ausflug', 'Kegeln'] }
+      : lage === 'placeSent'
       // 1490bu: Ben switched „Ort mitschicken" on.
       ? { place: { lat: 48.13743, lon: 11.57549 } }
       : lage === 'inCloud'

@@ -101,3 +101,23 @@ test('Einstellungen › Kreis: An diesem Tag', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_on_this_day'))).toBe('0');
   await expect(host.getByText('Aus', { exact: true })).toBeVisible();
 });
+
+/** 1490bv: „Stichwörter und Personen" — giving and taking, both off; each its own switch. */
+test('Einstellungen › Kreis: Stichwörter und Personen', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/kreis-settings.mount.ts');
+    await (m as never as { mount: () => Promise<void> }).mount();
+  });
+  const host = page.locator('#tmp-1490bf');
+  await host.getByRole('button', { name: 'Kreis', exact: true }).click();
+  await host.getByRole('button', { name: /Stichwörter und Personen/ }).click();
+  await expect(host.getByText('Beide aus: Deine Namen und Stichwörter bleiben nur auf deinem Handy.')).toBeVisible();
+  const give = host.getByRole('switch', { name: 'Meine mitgeben' });
+  const take = host.getByRole('switch', { name: 'Von anderen annehmen' });
+  await expect(give).toHaveAttribute('aria-checked', 'false');
+  await expect(take).toHaveAttribute('aria-checked', 'false');
+  await take.click();
+  expect(await page.evaluate(() => [localStorage.getItem('aregoland_moments_tags_give'), localStorage.getItem('aregoland_moments_tags_take')])).toEqual([null, '1']);
+  await expect(host.getByText('annehmen', { exact: true })).toBeVisible();
+});

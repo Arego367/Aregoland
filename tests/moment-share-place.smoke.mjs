@@ -7,6 +7,8 @@
 //   2) Der Ort geht nur mit „Ort mitschicken" auf die Leitung: `addOwnMoment`
 //      traegt ihn nur, wenn er gegeben wird; ankommend nimmt die Tuer nur zwei
 //      Zahlen im Bereich an.
+//   4) Stichwoerter reisen nur mit „Stichwörter mitgeben" und werden nur mit
+//      „Von anderen annehmen" angenommen (1490bv), in ihrer einen Form.
 //   3) Was das Teilen-Blatt waehlt — Zeit, Ort, Album, Stichwoerter — liegt in
 //      EINEM Schreibvorgang bei „Nur bei dir".
 //
@@ -136,6 +138,25 @@ console.log("── 3) Was das Blatt waehlt, liegt bei „Nur bei dir“ ──"
   expect("das Album", L.momentAlbum("m-neu")?.name, "Harz");
   expect("die Stichwoerter, einmal", L.momentPlainTags("m-neu"), ["Wandern"]);
   ok("Zeit und Ort halten den Eintrag, auch ohne Stichwort", L.removeMomentTag("m-neu", "Wandern") && L.removeMomentTag("m-neu", "Harz") && !!L.momentLabels("m-neu").place);
+}
+
+console.log("── 4) Stichwoerter mitgeben und annehmen (1490bv) ──");
+{
+  const mit = await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "mit Stichwort", recipients: [{ deviceId: "peer-a", name: "Mama" }], tags: ["Harz", " Wandern ", "wandern"] });
+  expect("mit „Stichwörter mitgeben“ reisen sie, einmal und sauber", "done" in mit && mit.done.tags, ["Harz", "Wandern"]);
+  const ohne = await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "ohne", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
+  ok("ohne bleibt der Moment ohne", "done" in ohne && ohne.done.tags === undefined);
+  const at2 = new Date().toISOString();
+  const base2 = { authorDeviceId: "peer-a", authorName: "Mama", text: "", createdAt: at2, updatedAt: at2, recipients: [{ deviceId: "me-1", name: "Ich" }] };
+  await applyReceivedMoment({ ...base2, id: "tx-off", tags: ["Ausflug"] }, "peer-a");
+  ok("„Von anderen annehmen“ aus: an der Tuer verworfen", loadMoments().find((m) => m.id === "tx-off")?.tags === undefined);
+  store.set("aregoland_moments_tags_take", "1");
+  const many = Array.from({ length: 30 }, (_, i) => `W${i}`);
+  await applyReceivedMoment({ ...base2, id: "tx-on", tags: ["Ausflug", 7, "  ", "ausflug", "x".repeat(80), ...many] }, "peer-a");
+  const got = loadMoments().find((m) => m.id === "tx-on")?.tags ?? [];
+  expect("an: angenommen, nur Woerter, einmal", got.slice(0, 2), ["Ausflug", "x".repeat(60)]);
+  expect("hoechstens 20", got.length, 20);
+  store.delete("aregoland_moments_tags_take");
 }
 
 console.log(failed ? "\nFEHLGESCHLAGEN" : "\nALLE TESTS GRUEN");

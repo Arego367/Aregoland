@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Archive, CalendarHeart, Download, Share2 } from "lucide-react";
+import { Archive, CalendarHeart, Download, Share2, Tag } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -35,8 +35,12 @@ import {
   type MomentKeepRule,
 } from "@/app/lib/moment-keep";
 import {
+  loadGiveTags,
   loadKeepSmallDefault,
   loadOriginalAlways,
+  loadTakeTags,
+  saveGiveTags,
+  saveTakeTags,
   loadSendPlaceDefault,
   saveKeepSmallDefault,
   saveOriginalAlways,
@@ -55,7 +59,7 @@ interface KreisSettingsTabProps {
 }
 
 // Struktur A (0 App Module.md 0.1.5, 0.1.61): eine Sektion offen, jede mit ihrer Zusammenfassung.
-export type SectionKey = "keep" | "originals" | "sharing" | "onThisDay";
+export type SectionKey = "keep" | "originals" | "tags" | "sharing" | "onThisDay";
 
 const AGE_LABEL: Record<MomentKeepAge, string> = {
   "3m": "kreis.settings.keepAge3m",
@@ -83,6 +87,9 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
   const [originalAlways, setOriginalAlways] = useState(() => loadOriginalAlways());
   const [keepSmall, setKeepSmall] = useState(() => loadKeepSmallDefault());
+  // 1490bv: giving and taking tags — each side decides, both off.
+  const [giveTags, setGiveTags] = useState(() => loadGiveTags());
+  const [takeTags, setTakeTags] = useState(() => loadTakeTags());
   // 1490bu: the default of „Ort mitschicken" (off).
   const [sendPlace, setSendPlace] = useState(() => loadSendPlaceDefault());
   const [rule, setRule] = useState<MomentKeepRule>(() => loadMomentKeepRule());
@@ -221,6 +228,32 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               />
               {/* 0.1.62: der Ort, an dem die Grenze steht — sie bleibt dort, eine Einstellung hat einen Ort. */}
               <p className="text-xs text-fg-muted">{t("kreis.settings.originalsSignpost")}</p>
+            </div>
+          </CollapsibleSection>
+          <CollapsibleSection
+            variant="card"
+            title={t("kreis.settings.tagsTitle")}
+            subtitle={giveTags || takeTags
+              ? [giveTags && t("kreis.settings.tagsGiveShort"), takeTags && t("kreis.settings.tagsTakeShort")].filter(Boolean).join(" · ")
+              : t("kreis.ownBoxTitle")}
+            leading={<SectionTile icon={Tag} tone="pink" />}
+            isOpen={openSection === "tags"}
+            onToggle={() => toggleSection("tags")}
+          >
+            <div className="p-3 space-y-3">
+              <SettingRow
+                title={t("kreis.settings.tagsGive")}
+                hint={t("kreis.settings.tagsGiveHint")}
+                checked={giveTags}
+                onChange={(next) => { saveGiveTags(next); setGiveTags(loadGiveTags()); }}
+              />
+              <SettingRow
+                title={t("kreis.settings.tagsTake")}
+                hint={t("kreis.settings.tagsTakeHint")}
+                checked={takeTags}
+                onChange={(next) => { saveTakeTags(next); setTakeTags(loadTakeTags()); }}
+              />
+              <p className="text-xs text-fg-muted">{t("kreis.settings.tagsBothOff")}</p>
             </div>
           </CollapsibleSection>
           <CollapsibleSection

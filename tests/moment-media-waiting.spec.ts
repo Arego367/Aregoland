@@ -11,7 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent', cellular: boolean): Promise<void> {
+async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent' | 'tagsSent', cellular: boolean): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ({ l, cell }) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: cell ? 'cellular' : 'wifi' } });
@@ -222,4 +222,36 @@ test('1490bu: a place someone sent along — „aus dem Foto, mitgeschickt“', 
   const view = page.getByRole('dialog');
   await expect(view.getByText('48,13743° N · 11,57549° O')).toBeVisible();
   await expect(view.getByText('aus dem Foto, mitgeschickt', { exact: false })).toBeVisible();
+});
+
+test('1490bv: tags someone gave along are a suggestion — one tap takes one over', async ({ page }) => {
+  await oeffne(page, 'tagsSent', false);
+  await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
+  const view = page.getByRole('dialog');
+  await expect(view.getByText('Vorschlag')).toBeVisible();
+  await view.getByRole('button', { name: '„Ausflug“ von Ben übernehmen' }).click();
+  await expect(view.getByRole('button', { name: '„Ausflug“ entfernen' })).toBeVisible();
+  await expect(view.getByRole('button', { name: '„Ausflug“ von Ben übernehmen' })).toHaveCount(0);
+  await expect(view.getByRole('button', { name: '„Kegeln“ von Ben übernehmen' })).toBeVisible();
+});
+
+test('1490bv: with „Meine mitgeben“ the share sheet offers the moment\'s tags, and they travel', async ({ page }) => {
+  await oeffne(page, 'size', false);
+  await page.evaluate(() => localStorage.setItem('aregoland_moments_tags_give', '1'));
+  const host = page.locator('#tmp-1490af');
+  await host.getByRole('button', { name: 'Moment teilen' }).click();
+  await page.getByRole('dialog').getByRole('textbox').first().fill('Kegelabend');
+  await expect(page.getByRole('switch', { name: 'Stichwörter mitgeben' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stichwort', exact: true }).click();
+  const tagSheet = page.getByRole('dialog').last();
+  await tagSheet.getByLabel('Neues Stichwort').fill('Kegeln');
+  await tagSheet.getByRole('button', { name: 'Stichwort setzen' }).click();
+  const give = page.getByRole('switch', { name: 'Stichwörter mitgeben' });
+  await expect(give).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Teilen', exact: true }).click();
+  await expect.poll(async () => page.evaluate(() => {
+    const feed = JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]');
+    const mine = feed.find((m: { text: string }) => m.text === 'Kegelabend');
+    return mine ? JSON.stringify(mine.tags ?? null) : 'none';
+  })).toBe('["Kegeln"]');
 });
