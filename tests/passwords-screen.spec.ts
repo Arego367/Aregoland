@@ -25,23 +25,36 @@ async function mount(page: Page, opts: { secondGithub?: boolean } = {}): Promise
 
 const host = (page: Page) => page.locator('#passwords-host');
 
+/** 597cl: the filter is a menu behind the icon button in the bar. */
+async function pickFilter(page: Page, name: string): Promise<void> {
+  await host(page).getByRole('button', { name: /^Filter: / }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
+/** 597cl: the magnifier opens the search row in the bar's place. */
+async function search(page: Page, q: string): Promise<void> {
+  if (!(await host(page).getByRole('searchbox').count())) await host(page).getByRole('button', { name: 'Suchen' }).click();
+  await host(page).getByRole('searchbox').fill(q);
+}
+
 test.describe('Tresor', () => {
   test('Liste: Filter, Suche, Code in der Zeile', async ({ page }) => {
     await mount(page);
-    await expect(host(page).getByRole('radio', { name: 'Alle · 2' })).toBeChecked();
+    await expect(host(page).getByRole('button', { name: 'Filter: Alle' })).toBeVisible();
     // 597j: Ausfüllen ist Android-Sache — im Browser steht weder der Hinweis noch die Karte.
     await expect(host(page).getByText('Direkt in anderen Apps ausfüllen.')).toHaveCount(0);
-    await expect(host(page).getByRole('radio', { name: 'Passwörter · 2' })).toBeVisible();
-    await host(page).getByRole('radio', { name: '2FA-Codes · 1' }).click();
+    await pickFilter(page, '2FA-Codes');
+    await expect(host(page).getByRole('button', { name: 'Filter: 2FA-Codes' })).toBeVisible();
     await expect(host(page).locator('li')).toHaveCount(1);
     await expect(host(page).locator('li')).toContainText('GitHub');
-    await host(page).getByRole('radio', { name: 'Alle · 2' }).click();
-    await host(page).getByRole('searchbox').fill('sparkasse.de');
+    await pickFilter(page, 'Alle');
+    await search(page, 'sparkasse.de');
     await expect(host(page).locator('li')).toHaveCount(1);
     await expect(host(page).locator('li')).toContainText('Sparkasse');
-    await host(page).getByRole('searchbox').fill('gibtsnicht');
+    await search(page, 'gibtsnicht');
     await expect(host(page).getByText('Nichts gefunden für „gibtsnicht“.')).toBeVisible();
-    await host(page).getByRole('searchbox').fill('');
+    await host(page).getByRole('button', { name: 'Schließen' }).click();
+    await expect(host(page).getByRole('searchbox')).toHaveCount(0);
     await expect(host(page).getByRole('button', { name: /^Code für GitHub kopieren: / })).toBeVisible();
     // Aras, 597at: kein eigener Knopf „Kopieren" mehr neben dem Code — der Code selbst kopiert.
     await expect(host(page).locator('li', { hasText: 'GitHub' }).getByRole('button', { name: /kopieren$/ })).toHaveCount(0);
@@ -84,7 +97,7 @@ test.describe('Tresor', () => {
 
   test('Formular: Name Pflicht, Würfeln, Speichern', async ({ page }) => {
     await mount(page);
-    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Neues Passwort/ }).click();
     const form = page.getByRole('dialog', { name: 'Neuer Eintrag' });
     await form.getByRole('button', { name: 'Speichern' }).click();
@@ -102,7 +115,7 @@ test.describe('Tresor', () => {
 
   test('Schlüssel eintippen: Leerzeichen egal, falsches Zeichen abgesagt', async ({ page }) => {
     await mount(page);
-    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Schlüssel eintippen/ }).click();
     const sheet = page.getByRole('dialog');
     await sheet.getByLabel('Dienst').fill('Hetzner');
@@ -111,7 +124,8 @@ test.describe('Tresor', () => {
     await expect(sheet.getByText(/kein gültiger Schlüssel/)).toBeVisible();
     await sheet.getByLabel('Schlüssel').fill('jbsw y3dp ehpk 3pxp');
     await sheet.getByRole('button', { name: 'Speichern' }).click();
-    await expect(host(page).getByRole('radio', { name: '2FA-Codes · 2' })).toBeVisible();
+    await pickFilter(page, '2FA-Codes');
+    await expect(host(page).locator('li')).toHaveCount(2);
   });
 
   test('Löschen fragt zweimal', async ({ page }) => {
@@ -144,6 +158,6 @@ test.describe('Tresor', () => {
     await expect(tile).toContainText('Tresor');
     await tile.click();
     await expect(page.getByRole('heading', { name: 'Tresor' })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('button', { name: 'Hinzufügen' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Neu' })).toBeVisible();
   });
 });

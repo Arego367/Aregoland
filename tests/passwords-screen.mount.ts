@@ -27,6 +27,8 @@ export const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 export async function mountPasswords(opts: { secondGithub?: boolean; cards?: boolean; dark?: boolean } = {}): Promise<void> {
   localStorage.removeItem('aregoland_passwords');
   localStorage.removeItem('aregoland_vault_cards');
+  localStorage.removeItem('aregoland_vault_filters');
+  localStorage.removeItem('aregoland_vault_filter_menu');
   initPasswordsSync();
   initVaultCardsSync();
   if (opts.cards) {

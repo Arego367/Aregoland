@@ -12,10 +12,16 @@ import { lastAutofillStore, pushAutofillItems } from "@/app/lib/passwords/autofi
 import { useAutofillStatus } from "@/app/hooks/use-autofill-status";
 import { isChromeAutofillTicked, setChromeAutofillTicked } from "@/app/lib/passwords/autofill-prefs";
 import type { PasswordEntry } from "@/app/lib/passwords/entries";
+import type { VaultCardItem } from "@/app/lib/passwords/cards";
+import { VAULT_FILTERS_CHANGED_EVENT, VAULT_FILTER_MENU_EVENT, loadFilterMenu, loadVaultFilters } from "@/app/lib/passwords/vault-filters";
+import { FilterSection } from "./FilterSettings";
 
 /**
- * „Tresor-Einstellungen" (`Tresor-597.html` 9): the accordion card
- * „Automatisch ausfüllen", Android only. Step 1 ticks itself (Android tells
+ * „Tresor-Einstellungen" (`Tresor-597.html` 9; since 597cl on every device, opened
+ * by the gear in the vault's bar): one card open at a time (0.1.61) —
+ * „Automatisch ausfüllen", Android only, and „Filter" (`FilterSettings.tsx`).
+ *
+ * „Automatisch ausfüllen": Step 1 ticks itself (Android tells
  * whether Aregoland is the chosen service); step 2 the person ticks, because
  * the app cannot see Chrome's setting; step 3 shows how a row looks.
  */
@@ -37,10 +43,40 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
   );
 }
 
-export default function AutofillSettingsSheet({ entries, onClose }: { entries: PasswordEntry[]; onClose: () => void }) {
+export default function AutofillSettingsSheet({
+  entries,
+  cards = [],
+  autofill = true,
+  section,
+  onClose,
+}: {
+  entries: PasswordEntry[];
+  cards?: VaultCardItem[];
+  /** The card „Automatisch ausfüllen" — only in the Android shell. */
+  autofill?: boolean;
+  /** The card open at the start; default the first one there is. */
+  section?: "autofill" | "filter";
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const status = useAutofillStatus();
-  const [open, setOpen] = useState(true);
+  const [openSection, setOpenSection] = useState<"autofill" | "filter" | null>(section ?? (autofill ? "autofill" : "filter"));
+  const open = openSection === "autofill";
+  const setOpen = (fn: (v: boolean) => boolean) => setOpenSection(fn(open) ? "autofill" : null);
+  const [filters, setFilters] = useState(() => loadVaultFilters());
+  const [menu, setMenu] = useState(() => loadFilterMenu());
+  useEffect(() => {
+    const reload = () => {
+      setFilters(loadVaultFilters());
+      setMenu(loadFilterMenu());
+    };
+    window.addEventListener(VAULT_FILTERS_CHANGED_EVENT, reload);
+    window.addEventListener(VAULT_FILTER_MENU_EVENT, reload);
+    return () => {
+      window.removeEventListener(VAULT_FILTERS_CHANGED_EVENT, reload);
+      window.removeEventListener(VAULT_FILTER_MENU_EVENT, reload);
+    };
+  }, []);
   const [chrome, setChrome] = useState(() => isChromeAutofillTicked());
   const [preview, setPreview] = useState(false);
   const stored = lastAutofillStore();
@@ -58,6 +94,7 @@ export default function AutofillSettingsSheet({ entries, onClose }: { entries: P
   return (
     <FullScreenDialog open onClose={onClose} title={t("passwords.settingsTitle")}>
       <div className="space-y-3 max-w-2xl mx-auto">
+        {autofill && (
         <CollapsibleSection
           variant="card"
           title={t("passwords.autofillTitle")}
@@ -116,6 +153,15 @@ export default function AutofillSettingsSheet({ entries, onClose }: { entries: P
             <p className="text-xs text-fg-muted">{t("passwords.autofillOnlyWithAddress")}</p>
           </div>
         </CollapsibleSection>
+        )}
+        <FilterSection
+          entries={entries}
+          cards={cards}
+          filters={filters}
+          menu={menu}
+          isOpen={openSection === "filter"}
+          onToggle={() => setOpenSection((s) => (s === "filter" ? null : "filter"))}
+        />
       </div>
     </FullScreenDialog>
   );

@@ -195,7 +195,7 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     // dem Menschen wie alles andere hier; ohne sie könnte er den Tresor nicht
     // mitnehmen. Wo das Archiv danach liegt, entscheidet er.
     category: "tresor",
-    keys: ["aregoland_passwords", "aregoland_vault_cards"],
+    keys: ["aregoland_passwords", "aregoland_vault_cards", "aregoland_vault_filters", "aregoland_vault_filter_menu"],
   },
   {
     // Kochen (0.1.106): the own recipes (photo inside, as the device keeps it)
@@ -1442,7 +1442,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   // Antworten wären zwei Wahrheiten.
   aufgaben: ['aregoland_tasks', 'aregoland_task_lists'],
   tagebuch: ['aregoland_diary_entries', 'aregoland_diary_settings'],
-  tresor: ['aregoland_passwords', 'aregoland_vault_cards'],
+  tresor: ['aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu'],
   kochen: ['aregoland_recipes', 'aregoland_cooking_settings'],
   kreis: ['aregoland_moments'],
   taschengeld: [

@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Eye, EyeOff, ExternalLink, NotebookPen, Pencil, Search, Settings, Smartphone } from "lucide-react";
+import { Copy, Eye, EyeOff, ExternalLink, NotebookPen, Pencil, Search, Smartphone } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "./StorageFailureNotice";
 import { FullScreenDialog } from "./ui/AppDialog";
 import Button from "./Button";
-import TextField from "./TextField";
-import ChoicePills from "./ChoicePills";
-import AddEntryButton from "./AddEntryButton";
+import VaultBar from "./passwords/VaultBar";
 import NoticeBox from "./NoticeBox";
 import OneTimeCode from "./OneTimeCode";
 import LetterTile from "./passwords/LetterTile";
@@ -25,7 +23,6 @@ import { PASSWORDS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import {
   PASSWORDS_CHANGED_EVENT,
   addPasswordEntry,
-  countPasswordEntries,
   getPasswordEntry,
   importOtpAccounts,
   loadPasswordEntries,
@@ -40,7 +37,6 @@ import {
   VAULT_CARDS_CHANGED_EVENT,
   addVaultCard,
   addVaultTicket,
-  countVaultCards,
   loadVaultCards,
   localToday,
   removeVaultCard,
@@ -55,6 +51,16 @@ import {
   type VaultTicket,
   type VaultTicketInput,
 } from "@/app/lib/passwords/cards";
+import {
+  BUILTIN_FILTERS,
+  VAULT_FILTERS_CHANGED_EVENT,
+  VAULT_FILTER_MENU_EVENT,
+  isBuiltinFilter,
+  loadFilterMenu,
+  loadVaultFilters,
+  type BuiltinFilter,
+  type VaultFilter,
+} from "@/app/lib/passwords/vault-filters";
 
 /**
  * Der Passwort-Tresor (Aufgabe 597, `Tresor-597.html`): Passwörter und
@@ -73,8 +79,11 @@ interface PasswordsScreenProps {
 
 type Editing = { entry: PasswordEntry | null } | null;
 
-/** The list's filter: the entries' own three plus the cards and tickets (597ay). */
-type ListFilter = PasswordFilter | "cards" | "tickets";
+/**
+ * The list's filter: a built-in one (the entries' three, cards, tickets) or an
+ * own filter as `own:<id>` (597cl, entries picked by hand).
+ */
+type ListFilter = PasswordFilter | "cards" | "tickets" | `own:${string}`;
 
 /** Card/ticket form: new or edit; a new ticket carries the scanned code. */
 type CardEditing =
@@ -308,6 +317,10 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [entries, setEntries] = useState<PasswordEntry[]>(() => loadPasswordEntries());
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ListFilter>("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<"autofill" | "filter" | null>(null);
+  const [ownFilters, setOwnFilters] = useState<VaultFilter[]>(() => loadVaultFilters());
+  const [filterMenu, setFilterMenu] = useState(() => loadFilterMenu());
   const [cards, setCards] = useState<VaultCardItem[]>(() => loadVaultCards());
   const [showingId, setShowingId] = useState<string | null>(null);
   const [cardEditing, setCardEditing] = useState<CardEditing>(null);
@@ -317,7 +330,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const setSettingsOpen = (open: boolean) => setSettingsSection(open ? (autofillAvailable ? "autofill" : "filter") : null);
   const [hintDismissed, setHintDismissed] = useState(() => isAutofillHintDismissed());
   // Android only: `null` outside the Android shell, so the gear and the hint are absent there.
   const autofill = useAutofillStatus();
@@ -333,18 +346,52 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     window.addEventListener(VAULT_CARDS_CHANGED_EVENT, reload);
     return () => window.removeEventListener(VAULT_CARDS_CHANGED_EVENT, reload);
   }, []);
+  useEffect(() => {
+    const reload = () => {
+      setOwnFilters(loadVaultFilters());
+      setFilterMenu(loadFilterMenu());
+    };
+    window.addEventListener(VAULT_FILTERS_CHANGED_EVENT, reload);
+    window.addEventListener(VAULT_FILTER_MENU_EVENT, reload);
+    return () => {
+      window.removeEventListener(VAULT_FILTERS_CHANGED_EVENT, reload);
+      window.removeEventListener(VAULT_FILTER_MENU_EVENT, reload);
+    };
+  }, []);
 
-  const counts = countPasswordEntries(entries);
   const today = localToday();
-  const cardCounts = countVaultCards(cards, today);
-  const entryFilter = filter === "cards" || filter === "tickets" ? null : filter;
+  // An own filter that no longer exists (deleted on another device) falls back to „Alle";
+  // a built-in one taken out of the menu does too.
+  const ownFilter = filter.startsWith("own:") ? ownFilters.find((f) => `own:${f.id}` === filter) ?? null : null;
+  const effective: ListFilter =
+    (filter.startsWith("own:") && !ownFilter) || (isBuiltinFilter(filter) && filterMenu.hidden.includes(filter)) ? "all" : filter;
+  const picked = ownFilter ? new Set(ownFilter.entryIds) : null;
+  const entryFilter: PasswordFilter | null =
+    picked ? "all" : effective === "cards" || effective === "tickets" ? null : (effective as PasswordFilter);
   const visible = useMemo(
-    () => (entryFilter ? visiblePasswordEntries(entries, entryFilter, query, i18n.language) : []),
-    [entries, entryFilter, query, i18n.language],
+    () => (entryFilter ? visiblePasswordEntries(entries, entryFilter, query, i18n.language).filter((e) => !picked || picked.has(e.id)) : []),
+    // `picked` follows `ownFilter`, which follows `filter` and `ownFilters`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entries, entryFilter, query, i18n.language, ownFilter],
   );
-  const sections = useMemo(() => vaultCardSections(cards, query, i18n.language, today), [cards, query, i18n.language, today]);
-  const showTickets = filter === "all" || filter === "tickets";
-  const showCards = filter === "all" || filter === "cards";
+  const sections = useMemo(
+    () => vaultCardSections(picked ? cards.filter((c) => picked.has(c.id)) : cards, query, i18n.language, today),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cards, query, i18n.language, today, ownFilter],
+  );
+  const showTickets = !!picked || effective === "all" || effective === "tickets";
+  const showCards = !!picked || effective === "all" || effective === "cards";
+  const builtinLabel: Record<BuiltinFilter, string> = {
+    all: t("passwords.filterNameAll"),
+    passwords: t("passwords.filterNamePasswords"),
+    codes: t("passwords.filterNameCodes"),
+    cards: t("passwords.filterNameCards"),
+    tickets: t("passwords.filterNameTickets"),
+  };
+  const barFilters = {
+    builtin: BUILTIN_FILTERS.filter((f) => f === "all" || !filterMenu.hidden.includes(f)).map((f) => ({ value: f, label: builtinLabel[f] })),
+    own: [...ownFilters].sort((a, b) => a.name.localeCompare(b.name, i18n.language)).map((f) => ({ value: `own:${f.id}`, label: f.name })),
+  };
   const tickets = showTickets ? sections.tickets : [];
   const cardList = showCards ? sections.cards : [];
   const past = showTickets ? sections.past : [];
@@ -409,11 +456,18 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        actions={
-          autofillAvailable
-            ? [{ id: "passwords-settings", label: t("passwords.settingsTitle"), icon: Settings, onClick: () => setSettingsOpen(true) }]
-            : undefined
-        }
+      />
+      <VaultBar
+        filters={barFilters}
+        current={effective}
+        onFilter={(v) => setFilter(v as ListFilter)}
+        onEditFilters={() => setSettingsSection("filter")}
+        onNew={() => setAdding(true)}
+        onSettings={() => setSettingsOpen(true)}
+        query={query}
+        onQuery={setQuery}
+        searchOpen={searchOpen}
+        onSearchOpen={setSearchOpen}
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
@@ -458,30 +512,12 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             </NoticeBox>
           )}
 
-          {entries.length + cards.length > 0 && (
-            <>
-              <TextField form="search" ariaLabel={t("passwords.search")} placeholder={t("passwords.search")} value={query} onChange={setQuery} />
-              <ChoicePills
-                ariaLabel={t("passwords.filterAria")}
-                value={filter}
-                onChange={setFilter}
-                options={[
-                  { value: "all", label: t("passwords.filterAll", { count: counts.all + cardCounts.cards + cardCounts.tickets }) },
-                  { value: "passwords", label: t("passwords.filterPasswords", { count: counts.passwords }) },
-                  { value: "codes", label: t("passwords.filterCodes", { count: counts.codes }) },
-                  { value: "cards", label: t("passwords.filterCards", { count: cardCounts.cards }) },
-                  { value: "tickets", label: t("passwords.filterTickets", { count: cardCounts.tickets }) },
-                ]}
-              />
-            </>
-          )}
-
           {entries.length + cards.length === 0 ? (
             <NoticeBox tone="info">{t("passwords.empty")}</NoticeBox>
           ) : nothingShown ? (
             <p className="flex items-center gap-2 text-sm text-fg-muted py-2">
               <Search size={16} aria-hidden="true" />
-              {query.trim() ? t("passwords.nothingFound", { query: query.trim() }) : t("passwords.nothingInFilter")}
+              {query.trim() ? t("passwords.nothingFound", { query: query.trim() }) : t("passwords.filterEmpty")}
             </p>
           ) : (
             <>
@@ -532,7 +568,6 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
             </>
           )}
 
-          <AddEntryButton label={t("passwords.add")} block onClick={() => setAdding(true)} />
         </div>
       </div>
 
@@ -609,7 +644,15 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           }}
         />
       )}
-      {settingsOpen && <AutofillSettingsSheet entries={entries} onClose={() => setSettingsOpen(false)} />}
+      {settingsSection && (
+        <AutofillSettingsSheet
+          entries={entries}
+          cards={cards}
+          autofill={autofillAvailable}
+          section={settingsSection}
+          onClose={() => setSettingsSection(null)}
+        />
+      )}
       {adding && (
         <AddOtpFlow
           context="list"

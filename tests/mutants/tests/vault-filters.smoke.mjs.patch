@@ -1,0 +1,20 @@
+--- a/src/app/lib/passwords/vault-filters.ts
++++ b/src/app/lib/passwords/vault-filters.ts
+@@ -142,7 +142,7 @@
+ 
+ function normalizeMenu(v: unknown): VaultFilterMenu {
+   const hidden = v && typeof v === "object" && Array.isArray((v as VaultFilterMenu).hidden) ? (v as VaultFilterMenu).hidden : [];
+-  return { hidden: [...new Set(hidden.filter((h): h is BuiltinFilter => isBuiltinFilter(h) && h !== "all"))] };
++  return { hidden: [...new Set(hidden.filter((h): h is BuiltinFilter => isBuiltinFilter(h)))] }; // mutant 597cl
+ }
+ 
+ export function loadFilterMenu(): VaultFilterMenu {
+@@ -161,7 +161,7 @@
+ 
+ /** Show or hide a built-in filter in the menu („Alle" always stays). `false` if the store did not take it. */
+ export function setBuiltinInMenu(filter: BuiltinFilter, shown: boolean): boolean {
+-  if (filter === "all") return true;
++  // mutant 597cl: „Alle" can be taken out like the others
+   const menu = loadFilterMenu();
+   const hidden = shown ? menu.hidden.filter((h) => h !== filter) : [...new Set([...menu.hidden, filter])];
+   return writeMenu({ hidden });
