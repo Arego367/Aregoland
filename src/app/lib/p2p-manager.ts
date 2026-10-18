@@ -3330,6 +3330,29 @@ export class P2PManager {
    * noch einmal — Bytes, kein Verlust, und der Empfang entdoppelt an der
    * Kennung.
    */
+  /**
+   * 3404g: the receipt for a stranger's packet that `unknown_policy === 'block'`
+   * drops (card 4.12). Only the delivery ids are read — the chat id of a
+   * message (`msg`/`group_msg`), the `chunkId` of a file, the `_ob` of a door
+   * frame — and acknowledged as never to be filed, so the sender's queue
+   * clears as for any delivered message. The content goes nowhere.
+   */
+  private acknowledgeDroppedStranger(roomId: string, text: string): void {
+    if (!roomId.includes(':')) return;
+    let parsed: { _t?: unknown; id?: unknown; chunkId?: unknown; _ob?: unknown } | null = null;
+    try { parsed = JSON.parse(text); } catch { return; }
+    if (!parsed || typeof parsed !== 'object') return;
+    const why = 'Fremder bei „Nachrichten und Anrufe von Unbekannten: Blockieren" (`shouldDropFromUnknown`): quittiert und verworfen, nie abgelegt. Ein Nachsenden fiele genauso aus.';
+    const idOf = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 128 ? v : null);
+    const messageIds = [
+      (parsed._t === 'msg' || parsed._t === 'group_msg') ? idOf(parsed.id) : null,
+      idOf(parsed.chunkId),
+    ].filter((id): id is string => id !== null);
+    if (messageIds.length) this.ackWhenFiled(roomId, messageIds, neverFiled(why), 'message-ack');
+    const ob = idOf(parsed._ob);
+    if (ob) this.ackWhenFiled(roomId, [ob], neverFiled(why), 'door-ack');
+  }
+
   private ackWhenFiled(
     roomId: string,
     ids: string[],
@@ -6228,6 +6251,12 @@ export class P2PManager {
       // setzt `dropUnknownNonGroup` ein Flag, das nach dem Decrypt nur seine
       // Nicht-Gruppen-Pakete fallenlässt (Gruppen-Pakete kommen durch).
       let dropUnknownNonGroup = false;
+      // 3404g (Aras 3404f): a stranger's packet under `block` is not dropped
+      // silently before decrypting any more — it is opened in memory only to
+      // read its delivery id, acknowledged, and dropped: nothing is filed,
+      // shown or stored. Without the receipt the sender resent for days, and the
+      // missing receipt itself told him „here sits a screened account".
+      let dropStranger = false;
       try {
         const me = ownIdentityForRoom(c.roomId);
         if (me?.deviceId && c.roomId.includes(':')) {
@@ -6242,7 +6271,7 @@ export class P2PManager {
                 isMine: (id) => isProvenKinship(id, me.deviceId),
                 isKnown: (id) => !isUnknownSender(id, me.deviceId),
               })) dropUnknownNonGroup = true;
-              else return;
+              else dropStranger = true;
             }
           }
         }
@@ -6250,6 +6279,11 @@ export class P2PManager {
 
       try {
         const { text, innerMsg: msg } = await this.decryptForConn(c, data);
+
+        if (dropStranger) {
+          this.acknowledgeDroppedStranger(c.roomId, text);
+          return;
+        }
 
         // 301-Gruppen-Ausnahme: unbekannter Gruppen-Mitglied-Sender bei
         // `unknown_policy === 'block'` → nur seine Gruppen-Pakete durchlassen,

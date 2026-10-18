@@ -16,6 +16,9 @@
 //      after the send and is counted, its receipt clears it; towards a member
 //      that does not, the send clears it; an entry from before 2950q (bare id)
 //      still loads.
+//   E. 3404g: a stranger's packet dropped under „Blockieren" is acknowledged
+//      (never filed) by its delivery id — chat id, file chunkId, door `_ob` —
+//      and nothing else of it goes anywhere.
 //
 // Runs as:  npx tsx tests/attachment-receipt.smoke.mjs
 
@@ -161,6 +164,22 @@ ok(parseAttachmentStart({ ...head, _ob: "ob-x1" })?.ob === "ob-x1", "A the recei
   ok(legacy.length === 1 && legacy[0].attachmentId === ATT2 && !receiptOf(legacy[0]).ackId, "D an entry from before 2950q (bare id) still loads");
   att.removeAttachmentPending(room, ATT2);
   ok(att.loadAttachmentPending(room).length === 0, "D …and is removed by its id");
+}
+
+// ── E. a dropped stranger's packet is acknowledged, never filed (3404g) ────
+{
+  const m = new P2PManager();
+  const issued = [];
+  m.issueReceipt = (roomId, ids, via) => { issued.push([roomId, via, ...ids].join("|")); };
+  m.acknowledgeDroppedStranger("a:b", JSON.stringify({ _t: "msg", id: "m-1", text: "hallo" }));
+  m.acknowledgeDroppedStranger("a:b", JSON.stringify({ _t: "file", chunkId: "f-1", idx: 0 }));
+  m.acknowledgeDroppedStranger("a:b", JSON.stringify({ _t: "calendar_invite", _ob: "ob-1" }));
+  m.acknowledgeDroppedStranger("a:b", JSON.stringify({ _t: "id", bundle: "x" }));
+  m.acknowledgeDroppedStranger("a:b", "kein json");
+  m.acknowledgeDroppedStranger("group-room", JSON.stringify({ _t: "msg", id: "m-2" }));
+  await new Promise((r) => setTimeout(r, 20));
+  ok(issued.sort().join(",") === ["a:b|door-ack|ob-1", "a:b|message-ack|f-1", "a:b|message-ack|m-1"].join(","),
+    "E chat id, file chunkId and door _ob are acknowledged; id frame, plain text and a non-pair room give none");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
