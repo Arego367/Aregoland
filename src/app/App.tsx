@@ -71,6 +71,7 @@ const WorldScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.world));
 const KreisScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.kreis));
 const DiaryScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.diary));
 const PasswordsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.passwords));
+const CookingScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cooking));
 const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation));
 const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
 const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
@@ -357,7 +358,7 @@ export default function App() {
     const start = notificationStartState();
     return start && isTileReachable(start.screen) ? start : null;
   });
-  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "passwords" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">(notificationStart?.screen ?? "dashboard");
+  const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "passwords" | "cooking" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">(notificationStart?.screen ?? "dashboard");
   // „chatConversation" ist seit dem Standard-Kopf im Chat (0.1.1) ein echter
   // Ausgangspunkt: der Chat hat jetzt das Konto-Menü rechts, also führt der Weg
   // Profil/QR-Code/Einstellungen/Hilfe auch wieder in den Chat zurück.
@@ -4472,6 +4473,7 @@ export default function App() {
               else if (target === "kreis") setCurrentScreen("kreis");
               else if (target === "diary") setCurrentScreen("diary");
               else if (target === "passwords") setCurrentScreen("passwords");
+              else if (target === "cooking") setCurrentScreen("cooking");
               else if (target === "community") setCurrentScreen("spaces");
               else if (target === "discover") setCurrentScreen("discover");
               else if (target === "world") setCurrentScreen("world");
@@ -5068,6 +5070,16 @@ export default function App() {
         {/* Tresor — Passwörter und 2FA-Codes, nur auf den eigenen Geräten (Karte 13). */}
         {screenOpen && currentScreen === "passwords" && (
           <PasswordsScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+        {/* Kochen — own recipes, saved filters, cooking mode (0.1.106, card 5.61). */}
+        {screenOpen && currentScreen === "cooking" && (
+          <CookingScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}

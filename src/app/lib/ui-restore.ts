@@ -101,6 +101,7 @@ const RESTORABLE_SCREENS = new Set([
   "kreis",
   "diary",
   "passwords",
+  "cooking",
   "chatConversation",
   "groupProfile",
   "settings",

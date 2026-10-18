@@ -42,7 +42,7 @@ import { loadFskLevel } from "@/app/lib/child-lock";
  */
 export const FSK_REQUIRED: Record<string, number> = {
   // Kacheln (Startseite) — CLIENT-ONLY (2942j, see FSK_CLIENT_ONLY).
-  // ALLE ZEHN stehen hier, auch die mit Stufe 0.
+  // ALLE ELF stehen hier, auch die mit Stufe 0.
   // Die Vorgabe unten ist 18; eine Kachel, die hier fehlt, verschwände also für
   // jeden unter 18. Das ist gewollt (S10, „eine vergessene Zuordnung fällt sofort
   // auf") — aber nur, wenn die Liste vollständig ist. Wer eine Kachel hinzufügt,
@@ -64,6 +64,7 @@ export const FSK_REQUIRED: Record<string, number> = {
   // Sache, und keine Sperre gehört dorthin. Der ganze Geld-Bereich steht bei 0.
   "tile:money": 0,
   "tile:discover": 18,   // Dating, Freundschaften, Reisen, Events, Networking
+  "tile:cooking": 0,     // Kochen (0.1.106) — own recipes, children use it like adults
   "tile:passwords": 0,   // Tresor (597) — eigene Passwörter und 2FA-Codes, nichts Fremdes darin
 
   // Menschen

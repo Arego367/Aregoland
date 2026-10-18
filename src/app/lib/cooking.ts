@@ -1,0 +1,141 @@
+/**
+ * Kochen (0.1.106) — the pure rules behind the recipe list, the recipe page and
+ * the saved filters. No storage, no UI: `CookingScreen` and the tests call these.
+ */
+
+import type { Recipe, RecipeIngredient } from "@/app/types";
+import { allergensOfIngredients, type AllergenKey } from "@/app/lib/allergens";
+import type { CookingFilter, CookingMeal, CookingSettings } from "@/app/lib/cooking-settings";
+
+/** For how many persons a recipe is written when it does not say. */
+export const DEFAULT_SERVINGS = 4;
+export const MAX_SERVINGS = 24;
+
+export function servingsOf(recipe: Recipe): number {
+  const n = recipe.servings;
+  return typeof n === "number" && Number.isFinite(n) && n >= 1 ? Math.min(MAX_SERVINGS, Math.round(n)) : DEFAULT_SERVINGS;
+}
+
+/** The person's allergens this recipe holds, read from its ingredient names. */
+export function myAllergensIn(recipe: Recipe, mine: readonly AllergenKey[]): AllergenKey[] {
+  if (mine.length === 0) return [];
+  return allergensOfIngredients((recipe.ingredients ?? []).map((i) => i.name)).filter((a) => mine.includes(a));
+}
+
+/** Does a recipe fit a saved filter? `null` = „Alle Rezepte". */
+export function recipeFits(recipe: Recipe, filter: CookingFilter | null, mine: readonly AllergenKey[]): boolean {
+  if (!filter) return true;
+  if (filter.favoritesOnly && !recipe.favorite) return false;
+  const meals = recipe.meals ?? [];
+  if (filter.meals.length > 0 && !filter.meals.some((id) => meals.includes(id))) return false;
+  const sorts = recipe.sorts ?? [];
+  if (!filter.sorts.every((id) => sorts.includes(id))) return false;
+  if (filter.withoutMyAllergens && myAllergensIn(recipe, mine).length > 0) return false;
+  // Every recipe is an own one until recipes can come from the net (part 3).
+  if (filter.origin === "net") return false;
+  return true;
+}
+
+/** Name or ingredient holds the search word (case and accents as typed, locale-aware lower case). */
+export function recipeMatches(recipe: Recipe, query: string): boolean {
+  const q = query.trim().toLocaleLowerCase();
+  if (!q) return true;
+  if (recipe.name.toLocaleLowerCase().includes(q)) return true;
+  return (recipe.ingredients ?? []).some((i) => i.name.toLocaleLowerCase().includes(q));
+}
+
+/** The list as the person sees it: filter, search, then favourites first (if wanted) and by name. */
+export function visibleRecipes(
+  recipes: readonly Recipe[],
+  filter: CookingFilter | null,
+  settings: Pick<CookingSettings, "allergens" | "view">,
+  query: string,
+  locale?: string,
+): Recipe[] {
+  const list = recipes.filter((r) => recipeFits(r, filter, settings.allergens) && recipeMatches(r, query));
+  return list.sort((a, b) => {
+    if (settings.view.favoritesFirst && !!a.favorite !== !!b.favorite) return a.favorite ? -1 : 1;
+    return a.name.localeCompare(b.name, locale);
+  });
+}
+
+export interface MealSection {
+  /** The meal, or `null` for „Ohne Mahlzeit". */
+  meal: CookingMeal | null;
+  recipes: Recipe[];
+}
+
+/**
+ * Grouped by meal in the order of Settings › Kochen › Mahlzeiten. A recipe with
+ * two meals stands under both; one without a known meal stands last.
+ */
+export function sectionsByMeal(list: readonly Recipe[], meals: readonly CookingMeal[]): MealSection[] {
+  const known = new Set(meals.map((m) => m.id));
+  const out: MealSection[] = [];
+  for (const meal of meals) {
+    const inIt = list.filter((r) => (r.meals ?? []).includes(meal.id));
+    if (inIt.length > 0) out.push({ meal, recipes: inIt });
+  }
+  const none = list.filter((r) => !(r.meals ?? []).some((id) => known.has(id)));
+  if (none.length > 0) out.push({ meal: null, recipes: none });
+  return out;
+}
+
+/**
+ * Scale the leading number of a free-text amount („500 g" × 1.5 → „750 g").
+ * Amounts without a leading number („eine Prise") stay as they are.
+ */
+export function scaleAmount(amount: string, factor: number): string {
+  if (factor === 1) return amount;
+  return amount.replace(/^\s*(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/, (whole, num: string, den?: string) => {
+    let n = parseFloat(num.replace(",", "."));
+    if (den) n = n / Number(den);
+    if (!Number.isFinite(n)) return whole;
+    const scaled = Math.round(n * factor * 10) / 10;
+    return String(scaled).replace(".", ",");
+  });
+}
+
+export interface ShopGroup {
+  /** The shop, or `""` for „Egal wo". */
+  shop: string;
+  ingredients: RecipeIngredient[];
+}
+
+/** Ingredients grouped by shop in the order of „Meine Läden"; unknown shops after, „Egal wo" last. */
+export function ingredientsByShop(ingredients: readonly RecipeIngredient[], shops: readonly string[]): ShopGroup[] {
+  const groups = new Map<string, RecipeIngredient[]>();
+  for (const ing of ingredients) {
+    const shop = ing.store?.trim() ?? "";
+    const key = shops.find((s) => s.toLocaleLowerCase() === shop.toLocaleLowerCase()) ?? shop;
+    const g = groups.get(key);
+    if (g) g.push(ing);
+    else groups.set(key, [ing]);
+  }
+  const rank = (shop: string) => {
+    if (!shop) return Number.MAX_SAFE_INTEGER;
+    const i = shops.indexOf(shop);
+    return i < 0 ? shops.length : i;
+  };
+  return [...groups.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]))
+    .map(([shop, list]) => ({ shop, ingredients: list }));
+}
+
+/** kcal for one serving, rounded to tens — `null` when no ingredient carries kcal. */
+export function kcalPerServing(recipe: Recipe): number | null {
+  const parts = (recipe.ingredients ?? []).map((i) => i.kcal).filter((k): k is number => typeof k === "number" && k > 0);
+  if (parts.length === 0) return null;
+  const total = parts.reduce((s, k) => s + k, 0);
+  return Math.round(total / servingsOf(recipe) / 10) * 10;
+}
+
+/** How many recipes fit a filter — the count in the filter sheet and the editor. */
+export function countFitting(recipes: readonly Recipe[], filter: CookingFilter | null, mine: readonly AllergenKey[]): number {
+  return recipes.filter((r) => recipeFits(r, filter, mine)).length;
+}
+
+/** Steps typed one per line → the stored list (empty lines dropped). */
+export function stepsFromText(text: string): string[] {
+  return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}

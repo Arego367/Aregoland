@@ -30,6 +30,7 @@ import { GUARDIAN_RELAY_STORE_KEY } from "@/app/lib/guardian-relay-outbox";
 import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
 import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
 import { RECIPES_KEY } from "@/app/lib/recipes";
+import { COOKING_SETTINGS_KEY } from "@/app/lib/cooking-settings";
 import { PASSWORDS_KEY } from "@/app/lib/passwords/entries";
 import { VAULT_CARDS_KEY } from "@/app/lib/passwords/cards";
 import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
@@ -116,6 +117,9 @@ export const DAY_STORAGE_KEYS = [
   SHOPPING_MEMBERS_KEY,
   WEEK_PLAN_HANDLED_KEY,
 ];
+
+/** Kochen: the recipes and the person's own meals, sorts, shops and saved filters. */
+export const COOKING_STORAGE_KEYS = [RECIPES_KEY, COOKING_SETTINGS_KEY];
 
 /**
  * Welt: die eigenen Filter, Listen, Gesehen-Vermerke und Einstellungen des Feeds.

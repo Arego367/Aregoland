@@ -2,7 +2,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { isIconTone, isTileIconKey, pruneTileImages, type IconTone, type TileIconKey } from "./tile-personalization";
 import { readLocal, writeLocal, dropLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
-export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud" | "passwords";
+export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud" | "passwords" | "cooking";
 
 export interface DashboardTilePref {
   id: DashboardTileId;
@@ -21,6 +21,8 @@ export interface DashboardTilePref {
 export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
   "menschen",
   "calendar",
+  // Kochen stands beside Alltag, whose meals it plans (0.1.106).
+  "cooking",
   "kreis",
   "community",
   "world",

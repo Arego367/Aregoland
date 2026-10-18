@@ -45,6 +45,7 @@ const SCREEN_TILE: Readonly<Record<string, DashboardTileId>> = {
   money: "money",
   cloud: "cloud",
   passwords: "passwords",
+  cooking: "cooking",
 };
 
 /** The tile behind a screen, or `null` for screens without a tile (settings, chat, …). */

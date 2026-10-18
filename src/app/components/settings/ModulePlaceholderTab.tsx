@@ -1,8 +1,8 @@
-import { Users, Calendar, CircleDot, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, type LucideIcon } from "lucide-react";
+import { Users, Calendar, CircleDot, LayoutGrid, Globe, HeartHandshake, Euro, Cloud, CookingPot, type LucideIcon } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Badge from "../Badge";
 
-export type ModuleSettingsId = "menschen" | "calendar" | "kreis" | "spaces" | "world" | "discover" | "money" | "cloud";
+export type ModuleSettingsId = "menschen" | "calendar" | "kreis" | "spaces" | "world" | "discover" | "money" | "cloud" | "cooking";
 
 interface ModuleConfig {
   labelKey: string;
@@ -28,6 +28,8 @@ const MODULE_CONFIG: Record<ModuleSettingsId, ModuleConfig> = {
   // genau die verbietet P15 auch dann, wenn sie gerade stimmen würde.
   money:     { labelKey: "dashboard.pay",       icon: Euro,           iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "money.devPausedNotice" },
   cloud:     { labelKey: "dashboard.cloud",     icon: Cloud,          iconBg: "bg-icon-teal-soft",   iconColor: "text-icon-teal" },
+  // Kochen has its own page (`CookingSettingsTab`); this row is only the record's completeness.
+  cooking:   { labelKey: "dashboard.cooking",   icon: CookingPot,     iconBg: "bg-icon-amber-soft",  iconColor: "text-icon-amber" },
 };
 
 interface ModulePlaceholderTabProps {

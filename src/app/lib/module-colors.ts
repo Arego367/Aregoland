@@ -42,6 +42,8 @@ export const MODULE_COLORS: Record<DashboardTileId, ModuleColor> = {
   cloud:     { bg: "bg-icon-cyan-solid",   bgSoft: "bg-icon-cyan-soft",   text: "text-icon-cyan",   ring: "ring-icon-cyan" },
   // 597: Der Tresor teilt indigo mit Entdecken (Entwurf Tresor-597.html), wie
   // Tagebuch und Menschen sich pink teilen.
+  // Kochen carries amber, the tone of the Essen card in Alltag (0.1.106).
+  cooking:   { bg: "bg-icon-amber-solid",  bgSoft: "bg-icon-amber-soft",  text: "text-icon-amber",  ring: "ring-icon-amber" },
   passwords: { bg: "bg-icon-indigo-solid", bgSoft: "bg-icon-indigo-soft", text: "text-icon-indigo", ring: "ring-icon-indigo" },
 };
 

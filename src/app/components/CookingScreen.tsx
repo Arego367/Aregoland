@@ -1,0 +1,288 @@
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, Filter, Plus, Search, Settings } from "lucide-react";
+import { useTranslation } from "@/i18n/react";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import AppMenu from "./AppMenu";
+import Button from "./Button";
+import TextField from "./TextField";
+import StorageFailureNotice from "./StorageFailureNotice";
+import CookingRecipeForm, { type RecipeInput } from "./CookingRecipeForm";
+import CookingRecipePage from "./CookingRecipePage";
+import CookingMode from "./CookingMode";
+import CookingSettingsTab from "./settings/CookingSettingsTab";
+import { CookingFilterEditor, CookingFilterSheet } from "./CookingFilters";
+import { RecipeRow, RecipeTile } from "./CookingParts";
+import { filterName, mealName } from "@/app/lib/cooking-labels";
+import { showAppToast } from "@/app/lib/app-toast";
+import { COOKING_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
+import { addRecipe, loadRecipes, removeRecipe, updateRecipe, RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
+import { sectionsByMeal, visibleRecipes } from "@/app/lib/cooking";
+import {
+  COOKING_SETTINGS_EVENT,
+  loadCookingSettings,
+  updateCookingSettings,
+  type CookingFilter,
+  type CookingSettings,
+} from "@/app/lib/cooking-settings";
+import type { Recipe } from "@/app/types";
+
+/**
+ * The tile „Kochen" (0.1.106, card 5.61): own recipes grouped by meal, saved
+ * filters, a recipe as its own page, the cooking mode and Settings › Kochen.
+ * The recipes are the cookbook's (`recipes.ts`, `aregoland_recipes`) — the same
+ * store Alltag's meal suggestions read.
+ */
+
+interface CookingScreenProps {
+  onBack: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+}
+
+type View = "recipes";
+type Editing = { recipe: Recipe | null } | null;
+type FilterEditing = { filter: CookingFilter | null } | null;
+
+export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CookingScreenProps) {
+  const { t, i18n } = useTranslation();
+  const [recipes, setRecipes] = useState<Recipe[]>(() => loadRecipes());
+  const [settings, setSettings] = useState<CookingSettings>(() => loadCookingSettings());
+  const [view] = useState<View>("recipes");
+  // The chosen filter lives only while Kochen is open — the main window shows no filter state (0.1.106).
+  const [filterId, setFilterId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [cookingId, setCookingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [filterSheet, setFilterSheet] = useState(false);
+  const [filterEditing, setFilterEditing] = useState<FilterEditing>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    const reload = () => setRecipes(loadRecipes());
+    const reloadSettings = () => setSettings(loadCookingSettings());
+    window.addEventListener(RECIPES_CHANGED_EVENT, reload);
+    window.addEventListener(COOKING_SETTINGS_EVENT, reloadSettings);
+    window.addEventListener("storage", reload);
+    return () => {
+      window.removeEventListener(RECIPES_CHANGED_EVENT, reload);
+      window.removeEventListener(COOKING_SETTINGS_EVENT, reloadSettings);
+      window.removeEventListener("storage", reload);
+    };
+  }, []);
+
+  // A filter deleted (here or on another device) falls back to „Alle Rezepte".
+  const filter = filterId ? settings.filters.find((f) => f.id === filterId) ?? null : null;
+  const list = useMemo(
+    () => visibleRecipes(recipes, filter, settings, searchOpen ? query : "", i18n.language),
+    [recipes, filter, settings, searchOpen, query, i18n.language],
+  );
+  const opened = openId ? recipes.find((r) => r.id === openId) ?? null : null;
+  const cooking = cookingId ? recipes.find((r) => r.id === cookingId) ?? null : null;
+  const refuseStore = () => showAppToast({ type: "danger", text: t("cooking.notSaved") });
+
+  const toggleFavorite = (r: Recipe) => {
+    if (!updateRecipe(r.id, { favorite: !r.favorite })) refuseStore();
+  };
+
+  const saveRecipe = (input: RecipeInput): boolean => {
+    const target = editing?.recipe;
+    const saved = target ? updateRecipe(target.id, input) : addRecipe(input);
+    if (!saved) {
+      refuseStore();
+      return false;
+    }
+    setEditing(null);
+    setOpenId(saved.id);
+    return true;
+  };
+
+  const deleteRecipe = (r: Recipe) => {
+    if (!removeRecipe(r.id)) {
+      refuseStore();
+      return;
+    }
+    setOpenId(null);
+    showAppToast({ type: "success", text: t("cooking.deleted", { name: r.name }) });
+  };
+
+  const saveFilter = (f: CookingFilter): boolean => {
+    const ok = updateCookingSettings((s) => ({
+      ...s,
+      filters: s.filters.some((x) => x.id === f.id) ? s.filters.map((x) => (x.id === f.id ? f : x)) : [...s.filters, f],
+    }));
+    if (!ok) {
+      refuseStore();
+      return false;
+    }
+    setFilterEditing(null);
+    return true;
+  };
+
+  const deleteFilter = (f: CookingFilter) => {
+    if (!updateCookingSettings((s) => ({ ...s, filters: s.filters.filter((x) => x.id !== f.id) }))) {
+      refuseStore();
+      return;
+    }
+    if (filterId === f.id) setFilterId(null);
+    setFilterEditing(null);
+  };
+
+  const headerProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp };
+
+  // Einstellungen › Kochen through the gear (0.1.61): the same page as Menü ›
+  // Einstellungen › Kochen; „Zurück" leads back into Kochen.
+  if (settingsOpen) return <CookingSettingsTab onBack={() => setSettingsOpen(false)} {...headerProps} />;
+  if (cooking) return <CookingMode recipe={cooking} onDone={() => setCookingId(null)} {...headerProps} />;
+
+  const item = (r: Recipe) => {
+    const props = { recipe: r, settings, t, onOpen: () => setOpenId(r.id), onToggleFavorite: () => toggleFavorite(r) };
+    return settings.view.mode === "list" ? <RecipeRow key={r.id} {...props} /> : <RecipeTile key={r.id} {...props} />;
+  };
+  const block = (rs: Recipe[], label: string) => (
+    <ul aria-label={label} className={settings.view.mode === "list" ? "space-y-2" : "grid grid-cols-2 gap-2"}>
+      {rs.map(item)}
+    </ul>
+  );
+  const q = query.trim();
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
+      {opened ? (
+        <CookingRecipePage
+          key={opened.id}
+          recipe={opened}
+          settings={settings}
+          onBack={() => setOpenId(null)}
+          onToggleFavorite={() => toggleFavorite(opened)}
+          onCook={() => setCookingId(opened.id)}
+          onEdit={() => setEditing({ recipe: opened })}
+          onDelete={() => deleteRecipe(opened)}
+          {...headerProps}
+        />
+      ) : (
+        <>
+          <AppHeader title={t("cooking.title")} onBack={onBack} {...headerProps} />
+
+          {/* The bar (0.1.106): view switch left; „+ Rezept", search, filter, gear right. */}
+          <div className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center gap-1 bg-background`}>
+            <AppMenu
+              align="start"
+              trigger={
+                <button
+                  type="button"
+                  aria-label={t("cooking.viewSwitch", { view: t("cooking.viewRecipes") })}
+                  className="shrink-0 inline-flex items-center gap-1 min-h-[44px] focus-visible:outline-none group"
+                >
+                  <span className="inline-flex items-center gap-1 min-h-[36px] ps-2.5 pe-2 rounded-lg border border-line-strong bg-surface-2 text-sm font-semibold text-fg whitespace-nowrap group-hover:border-fg-muted group-focus-visible:ring-2 group-focus-visible:ring-accent">
+                    {t("cooking.viewRecipes")}
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </span>
+                </button>
+              }
+              actions={[{ id: "recipes", label: t("cooking.viewRecipes"), active: view === "recipes", onClick: () => {} }]}
+            />
+            <span className="flex-1" />
+            <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => setEditing({ recipe: null })}>
+              <Plus size={15} aria-hidden="true" />
+              {t("cooking.addRecipe")}
+            </Button>
+            <Button
+              variant={searchOpen ? "soft" : "ghost"}
+              tone="accent"
+              size="icon"
+              className="rounded-xl"
+              aria-label={t("cooking.search")}
+              aria-pressed={searchOpen}
+              onClick={() => { setSearchOpen((v) => !v); setQuery(""); }}
+            >
+              <Search size={19} aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.filterTitle")} onClick={() => setFilterSheet(true)}>
+              <Filter size={19} aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.settingsAria")} onClick={() => setSettingsOpen(true)}>
+              <Settings size={19} aria-hidden="true" />
+            </Button>
+          </div>
+          {searchOpen && (
+            <div className={`${SCREEN_EDGE} pb-2`}>
+              <TextField form="search" ariaLabel={t("cooking.search")} placeholder={t("cooking.searchPlaceholder")} value={query} onChange={setQuery} autoFocus />
+            </div>
+          )}
+
+          <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
+            <div className="max-w-2xl mx-auto space-y-4">
+              <StorageFailureNotice keys={COOKING_STORAGE_KEYS} title={t("cooking.storageFullTitle")} fullBody={t("cooking.storageFullBody")} />
+              {recipes.length === 0 ? (
+                <p className="text-sm text-fg-muted">{t("cooking.empty")}</p>
+              ) : list.length === 0 ? (
+                searchOpen && q ? (
+                  <p className="text-sm text-fg-muted">{t("cooking.nothingFound", { query: q })}</p>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="text-sm text-fg-muted">{t("cooking.nothingFits", { name: filterName(filter, t) })}</p>
+                    <Button variant="ghost" size="sm" className="ps-0" onClick={() => setFilterSheet(true)}>
+                      <Filter size={14} aria-hidden="true" />
+                      {t("cooking.otherFilter")}
+                    </Button>
+                  </div>
+                )
+              ) : settings.view.groupByMeal ? (
+                sectionsByMeal(list, settings.meals).map((sec) => {
+                  const label = sec.meal ? mealName(sec.meal, t) : t("cooking.noMeal");
+                  return (
+                    <section key={sec.meal?.id ?? "none"} className="space-y-2">
+                      <h2 className="text-xs font-semibold text-fg-muted">
+                        {label} <span className="font-medium">· {sec.recipes.length}</span>
+                      </h2>
+                      {block(sec.recipes, label)}
+                    </section>
+                  );
+                })
+              ) : (
+                block(list, t("cooking.title"))
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      <CookingFilterSheet
+        open={filterSheet}
+        recipes={recipes}
+        settings={settings}
+        activeId={filter?.id ?? null}
+        onPick={(id) => { setFilterId(id); setFilterSheet(false); }}
+        onEdit={(f) => { setFilterSheet(false); setFilterEditing({ filter: f }); }}
+        onClose={() => setFilterSheet(false)}
+      />
+      {filterEditing && (
+        <CookingFilterEditor
+          filter={filterEditing.filter}
+          recipes={recipes}
+          settings={settings}
+          onBack={() => { setFilterEditing(null); setFilterSheet(true); }}
+          onSave={(f) => {
+            const ok = saveFilter(f);
+            if (ok) setFilterSheet(true);
+            return ok;
+          }}
+          onDelete={(f) => { deleteFilter(f); setFilterSheet(true); }}
+        />
+      )}
+      {editing && (
+        <CookingRecipeForm
+          key={editing.recipe?.id ?? "new"}
+          recipe={editing.recipe}
+          settings={settings}
+          onClose={() => setEditing(null)}
+          onSave={saveRecipe}
+        />
+      )}
+    </div>
+  );
+}

@@ -34,6 +34,7 @@ export const SCREEN_CHUNKS = {
   cloud: () => import('@/app/components/CloudScreen'),
   diary: () => import('@/app/components/DiaryScreen'),
   passwords: () => import('@/app/components/PasswordsScreen'),
+  cooking: () => import('@/app/components/CookingScreen'),
   discover: () => import('@/app/components/DiscoverScreen'),
   family: () => import('@/app/components/settings/FamilyTab'),
   groupProfile: () => import('@/app/components/GroupProfileScreen'),

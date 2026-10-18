@@ -1,0 +1,124 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * The tile „Kochen" (0.1.106, card 5.61) on the really rendered surface.
+ *
+ * Checked:
+ *   - the list groups by meal; a recipe with two meals stands under both,
+ *     one without a meal under „Ohne Mahlzeit"; the heart toggles
+ *   - saved filters: the sheet lists „Alle Rezepte" (bleibt immer) and
+ *     „Favoriten"; a new filter is saved and applied; the main window shows no
+ *     filter state, only the empty sentence names the filter
+ *   - recipe page: persons stepper scales the amounts; delete asks twice
+ *   - „+ Rezept": the name is required; saving opens the new recipe
+ *   - cooking mode: tick an ingredient, step forward, „Fertig gekocht"
+ *   - the gear opens Settings › Kochen with Mahlzeiten open
+ */
+
+const MODUL = '/tests/cooking-screen.mount.ts';
+
+async function mount(page: Page, opts: { empty?: boolean } = {}): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async ([m, o]) => {
+    const mod = await import(m);
+    await mod.mountCooking(o);
+  }, [MODUL, opts] as const);
+}
+
+const host = (page: Page) => page.locator('#cooking-host');
+
+test.describe('Kochen', () => {
+  test('Liste nach Mahlzeit, Herz', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await expect(h.getByRole('heading', { name: /^Frühstück/ })).toBeVisible();
+    await expect(h.getByRole('list', { name: 'Frühstück' }).getByText('Pfannkuchen')).toBeVisible();
+    await expect(h.getByRole('list', { name: 'Abendessen' }).getByText('Pfannkuchen')).toBeVisible();
+    await expect(h.getByRole('list', { name: 'Ohne Mahlzeit' }).getByText('Kartoffelsalat')).toBeVisible();
+    const heart = h.getByRole('list', { name: 'Frühstück' }).getByRole('button', { name: '„Müsli“ als Favorit' });
+    await expect(heart).toHaveAttribute('aria-pressed', 'false');
+    await heart.click();
+    await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Gespeicherte Filter', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('button', { name: 'Filter' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByRole('radio', { name: /Alle Rezepte/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(sheet.getByText('bleibt immer')).toBeVisible();
+    await expect(sheet.getByRole('radio', { name: /Favoriten.*1 Rezept/ })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Neuer Filter' }).click();
+    const editor = page.getByRole('dialog', { name: 'Neuer Filter' });
+    await editor.getByRole('button', { name: 'Filter speichern' }).click();
+    await expect(editor.getByText('Gib dem Filter einen Namen.')).toBeVisible();
+    await editor.getByLabel('Name').fill('Nur Mittag');
+    await editor.getByRole('group', { name: 'Für welche Mahlzeit?' }).getByRole('checkbox', { name: 'Mittagessen' }).click();
+    await expect(editor.getByText('0 Rezepte passen')).toBeVisible();
+    await editor.getByRole('button', { name: 'Filter speichern' }).click();
+    await page.getByRole('dialog').getByRole('radio', { name: /Nur Mittag/ }).click();
+    await expect(h.getByText('Kein Rezept passt zu „Nur Mittag“.')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Anderen Filter wählen' })).toBeVisible();
+    await expect(h).not.toContainText('Gefiltert');
+  });
+
+  test('Rezept: Personen, Löschen fragt zweimal', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
+    await expect(h.getByRole('heading', { name: 'Pfannkuchen' }).first()).toBeVisible();
+    await expect(h.getByText('250 g')).toBeVisible();
+    await h.getByRole('button', { name: 'Mehr Personen' }).click();
+    await h.getByRole('button', { name: 'Mehr Personen' }).click();
+    await expect(h.getByText('500 g')).toBeVisible();
+    await expect(h.getByText('Egal wo')).toBeVisible();
+    await h.getByRole('button', { name: 'Löschen' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, löschen' }).click();
+    await expect.poll(() => page.evaluate(async (m) => (await import(m)).recipeNames(), MODUL)).toEqual(['Kartoffelsalat', 'Müsli']);
+  });
+
+  test('Neues Rezept: Name Pflicht, danach offen', async ({ page }) => {
+    await mount(page, { empty: true });
+    const h = host(page);
+    await expect(h.getByText('Noch keine Rezepte.')).toBeVisible();
+    await h.getByRole('button', { name: 'Rezept', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Neues Rezept' });
+    await form.getByRole('button', { name: 'Rezept anlegen' }).click();
+    await expect(form.getByText('Gib dem Rezept einen Namen.')).toBeVisible();
+    await form.getByLabel('Name').fill('Linsensuppe');
+    await form.getByRole('group', { name: 'Mahlzeit' }).getByRole('checkbox', { name: 'Mittagessen' }).click();
+    await form.getByLabel('Zutat 1').fill('Linsen');
+    await form.getByLabel('Zubereitung').fill('Linsen waschen.\nKochen.');
+    await form.getByRole('button', { name: 'Rezept anlegen' }).click();
+    await expect(h.getByRole('heading', { name: 'Linsensuppe' }).first()).toBeVisible();
+    await expect(h.getByText('Linsen waschen.')).toBeVisible();
+  });
+
+  test('Kochmodus', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
+    await h.getByRole('button', { name: 'Jetzt kochen' }).click();
+    await expect(h.getByText('Zutaten · 0 von 3 bereit')).toBeVisible();
+    await h.getByRole('button', { name: /Mehl/ }).click();
+    await expect(h.getByText('Zutaten · 1 von 3 bereit')).toBeVisible();
+    await expect(h.getByText('Schritt 1 von 2')).toBeVisible();
+    await h.getByRole('button', { name: 'Weiter' }).click();
+    await expect(h.getByText('Dünn in der Pfanne ausbacken.')).toBeVisible();
+    await h.getByRole('button', { name: 'Fertig gekocht' }).click();
+    await expect(h.getByRole('button', { name: 'Jetzt kochen' })).toBeVisible();
+  });
+
+  test('Zahnrad: Einstellungen › Kochen', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('button', { name: 'Kochen einstellen' }).click();
+    await expect(h.getByText('Zwischenmahlzeit')).toBeVisible();
+    await expect(h.getByText('bleibt immer', { exact: true })).toBeVisible();
+    await h.getByRole('button', { name: /Kalorien/ }).click();
+    await h.getByRole('switch', { name: 'Kalorien zählen' }).click();
+    await expect.poll(() => page.evaluate(async (m) => (await import(m)).settingsNow().kcal, MODUL)).toBe(true);
+  });
+});

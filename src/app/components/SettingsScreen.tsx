@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useTranslation } from "@/i18n/react";
-import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
+import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette, CookingPot } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -16,6 +16,7 @@ import NotificationsTab from "./settings/NotificationsTab";
 import FskTab from "./settings/FskTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
+import CookingSettingsTab from "./settings/CookingSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
@@ -113,6 +114,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     discover: "tile:discover",
     money: "tile:money",
     cloud: "tile:cloud",
+    cooking: "tile:cooking",
   };
   // 3375cj: the Apple app has no Geld (it is the donation, App Review 3.1.1).
   const moduleAllowed = (id: ModuleSettingsId) => hasFskFor(MODULE_TILE[id]) && !(id === "money" && isAppleApp());
@@ -130,7 +132,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const rowVisible = (label: string) => !q || label.toLowerCase().includes(q);
   const groupVisible = (labels: string[]) => !q || labels.some(l => l.toLowerCase().includes(q));
   const moduleRows: Array<[ModuleSettingsId, string]> = [
-    ["menschen", t('dashboard.menschen')], ["calendar", t('dashboard.calendar')], ["kreis", t('dashboard.kreis')], ["spaces", t('dashboard.spacesLabel')],
+    ["menschen", t('dashboard.menschen')], ["calendar", t('dashboard.calendar')], ["cooking", t('dashboard.cooking')], ["kreis", t('dashboard.kreis')], ["spaces", t('dashboard.spacesLabel')],
     ["world", t('dashboard.world')], ["discover", t('dashboard.discover')], ["money", t('dashboard.pay')], ["cloud", t('dashboard.cloud')],
   ];
 
@@ -155,6 +157,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
   if (moduleOpen && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "cooking") return <CookingSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "kreis") return <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={goMain} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (moduleOpen && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
@@ -371,6 +374,14 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
                   onClick={() => openModuleSettings("calendar")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Calendar size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.calendar')}
+                />
+              )}
+
+              {moduleAllowed("cooking") && rowVisible(t('dashboard.cooking')) && (
+                <ListRow
+                  onClick={() => openModuleSettings("cooking")}
+                  icon={<div className={`${moduleColor('cooking').bgSoft} p-2 rounded-lg ${moduleColor('cooking').text}`}><CookingPot size={20} aria-hidden="true" /></div>}
+                  label={t('dashboard.cooking')}
                 />
               )}
 

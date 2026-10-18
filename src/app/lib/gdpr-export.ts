@@ -198,6 +198,12 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     keys: ["aregoland_passwords", "aregoland_vault_cards"],
   },
   {
+    // Kochen (0.1.106): the own recipes (photo inside, as the device keeps it)
+    // and the person's meals, sorts, allergens, shops and saved filters.
+    category: "kochen",
+    keys: ["aregoland_recipes", "aregoland_cooking_settings"],
+  },
+  {
     // 1726: Kreis — die Momente dieses Menschen.
     category: "kreis",
     keys: ["aregoland_moments"],
@@ -1437,6 +1443,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   aufgaben: ['aregoland_tasks', 'aregoland_task_lists'],
   tagebuch: ['aregoland_diary_entries', 'aregoland_diary_settings'],
   tresor: ['aregoland_passwords', 'aregoland_vault_cards'],
+  kochen: ['aregoland_recipes', 'aregoland_cooking_settings'],
   kreis: ['aregoland_moments'],
   taschengeld: [
     'aregoland_pocket_money_config', 'aregoland_pocket_money_ledger', 'aregoland_pocket_money_requests',

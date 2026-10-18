@@ -890,6 +890,8 @@ export interface RecipeIngredient {
   store?: string;
   /** Menge als Freitext (optional), z.B. „500 g". Keine Rechnerei. */
   amount?: string;
+  /** kcal of this ingredient for the whole recipe — only kept while calorie counting is on (0.1.106). */
+  kcal?: number;
 }
 
 /**
@@ -903,6 +905,18 @@ export interface Recipe {
   /** Rezept-Name, z.B. „Spaghetti Bolognese". */
   name: string;
   ingredients: RecipeIngredient[];
+  /** Meals it belongs to — ids from Settings › Kochen › Mahlzeiten (0.1.106). Several allowed. */
+  meals?: string[];
+  /** Sorts — ids from Settings › Kochen › Sorten. */
+  sorts?: string[];
+  /** Small JPEG data URL (re-encoded on the device, no metadata) — travels with the recipe. */
+  photo?: string;
+  /** For how many persons the amounts are written. Missing = 4. */
+  servings?: number;
+  /** Preparation, one step per entry. */
+  steps?: string[];
+  /** The heart. */
+  favorite?: boolean;
   /** ISO-Datetime der Erstellung. */
   createdAt: string;
   /** Last-Write-Wins-Anker für Multi-Device-Sync. ISO-Datetime des letzten Schreibens. */

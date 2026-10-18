@@ -17,6 +17,7 @@ import {
   Trash2,
   Users,
   Vault,
+  CookingPot,
   X,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
@@ -109,6 +110,7 @@ const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> =
   money: { icon: Euro, labelKey: "dashboard.pay" },
   cloud: { icon: Cloud, labelKey: "dashboard.cloud" },
   passwords: { icon: Vault, labelKey: "dashboard.passwords" },
+  cooking: { icon: CookingPot, labelKey: "dashboard.cooking" },
 };
 
 function iconBadgeBlue(Icon: IconType) {
