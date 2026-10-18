@@ -29,18 +29,33 @@ const msg = (id: string, sender: 'me' | 'them', text: string, at: number, extra:
 /** A tiny real JPEG (1×1, white) as the photo of a message — its original travels as these bytes. */
 export const TINY_JPEG_B64 = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
 
+/** The chat of the sheet: 8 messages, then the reported one. */
+function sheetHistory(withPhoto = false): StoredMessage[] {
+  const t0 = Date.UTC(2026, 9, 17, 18, 0, 0);
+  const history: StoredMessage[] = [];
+  for (let i = 1; i <= 8; i++) history.push(msg(`m${i}`, i % 2 ? 'them' : 'me', `Nachricht ${i}`, t0 + i * 60_000));
+  if (withPhoto) {
+    history[history.length - 1] = msg('m8', 'them', '', t0 + 8 * 60_000, { type: 'image', fileMime: 'image/jpeg', fileName: 'bild.jpg', fileData: `data:image/jpeg;base64,${TINY_JPEG_B64}` });
+  }
+  history.push(msg('bad', 'them', 'Du bist dumm', t0 + 9 * 60_000));
+  return history;
+}
+
+/** 3384af — the sheet's chat kept on this device, as the chat with Jonas (so „Meldung ergänzen" can choose from it). */
+export async function seedJonasChat(): Promise<void> {
+  const { loadIdentity, createIdentity } = await import('@/app/auth/identity');
+  const me = loadIdentity() ?? await createIdentity('Test');
+  const { deriveRoomId } = await import('@/app/auth/share');
+  const { saveHistory } = await import('@/app/lib/chats');
+  saveHistory(deriveRoomId(me.deviceId, 'AC-1111-2222-3333-4444-5555-6666'), sheetHistory());
+}
+
 export async function mountSheet(opts: { canBlock: boolean; withPhoto?: boolean }): Promise<void> {
   await i18n.changeLanguage('de');
   setSessionToken('test-session-token');
   root?.unmount();
-  const t0 = Date.UTC(2026, 9, 17, 18, 0, 0);
-  const history: StoredMessage[] = [];
-  for (let i = 1; i <= 8; i++) history.push(msg(`m${i}`, i % 2 ? 'them' : 'me', `Nachricht ${i}`, t0 + i * 60_000));
-  if (opts.withPhoto) {
-    history[history.length - 1] = msg('m8', 'them', '', t0 + 8 * 60_000, { type: 'image', fileMime: 'image/jpeg', fileName: 'bild.jpg', fileData: `data:image/jpeg;base64,${TINY_JPEG_B64}` });
-  }
-  const reported = msg('bad', 'them', 'Du bist dumm', t0 + 9 * 60_000);
-  history.push(reported);
+  const history = sheetHistory(opts.withPhoto);
+  const reported = history[history.length - 1];
   (window as unknown as { __reportBlocked: number }).__reportBlocked = 0;
   root = createRoot(host());
   root.render(React.createElement(ReportSheet, {
@@ -57,10 +72,15 @@ export async function mountSheet(opts: { canBlock: boolean; withPhoto?: boolean 
   await new Promise((r) => setTimeout(r, 300));
 }
 
-/** A 1:1 chat, to reach „Melden" through its ⋮ menu. */
-export async function mountChat(): Promise<void> {
+/** A 1:1 chat, to reach „Melden" through its ⋮ menu — with `withHistory` three messages kept in it first (3384 marking). */
+export async function mountChat(withHistory = false): Promise<void> {
   await i18n.changeLanguage('de');
   root?.unmount();
+  if (withHistory) {
+    const { saveHistory } = await import('@/app/lib/chats');
+    const t0 = Date.UTC(2026, 9, 17, 18, 0, 0);
+    saveHistory('AC-TEST-1:AC-TEST-2', [msg('h1', 'them', 'Erste', t0), msg('h2', 'me', 'Zweite', t0 + 60_000), msg('h3', 'them', 'Dritte', t0 + 120_000)]);
+  }
   const noop = () => {};
   const asyncNoop = async () => false as const;
   root = createRoot(host());

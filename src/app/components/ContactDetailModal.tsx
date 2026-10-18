@@ -927,6 +927,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   return me ? loadHistory(deriveRoomId(me, contact.id)) : [];
                 })()}
                 senderOf={() => ({ name: sharedName, deviceId: contact.id })}
+                roomId={(() => { const me = loadIdentity()?.deviceId; return me ? deriveRoomId(me, contact.id) : null; })()}
                 canBlock={!isBlocked(contact.id)}
                 onBlocked={() => { onBlockContact?.(contact.id); onClose(); }}
               />

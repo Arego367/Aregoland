@@ -6,8 +6,10 @@
  *
  * NOTHING IS REQUIRED (Aras 3375au): „Meldung senden" works with no reason, no
  * message and no text — there is not always time to look. Everything in the
- * window is a choice: the earlier messages (the 5 before a reported message
- * ticked, older ones on demand, each one un-tickable), the reasons (several at
+ * window is a choice: the messages (the 5 before a reported message ticked,
+ * each one un-tickable, with its date and time as a date; any other of the
+ * whole chat through „Weitere aus dem ganzen Chat wählen", the chat in a
+ * selection state, ReportMessagePicker.tsx, 3384), the reasons (several at
  * once; „Drohung oder Gefahr" shows the 110/112 notice), a note, and blocking
  * the person at the same time. The buttons stand in a footer outside the
  * scroll area, never scrolled away. A refusal stands under „Meldung senden"
@@ -35,6 +37,9 @@ import TextField from "@/app/components/TextField";
 import ReportCheckRow from "@/app/components/ReportCheckRow";
 import ReportSwitchRow from "@/app/components/ReportSwitchRow";
 import ReportSettingsPanel from "@/app/components/ReportSettingsPanel";
+import ReportMessagePicker from "@/app/components/ReportMessagePicker";
+import { messageWhen } from "@/app/lib/message-when";
+import { markedIds } from "@/app/lib/message-marks";
 import { loadReportSettings, type ReportSettings } from "@/app/lib/report-settings";
 import { isAppLockActive } from "@/app/auth/app-lock";
 import { hasReportsPin } from "@/app/auth/reports-pin";
@@ -71,10 +76,12 @@ export interface ReportSheetProps {
   onBlocked?: () => void;
   /** To the manual from „Einstellungen fürs Melden" (its „Mehr zum Melden"); without it the link is not shown. */
   onOpenHelp?: () => void;
+  /** The chat's room — its marked messages are offered as „Markierte (n)" (message-marks.ts). */
+  roomId?: string | null;
 }
 
-/** What the window shows while it is a form: the quick view, the whole window, or its settings. */
-type View = "quick" | "full" | "settings";
+/** What the window shows while it is a form: the quick view, the whole window, its settings, or the chat to choose from. */
+type View = "quick" | "full" | "settings" | "pick";
 
 type Phase =
   | { kind: "form" }
@@ -107,20 +114,21 @@ function QuoteBox({ label, who, text }: { label: string; who: string | null; tex
 }
 
 export default function ReportSheet(props: ReportSheetProps) {
-  const { open, onClose, target, firstName, history, reported, senderOf, canBlock, onBlocked, onOpenHelp } = props;
+  const { open, onClose, target, firstName, history, reported, senderOf, canBlock, onBlocked, onOpenHelp, roomId } = props;
   const { t, i18n } = useTranslation();
   const line = useMessageLine();
 
-  // The messages a person can add: everything before the reported one (or the
-  // whole chat for a person or group) that is a message — no call rows.
+  // 3384: every message of the chat can go along — older or newer than the
+  // reported one, years back (no call rows). `earlier` are the ones before it.
+  const all = useMemo(() => history.filter((m) => m.type !== "call" && m.type !== "task_discussion_marker"), [history]);
   const earlier = useMemo(() => {
-    const list = history.filter((m) => m.type !== "call" && m.type !== "task_discussion_marker");
-    const i = reported ? list.findIndex((m) => m.id === reported.id) : list.length;
-    return list.slice(0, i < 0 ? list.length : i);
-  }, [history, reported]);
+    const i = reported ? all.findIndex((m) => m.id === reported.id) : all.length;
+    return all.slice(0, i < 0 ? all.length : i);
+  }, [all, reported]);
 
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [showAll, setShowAll] = useState(false);
+  // The rows of „Nachrichten mitschicken": what was ever chosen in this report — an un-ticked row stays until the window closes.
+  const [listed, setListed] = useState<Set<string>>(new Set());
   const [reasons, setReasons] = useState<Set<ReportReason>>(new Set());
   const [note, setNote] = useState("");
   const [block, setBlock] = useState(false);
@@ -145,7 +153,7 @@ export default function ReportSheet(props: ReportSheetProps) {
     if (!open) return;
     const s = loadReportSettings();
     setTicked(defaultTicks(s));
-    setShowAll(false);
+    setListed(defaultTicks(s));
     setReasons(new Set());
     setNote("");
     setBlock(false);
@@ -160,9 +168,9 @@ export default function ReportSheet(props: ReportSheetProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const shown = showAll ? earlier : earlier.slice(-EARLIER_TICKED);
-  const hiddenCount = earlier.length - shown.length;
-  const tickedCount = earlier.filter((m) => ticked.has(m.id)).length;
+  const shown = all.filter((m) => m.id !== reported?.id && (listed.has(m.id) || ticked.has(m.id)));
+  const pickable = all.some((m) => m.id !== reported?.id);
+  const tickedCount = all.filter((m) => m.id !== reported?.id && ticked.has(m.id)).length;
   const blockOffered = canBlock && target.kind !== "group";
 
   const title = target.kind === "message"
@@ -185,13 +193,17 @@ export default function ReportSheet(props: ReportSheetProps) {
 
   /** The ticked messages and the reported one, as the report carries them. */
   const chosen = (): ReportMessage[] => {
+    // In the chat's order — a newer message chosen from the whole chat stands after the reported one.
     const out: ReportMessage[] = [];
-    for (const m of earlier) {
-      if (!ticked.has(m.id)) continue;
+    let reportedIn = false;
+    for (const m of all) {
+      const isReported = m.id === reported?.id;
+      if (!isReported && !ticked.has(m.id)) continue;
       const who = m.sender === "me" ? { name: "", deviceId: null } : senderOf(m);
-      out.push({ msg: m, senderName: who.name, senderDeviceId: who.deviceId });
+      out.push({ msg: m, senderName: who.name, senderDeviceId: who.deviceId, ...(isReported ? { reported: true } : {}) });
+      if (isReported) reportedIn = true;
     }
-    if (reported) {
+    if (reported && !reportedIn) {
       const who = senderOf(reported);
       out.push({ msg: reported, senderName: who.name, senderDeviceId: who.deviceId, reported: true });
     }
@@ -276,7 +288,10 @@ export default function ReportSheet(props: ReportSheetProps) {
     const before = settingsBefore.current;
     const now = loadReportSettings();
     if (before && before.keepCopy !== now.keepCopy) setKeep(now.keepCopy);
-    if (before && before.sendEarlier !== now.sendEarlier) setTicked(defaultTicks(now));
+    if (before && before.sendEarlier !== now.sendEarlier) {
+      setTicked(defaultTicks(now));
+      setListed((l) => new Set([...l, ...defaultTicks(now)]));
+    }
     setView("full");
   };
 
@@ -285,6 +300,25 @@ export default function ReportSheet(props: ReportSheetProps) {
     onClose();
     if (blocked) onBlocked?.();
   };
+
+  if (open && view === "pick") {
+    return (
+      <ReportMessagePicker
+        messages={all}
+        reportedId={reported?.id ?? null}
+        chosen={new Set([...ticked].filter((id) => id !== reported?.id))}
+        marked={markedIds(roomId ?? "")}
+        who={(m) => senderOf(m).name}
+        line={line}
+        onCancel={() => setView("full")}
+        onDone={(sel) => {
+          setTicked(sel);
+          setListed((l) => new Set([...l, ...sel]));
+          setView("full");
+        }}
+      />
+    );
+  }
 
   return (
     <AdaptiveSheet
@@ -372,26 +406,24 @@ export default function ReportSheet(props: ReportSheetProps) {
               <QuoteBox label={t("chat.report.reportedLabel")} who={reported.sender !== "me" ? senderOf(reported).name : null} text={line(reported)} />
             )}
 
-            {earlier.length > 0 && (
+            {pickable && (
               <section>
-                <p className="text-sm font-semibold text-fg mb-2">
-                  {reported ? t("chat.report.earlierLabel") : t("chat.report.messagesLabel")}
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  {shown.map((m) => (
-                    <ReportCheckRow key={m.id} on={ticked.has(m.id)} onToggle={() => setTicked((s) => toggle(s, m.id))}>
-                      <span className="break-words">
-                        <b>{m.sender === "me" ? t("chat.report.you") : senderOf(m).name}:</b> {line(m)}
-                      </span>
-                      <span className="text-xs text-fg-muted ms-1">{m.timestamp}</span>
-                    </ReportCheckRow>
-                  ))}
-                </div>
-                {hiddenCount > 0 && (
-                  <Button variant="ghost" size="sm" className="mt-2 text-accent" onClick={() => setShowAll(true)}>
-                    {t("chat.report.showOlder", { count: hiddenCount })}
-                  </Button>
+                <p className="text-sm font-semibold text-fg mb-2">{t("chat.report.messagesLabel")}</p>
+                {shown.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {shown.map((m) => (
+                      <ReportCheckRow key={m.id} on={ticked.has(m.id)} onToggle={() => setTicked((s) => toggle(s, m.id))}>
+                        <span className="break-words">
+                          <b>{m.sender === "me" ? t("chat.report.you") : senderOf(m).name}:</b> {line(m)}
+                        </span>
+                        <span className="block text-xs text-fg-muted">{messageWhen(m)}</span>
+                      </ReportCheckRow>
+                    ))}
+                  </div>
                 )}
+                <Button variant="ghost" size="sm" className="mt-2 text-accent" onClick={() => setView("pick")}>
+                  {t("chat.report.pickMore")}
+                </Button>
               </section>
             )}
 

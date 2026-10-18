@@ -41,7 +41,14 @@ import {
 import {
   hideSupportTicket, loadReportTickets, markSupportTicketRead, supportWhen, SUPPORT_TICKETS_EVENT, type SupportTicket,
 } from "@/app/lib/support-tickets";
-import { postReport, postReportAmend, REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from "@/app/lib/report-send";
+import { postReport, postReportAmend, reportItems, reportKindOf, reportTimeOf, REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from "@/app/lib/report-send";
+import ReportMessagePicker from "./ReportMessagePicker";
+import { messageWhen } from "@/app/lib/message-when";
+import { markedIds } from "@/app/lib/message-marks";
+import { loadHistory, type StoredMessage } from "@/app/lib/chats";
+import { deriveRoomId } from "@/app/auth/share";
+import { loadIdentity } from "@/app/auth/identity";
+import { resolveContactAlId } from "@/app/lib/app-helpers";
 import { newSupportRequestId } from "@/app/lib/support-message";
 import { buildReportFiles, shareReportFiles } from "@/app/lib/report-share";
 import NoticeBox from "./NoticeBox";
@@ -491,12 +498,41 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
   const [requestId] = useState(() => newSupportRequestId());
   const sent = rep.sentAt !== null && !!rep.ticket;
   const firstName = rep.target.name.split(" ")[0];
+  // 3384 — „Weitere aus dem ganzen Chat wählen": the chat with the reported person, when this device still holds it.
+  const roomId = useMemo(() => {
+    const me = loadIdentity()?.deviceId;
+    return me && rep.target.kind !== "group" && rep.target.deviceId ? deriveRoomId(me, rep.target.deviceId) : null;
+  }, [rep.target]);
+  const chat = useMemo(() => (roomId ? loadHistory(roomId).filter((m) => m.type !== "call" && m.type !== "task_discussion_marker") : []), [roomId]);
+  /** The chat message a kept one came from — same moment, same side. */
+  const sourceOf = useMemo(() => {
+    const map = new Map<number, string>();
+    rep.messages.forEach((km, i) => {
+      const m = chat.find((c) => reportTimeOf(c) === km.at && (c.sender === "me") === km.mine);
+      if (m) map.set(i, m.id);
+    });
+    return map;
+  }, [rep.messages, chat]);
+  const reportedChatId = useMemo(() => {
+    const i = rep.messages.findIndex((m) => m.reported);
+    return i >= 0 ? sourceOf.get(i) ?? null : null;
+  }, [rep.messages, sourceOf]);
+  const [picking, setPicking] = useState(false);
+  // Messages added from the chat, by chat id.
+  const [added, setAdded] = useState<Set<string>>(new Set());
 
   const save = async () => {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
-    const next = await amendSavedReport(rep.id, { reasons: REPORT_REASONS.filter((r) => reasons.has(r)), note, keep }).catch(() => null);
+    const toAdd = chat.filter((m) => added.has(m.id));
+    const addItems = toAdd.length
+      ? await reportItems(toAdd.map((m) => ({ msg: m, senderName: m.sender === "me" ? "" : rep.target.name, senderDeviceId: m.sender === "me" ? null : rep.target.deviceId ?? null })))
+      : [];
+    const next = await amendSavedReport(rep.id, {
+      reasons: REPORT_REASONS.filter((r) => reasons.has(r)), note, keep, add: addItems,
+      alIdOf: (d) => (d ? resolveContactAlId(d) : null),
+    }).catch(() => null);
     if (!next) {
       setRefusal(t("chat.report.refusalSave"));
       setBusy(false);
@@ -519,6 +555,41 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
     onBack();
   };
 
+  /** A chat message as one line: its text, or what it is. */
+  const chatLine = (m: StoredMessage): string => {
+    const kind = reportKindOf(m);
+    if (kind === "text") return m.text;
+    const word = t(`chat.report.kind.${kind}`);
+    return m.text && kind !== "voice" ? `${word} · ${m.text}` : word;
+  };
+
+  if (picking) {
+    // In the chat: the kept ones that came from it, and the ones added here.
+    const chosen = new Set<string>(added);
+    sourceOf.forEach((cid, i) => { if (keep[i] && cid !== reportedChatId) chosen.add(cid); });
+    return (
+      <ReportMessagePicker
+        messages={chat}
+        reportedId={reportedChatId}
+        chosen={chosen}
+        marked={markedIds(roomId ?? "")}
+        who={() => rep.target.name}
+        line={chatLine}
+        onCancel={() => setPicking(false)}
+        onDone={(sel) => {
+          // A kept message found in the chat follows its check there; every other chosen one is added.
+          const fromKept = new Set(sourceOf.values());
+          setKeep(keep.map((v, i) => {
+            const cid = sourceOf.get(i);
+            return !cid || cid === reportedChatId ? v : sel.has(cid);
+          }));
+          setAdded(new Set([...sel].filter((id) => !fromKept.has(id))));
+          setPicking(false);
+        }}
+      />
+    );
+  }
+
   const toggleReason = (r: ReportReason) => setReasons((s) => {
     const n = new Set(s);
     if (n.has(r)) n.delete(r); else n.add(r);
@@ -530,18 +601,34 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
       <AppHeader title={t("help.reportAmendTitle")} onBack={onBack} {...slots} />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
         <div className="max-w-lg mx-auto flex flex-col gap-5">
-          {rep.messages.length > 0 && (
+          {(rep.messages.length > 0 || chat.length > 0) && (
             <section>
               <p className="text-sm font-semibold text-fg mb-2">{t("chat.report.messagesLabel")}</p>
               <div className="flex flex-col gap-1.5">
-                {rep.messages.map((m, i) => (
-                  <ReportCheckRow key={i} on={keep[i]} onToggle={() => setKeep((k) => k.map((v, j) => (j === i ? !v : v)))}>
-                    <span className="break-words">
-                      <b>{m.mine ? t("chat.report.you") : m.name}:</b> {m.kind === "text" ? m.text : [t(`chat.report.kind.${m.kind}`), m.kind !== "voice" ? m.text : ""].filter(Boolean).join(" · ")}
-                    </span>
-                  </ReportCheckRow>
-                ))}
+                {[
+                  ...rep.messages.map((m, i) => ({ key: `k${i}`, at: m.at, row: (
+                    <ReportCheckRow key={`k${i}`} on={keep[i]} onToggle={() => setKeep((k) => k.map((v, j) => (j === i ? !v : v)))}>
+                      <span className="break-words">
+                        <b>{m.mine ? t("chat.report.you") : m.name}:</b> {m.kind === "text" ? m.text : [t(`chat.report.kind.${m.kind}`), m.kind !== "voice" ? m.text : ""].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="block text-xs text-fg-muted">{messageWhen({ at: m.at, timestamp: "" })}</span>
+                    </ReportCheckRow>
+                  ) })),
+                  ...chat.filter((m) => added.has(m.id)).map((m) => ({ key: m.id, at: reportTimeOf(m), row: (
+                    <ReportCheckRow key={m.id} on onToggle={() => setAdded((a) => { const n = new Set(a); n.delete(m.id); return n; })}>
+                      <span className="break-words">
+                        <b>{m.sender === "me" ? t("chat.report.you") : rep.target.name}:</b> {chatLine(m)}
+                      </span>
+                      <span className="block text-xs text-fg-muted">{messageWhen(m)}</span>
+                    </ReportCheckRow>
+                  ) })),
+                ].sort((a, b) => a.at - b.at).map((x) => x.row)}
               </div>
+              {chat.length > 0 && (
+                <Button variant="ghost" size="sm" className="mt-2 text-accent" onClick={() => setPicking(true)}>
+                  {t("chat.report.pickMore")}
+                </Button>
+              )}
             </section>
           )}
           <section>

@@ -3,7 +3,7 @@ import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
@@ -72,7 +72,9 @@ import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
 import { useCallRecording } from '@/app/hooks/useCallRecording';
 import { ContactDetailModal } from './ContactDetailModal';
 import ReportSheet from './ReportSheet';
-import type { ReportTarget } from '@/app/lib/report-send';
+import { reportKindOf, type ReportTarget } from '@/app/lib/report-send';
+import { markedIds, setMarked, MESSAGE_MARKS_EVENT } from '@/app/lib/message-marks';
+import { messageWhen } from '@/app/lib/message-when';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
@@ -895,6 +897,18 @@ export default function ChatScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
+  // 3384 — marked messages: only this device knows them (message-marks.ts).
+  const [marks, setMarks] = useState<Set<string>>(() => markedIds(roomId));
+  const [showMarked, setShowMarked] = useState(false);
+  useEffect(() => {
+    setMarks(markedIds(roomId));
+    const onChange = (e: Event) => {
+      const r = (e as CustomEvent<{ roomId?: string }>).detail?.roomId;
+      if (!r || r === roomId) setMarks(markedIds(roomId));
+    };
+    window.addEventListener(MESSAGE_MARKS_EVENT, onChange);
+    return () => window.removeEventListener(MESSAGE_MARKS_EVENT, onChange);
+  }, [roomId]);
   // 446f: Pro-Chat stummschalten — kein Ton/Banner für diesen Chat.
   const [muted, setMuted] = useState(() => isChatMuted(chatId));
   const [showContactDetail, setShowContactDetail] = useState(false);
@@ -2194,6 +2208,24 @@ export default function ChatScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deepLinkMessageId, messages.length]);
 
+  /** 3384 — from „Markierte Nachrichten" back to the message, with the same highlight as a deep link. */
+  const jumpToMessage = (id: string) => {
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedMsgId(id);
+      setTimeout(() => setHighlightedMsgId((h) => (h === id ? null : h)), 1800);
+    }, 50);
+  };
+  /** A marked message as one line: its text, or what it is. */
+  const markedLine = (m: StoredMessage): string => {
+    const kind = reportKindOf(m);
+    if (kind === 'text') return m.text;
+    const word = t(`chat.report.kind.${kind}`);
+    return m.text && kind !== 'voice' ? `${word} · ${m.text}` : word;
+  };
+
   // ── Senden ─────────────────────────────────────────────────────────────────
 
   const handleSendMessage = async () => {
@@ -2567,6 +2599,7 @@ export default function ChatScreen({
             onClick: () => { setShowSearch(true); setTimeout(() => searchInputRef.current?.focus(), 100); },
           },
           { id: "media", label: t('chat.menu.media'), icon: FolderOpen, onClick: () => setShowMediaGallery(true) },
+          { id: "marked", label: t('chat.menu.marked'), icon: Bookmark, onClick: () => setShowMarked(true) },
           {
             id: "mute",
             label: muted ? t('chat.menu.unmute') : t('chat.menu.mute'),
@@ -2633,6 +2666,44 @@ export default function ChatScreen({
               <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.close")}>
                 <X size={18} aria-hidden="true" />
               </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 3384 — „Markierte Nachrichten": oldest first, each with its date; a tap jumps to it in the chat. */}
+      <AnimatePresence>
+        {showMarked && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-30 bg-background flex flex-col"
+          >
+            <div className="px-4 py-3 flex items-center gap-3 border-b border-line">
+              <button onClick={() => setShowMarked(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
+                <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
+              </button>
+              <h3 className="text-base font-bold text-fg">{t('chat.menu.marked')}</h3>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+              {(() => {
+                const list = messages.filter((m) => marks.has(m.id));
+                if (!list.length) return <p className="text-fg-muted text-sm text-center mt-12">{t('chat.marked.empty')}</p>;
+                return list.map((m) => (
+                  <div key={m.id} className={`flex flex-col ${m.sender === 'me' ? 'items-end' : 'items-start'}`}>
+                    <p className="text-[11px] text-fg-muted mb-1">{messageWhen(m)}</p>
+                    <button
+                      type="button"
+                      onClick={() => { setShowMarked(false); jumpToMessage(m.id); }}
+                      className={`max-w-[80%] min-w-0 rounded-2xl px-4 py-2 shadow-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${m.sender === 'me' ? 'bg-accent text-accent-fg rounded-se-none' : 'bg-surface text-fg rounded-ss-none border border-line'}`}
+                    >
+                      {m.sender !== 'me' && groupSenderLabelFor(m) && <span className="block text-[11px] font-semibold opacity-80">{groupSenderLabelFor(m)}</span>}
+                      <span className="block text-[15px] leading-relaxed whitespace-pre-wrap break-words" style={{ overflowWrap: 'anywhere' }}>{markedLine(m)}</span>
+                    </button>
+                  </div>
+                ));
+              })()}
             </div>
           </motion.div>
         )}
@@ -3011,6 +3082,10 @@ export default function ChatScreen({
                       },
                     }]
                   : []),
+                // 3384 — marking: any message, own or not; only this device knows it.
+                marks.has(msg.id)
+                  ? { id: 'unmark', label: t('chat.actions.unmark'), icon: BookmarkX, onClick: () => { setMarked(roomId, msg.id, false); } }
+                  : { id: 'mark', label: t('chat.actions.mark'), icon: Bookmark, onClick: () => { setMarked(roomId, msg.id, true); } },
                 ...(msg.sender === 'me' && !membershipEnded
                   ? [{ id: 'edit', label: t('chat.actions.edit'), icon: Pencil, onClick: () => handleEdit(msg) }]
                   : []),
@@ -3093,6 +3168,7 @@ export default function ChatScreen({
                     // reisst WCAG-AA. Die Kursive unterscheidet es genug.
                     <div className="flex items-center justify-end gap-1 mt-1 opacity-80">
                       {msg.isEdited && <span className="text-[10px] italic me-1">{t('chat.edited')}</span>}
+                      {marks.has(msg.id) && <Bookmark size={10} className="shrink-0" role="img" aria-label={t('chat.marked.aria')} />}
                       <span className="text-[10px]">{formatClockStamp(msg.timestamp)}</span>
                       {/* 1834 (0.1.68): der Zustand der EIGENEN Sendung, direkt
                           hinter der Uhrzeit — nie „gelesen", nie ein Grund, und
@@ -3384,6 +3460,7 @@ export default function ChatScreen({
             canBlock={!!target.deviceId && !isBlocked(target.deviceId)}
             onBlocked={() => { if (!isGroup) onBack(); }}
             onOpenHelp={onOpenHelp}
+            roomId={roomId}
           />
         );
       })()}

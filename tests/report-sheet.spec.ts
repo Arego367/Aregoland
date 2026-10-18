@@ -73,9 +73,8 @@ test('the pencil opens the whole window: 5 ticked, older on demand, title-only r
   await expect(checks).toHaveCount(11);
   for (let i = 0; i < 5; i++) await expect(checks.nth(i)).toHaveAttribute('aria-checked', 'true');
   await expect(dialog.getByText('Diese Nachricht und 5 weitere gehen lesbar an uns.', { exact: false })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Ältere Nachrichten zeigen (3)' }).click();
-  await expect(checks).toHaveCount(14);
-  await expect(checks.nth(0)).toHaveAttribute('aria-checked', 'false');
+  // 3384af: each row with its date as a date, never „Heute".
+  await expect(checks.nth(0)).toContainText(/\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/);
   // The explaining lines went to the manual (3384ab).
   await expect(dialog.getByText('Kann dir dann nicht mehr schreiben oder anrufen.')).toHaveCount(0);
   // 3384v: in the scroll column the switch rows keep their content's height — nothing runs over their
@@ -97,6 +96,73 @@ test('the pencil opens the whole window: 5 ticked, older on demand, title-only r
   await dialog.locator('footer').getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Meldung bearbeiten' })).toBeVisible();
+});
+
+test('„Weitere aus dem ganzen Chat wählen": the chat in a selection state, pills, any message, back with the choice', async ({ page }) => {
+  const sent: Sent[] = [];
+  await page.route('**/support/report', async (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: '9'.repeat(32) }) });
+  });
+  await page.goto('/');
+  await mountSheet(page);
+  await openFull(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Weitere aus dem ganzen Chat wählen' }).click();
+  const pick = page.getByRole('dialog', { name: 'Weitere aus dem ganzen Chat wählen' });
+  // The reported one and the 5 before.
+  await expect(pick.getByText('6 ausgewählt')).toBeVisible();
+  await expect(pick.getByRole('checkbox')).toHaveCount(9);
+  await expect(pick.getByRole('checkbox', { name: /Du bist dumm/ })).toBeInViewport();
+  await pick.getByRole('button', { name: 'Keine' }).click();
+  await expect(pick.getByText('1 ausgewählt')).toBeVisible();
+  await pick.getByRole('button', { name: 'Letzte 5' }).click();
+  await expect(pick.getByText('6 ausgewählt')).toBeVisible();
+  // Any message, years back: the oldest one too.
+  await pick.getByRole('checkbox', { name: /Nachricht 1\b/ }).click();
+  await expect(pick.getByText('7 ausgewählt')).toBeVisible();
+  // X goes back without the change.
+  await pick.getByRole('button', { name: 'Abbrechen' }).click();
+  let dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: /Nachricht 1\b/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Weitere aus dem ganzen Chat wählen' }).click();
+  await page.getByRole('dialog', { name: 'Weitere aus dem ganzen Chat wählen' }).getByRole('checkbox', { name: /Nachricht 1\b/ }).click();
+  await page.getByRole('dialog', { name: 'Weitere aus dem ganzen Chat wählen' }).getByRole('button', { name: 'Fertig' }).click();
+  dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: /Nachricht 1\b/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByText('Diese Nachricht und 6 weitere gehen lesbar an uns.', { exact: false })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Meldung senden' }).click();
+  await expect(dialog.getByText('Danke. Deine Meldung ist bei uns.')).toBeVisible();
+  expect(sent[0].messages.map((m) => m.text)).toEqual(['Nachricht 1', 'Nachricht 4', 'Nachricht 5', 'Nachricht 6', 'Nachricht 7', 'Nachricht 8', 'Du bist dumm']);
+});
+
+test('marking in the chat: „Markieren", the bookmark, „Markierte Nachrichten" jumps back', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/report-sheet.mount.ts');
+    await m.mountChat(true);
+  });
+  const chat = page.locator('#report-host');
+  const bubble = chat.locator('[data-msg-id="h2"]');
+  await bubble.getByText('Zweite').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Markieren' }).click();
+  await expect(bubble.getByRole('img', { name: 'Markiert' })).toBeVisible();
+  // Only this device: the mark lives in local storage, nothing was sent.
+  await bubble.getByText('Zweite').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Markierung entfernen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await chat.getByRole('button', { name: 'Menü', exact: true }).last().click();
+  await page.getByRole('menuitem', { name: 'Markierte Nachrichten' }).click();
+  await expect(chat.getByRole('heading', { name: 'Markierte Nachrichten' })).toBeVisible();
+  await expect(chat.getByText('17.10.2026, ', { exact: false })).toBeVisible();
+  await chat.getByRole('button', { name: 'Zweite' }).click();
+  await expect(bubble).toHaveClass(/ring-warning/);
+  // Unmarked, the page is empty.
+  await bubble.getByText('Zweite').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Markierung entfernen' }).click();
+  await expect(bubble.getByRole('img', { name: 'Markiert' })).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Menü', exact: true }).last().click();
+  await page.getByRole('menuitem', { name: 'Markierte Nachrichten' }).click();
+  await expect(chat.getByText('Noch nichts markiert.')).toBeVisible();
 });
 
 test('„Einstellungen fürs Melden" from the gear: switched off, the quick send takes nothing before and keeps no copy', async ({ page }) => {
@@ -247,6 +313,7 @@ test('a sent report is kept with its ticket; a PIN set under the settings then a
   });
   await page.goto('/');
   await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.seedJonasChat(); });
   await mountSheet(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Meldung senden' }).click();
@@ -281,6 +348,13 @@ test('a sent report is kept with its ticket; a PIN set under the settings then a
   await host.getByRole('checkbox', { name: 'Beleidigung oder Belästigung' }).click();
   await host.getByLabel('Möchtest du noch etwas sagen? (freiwillig)').fill('Seit Wochen.');
   await host.getByRole('checkbox', { name: /Nachricht 4/ }).click();
+  // 3384af: one more from the whole chat, through the selection state.
+  await host.getByRole('button', { name: 'Weitere aus dem ganzen Chat wählen' }).click();
+  const pick = page.getByRole('dialog', { name: 'Weitere aus dem ganzen Chat wählen' });
+  await expect(pick.getByText('5 ausgewählt')).toBeVisible();
+  await pick.getByRole('checkbox', { name: /Nachricht 2\b/ }).click();
+  await pick.getByRole('button', { name: 'Fertig' }).click();
+  await expect(host.getByRole('checkbox', { name: /Nachricht 2\b/ })).toHaveAttribute('aria-checked', 'true');
   await host.getByRole('button', { name: 'Änderung an uns senden' }).click();
   await expect(host.getByText('Ergänzt', { exact: true })).toBeVisible();
   await expect(host.getByText(/· an uns gesendet$/)).toBeVisible();
@@ -288,7 +362,7 @@ test('a sent report is kept with its ticket; a PIN set under the settings then a
   expect(amends[0].ticket).toBe('d'.repeat(32));
   expect(amends[0].reasons).toEqual(['insult']);
   expect(amends[0].note).toBe('Seit Wochen.');
-  expect((amends[0].messages as Array<{ text: string }>).map((m) => m.text)).toEqual(['Nachricht 5', 'Nachricht 6', 'Nachricht 7', 'Nachricht 8', 'Du bist dumm']);
+  expect((amends[0].messages as Array<{ text: string }>).map((m) => m.text)).toEqual(['Nachricht 2', 'Nachricht 5', 'Nachricht 6', 'Nachricht 7', 'Nachricht 8', 'Du bist dumm']);
   expect(amends[0]).not.toHaveProperty('media');
 });
 

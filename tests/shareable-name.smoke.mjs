@@ -220,6 +220,8 @@ const STAYS = {
     "Meldung an Aregoland (3375bi) — der Absender einer gemeldeten Nachricht, wie dieses Gerät ihn zeigt; geht an uns, nie an einen anderen Menschen.",
   "src/app/lib/report-send.ts|ReportItem.name":
     "Meldung an Aregoland bzw. gespeicherte Meldung (3375bi/bj) — an uns oder auf diesem Gerät, nie zu einem anderen Menschen.",
+  "src/app/lib/report-send.ts|messages.name":
+    "„Änderung an uns senden“ (3384, postReportAmend) — die Nachrichten einer gesendeten Meldung, wie sie jetzt stehen; geht an uns auf dasselbe Ticket, nie zu einem anderen Menschen.",
   "src/app/lib/saved-reports.ts|SavedReportMessage.name":
     "Gespeicherte Meldung (3375bj) — versiegelt auf diesem Gerät, reist nirgendwohin; gesendet wird sie über report-send.ts an uns.",
   "src/app/auth/contacts.ts|StoredContact.displayName":

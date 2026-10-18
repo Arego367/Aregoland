@@ -318,26 +318,62 @@ export async function markSavedReportSent(id: string, ticket: string | null, at 
 }
 
 /**
- * 3384 — „Meldung ergänzen": new reasons and note, and the messages that stay
+ * 3384 — „Meldung ergänzen": new reasons and note, the messages that stay
  * (`keep[i]` for `messages[i]`; an unticked one leaves the copy with its
- * original). The proof is taken anew — it named what was kept before, and a
- * check of the changed copy against it would read „weicht ab". Returns the
- * report as it stands now, or null when it is gone.
+ * original) and messages added from the whole chat (`add`, with their
+ * originals — kept like at saving, the list stays in the chat's order). The
+ * proof is taken anew — it named what was kept before, and a check of the
+ * changed copy against it would read „weicht ab". Returns the report as it
+ * stands now, or null when it is gone.
  */
 export async function amendSavedReport(
   id: string,
-  change: { reasons: ReadonlyArray<ReportReason>; note: string; keep: ReadonlyArray<boolean> },
+  change: {
+    reasons: ReadonlyArray<ReportReason>;
+    note: string;
+    keep: ReadonlyArray<boolean>;
+    add?: ReadonlyArray<ReportItem>;
+    alIdOf?: (deviceId: string | null) => string | null;
+    reporterAlId?: string | null;
+  },
 ): Promise<SavedReport | null> {
+  const before = await getSavedReport(id);
+  if (!before) return null;
+  // The added originals are sealed first, numbered after every medium the report ever kept.
+  let n = before.messages.reduce((x, m) => Math.max(x, m.media?.n ?? 0), 0);
+  const media: MediaRow[] = [];
+  const added: SavedReportMessage[] = [];
+  for (const it of change.add ?? []) {
+    let kept: SavedReportMessage["media"] = null;
+    if (it.kind !== "text" && it.blob) {
+      n += 1;
+      const key = `${id}/${n}`;
+      const mime = it.mime || it.blob.type || "application/octet-stream";
+      media.push({ key, reportId: id, mime, blob: await sealBlob(it.blob, aadMedia(key)) });
+      kept = { n, mime, fileName: it.fileName ?? null, size: it.blob.size };
+    }
+    added.push({
+      mine: it.mine, name: it.name, deviceId: it.deviceId,
+      alId: it.mine ? change.reporterAlId ?? before.reporter.alId : change.alIdOf?.(it.deviceId) ?? null,
+      at: it.at, kind: it.kind, text: it.text, reported: false, media: kept, missing: it.kind !== "text" && !it.blob,
+    });
+  }
+  if (media.length) await tx([MEDIA], "readwrite", (t) => { for (const m of media) t.objectStore(MEDIA).put(m); });
   let dropped: number[] = [];
   const next = await updateSaved(id, (rep) => {
-    const messages = rep.messages.filter((_, i) => change.keep[i] !== false);
+    const stay = rep.messages.filter((_, i) => change.keep[i] !== false);
     dropped = rep.messages.filter((m, i) => change.keep[i] === false && m.media).map((m) => m.media!.n);
+    const messages = [...stay, ...added].sort((a, b) => a.at - b.at);
     return { ...rep, reasons: [...change.reasons], note: change.note.trim(), messages, proof: null, amendedAt: Date.now(), amendSentAt: null };
   });
-  if (next && dropped.length) {
-    await tx([MEDIA], "readwrite", (t) => { for (const n of dropped) t.objectStore(MEDIA).delete(`${id}/${n}`); });
+  if (!next) {
+    if (media.length) await tx([MEDIA], "readwrite", (t) => { for (const m of media) t.objectStore(MEDIA).delete(m.key); });
+    return null;
   }
-  return next ? ensureSavedReportProof(next).catch(() => next) : null;
+  if (dropped.length) {
+    await tx([MEDIA], "readwrite", (t) => { for (const d of dropped) t.objectStore(MEDIA).delete(`${id}/${d}`); });
+  }
+  return ensureSavedReportProof(next).catch(() => next);
 }
 
 /** The change of a sent report went to us. */

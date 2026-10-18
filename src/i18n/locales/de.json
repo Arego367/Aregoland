@@ -1474,7 +1474,8 @@
       "block": "Blockieren",
       "deleteContact": "Kontakt löschen",
       "report": "Melden",
-      "reportGroup": "Gruppe melden"
+      "reportGroup": "Gruppe melden",
+      "marked": "Markierte Nachrichten"
     },
     "actions": {
       "reply": "Antworten",
@@ -1483,7 +1484,9 @@
       "deleteForMe": "Für mich löschen",
       "deleteForBoth": "Für beide löschen",
       "resend": "Erneut senden",
-      "report": "Nachricht melden"
+      "report": "Nachricht melden",
+      "mark": "Markieren",
+      "unmark": "Markierung entfernen"
     },
     "delivery": {
       "inDelivery": "in Zustellung",
@@ -1607,8 +1610,6 @@
       "earlierLabel": "Nachrichten davor mitschicken",
       "messagesLabel": "Nachrichten mitschicken",
       "you": "Du",
-      "showOlder_one": "Ältere Nachrichten zeigen ({{count}})",
-      "showOlder_other": "Ältere Nachrichten zeigen ({{count}})",
       "readableMessage_zero": "Diese Nachricht geht lesbar an uns. Sonst nichts aus eurem Chat.",
       "readableMessage_one": "Diese Nachricht und {{count}} weitere gehen lesbar an uns. Sonst nichts aus eurem Chat.",
       "readableMessage_other": "Diese Nachricht und {{count}} weitere gehen lesbar an uns. Sonst nichts aus eurem Chat.",
@@ -1661,7 +1662,16 @@
       "edit": "Meldung bearbeiten",
       "settings": "Einstellungen fürs Melden",
       "sentAmendable": "Dort kannst du sie auch noch ergänzen.",
-      "savedWhereAmend": "Du findest die Meldung unter Hilfe › Meine Anliegen › Weitere Anliegen und kannst sie dort jederzeit ergänzen oder an uns senden."
+      "savedWhereAmend": "Du findest die Meldung unter Hilfe › Meine Anliegen › Weitere Anliegen und kannst sie dort jederzeit ergänzen oder an uns senden.",
+      "pickMore": "Weitere aus dem ganzen Chat wählen",
+      "pickCount": "{{count}} ausgewählt",
+      "pickLast5": "Letzte 5",
+      "pickMarked": "Markierte ({{count}})",
+      "pickNone": "Keine"
+    },
+    "marked": {
+      "aria": "Markiert",
+      "empty": "Noch nichts markiert."
     }
   },
   "people": {
