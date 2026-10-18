@@ -97,7 +97,7 @@ async function main() {
   }) : null;
   if (cfg.publicPage && !publicPage) log('[daemon] PUBLIC_PAGE_PORT set, but this node is scoped to rooms — no public page');
   const pageServer = publicPage
-    ? await startPublicPageServer({ publicPage, port: cfg.publicPage.port, host: cfg.publicPage.host, assetsDir: cfg.publicPage.assetsDir, log })
+    ? await startPublicPageServer({ publicPage, port: cfg.publicPage.port, host: cfg.publicPage.host, assetsDir: cfg.publicPage.assetsDir, tls: cfg.publicPage.tls, log })
     : null;
 
   const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id });

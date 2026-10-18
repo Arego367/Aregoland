@@ -104,7 +104,16 @@ export function loadConfig() {
   // operator's TLS proxy in front of it carries `PUBLIC_PAGE_URL`, the https
   // address visitors use (as for the SFU's `LIVEKIT_URL`). `PUBLIC_PAGE_ASSETS`
   // holds the public page build (public.html, assets/).
+  // 3400w: `PUBLIC_PAGE_TLS_CERT` + `PUBLIC_PAGE_TLS_KEY` (PEM files) make the
+  // listener speak TLS itself — for a proxy on ANOTHER machine that pins this
+  // certificate (the Aregoland house: the app server's nginx → KZ). Both or
+  // neither; one alone is a mistake and stops the start.
   const pagePort = envNumber('PUBLIC_PAGE_PORT', 0) | 0;
+  const tlsCert = process.env.PUBLIC_PAGE_TLS_CERT ? String(process.env.PUBLIC_PAGE_TLS_CERT) : null;
+  const tlsKey = process.env.PUBLIC_PAGE_TLS_KEY ? String(process.env.PUBLIC_PAGE_TLS_KEY) : null;
+  if (!!tlsCert !== !!tlsKey) {
+    throw new Error('PUBLIC_PAGE_TLS_CERT und PUBLIC_PAGE_TLS_KEY gehören zusammen — beide setzen oder keins');
+  }
   const pageUrl = process.env.PUBLIC_PAGE_URL ? String(process.env.PUBLIC_PAGE_URL).replace(/\/+$/, '') : null;
   if (pageUrl && !/^https:\/\/[^/\s]+$/.test(pageUrl)) {
     throw new Error(`PUBLIC_PAGE_URL muss eine https-Adresse ohne Pfad sein, hat ${pageUrl}`);
@@ -115,6 +124,7 @@ export function loadConfig() {
         host: String(process.env.PUBLIC_PAGE_HOST ?? '0.0.0.0'),
         url: pageUrl,
         assetsDir: resolve(process.env.PUBLIC_PAGE_ASSETS ?? resolve(__dirname, 'public-page')),
+        tls: tlsCert ? { certFile: resolve(tlsCert), keyFile: resolve(tlsKey) } : null,
       }
     : null;
   return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage };

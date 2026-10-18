@@ -19,7 +19,9 @@
 // Run:  node daemon/public-page.smoke.mjs
 
 import Database from 'better-sqlite3';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { get as httpsGet } from 'https';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createPublicPage, startPublicPageServer, pageProofCanonical, REPORT_LIMIT } from './public-page.js';
@@ -175,6 +177,22 @@ frames.length = 0;
 ok(await page.requestFromFounder() === 1 && frames[0]?.type === 'node_report_send' && frames[0].target_user_id === founderDevice, 'the node asks the founder\'s devices for the page when its line comes up');
 const ask = await openSealed(founder.priv, founderDevice, frames[0].enc);
 ok(ask?.kind === 'public-site' && ask.op === 'request' && ask.space_id === SPACE_ID, 'the ask is sealed to the founder and says what it wants');
+
+// 3400w — the same door over TLS, for a proxy on another machine that pins the certificate.
+const tlsDir = mkdtempSync(join(tmpdir(), 'page-tls-'));
+execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '1', '-subj', '/CN=kz-node-page.intern',
+  '-addext', 'subjectAltName=DNS:kz-node-page.intern', '-keyout', join(tlsDir, 'key.pem'), '-out', join(tlsDir, 'cert.pem')], { stdio: 'ignore' });
+const tlsServer = await startPublicPageServer({ publicPage: page, port: 0, host: '127.0.0.1', assetsDir: assets, tls: { certFile: join(tlsDir, 'cert.pem'), keyFile: join(tlsDir, 'key.pem') } });
+const tlsRoot = await new Promise((done, fail) => {
+  httpsGet({ host: '127.0.0.1', port: tlsServer.address().port, path: '/public-root', servername: 'kz-node-page.intern', ca: readFileSync(join(tlsDir, 'cert.pem')) }, (r) => {
+    let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => done(JSON.parse(b)));
+  }).on('error', fail);
+});
+ok(tlsRoot.slug === 'musterhaus', 'with a certificate the page answers over TLS (the pinned certificate is accepted)');
+const plainRefused = await fetch(`http://127.0.0.1:${tlsServer.address().port}/public-root`).then(() => false, () => true);
+ok(plainRefused, '… and plain HTTP gets no page there');
+tlsServer.close();
+rmSync(tlsDir, { recursive: true, force: true });
 
 await page.handleFrame(await frame({ kind: 'public-site', op: 'withdraw', space_id: SPACE_ID, ts: '2026-10-18T13:00:00Z' }));
 ok((await get('/public-space/musterhaus')).status === 404 && (await get('/public-root').then((r) => r.json())).slug === '', 'a withdrawn page is gone');

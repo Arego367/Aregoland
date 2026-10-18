@@ -39,6 +39,7 @@
 // hour, not per person.
 
 import { createServer } from 'http';
+import { createServer as createTlsServer } from 'https';
 import { createHash, randomUUID } from 'crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { extname, resolve, sep } from 'path';
@@ -464,9 +465,10 @@ function readBodyLimited(req, max) {
 
 /**
  * The page's HTTP door. `assetsDir` holds the public page build (public.html,
- * assets/); without it the data routes still answer and `/` says so.
+ * assets/); without it the data routes still answer and `/` says so. With
+ * `tls` ({ certFile, keyFile }, 3400w) the same door speaks HTTPS.
  */
-export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', assetsDir = null, log = () => {} }) {
+export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', assetsDir = null, tls = null, log = () => {} }) {
   const root = assetsDir && existsSync(assetsDir) ? realpathSync(assetsDir) : null;
   if (!root) log(`[page] no page files at ${assetsDir ?? '(unset)'} — only data, iCal and reports answer`);
 
@@ -495,7 +497,7 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
     json(res, 404, { error: 'not_found' });
   }
 
-  const server = createServer(async (req, res) => {
+  const handle = async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://node.invalid');
       const path = url.pathname;
@@ -555,10 +557,13 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
       if (!res.headersSent) json(res, 500, { error: 'internal' });
       else res.end();
     }
-  });
+  };
+  const server = tls
+    ? createTlsServer({ cert: readFileSync(tls.certFile), key: readFileSync(tls.keyFile) }, handle)
+    : createServer(handle);
   return new Promise((resolveStart) => {
     server.listen(port, host, () => {
-      log(`[page] public page on ${host}:${server.address().port}`);
+      log(`[page] public page on ${tls ? 'https' : 'http'}://${host}:${server.address().port}`);
       resolveStart(server);
     });
   });
