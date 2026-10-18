@@ -1,0 +1,11 @@
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -1313,7 +1313,7 @@
+       if (!hasPrivacyConsent() && onboardingDue()) {
+         setAwaitingConsent(true);
+         setShowOnboarding(true);
+-        await whenPrivacyConsent();
++        /* mutant 3412: the start no longer waits for the consent */
+         if (cancelled) return;
+       }
+ 

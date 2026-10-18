@@ -9,7 +9,6 @@ import { isGroupId, subscribeGroupMembersChanged } from "@/app/lib/menschen-grou
 import { groupMemberRoomIds } from "@/app/lib/group-member-rooms";
 import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 import { initIdentityContactsSync } from "@/app/lib/identities/identity-contacts";
-import { isChildAccount } from "@/app/lib/child-lock";
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
@@ -75,8 +74,6 @@ import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
 import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { initCloudBackupSources } from "@/app/lib/cloud-backup-sources";
 import { openListening, reportListenSetupFailure } from "@/app/lib/listen-latch";
-import { hasPrivacyConsent } from "@/app/lib/privacy-consent";
-import { subscribeLocalStore } from "@/app/lib/local-store";
 
 /**
  * The surfaces that only appear on an event or a state, loaded with this piece
@@ -340,39 +337,8 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       .then(({ replenishHandshakeKeyPackages }) => replenishHandshakeKeyPackages(identity.deviceId))
       .catch((err) => console.warn('[App] MLS-Handshake-Pool konnte nicht gefüllt werden:', err));
 
-    // Notification-Permission anfordern — NICHT für Kind-Konten (586at):
-    // Kind-Push-Default ist AUS (DSA Art. 28, notif-settings.ts isMasterPushOn =
-    // !isChildAccount()), darum darf ein gelocktes Kind nicht ungefragt den
-    // System-Dialog beim App-Start sehen. Für Kinder kommt die Erlaubnis erst
-    // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
-    // (NotificationsTab) — also nach Verwalter-/Nutzer-Aktion, nicht beim Start.
-    //
-    // 2942: and not before the privacy consent (`hasPrivacyConsent`) — the
-    // system dialog was the first thing a fresh start showed, ahead of the
-    // consent step. Given later, the request follows the moment it is stored.
-    // 2943 (I LOW 7): asked on the next tap, not unprompted — Firefox and
-    // Safari ignore a request without a user gesture (it never showed).
-    // `stopConsentWait` (cleanup) also takes the armed tap listener away.
-    let stopConsentWait: (() => void) | null = null;
-    const askNotificationPermission = () => {
-      if (!('Notification' in window) || Notification.permission !== 'default' || isChildAccount()) return;
-      const askOnce = () => {
-        stopConsentWait = null;
-        if (Notification.permission === 'default') void Notification.requestPermission().catch(() => {});
-      };
-      window.addEventListener('pointerdown', askOnce, { once: true });
-      stopConsentWait = () => window.removeEventListener('pointerdown', askOnce);
-    };
-    if (hasPrivacyConsent()) {
-      askNotificationPermission();
-    } else {
-      stopConsentWait = subscribeLocalStore(() => {
-        if (!hasPrivacyConsent()) return;
-        stopConsentWait?.();
-        stopConsentWait = null;
-        askNotificationPermission();
-      });
-    }
+    // 3412: no notification permission request at start any more — it comes
+    // when a notification feature is used (`notif-permission-ask.ts`).
 
     // 740: noch ausstehende gestaffelte Verbindungs-Timer stoppen, wenn die
     // Identität wechselt/verschwindet — sonst verbänden sie Rooms der alten.
@@ -382,7 +348,6 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       connectsCancelled = true;
       coldStagger?.cancel();
       for (const stagger of watchStaggers) stagger.cancel();
-      stopConsentWait?.();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
       window.removeEventListener("aregoland-contacts-changed", onContactsChanged);
       stopGroupMembersWatch();

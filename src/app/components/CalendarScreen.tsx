@@ -121,7 +121,9 @@ import {
   checkReminders,
   scheduleBlockReminder,
   rescheduleAllTaskNudges,
+  eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
+import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -1629,11 +1631,8 @@ export default function CalendarScreen({
 
   // Schedule reminders via Service Worker on load (events + birthdays + time blocks)
   useEffect(() => {
-    // 586at: Kein ungefragter Permission-Dialog für Kind-Konten beim App-Start.
-    // Kind-Push-Default ist AUS (DSA Art. 28); für Kinder kommt die Erlaubnis erst
-    // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
-    // (NotificationsTab), nicht ungefragt hier beim Laden. Erwachsene unverändert.
-    if (!isChild && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission();
+    // 3412: no permission dialog on opening the calendar any more — it comes
+    // when a reminder is set (`addOrUpdateEvent`, `persistTimeBlockList`).
     events.forEach((ev) => { void scheduleSWReminder(ev); });
     timeBlocks.forEach((tb) => { scheduleBlockReminder(tb).catch(() => {}); });
     // 160b — Task-Nudges beim App-Start nachziehen, damit der 7-Tage-Horizont
@@ -2357,6 +2356,8 @@ export default function CalendarScreen({
     const myDeviceId = loadIdentity()?.deviceId;
     const scope: RecurrenceScope = opts?.scope ?? 'all';
     setDuplicating(false);
+    // 3412: a reminder set is the moment to ask for the notification permission.
+    if (eventHasActiveReminder(ev)) askNotificationPermissionOnUse();
 
     // Helper: dispatch invite events to new invitees.
     // WER den Termin bekommt, steht in `inviteTargets` (1389) — hier und im

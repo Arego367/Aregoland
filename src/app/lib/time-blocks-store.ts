@@ -12,6 +12,7 @@ import { readLocal, writeLocal } from "@/app/lib/local-store";
 import { TIME_BLOCKS_KEY } from "@/app/lib/calendar-keys";
 import { stampUpdatedAt, broadcastBlockUpsert, broadcastBlockRemove } from "@/app/lib/calendar-sync";
 import { cancelBlockReminder, scheduleBlockReminder } from "@/app/lib/reminder-scheduler";
+import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
 
 export const TIME_BLOCKS_CHANGED_EVENT = "aregoland-calendar-time-blocks-changed";
 
@@ -96,5 +97,8 @@ export function persistTimeBlockList(next: TimeBlock[]): TimeBlock[] {
   for (const block of stamped) {
     cancelBlockReminder(block.id).then(() => scheduleBlockReminder(block)).catch(() => {});
   }
+  // 3412: a block that now carries a reminder is the moment to ask for the
+  // notification permission — not the start.
+  if (stamped.some((b) => b !== prevById.get(b.id) && (b.reminders?.length ?? 0) > 0)) askNotificationPermissionOnUse();
   return stamped;
 }

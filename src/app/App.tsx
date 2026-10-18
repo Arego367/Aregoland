@@ -258,6 +258,7 @@ import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
+import { hasPrivacyConsent, whenPrivacyConsent } from "@/app/lib/privacy-consent";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
@@ -401,6 +402,9 @@ export default function App() {
   // eine Tür ist (EUDI oder Verwalter). Beim Boot gesetzt — nicht für bereits
   // verifizierte Konten und nicht für schon gekoppelte Kind-Konten.
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // 3412: the boot holds the identity back until the privacy consent; the
+  // welcome path shows the consent step meanwhile.
+  const [awaitingConsent, setAwaitingConsent] = useState(false);
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
   const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
@@ -1298,8 +1302,24 @@ export default function App() {
       if (await returnToMainNamespace() === 'switched') { window.location.reload(); return; }
       if (cancelled) return;
 
+      // 3412: the identity goes into the app only after the privacy consent.
+      // Everything that reaches the server with it — WS login (`user_auth` row,
+      // AL-ID), `/whoami`, the push token, the device sync — hangs on `identity`,
+      // so who stops at the consent screen leaves nothing there. The silent
+      // creation above asks only `/identity/id-taken`, which stores nothing.
+      // Meanwhile the welcome path shows the consent step without an identity
+      // (`awaitingConsent`). An account whose onboarding is through never
+      // waits — also one from before the consent step (535h).
+      if (!hasPrivacyConsent() && onboardingDue()) {
+        setAwaitingConsent(true);
+        setShowOnboarding(true);
+        await whenPrivacyConsent();
+        if (cancelled) return;
+      }
+
       identityRef.current = existing;
       setIdentity(existing);
+      setAwaitingConsent(false);
       // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
       const profiles = ensureProfilesInitialized(existing.deviceId);
       // 3277: Signal stores of profiles no longer on this device (deleted, or
@@ -4197,7 +4217,7 @@ export default function App() {
   // otherwise cover the account-ended notice (`z-[55]`). The two cannot stand at
   // once today (`isOnboardingDone()` is long set on an account that gets a 410),
   // but the visibility of the notice should not rest on that.
-  const zeigtWillkommen = showOnboarding && Boolean(identity) && !appLocked && !accountEnded;
+  const zeigtWillkommen = showOnboarding && (Boolean(identity) || awaitingConsent) && !appLocked && !accountEnded;
   const vollbild = lockOverlayCoversScreen
     ? "lockOverlayCoversScreen"
     : zeigtWillkommen

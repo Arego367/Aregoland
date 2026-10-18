@@ -59,6 +59,13 @@ function isActivePreset(preset: EventReminderPreset | undefined): boolean {
   return typeof preset === "string" && ACTIVE_REMINDER_PRESETS.has(preset);
 }
 
+/** 3412: does this event carry a switched-on reminder (new list or legacy single)? */
+export function eventHasActiveReminder(ev: CalendarEvent): boolean {
+  return ev.reminders && ev.reminders.length > 0
+    ? ev.reminders.some((r) => isActivePreset(r.preset))
+    : isActivePreset(ev.reminder);
+}
+
 function presetOffsetMinutes(preset: EventReminderPreset, customMinutes?: number): number {
   switch (preset) {
     case "10min": return 10;

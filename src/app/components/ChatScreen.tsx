@@ -85,6 +85,7 @@ import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-cal
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
 // Der Emoji-Waehler wird erst beim Antippen des Smiley-Knopfes geholt — er
 // bringt die komplette Emoji-Datenbank mit und gehoert darum nicht ins
 // Start-Buendel. Siehe EmojiPicker.tsx.
@@ -2206,6 +2207,9 @@ export default function ChatScreen({
     // React-Wert wechselt erst beim nächsten Render.
     clearInputDraft();
     clearEditingDraft();
+    // 3412: the first message sent is the moment to ask for the notification
+    // permission (the answer would otherwise come unannounced).
+    askNotificationPermissionOnUse();
 
     if (editingMessageId) {
       setMessages((prev) => prev.map((msg) =>
