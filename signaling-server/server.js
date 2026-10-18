@@ -132,6 +132,8 @@ import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHas
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
 import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
+// 3400: reports about public pages to us, evidence stamps, the age-rating floor.
+import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { loadApnsConfig, sendApns, isApnsProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -897,6 +899,12 @@ function setOwnSpaceFskLevels(spaceId, levels) {
  * entscheidet 1156.)
  */
 function spaceBaseFskLevels(spaceId) {
+  // 3400 (card 0.1.104 ⑨): what is decided below runs through OUR floor last —
+  // when we raised a house's age rating, nothing below it counts, whoever set it.
+  return applyFskFloor(db, spaceId, spaceBaseFskLevelsWithoutFloor(spaceId));
+}
+
+function spaceBaseFskLevelsWithoutFloor(spaceId) {
   // 1714: Die EIGENE Einstellung des Gründers steht ganz vorn.
   //
   // Sie schlägt auch die Hand-Freigabe, und das ist kein Widerspruch zu „die
@@ -1267,6 +1275,9 @@ const RESERVED_URL_SLUGS = new Set([
   'al-id-regeln',
   // 1718: die Nutzungsbedingungen — gleicher Grund, eigene `location =`.
   'nutzungsbedingungen',
+  // 3400: die Prüfseite für gespeicherte Meldungen (card 0.1.104 ⑥) —
+  // public-main.tsx rendert sie vor jeder Frage nach einem Haus.
+  'echtheit',
 ]);
 
 // Die Teilmenge, die auch der Weg VON HAND nicht vergeben darf (1434).
@@ -1298,6 +1309,8 @@ const RESERVED_URL_SLUGS = new Set([
 const SHADOWED_URL_SLUGS = new Set([
   'assets', 'datenschutz', 'impressum', 'konto-loeschen', 'get', 'public-root',
   'al-id-regeln', 'nutzungsbedingungen',
+  // 3400: public-main.tsx answers this path with the check page, never a house.
+  'echtheit',
 ]);
 
 // 1545: Die FORM der automatischen Haus-Adresse — `aregoland.eu/al-h-1001d`.
@@ -3376,6 +3389,8 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_report_proofs_device ON report_proofs(device_id)`);
+  // 3400: evidence stamps (fingerprint + time, nothing else) and our age-rating floor.
+  ensurePageReportTables(db);
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -3677,6 +3692,10 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_nodes_space ON space_nodes(space_id, status)`); } catch {}
+  // 3400u: where the node serves the house's public page (its operator's
+  // https address, `PUBLIC_PAGE_URL`) — named by the node at every `node_auth`.
+  // The page itself lies on the node; we keep only this address (Aras 3400q).
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN page_url TEXT`); } catch {}
   // Audit 248b: durable Setzer-Bindung. Der Widerruf darf nur vom ursprünglichen
   // Claimer ausgehen (der Server hält kein Mitglieder-Roster, kann Gründer/Admin
   // also nicht serverseitig prüfen — gleiche Lage wie beim Anhang-Eigentümer,
@@ -9494,6 +9513,21 @@ function parseNodeSfuInserat(raw) {
   if (!Number.isFinite(threshold) || threshold < 1) threshold = 6; // Default-Schwelle
   threshold = Math.min(Math.floor(threshold), MAX_SPACE_CALL_PARTICIPANTS_SFU);
   return { url, threshold };
+}
+
+/**
+ * 3400u: the node's public page address (`page.url` at `node_auth`, daemon
+ * `PUBLIC_PAGE_URL`) — https, a host, no path, no credentials; else null.
+ */
+function parseNodePageUrl(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.url !== 'string' || raw.url.length > 256) return null;
+  try {
+    const u = new URL(raw.url);
+    if (u.protocol !== 'https:' || u.username || u.password || (u.pathname && u.pathname !== '/') || u.search || u.hash) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
 }
 
 // Liefert das SFU-Inserat eines Space, falls aktuell ein SFU-Knoten online ist
@@ -17236,6 +17270,25 @@ const eudiSandbox = createEudiSandboxVerifier({
     return { raised: applied !== null, level };
   },
 });
+// 3400: built once, on the first request — it needs the admin check, which
+// lives inside the request handler.
+let pageReportRoutesMade = null;
+function pageReportRoutes(checkAdminAuth) {
+  return pageReportRoutesMade ??= createPageReportRoutes({
+    db,
+    readBody,
+    checkAdminAuth,
+    supportForgejo: () => SUPPORT_FORGEJO,
+    randomBytes: nodeRandomBytes,
+    takeRateSlot,
+    founderOf: (spaceId) => getSpaceFounderId(spaceId),
+    // A wake-up only: the founder's app reads the statement with his signed FSK status.
+    tellFounder: (deviceId, frame) => {
+      if (!sendToProvenSessions(deviceId, JSON.stringify(frame), { attest: true })) wakeupTargetDevices(deviceId);
+    },
+  });
+}
+
 const server = createServer(guardHttpHandler(async (req, res) => {
   // 1139: EUDI-Riegel vor JEDE Antwort. Ein Aufruf hier reicht für alle ~840
   // `res.end`-Stellen — sie benutzen alle dasselbe `res`-Objekt, und ein neuer
@@ -17246,6 +17299,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   cors(res);
 
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  // 3400: reports about public pages (without account), evidence stamps and
+  // checks, the age-rating floor (page-report-routes.js). Their own CORS: a
+  // node's page posts here from the house's own address.
+  if (await pageReportRoutes(checkAdminAuth).handle(req, res)) return;
 
   // 3025n: weather through our server (weather-proxy.js). Before the bundle
   // check on purpose: that one logs the request path with its query, and a
@@ -19954,7 +20012,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Alters-Schranke anzeigen und gegen die Konto-FSK prüfen kann.
       // Aufgabe 415: ps.join_identity mitliefern, damit der Anfragende die
       // Beitritts-Anforderung schon in der Suche sieht (analog ps.fsk).
-      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, ps.fsk_levels, ps.join_identity, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
+      // 3400: a house we took out of the search stays out (`space_fsk_floor.delisted`).
+      // 3400u: the page address of the house's house-wide node, if one serves a page.
+      let query = `SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, ps.fsk_levels, ps.join_identity, reg.al_id, (SELECT n.page_url FROM space_nodes n WHERE n.space_id = ps.space_id AND n.status = 'active' AND n.scoped_rooms = '[]' AND n.page_url IS NOT NULL ORDER BY n.last_seen_at DESC LIMIT 1) AS page_url FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1 AND ps.space_id NOT IN (${DELISTED_SPACES_SQL})`;
       const params = [];
 
       // Aufgabe 193d: Alters-Obergrenze als SQL-Vorfilter. 1057c: der Wert ist
@@ -22639,7 +22699,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         spaceSyncRateLimit.set(callerId, recent);
       }
       const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { node_id: nodeId, space_id: spaceId, enc } = JSON.parse(body);
+      const { node_id: nodeId, space_id: spaceId, enc, kind } = JSON.parse(body);
+      // 3400u: `kind: 'site'` — the house's public page for its node (the
+      // founder's app, space-site-node.ts). Stamped `node_site`; the node takes
+      // it from the founder only, and so does this route.
+      const siteFrame = kind === 'site';
       if (typeof nodeId !== 'string' || typeof spaceId !== 'string' || typeof enc !== 'string' || !nodeId || !spaceId || !enc) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'node_id, space_id und enc erforderlich' }));
@@ -22656,7 +22720,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const founderId = getSpaceFounderId(spaceId);
         const fromFounder = !!founderId
           && (callerId === founderId || collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId));
-        const frame = JSON.stringify({ type: 'node_wishes', space_id: spaceId, from: callerId, from_founder: fromFounder, enc });
+        if (siteFrame && !fromFounder) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        }
+        const frame = JSON.stringify({ type: siteFrame ? 'node_site' : 'node_wishes', space_id: spaceId, from: callerId, from_founder: fromFounder, enc });
         let knotenKopien = 0;
         for (const nodeWs of nodeSocketsByNodeId.get(nodeId) ?? []) {
           if (nodeWs.readyState !== 1 || nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
@@ -32733,6 +32802,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
+      // 3400 (3400aj): after we raised the age rating, the founder may set it
+      // higher himself, not below ours — the levels below stand locked in his app.
+      const unterBoden = fskFloorRefusal(db, String(space_id), menge);
+      if (unterBoden) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          ...unterBoden,
+          message: `Aregoland hat die Altersstufe auf ${unterBoden.floor} gesetzt. Darunter geht es erst, wenn wir sie zurücknehmen.`,
+        }));
+        return;
+      }
       const gesetzt = setOwnSpaceFskLevels(String(space_id), menge);
       if (!gesetzt) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -32896,6 +32976,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       fsk_stufen: levels,
       letzter_heartbeat,
       revoked: !!(row && row[1]),
+      // 3400 (card 0.1.104 ⑨, DSA Art. 17): our statement when we raised the
+      // age rating — to the founder only, and never who reported.
+      aregoland_floor: aregolandFskFloor(db, spaceId),
     }));
     return;
   }
@@ -34655,6 +34738,8 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'space_node_registered', 'space_node_revoked', 'space_founder_transfer',
   // 2702fh — a moderating node's sealed Wünsche packet: built only by the node_wishes_send handler.
   'node_wishes',
+  // 3400 — a node's sealed page report to the founder: built only by the node_report_send handler.
+  'node_report',
   // 3301 (F6): the answers to a second identity's proof on a line.
   'auth_identity_ok', 'auth_identity_error',
 ]);
@@ -36485,10 +36570,11 @@ wss.on('connection', (ws, req) => {
         if (!nodeSocketsBySpaceId.has(node.space_id)) nodeSocketsBySpaceId.set(node.space_id, new Set());
         nodeSocketsBySpaceId.get(node.space_id).add(ws);
         // last_seen_at touchen — sichtbar in Sub-c-Knoten-Liste als Online-Marker
+        // 3400u: and the page address the node names now (null when it serves none).
         try {
           db.run(
-            `UPDATE space_nodes SET last_seen_at = ? WHERE id = ?`,
-            [new Date().toISOString(), node.id]
+            `UPDATE space_nodes SET last_seen_at = ?, page_url = ? WHERE id = ?`,
+            [new Date().toISOString(), parseNodePageUrl(msg.page), node.id]
           );
         } catch {}
         ws.send(JSON.stringify({
@@ -36571,6 +36657,37 @@ wss.on('connection', (ws, req) => {
       // the app's inbox gate takes `node_wishes` only as a server frame.
       const delivered = sendToProvenSessions(target, out, { attest: true });
       hausRelay.count('node_wishes', out.length, delivered ? 1 : 0); // 3217ce
+      if (!delivered) wakeupTargetDevices(target);
+      return;
+    }
+
+    // ── 3400: a node passes a page report (or its ask for the page) to the founder ─
+    //
+    // `{ type:'node_report_send', target_user_id, space_id, enc }` from an
+    // authenticated node socket: a visitor's report about the house's public
+    // page, sealed by the node to ONE device of the founder (daemon/
+    // public-page.js). Same bolts as `node_wishes_send` — active, house-wide,
+    // its own house — and the target must be the FOUNDER's device (account
+    // level): a page report is for him alone. The founder gets
+    // `{ type:'node_report', space_id, node_id, enc }`, node and house stamped
+    // by the server. Offline: a wake-up, no buffer — the node keeps the
+    // reports and sends them again when the founder asks.
+    if (msg.type === 'node_report_send') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const target = typeof msg.target_user_id === 'string' ? msg.target_user_id : '';
+      if (!spaceId || !target || typeof msg.enc !== 'string' || !msg.enc || msg.enc.length > 64 * 1024) return;
+      if (spaceId !== nodeSession.space_id) return;
+      const node = findNodeById(nodeSession.node_id);
+      if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
+      const founderId = getSpaceFounderId(spaceId);
+      const isFounderDevice = !!founderId
+        && (target === founderId || collectPermittedAccountDeviceIds(target).some(id => String(id) === founderId));
+      if (!isFounderDevice) return;
+      const out = JSON.stringify({ type: 'node_report', space_id: spaceId, node_id: nodeSession.node_id, enc: msg.enc });
+      const delivered = sendToProvenSessions(target, out, { attest: true });
+      hausRelay.count('node_report', out.length, delivered ? 1 : 0);
       if (!delivered) wakeupTargetDevices(target);
       return;
     }

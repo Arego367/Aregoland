@@ -142,16 +142,25 @@ ok(rep.status === 202, 'a report without account is taken (202)');
 ok(frames.length === 1 && frames[0].type === 'node_report_send' && frames[0].target_user_id === founderDevice, 'it goes sealed to the founder device only');
 const opened = await openSealed(founder.priv, founderDevice, frames[0].enc);
 ok(opened?.kind === 'public-report' && opened.report.target.id === 'willkommen' && opened.report.reasons.join() === 'copyright', 'the founder opens it; reasons cleaned');
+ok(opened?.report.quote === 'Hallo\nWillkommen', 'the report carries the words of the reported Bereich');
 ok(opened.report.good_faith === true && opened.report.contact === 'a@example.org', 'good faith and contact as given');
 ok(!JSON.stringify(opened).includes('127.0.0.1') && !/"ip"/i.test(JSON.stringify(opened)), 'no address in the report');
 ok(!(await openSealed(node.priv, NODE_ID, frames[0].enc)), 'nobody but the founder device opens it');
 ok((await post({ target: { kind: 'file', id: 'scdl-nope' } })).status === 400, 'an unknown target is refused');
+ok((await post({ target: { kind: 'block', id: 'ausgedacht' } })).status === 400, 'a Bereich the page does not have is refused');
+frames.length = 0;
+const recht = await post({ target: { kind: 'block', id: 'recht', title: 'Rechtliches' } });
+const rechtOpened = frames[0] ? await openSealed(founder.priv, founderDevice, frames[0].enc) : null;
+ok(recht.status === 202 && rechtOpened?.report.target.id === 'recht' && rechtOpened.report.target.title === 'Rechtliches', '„Rechtliches“ can be reported, with its title');
+ok(recht.headers.get('access-control-allow-origin') === '*', 'the form answers any origin (the app sends from its own)');
+const pre = await get('/report', { method: 'OPTIONS', headers: { Origin: 'https://app.aregoland.eu', 'Access-Control-Request-Method': 'POST' } });
+ok(pre.status === 204 && pre.headers.get('access-control-allow-methods')?.includes('POST'), 'the preflight is answered');
 ok((await post({ contact: 'kein mail' })).status === 400, 'a contact that is no e-mail is refused');
 ok((await post({})).status === 202, 'nothing is required');
 
 frames.length = 0;
 await page.handleFrame(await frame({ kind: 'public-site', op: 'reports', space_id: SPACE_ID, ts: '2026-10-18T11:30:00Z' }));
-ok(frames.length === 2, 'the founder asks again and gets every kept report');
+ok(frames.length === 3, 'the founder asks again and gets every kept report');
 
 let last = 0;
 for (let i = 0; i < REPORT_LIMIT.max; i++) last = (await post({ note: `n${i}` })).status;
@@ -161,6 +170,11 @@ ok((await post({ note: 'later' })).status === 202, 'an hour later it takes again
 clock += 91 * 24 * 60 * 60 * 1000;
 await post({ note: 'much later' });
 ok(page.status().reports === 1, 'reports leave after 90 days');
+
+frames.length = 0;
+ok(await page.requestFromFounder() === 1 && frames[0]?.type === 'node_report_send' && frames[0].target_user_id === founderDevice, 'the node asks the founder\'s devices for the page when its line comes up');
+const ask = await openSealed(founder.priv, founderDevice, frames[0].enc);
+ok(ask?.kind === 'public-site' && ask.op === 'request' && ask.space_id === SPACE_ID, 'the ask is sealed to the founder and says what it wants');
 
 await page.handleFrame(await frame({ kind: 'public-site', op: 'withdraw', space_id: SPACE_ID, ts: '2026-10-18T13:00:00Z' }));
 ok((await get('/public-space/musterhaus')).status === 404 && (await get('/public-root').then((r) => r.json())).slug === '', 'a withdrawn page is gone');

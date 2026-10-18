@@ -311,6 +311,8 @@ export const EXPORT_TABELLEN = {
     spalten: ['fingerprint', 'al_id', 'device_id', 'confirmed_at'],
     weggelassen: {},
   },
+  // 3400 — a copy of a report saved WITHOUT an account: only its fingerprint and the time.
+  evidence_stamps: { nicht_im_export: 'Prüfwerte von Meldungen, die jemand ohne Konto als Datei gespeichert hat, mit der Zeit — ohne jede Kennung und ohne Inhalt; hier steht nichts über einen Menschen (3400).' },
   // 2729aa — per day the number of tickets and the most from one person, without any identity.
   bedienung_feedback: { nicht_im_export: 'Zahlen je Tag, Kapitel, Suchwort und Ja/Nein auf „Hast du gefunden, was du suchst?“ ohne jede Kennung — hier steht nichts über einen Menschen (3295o).' },
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
@@ -436,6 +438,18 @@ export const EXPORT_TABELLEN = {
   // Gründer seinem Haus SELBST gegeben hat, mit UPDATE statt einmalig. Beides
   // steht über IHN — welche Altersstufen er für sein Haus gewählt hat und wann
   // —, also gehört es genauso in die Auskunft und mit demselben `wo`.
+  // 3400 — when WE raised a house's age rating: our statement of reasons (DSA
+  // Art. 17). It is about the founder's house, so it is in his export; the
+  // ticket of the report behind it is the reporter's, not his.
+  space_fsk_floor: {
+    gruppe: 'haus_stufe_von_aregoland',
+    beschreibung: 'Wenn Aregoland die Altersstufe eines deiner Häuser hochgesetzt hat: von welcher auf welche Stufe, wann, der Grund und unsere Begründung.',
+    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
+    spalten: ['space_id', 'level', 'from_level', 'set_at', 'category', 'reason', 'by_report', 'delisted'],
+    weggelassen: {
+      ticket: 'Die Nummer der Meldung, die es ausgelöst hat — sie gehört dem Menschen, der gemeldet hat, nicht dir.',
+    },
+  },
   space_own_fsk: {
     gruppe: 'haus_eigene_stufe',
     beschreibung: 'Die Altersstufen, die du deinen Häusern selbst gegeben hast, und wann.',
@@ -666,8 +680,9 @@ export const EXPORT_TABELLEN = {
       sql: `(${inListe('claimed_by', ctx.geraete)} OR ${inListe('revoked_by', ctx.geraete)})`,
       params: [...ctx.geraete, ...ctx.geraete],
     }),
+    // 3400u: `page_url` — where the node serves the house's public page.
     spalten: ['id', 'space_id', 'public_key', 'label', 'scoped_rooms', 'status',
-      'registered_at', 'last_seen_at', 'revoked_at'],
+      'registered_at', 'last_seen_at', 'revoked_at', 'page_url'],
     weggelassen: {
       claimed_by: 'Kennung — kann ein anderer Mensch sein (nicht jeder Knoten deines Hauses gehört dir). Ob DU ihn beansprucht hast, steht als eigenes Feld dabei.',
       revoked_by: 'Kennung — kann ein anderer Mensch sein. Ob DU ihn zurückgezogen hast, steht als eigenes Feld dabei.',

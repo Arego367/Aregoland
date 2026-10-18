@@ -111,7 +111,14 @@ async function main() {
     log,
     livekit: cfg.livekit,
     pageUrl: publicPage ? cfg.publicPage.url : null,
-    onAuthOk: wishes ? () => wishes.requestFromFounder() : null,
+    // 2702x / 3400u: once the line is up, the node asks the founder for what it
+    // keeps for him — the Wünsche, and the house's public page.
+    onAuthOk: wishes || publicPage
+      ? async () => {
+          if (wishes) await wishes.requestFromFounder();
+          if (publicPage) await publicPage.requestFromFounder();
+        }
+      : null,
   });
   wsClientRef = wsClient;
   wsClient.start();

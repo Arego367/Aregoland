@@ -35,9 +35,14 @@ export const REPORT_REASONS = Object.freeze({
   inappropriate: 'Nacktbilder, Gewalt oder anderes Unangemessenes',
   threat: 'Drohung oder Gefahr',
   mobbing: 'Mobbing',
+  // 3400 — a house's public page: the seventh reason (DSA Art. 16, also from
+  // people without an account who hold the rights).
+  copyright: 'Urheberrecht oder Kopierschutz verletzt',
   other: 'Etwas anderes',
 });
-const TARGET_WORD = Object.freeze({ message: 'Nachricht', person: 'Person', group: 'Gruppe' });
+// 3400 — `space`: a house, reported to US for a platform matter (its age
+// rating). Its page lies on the house's node, not with us (3400q).
+const TARGET_WORD = Object.freeze({ message: 'Nachricht', person: 'Person', group: 'Gruppe', space: 'Haus' });
 const KIND_WORD = Object.freeze({ text: '', photo: 'Foto', voice: 'Sprachnachricht', video: 'Video', file: 'Datei' });
 export const REPORT_NOTE_MAX = 4000;
 export const REPORT_MESSAGE_TEXT_MAX = 4000;
@@ -73,6 +78,121 @@ function deviceIdOf(value) {
   return typeof value === 'string' && DEVICE_ID.test(value) ? value : null;
 }
 
+// ── 3400: a house's public page, as the reporter saw it ─────────────────────
+
+const PAGE_SLUG = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
+const PAGE_HOST = /^[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/;
+const BEREICH_ID = /^[a-z][a-z0-9:_-]{0,39}$/;
+const EMAIL_FORM = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+export const PUBLIC_REPORT_BODY_MAX_BYTES = 32 * 1024;
+/** No account: per page and hour, and over all (3400g: the page's text says „in einer Stunde“). */
+export const PUBLIC_REPORT_LIMITS = Object.freeze({
+  perPage: { max: 30, windowMs: 60 * 60_000 },
+  global: { max: 600, windowMs: 60 * 60_000 },
+});
+
+/**
+ * The page part of a report (src/app/lib/page-report.ts `platformPagePart`):
+ * the address, the house, the node, the second it was seen, the part reported
+ * and its words. Rebuilt field by field; null when it has no form.
+ */
+export function readPagePart(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const host = typeof raw.host === 'string' && PAGE_HOST.test(raw.host) ? raw.host.toLowerCase() : '';
+  let url = '';
+  try {
+    const u = new URL(String(raw.url ?? ''));
+    if (u.protocol === 'https:' || u.protocol === 'http:') url = u.toString().slice(0, 2000);
+  } catch {}
+  if (!host || !url) return null;
+  const t = raw.target && typeof raw.target === 'object' ? raw.target : {};
+  const block = t.kind === 'block' && typeof t.id === 'string' && BEREICH_ID.test(t.id);
+  const seenAt = Number(raw.seen_at);
+  return {
+    url,
+    host,
+    slug: typeof raw.slug === 'string' && PAGE_SLUG.test(raw.slug) ? raw.slug : null,
+    house: oneLine(raw.house, 120),
+    spaceId: typeof raw.space_id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.space_id) ? raw.space_id : null,
+    alHId: typeof raw.al_h_id === 'string' && /^AL-H-[0-9A-Z]{1,16}$/.test(raw.al_h_id) ? raw.al_h_id : null,
+    nodeId: typeof raw.node_id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.node_id) ? raw.node_id : null,
+    seenAt: Number.isFinite(seenAt) && seenAt > 0 && seenAt < 8.64e15 ? seenAt : null,
+    target: block ? { kind: 'block', id: t.id, title: oneLine(t.title, 120) || null } : { kind: 'house', id: null, title: null },
+    quote: clean(raw.quote, REPORT_NOTE_MAX),
+  };
+}
+
+/**
+ * `POST /public-report` — a report from a house's public page by someone
+ * WITHOUT an account (3400x, DSA Art. 16): only the platform matter reaches
+ * us (age rating, and copyright as a notice). Nothing is required; what is
+ * there must have its form. No IP address is read for it.
+ */
+export function readPublicReport(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  const page = readPagePart(payload.page);
+  if (!page) return { ok: false, error: 'invalid_page' };
+  const reasons = [];
+  if (payload.reasons !== undefined) {
+    if (!Array.isArray(payload.reasons) || payload.reasons.length > Object.keys(REPORT_REASONS).length) return { ok: false, error: 'invalid_reasons' };
+    for (const r of payload.reasons) {
+      if (!Object.hasOwn(REPORT_REASONS, r)) return { ok: false, error: 'invalid_reasons' };
+      if (!reasons.includes(r)) reasons.push(r);
+    }
+  }
+  if (typeof payload.note === 'string' && payload.note.length > REPORT_NOTE_MAX * 2) return { ok: false, error: 'text_too_long' };
+  const contact = typeof payload.contact === 'string' ? payload.contact.trim().slice(0, 200) : '';
+  if (contact && !EMAIL_FORM.test(contact)) return { ok: false, error: 'invalid_contact' };
+  return {
+    ok: true,
+    value: {
+      page,
+      reasons,
+      note: clean(payload.note, REPORT_NOTE_MAX),
+      name: reasons.includes('copyright') ? oneLine(payload.name, 200) || null : null,
+      goodFaith: reasons.includes('copyright') && payload.good_faith === true,
+      contact: contact || null,
+      fingerprint: typeof payload.fingerprint === 'string' && /^[0-9a-f]{64}$/.test(payload.fingerprint) ? payload.fingerprint : null,
+    },
+  };
+}
+
+/** The page's lines in an issue — what was seen, where, from which node. */
+function pageLines(page) {
+  const lines = [
+    `Haus: ${page.house || 'ohne Namen'}${page.alHId ? ` (${page.alHId})` : ''}${page.spaceId ? ` · Haus-Kennung ${page.spaceId}` : ''}`,
+    `Seite: ${page.url}`,
+    `Ausgeliefert von: Knoten ${page.host}${page.nodeId ? ` (${page.nodeId})` : ''}`,
+    `Gesehen: ${page.seenAt ? `${utc(page.seenAt)} UTC` : 'unbekannt'}`,
+    `Gemeldet: ${page.target.kind === 'house' ? 'das ganze Haus' : `Bereich „${page.target.title || page.target.id}“`}`,
+    'So sah es aus:',
+  ];
+  lines.push(...(page.quote ? page.quote.split('\n').map((l) => `  ${l}`) : ['  —']));
+  return lines;
+}
+
+/** The issue text of a report without account — every word written here, the person's inside it as data. */
+export function publicReportText(v) {
+  const lines = [
+    'Meldung einer öffentlichen Seite, ohne Konto',
+    ...pageLines(v.page),
+    `Gründe: ${v.reasons.length ? v.reasons.map((r) => REPORT_REASONS[r]).join(', ') : 'keine angegeben'}`,
+    `Notiz: ${v.note ? '' : '—'}`,
+  ];
+  if (v.note) lines.push(v.note);
+  if (v.reasons.includes('copyright')) {
+    lines.push(`Name: ${v.name || '—'}`, `Nach bestem Wissen richtig und vollständig: ${v.goodFaith ? 'ja' : 'nein'}`);
+  }
+  lines.push(`Antwort an: ${v.contact || '— (keine Antwort möglich)'}`);
+  return lines.join('\n');
+}
+
+export function publicReportIssueBody(v, { ticket, proofLine = '' }) {
+  const text = publicReportText(v);
+  const f = fenceFor(text);
+  return `${f}text\n${text}\n${f}\n\nOhne Konto · keine AL-ID\n${ticket ? `Ticket: ${ticket}\n` : ''}${proofLine ? `${proofLine}\n` : ''}`;
+}
+
 /**
  * Reads the body. Nothing is required (0.1.104: a report with no reason, no
  * message and no text is a report) — only what is there must have its form.
@@ -82,7 +202,14 @@ export function readReportPayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
   const t = payload.target;
   if (!t || typeof t !== 'object' || !TARGET_WORD[t.kind]) return { ok: false, error: 'invalid_target' };
-  const target = { kind: t.kind, name: oneLine(t.name, NAME_MAX), deviceId: deviceIdOf(t.deviceId) };
+  const target = { kind: t.kind, name: oneLine(t.name, NAME_MAX), deviceId: t.kind === 'space' ? null : deviceIdOf(t.deviceId) };
+  // 3400 — a house: what was seen of its page (optional; reported from the
+  // search a house has no page in hand), and with copyright name and good faith.
+  let page = null;
+  if (t.kind === 'space' && payload.page !== undefined && payload.page !== null) {
+    page = readPagePart(payload.page);
+    if (!page) return { ok: false, error: 'invalid_page' };
+  }
   const reasons = [];
   if (payload.reasons !== undefined) {
     if (!Array.isArray(payload.reasons) || payload.reasons.length > Object.keys(REPORT_REASONS).length) return { ok: false, error: 'invalid_reasons' };
@@ -128,7 +255,8 @@ export function readReportPayload(payload) {
   return {
     ok: true,
     value: {
-      target, reasons, note, messages, media,
+      target, reasons, note, messages, media, page,
+      ...(page ? { name: oneLine(payload.name, NAME_MAX * 2) || null, goodFaith: reasons.includes('copyright') && payload.good_faith === true } : {}),
       proof: typeof payload.proof === 'string' && /^[0-9a-f]{64}$/.test(payload.proof) ? payload.proof : null,
       version: oneLine(payload.version, 40),
       platform: oneLine(payload.platform, 40),
@@ -146,18 +274,23 @@ function utc(ms) {
  * person wrote or sent stands inside it as data (the whole block is fenced).
  * `resolveAlId(deviceId)` gives the AL-ID the server holds, or null.
  */
-export function reportText({ target, reasons, note, messages }, resolveAlId) {
+export function reportText({ target, reasons, note, messages, page = null, name = null, goodFaith = false }, resolveAlId) {
   const al = (id) => (id ? resolveAlId(id) : null);
   const who = (name, id) => {
     const a = al(id);
     return `${name || 'ohne Namen'}${a ? ` (AL-ID ${a})` : id ? ` (Aregoland-ID ${id}, keine AL-ID)` : ''}`;
   };
   const lines = [
-    `Gemeldet: ${TARGET_WORD[target.kind]} — ${who(target.name, target.deviceId)}`,
+    `Gemeldet: ${TARGET_WORD[target.kind]} — ${target.kind === 'space' ? (target.name || 'ohne Namen') : who(target.name, target.deviceId)}`,
     `Gründe: ${reasons.length ? reasons.map((r) => REPORT_REASONS[r]).join(', ') : 'keine angegeben'}`,
     `Notiz: ${note ? '' : '—'}`,
   ];
   if (note) lines.push(note);
+  if (page) {
+    lines.push(...pageLines(page));
+    if (reasons.includes('copyright')) lines.push(`Name: ${name || '—'}`, `Nach bestem Wissen richtig und vollständig: ${goodFaith ? 'ja' : 'nein'}`);
+  }
+  if (target.kind === 'space' && !messages.length) return lines.join('\n');
   lines.push('', messages.length ? `Nachrichten (${messages.length}, Zeit UTC):` : 'Keine Nachrichten mitgeschickt.');
   for (const m of messages) {
     const head = `[${utc(m.at)}] ${m.mine ? 'Meldende Person' : who(m.name, m.deviceId)}${m.reported ? ' ← gemeldet' : ''}:`;
@@ -242,6 +375,9 @@ export function reportCanonical(value, mediaHashOf) {
 }
 
 export function reportFingerprint(value, mediaHashes, createHash) {
+  // 3400 — a house report's copy holds the page as the node served it; that
+  // copy stays with the reporter, so we cannot build its fingerprint again.
+  if (value.target.kind === 'space') return null;
   return createHash('sha256').update(reportCanonical(value, (name) => mediaHashes.get(name)), 'utf8').digest('hex');
 }
 
@@ -253,6 +389,12 @@ export function reportFingerprint(value, mediaHashes, createHash) {
  */
 export function reportProofLine({ claimed, computed, row, reporterAlId = null }) {
   if (!claimed) return '';
+  if (computed === null) {
+    // 3400 — a page report: the copy is the reporter's; we only say what we confirmed.
+    if (!row) return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… ohne Bestätigung bei uns (Seiten-Meldung, die Kopie liegt beim Melder)`;
+    const at = new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19);
+    return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… bestätigt seit ${at} UTC${row.alId ? ` für AL-ID ${row.alId}` : ' (ohne Konto)'} (Seiten-Meldung, die Kopie liegt beim Melder)`;
+  }
   if (claimed !== computed) return 'Echtheit: weicht vom gespeicherten Stand ab (Prüfwert stimmt nicht)';
   if (!row) return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… ohne Bestätigung bei uns`;
   const since = new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19);

@@ -262,6 +262,12 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO space_own_fsk (space_id, fsk_stufen, gesetzt_am)
       VALUES (?, ?, ?)`).run(k.haus, k.marke, jetzt()),
   },
+  // 3400: our age-rating floor on a house, with our statement in `reason`.
+  space_fsk_floor: {
+    markeIn: 'reason',
+    anlegen: (db, k) => db.prepare(`INSERT INTO space_fsk_floor (space_id, level, from_level, set_at, category, reason, by_report)
+      VALUES (?, 16, 6, ?, 'inappropriate', ?, 1)`).run(k.haus, jetzt(), k.marke),
+  },
   public_space_urls: {
     markeIn: 'impressum_name',
     anlegen: (db, k) => db.prepare(`INSERT INTO public_space_urls

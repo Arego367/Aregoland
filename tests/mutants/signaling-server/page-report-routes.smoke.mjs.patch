@@ -1,0 +1,11 @@
+--- a/signaling-server/page-report-routes.js
++++ b/signaling-server/page-report-routes.js
+@@ -95,7 +95,7 @@
+ export function applyFskFloor(db, spaceId, levels) {
+   const floor = aregolandFskFloor(db, spaceId);
+   if (!floor) return levels;
+-  const kept = (Array.isArray(levels) ? levels : []).filter((l) => l >= floor.level);
++  const kept = Array.isArray(levels) ? levels : []; // mutant 3400: the floor ignored
+   return kept.length ? kept : [18];
+ }
+ 

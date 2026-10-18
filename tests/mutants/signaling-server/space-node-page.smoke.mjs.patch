@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -36641,7 +36641,7 @@
+       const founderId = getSpaceFounderId(spaceId);
+       const isFounderDevice = !!founderId
+         && (target === founderId || collectPermittedAccountDeviceIds(target).some(id => String(id) === founderId));
+-      if (!isFounderDevice) return;
++      // mutant 3400: any house device gets a page report
+       const out = JSON.stringify({ type: 'node_report', space_id: spaceId, node_id: nodeSession.node_id, enc: msg.enc });
+       const delivered = sendToProvenSessions(target, out, { attest: true });
+       hausRelay.count('node_report', out.length, delivered ? 1 : 0);

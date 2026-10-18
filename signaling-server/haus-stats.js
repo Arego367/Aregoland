@@ -45,6 +45,8 @@ export const HAUS_RELAY_KINDS = Object.freeze({
   sync_request: { content: true, what: 'POST /space-sync-request to the founder' },
   node_send: { content: true, what: 'POST /space-node-send, member to node' },
   node_wishes: { content: true, what: 'node_wishes_send, node to member' },
+  // 3400: a visitor's report about the house's public page, node to founder.
+  node_report: { content: true, what: 'node_report_send, node to founder (page report)' },
   call_signal: { content: false, what: 'space_call_sdp / space_call_ice, sealed' },
   call_signal_plain: { content: false, what: 'space_call_sdp / space_call_ice with plaintext sdp or candidate' },
 });
@@ -146,6 +148,8 @@ export const HAUS_TABLES = Object.freeze({
   fsk_approved_spaces: { kind: 'beyond', why: 'approved age levels with codes' },
   space_founder_fsk: { kind: 'beyond', why: 'age levels of a Haus' },
   space_own_fsk: { kind: 'beyond', why: 'age levels a Haus set itself' },
+  // 3400: our one lever on a public page — where a Haus is found, and by whom.
+  space_fsk_floor: { kind: 'directory', why: 'the age-rating floor we set on a Haus, with our statement of reasons (3400)' },
 });
 
 /**

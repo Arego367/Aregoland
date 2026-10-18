@@ -175,6 +175,34 @@ function cleanReportTo(list) {
 }
 
 /**
+ * The words of the reported part as the page shows them now — so the founder
+ * reads in his report what the visitor saw (the app's `pageQuote`,
+ * src/app/lib/page-report.ts, on the node's own copy of the page).
+ */
+export function pageQuote(page, target) {
+  const s = (v) => (typeof v === 'string' ? v : '');
+  const lines = (...xs) => xs.map(s).filter((x) => x.trim()).join('\n');
+  const items = (b, ...fields) => (Array.isArray(b?.items) ? b.items : [])
+    .map((it) => fields.map((f) => s(it?.[f])).filter(Boolean).join(' · ')).filter(Boolean).join('\n');
+  const b = page.blocks;
+  if (target.kind === 'house') return lines(page.space.name, page.space.description);
+  if (target.kind === 'file') return lines(target.title);
+  if (target.kind === 'event') return lines(target.title);
+  switch (target.id) {
+    case 'willkommen': case 'beitreten': return lines(b[target.id]?.heading, b[target.id]?.text);
+    case 'links': return items(b.links, 'title', 'url');
+    case 'angebot': return lines(b.angebot?.heading, items(b.angebot, 'title', 'text'));
+    case 'news': return items(b.news, 'date', 'title', 'text');
+    case 'kontakt': return lines(b.kontakt?.address, b.kontakt?.phone, b.kontakt?.email, b.kontakt?.hours);
+    case 'termine': return page.events.map((e) => [e.event_date, e.event_time, e.title, e.event_location].map(s).filter(Boolean).join(' · ')).join('\n');
+    case 'dateien': return page.downloads.map((d) => [d.title, d.file_name].map(s).filter(Boolean).join(' · ')).join('\n');
+    case 'recht': return lines(b.impressum?.name, b.impressum?.address, b.impressum?.contact,
+      b['recht:datenschutz']?.text, b['recht:agb']?.text, b['recht:widerruf']?.text);
+    default: return '';
+  }
+}
+
+/**
  * A report from the page's form. Nothing is required (3375au); what is there
  * must have its form. `{ ok, value }` or `{ ok: false, error }`.
  */
@@ -185,8 +213,11 @@ export function readPageReport(body, page) {
   let targetId = null;
   let targetTitle = null;
   if (kind === 'block') {
-    if (typeof t.id !== 'string' || !page.blocks[t.id]) return { ok: false, error: 'unknown_target' };
+    // A Bereich of the page: one of its blocks, or „Rechtliches“ (`recht`),
+    // which is the Impressum with the legal texts and always stands.
+    if (typeof t.id !== 'string' || (t.id !== 'recht' && !Object.prototype.hasOwnProperty.call(page.blocks, t.id))) return { ok: false, error: 'unknown_target' };
     targetId = t.id;
+    targetTitle = clean(t.title, 120) || null;
   } else if (kind === 'file') {
     const d = page.downloads.find((x) => x.entry_id === t.id);
     if (!d) return { ok: false, error: 'unknown_target' };
@@ -354,12 +385,27 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
       if (countReportsSince.get(t - REPORT_LIMIT.windowMs).n >= REPORT_LIMIT.max) return { ok: false, error: 'rate_limit' };
       const r = readPageReport(body, p);
       if (!r.ok) return r;
-      const report = { id: randomUUID(), received_at: new Date(t).toISOString(), slug: p.slug, ...r.value };
+      const quote = pageQuote(p, r.value.target).slice(0, 500);
+      const report = { id: randomUUID(), received_at: new Date(t).toISOString(), slug: p.slug, ...r.value, quote };
       putReport.run(report.id, t, JSON.stringify(report));
       prune();
       const sent = await sendReport(report);
       log(`[page] report ${report.id.slice(0, 8)} taken, ${sent} frames to the founder`);
       return { ok: true, id: report.id };
+    },
+
+    /**
+     * The line came up: ask the founder's devices for the page again — they
+     * answer with the whole page (the app's space-site-node.ts). Only once a
+     * page was ever published: before that the node knows no device to ask.
+     */
+    async requestFromFounder() {
+      const devices = reportTo();
+      let n = 0;
+      for (const d of devices) {
+        if (await sealAndSend(d, { kind: 'public-site', op: 'request', space_id: spaceId, ts: new Date(now()).toISOString() })) n += 1;
+      }
+      return n;
     },
 
     status() {
@@ -388,6 +434,17 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'SAMEORIGIN',
 };
+/**
+ * The page data and the report form answer every origin: the app reads a
+ * page and sends a report from its own address. Nothing here rides on a
+ * cookie, so a wildcard gives nothing away.
+ */
+const CORS_REPORT = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '600',
+};
 /** The page build's own files (public.html, assets/, the icons) — nothing else under the folder answers. */
 const ASSET_PATH = /^\/(?:assets\/[A-Za-z0-9._-]+|favicon\.ico|apple-touch-icon\.png|public-theme\.js|og-image\.jpg|twitter-card\.jpg|404\.html)$/;
 
@@ -414,6 +471,7 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
   if (!root) log(`[page] no page files at ${assetsDir ?? '(unset)'} — only data, iCal and reports answer`);
 
   function json(res, status, obj, extra = {}) {
+    if (res.req?.url?.startsWith('/report') || res.req?.url?.startsWith('/public-space/')) extra = { ...CORS_REPORT, ...extra };
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra });
     res.end(JSON.stringify(obj));
   }
@@ -442,6 +500,14 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
       const url = new URL(req.url ?? '/', 'http://node.invalid');
       const path = url.pathname;
 
+      // A report may come from the page itself or from the app (another
+      // origin): it is anonymous and carries no cookie, so any origin may send
+      // one — the limit is the page's, not the sender's.
+      if (path === '/report' && req.method === 'OPTIONS') {
+        res.writeHead(204, { ...CORS_REPORT, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
       if (req.method === 'POST' && path === '/report') {
         let body;
         try { body = JSON.parse(await readBodyLimited(req, REPORT_BODY_MAX_BYTES)); } catch (err) {
@@ -465,7 +531,7 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
         const s = await publicPage.servedPage();
         if (!s || dataMatch[1].toLowerCase() !== s.page.slug) { json(res, 404, { error: 'not_found' }); return; }
         if (req.headers['if-none-match'] === s.etag) { res.writeHead(304, { ETag: s.etag, ...SECURITY_HEADERS }); res.end(); return; }
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', ETag: s.etag, ...SECURITY_HEADERS });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', ETag: s.etag, ...CORS_REPORT, ...SECURITY_HEADERS });
         res.end(s.body);
         return;
       }

@@ -29,7 +29,8 @@ for (const bad of [
   ok(mailtoHref(bad) === null, `M2 no link for ${JSON.stringify(bad)}`);
 }
 const page = readFileSync("src/app/components/PublicSpace.tsx", "utf8");
-ok(/mailtoHref\(blocks\.kontakt\.email\)/.test(page) && !/href=\{`mailto:/.test(page), "M3 the page links through mailtoHref, no raw mailto template");
+// The contact block is read as `k` (`const k = blocks.kontakt`) since 3312az — the field, not the name, is what M3 holds.
+ok(/mailtoHref\((blocks\.kontakt|k)\.email\)/.test(page) && /const k = blocks\.kontakt;/.test(page) && !/href=\{`mailto:/.test(page), "M3 the page links through mailtoHref, no raw mailto template");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");
