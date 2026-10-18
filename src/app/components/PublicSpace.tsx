@@ -651,12 +651,15 @@ const KONTAKT_LINK =
  * Konto und hängen an keinem Baustein — auch nicht daran, ob das Haus gerade
  * trägt.
  */
+// 3400t: absolute — die Seite steht auch auf dem Knoten eines Hauses, unter
+// dessen eigener Adresse; dort gibt es Aregolands Rechtsseiten nicht.
+const AREGOLAND_WURZEL = "https://aregoland.eu";
 const PLATTFORM_RECHTSSEITEN = [
-  { href: '/impressum', text: 'Impressum von Aregoland' },
-  { href: '/datenschutz', text: 'Datenschutz von Aregoland' },
+  { href: `${AREGOLAND_WURZEL}/impressum`, text: 'Impressum von Aregoland' },
+  { href: `${AREGOLAND_WURZEL}/datenschutz`, text: 'Datenschutz von Aregoland' },
   // 1718: DSA Art. 14 — wer hier ohne Konto landet, erreicht die Hilfe der App
   // nicht; die Bedingungen müssen trotzdem dastehen.
-  { href: '/nutzungsbedingungen', text: 'Nutzungsbedingungen von Aregoland' },
+  { href: `${AREGOLAND_WURZEL}/nutzungsbedingungen`, text: 'Nutzungsbedingungen von Aregoland' },
 ] as const;
 
 /**
@@ -913,7 +916,7 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
         <p className="text-sm text-fg-muted max-w-xs">
           Die URL <span className="font-mono text-fg-muted">aregoland.eu/{slug}</span> ist reserviert, aber im Moment nicht online.
         </p>
-        <a href="/" className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
+        <a href={AREGOLAND_WURZEL} className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
       </div>
     );
   }
@@ -928,7 +931,7 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
         <p className="text-sm text-fg-muted max-w-xs">
           Die URL <span className="font-mono text-fg-muted">aregoland.eu/{slug}</span> ist nicht aktiv.
         </p>
-        <a href="/" className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
+        <a href={AREGOLAND_WURZEL} className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
       </div>
     );
   }

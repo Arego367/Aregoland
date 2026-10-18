@@ -42,7 +42,7 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS }) {
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -62,6 +62,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // 2702x: a sealed Wünsche packet for this node — never into the log.
       if (type === 'node_wishes') {
         if (wishes) await wishes.handleFrame(msg);
+        return true;
+      }
+
+      // 3400t: the founder's sealed public page — never into the log.
+      if (type === 'node_site') {
+        if (publicPage) await publicPage.handleFrame(msg);
         return true;
       }
 

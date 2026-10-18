@@ -99,5 +99,23 @@ export function loadConfig() {
         tokenTtlSeconds: Math.max(60, envNumber('LIVEKIT_TOKEN_TTL_SECONDS', 21600)),
       }
     : null;
-  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit };
+  // 3400t: the house's public page, served by THIS node (card 6.73). Off
+  // unless `PUBLIC_PAGE_PORT` is set. The node listens in plain HTTP; the
+  // operator's TLS proxy in front of it carries `PUBLIC_PAGE_URL`, the https
+  // address visitors use (as for the SFU's `LIVEKIT_URL`). `PUBLIC_PAGE_ASSETS`
+  // holds the public page build (public.html, assets/).
+  const pagePort = envNumber('PUBLIC_PAGE_PORT', 0) | 0;
+  const pageUrl = process.env.PUBLIC_PAGE_URL ? String(process.env.PUBLIC_PAGE_URL).replace(/\/+$/, '') : null;
+  if (pageUrl && !/^https:\/\/[^/\s]+$/.test(pageUrl)) {
+    throw new Error(`PUBLIC_PAGE_URL muss eine https-Adresse ohne Pfad sein, hat ${pageUrl}`);
+  }
+  const publicPage = pagePort > 0
+    ? {
+        port: pagePort,
+        host: String(process.env.PUBLIC_PAGE_HOST ?? '0.0.0.0'),
+        url: pageUrl,
+        assetsDir: resolve(process.env.PUBLIC_PAGE_ASSETS ?? resolve(__dirname, 'public-page')),
+      }
+    : null;
+  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage };
 }

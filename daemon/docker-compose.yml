@@ -18,6 +18,8 @@
 #   LIVEKIT_API_KEY=aregoland
 #   LIVEKIT_API_SECRET=<openssl rand -base64 32>     # MUSS = keys-Wert in livekit.yaml
 #   LIVEKIT_SFU_THRESHOLD=6                           # Mesh→SFU ab 7 Teilnehmern
+#   PUBLIC_PAGE_PORT=8780                              # 3400t: öffentliche Haus-Seite (leer = aus)
+#   PUBLIC_PAGE_URL=https://www.deine-domain.de        # ihre öffentliche Adresse (TLS-Proxy → 127.0.0.1:8780)
 #
 # ACHTUNG — livekit.yaml kommt mit ZWEI Platzhaltern, die vor dem ersten Start
 # ersetzt werden MÜSSEN (die Datei liegt im anderen Container, der Daemon sieht
@@ -52,8 +54,18 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
       LIVEKIT_SFU_THRESHOLD: ${LIVEKIT_SFU_THRESHOLD:-6}
       DAEMON_LABEL: ${DAEMON_LABEL:-}
+      # 3400t: the house's public page (card 6.73). Empty port = no page.
+      # PUBLIC_PAGE_URL is the https address of the TLS proxy in front of it.
+      PUBLIC_PAGE_PORT: ${PUBLIC_PAGE_PORT:-}
+      PUBLIC_PAGE_URL: ${PUBLIC_PAGE_URL:-}
+    ports:
+      # Plain HTTP for the TLS proxy on this machine, like the SFU's 7880 —
+      # never published to the internet directly.
+      - "127.0.0.1:8780:8780"
     volumes:
       - daemon-data:/home/node/app/data
+      # The public page build (public.html, assets/), read-only.
+      - ./public-page:/home/node/app/public-page:ro
     depends_on:
       - livekit
 

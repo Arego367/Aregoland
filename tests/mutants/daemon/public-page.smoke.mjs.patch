@@ -1,0 +1,12 @@
+--- a/daemon/public-page.js
++++ b/daemon/public-page.js
+@@ -307,7 +307,8 @@
+   }
+ 
+   async function onMessage(payload, fromFounder) {
+-    if (!fromFounder || !payload || payload.kind !== 'public-site' || payload.space_id !== spaceId) return;
++    // mutant 3400t: a member sets the founder's page
++    if (!payload || payload.kind !== 'public-site' || payload.space_id !== spaceId) return;
+     const ts = Date.parse(payload.ts ?? '');
+     if (!Number.isFinite(ts)) return;
+     if (payload.op === 'reports') {

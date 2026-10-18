@@ -29,6 +29,7 @@ import { createWsClient } from './ws-client.js';
 import { importPrivateKey } from './identity.js';
 import { createWishes } from './wishes.js';
 import { startWishesSocket } from './wishes-socket.js';
+import { createPublicPage, startPublicPageServer } from './public-page.js';
 
 const log = (...args) => console.log(...args);
 
@@ -82,7 +83,24 @@ async function main() {
   }) : null;
   const wishesSocket = wishes ? await startWishesSocket({ dataDir: cfg.dataDir, wishes, log }) : null;
 
-  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, spaceId: pairing.space_id });
+  // 3400t: the house's public page — house-wide nodes only, like the Wünsche
+  // (a scoped node gets no house content).
+  const publicPage = cfg.publicPage && pairing.scoped_rooms.length === 0 ? createPublicPage({
+    db: store.db,
+    nodeId: pairing.node_id,
+    spaceId: pairing.space_id,
+    privateKeyJwk: identity.privateKeyJwk,
+    publicKeyJwk: identity.publicKeyJwk,
+    signKey: await importPrivateKey(identity.privateKeyJwk),
+    send: (frame) => wsClientRef?.send(frame) ?? false,
+    log,
+  }) : null;
+  if (cfg.publicPage && !publicPage) log('[daemon] PUBLIC_PAGE_PORT set, but this node is scoped to rooms — no public page');
+  const pageServer = publicPage
+    ? await startPublicPageServer({ publicPage, port: cfg.publicPage.port, host: cfg.publicPage.host, assetsDir: cfg.publicPage.assetsDir, log })
+    : null;
+
+  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id });
 
   const wsClient = createWsClient({
     wsUrl: cfg.wsUrl,
@@ -92,6 +110,7 @@ async function main() {
     reconnectDelayMs: cfg.reconnectDelayMs,
     log,
     livekit: cfg.livekit,
+    pageUrl: publicPage ? cfg.publicPage.url : null,
     onAuthOk: wishes ? () => wishes.requestFromFounder() : null,
   });
   wsClientRef = wsClient;
@@ -101,6 +120,7 @@ async function main() {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
     void wishesSocket?.close();
+    pageServer?.close();
     store.close();
     setTimeout(() => process.exit(0), 200);
   };

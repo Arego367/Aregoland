@@ -15,7 +15,7 @@ WORKDIR /home/node/app
 
 COPY --from=builder --chown=node:node /build/node_modules ./node_modules
 COPY --chown=node:node package.json ./
-COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js websocket-client.js storage.js s3-client.js handlers.js livekit-token.js livekit-room.js admission.js wishes.js wishes-socket.js wishes-crypto.js wishes-moderation.js ./
+COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js websocket-client.js storage.js s3-client.js handlers.js livekit-token.js livekit-room.js admission.js wishes.js wishes-socket.js wishes-crypto.js wishes-moderation.js public-page.js public-site.js ./
 
 # Persistentes Volume — identity.json, daemon.db (Pairing + Replikations-Log).
 # Das Verzeichnis vorab als node-User anlegen, BEVOR es zum VOLUME wird: sonst
@@ -24,5 +24,11 @@ COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-cli
 RUN mkdir -p /home/node/app/data
 VOLUME /home/node/app/data
 ENV DAEMON_DATA_DIR=/home/node/app/data
+
+# 3400t: the house's public page (off unless PUBLIC_PAGE_PORT is set). The page
+# files (the public page build) come in as a read-only mount, see
+# docker-compose.yml.
+ENV PUBLIC_PAGE_ASSETS=/home/node/app/public-page
+EXPOSE 8780
 
 CMD ["node", "index.js"]
