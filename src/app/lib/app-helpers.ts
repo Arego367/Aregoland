@@ -321,6 +321,21 @@ export function resolvePeerName(deviceId: string, wireName?: string): ShareableN
 }
 
 /**
+ * 3301dr: a Haus member's name for text that TRAVELS (the „Rolle geändert"
+ * announcement): the send cascade of {@link resolvePeerName}, and before
+ * „Unbekannt" the AL-ID the roster carries — the same last readable answer
+ * the member list gives (`memberNameInfo`). Without it the post read
+ * „Unbekannt hat die Rolle … erhalten" while the list showed the member's
+ * AL-ID. Never my local nickname: the post goes to everyone in the house.
+ */
+export function resolveMemberShareableName(member: { deviceId: string; displayName?: ShareableName; alId?: string }): ShareableName {
+  const named = resolvePeerName(member.deviceId, member.displayName);
+  if (named !== i18n.t("menschen.unknownLabel")) return named;
+  const alId = typeof member.alId === "string" ? member.alId.trim() : "";
+  return alId ? wireName(alId) : named;
+}
+
+/**
  * Anzeige-Fassung von {@link resolvePeerName}: mein eigener lokaler Spitzname
  * gewinnt (732, Forgejo #70 — „mein Eintrag soll angezeigt werden, nicht was der
  * Kontakt bei sich hat"). Nur für Text, der auf dem Bildschirm landet — nie für

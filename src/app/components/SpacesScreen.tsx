@@ -213,7 +213,7 @@ import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { getLineProof } from "@/app/auth/ownership-proof";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName, resolveMemberShareableName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
@@ -5207,7 +5207,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       authorRole: (selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest") as SpaceRole,
       title: t('spaces.roleChangedTitle'),
       // Der Beitrag reist an alle im Haus: Sende-Fassung, nie mein Spitzname (0.1.60).
-      text: t('spaces.roleChangedText', { name: resolvePeerName(member.deviceId, member.displayName), role: roleLabel }),
+      text: t('spaces.roleChangedText', { name: resolveMemberShareableName(member), role: roleLabel }),
       badge: "announcement" as const,
       pinned: false,
       upvotes: [],
