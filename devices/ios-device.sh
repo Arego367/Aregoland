@@ -10,27 +10,63 @@
 # native/ios/AregolandShell/DebugProbe.swift) and result/iphone-probe.png.
 # `ios-device drive [account]`: started as a new device with the page driver
 # (DebugDriver.swift, 3375cc) — its KZSTEP lines, the KZDRIVE end line and
-# result/iphone-drive.png; a failed scenario fails the job.
+# result/iphone-drive.png; a failed scenario fails the job. `drive pushtest`
+# sends the notification test and shows the screen 20 s later, the app in the
+# background (3375ab).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 udid=$(iphone_id)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; xcrun devicectl list devices; exit 2; }
 echo "iPhone: $udid, version $APPLE_VERSION ($APPLE_BUILD)"
+# `… adhoc` (last word): ad-hoc signed instead of development — production
+# APNs, as TestFlight and the store. This iPhone never opens the development
+# (sandbox) push connection, so a development build gets no APNs token there
+# (3375ab, apsd: „no token info found in keychain, environment: development").
+# Archived in the Debug configuration, so the probe and the driver stay in.
+adhoc=''
+if [ "${@: -1}" = adhoc ] 2>/dev/null; then adhoc=1; set -- "${@:1:$(($# - 1))}"; fi
 web_bundle
 app_icon
 xcode_project
 signing_keychain
 cd "$KZ_SRC/native/ios"
 set +e
-xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
-	-destination "platform=iOS,id=$udid" -derivedDataPath "$DERIVED/ios" \
-	-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
-	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-	build 2>&1 | grep -E 'error|warning: |\*\* ' | tail -60
-rc=${PIPESTATUS[0]}
+if [ -z "$adhoc" ]; then
+	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
+		-destination "platform=iOS,id=$udid" -derivedDataPath "$DERIVED/ios" \
+		-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
+		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+		build 2>&1 | grep -E 'error|warning: |\*\* ' | tail -60
+	rc=${PIPESTATUS[0]}
+	app="$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app"
+else
+	work=$HOME/kz/adhoc-ios
+	rm -rf "$work"; mkdir -p "$work"
+	cat >"$work/export.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>method</key><string>release-testing</string>
+	<key>signingStyle</key><string>automatic</string>
+	<key>teamID</key><string>X76H4B3YAG</string>
+</dict></plist>
+PLIST
+	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
+		-destination "generic/platform=iOS" -derivedDataPath "$DERIVED/ios-adhoc" \
+		-archivePath "$work/Aregoland.xcarchive" "${ASC_AUTH[@]}" \
+		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" APS_ENVIRONMENT=production \
+		archive 2>&1 | grep -E 'error|warning: |\*\* ' | tail -60
+	rc=${PIPESTATUS[0]}
+	if [ "$rc" -eq 0 ]; then
+		xcodebuild -exportArchive -archivePath "$work/Aregoland.xcarchive" -exportOptionsPlist "$work/export.plist" \
+			-exportPath "$work/export" "${ASC_AUTH[@]}" 2>&1 | grep -E 'error|\*\* ' | tail -20
+		rc=${PIPESTATUS[0]}
+		(cd "$work" && unzip -q -o export/*.ipa)
+	fi
+	app="$work/Payload/Aregoland.app"
+fi
 set -e
 [ "$rc" -eq 0 ] || exit "$rc"
-app="$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app"
 xcrun devicectl device install app --device "$udid" "$app" 2>&1 | tail -5
 shot="$KZ_RESULT/iphone-start.png"
 if [ "${1:-}" = probe ] || [ "${1:-}" = drive ]; then
@@ -42,12 +78,18 @@ if [ "${1:-}" = probe ] || [ "${1:-}" = drive ]; then
 	pid=$!
 	for _ in $(seq 1 "$wait"); do grep -q "$last" "$console" && break; sleep 1; done
 	sleep 2
-	grep -E '^KZ(FRESH|STEP|PROBE|DRIVE) ' "$console" || true
+	grep -E '^KZ(FRESH|STEP|PROBE|DRIVE|PAGE) ' "$console" || true
 	grep -q "$last" "$console" || { echo "error: no ${last#^} line in $wait s"; tail -20 "$console"; drive_failed=1; }
+	grep -q '^KZDRIVE fail' "$console" && drive_failed=1
+	if [ "${2:-}" = pushtest ] && [ -z "${drive_failed:-}" ]; then
+		# the test comes 10 s after it was armed — the app goes to the background
+		# (the iPhone's own Settings app in front) so the notification can show
+		xcrun devicectl device process launch --device "$udid" com.apple.Preferences >/dev/null 2>&1 || true
+		sleep 20
+	fi
 	# the picture while the console still holds the app — ending it ends the app
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$shot" 2>&1 | tail -3 || true
 	kill "$pid" 2>/dev/null || true
-	grep -q '^KZDRIVE fail' "$console" && drive_failed=1
 	rm -f "$console"
 else
 	xcrun devicectl device process launch --terminate-existing --device "$udid" eu.aregoland.app 2>&1 | tail -5

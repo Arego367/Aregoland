@@ -59,6 +59,29 @@ enum DebugDriver {
         startPage,
     ]
 
+    /// The notification test (3375ab): a new account — which registers its
+    /// APNs token on the way — then Einstellungen → Benachrichtigungen → the
+    /// test; done when the page says the test is armed. The job then puts the
+    /// app in the background so the notification can show.
+    static let pushTest: [Step] = account + [
+        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "Einstellungen", op: ["text": "Einstellungen", "exact": true, "click": true]),
+        Step(what: "Benachrichtigungen", op: ["text": "Benachrichtigungen", "exact": true, "click": true]),
+        Step(what: "test card open", op: ["text": "Test-Benachrichtigung", "exact": true, "click": true, "expand": true,
+                                          "optional": true, "timeout": 8000]),
+        Step(what: "send the test", op: ["selector": "[aria-label='Test-Benachrichtigung an dieses Gerät senden']",
+                                         "click": true]),
+        Step(what: "test armed", op: ["text": "Test läuft — jetzt Handy sperren", "timeout": 20000]),
+    ]
+
+    /// Camera and microphone once (3375cd): the system's question stays on the
+    /// screen until a person answers it — `apple-permissions` lays it on both
+    /// devices and leaves; a later run of the same scenario says at once
+    /// whether it was allowed.
+    static let permissions: [Step] = [
+        Step(what: "camera and microphone", op: ["media": true, "timeout": 86_400_000]),
+    ]
+
     private static let start: [Step] = [
         Step(what: "language choice", op: ["text": "Wähle deine Sprache"]),
         Step(what: "language: Weiter", op: ["text": "Weiter", "exact": true, "click": true]),
@@ -70,7 +93,10 @@ enum DebugDriver {
     private static let startPage =
         Step(what: "start page", op: ["selector": "[data-testid=dashboard-tile-menschen]", "timeout": 60000])
 
-    static let scenarios: [String: [Step]] = ["account": account, "pairhost": pairHost, "pairjoin": pairJoin]
+    static let scenarios: [String: [Step]] = [
+        "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
+        "pushtest": pushTest,
+    ]
 
     private static var started = false
 
@@ -78,7 +104,6 @@ enum DebugDriver {
     /// store of its own that lives only as long as this run (no wipe of the
     /// stored one — on the Mac that never came back, 3375cc).
     static func freshStart(_ config: WKWebViewConfiguration) {
-        setvbuf(stdout, nil, _IOLBF, 0) // the lines reach a log file at once
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent(AppStore.dirName, isDirectory: true))
         try? FileManager.default.removeItem(at: inputFile) // a value an earlier run was handed
@@ -107,10 +132,12 @@ enum DebugDriver {
                 let answer = await attempt(webView, op)
                 print("KZSTEP \(index + 1) \(answer.result) \(step.what)")
                 if answer.result == "missing" {
+                    if op["media"] != nil { print("KZMEDIA \(answer.value)") }
                     finish(webView, "KZDRIVE fail at step \(index + 1) (\(step.what))")
                     return
                 }
                 if let key = op["as"] as? String { print("KZVAL \(key) \(answer.value)") }
+                if op["media"] != nil { print("KZMEDIA \(answer.value)") }
             }
             let id = (try? await webView.callAsyncJavaScript(
                 "return localStorage.getItem('aregoland_al_id') || ''", arguments: [:], in: nil, contentWorld: .page)) as? String
@@ -160,7 +187,16 @@ enum DebugDriver {
     }
 
     private static func finish(_ webView: WKWebView, _ line: String) {
-        print(line)
+        if line.hasPrefix("KZDRIVE fail") {
+            // what the page showed when the step was not found — one line, for the log
+            webView.callAsyncJavaScript("return (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 800)",
+                                        arguments: [:], in: nil, in: .page) { result in
+                if case .success(let text) = result { print("KZPAGE \(text as? String ?? "")") }
+                print(line)
+            }
+        } else {
+            print(line)
+        }
         let js = """
         const line = document.createElement('div');
         line.setAttribute('role', 'status');
@@ -175,7 +211,8 @@ enum DebugDriver {
     /// text (`exact`, `button` = inside a button only) or a `selector` —
     /// waited for or clicked; a `field` (its label, aria-label or placeholder)
     /// filled with `value` the way React sees typing; a `read` box (the label
-    /// it is named by) read out.
+    /// it is named by) read out; `media` asks for camera and microphone;
+    /// `expand` clicks a fold-out header only when it is closed.
     private static let stepScript = """
     const deadline = Date.now() + (op.timeout || 30000);
     const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -201,6 +238,15 @@ enum DebugDriver {
         return best;
     };
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+    if (op.media) {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+            stream.getTracks().forEach((track) => track.stop());
+            return { r: 'ok', v: 'granted' };
+        } catch (e) {
+            return { r: 'missing', v: String(e && e.name) };
+        }
+    }
     while (Date.now() < deadline) {
         const el = find();
         if (el && op.field) {
@@ -218,7 +264,14 @@ enum DebugDriver {
         }
         const target = el && !op.read && (el.closest('button,[role=button],[role=radio],[role=menuitem],a,label,input') || el);
         if (target && !(op.click && target.disabled)) {
-            if (op.click) target.click();
+            if (op.click && !(op.expand && target.getAttribute('aria-expanded') === 'true')) {
+                // A menu trigger (Radix) opens on pointerdown, not on click.
+                if (target.hasAttribute('aria-haspopup')) {
+                    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+                } else {
+                    target.click();
+                }
+            }
             await pause(400);
             return { r: 'ok', v: '' };
         }

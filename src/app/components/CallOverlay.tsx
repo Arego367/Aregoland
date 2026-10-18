@@ -18,7 +18,7 @@ import Button from '@/app/components/Button';
 import LiveRegion from '@/app/components/LiveRegion';
 import CallControlButton from '@/app/components/CallControlButton';
 import { CallTone } from '@/app/lib/call-tone';
-import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
+import { hasTauriAndroidShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
@@ -279,7 +279,9 @@ export default function CallOverlay({
   // 504o — Lautsprecher/Hörer. Start IMMER Hörer (false) = normales Telefonat;
   // der Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle wirksam
   // (AudioManager); im Browser/Desktop gibt es keine Audio-Route-API.
-  const speakerSupported = isNativeShell();
+  // Only the Android shell routes audio (set_call_audio_mode); the iPhone app
+  // has no such command yet (3375ab) — no switch that does nothing.
+  const speakerSupported = hasTauriAndroidShell();
   const [speaker, setSpeaker] = useState(false);
   // 504m — Trägt das Remote-<video> wirklich ein Bild? Wird aus den echten
   // Frame-Maßen des Elements gespeist (videoWidth > 0 nach 'loadedmetadata'/

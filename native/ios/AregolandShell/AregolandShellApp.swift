@@ -9,6 +9,17 @@ import SwiftUI
 
 @main
 struct AregolandShellApp: App {
+    #if os(iOS)
+    /// Notification permission and the APNs registration at start (PushWake.swift).
+    @UIApplicationDelegateAdaptor(ShellAppDelegate.self) private var appDelegate
+    #endif
+
+    init() {
+        #if DEBUG
+        setvbuf(stdout, nil, _IOLBF, 0) // the device checks read the console line by line (3375)
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             ShellWebView()

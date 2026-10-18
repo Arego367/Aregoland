@@ -58,6 +58,7 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
         coordinator.ipc, contentWorld: .page, name: IpcHandler.name)
 
     let view = WKWebView(frame: .zero, configuration: config)
+    ShellEvents.shared.webView = view
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
     view.load(URLRequest(url: ShellOrigin.startURL))
@@ -66,6 +67,11 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
 
 final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     let ipc = IpcHandler()
+
+    /// A new document in the main frame: the old one's listeners are gone.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        ShellEvents.shared.pageStarted()
+    }
 
     /// The main frame stays on the bundle's origin; any other link opens outside.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,

@@ -13,30 +13,14 @@ set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 udid=$(iphone_id)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; exit 2; }
-web_bundle
-app_icon
-xcode_project
-signing_keychain
-cd "$KZ_SRC/native/ios"
-for dest in "platform=iOS,id=$udid" "platform=macOS"; do
-	set +e
-	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
-		-destination "$dest" -derivedDataPath "$DERIVED/$([ "$dest" = platform=macOS ] && echo mac || echo ios)" \
-		-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
-		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-		build 2>&1 | grep -E 'error|\*\* ' | tail -30
-	rc=${PIPESTATUS[0]}
-	set -e
-	[ "$rc" -eq 0 ] || exit "$rc"
-done
-xcrun devicectl device install app --device "$udid" "$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app" 2>&1 | tail -2
+debug_builds "$udid"
 
 work=$(mktemp -d)
 mac_log=$work/mac.log phone_log=$work/phone.log
 echo '{}' >"$work/kz-input.json"
 python3 -m http.server 47391 --bind 127.0.0.1 --directory "$work" >/dev/null 2>&1 &
 server=$!
-osascript -e 'quit app "Aregoland"' >/dev/null 2>&1 || true
+pkill -x Aregoland 2>/dev/null || true
 open -n -a "$DERIVED/mac/Build/Products/Debug/Aregoland.app" --stdout "$mac_log" --stderr "$mac_log" \
 	--args -KZFresh YES -KZDrive pairhost
 xcrun devicectl device process launch --console --terminate-existing --device "$udid" eu.aregoland.app -- \
@@ -66,7 +50,7 @@ echo "— Mac (existing device)"; grep -E '^KZ' "$mac_log" | grep -v '^KZVAL' ||
 echo "— iPhone (joining device)"; grep -E '^KZ' "$phone_log" | grep -v '^KZVAL' || tail -20 "$phone_log"
 xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-pair.png" 2>&1 | tail -1 || true
 kill "$phone" "$server" 2>/dev/null || true
-osascript -e 'quit app "Aregoland"' >/dev/null 2>&1 || true
+pkill -x Aregoland 2>/dev/null || true
 ok=0
 grep -q '^KZDRIVE ok' "$mac_log" && grep -q '^KZDRIVE ok' "$phone_log" && ok=1
 rm -rf "$work"

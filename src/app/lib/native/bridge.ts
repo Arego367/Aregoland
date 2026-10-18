@@ -14,7 +14,9 @@ import { isTauri } from '@/app/lib/tauri-bridge';
 import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';
 
 export interface ShellInfo {
-  platform: 'android';
+  /** 3375ab: `ios` = the Apple app on iPhone/iPad (native/ios). The Mac app
+   *  answers `null` like the PC shell. */
+  platform: 'android' | 'ios';
   applicationId: string;
   versionName: string;
   versionCode: number;
@@ -22,6 +24,12 @@ export interface ShellInfo {
    *  technisch, nicht identifizierend. Fehlt bei älteren Hüllen ohne das Feld. */
   deviceModel?: string;
   fcmAvailable: boolean;
+  /**
+   * 3375ab: the wake-up channel when it is not FCM — the iPhone app registers
+   * its APNs device token as `apns` (TestFlight/store) or `apns-dev` (a build
+   * signed on the Mac), whichever host its entitlement names. Missing = FCM.
+   */
+  pushProvider?: 'apns' | 'apns-dev';
   /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
   hardwareKeystore?: boolean;
   /**
@@ -82,6 +90,11 @@ let tauriInitDone = false;
  *  für die Geschwister-Module der Brücke (z.B. photo-backup-bridge), damit auch
  *  sie auf den Tauri-Android-Plugin-Pfad bzw. den Browser-No-Op routen können. */
 export function hasTauriAndroidShell(): boolean {
+  return tauriShellInfo?.platform === 'android';
+}
+
+/** 3375ab: a phone shell of either kind (Android or the iPhone app). */
+function hasPhoneShell(): boolean {
   return tauriShellInfo !== null;
 }
 
@@ -107,7 +120,7 @@ export async function initNativeBridge(): Promise<void> {
   if (!isTauri()) return;
   try {
     const info = await invokeNativePlugin<ShellInfo | null>('shell_info');
-    if (info && info.platform === 'android') tauriShellInfo = info;
+    if (info && (info.platform === 'android' || info.platform === 'ios')) tauriShellInfo = info;
   } catch {
     // Plugin (noch) nicht vorhanden oder PC-Tauri ohne Mobil-Plugin → kein Shell.
   }
@@ -157,7 +170,9 @@ function noteBridgeStep(step: string, ok: boolean): void {
 let tauriEventsBridged = false;
 
 async function bridgeTauriNativeEvents(): Promise<void> {
-  if (tauriEventsBridged || !hasTauriAndroidShell()) return;
+  // 3375ab: the iPhone app as well — its shell answers register_listener and
+  // sends `fcmTokenChanged` (the APNs token); the other events never come there.
+  if (tauriEventsBridged || !hasPhoneShell()) return;
   tauriEventsBridged = true;
   try {
     const { addPluginListener } = await import('@tauri-apps/api/core');
@@ -239,8 +254,9 @@ async function getTauriPushWakeKey(): Promise<string | null> {
 }
 
 export function getShellInfo(): ShellInfo | null {
-  // Tauri-Android: gecachte ShellInfo aus initNativeBridge() (synchron). Sonst
-  // (Browser/PWA/PC-Tauri) kein Native-Shell.
+  // Tauri-Android und die iPhone-App (3375ab): gecachte ShellInfo aus
+  // initNativeBridge() (synchron). Sonst (Browser/PWA/PC-Tauri/Mac) keine.
+  // Wer Android-Eigenes braucht, fragt `platform === 'android'`.
   return tauriShellInfo;
 }
 
@@ -259,8 +275,10 @@ export function isNativeShell(): boolean {
 export function setupNativePushRegistration(identity: UserIdentity): () => void {
   const info = getShellInfo();
 
-  // Ohne FCM in dieser Hülle gibt es keinen Wake-Token zu registrieren — No-Op.
-  if (!info || !info.fcmAvailable) return () => {};
+  // Ohne Weck-Kanal in dieser Hülle gibt es keinen Token zu registrieren — No-Op.
+  // 3375ab: die iPhone-App weckt über APNs (`pushProvider`), nicht über FCM.
+  if (!info || !(info.fcmAvailable || info.pushProvider)) return () => {};
+  const provider = info.pushProvider ?? 'fcm';
 
   let lastRegistered: string | null = null;
 
@@ -275,7 +293,7 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     inFlightKey = key;
     try {
       const wakeKey = await getTauriPushWakeKey();
-      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk, wakeKey);
+      await registerPushToken(identity.deviceId, getSigningKey(identity), token, provider, identity.publicKeyJwk, wakeKey);
       lastRegistered = token;
       console.info('[native-bridge] push token registered');
       // 564b: Push-Diagnose-Sonde mithören lassen (window-Event statt Direkt-Import,
@@ -298,10 +316,10 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   // gecachten) Token erneut abfragen und registrieren — dedupliziert über
   // lastRegistered, also ein No-Op, sobald der Token einmal sitzt.
   const recheck = () => {
-    // Der FCM-Token kommt nur über das Tauri-Android-Plugin (async, 497p).
-    // Browser/PC-Tauri haben keinen Wake-Token (setupNativePushRegistration ist
-    // dort ohnehin über die fcmAvailable-Schranke oben schon ausgestiegen).
-    if (hasTauriAndroidShell()) {
+    // Der Token kommt nur über die Hülle (async, 497p) — FCM auf Android, der
+    // APNs-Token auf dem iPhone (3375ab, gleicher Befehl). Browser/PC-Tauri haben
+    // keinen Wake-Token (dort ist die Funktion oben schon ausgestiegen).
+    if (hasPhoneShell()) {
       void getTauriFcmToken().then((t) => { if (t) void registerIfFresh(t); });
     }
   };
@@ -407,7 +425,8 @@ export function nativeEnrichWakeup(kind: string, title: string, body?: string, t
 export function nativeSetQuietHours(windowsJson: string): void {
   // Tauri-Android: über das native Plugin spiegeln (fire-and-forget — der
   // FCM-Dienst liest die gespiegelten Werte erst beim nächsten Wecksignal).
-  if (!hasTauriAndroidShell()) return;
+  // 3375ac: the iPhone app as well — its notification extension decides by it.
+  if (!hasPhoneShell()) return;
   void invokeNativePlugin<void>('set_quiet_hours', { windowsJson }).catch(() => {});
 }
 
@@ -417,7 +436,8 @@ export function nativeSetQuietHours(windowsJson: string): void {
  * eine Anruf-/Nachrichten-Benachrichtigung zeigt. No-Op im Browser.
  */
 export function nativeSetNotifPrefs(prefsJson: string): void {
-  if (!hasTauriAndroidShell()) return;
+  // 3375ac: the iPhone app as well — its notification extension decides by it.
+  if (!hasPhoneShell()) return;
   void invokeNativePlugin<void>('set_notif_prefs', { prefsJson }).catch(() => {});
 }
 
@@ -429,7 +449,8 @@ export function nativeSetNotifPrefs(prefsJson: string): void {
  * the command rejects, which is swallowed.
  */
 export function nativeSetNotifTexts(textsJson: string): void {
-  if (!hasTauriAndroidShell()) return;
+  // 3375ac: the iPhone app as well — its notification extension decides by it.
+  if (!hasPhoneShell()) return;
   void invokeNativePlugin<void>('set_notif_texts', { textsJson }).catch(() => {});
 }
 

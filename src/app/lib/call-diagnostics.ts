@@ -223,7 +223,7 @@ export function getCallDiagnosticsText(since = 0): string {
   const entries = since > 0 ? buffer.filter((e) => e.t > since) : buffer;
   const info = getShellInfo();
   const platform = info
-    ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
+    ? `${info.platform === 'ios' ? 'iPhone-App' : 'Android-Hülle'} ${info.versionName} (Build ${info.versionCode})`
     : isNativeShell()
       ? "native Hülle"
       : "Browser/PWA";

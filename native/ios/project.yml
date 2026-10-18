@@ -27,6 +27,11 @@ targets:
     sources:
       - path: AregolandShell
         excludes: ["*.entitlements"]
+      - path: AregolandShared
+    dependencies:
+      # the notification extension (3375ac) — iPhone/iPad only
+      - target: AregolandNotifications
+        destinationFilters: [iOS]
     preBuildScripts:
       - name: Embed web bundle
         script: '"${SRCROOT}/scripts/embed-web-bundle.sh"'
@@ -47,8 +52,34 @@ targets:
         "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]": YES
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone[sdk=iphoneos*]": UIInterfaceOrientationPortrait
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad[sdk=iphoneos*]": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": AregolandShell/Aregoland-iOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": AregolandShell/Aregoland-macOS.entitlements
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+      # APNs host by configuration (3375ab): Aregoland-iOS.entitlements and
+      # Info.plist's AregolandApsEnvironment read it.
+      configs:
+        Debug:
+          APS_ENVIRONMENT: development
+        Release:
+          APS_ENVIRONMENT: production
+  AregolandNotifications:
+    # The notification extension (3375ac): the kind's line in the person's
+    # language, quiet hours and switches — AregolandNotifications/NotificationService.swift.
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AregolandNotifications
+        excludes: ["*.entitlements"]
+      - path: AregolandShared
+    settings:
+      base:
+        PRODUCT_NAME: AregolandNotifications
+        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.notifications
+        INFOPLIST_FILE: AregolandNotifications/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: AregolandNotifications/AregolandNotifications.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
   AregolandUITests:
     type: bundle.ui-testing
     supportedDestinations: [iOS, macOS]

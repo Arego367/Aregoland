@@ -11,6 +11,7 @@
 #                     ssh, where the login keychain stays locked for codesign
 #   ASC_AUTH          the -authentication* flags for xcodebuild, from $KZ_CONFIG
 #   APPLE_VERSION     versions.json → .apple; APPLE_BUILD the UTC minute
+#   debug_builds      both Debug apps (iPhone, Mac) built, the iPhone's installed
 # The App Store Connect key stays a path: neither it nor its content is
 # printed, and nothing here writes into $KZ_RESULT but what a job asks for.
 set -euo pipefail
@@ -152,4 +153,28 @@ notary_check() {
 		Invalid | Rejected) notary log "$1"; return 1 ;;
 		*) return 2 ;;
 	esac
+}
+
+# Both Debug apps — the iPhone's (installed on it) and the Mac's in
+# $DERIVED/mac/Build/Products/Debug — for the jobs that run the two side by
+# side (apple-pair, apple-permissions; 3375cc/cd). $1: the iPhone's id.
+debug_builds() {
+	local udid=$1 dest rc
+	web_bundle
+	app_icon
+	xcode_project
+	signing_keychain
+	cd "$KZ_SRC/native/ios"
+	for dest in "platform=iOS,id=$udid" "platform=macOS"; do
+		set +e
+		xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
+			-destination "$dest" -derivedDataPath "$DERIVED/$([ "$dest" = platform=macOS ] && echo mac || echo ios)" \
+			-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
+			MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+			build 2>&1 | grep -E 'error|\*\* ' | tail -30
+		rc=${PIPESTATUS[0]}
+		set -e
+		[ "$rc" -eq 0 ] || exit "$rc"
+	done
+	xcrun devicectl device install app --device "$udid" "$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app" 2>&1 | tail -2
 }

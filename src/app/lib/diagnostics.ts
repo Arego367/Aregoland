@@ -270,7 +270,7 @@ export function getProbeText(id: ProbeId, title: string, since = 0): string {
   const entries = since > 0 ? getBuffer(id).filter((e) => e.t > since) : getBuffer(id);
   const info = getShellInfo();
   const platform = info
-    ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`
+    ? `${info.platform === 'ios' ? 'iPhone-App' : 'Android-Hülle'} ${info.versionName} (Build ${info.versionCode})`
     : isNativeShell()
       ? "native Hülle"
       : "Browser/PWA";

@@ -176,7 +176,9 @@ function computeNativeState(
   nativeHardRequiredCode: number | null,
 ): { state: VersionDriftState; localCode: number | null } {
   const shell = getShellInfo();
-  if (!shell || typeof shell.versionCode !== "number") {
+  // Der Server meldet den Play-Store-Code — der gilt nur für die Android-Hülle;
+  // die iPhone-App kommt über den App Store (3375ab).
+  if (!shell || shell.platform !== "android" || typeof shell.versionCode !== "number") {
     return { state: "ok", localCode: null };
   }
   const localCode = shell.versionCode;
@@ -566,6 +568,9 @@ export function nativeFreshnessLine(): string {
   const shell = getShellInfo();
   if (!shell || typeof shell.versionCode !== "number") {
     return "App-Stand: Web-App (aktualisiert sich selbst)";
+  }
+  if (shell.platform !== "android") {
+    return `App-Stand: iPhone-App Build ${shell.versionCode} (Updates über den App Store)`;
   }
   const local = shell.versionCode;
   const latest = storeInfo.nativeLatestCode;

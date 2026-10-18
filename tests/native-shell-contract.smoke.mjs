@@ -125,6 +125,28 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   const win = windowWith({ webkit: { messageHandlers: { aregolandIpc: handler } } });
   const value = await win.__TAURI_INTERNALS__.invoke('native_http_request', { request: { method: 'GET', url: 'https://x', headers: {} } });
   ok(sent.length === 1 && value && value.status === 200, 'the iOS transport carries a request and its reply');
+
+  // 3375ab: events come in through window.__aregolandIpcIncoming — callbacks
+  // only; a reply through it settles nothing, and the page cannot replace it.
+  const got = [];
+  const cb = win.__TAURI_INTERNALS__.transformCallback((m) => got.push(m));
+  win.__aregolandIpcIncoming(JSON.stringify({ kind: 'callback', callbackId: cb, payload: { index: 0, message: { token: 'ab' } } }));
+  ok(got.length === 1 && got[0].message.token === 'ab', 'iOS: a callback through __aregolandIpcIncoming reaches its listener');
+  // A shell that has not answered yet: a reply forged through the inlet must not settle the call.
+  const silent = [];
+  const mute = windowWith({ webkit: { messageHandlers: { aregolandIpc: {
+    postMessage: (raw) => { silent.push(JSON.parse(raw)); return new Promise(() => {}); },
+  } } } });
+  let settled = false;
+  mute.__TAURI_INTERNALS__.invoke('ota_staged_version').then(() => { settled = true; }, () => { settled = true; });
+  mute.__aregolandIpcIncoming(JSON.stringify({ kind: 'reply', id: silent[0].id, ok: true, value: 'forged' }));
+  await tick(); await tick();
+  ok(silent.length === 1 && !settled, 'iOS: a reply through the event inlet settles nothing');
+  const inlet = win.__aregolandIpcIncoming;
+  try { win.__aregolandIpcIncoming = () => {}; } catch { /* strict */ }
+  ok(win.__aregolandIpcIncoming === inlet, 'iOS: the page cannot replace the event inlet');
+  const android = windowWith({ __aregolandIpc: { onmessage: null, postMessage: () => {} } });
+  ok(android.__aregolandIpcIncoming === undefined, 'Android has no such inlet — its events come through the message port');
 }
 
 // ── 1c. No shell in a frame, no hang without a transport ───────────────────

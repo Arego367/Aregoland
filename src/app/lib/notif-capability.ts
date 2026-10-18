@@ -64,10 +64,10 @@ export interface NotifCapability {
   resolvableBy: 'user' | 'us' | null;
   /**
    * Über welchen Weg dieses Gerät geweckt wird — auch fürs Diagnose-Protokoll.
-   * `'fcm'` (Android-Hülle), `'webpush'` (Browser/PWA mit Service Worker),
+   * `'fcm'` (Android-Hülle), `'apns'` (iPhone-App, 3375ab), `'webpush'` (Browser/PWA mit Service Worker),
    * `'none'` (Desktop-App und alles, wo nichts geht).
    */
-  channel: 'fcm' | 'webpush' | 'none';
+  channel: 'fcm' | 'apns' | 'webpush' | 'none';
 }
 
 /** Der Erlaubnis-Stand des Browsers, ohne je zu werfen. */
@@ -82,15 +82,17 @@ function browserPermission(): NotificationPermission | 'unsupported' {
 
 /** Was dieses Gerät wirklich kann. */
 export function notifCapability(): NotifCapability {
-  // Android-Hülle: Sie postet selbst, die Web-Erlaubnis zählt hier nicht.
+  // Android-Hülle und iPhone-App (3375ab): Sie zeigen selbst, die
+  // Web-Erlaubnis zählt hier nicht. Geweckt wird über FCM bzw. APNs.
   const shell = getShellInfo();
   if (shell) {
+    const channel = shell.pushProvider ? 'apns' : shell.fcmAvailable ? 'fcm' : 'none';
     return {
       systemNotifications: true,
-      wakeWhenClosed: !!shell.fcmAvailable,
+      wakeWhenClosed: channel !== 'none',
       reason: 'ok',
       resolvableBy: null,
-      channel: shell.fcmAvailable ? 'fcm' : 'none',
+      channel,
     };
   }
 
@@ -152,6 +154,8 @@ export function wakeChannelText(cap: NotifCapability = notifCapability()): strin
   switch (cap.channel) {
     case 'fcm':
       return 'FCM';
+    case 'apns':
+      return 'APNs';
     case 'webpush':
       return 'Web-Push/PWA';
     default:

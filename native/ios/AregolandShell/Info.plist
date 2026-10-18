@@ -53,5 +53,11 @@
 			</dict>
 		</dict>
 	</dict>
+	<!-- The APNs host this build is signed for (3375ab), read by PushWake.provider. -->
+	<key>AregolandApsEnvironment</key>
+	<string>$(APS_ENVIRONMENT)</string>
+	<!-- The keychain group app and notification extension share (NotifShared, 3375ac). -->
+	<key>AregolandKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
 </dict>
 </plist>

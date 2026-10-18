@@ -76,8 +76,9 @@ export interface ShellUpdate {
  *
  * Die Android-Hülle läuft ebenfalls auf Tauri, hat aber keinen Updater — sie
  * muss hier ausdrücklich raus (siehe Datei-Kopf). `isNativeShell()` ist genau
- * dann wahr, wenn das Brücken-Plugin `platform: 'android'` gemeldet hat; auf
- * PC-Tauri liefert derselbe Stub bewusst „kein Android-Shell".
+ * dann wahr, wenn die Hülle `platform: 'android'` oder (iPhone-App, 3375ab)
+ * `'ios'` gemeldet hat; auf PC-Tauri liefert derselbe Stub bewusst „kein
+ * Telefon-Shell".
  */
 export function isDesktopShell(): boolean {
   return isTauri() && !isNativeShell();

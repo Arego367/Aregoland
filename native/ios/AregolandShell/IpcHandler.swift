@@ -2,8 +2,12 @@ import Foundation
 import WebKit
 
 /// The commands this shell answers — ONE CLOSED LIST (0.91 „One closed list"),
-/// the same list as the Android stage-1 shell (native/android/.../Commands.kt):
-/// `shell_info` → null, `app_storage_*`, `native_http_request`, `ota_*` → null.
+/// none the Android shell does not answer (native/android/.../Commands.kt,
+/// NativeCommands.kt): `app_storage_*`, `native_http_request`, `ota_*` → null,
+/// `shell_info` (a phone on iPhone/iPad, null on the Mac), the plugin events'
+/// `register_listener`/`remove_listener`, and on iPhone/iPad the push pair
+/// `get_fcm_token`/`get_push_wake_key` (3375ab) and what the notification
+/// extension decides by: `set_notif_texts`, `set_quiet_hours`, `set_notif_prefs` (3375ac).
 /// Every other name is refused with `command <name> not found` — Tauri's
 /// wording, which the bundle reads as „this shell lacks the command".
 ///
@@ -49,7 +53,29 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
     private static func dispatch(_ cmd: String, _ args: [String: Any], _ store: AppStore) async throws -> Any? {
         switch cmd {
         case "plugin:aregolandnative|shell_info":
+            return shellInfo()
+        case "plugin:aregolandnative|register_listener":
+            try ShellEvents.shared.registerChannel(event: try str(args, "event"), handler: try str(args, "handler"))
             return nil
+        case "plugin:aregolandnative|remove_listener":
+            ShellEvents.shared.removeChannel(event: try str(args, "event"), channelId: try int(args, "channelId"))
+            return nil
+        #if os(iOS)
+        case "plugin:aregolandnative|get_fcm_token":
+            return PushWake.token
+        case "plugin:aregolandnative|get_push_wake_key":
+            return PushWake.wakeKey
+        // 3375ac: what the notification extension decides by (NotifShared).
+        case "plugin:aregolandnative|set_notif_texts":
+            NotifShared.saveTexts(try str(args, "textsJson"))
+            return nil
+        case "plugin:aregolandnative|set_quiet_hours":
+            NotifShared.saveQuietHours(try str(args, "windowsJson"))
+            return nil
+        case "plugin:aregolandnative|set_notif_prefs":
+            NotifShared.savePrefs(try str(args, "prefsJson"))
+            return nil
+        #endif
         case "app_storage_write":
             try store.write(try str(args, "storageKey"), try decode(try str(args, "dataB64")), append: args["append"] as? Bool ?? false)
             return nil
@@ -74,6 +100,32 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         default:
             throw CommandError("command \(cmd) not found")
         }
+    }
+
+    /// The iPhone/iPad is a phone shell (3375ab): `platform: 'ios'`, the version
+    /// the person sees and the build number, push through APNs on the host this
+    /// build was signed for. The Mac answers `null` — not a phone shell (yet).
+    private static func shellInfo() -> [String: Any]? {
+        #if os(iOS)
+        let info = Bundle.main.infoDictionary ?? [:]
+        var system = utsname()
+        uname(&system)
+        let model = withUnsafeBytes(of: &system.machine) { raw in
+            String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        return [
+            "platform": "ios",
+            "applicationId": Bundle.main.bundleIdentifier ?? "",
+            "versionName": info["CFBundleShortVersionString"] as? String ?? "",
+            "versionCode": Int(info["CFBundleVersion"] as? String ?? "") ?? 0,
+            "deviceModel": model,
+            "fcmAvailable": false,
+            "pushProvider": PushWake.provider,
+            "hardwareKeystore": false,
+        ]
+        #else
+        return nil
+        #endif
     }
 
     /// The guards (target check, redirects by hand, the cap) live in

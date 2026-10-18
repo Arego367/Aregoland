@@ -46,3 +46,11 @@ the other side shows come in through the job). Run by `ios-device drive
 flag carries a value: on the Mac a bare word after a flag pair is read as a
 file to open, and the app then opens no window. Every run leaves one test
 account on the server.
+
+**Push (3375ab):** the app asks for notifications at its first start and
+registers with APNs (`PushWake.swift`); `aps-environment` by configuration
+(`APS_ENVIRONMENT`: Debug `development`, Release `production`). The iPhone at
+the Mac never opens the development push connection, so a development build
+gets no token there — `ios-device … adhoc` builds the Debug code ad-hoc signed
+with production push instead, and `ios-device drive pushtest adhoc` sends the
+notification test with the app in the background.

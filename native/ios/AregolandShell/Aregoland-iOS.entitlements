@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists/1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- APNs (3375ab): development for builds signed on the Mac, production for
+	     TestFlight and the store — APS_ENVIRONMENT per configuration in project.yml. -->
+	<key>aps-environment</key>
+	<string>$(APS_ENVIRONMENT)</string>
+	<!-- Shared with the notification extension (NotifShared, 3375ac). -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
+	</array>
+</dict>
+</plist>

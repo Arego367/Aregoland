@@ -72,7 +72,7 @@ export async function getEditionInfo(): Promise<EditionInfo | null> {
   // der PC-Erkennung abgefangen werden (siehe pcSystemName).
   const shell = getShellInfo();
   if (shell) {
-    return { system: 'Android', version: shell.versionName };
+    return { system: shell.platform === 'ios' ? 'iOS' : 'Android', version: shell.versionName };
   }
 
   if (!isTauri()) return null; // Browser / PWA — keine Hülle, keine Fassung.

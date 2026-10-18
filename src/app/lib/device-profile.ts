@@ -70,7 +70,9 @@ const KIND_LABEL: Record<DeviceKind, () => string> = {
  * Vorrang: sie meldet ihre Plattform selbst und liegt damit immer richtig.
  */
 export function detectDeviceKind(): DeviceKind { // test seam (2943l)
-  if (getShellInfo()?.platform === "android") return "android";
+  const platform = getShellInfo()?.platform;
+  if (platform === "android") return "android";
+  if (platform === "ios") return "ios";
 
   const nav = typeof navigator !== "undefined" ? navigator : null;
   const ua = nav?.userAgent ?? "";

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Aregoland</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.usernotifications.service</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).NotificationService</string>
+	</dict>
+	<!-- Set to YES together with com.apple.developer.usernotifications.filtering
+	     in the entitlements once Apple granted it (3375ac). -->
+	<key>AregolandNotificationFiltering</key>
+	<false/>
+	<!-- The keychain group app and notification extension share (NotifShared, 3375ac). -->
+	<key>AregolandKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
+</dict>
+</plist>

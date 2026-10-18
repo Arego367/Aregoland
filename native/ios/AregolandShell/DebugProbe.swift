@@ -7,7 +7,8 @@ import WebKit
 /// nobody can check by hand on the iPhone or the Mac: WebCrypto under
 /// `aregoland://app.localhost` (a secure context?), and whether the CSP from
 /// tauri.conf.json really holds on the custom scheme (an inline script must
-/// not run). The answer is printed (`KZPROBE {…}`, the device console) and laid
+/// not run), and what the shell reports (shell_info; whether an APNs token is
+/// there — never the token itself, 3375ab). The answer is printed (`KZPROBE {…}`, the device console) and laid
 /// over the page as one line of text the UI test reads.
 enum DebugProbe {
     static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-KZProbe") }
@@ -49,6 +50,11 @@ enum DebugProbe {
     r.mediaDevices = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     r.indexedDB = !!window.indexedDB;
     r.bridge = !!window.__TAURI_INTERNALS__;
+    try {
+        r.shell = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|shell_info', {});
+        const token = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|get_fcm_token', {});
+        r.pushToken = typeof token === 'string' && token.length > 0; // present or not — never the token
+    } catch (e) { r.shellError = String(e); }
     const line = document.createElement('div');
     line.setAttribute('role', 'status');
     line.textContent = 'KZPROBE ' + JSON.stringify(r);

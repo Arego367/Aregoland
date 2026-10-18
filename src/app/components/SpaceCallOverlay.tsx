@@ -20,7 +20,7 @@ import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
-import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
+import { hasTauriAndroidShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager, MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import Badge from './Badge';
@@ -400,7 +400,9 @@ export default function SpaceCallOverlay({
   const [elapsed, setElapsed] = useState(0);
   // 504o — Lautsprecher/Hörer wie im 1:1-Anruf (CallOverlay): Start IMMER Hörer,
   // Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle (AudioManager).
-  const speakerSupported = isNativeShell();
+  // Only the Android shell routes audio (set_call_audio_mode); the iPhone app
+  // has no such command yet (3375ab) — no switch that does nothing.
+  const speakerSupported = hasTauriAndroidShell();
   const [speaker, setSpeaker] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

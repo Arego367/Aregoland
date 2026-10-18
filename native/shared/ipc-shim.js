@@ -13,6 +13,9 @@
  *            as its `message` events.
  *   iOS:     `window.webkit.messageHandlers.aregolandIpc` — a
  *            WKScriptMessageHandlerWithReply; `postMessage` returns the reply.
+ *            Events (callbacks) come the other way through
+ *            `window.__aregolandIpcIncoming(raw)`, which the shell calls; it
+ *            takes callbacks only, never a reply (3375ab).
  *
  * Wire format, both ways a JSON string:
  *   page → shell  {"id":n,"cmd":"…","args":{…}}
@@ -111,6 +114,21 @@
   function convertFileSrc(filePath, protocol) {
     // Android/Windows form of Tauri: http://<protocol>.localhost/<path>.
     return 'http://' + (protocol || 'asset') + '.localhost/' + encodeURIComponent(filePath);
+  }
+
+  // iOS: the shell's way in for events — callbacks only, so nothing on the page
+  // can settle a pending call by calling it. Only where the iOS handler exists.
+  if (iosHandler()) {
+    Object.defineProperty(window, '__aregolandIpcIncoming', {
+      value: function (raw) {
+        var msg;
+        try { msg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return; }
+        if (msg && msg.kind === 'callback') settle(msg);
+      },
+      writable: false,
+      configurable: false,
+      enumerable: false,
+    });
   }
 
   // `unlisten` from @tauri-apps/api/event calls this before it tells the shell.

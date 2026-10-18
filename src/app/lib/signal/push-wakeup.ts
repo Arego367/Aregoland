@@ -27,7 +27,7 @@ export async function registerPushToken(
   deviceId: string,
   signingKey: SigningKey,
   token: string,
-  provider: 'fcm',
+  provider: 'fcm' | 'apns' | 'apns-dev',
   publicKeyJwk: JsonWebKey,
   // 3407: the install's wake key — the server seals the kind of each wake-up
   // under it (signaling-server/wake-seal.js). Signed with the rest.
