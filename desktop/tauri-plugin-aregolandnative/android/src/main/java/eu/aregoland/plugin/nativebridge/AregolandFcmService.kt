@@ -68,6 +68,13 @@ class AregolandFcmService : FirebaseMessagingService() {
         // 3407: kind, quiet and test arrive sealed (`s`) — opened here once, so
         // everything below and the WebView read them as before.
         val data = WakeSeal.open(applicationContext, remoteMessage.data)
+        // 3407t: key NAMES only, never values — shows on a device whether the
+        // wake-up came sealed (`s`, no `kind`) and whether it opened.
+        Log.d(
+            TAG,
+            "onMessageReceived: keys=${remoteMessage.data.keys.sorted().joinToString(",")} " +
+                "sealed=${remoteMessage.data.containsKey("s")} opened=${data.containsKey("kind")}",
+        )
         val payload = JSONObject().apply {
             data.forEach { (k, v) -> put(k, v) }
         }
