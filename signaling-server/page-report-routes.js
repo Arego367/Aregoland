@@ -116,6 +116,8 @@ export function fskFloorRefusal(db, spaceId, levels) {
  * @param {(map, key, max, windowMs) => ({ release(): void } | null)} deps.takeRateSlot
  * @param {(spaceId: string) => string | null} [deps.founderOf]  the house's founder device
  * @param {(deviceId: string, frame: object) => void} [deps.tellFounder]  a wake-up to the founder
+ * @param {(req) => boolean} [deps.floorTokenOk]  CC's own narrow token for the floor door (3400at)
+ * @param {(spaceId: string) => number[]} [deps.currentLevels]  the house's levels now, when `from` is left out
  */
 export function createPageReportRoutes(deps) {
   const { db, readBody, checkAdminAuth, supportForgejo, randomBytes, takeRateSlot } = deps;
@@ -202,13 +204,29 @@ export function createPageReportRoutes(deps) {
     return reply(res, 200, heldFor(fp), CORS);
   }
 
+  /**
+   * 3400at — who may set or lift the floor: the admin token, or CC with its
+   * own narrow token (`FSK_FLOOR_TOKEN`, CC's `state/fsk-floor-token`) when
+   * Aras said yes to a page report in CC. That token opens this door only.
+   */
+  function floorAuth(req) {
+    if (deps.floorTokenOk?.(req)) return { ok: true };
+    return checkAdminAuth(req);
+  }
+
   async function setFloor(req, res) {
-    const auth = checkAdminAuth(req);
+    const auth = floorAuth(req);
     if (!auth.ok) return reply(res, auth.status ?? 403, { error: auth.error ?? 'forbidden' });
     const body = await readJson(req, 8 * 1024);
     const spaceId = typeof body?.space_id === 'string' && SPACE_ID.test(body.space_id) ? body.space_id : '';
     const level = Number(body?.level);
-    const from = Number(body?.from);
+    // 3400at — `from` may be left out: then it is the house's lowest level now
+    // (CC does not know it). A house already at or above `level` is not raised.
+    const jetzt = spaceId && body?.from === undefined ? deps.currentLevels?.(spaceId) : null;
+    const from = Array.isArray(jetzt) && jetzt.length ? Math.min(...jetzt) : Number(body?.from);
+    if (spaceId && FSK_LEVELS.includes(level) && FSK_LEVELS.includes(from) && from >= level) {
+      return reply(res, 409, { error: 'already_at_level', current: from });
+    }
     const category = typeof body?.category === 'string' && Object.hasOwn(REPORT_REASONS, body.category) ? body.category : '';
     const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, STATEMENT_MAX) : '';
     if (!spaceId || !FSK_LEVELS.includes(level) || level === 0 || !FSK_LEVELS.includes(from) || from >= level || !category || !reason) {
@@ -233,7 +251,7 @@ export function createPageReportRoutes(deps) {
   }
 
   function liftFloor(req, res, spaceId) {
-    const auth = checkAdminAuth(req);
+    const auth = floorAuth(req);
     if (!auth.ok) return reply(res, auth.status ?? 403, { error: auth.error ?? 'forbidden' });
     if (!SPACE_ID.test(spaceId)) return reply(res, 400, { error: 'invalid_space_id' });
     db.run(`DELETE FROM space_fsk_floor WHERE space_id = ?`, [spaceId]);

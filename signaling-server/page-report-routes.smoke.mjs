@@ -63,6 +63,8 @@ const routes = createPageReportRoutes({
   checkAdminAuth: (req) => (req.headers.authorization === `Bearer ${ADMIN}` ? { ok: true } : { ok: false, status: 403, error: 'forbidden' }),
   supportForgejo: () => ({ base: 'http://forgejo.invalid', repo: 'a/b', token: 't', fetchFn: fakeFetch }),
   founderOf: (id) => (id === 'space-1' ? 'AC-founder' : null),
+  floorTokenOk: (req) => req.headers.authorization === 'Bearer cc-floor',
+  currentLevels: (id) => (id === 'space-3' ? [6, 12, 16, 18] : id === 'space-4' ? [16, 18] : [18]),
   tellFounder: (dev, frame) => told.push({ dev, frame }),
 });
 const server = createServer(async (req, res) => { if (!(await routes.handle(req, res))) { res.writeHead(404); res.end(); } });
@@ -84,6 +86,9 @@ ok(issues[0]?.title === 'Meldung', 'one issue „Meldung"');
 ok(body.includes('ohne Konto') && body.includes('https://muster.example.org/') && body.includes('Knoten muster.example.org (node-1)') && body.includes('Schnuppertraining'), 'it names page, node and what was seen');
 ok(body.includes('Antwort an: m@example.com') && body.includes('Name: M') && body.includes('vollständig: ja'), 'answer address, name and good faith with copyright');
 ok(!/127\.0\.0\.1|::1|IP/.test(body), 'nothing about the sender\'s address');
+const after = body.slice(body.lastIndexOf('```') + 3);
+ok(/^Haus-Kennung: space-1$/m.test(after) && /^Haus: Muster e\. V\.$/m.test(after) && /^Gründe-Codes: inappropriate,copyright$/m.test(after),
+  '3400at: the house id, name and reason codes stand AFTER the text block, where only the server writes');
 const row = db.exec(`SELECT al_id, kind FROM support_tickets`)[0]?.values ?? [];
 ok(row.length === 1 && row[0][0] === '' && row[0][1] === 'report', 'a ticket row kind report, no AL-ID');
 ok((await post('/public-report', { page: { host: 'x' } })).status === 400, 'a broken page part is refused');
@@ -123,9 +128,17 @@ ok(JSON.stringify(applyFskFloor(db, 'space-1', [6, 12, 16, 18])) === '[16,18]', 
 ok(JSON.stringify(applyFskFloor(db, 'space-1', [6, 12])) === '[18]', 'never empty — the strictest then');
 ok(JSON.stringify(applyFskFloor(db, 'space-2', [0, 6])) === '[0,6]', 'another house is untouched');
 ok(fskFloorRefusal(db, 'space-1', [12, 16, 18])?.error === 'fsk_floor' && fskFloorRefusal(db, 'space-1', [16, 18]) === null, 'the founder may go higher, not below');
-ok((await post('/admin/space-fsk-floor', { ...floorBody, level: 6, from: 16 }, { Authorization: `Bearer ${ADMIN}` })).status === 400, 'a floor that is no raise is refused');
+ok((await post('/admin/space-fsk-floor', { ...floorBody, level: 6, from: 16 }, { Authorization: `Bearer ${ADMIN}` })).status === 409, 'a floor that is no raise is refused (409 already_at_level)');
 const lift = await fetch(`${base}/admin/space-fsk-floor/space-1`, { method: 'DELETE', headers: { Authorization: `Bearer ${ADMIN}` } });
 ok(lift.status === 200 && aregolandFskFloor(db, 'space-1') === null, 'the floor lifts again');
+
+// 3400at — CC's own narrow token, `from` read from the house.
+const cc = { Authorization: 'Bearer cc-floor' };
+const viaCc = await post('/admin/space-fsk-floor', { space_id: 'space-3', level: 16, category: 'inappropriate', reason: 'Nach einer Meldung.', by_report: true }, cc);
+ok(viaCc.status === 200 && (await viaCc.json()).floor?.from === 6, 'CC\'s token sets the floor; `from` is the house\'s lowest level now');
+ok((await post('/admin/space-fsk-floor', { space_id: 'space-4', level: 16, category: 'other', reason: 'x' }, cc)).status === 409, 'a house already at that level is not raised (409)');
+ok((await post('/admin/space-fsk-floor', { space_id: 'space-3', level: 18, category: 'other', reason: 'x' }, { Authorization: 'Bearer falsch' })).status === 403, 'a wrong token opens nothing');
+ok((await fetch(`${base}/admin/space-fsk-floor/space-3`, { method: 'DELETE', headers: cc })).status === 200, 'CC\'s token lifts it too');
 
 server.close();
 rmSync(dir, { recursive: true, force: true });

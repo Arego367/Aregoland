@@ -171,6 +171,18 @@ function pageLines(page) {
   return lines;
 }
 
+/**
+ * 3400at — the house a report names, as lines AFTER the text block, where only
+ * this server writes (CC reads them there and nowhere else — a line of the
+ * person's note shaped like one is inside the block and never counts). CC
+ * turns them into Aras' yes/no question; on yes it raises this house's age
+ * rating (signaling-server/page-report-routes.js).
+ */
+export function houseFooter({ spaceId, name, reasons }) {
+  if (!spaceId) return '';
+  return `Haus-Kennung: ${spaceId}\nHaus: ${oneLine(name, 120) || 'ohne Namen'}\nGründe-Codes: ${reasons.join(',')}\n`;
+}
+
 /** The issue text of a report without account — every word written here, the person's inside it as data. */
 export function publicReportText(v) {
   const lines = [
@@ -190,7 +202,8 @@ export function publicReportText(v) {
 export function publicReportIssueBody(v, { ticket, proofLine = '' }) {
   const text = publicReportText(v);
   const f = fenceFor(text);
-  return `${f}text\n${text}\n${f}\n\nOhne Konto · keine AL-ID\n${ticket ? `Ticket: ${ticket}\n` : ''}${proofLine ? `${proofLine}\n` : ''}`;
+  const haus = houseFooter({ spaceId: v.page.spaceId, name: v.page.house, reasons: v.reasons });
+  return `${f}text\n${text}\n${f}\n\nOhne Konto · keine AL-ID\n${ticket ? `Ticket: ${ticket}\n` : ''}${proofLine ? `${proofLine}\n` : ''}${haus}`;
 }
 
 /**
@@ -209,6 +222,15 @@ export function readReportPayload(payload) {
   if (t.kind === 'space' && payload.page !== undefined && payload.page !== null) {
     page = readPagePart(payload.page);
     if (!page) return { ok: false, error: 'invalid_page' };
+  }
+  // 3400at — the house itself, also when no page was in hand (reported from
+  // the search): its id lets Aras' „yes" in CC raise THIS house's age rating.
+  let house = null;
+  if (t.kind === 'space' && payload.house && typeof payload.house === 'object') {
+    const h = payload.house;
+    const spaceId = typeof h.space_id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(h.space_id) ? h.space_id : null;
+    const alHId = typeof h.al_h_id === 'string' && /^AL-H-[0-9A-Z]{1,16}$/.test(h.al_h_id) ? h.al_h_id : null;
+    if (spaceId || alHId) house = { spaceId, alHId };
   }
   const reasons = [];
   if (payload.reasons !== undefined) {
@@ -255,7 +277,7 @@ export function readReportPayload(payload) {
   return {
     ok: true,
     value: {
-      target, reasons, note, messages, media, page,
+      target, reasons, note, messages, media, page, house,
       ...(page ? { name: oneLine(payload.name, NAME_MAX * 2) || null, goodFaith: reasons.includes('copyright') && payload.good_faith === true } : {}),
       proof: typeof payload.proof === 'string' && /^[0-9a-f]{64}$/.test(payload.proof) ? payload.proof : null,
       version: oneLine(payload.version, 40),
@@ -309,7 +331,10 @@ export function reportIssueBody(value, { ticket, alId, proofLine = '' }, resolve
   const meta = [`App: ${value.version || '?'}`, `Plattform: ${value.platform || '?'}`, `Sprache: ${value.locale || '?'}`].join(' · ');
   const al = typeof alId === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(alId) ? `AL-ID: ${alId}\n` : '';
   const files = value.media ? `Anhänge: 1 (${REPORT_MEDIA_NAME})\n` : '';
-  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}${files}${proofLine ? `${proofLine}\n` : ''}`;
+  const haus = value.target.kind === 'space'
+    ? houseFooter({ spaceId: value.page?.spaceId ?? value.house?.spaceId ?? null, name: value.target.name, reasons: value.reasons })
+    : '';
+  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}${files}${proofLine ? `${proofLine}\n` : ''}${haus}`;
 }
 
 // ── Echtheit — the proof of a saved report (3375bk, card 0.1.104) ───────────
