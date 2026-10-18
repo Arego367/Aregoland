@@ -106,6 +106,12 @@ export interface Moment extends MomentWire {
    * ({@link momentFromWire} does not know it).
    */
   mediaWaiting?: MomentMediaWaiting;
+  /**
+   * 1490bi: STORED form only — the key of this moment's recipient list in
+   * {@link MOMENT_RECIPIENT_LISTS_KEY}. `loadMoments` turns it back into
+   * `recipients`; no code outside the store ever sees it.
+   */
+  recipientsRef?: string;
   hearts?: MomentHeart[];
   comments?: MomentComment[];
   /**
@@ -476,6 +482,132 @@ function dropMomentMedia(ids: readonly (string | undefined)[]): void {
 }
 
 export const MOMENTS_KEY = localKey("aregoland_moments", { travels: "pot", pot: "moment" });
+
+// ── Empfänger-Listen, je Liste einmal (1490bi) ──────────────────────────────
+
+/**
+ * 1490bi: the recipient lists of the stored moments, each distinct list ONCE.
+ *
+ * Every moment carries its whole recipient list — in a group of 100 people that
+ * was about 7,200 characters per entry, nearly all of it the list, and the same
+ * list again on every moment of that group, in the feed AND in every line's
+ * outbox. Stored, an entry now names its list (`recipientsRef`) and the list
+ * lies here once; `loadMoments`/`loadMomentPending` hand out the entries as
+ * before, with the list filled in. Nothing outside this file sees the
+ * difference, and nothing on the wire changes: what leaves the device is the
+ * whole moment.
+ */
+export const MOMENT_RECIPIENT_LISTS_KEY = localKey("aregoland_moments_recipients", {
+  stays: "device",
+  why: "Die Empfänger-Listen der gespeicherten Momente, je Liste einmal (1490bi) — eine Speicher-Form des Feeds und der wartenden Pakete. Zu den eigenen Geräten reisen die Momente ausgepackt (Topf moment); in die eigene Wolke geht der Schlüssel mit der Kategorie Kreis.",
+});
+
+type RecipientList = Moment["recipients"];
+type RecipientTable = Record<string, RecipientList>;
+
+/** A list shorter than this stays in its entry — the pointer would cost about as much. */
+const RECIPIENT_LIST_MIN = 3;
+
+/** cyrb53: a 53-bit string hash — the key of a list (collisions are checked anyway). */
+function hash53(str: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+function readRecipientTable(): RecipientTable {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MOMENT_RECIPIENT_LISTS_KEY) ?? "{}");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: RecipientTable = Object.create(null);
+    for (const [k, v] of Object.entries(raw)) if (Array.isArray(v)) out[k] = v as RecipientList;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The key of this list in the table — added if new. `changed` tells the caller to write the table. */
+function recipientRef(list: RecipientList, table: RecipientTable, changed: { v: boolean }): string {
+  const json = JSON.stringify(list);
+  const base = `rl-${hash53(json)}`;
+  for (let n = 0; ; n++) {
+    const key = n === 0 ? base : `${base}-${n}`;
+    const have = table[key];
+    if (have === undefined) { table[key] = list; changed.v = true; return key; }
+    if (JSON.stringify(have) === json) return key;
+  }
+}
+
+/** Stored form: the list goes into the table, the entry keeps its key. */
+function compactMoment(m: Moment, table: RecipientTable, changed: { v: boolean }): Moment {
+  if (!m || !Array.isArray(m.recipients) || m.recipients.length < RECIPIENT_LIST_MIN) return m;
+  const { recipients, ...rest } = m;
+  return { ...rest, recipientsRef: recipientRef(recipients, table, changed) } as Moment;
+}
+
+/**
+ * Handed-out form: the list filled in. An entry whose list is missing from the
+ * table (a damaged or half-restored store) keeps an empty list — it is shown in
+ * no group and sent to nobody, never to someone it was not meant for.
+ */
+function expandMoment(m: Moment, table: RecipientTable): Moment {
+  if (!m || typeof m !== "object" || typeof m.recipientsRef !== "string") return m;
+  const { recipientsRef, ...rest } = m;
+  return { ...rest, recipients: table[recipientsRef] ?? [] } as Moment;
+}
+
+/** Write the table first, then the entries: an entry never points at a list that is not stored. */
+function storeCompact(key: LocalKey, entries: unknown[], table: RecipientTable, changed: { v: boolean }): boolean {
+  if (changed.v && !writeLocal(MOMENT_RECIPIENT_LISTS_KEY, JSON.stringify(table))) return false;
+  return writeLocal(key, JSON.stringify(entries));
+}
+
+/** The feed in its stored form (1490bi) — every writer of the feed goes through here. */
+function storeFeed(list: Moment[]): boolean {
+  const table = readRecipientTable();
+  const changed = { v: false };
+  return storeCompact(MOMENTS_KEY, list.map((m) => compactMoment(m, table, changed)), table, changed);
+}
+
+/** One line's outbox in its stored form — a waiting post points at its list like a feed entry. */
+function storePending(roomId: string, items: PendingMomentItem[]): boolean {
+  const table = readRecipientTable();
+  const changed = { v: false };
+  const out = items.map((x) => (x?.kind === "post" && x.moment ? { ...x, moment: compactMoment(x.moment, table, changed) } : x));
+  return storeCompact(pendingKey(roomId), out, table, changed);
+}
+
+/**
+ * Drop the lists nothing points at any more (a group's membership changed, its
+ * moments left). Run with the daily media sweep, which reads feed and outboxes
+ * anyway; a list that is still pointed at is never touched.
+ */
+function sweepRecipientLists(): void {
+  const table = readRecipientTable();
+  const keys = Object.keys(table);
+  if (keys.length === 0) return;
+  const used = new Set<string>();
+  const take = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const m of list as Moment[]) if (typeof m?.recipientsRef === "string") used.add(m.recipientsRef);
+  };
+  take(JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? "[]"));
+  for (const roomId of listMomentPendingRooms()) {
+    const raw = JSON.parse(localStorage.getItem(pendingKey(roomId)) ?? "[]") as PendingMomentItem[];
+    if (Array.isArray(raw)) take(raw.filter((x) => x?.kind === "post").map((x) => (x as { moment: Moment }).moment));
+  }
+  const unused = keys.filter((k) => !used.has(k));
+  if (unused.length === 0) return;
+  for (const k of unused) delete table[k];
+  writeLocal(MOMENT_RECIPIENT_LISTS_KEY, JSON.stringify(table));
+}
 /**
  * Deckel des WARMEN Feeds: die neuesten N Momente liegen im Schlüssel-Speicher.
  *
@@ -535,7 +667,11 @@ export function loadMoments(): Moment[] {
   // Festgenagelt in `tests/moment-storage-full.smoke.mjs` (im Gate).
   try {
     const raw = JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
+    if (!Array.isArray(raw)) return [];
+    // 1490bi: the lists are read only when an entry points at one.
+    if (!raw.some((m) => typeof m?.recipientsRef === "string")) return raw;
+    const table = readRecipientTable();
+    return raw.map((m: Moment) => expandMoment(m, table));
   } catch {
     return [];
   }
@@ -574,7 +710,7 @@ function writeMoments(moments: Moment[]): boolean {
   // aus dem warmen Teil. Diese Reihenfolge ist die ganze Reparatur — ein Schnitt
   // an dieser Stelle wäre wieder eine Löschung, und zwar eine, die niemand
   // erfährt.
-  const ok = writeLocal(MOMENTS_KEY, JSON.stringify(sorted));
+  const ok = storeFeed(sorted);
   if (ok && sorted.length > MOMENTS_CAP) scheduleMomentDrain();
   return ok;
 }
@@ -655,7 +791,7 @@ export function drainMomentOverflow(): Promise<void> {
       const moved = new Map(leaving.map((m) => [m.id, m.updatedAt ?? ""]));
       const next = before.filter((m) => !(moved.has(m?.id) && moved.get(m.id) === (m.updatedAt ?? "")));
       if (next.length === before.length) return;
-      if (!writeLocal(MOMENTS_KEY, JSON.stringify(next))) return;
+      if (!storeFeed(next)) return;
       notify();
       if (next.length <= MOMENTS_CAP) return;
     }
@@ -1578,7 +1714,7 @@ export function removeGroupMomentsLocal(groupId: string): number {
     const keep = items.filter((x) => !gone.has(x.momentId));
     if (keep.length === items.length) continue;
     if (keep.length === 0) dropLocal(pendingKey(roomId));
-    else writeLocal(pendingKey(roomId), JSON.stringify(keep));
+    else storePending(roomId, keep);
   }
   return goneIds.length;
 }
@@ -1602,7 +1738,7 @@ export function removeGroupMomentPendingLocal(groupId: string): void {
       !((x.kind === "revoke" && x.groupId === groupId) || (x.kind === "post" && x.moment?.groupId === groupId)));
     if (keep.length === items.length) continue;
     if (keep.length === 0) dropLocal(pendingKey(roomId));
-    else writeLocal(pendingKey(roomId), JSON.stringify(keep));
+    else storePending(roomId, keep);
   }
 }
 
@@ -2029,7 +2165,7 @@ export function dropMomentFromPending(momentId: string): void {
     const keep = items.filter((x) => x.momentId !== momentId);
     if (keep.length === items.length) continue;
     if (keep.length === 0) dropLocal(pendingKey(roomId));
-    else writeLocal(pendingKey(roomId), JSON.stringify(keep));
+    else storePending(roomId, keep);
   }
 }
 
@@ -2591,7 +2727,11 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
   // fuehrt, das nirgends liegt, wuerde es beim Zustellen aus dem Nichts senden.
   try {
     const raw = JSON.parse(localStorage.getItem(pendingKey(roomId)) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
+    if (!Array.isArray(raw)) return [];
+    // 1490bi: a waiting post points at its recipient list like a feed entry.
+    if (!raw.some((x) => x?.kind === "post" && typeof x.moment?.recipientsRef === "string")) return raw;
+    const table = readRecipientTable();
+    return raw.map((x: PendingMomentItem) => (x?.kind === "post" && x.moment ? { ...x, moment: expandMoment(x.moment, table) } : x));
   } catch {
     return [];
   }
@@ -2630,7 +2770,7 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
     // stays standing over there.
     items.push(stamped);
     announceCirclePending();
-    return writeLocal(pendingKey(roomId), JSON.stringify(items));
+    return storePending(roomId, items);
   }
   const slot = pendingSlot(item);
   const rest = before.filter((x) => pendingSlot(x) !== slot);
@@ -2639,7 +2779,7 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
   // entry with it, a post or a revoke too, and nobody learned of it.
   if (rest.length >= PENDING_CAP_PER_ROOM) return false;
   const items = [...rest, stamped];
-  const stored = writeLocal(pendingKey(roomId), JSON.stringify(items));
+  const stored = storePending(roomId, items);
   if (stored) noteCircleParked(roomId, stamped);
   return stored;
 }
@@ -2648,7 +2788,7 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
 export function writeMomentPending(roomId: string, items: PendingMomentItem[]): boolean {
   announceCirclePending();
   if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
-  return writeLocal(pendingKey(roomId), JSON.stringify(items));
+  return storePending(roomId, items);
 }
 
 /**
@@ -2671,7 +2811,7 @@ function samePendingEntry(x: PendingMomentItem, item: PendingMomentItem): boolea
 export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
   const items = loadMomentPending(roomId).filter((x) => !samePendingEntry(x, item));
   if (items.length === 0) dropLocal(pendingKey(roomId));
-  else writeLocal(pendingKey(roomId), JSON.stringify(items));
+  else storePending(roomId, items);
   announceCirclePending();
 }
 
@@ -2694,7 +2834,7 @@ export function endMomentPostTrying(roomId: string, item: PendingMomentItem, now
     return { ...x, _receipt: { ...receiptOf(x), triesUntil: now } } as unknown as PendingMomentItem;
   });
   if (!hit) return;
-  writeLocal(pendingKey(roomId), JSON.stringify(next));
+  storePending(roomId, next);
   announceCirclePending();
 }
 
@@ -2890,7 +3030,7 @@ export async function migrateInlineMomentMedia(): Promise<void> {
       const freshMoments = fresh.map((x) => (x?.kind === "post" ? x.moment : null));
       const folded = fold(freshMoments.map((m) => m ?? ({} as Moment)), moved, stampOf);
       const rewritten = fresh.map((x, i) => (x?.kind === "post" && folded[i] !== x.moment ? { ...x, moment: folded[i] } : x));
-      if (!writeLocal(pendingKey(roomId), JSON.stringify(rewritten))) complete = false;
+      if (!storePending(roomId, rewritten)) complete = false;
       else if (rewritten.some((x) => x?.kind === "post" && (x.moment?.photo || x.moment?.video))) complete = false;
     } catch {
       complete = false;
@@ -2977,6 +3117,8 @@ export async function sweepOrphanedMomentMedia(): Promise<void> {
   // Wirft bei einem unlesbaren Feed — dann wird lieber gar nicht geräumt.
   const scan = collectReferencedMomentMediaIds();
   if (!scan.hasSource) return;
+  // 1490bi: the recipient lists nothing points at any more go with the same daily run.
+  sweepRecipientLists();
   // Und der KALTE Bestand zählt genauso (1493): ein archivierter Moment zeigt
   // auf sein Bild wie jeder andere. Ohne diese Zeile nähme der Lauf den
   // umgezogenen Momenten nach 30 Tagen ihre Bilder weg — der Umzug rettete dann

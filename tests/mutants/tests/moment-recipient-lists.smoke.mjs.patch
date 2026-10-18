@@ -1,0 +1,11 @@
+--- a/src/app/lib/moments.ts
++++ b/src/app/lib/moments.ts
+@@ -547,7 +547,7 @@
+ 
+ /** Stored form: the list goes into the table, the entry keeps its key. */
+ function compactMoment(m: Moment, table: RecipientTable, changed: { v: boolean }): Moment {
+-  if (!m || !Array.isArray(m.recipients) || m.recipients.length < RECIPIENT_LIST_MIN) return m;
++  if (true) return m;
+   const { recipients, ...rest } = m;
+   return { ...rest, recipientsRef: recipientRef(recipients, table, changed) } as Moment;
+ }

@@ -32,6 +32,8 @@ async function pick(file) {
   const scope = {
     ...(await importsFor(KREIS, ["withPickedFileMime"])),
     FileReader: FakeReader,
+    // 3405: metadata stripping is its own test (media-metadata); here the file passes through unchanged.
+    stripMediaMetadata: async (f) => f,
     setBusy: () => {}, setPhoto: () => {},
     setMediaError: spy("setMediaError", () => {}, log),
     setVideo: spy("setVideo", () => {}, log),

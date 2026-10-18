@@ -321,6 +321,20 @@ function collectCategory(entry: typeof EXPORT_KEYS[number], src: GdprPartSource)
     Object.assign(data, collectPrefixKeys(entry.prefix, src));
   }
 
+  // 1490bi: the feed stores each recipient list once (`aregoland_moments_recipients`)
+  // and its entries point at it. The export hands the moments out whole, as they
+  // were before — readable for the person, and the same form an import writes back.
+  if (Array.isArray(data.aregoland_moments)) {
+    let lists: Record<string, unknown> = {};
+    try { lists = JSON.parse(src.get("aregoland_moments_recipients") ?? "{}") ?? {}; } catch { /* no lists: nothing to fill in */ }
+    data.aregoland_moments = (data.aregoland_moments as Record<string, unknown>[]).map((m) => {
+      if (!m || typeof m !== "object" || typeof m.recipientsRef !== "string") return m;
+      const { recipientsRef, ...rest } = m;
+      const list = lists[recipientsRef as string];
+      return { ...rest, recipients: Array.isArray(list) ? list : [] };
+    });
+  }
+
   return { category: entry.category, data };
 }
 
