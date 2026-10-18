@@ -12,7 +12,8 @@
 #            Play build), uninstall it first — ITS DATA ON THE PHONE IS LOST.
 #            Without it such an install stays red and says so.
 #
-# Afterwards: the app's package line and a screenshot of each device.
+# Before: Play Protect's check for adb installs goes off (it would wait for a
+# tap on the phone). Afterwards: the app's package line and a screenshot of each device.
 $ErrorActionPreference = 'Continue'
 $ziel = 'RZGL618P50X'
 $ersetzen = $false
@@ -38,6 +39,9 @@ if ($geraete.Count -eq 0) { 'no device attached'; & $adb devices -l; exit 2 }
 $rc = 0
 foreach ($g in $geraete) {
 	if ($da -notcontains $g) { "${g}: not attached (adb lists: $($da -join ', '))"; $rc = 1; continue }
+	# Play Protect's "scan this app?" on the phone would hold adb install until a
+	# tap that never comes (597bx, 3381w): off for adb installs on the test phones
+	& $adb -s $g shell settings put global verifier_verify_adb_installs 0
 	foreach ($apk in $apks) {
 		"${g}: installing $($apk.Name)"
 		$aus = (& $adb -s $g install -r -d $apk.FullName 2>&1 | Out-String).Trim()
