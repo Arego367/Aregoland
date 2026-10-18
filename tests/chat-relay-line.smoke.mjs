@@ -13,9 +13,9 @@
 //      no peer connection, no offer; a second hello keeps the open line.
 //   4. Frames that come before the relay line stands are held and replayed.
 //   5. `no_peer` closes the line: 'waiting', no reconnect ladder.
-//   6. Files of any size go over a relay line in their usual chunks, from the
-//      resume point (no size bound, Aras 3425q); the hook still ends a file the
-//      receiver refused for good (FILE_REFUSED_EVENT).
+//   6. Files go over a relay line up to RELAY_FILE_MAX_BYTES (5 MiB), in their
+//      usual chunks; a larger one is refused before its first chunk and the
+//      refusal is announced (FILE_REFUSED_EVENT, reason relay_too_large).
 //   7. The delivery diagnostic names the way: „über Server-Relay".
 //   8. RelayChannel alone: pacing below the server's bucket, `rate_limit`
 //      resend, oversize refused at send, closed line throws.
@@ -118,22 +118,25 @@ const relayFrames = (sent) => sent.filter((f) => f.type === "chat_relay" && f.pa
   await tick();
   ok("2: a binary frame round-trips as an ArrayBuffer", messages.includes("bin:1,2,250"));
 
-  // 6. No size bound (Aras 3425q): any file goes over the relay, chunked and resumable.
+  // 6.
   const MiB = 1024 * 1024;
-  ok("6: no file guard is left in the manager", m.relayRefusesFile === undefined && m.refuseOverRelay === undefined);
+  ok("6: a file up to the bound goes on a relay line", m.relayRefusesFile(c, 5 * MiB) === false);
+  ok("6: a file above the bound is refused on a relay line", m.relayRefusesFile(c, 5 * MiB + 1) === true);
+  ok("6: counter-probe: every size on a data channel", m.relayRefusesFile({ relayLine: undefined, channel: { readyState: "open" } }, 50 * MiB) === false);
   const before = relayFrames(sent).length;
   await m.streamFileChunks(c, new Blob(["x".repeat(20_000)]), 2, 0, "file", (idx, data) => JSON.stringify({ _t: "file_chunk", idx, data }));
   await tick(50);
   ok("6: a small file's chunks go over the relay", relayFrames(sent).length === before + 2);
-  // An 8 MiB file resumed near its end: only the chunks from the resume point
-  // go, and nothing refuses it for its size.
-  const big = new Blob([new Uint8Array(8 * MiB)]);
-  const { chunkCountForSize } = await import("../src/app/lib/file-chunk-store.ts");
-  const total = chunkCountForSize(big.size);
-  let bigThrew = null;
-  try { await m.streamFileChunks(c, big, total, total - 2, "file", (idx, data) => JSON.stringify({ _t: "file_chunk", idx, data })); } catch (e) { bigThrew = String(e?.message ?? e); }
-  await tick(50);
-  ok("6: an 8 MiB file goes over the relay (resumed: only its last two chunks)", bigThrew === null && relayFrames(sent).length === before + 4);
+  let refusedStream = false;
+  try { await m.streamFileChunks(c, { size: 6 * MiB }, 500, 0, "file", () => "chunk"); } catch (e) { refusedStream = String(e?.message) === "relay_file_too_large"; }
+  ok("6: a stream above the bound refuses before its first chunk", refusedStream && relayFrames(sent).length === before + 2);
+  const events = [];
+  const keepDispatch = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (ev) => { events.push(ev); return true; };
+  m.refuseOverRelay(ROOM, "big-1", 6 * MiB);
+  globalThis.dispatchEvent = keepDispatch;
+  ok("6: the refusal is announced for that file (sender's entry ends)",
+    events.length === 1 && events[0].type === "aregoland-file-refused" && events[0].detail?.msgId === "big-1" && events[0].detail?.reason === "relay_too_large");
 
   // 6: the hook ends that one file's trying (cut from use-inbox-listener).
   {
@@ -143,7 +146,7 @@ const relayFrames = (sent) => sent.filter((f) => f.type === "chat_relay" && f.pa
     ok("6 stage: the file-refused handler is cut out of the hook", !!handler.node);
     const log = [];
     const run = R.drive(handler.text, { endPendingFileTrying: R.spy("endPendingFileTrying", async () => {}, log) }, { log, name: HOOK });
-    run.value({ detail: { roomId: ROOM, msgId: "big-1", reason: "too_large" } });
+    run.value({ detail: { roomId: ROOM, msgId: "big-1", reason: "relay_too_large" } });
     const calls = log.filter((e) => e.call && e.name === "endPendingFileTrying");
     ok("6: the hook ends trying for exactly that file in that room", calls.length === 1 && calls[0].args[0] === ROOM && calls[0].args[1] === "big-1");
     log.length = 0;

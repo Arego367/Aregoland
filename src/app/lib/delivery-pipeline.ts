@@ -996,9 +996,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * die das Deckblatt einsammelt (**A20**).
    */
   file: {
-    // 3425: over a relay line (no WebRTC, card 4.126) a file goes in its usual
-    // chunks, any size, resumable like over a data channel (~13–18 s per MiB
-    // measured). The server stores nothing; every column below stays.
+    // 3425 (step c): over a relay line (no WebRTC, card 4.126) a file goes in its
+    // usual chunks up to RELAY_FILE_MAX_BYTES (5 MiB, measured: ~13–18 s per MiB);
+    // a larger one ends at once for that target (`FILE_REFUSED_EVENT` →
+    // `endPendingFileTrying`) and shows „nicht zugestellt". The server stores
+    // nothing; every column below stays.
     targets: { how: "anchor-fanout" },
     wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
@@ -1671,9 +1673,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * derselben wie die 1:1-Datei: die Bytes reisen live oder gar nicht.
    */
   "group-file": {
-    // 3425: over a relay line (no WebRTC, card 4.126) a file goes in its usual
-    // chunks, any size, resumable like over a data channel (~13–18 s per MiB
-    // measured). The server stores nothing; every column below stays.
+    // 3425 (step c): over a relay line (no WebRTC, card 4.126) a file goes in its
+    // usual chunks up to RELAY_FILE_MAX_BYTES (5 MiB, measured: ~13–18 s per MiB);
+    // a larger one ends at once for that target (`FILE_REFUSED_EVENT` →
+    // `endPendingFileTrying`) and shows „nicht zugestellt". The server stores
+    // nothing; every column below stays.
     targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
     wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
     // 1758: wie die 1:1-Datei, und aus demselben Grund `ack-if-acknowledged`
