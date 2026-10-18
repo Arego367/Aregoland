@@ -61,6 +61,13 @@ interface NumberFieldProps {
   min?: number;
   max?: number;
   /**
+   * `max` als harte Grenze (3393b): eine Eingabe darüber wird sofort zu `max`,
+   * Feld und Wert zeigen dann genau `max`. Nur für Felder, deren Aufrufer
+   * keine eigene Meldung für „zu groß" hat — Weitertippen kann eine Zahl über
+   * `max` nie wieder kleiner machen, das Tippen stört es also nicht.
+   */
+  clampToMax?: boolean;
+  /**
    * Höchstzahl der Zeichen im Feld — wie beim Eingabefeld (0.1.37). Für Felder,
    * deren Breite eine absurd lange Zahl gar nicht fassen kann (Dauer, 0.1.18).
    */
@@ -92,6 +99,8 @@ export default function NumberField({
   placeholder,
   decimal = false,
   min,
+  max,
+  clampToMax = false,
   maxLength,
   surface = "surface",
   id,
@@ -128,6 +137,11 @@ export default function NumberField({
     const parsed = parseNumberText(cleaned);
     // Halbe Eingabe („-", „,") → Text bleibt stehen, kein Wert nach außen.
     if (parsed === undefined) return;
+    if (clampToMax && max !== undefined && parsed !== null && parsed > max) {
+      setText(formatNumberValue(max, separator));
+      onChange(max);
+      return;
+    }
     onChange(parsed);
   };
 

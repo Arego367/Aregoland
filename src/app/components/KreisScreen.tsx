@@ -4712,6 +4712,8 @@ function ExpenseComposeSheet({ group, identity: pageIdentity, members, memberDev
             onChange={setAmount}
             min={0}
             max={MAX_COST_CENTS / 100}
+            // 3393b: the field itself stops at the bound (11.48 P15).
+            clampToMax
             decimal
             placeholder={amountExample(0.00)}
           />

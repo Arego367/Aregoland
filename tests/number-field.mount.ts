@@ -36,6 +36,8 @@ function Harness() {
   // Dauer mit Obergrenze wie die Termin-Dauer: Minuten/Stunden, höchstens
   // 24 Stunden (3201, audit P4-2).
   const [cappedMs, setCappedMs] = useState(2 * 3_600_000);
+  // Ausgabe wie „Kosten teilen" (11.22): `max` als harte Grenze (3393b).
+  const [expense, setExpense] = useState<number | null>(null);
 
   return React.createElement(
     'div',
@@ -99,6 +101,20 @@ function Harness() {
         setCappedMs(ms);
         fired.push(`capped:${ms}`);
       },
+    }),
+
+    React.createElement(NumberField, {
+      key: 'expense',
+      ariaLabel: 'Ausgabe',
+      value: expense,
+      onChange: (v: number | null) => {
+        setExpense(v);
+        fired.push(`expense:${v}`);
+      },
+      min: 0,
+      max: 10_000_000,
+      clampToMax: true,
+      decimal: true,
     }),
 
     // Füllt den Bogen über die Fensterhöhe hinaus, damit das Rad etwas zu

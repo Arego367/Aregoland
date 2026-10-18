@@ -72,7 +72,7 @@ test.describe('Zahlen-Feld (0.1.31)', () => {
     // Für Hilfstechnik ein Textfeld mit Namen, KEIN `spinbutton`: Grenzen sagt
     // die Hilfszeile des Aufrufers, nicht das Feld.
     expect(await host.getByRole('spinbutton').count()).toBe(0);
-    expect(await host.getByRole('textbox').count()).toBe(5);
+    expect(await host.getByRole('textbox').count()).toBe(6);
 
     // Die Bildschirm-Tastatur richtet sich nach `decimal`.
     await expect(host.getByLabel('Betrag in Euro')).toHaveAttribute('inputmode', 'decimal');
@@ -113,6 +113,28 @@ test.describe('Zahlen-Feld (0.1.31)', () => {
     await count.pressSequentially('2');
     await expect(count).toHaveValue('42');
     expect(await fired(page)).toContain('count:42');
+  });
+
+  test('ohne `clampToMax` ist `max` nur ein Hinweis', async ({ page }) => {
+    const amount = page.locator(HOST).getByLabel('Betrag in Euro');
+    await amount.click();
+    await amount.pressSequentially('1500');
+    await expect(amount).toHaveValue('1500');
+    expect(await fired(page)).toContain('amount:1500');
+  });
+
+  test('mit `clampToMax` bleibt das Feld bei `max` stehen (11.48 P15)', async ({ page }) => {
+    const expense = page.locator(HOST).getByLabel('Ausgabe');
+    await expense.click();
+    await expense.pressSequentially('99999999');
+    await expect(expense).toHaveValue('10000000');
+    // Weitertippen schiebt nichts mehr darüber — auch nicht, wenn der Wert
+    // schon `max` ist (dann ändert sich `value` nicht, der Text trotzdem nicht).
+    await expense.pressSequentially('1');
+    await expect(expense).toHaveValue('10000000');
+    const seen = await fired(page);
+    expect(seen).toContain('expense:10000000');
+    expect(seen.filter((f) => f.startsWith('expense:')).every((f) => Number(f.slice(8)) <= 10_000_000)).toBe(true);
   });
 
   test('Mausrad über dem Feld verstellt den Wert nicht', async ({ page }) => {
