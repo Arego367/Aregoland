@@ -210,6 +210,18 @@ function ownerOf(node) {
 // Schlüssel: `Datei|Besitzer.Feld`. Besitzer ist die nächste benannte
 // Deklaration — Zeilennummern wandern, Namen nicht.
 const STAYS = {
+  // 3375bi–bl, „Melden" (0.1.104): a report goes to US — the support intake, as an issue only Aras opens —
+  // or stays on this device (a saved report). It never reaches the reported person or anyone else. The name is
+  // the one this device shows, so the reporter recognises it; who it is, the server says by the AL-ID it
+  // resolves from the Aregoland-ID itself.
+  "src/app/lib/report-send.ts|ReportTarget.name":
+    "Meldung an Aregoland (Support-Eingang, 3375bi) — nie zu einem anderen Menschen; der Name ist der, unter dem der Meldende die Person kennt, die AL-ID löst der Server selbst auf.",
+  "src/app/lib/report-send.ts|ReportMessage.senderName":
+    "Meldung an Aregoland (3375bi) — der Absender einer gemeldeten Nachricht, wie dieses Gerät ihn zeigt; geht an uns, nie an einen anderen Menschen.",
+  "src/app/lib/report-send.ts|ReportItem.name":
+    "Meldung an Aregoland bzw. gespeicherte Meldung (3375bi/bj) — an uns oder auf diesem Gerät, nie zu einem anderen Menschen.",
+  "src/app/lib/saved-reports.ts|SavedReportMessage.name":
+    "Gespeicherte Meldung (3375bj) — versiegelt auf diesem Gerät, reist nirgendwohin; gesendet wird sie über report-send.ts an uns.",
   "src/app/auth/contacts.ts|StoredContact.displayName":
     "Kontaktspeicher (Stufe 3 der Kaskade); reist nur auf die eigenen Geräte. Wer ihn sendet, nimmt `resolveShareableSenderName`.",
   "src/app/lib/identities/identity-contacts.ts|IdentityContact.displayName":
