@@ -3683,7 +3683,6 @@
     "channels": "Csatornák",
     "reportAbsence": "Hiányzás bejelentése",
     "reportAbsenceDesc": "Betegség vagy hiányzás bejelentése",
-    "absenceSelectChild": "Melyik gyermek számára szeretnéd bejelenteni?",
     "absenceSelectType": "Hiányzás típusa",
     "absenceSelectPeriod": "Időszak kiválasztása",
     "absenceConfirm": "Bejelentés megerősítése",

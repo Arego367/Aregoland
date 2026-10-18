@@ -915,6 +915,8 @@ const INVITE_TOKEN_WAIT_MS = 15_000;
  * hour instead of twelve hundred.
  */
 const CHANNEL_RECONNECT_CAP_MS = 60_000;
+/** 3382bl: the „Für mich selbst" card in the guardian's absence picker — never a device id. */
+const ABSENCE_FOR_MYSELF = "__self__";
 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
@@ -2240,18 +2242,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // a guardian without one never got the parent step.
     try {
       const profiles = JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}");
-      const children = loadLinkedChildPersons();
+      // 3382bl: only children who are members of THIS house — a report for a
+      // child the house does not know has no place on its board — and under
+      // the child's device that stands in the house.
+      const members = selectedSpace?.members ?? [];
+      const children = loadLinkedChildPersons()
+        .map(c => ({ c, inHouse: c.deviceIds.find(d => members.some(m => memberHasDevice(m, d))) }))
+        .filter((x): x is { c: typeof x.c; inHouse: string } => !!x.inHouse);
       if (children.length > 0) {
         setAbsenceIsParent(true);
-        setAbsenceLinkedChildren(children.map(c => ({
-          child_id: c.childId,
+        setAbsenceLinkedChildren(children.map(({ c, inHouse }) => ({
+          child_id: inHouse,
           fsk_stufe: c.fsk_stufe ?? 0,
           // Nur der Schnappschuss (Kind-Profil, sonst die Server-Liste).
           // Aufgelöst wird dort, wo der Name gebraucht wird — angezeigt über
           // `resolvePeerLabel`, in die Meldung über `resolvePeerName` (0.1.60):
           // die reist an alle im Haus.
-          displayName: profiles[c.childId]?.displayName || profiles[c.childId]?.nickname || c.displayName || "",
-          firstName: profiles[c.childId]?.firstName ?? c.firstName,
+          displayName: profiles[c.childId]?.displayName || profiles[c.childId]?.nickname || profiles[inHouse]?.displayName || c.displayName || "",
+          firstName: profiles[c.childId]?.firstName ?? profiles[inHouse]?.firstName ?? c.firstName,
         })));
       } else {
         setAbsenceIsParent(false);
@@ -18147,13 +18155,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {/* ── PARENT FLOW ── */}
               {!absenceDone && absenceIsParent && absenceStep === 0 && (
                 <div className="space-y-3">
-                  <p className="text-sm text-fg-muted">{t("spaces.absenceSelectChild")}</p>
+                  <p className="text-sm text-fg-muted">{t("spaces.absenceSelectWho")}</p>
                   {/* Auswahl-Karten (0.1.16): eine aus wenigen, jede mit Zeichen
                       und Namen. Die frühere Knopf-Liste tönte den gewählten
                       Eintrag in der Warn-Farbe — „ausgewählt" trägt app-weit EINE
                       Farbe (0.1.7), und eine Warnung ist die Kind-Wahl nicht. */}
                   <RadioCardGroup
-                    options={absenceLinkedChildren.map(child => {
+                    // 3382bl: „Für mich selbst" first — a guardian reports their
+                    // own absence too; it switches to the self flow.
+                    options={[{
+                      value: ABSENCE_FOR_MYSELF,
+                      label: t("spaces.absenceForMyself"),
+                      icon: <User size={16} aria-hidden="true" />,
+                    }, ...absenceLinkedChildren.map(child => {
                       // Die Kaskade entscheidet (0.1.60), keine eigene Kette.
                       const childName = resolvePeerLabel(child.child_id, child.displayName);
                       return {
@@ -18165,10 +18179,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </span>
                         ),
                       };
-                    })}
+                    })]}
                     value={absenceSelectedChild ?? ""}
-                    onChange={(childId) => { setAbsenceSelectedChild(childId); setAbsenceStep(1); }}
-                    ariaLabel={t("spaces.absenceSelectChild")}
+                    onChange={(childId) => {
+                      if (childId === ABSENCE_FOR_MYSELF) {
+                        setAbsenceSelectedChild(null);
+                        setAbsenceIsParent(false);
+                        setAbsenceStep(0);
+                        return;
+                      }
+                      setAbsenceSelectedChild(childId);
+                      setAbsenceStep(1);
+                    }}
+                    ariaLabel={t("spaces.absenceSelectWho")}
                   />
                 </div>
               )}

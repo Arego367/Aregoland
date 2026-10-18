@@ -3677,7 +3677,6 @@
     "channels": "Kanaler",
     "reportAbsence": "Meld fravær",
     "reportAbsenceDesc": "Sygemelding eller fraværsmelding",
-    "absenceSelectChild": "Hvilket barn vil du melde for?",
     "absenceSelectType": "Type fravær",
     "absenceSelectPeriod": "Vælg periode",
     "absenceConfirm": "Bekræft melding",

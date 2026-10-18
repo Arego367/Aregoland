@@ -3677,7 +3677,6 @@
     "channels": "Kanály",
     "reportAbsence": "Nahlásiť neprítomnosť",
     "reportAbsenceDesc": "Nahlásiť chorobu alebo neprítomnosť",
-    "absenceSelectChild": "Pre ktoré dieťa chcete nahlásiť?",
     "absenceSelectType": "Typ neprítomnosti",
     "absenceSelectPeriod": "Zvoliť obdobie",
     "absenceConfirm": "Potvrdiť hlásenie",

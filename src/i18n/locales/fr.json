@@ -3683,7 +3683,6 @@
     "channels": "Canaux",
     "reportAbsence": "Signaler une absence",
     "reportAbsenceDesc": "Signaler un arrêt maladie ou une absence",
-    "absenceSelectChild": "Pour quel enfant souhaitez-vous signaler ?",
     "absenceSelectType": "Type d'absence",
     "absenceSelectPeriod": "Choisir la période",
     "absenceConfirm": "Confirmer le signalement",

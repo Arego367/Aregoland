@@ -3683,7 +3683,6 @@
     "channels": "Kanavat",
     "reportAbsence": "Ilmoita poissaolo",
     "reportAbsenceDesc": "Ilmoita sairaus tai poissaolo",
-    "absenceSelectChild": "Mille lapselle haluat ilmoittaa?",
     "absenceSelectType": "Poissaolon tyyppi",
     "absenceSelectPeriod": "Valitse ajanjakso",
     "absenceConfirm": "Vahvista ilmoitus",

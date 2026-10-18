@@ -3838,7 +3838,6 @@
     "channels": "Channels",
     "reportAbsence": "Report Absence",
     "reportAbsenceDesc": "Report sick leave or absence",
-    "absenceSelectChild": "Which child would you like to report for?",
     "absenceSelectType": "Type of absence",
     "absenceSelectPeriod": "Select period",
     "absenceConfirm": "Confirm report",

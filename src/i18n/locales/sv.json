@@ -3677,7 +3677,6 @@
     "channels": "Kanaler",
     "reportAbsence": "Rapportera frånvaro",
     "reportAbsenceDesc": "Sjukanmälan eller frånvaroanmälan",
-    "absenceSelectChild": "Vilket barn vill du rapportera för?",
     "absenceSelectType": "Typ av frånvaro",
     "absenceSelectPeriod": "Välj period",
     "absenceConfirm": "Bekräfta rapport",

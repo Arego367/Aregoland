@@ -3683,7 +3683,6 @@
     "channels": "Canales",
     "reportAbsence": "Reportar ausencia",
     "reportAbsenceDesc": "Reportar baja por enfermedad o ausencia",
-    "absenceSelectChild": "¿Para qué niño deseas reportar?",
     "absenceSelectType": "Tipo de ausencia",
     "absenceSelectPeriod": "Seleccionar período",
     "absenceConfirm": "Confirmar reporte",

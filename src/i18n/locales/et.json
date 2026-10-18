@@ -3682,7 +3682,6 @@
     "channels": "Kanalid",
     "reportAbsence": "Teata puudumisest",
     "reportAbsenceDesc": "Teata haigusest või puudumisest",
-    "absenceSelectChild": "Millise lapse kohta soovite teatada?",
     "absenceSelectType": "Puudumise tüüp",
     "absenceSelectPeriod": "Vali periood",
     "absenceConfirm": "Kinnita teade",
