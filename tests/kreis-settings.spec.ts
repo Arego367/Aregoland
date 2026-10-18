@@ -34,7 +34,11 @@ test('Einstellungen › Kreis: Originale and Teilen', async ({ page }) => {
   await host.getByRole('switch', { name: 'Bleibt klein' }).click();
   await expect(host.getByRole('switch', { name: 'Bleibt klein' })).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_keep_small_default'))).toBe('1');
-  await expect(host.getByText('Bleibt klein', { exact: true }).first()).toBeVisible();
+  await expect(host.getByText('Bleibt klein · ohne Ort')).toBeVisible();
+  // 1490bu: the default of „Ort mitschicken" (off).
+  await host.getByRole('switch', { name: 'Ort mitschicken' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_send_place_default'))).toBe('1');
+  await expect(host.getByText('Bleibt klein · mit Ort')).toBeVisible();
 });
 
 /**

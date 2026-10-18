@@ -1170,6 +1170,8 @@ export async function addOwnMoment(input: {
    * decision, not ours.
    */
   keepSmall?: boolean;
+  /** 1490bu: „Ort mitschicken" — the photo's place, given only when the person switched it on. */
+  place?: { lat: number; lon: number };
 }): Promise<MomentAction<Moment>> {
   const now = new Date().toISOString();
   // 1490be: the small version, made at once from the original — it goes to every member first.
@@ -1193,6 +1195,7 @@ export async function addOwnMoment(input: {
       ? { moderators: sanitizeModerators(input.moderators) }
       : {}),
     ...(input.family ? { family: true } : {}),
+    ...(wirePlace(input.place) ? { place: wirePlace(input.place)! } : {}),
     createdAt: now,
     updatedAt: now,
     recipients: input.recipients,
@@ -1404,6 +1407,14 @@ function keepSenderOwnReactions(m: Moment, transportPeerId: string | null | unde
  * eigenen Geräte, und dorthin gehören diese drei Felder sehr wohl — die Zeile beim
  * Verfasser soll auf allen meinen Geräten stehen. Siehe `applySyncedMoment`.
  */
+/** 1490bu: a place in its one form — two finite degrees in range, rounded to 5 places — or null. */
+function wirePlace(p: unknown): { lat: number; lon: number } | null {
+  const v = p as { lat?: unknown; lon?: unknown } | null | undefined;
+  if (!v || typeof v.lat !== "number" || typeof v.lon !== "number") return null;
+  if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180) return null;
+  return { lat: Math.round(v.lat * 1e5) / 1e5, lon: Math.round(v.lon * 1e5) / 1e5 };
+}
+
 function momentFromWire(incoming: Moment): Moment {
   const wire: Moment = {
     id: incoming.id,
@@ -1419,6 +1430,9 @@ function momentFromWire(incoming: Moment): Moment {
   if (incoming.family !== undefined) wire.family = incoming.family;
   // 1490be: the author's „Bleibt klein" — only the flag, in its one form.
   if (incoming.keepsSmall === true) wire.keepsSmall = true;
+  // 1490bu: the place the author chose to send — only in its one form, two numbers in range.
+  const place = wirePlace(incoming.place);
+  if (place) wire.place = place;
   // Medien nur als DataURL der passenden Art (2950d; ohne Größengrenze, 1490l)
   // — die Prüfung, ob das ganze Paket dann noch angenommen wird, steht in
   // `applyReceivedMoment`.

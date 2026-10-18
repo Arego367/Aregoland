@@ -11,7 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud', cellular: boolean): Promise<void> {
+async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent', cellular: boolean): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ({ l, cell }) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: cell ? 'cellular' : 'wifi' } });
@@ -134,4 +134,92 @@ test('1490bq: the original lies in the own cloud — the small version, „Origi
   await page.getByRole('button', { name: 'Original laden' }).click();
   await expect(page.getByText('Deine Wolke ist gerade nicht erreichbar. Hier bleibt die kleine Fassung.')).toBeVisible();
   await expect(img).toBeVisible();
+});
+
+/** A camera's EXIF block (big-endian TIFF): DateTimeOriginal 2019-10-18 14:32:05, GPS 50°49'38.4" N 6°54'0.6" E. */
+function cameraExifApp1(): Buffer {
+  const b: number[] = [];
+  const u16 = (v: number) => b.push((v >> 8) & 0xff, v & 0xff);
+  const u32 = (v: number) => b.push((v >>> 24) & 0xff, (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+  const at = (i: number, v: number) => { b[i] = (v >>> 24) & 0xff; b[i + 1] = (v >> 16) & 0xff; b[i + 2] = (v >> 8) & 0xff; b[i + 3] = v & 0xff; };
+  b.push(0x4d, 0x4d); u16(42); u32(8);
+  u16(2);
+  u16(0x8769); u16(4); u32(1); const exifPtr = b.length; u32(0);
+  u16(0x8825); u16(4); u32(1); const gpsPtr = b.length; u32(0);
+  u32(0);
+  at(exifPtr, b.length);
+  u16(1); u16(0x9003); u16(2); u32(20); const dateAt = b.length; u32(0); u32(0);
+  at(dateAt, b.length); for (const ch of '2019:10:18 14:32:05') b.push(ch.charCodeAt(0)); b.push(0);
+  at(gpsPtr, b.length);
+  u16(4);
+  u16(1); u16(2); u32(2); b.push(0x4e, 0, 0, 0);
+  u16(2); u16(5); u32(3); const latAt = b.length; u32(0);
+  u16(3); u16(2); u32(2); b.push(0x45, 0, 0, 0);
+  u16(4); u16(5); u32(3); const lonAt = b.length; u32(0);
+  u32(0);
+  const rat = (v: number) => { u32(Math.round(v * 100)); u32(100); };
+  at(latAt, b.length); [50, 49, 38.4].forEach(rat);
+  at(lonAt, b.length); [6, 54, 0.6].forEach(rat);
+  const payload = [0x45, 0x78, 0x69, 0x66, 0, 0, ...b];
+  const len = payload.length + 2;
+  return Buffer.from([0xff, 0xe1, len >> 8, len & 0xff, ...payload]);
+}
+
+test('1490bu: date and place from the photo, „Ort mitschicken“, album and tag while sharing', async ({ page }) => {
+  await oeffne(page, 'size', false);
+  const host = page.locator('#tmp-1490af');
+  await host.getByRole('button', { name: 'Moment teilen' }).click();
+  const jpg = Buffer.from(await page.evaluate(() => {
+    const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480;
+    const cx = cv.getContext('2d')!; cx.fillStyle = '#c63'; cx.fillRect(0, 0, 640, 480);
+    return cv.toDataURL('image/jpeg', 0.8).split(',')[1];
+  }), 'base64');
+  // The camera's EXIF goes right behind the start of the JPEG.
+  const withExif = Buffer.concat([jpg.subarray(0, 2), cameraExifApp1(), jpg.subarray(2)]);
+  await page.locator('input[type="file"]').setInputFiles({ name: 'harz.jpg', mimeType: 'image/jpeg', buffer: withExif });
+
+  const place = page.getByRole('switch', { name: 'Ort mitschicken' });
+  await expect(place).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByText('50,82733° N · 6,90017° O · aus dem Foto. Ohne den Schalter bleibt der Ort nur bei dir.')).toBeVisible();
+  await place.click();
+
+  await page.getByRole('button', { name: 'Album: Kein Album' }).click();
+  const albumSheet = page.getByRole('dialog').last();
+  await expect(albumSheet.getByText('In welches Album?')).toBeVisible();
+  await albumSheet.getByLabel('Name des Albums').fill('Harz');
+  await albumSheet.getByRole('button', { name: 'Neues Album' }).click();
+  await expect(page.getByRole('button', { name: 'Album: Harz' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stichwort', exact: true }).click();
+  const tagSheet = page.getByRole('dialog').last();
+  await tagSheet.getByLabel('Neues Stichwort').fill('Wandern');
+  await tagSheet.getByRole('button', { name: 'Stichwort setzen' }).click();
+  await expect(page.getByRole('button', { name: '„Wandern“ entfernen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Teilen', exact: true }).click();
+
+  // The place travels (switched on); the capture time stays here.
+  await expect.poll(async () => page.evaluate(() => {
+    const feed = JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]');
+    const mine = feed.find((m: { place?: unknown }) => m.place);
+    return mine ? JSON.stringify(mine.place) : 'none';
+  })).toBe('{"lat":50.82733,"lon":6.90017}');
+  const labels = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_labels') ?? '{}'));
+  const entry = Object.values(labels.moments as Record<string, { takenAt?: string; tags?: string[] }>)[0];
+  expect(entry.takenAt).toBe('2019-10-18T14:32:05');
+  expect(entry.tags).toEqual(['Wandern', 'Harz']);
+  expect(labels.albums.map((a: { name: string }) => a.name)).toEqual(['Harz']);
+
+  // The own full view: „aus der Aufnahme" and the place „aus dem Foto".
+  await host.getByRole('button', { name: /^Beitrag von .* öffnen$/ }).first().click();
+  const view = page.getByRole('dialog');
+  await expect(view.getByText('18. Oktober 2019')).toBeVisible();
+  await expect(view.getByText('aus der Aufnahme', { exact: false })).toBeVisible();
+  await expect(view.getByText('50,82733° N · 6,90017° O')).toBeVisible();
+});
+
+test('1490bu: a place someone sent along — „aus dem Foto, mitgeschickt“', async ({ page }) => {
+  await oeffne(page, 'placeSent', false);
+  await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
+  const view = page.getByRole('dialog');
+  await expect(view.getByText('48,13743° N · 11,57549° O')).toBeVisible();
+  await expect(view.getByText('aus dem Foto, mitgeschickt', { exact: false })).toBeVisible();
 });

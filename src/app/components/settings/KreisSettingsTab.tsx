@@ -37,8 +37,10 @@ import {
 import {
   loadKeepSmallDefault,
   loadOriginalAlways,
+  loadSendPlaceDefault,
   saveKeepSmallDefault,
   saveOriginalAlways,
+  saveSendPlaceDefault,
 } from "@/app/lib/moment-media-receive";
 
 interface KreisSettingsTabProps {
@@ -81,6 +83,8 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
   const [originalAlways, setOriginalAlways] = useState(() => loadOriginalAlways());
   const [keepSmall, setKeepSmall] = useState(() => loadKeepSmallDefault());
+  // 1490bu: the default of „Ort mitschicken" (off).
+  const [sendPlace, setSendPlace] = useState(() => loadSendPlaceDefault());
   const [rule, setRule] = useState<MomentKeepRule>(() => loadMomentKeepRule());
   const [ruleError, setRuleError] = useState<string | null>(null);
   // Q217: without the own cloud the rule does nothing — the notice says which case holds.
@@ -222,7 +226,7 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
           <CollapsibleSection
             variant="card"
             title={t("kreis.settings.sharingTitle")}
-            subtitle={keepSmall ? t("kreis.settings.sharingKeepSmall") : t("kreis.settings.sharingSmallAndOriginal")}
+            subtitle={`${keepSmall ? t("kreis.settings.sharingKeepSmall") : t("kreis.settings.sharingSmallAndOriginal")} · ${sendPlace ? t("kreis.settings.sharingWithPlace") : t("kreis.settings.sharingWithoutPlace")}`}
             leading={<SectionTile icon={Share2} tone="pink" />}
             isOpen={openSection === "sharing"}
             onToggle={() => toggleSection("sharing")}
@@ -233,6 +237,12 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 hint={t("kreis.settings.keepSmallDefaultHint")}
                 checked={keepSmall}
                 onChange={(next) => { saveKeepSmallDefault(next); setKeepSmall(loadKeepSmallDefault()); }}
+              />
+              <SettingRow
+                title={t("kreis.composeSendPlace")}
+                hint={t("kreis.settings.sendPlaceDefaultHint")}
+                checked={sendPlace}
+                onChange={(next) => { saveSendPlaceDefault(next); setSendPlace(loadSendPlaceDefault()); }}
               />
             </div>
           </CollapsibleSection>

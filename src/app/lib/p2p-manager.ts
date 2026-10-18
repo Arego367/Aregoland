@@ -1469,6 +1469,12 @@ export interface MomentWire {
   family?: boolean;
   /** 1490be: the author's „Bleibt klein" — there is no original, only the small version. */
   keepsSmall?: true;
+  /**
+   * 1490bu: where the photo was taken (WGS84, 5 places) — ONLY when the author
+   * switched „Ort mitschicken" on for this moment (off by default). The photo
+   * itself never carries it: the metadata is stripped before it goes (3405).
+   */
+  place?: { lat: number; lon: number };
 }
 
 /** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */

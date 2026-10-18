@@ -113,3 +113,21 @@ export function loadKeepSmallDefault(): boolean {
 export function saveKeepSmallDefault(on: boolean): void {
   writeLocal(KEEP_SMALL_DEFAULT_KEY, on ? "1" : "0");
 }
+
+/**
+ * 1490bu: the default of „Ort mitschicken" in the share sheet — off by
+ * default. On, a photo's place (read from the photo before its metadata goes)
+ * travels with the moment unless the switch is turned off for that one.
+ */
+const SEND_PLACE_DEFAULT_KEY = localKey("aregoland_moments_send_place_default", {
+  stays: "device",
+  why: "Die Vorgabe für „Ort mitschicken“ beim Teilen gilt für das Teilen auf diesem Gerät.",
+});
+
+export function loadSendPlaceDefault(): boolean {
+  return readLocal(SEND_PLACE_DEFAULT_KEY) === "1";
+}
+
+export function saveSendPlaceDefault(on: boolean): void {
+  writeLocal(SEND_PLACE_DEFAULT_KEY, on ? "1" : "0");
+}

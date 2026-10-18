@@ -17,7 +17,7 @@ import { putMomentMedia } from '@/app/lib/moment-media';
 let root: Root | null = null;
 const NOOP = () => {};
 
-export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud'): Promise<void> {
+export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' | 'inCloud' | 'placeSent'): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -60,7 +60,10 @@ export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' |
     id: 'moment-1490af', authorDeviceId: BEN, authorName: 'Ben', text: 'Alle neune, in Zeitlupe.',
     createdAt: now, updatedAt: now, groupId, groupIdVetted: true,
     recipients: [{ deviceId: me, name: 'Ich' }],
-    ...(lage === 'inCloud'
+    ...(lage === 'placeSent'
+      // 1490bu: Ben switched „Ort mitschicken" on.
+      ? { place: { lat: 48.13743, lon: 11.57549 } }
+      : lage === 'inCloud'
       ? { mediaId: 'mm-cloud-1490bq', mediaKind: 'photo' }
       : lage === 'small'
       ? { mediaId: 'mm-small-1490be', mediaKind: 'photo', mediaSmall: true, mediaWaiting: { kind: 'photo', bytes: 4 * 1024 * 1024, cause: 'small', peer: BEN } }

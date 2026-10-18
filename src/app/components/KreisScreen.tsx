@@ -54,6 +54,7 @@ import Breadcrumb from "./Breadcrumb";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import StatusCard from "./StatusCard";
 import { loadContacts } from "@/app/auth/contacts";
+import { formatPlace, readPhotoCaptureInfo, type PhotoCaptureInfo } from "@/app/lib/photo-capture-info";
 import {
   addMomentPerson,
   addMomentTag,
@@ -70,6 +71,7 @@ import {
   removeMomentPerson,
   removeMomentTag,
   searchMomentLabels,
+  setNewMomentLabels,
   usedTags,
   type MomentPerson,
 } from "@/app/lib/moment-labels";
@@ -294,7 +296,7 @@ import {
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
-import { loadKeepSmallDefault, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
+import { loadKeepSmallDefault, loadSendPlaceDefault, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
 import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
@@ -2753,7 +2755,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           circleLabel={composeGroup.name}
           members={groupMemberPersonsById[composeGroup.id] ?? []}
           onClose={() => setComposeGroup(null)}
-          onShare={async (text, photo, video, keepSmall) => {
+          onShare={async (text, photo, video, keepSmall, extra) => {
             const persons = groupMemberPersonsById[composeGroup.id] ?? [];
             // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
             // alle reist, nimmt die Sende-Fassung (0.1.60).
@@ -2770,6 +2772,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               photo,
               video,
               keepSmall,
+              // 1490bu: the place goes on the line only with „Ort mitschicken".
+              ...(extra?.place && extra.sendPlace ? { place: extra.place } : {}),
               recipients,
               // Der Zuordnungs-Anker (1076): der Moment bleibt in DIESER Gruppe,
               // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
@@ -2789,6 +2793,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             // Ein Moment, den nur die anderen haben, stünde in keinem eigenen
             // Feed und ließe sich nie zurückziehen.
             if ("blocked" in result) return momentBlockedText(result.blocked);
+            // 1490bu: the person's own extras — capture time, place, album, tags — on this phone only.
+            // The moment is shared whatever happens here; a refusal lies nowhere only in a closed-off
+            // browser, and the storage notice (0.48) says that for the whole app.
+            if (extra && (extra.takenAt || extra.place || extra.album || extra.tags?.length)) {
+              setNewMomentLabels(result.done.id, { takenAt: extra.takenAt, place: extra.place, album: extra.album, tags: extra.tags });
+            }
             const targets = new Set(groupRecipientDevicesById[composeGroup.id] ?? []);
             targets.delete(author);
             window.dispatchEvent(
@@ -6547,7 +6557,7 @@ function personLabel(p: MomentPerson): string {
  * Place and „aus der Aufnahme" come with the share sheet's piece (1490bu).
  */
 function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (name: string) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tick = useMomentLabelsTick();
   const [sheet, setSheet] = useState<"people" | "tag" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -6556,7 +6566,11 @@ function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (n
   const people = momentLabels(moment.id, state).people ?? [];
   const tags = momentPlainTags(moment.id, state);
   const album = momentAlbum(moment.id, state);
-  const date = formatWireDate(moment.createdAt, { day: "numeric", month: "long", year: "numeric" });
+  // 1490bu: the photo's own capture time and place, read before the metadata went — else the moment's day.
+  const own = momentLabels(moment.id, state);
+  const date = formatWireDate(own.takenAt ?? moment.createdAt, { day: "numeric", month: "long", year: "numeric" });
+  const place = own.place ?? moment.place ?? null;
+  const placeSent = !own.place && !!moment.place;
   const done = (ok: boolean) => { setError(ok ? null : t("kreis.settings.keepNotSaved")); return ok; };
   const row = (label: string, children: ReactNode) => (
     <div className="flex items-start gap-3">
@@ -6604,7 +6618,18 @@ function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (n
           {album.name}
         </Button>
       ))}
-      {date && row(t("kreis.ownBoxDate"), <span className="pt-1.5 text-sm text-fg">{date}</span>)}
+      {date && row(t("kreis.ownBoxDate"), (
+        <span className="pt-1.5 text-sm text-fg">
+          {date}
+          {own.takenAt && <span className="text-xs text-fg-muted"> · {t("kreis.ownBoxFromCapture")}</span>}
+        </span>
+      ))}
+      {place && row(t("kreis.ownBoxPlace"), (
+        <span className="pt-1.5 text-sm text-fg">
+          {formatPlace(place, i18n.language, placeWords(t))}
+          <span className="text-xs text-fg-muted"> · {t(placeSent ? "kreis.ownBoxFromPhotoSent" : "kreis.ownBoxFromPhoto")}</span>
+        </span>
+      ))}
       <InlineError>{error}</InlineError>
       <MomentPeopleSheet
         open={sheet === "people"}
@@ -6618,6 +6643,54 @@ function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (n
         onSet={(tag) => { if (done(addMomentTag([moment.id], tag))) setSheet(null); }}
       />
     </div>
+  );
+}
+
+/** 1490bu: what the share sheet hands over beside text and medium. */
+interface MomentShareExtra {
+  takenAt?: string;
+  place?: { lat: number; lon: number };
+  /** „Ort mitschicken" was on for this moment. */
+  sendPlace?: boolean;
+  album?: string;
+  tags?: string[];
+}
+
+/** 1490bu: the compass words of a place, in the app language. */
+function placeWords(t: (key: string) => string) {
+  return { n: t("kreis.placeN"), s: t("kreis.placeS"), e: t("kreis.placeE"), w: t("kreis.placeW") };
+}
+
+/**
+ * 1490bu: „In welches Album?" — the albums as RadioCards with „Kein Album" on
+ * top, and a new name below. The album is the person's own (0.1.105).
+ */
+function MomentAlbumPickSheet({ open, value, onClose, onPick }: {
+  open: boolean; value: string | null; onClose: () => void; onPick: (name: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const albums = useMemo(() => (open ? loadMomentLabelsState().albums.map((a) => a.name) : []), [open]);
+  // An album name is never empty, so the empty value is „Kein Album".
+  const NONE = "";
+  const options = [NONE, ...albums, ...(value && !albums.some((a) => a.toLocaleLowerCase() === value.toLocaleLowerCase()) ? [value] : [])];
+  return (
+    <AdaptiveSheet open={open} onClose={onClose} size="md" layer="stacked">
+      <div className="space-y-4">
+        <DialogTitle className="text-lg font-bold text-fg">{t("kreis.albumPickTitle")}</DialogTitle>
+        <p className="text-xs text-fg-muted">{t("kreis.albumPickHint")}</p>
+        <RadioCardGroup<string>
+          ariaLabel={t("kreis.albumPickTitle")}
+          value={value ?? NONE}
+          onChange={(v) => onPick(v === NONE ? null : v)}
+          options={options.map((o) => ({ value: o, label: o === NONE ? t("kreis.composeNoAlbum") : o }))}
+        />
+        <TextField label={t("kreis.albumName")} value={name} onChange={setName} maxLength={60} placeholder={t("kreis.albumNamePlaceholder")} />
+        <Button variant="primary" block disabled={!name.trim()} onClick={() => { onPick(name.trim()); setName(""); }}>
+          {t("kreis.albumPickNew")}
+        </Button>
+      </div>
+    </AdaptiveSheet>
   );
 }
 
@@ -7024,9 +7097,16 @@ function MomentComposeSheet({
    * Ein zugegangenes Blatt könnte den Grund nur einem Toast mitgeben, und der
    * ist weg, bevor der Mensch das nächste Mal hinschaut (0.1.56).
    */
-  onShare: (text: string, photo?: string, video?: string, keepSmall?: boolean) => Promise<string | null>;
+  onShare: (text: string, photo?: string, video?: string, keepSmall?: boolean, extra?: MomentShareExtra) => Promise<string | null>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // 1490bu: when and where the picked photo was taken — read before its metadata goes (3405).
+  const [captured, setCaptured] = useState<PhotoCaptureInfo | null>(null);
+  // „Ort mitschicken" for this moment — its default from Einstellungen › Kreis › Teilen (off unless set there).
+  const [sendPlace, setSendPlace] = useState(() => loadSendPlaceDefault());
+  const [album, setAlbum] = useState<string | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const [labelSheet, setLabelSheet] = useState<"album" | "tag" | null>(null);
   // 1490be/bf: „Bleibt klein" for this moment — its default from Einstellungen › Kreis › Teilen (off unless set there).
   const [keepSmall, setKeepSmall] = useState(() => loadKeepSmallDefault());
   const [confirmKeepSmall, setConfirmKeepSmall] = useState(false);
@@ -7067,6 +7147,7 @@ function MomentComposeSheet({
         });
         setVideo(dataUrl);
         setPhoto(undefined);
+        setCaptured(null);
       } catch {
         setMediaError(t("kreis.momentVideoFailed"));
       } finally {
@@ -7076,8 +7157,11 @@ function MomentComposeSheet({
     }
     setBusy(true);
     try {
+      // 1490bu: read on the device before the redraw drops it; kept only in „Nur bei dir".
+      const info = await readPhotoCaptureInfo(file);
       setPhoto(await compressPhotoToDataUrl(file));
       setVideo(undefined);
+      setCaptured(info);
     } catch {
       setMediaError(t("kreis.momentPhotoFailed"));
     } finally {
@@ -7107,7 +7191,7 @@ function MomentComposeSheet({
             )}
             <button
               type="button"
-              onClick={() => { setPhoto(undefined); setVideo(undefined); }}
+              onClick={() => { setPhoto(undefined); setVideo(undefined); setCaptured(null); }}
               aria-label={t("kreis.composeRemovePhoto")}
               className={`absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-sm ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
             >
@@ -7160,6 +7244,48 @@ function MomentComposeSheet({
             />
           </>
         )}
+        {/* 1490bu (0.1.105): „Ort mitschicken" — only where the photo has a place. */}
+        {photo && captured?.place && (
+          <SettingRow
+            title={t("kreis.composeSendPlace")}
+            hint={t("kreis.composeSendPlaceHint", { place: formatPlace(captured.place, i18n.language, placeWords(t)) })}
+            checked={sendPlace}
+            onChange={setSendPlace}
+          />
+        )}
+        {/* 1490bu: album and tags of this moment — the person's own, nobody else sees them. */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => setLabelSheet("album")} aria-label={t("kreis.composeAlbumAria", { album: album ?? t("kreis.composeNoAlbum") })}>
+            <BookImage size={14} aria-hidden="true" />
+            {album ?? t("kreis.composeAlbum")}
+          </Button>
+          {tags.map((tag) => (
+            <Button key={tag} variant="soft" size="sm" aria-label={t("kreis.ownBoxRemoveAria", { name: tag })} onClick={() => setTags((cur) => cur.filter((x) => x !== tag))}>
+              {tag}
+              <X size={14} aria-hidden="true" />
+            </Button>
+          ))}
+          <Button variant="secondary" size="sm" onClick={() => setLabelSheet("tag")}>
+            <Tag size={14} aria-hidden="true" />
+            {t("kreis.ownBoxTag")}
+          </Button>
+        </div>
+        <MomentAlbumPickSheet
+          open={labelSheet === "album"}
+          value={album}
+          onClose={() => setLabelSheet(null)}
+          onPick={(name) => { setAlbum(name); setLabelSheet(null); }}
+        />
+        <MomentTagSheet
+          open={labelSheet === "tag"}
+          title={t("kreis.ownBoxTag")}
+          onClose={() => setLabelSheet(null)}
+          onSet={(tag) => {
+            const clean = tag.trim();
+            setTags((cur) => (cur.some((x) => x.toLocaleLowerCase() === clean.toLocaleLowerCase()) ? cur : [...cur, clean]));
+            setLabelSheet(null);
+          }}
+        />
         {/* Die Absage zum gewählten Bild/Video steht im Blatt, unter der
             Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl.
             Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
@@ -7175,7 +7301,12 @@ function MomentComposeSheet({
             // `busy` hält den Knopf dabei zu — sonst legte ein zweiter Tipper
             // denselben Moment ein zweites Mal an.
             setBusy(true);
-            void onShare(text.trim(), photo, video, keepSmall && !!(photo || video))
+            void onShare(text.trim(), photo, video, keepSmall && !!(photo || video), {
+              ...(photo && captured?.takenAt ? { takenAt: captured.takenAt } : {}),
+              ...(photo && captured?.place ? { place: captured.place, sendPlace } : {}),
+              ...(album ? { album } : {}),
+              ...(tags.length ? { tags } : {}),
+            })
               .then((failed) => {
                 if (failed) { setShareError(failed); return; }
                 // Erst jetzt: der Entwurf ist verzichtbar, wenn der Moment liegt.

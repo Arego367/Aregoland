@@ -42,6 +42,21 @@ export interface MomentPerson {
 export interface MomentLabels {
   tags?: string[];
   people?: MomentPerson[];
+  /** 1490bu: the photo's own capture time (`YYYY-MM-DDTHH:MM:SS`, local), read before the metadata went. */
+  takenAt?: string;
+  /** 1490bu: the photo's own GPS place — here always; on the line only with „Ort mitschicken". */
+  place?: { lat: number; lon: number };
+}
+
+function isPlace(p: unknown): p is { lat: number; lon: number } {
+  const v = p as { lat?: unknown; lon?: unknown } | null;
+  return !!v && typeof v.lat === "number" && typeof v.lon === "number"
+    && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180;
+}
+
+/** Whether an entry still says anything — an empty one is dropped. */
+function hasAny(l: MomentLabels): boolean {
+  return !!(l.tags?.length || l.people?.length || l.takenAt || l.place);
 }
 
 export interface MomentAlbum {
@@ -94,7 +109,15 @@ export function loadMomentLabelsState(): LabelsState {
       const people = Array.isArray(l?.people)
         ? l.people.filter((p): p is MomentPerson => !!p && typeof p.name === "string" && !!p.name.trim() && (p.deviceId === undefined || typeof p.deviceId === "string"))
         : [];
-      if (tags.length || people.length) moments[id] = { ...(tags.length ? { tags } : {}), ...(people.length ? { people } : {}) };
+      const takenAt = typeof l?.takenAt === "string" && !Number.isNaN(Date.parse(l.takenAt)) ? l.takenAt : undefined;
+      const place = isPlace(l?.place) ? { lat: l.place.lat, lon: l.place.lon } : undefined;
+      const entry: MomentLabels = {
+        ...(tags.length ? { tags } : {}),
+        ...(people.length ? { people } : {}),
+        ...(takenAt ? { takenAt } : {}),
+        ...(place ? { place } : {}),
+      };
+      if (hasAny(entry)) moments[id] = entry;
     }
     const albums = Array.isArray(raw.albums)
       ? raw.albums.filter((a): a is MomentAlbum => !!a && typeof a.name === "string" && !!a.name.trim() && typeof a.createdAt === "string")
@@ -165,7 +188,7 @@ export function removeMomentTag(momentId: string, tag: string): boolean {
   if (!cur?.tags) return true;
   const tags = cur.tags.filter((t) => !sameLabel(t, tag));
   const moments = { ...state.moments };
-  if (tags.length || cur.people?.length) moments[momentId] = { ...cur, tags }; else delete moments[momentId];
+  if (hasAny({ ...cur, tags })) moments[momentId] = { ...cur, tags }; else delete moments[momentId];
   return store({ ...state, moments });
 }
 
@@ -198,7 +221,7 @@ export function removeMomentPerson(momentId: string, person: MomentPerson): bool
   if (!cur?.people) return true;
   const people = cur.people.filter((x) => !samePerson(x, person));
   const moments = { ...state.moments };
-  if (people.length || cur.tags?.length) moments[momentId] = { ...cur, people }; else delete moments[momentId];
+  if (hasAny({ ...cur, people })) moments[momentId] = { ...cur, people }; else delete moments[momentId];
   return store({ ...state, moments });
 }
 
@@ -247,4 +270,37 @@ export function searchMomentLabels(query: string, state: LabelsState = loadMomen
     people: markedPeople(state).filter((p) => has(p.name)),
     tags: usedTags(state).filter(has),
   };
+}
+
+/**
+ * 1490bu: what the share sheet chose for a new moment of one's own — its
+ * capture time and place from the photo, its album and its tags — in ONE
+ * write. `false`: it lies nowhere (the moment is shared all the same; the
+ * labels are the person's own extra, and the caller says they were not kept).
+ */
+export function setNewMomentLabels(momentId: string, input: {
+  takenAt?: string;
+  place?: { lat: number; lon: number };
+  album?: string;
+  tags?: readonly string[];
+}): boolean {
+  let state = loadMomentLabelsState();
+  const cur = state.moments[momentId] ?? {};
+  const capture: MomentLabels = {
+    ...cur,
+    ...(input.takenAt && !Number.isNaN(Date.parse(input.takenAt)) ? { takenAt: input.takenAt } : {}),
+    ...(isPlace(input.place) ? { place: { lat: input.place.lat, lon: input.place.lon } } : {}),
+  };
+  if (hasAny(capture)) state = { ...state, moments: { ...state.moments, [momentId]: capture } };
+  for (const tag of input.tags ?? []) {
+    const name = clean(tag);
+    if (name) state = withTag(state, [momentId], name);
+  }
+  const albumName = input.album ? clean(input.album) : "";
+  if (albumName) {
+    const existing = state.albums.find((a) => sameLabel(a.name, albumName));
+    if (!existing) state = { ...state, albums: [{ name: albumName, createdAt: new Date().toISOString() }, ...state.albums] };
+    state = withTag(state, [momentId], existing?.name ?? albumName);
+  }
+  return store(state);
 }
