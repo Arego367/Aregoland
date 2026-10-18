@@ -20,6 +20,10 @@ export function buildManifest(browser: Browser, version: string): Record<string,
     // page that is open when the person clicks the extension, and only there.
     permissions: browser === "chromium" ? ["storage", "alarms", "offscreen", "activeTab", "scripting"] : ["storage", "alarms", "activeTab", "scripting"],
     action: { default_popup: "popup.html", default_title: "Aregoland" },
+    // 597ax: the fill card — in the top frame of every web page, so a login field
+    // can get its card on focus. It holds no vault; it asks the background,
+    // which answers from the page's domain only.
+    content_scripts: [{ matches: ["http://*/*", "https://*/*"], js: ["content.js"], run_at: "document_idle", all_frames: false }],
     icons: { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
     minimum_chrome_version: browser === "chromium" ? "116" : undefined,
   };

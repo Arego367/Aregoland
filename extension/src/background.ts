@@ -12,10 +12,14 @@ import { SealedStore, type KV, type LockState, type DeviceKey, type SealedState 
 import { TEXTS } from "./texts";
 import type { FillAnswer, PairCodeAnswer, PairQrAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
 import { fillLogin } from "./fill-login";
+import type { FieldKind } from "./fields";
+import type { ContentRequest, SuggestAnswer, SuggestRow, TakeAnswer as CsTakeAnswer } from "./content-protocol";
+import { base32Decode } from "@/app/lib/passwords/base32";
+import { totp, totpSecondsLeft } from "@/app/lib/passwords/totp";
 import { entryMatches } from "@/app/lib/passwords/domain-match";
 import type { EngineCall, TakeAnswer } from "./engine-protocol";
 import type { EngineEvent } from "./engine";
-import type { VaultAnchor, VaultSnapshot } from "@/app/lib/passwords/vault-material";
+import type { VaultAnchor, VaultItem, VaultSnapshot } from "@/app/lib/passwords/vault-material";
 import { stampAregoCode } from "@/app/lib/arego-code";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 
@@ -265,7 +269,77 @@ async function answer(req: Request): Promise<unknown> {
   }
 }
 
+// ── the fill card's channel (597ax) ─────────────────────────────────────────
+
+/** The page a content-script message comes from: its host, from the sender — never from the message. */
+function pageOf(sender: chrome.runtime.MessageSender): { host: string; tabId: number } | null {
+  if (!sender.tab?.id || !sender.url || !/^https?:/i.test(sender.url)) return null;
+  try {
+    return { host: new URL(sender.url).hostname, tabId: sender.tab.id };
+  } catch {
+    return null;
+  }
+}
+
+async function codeNow(item: VaultItem): Promise<{ code: string; left: number } | null> {
+  const otp = item.otp;
+  const secret = otp ? base32Decode(otp.secret) : null;
+  if (!otp || !secret?.length) return null;
+  const now = Date.now();
+  return { code: await totp(secret, now, otp), left: totpSecondsLeft(now, otp.period) };
+}
+
+function fitsField(item: VaultItem, field: FieldKind): boolean {
+  return field === "code" ? !!item.otp : !!(item.username || item.password);
+}
+
+async function answerContent(req: ContentRequest, page: { host: string; tabId: number }): Promise<unknown> {
+  const lock = await store.lockState();
+  if (req.kind === "cs-open") {
+    // The window, as its own small window: a content script cannot open the toolbar popup.
+    await chrome.windows.create({ url: chrome.runtime.getURL(`popup.html?tab=${page.tabId}`), type: "popup", width: 380, height: 620 });
+    return { ok: true };
+  }
+  if (lock === "unpaired") return { state: "none" } satisfies SuggestAnswer;
+  if (lock === "locked") return req.kind === "cs-suggest" ? ({ state: "locked" } satisfies SuggestAnswer) : ({ ok: false } satisfies CsTakeAnswer);
+  const snap = (await store.read())?.snapshot as VaultSnapshot | undefined;
+  const matching = (snap?.items ?? []).filter((i) => entryMatches(i.url, page.host) && fitsField(i, req.field));
+  if (req.kind === "cs-suggest") {
+    if (!matching.length) return { state: "none" } satisfies SuggestAnswer;
+    const rows: SuggestRow[] = [];
+    for (const i of [...matching].sort((a, b) => a.name.localeCompare(b.name, "de"))) {
+      if (req.field === "code") {
+        const c = await codeNow(i);
+        if (c) rows.push({ id: i.id, name: i.name, title: i.name, code: c.code, left: c.left });
+      } else {
+        rows.push({ id: i.id, name: i.name, title: i.username ? `${i.name} · ${i.username}` : i.name });
+      }
+    }
+    return { state: "rows", rows } satisfies SuggestAnswer;
+  }
+  // cs-take: the domain is checked again here, with the entry asked for.
+  const item = matching.find((i) => i.id === req.id);
+  if (!item) return { ok: false } satisfies CsTakeAnswer;
+  await store.touch();
+  if (req.field === "code") {
+    const c = await codeNow(item);
+    return c ? ({ ok: true, code: c.code } satisfies CsTakeAnswer) : ({ ok: false } satisfies CsTakeAnswer);
+  }
+  return { ok: true, username: item.username ?? "", password: item.password ?? "" } satisfies CsTakeAnswer;
+}
+
+const CONTENT_KINDS = new Set(["cs-suggest", "cs-take", "cs-open"]);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // 597ax: a content script (same id, a web page's url) reaches only its own
+  // narrow channel — never the vault requests of the extension's own pages.
+  if (sender.id === chrome.runtime.id && sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(""))) {
+    const req = message as ContentRequest;
+    const page = pageOf(sender);
+    if (!page || !CONTENT_KINDS.has(req?.kind)) return false;
+    void answerContent(req, page).then(sendResponse, () => sendResponse({ state: "none" }));
+    return true;
+  }
   // 3384l: only the extension's own pages (popup, engine) — a content script
   // has the same id but a web page's url, and must never reach the vault.
   if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;

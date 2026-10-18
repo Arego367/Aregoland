@@ -53,4 +53,8 @@ declare namespace chrome {
       args: A;
     }): Promise<{ result?: R }[]>;
   }
+  // 597ax: the window opened from the fill card, as a small window of its own.
+  namespace windows {
+    function create(details: { url: string; type: "popup" | "normal"; width?: number; height?: number }): Promise<unknown>;
+  }
 }

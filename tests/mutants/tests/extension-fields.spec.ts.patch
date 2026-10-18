@@ -1,0 +1,11 @@
+--- a/extension/src/fields.ts
++++ b/extension/src/fields.ts
+@@ -47,7 +47,7 @@
+ export function fieldKind(el: Element | null): FieldKind | null {
+   if (!(el instanceof HTMLInputElement) || el.disabled || el.readOnly) return null;
+   const ac = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+-  if (el.type === "password") return isPasswordField(el) ? "password" : null;
++  if (el.type === "password") return "password"; // mutant 597ax: a sign-up form gets the old password offered
+   if (!["text", "email", "tel", "number", ""].includes(el.type)) return null;
+   if (/\bone-time-code\b/.test(ac)) return "code";
+   if (/\b(username|email)\b/.test(ac)) return "user";

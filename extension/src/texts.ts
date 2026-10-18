@@ -66,6 +66,10 @@ export const TEXTS = {
   removedTitle: "Diese Erweiterung wurde in Aregoland entfernt.",
   removedHint: "Sie bekommt keinen neuen Stand mehr. Lösch, was sie noch hat, und verbinde sie neu, wenn du sie wieder nutzen willst.",
   removedWipe: "Alles in der Erweiterung löschen",
+  cardAria: "Vorschläge von Aregoland",
+  cardLocked: "Aregoland ist gesperrt · Tippen zum Entsperren",
+  cardCodeTitle: "2FA-Code für {name}",
+  cardSecondsLeft: "noch {s} s",
   forgotPin: "PIN vergessen? Entferne die Erweiterung in Aregoland unter Wolke › Geräte und verbinde sie neu. Dein Tresor bleibt auf deinen anderen Geräten.",
 } as const;
 

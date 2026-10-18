@@ -227,6 +227,64 @@ test("pair, set the PIN, receive the vault, see a new entry arrive", async ({ br
   await pop.getByRole("searchbox", { name: "Im Tresor suchen" }).fill("spark");
   await expect(pop.locator("li.row")).toHaveCount(1);
   await expect(pop.locator("li.row")).toContainText("Sparkasse");
+  // ── the fill card on the page (597ax) ──
+  await extCtx!.route("http://github.com.evil.example/**", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><form><input id="u" type="email" autocomplete="username"><input id="p" type="password"></form>',
+  }));
+  await extCtx!.route("http://login.github.com/2fa", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><form><input id="c" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></form>',
+  }));
+  await site.goto("http://login.github.com/login");
+  await site.locator("#u").click();
+  await expect(site.locator("aregoland-fill")).toHaveCount(1);
+  await expect(site.locator("#u")).toHaveAttribute("aria-expanded", "true");
+  await site.keyboard.press("ArrowDown");
+  await site.keyboard.press("Enter");
+  await expect(site.locator("#u")).toHaveValue("aras");
+  await expect(site.locator("#p")).toHaveValue("Geheim-123!");
+  await expect(site.locator("aregoland-fill")).toHaveCount(0);
+  // Esc closes and returns to the field.
+  await site.locator("#p").click();
+  await expect(site.locator("aregoland-fill")).toHaveCount(1);
+  await site.keyboard.press("Escape");
+  await expect(site.locator("aregoland-fill")).toHaveCount(0);
+  await expect(site.locator("#p")).toBeFocused();
+  // A code field gets the running code of the entry with the RFC 6238 key.
+  await site.goto("http://login.github.com/2fa");
+  await site.locator("#c").click();
+  await expect(site.locator("aregoland-fill")).toHaveCount(1);
+  const before = await phone.evaluate(async () => {
+    const { totp } = await import("/src/app/lib/passwords/totp.ts");
+    return totp(new TextEncoder().encode("12345678901234567890"), Date.now(), { algorithm: "SHA1", digits: 6, period: 30 });
+  });
+  await site.keyboard.press("ArrowDown");
+  await site.keyboard.press("Enter");
+  const after = await phone.evaluate(async () => {
+    const { totp } = await import("/src/app/lib/passwords/totp.ts");
+    return totp(new TextEncoder().encode("12345678901234567890"), Date.now(), { algorithm: "SHA1", digits: 6, period: 30 });
+  });
+  expect([before, after]).toContain(await site.locator("#c").inputValue());
+  // A look-alike domain gets nothing at all.
+  await site.goto("http://github.com.evil.example/login");
+  await site.locator("#u").click();
+  await site.waitForTimeout(800);
+  await expect(site.locator("aregoland-fill")).toHaveCount(0);
+  await expect(site.locator("#u")).not.toHaveAttribute("aria-expanded", "true");
+  // Locked: one row that opens the window — no PIN field in the page.
+  await pop.evaluate(() => chrome.runtime.sendMessage({ kind: "lock" }));
+  await site.goto("http://login.github.com/login");
+  await site.locator("#u").click();
+  await expect(site.locator("aregoland-fill")).toHaveCount(1);
+  expect(await site.locator("input[type=password]").count()).toBe(1);
+  const opened = extCtx!.waitForEvent("page");
+  await site.keyboard.press("ArrowDown");
+  await site.keyboard.press("Enter");
+  const win = await opened;
+  expect(win.url()).toContain("popup.html?tab=");
+  await expect(win.getByRole("button", { name: "Entsperren" })).toBeVisible();
+  await win.close();
   await site.close();
 
   // Nothing readable at rest: no password, no note in the extension's storage.

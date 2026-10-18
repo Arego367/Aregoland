@@ -20,11 +20,14 @@ const ICONS = join(ROOT, "public");
 const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
 const server = process.argv.includes("--server=dev") ? "dev" : "live";
 
-execFileSync(process.execPath, [join(ROOT, "node_modules/vite/bin/vite.js"), "build", "--config", "vite.extension.config.ts"], {
-  cwd: ROOT,
-  stdio: "inherit",
-  env: { ...process.env, AREGOLAND_EXTENSION_SERVER: server },
-});
+for (const config of ["vite.extension.config.ts", "vite.extension-content.config.ts"]) {
+  // 597ax: the content script is its own build (one classic script), after the main one.
+  execFileSync(process.execPath, [join(ROOT, "node_modules/vite/bin/vite.js"), "build", "--config", config], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: { ...process.env, AREGOLAND_EXTENSION_SERVER: server },
+  });
+}
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
