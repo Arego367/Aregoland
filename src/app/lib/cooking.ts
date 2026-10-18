@@ -139,3 +139,30 @@ export function countFitting(recipes: readonly Recipe[], filter: CookingFilter |
 export function stepsFromText(text: string): string[] {
   return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 }
+
+/** `YYYY-MM-DD` shifted by whole days (local calendar). */
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * What planning these recipes does to the shopping list: how many distinct
+ * ingredients go onto it and how many are skipped because they are „da" in
+ * Vorräte (`stocked` holds normalised names). The message after „Eintragen"
+ * and „Zutaten der Woche einkaufen".
+ */
+export function shoppingEffect(recipes: readonly Recipe[], stocked: ReadonlySet<string>): { onList: number; inStock: number } {
+  const onList = new Set<string>();
+  const inStock = new Set<string>();
+  for (const r of recipes) {
+    for (const ing of r.ingredients ?? []) {
+      const key = ing.name.trim().toLowerCase();
+      if (!key) continue;
+      if (stocked.has(key)) inStock.add(key);
+      else onList.add(key);
+    }
+  }
+  return { onList: onList.size, inStock: inStock.size };
+}

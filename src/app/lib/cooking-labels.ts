@@ -1,4 +1,6 @@
 import type { TFunction } from "@/i18n/lookup";
+import { appLocale } from "@/app/lib/clock-format";
+import { todayIso } from "@/app/lib/shopping-list";
 import type { AllergenKey } from "@/app/lib/allergens";
 import type { CookingFilter, CookingMeal, CookingSettings, CookingSort } from "@/app/lib/cooking-settings";
 
@@ -42,3 +44,11 @@ export function filterSummary(filter: CookingFilter | null, settings: CookingSet
   return parts.length ? parts.join(" · ") : t("cooking.summaryNothing");
 }
 
+/** „Mo, 12." in the app's language; „Heute" for today when `withToday`. */
+export function dayLabel(iso: string, t: TFunction, withToday = true): string {
+  if (withToday && iso === todayIso()) return t("cooking.today");
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  const wd = new Intl.DateTimeFormat(appLocale(), { weekday: "short" }).format(date).replace(/\.$/, "");
+  return `${wd}, ${d}.`;
+}

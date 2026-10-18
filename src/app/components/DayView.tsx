@@ -51,6 +51,7 @@ import {
   Trash2,
   Undo2,
   AlertTriangle,
+  CalendarRange,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -108,8 +109,12 @@ import {
   DAY_LAYOUT_EVENT,
   loadDayLayout,
   type DayCardKey,
+  type DayCooking,
   type DayLayout,
 } from "@/app/lib/day-layout";
+import { COOKING_SETTINGS_EVENT, loadCookingSettings } from "@/app/lib/cooking-settings";
+import { mealName } from "@/app/lib/cooking-labels";
+import { openCooking } from "@/app/lib/cooking-nav";
 import { shownBirthdays, subscribeBirthdaySources } from "@/app/lib/calendar-birthday-sources";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import {
@@ -1624,6 +1629,7 @@ export default function DayView({
                   mealBlocks={mealBlocks}
                   timeBlockById={timeBlockById}
                   defaultOpen={layout.cards.meals === "open"}
+                  cooking={layout.cooking}
                 />
             ),
             fromSpaces: (
@@ -1771,9 +1777,6 @@ export default function DayView({
         open={weekPlanOpen}
         onClose={() => setWeekPlanOpen(false)}
         day={day}
-        todayIso={todayIsoStr}
-        allMeals={meals}
-        recipes={recipes}
         timeBlocks={timeBlocks}
         blockTypeCatalog={blockTypeCatalog}
       />
@@ -1976,6 +1979,7 @@ function MealsSection({
   mealBlocks,
   timeBlockById,
   defaultOpen,
+  cooking,
 }: {
   defaultOpen: boolean;
   day: string;
@@ -1983,21 +1987,35 @@ function MealsSection({
   recipes: Recipe[];
   mealBlocks: TimeBlock[];
   timeBlockById: Map<string, TimeBlock>;
+  /** Einstellungen › Alltag › Kochen (0.1.106): on = this card is the day of Kochen's Wochenplan. */
+  cooking: DayCooking;
 }) {
   const { t } = useTranslation();
   const count = meals.length;
+  const [cookingSettings, setCookingSettings] = useState(() => loadCookingSettings());
+  useEffect(() => {
+    const reload = () => setCookingSettings(loadCookingSettings());
+    window.addEventListener(COOKING_SETTINGS_EVENT, reload);
+    return () => window.removeEventListener(COOKING_SETTINGS_EVENT, reload);
+  }, []);
 
   const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen);
 
   // Anlege-Form-State (inline). `slotId` nur relevant, wenn Mahlzeit-Blöcke da sind.
   const [name, setName] = useState("");
   const [slotId, setSlotId] = useState("");
+  const mealLabelOf = (m: MealPlanEntry): string | undefined => {
+    const meal = m.meal ? cookingSettings.meals.find((x) => x.id === m.meal) : undefined;
+    return meal ? mealName(meal, t) : undefined;
+  };
 
   // Kochbuch-Rezepte als Vorschläge (0.1.37). Die Herkunft steht als leise
   // Zweitzeile daneben, damit erkennbar ist, woher der Vorschlag kommt.
+  // „Rezepte vorschlagen" (Einstellungen › Alltag › Kochen); off = Alltag's own list.
+  const suggest = cooking.use && cooking.suggest;
   const mealSuggestions = useMemo(
-    () => recipes.map((r) => ({ value: r.name, hint: t("cookbook.title") })),
-    [recipes, t],
+    () => (suggest ? recipes.map((r) => ({ value: r.name, hint: t("dashboard.cooking") })) : []),
+    [recipes, t, suggest],
   );
 
   const handleAdd = (e: React.FormEvent) => {
@@ -2005,8 +2023,9 @@ function MealsSection({
     const trimmed = name.trim();
     if (!trimmed) return;
     // Freitext ODER Rezept-Verknüpfung: exakter (Groß/Klein-egal) Namenstreffer
-    // im Kochbuch verknüpft das Rezept und übernimmt dessen Schreibweise.
-    const matched = findRecipeByName(recipes, trimmed);
+    // im Kochbuch verknüpft das Rezept und übernimmt dessen Schreibweise —
+    // nur, solange Alltag Kochen nutzt.
+    const matched = cooking.use ? findRecipeByName(recipes, trimmed) : undefined;
     addMeal({
       date: day,
       title: matched ? matched.name : trimmed,
@@ -2021,7 +2040,7 @@ function MealsSection({
     <CollapsibleSection
       variant="card"
       title={t("day.mealsTitle")}
-      subtitle={t("day.mealsCount", { count })}
+      subtitle={cooking.use ? t("day.mealsCountFromWeek", { count }) : t("day.mealsCount", { count })}
       leading={<Utensils size={18} className="text-icon-amber" aria-hidden="true" />}
       isOpen={expanded}
       onToggle={handleAccordionToggle}
@@ -2033,6 +2052,8 @@ function MealsSection({
                   meal={m}
                   recipes={recipes}
                   block={m.timeBlockId ? timeBlockById.get(m.timeBlockId) : undefined}
+                  mealLabel={cooking.use ? mealLabelOf(m) : undefined}
+                  onOpenRecipe={cooking.use && m.recipeId && recipes.some((r) => r.id === m.recipeId) ? () => openCooking({ recipeId: m.recipeId }) : undefined}
                   onDelete={() => removeMeal(m.id)}
                 />
               ))}
@@ -2078,6 +2099,12 @@ function MealsSection({
                   />
                 )}
               </form>
+              {cooking.use && (
+                <Button variant="ghost" size="sm" className="ms-1" onClick={() => openCooking({ view: "week" })}>
+                  <CalendarRange size={14} aria-hidden="true" />
+                  {t("day.mealsWholeWeek")}
+                </Button>
+              )}
             </div>
     </CollapsibleSection>
   );
@@ -2092,11 +2119,17 @@ function MealRow({
   meal,
   recipes,
   block,
+  mealLabel,
+  onOpenRecipe,
   onDelete,
 }: {
   meal: MealPlanEntry;
   recipes: Recipe[];
   block?: TimeBlock;
+  /** The meal from Kochen's Wochenplan („Frühstück"), while Alltag uses Kochen. */
+  mealLabel?: string;
+  /** Opens the recipe in Kochen. */
+  onOpenRecipe?: () => void;
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
@@ -2111,6 +2144,7 @@ function MealRow({
         <Utensils size={16} aria-hidden="true" />
       </div>
       <div className="flex-1 min-w-0">
+        {mealLabel && <div className="text-xs text-fg-muted truncate">{mealLabel}</div>}
         <div className="text-sm font-semibold text-fg truncate">{displayName}</div>
         {block && (
           <div className="text-xs text-fg-muted truncate flex items-center gap-1">
@@ -2119,6 +2153,9 @@ function MealRow({
           </div>
         )}
       </div>
+      {onOpenRecipe && (
+        <Button variant="ghost" size="sm" onClick={onOpenRecipe}>{t("day.mealRecipe")}</Button>
+      )}
       <button
         type="button"
         onClick={() => setConfirming(true)}

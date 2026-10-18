@@ -144,17 +144,18 @@ export function copyPreviousWeekMeals(dayIso: string): number {
   // auch innerhalb eines Laufs greift.
   const known = loadMealPlan();
   const sameMeal = (
-    a: { title: string; timeBlockId?: string },
-    b: { title: string; timeBlockId?: string },
+    a: { title: string; timeBlockId?: string; meal?: string },
+    b: { title: string; timeBlockId?: string; meal?: string },
   ): boolean =>
     a.title.trim().toLowerCase() === b.title.trim().toLowerCase() &&
-    (a.timeBlockId ?? "") === (b.timeBlockId ?? "");
+    (a.timeBlockId ?? "") === (b.timeBlockId ?? "") &&
+    (a.meal ?? "") === (b.meal ?? "");
 
   let added = 0;
   for (let i = 0; i < 7; i++) {
     const source = known.filter((m) => m.date === prev[i]);
     for (const m of source) {
-      const target = { title: m.title, timeBlockId: m.timeBlockId };
+      const target = { title: m.title, timeBlockId: m.timeBlockId, meal: m.meal };
       const exists = known.some((x) => x.date === cur[i] && sameMeal(x, target));
       if (exists) continue;
       const created = addMeal({
@@ -162,6 +163,7 @@ export function copyPreviousWeekMeals(dayIso: string): number {
         title: m.title,
         recipeId: m.recipeId,
         timeBlockId: m.timeBlockId,
+        ...(m.meal ? { meal: m.meal } : {}),
       });
       // Nicht abgelegt (Speicher voll) → nicht mitzählen; der Speicher-Hinweis
       // sagt warum, die Rückmeldung nennt nur, was wirklich da ist.

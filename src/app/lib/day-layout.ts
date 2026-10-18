@@ -38,6 +38,21 @@ export interface DayLayout {
     reminders: BirthdayReminderRule[];
   };
   shoppingList?: boolean;
+  /** Einstellungen › Alltag › Kochen (0.1.106). */
+  cooking: DayCooking;
+}
+
+/**
+ * Alltag uses Kochen only as an option. `use` off: the Essen card is Alltag's
+ * own meal list, nothing is suggested and nothing projected onto the shopping
+ * list. The two below only work while `use` is on.
+ */
+export interface DayCooking {
+  use: boolean;
+  /** Recipe names offered while typing in the Essen card. */
+  suggest: boolean;
+  /** Ingredients of planned recipes go onto the shopping list (minus what is „da" in Vorräte). */
+  shop: boolean;
 }
 
 export const DAY_CARD_KEYS: readonly DayCardKey[] = ["events", "meals", "fromSpaces", "children", "tasks", "lists"];
@@ -58,6 +73,8 @@ function defaultLayout(): DayLayout {
     cards: { events: base, meals: base, fromSpaces: base, children: base, tasks: base, lists: "closed" },
     weekPlan: true,
     birthdays: { show: true, reminders: [{ count: 1, unit: "weeks" }, { count: 1, unit: "days" }] },
+    // On: what Alltag did before the option existed (suggestions, ingredients onto the list).
+    cooking: { use: true, suggest: true, shop: true },
   };
 }
 
@@ -72,6 +89,21 @@ function cleanRule(v: unknown): BirthdayReminderRule | null {
   if (!(count >= 1 && count <= 99)) return null;
   if (!(BIRTHDAY_REMINDER_UNITS as readonly string[]).includes(r.unit as string)) return null;
   return { count, unit: r.unit as BirthdayReminderUnit };
+}
+
+function cleanCooking(v: unknown, base: DayCooking): DayCooking {
+  if (!v || typeof v !== "object") return base;
+  const c = v as Partial<DayCooking>;
+  return {
+    use: typeof c.use === "boolean" ? c.use : base.use,
+    suggest: typeof c.suggest === "boolean" ? c.suggest : base.suggest,
+    shop: typeof c.shop === "boolean" ? c.shop : base.shop,
+  };
+}
+
+/** Do planned recipes put their ingredients onto the shopping list right now? */
+export function cookingShopsIngredients(layout: DayLayout = loadDayLayout()): boolean {
+  return layout.cooking.use && layout.cooking.shop;
 }
 
 /** A stored or received value made whole: unknown keys dropped, missing ones filled. */
@@ -105,6 +137,7 @@ export function normalizeDayLayout(raw: unknown): DayLayout {
       reminders,
     },
     ...(typeof v.shoppingList === "boolean" ? { shoppingList: v.shoppingList } : {}),
+    cooking: cleanCooking(v.cooking, base.cooking),
   };
 }
 

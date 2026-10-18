@@ -121,4 +121,51 @@ test.describe('Kochen', () => {
     await h.getByRole('switch', { name: 'Kalorien zählen' }).click();
     await expect.poll(() => page.evaluate(async (m) => (await import(m)).settingsNow().kcal, MODUL)).toBe(true);
   });
+
+  test('Wochenplan: eintragen, ansehen, aus dem Plan nehmen', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('button', { name: /^Ansicht:/ }).click();
+    await page.getByRole('menuitem', { name: 'Wochenplan' }).click();
+    await expect(h.getByText('Diese Woche')).toBeVisible();
+    await h.getByRole('button', { name: /^Essen für .* hinzufügen$/ }).first().click();
+    const pick = page.getByRole('dialog');
+    await expect(pick.getByText('Was gibt\'s?')).toBeVisible();
+    await pick.getByRole('button', { name: /Müsli/ }).click();
+    await expect(h.getByRole('button', { name: 'Frühstück: Müsli' })).toBeVisible();
+    await h.getByRole('button', { name: 'Frühstück: Müsli' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Aus dem Plan nehmen' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Aus dem Plan nehmen' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /^Ja, / }).click();
+    await expect(h.getByRole('button', { name: 'Frühstück: Müsli' })).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Zutaten der Woche einkaufen' })).toBeVisible();
+  });
+
+  test('Rezept: In den Wochenplan', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
+    await h.getByRole('button', { name: 'In den Wochenplan' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText(/kommt in den Wochenplan und steht an dem Tag in der Essen-Karte von Alltag, die Zutaten kommen auf die Einkaufsliste\./)).toBeVisible();
+    await sheet.getByRole('button', { name: 'Eintragen' }).click();
+    await expect(page.getByText(/„Pfannkuchen“ heute · 3 Zutaten auf der Einkaufsliste\./).first()).toBeAttached();
+    await expect.poll(() => page.evaluate(async (m) => (await import(m)).planNow(), MODUL)).toEqual(['Pfannkuchen|breakfast']);
+  });
+
+  test('Vorräte: da, knapp, leer', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('button', { name: /^Ansicht:/ }).click();
+    await page.getByRole('menuitem', { name: 'Vorräte' }).click();
+    await expect(h.getByText('Noch keine Vorräte.')).toBeVisible();
+    await h.getByRole('button', { name: 'Vorrat hinzufügen' }).click();
+    await page.getByRole('dialog').getByLabel('Name').fill('Reis');
+    await page.getByRole('dialog').getByRole('button', { name: 'Hinzufügen' }).click();
+    const states = h.getByRole('radiogroup', { name: 'Reis: wie viel ist da?' });
+    await expect(states.getByRole('radio', { name: 'da' })).toHaveAttribute('aria-checked', 'true');
+    await states.getByRole('radio', { name: 'leer' }).click();
+    await expect(page.getByText('Reis steht jetzt auf der Einkaufsliste.').first()).toBeAttached();
+    await expect.poll(() => page.evaluate(async (m) => (await import(m)).listNow(), MODUL)).toEqual(['reis']);
+  });
 });

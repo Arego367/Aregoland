@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Check, Eye, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Store, Tags, Trash2, Utensils } from "lucide-react";
+import { Check, ChevronRight, Eye, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Signpost, Store, Tags, Trash2, Utensils } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -22,6 +22,9 @@ import {
   type CookingSort,
 } from "@/app/lib/cooking-settings";
 import { allergenName, mealName, sortName } from "@/app/lib/cooking-labels";
+import { syncMealTimeBlocks } from "@/app/lib/cooking-blocks";
+import { DAY_LAYOUT_EVENT, loadDayLayout } from "@/app/lib/day-layout";
+import CalendarSettingsTab from "./CalendarSettingsTab";
 
 // Structure A (0.1.5, 0.1.61): one section open at a time, each with its summary.
 export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "shops" | "kcal";
@@ -148,12 +151,36 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     setOpen((cur) => (cur === key ? null : key));
     setEditing(null);
   };
+  const [alltagOpen, setAlltagOpen] = useState(false);
+  const [cookingInAlltag, setCookingInAlltag] = useState(() => loadDayLayout().cooking.use);
+  useEffect(() => {
+    const reload = () => setCookingInAlltag(loadDayLayout().cooking.use);
+    window.addEventListener(DAY_LAYOUT_EVENT, reload);
+    return () => window.removeEventListener(DAY_LAYOUT_EVENT, reload);
+  }, []);
   const change = (fn: (s: CookingSettings) => CookingSettings): boolean => {
     const ok = updateCookingSettings(fn);
-    setSettings(loadCookingSettings());
+    const now = loadCookingSettings();
+    setSettings(now);
     setError(ok ? null : t("cooking.notSaved"));
+    // „Als Zeitblöcke in Alltag": the blocks follow every change of the meals.
+    if (ok) syncMealTimeBlocks(now, (m) => mealName(m, t));
     return ok;
   };
+
+  // The signpost (0.1.62): Einstellungen › Alltag with its section „Kochen" open.
+  if (alltagOpen) {
+    return (
+      <CalendarSettingsTab
+        initialSection="cooking"
+        onBack={() => setAlltagOpen(false)}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+    );
+  }
 
   const mealRows: EditableRow[] = settings.meals.map((m) => ({ id: m.id, label: mealName(m, t), times: { from: m.from, to: m.to } }));
   const sortRows: EditableRow[] = settings.sorts.map((s) => ({ id: s.id, label: sortName(s, t) }));
@@ -227,6 +254,12 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
                 label={t("cooking.settings.mealAdd")}
                 placeholder={t("cooking.settings.mealAddPlaceholder")}
                 onAdd={(name) => change((s) => ({ ...s, meals: [...s.meals, { id: newCookingId(), name }] }))}
+              />
+              <SettingRow
+                title={t("cooking.settings.mealBlocks")}
+                hint={t("cooking.settings.mealBlocksHint")}
+                checked={settings.mealBlocks}
+                onChange={(mealBlocks) => change((s) => ({ ...s, mealBlocks }))}
               />
             </div>
           </CollapsibleSection>
@@ -376,6 +409,22 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
               />
             </div>
           </CollapsibleSection>
+
+          <p className="text-xs font-semibold text-fg-muted pt-2">{t("cooking.settings.elsewhere")}</p>
+          <button
+            type="button"
+            onClick={() => setAlltagOpen(true)}
+            className="w-full flex items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-2.5 min-h-[56px] text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Signpost size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm text-fg">{t("cooking.settings.inAlltag")}</span>
+              <span className="block text-xs text-fg-muted">
+                {t("cooking.settings.inAlltagWhere", { state: cookingInAlltag ? t("cooking.settings.on") : t("cooking.settings.off") })}
+              </span>
+            </span>
+            <ChevronRight className="rtl-mirror text-fg-muted" size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
     </div>

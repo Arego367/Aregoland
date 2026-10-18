@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Filter, Plus, Search, Settings } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Filter, Plus, Search, Settings } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import AppMenu from "./AppMenu";
@@ -12,11 +12,15 @@ import CookingMode from "./CookingMode";
 import CookingSettingsTab from "./settings/CookingSettingsTab";
 import { CookingFilterEditor, CookingFilterSheet } from "./CookingFilters";
 import { RecipeRow, RecipeTile } from "./CookingParts";
-import { filterName, mealName } from "@/app/lib/cooking-labels";
+import { AddToWeekSheet, CookingWeek } from "./CookingWeek";
+import { CookingStock } from "./CookingStock";
+import { dayLabel, filterName, mealName } from "@/app/lib/cooking-labels";
+import { weekDayIsos } from "@/app/lib/week-plan";
+import { todayIso } from "@/app/lib/shopping-list";
 import { showAppToast } from "@/app/lib/app-toast";
 import { COOKING_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { addRecipe, loadRecipes, removeRecipe, updateRecipe, RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
-import { sectionsByMeal, visibleRecipes } from "@/app/lib/cooking";
+import { addDaysIso, sectionsByMeal, visibleRecipes } from "@/app/lib/cooking";
 import {
   COOKING_SETTINGS_EVENT,
   loadCookingSettings,
@@ -24,7 +28,9 @@ import {
   type CookingFilter,
   type CookingSettings,
 } from "@/app/lib/cooking-settings";
-import type { Recipe } from "@/app/types";
+import { loadMealPlan, MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
+import type { CookingView } from "@/app/lib/cooking-nav";
+import type { MealPlanEntry, Recipe } from "@/app/types";
 
 /**
  * The tile „Kochen" (0.1.106, card 5.61): own recipes grouped by meal, saved
@@ -39,22 +45,27 @@ interface CookingScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /** Where Kochen opens when Alltag sends someone here (`cooking-nav.ts`). */
+  initialView?: CookingView;
+  initialRecipeId?: string;
 }
 
-type View = "recipes";
 type Editing = { recipe: Recipe | null } | null;
 type FilterEditing = { filter: CookingFilter | null } | null;
 
-export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: CookingScreenProps) {
+export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialView, initialRecipeId }: CookingScreenProps) {
   const { t, i18n } = useTranslation();
   const [recipes, setRecipes] = useState<Recipe[]>(() => loadRecipes());
   const [settings, setSettings] = useState<CookingSettings>(() => loadCookingSettings());
-  const [view] = useState<View>("recipes");
+  const [view, setView] = useState<CookingView>(initialView ?? "recipes");
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [plan, setPlan] = useState<MealPlanEntry[]>(() => loadMealPlan());
+  const [planning, setPlanning] = useState<Recipe | null>(null);
   // The chosen filter lives only while Kochen is open — the main window shows no filter state (0.1.106).
   const [filterId, setFilterId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialRecipeId ?? null);
   const [cookingId, setCookingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [filterSheet, setFilterSheet] = useState(false);
@@ -64,11 +75,14 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   useEffect(() => {
     const reload = () => setRecipes(loadRecipes());
     const reloadSettings = () => setSettings(loadCookingSettings());
+    const reloadPlan = () => setPlan(loadMealPlan());
+    window.addEventListener(MEAL_PLAN_CHANGED_EVENT, reloadPlan);
     window.addEventListener(RECIPES_CHANGED_EVENT, reload);
     window.addEventListener(COOKING_SETTINGS_EVENT, reloadSettings);
     window.addEventListener("storage", reload);
     return () => {
       window.removeEventListener(RECIPES_CHANGED_EVENT, reload);
+      window.removeEventListener(MEAL_PLAN_CHANGED_EVENT, reloadPlan);
       window.removeEventListener(COOKING_SETTINGS_EVENT, reloadSettings);
       window.removeEventListener("storage", reload);
     };
@@ -132,6 +146,11 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   };
 
   const headerProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp };
+  const viewName = (v: CookingView) => t(v === "week" ? "cooking.viewWeek" : v === "stock" ? "cooking.viewStock" : "cooking.viewRecipes");
+  const weekLabel = weekOffset === 0
+    ? t("cooking.week.thisWeek")
+    : weekOffset === 1 ? t("cooking.week.nextWeek") : weekOffset === -1 ? t("cooking.week.lastWeek")
+      : t("cooking.week.from", { day: dayLabel(weekDayIsos(addDaysIso(todayIso(), weekOffset * 7))[0], t, false) });
 
   // Einstellungen › Kochen through the gear (0.1.61): the same page as Menü ›
   // Einstellungen › Kochen; „Zurück" leads back into Kochen.
@@ -159,6 +178,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           onBack={() => setOpenId(null)}
           onToggleFavorite={() => toggleFavorite(opened)}
           onCook={() => setCookingId(opened.id)}
+          onPlan={() => setPlanning(opened)}
           onEdit={() => setEditing({ recipe: opened })}
           onDelete={() => deleteRecipe(opened)}
           {...headerProps}
@@ -174,18 +194,25 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
               trigger={
                 <button
                   type="button"
-                  aria-label={t("cooking.viewSwitch", { view: t("cooking.viewRecipes") })}
+                  aria-label={t("cooking.viewSwitch", { view: viewName(view) })}
                   className="shrink-0 inline-flex items-center gap-1 min-h-[44px] focus-visible:outline-none group"
                 >
                   <span className="inline-flex items-center gap-1 min-h-[36px] ps-2.5 pe-2 rounded-lg border border-line-strong bg-surface-2 text-sm font-semibold text-fg whitespace-nowrap group-hover:border-fg-muted group-focus-visible:ring-2 group-focus-visible:ring-accent">
-                    {t("cooking.viewRecipes")}
+                    {viewName(view)}
                     <ChevronDown size={15} aria-hidden="true" />
                   </span>
                 </button>
               }
-              actions={[{ id: "recipes", label: t("cooking.viewRecipes"), active: view === "recipes", onClick: () => {} }]}
+              actions={(["recipes", "week", "stock"] as CookingView[]).map((v) => ({
+                id: v,
+                label: viewName(v),
+                active: view === v,
+                onClick: () => { setView(v); setSearchOpen(false); setQuery(""); },
+              }))}
             />
             <span className="flex-1" />
+            {view === "recipes" && (
+            <>
             <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => setEditing({ recipe: null })}>
               <Plus size={15} aria-hidden="true" />
               {t("cooking.addRecipe")}
@@ -204,6 +231,8 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
             <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.filterTitle")} onClick={() => setFilterSheet(true)}>
               <Filter size={19} aria-hidden="true" />
             </Button>
+            </>
+            )}
             <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.settingsAria")} onClick={() => setSettingsOpen(true)}>
               <Settings size={19} aria-hidden="true" />
             </Button>
@@ -217,7 +246,29 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
             <div className="max-w-2xl mx-auto space-y-4">
               <StorageFailureNotice keys={COOKING_STORAGE_KEYS} title={t("cooking.storageFullTitle")} fullBody={t("cooking.storageFullBody")} />
-              {recipes.length === 0 ? (
+              {view === "week" ? (
+                <>
+                <div className="flex items-center justify-center">
+                <Button variant="ghost" size="icon" aria-label={t("cooking.week.previous")} onClick={() => setWeekOffset((w) => w - 1)}>
+                  <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset(0)}
+                  aria-label={weekOffset === 0 ? t("cooking.week.thisWeek") : t("cooking.week.backToThis")}
+                  className={`min-h-[44px] px-1 text-sm font-semibold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${weekOffset === 0 ? "text-accent" : "text-fg"}`}
+                >
+                  {weekLabel}
+                </button>
+                <Button variant="ghost" size="icon" aria-label={t("cooking.week.next")} onClick={() => setWeekOffset((w) => w + 1)}>
+                  <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
+                </Button>
+              </div>
+                <CookingWeek recipes={recipes} meals={plan} settings={settings} weekOffset={weekOffset} onOpenRecipe={setOpenId} />
+                </>
+              ) : view === "stock" ? (
+                <CookingStock />
+              ) : recipes.length === 0 ? (
                 <p className="text-sm text-fg-muted">{t("cooking.empty")}</p>
               ) : list.length === 0 ? (
                 searchOpen && q ? (
@@ -274,6 +325,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           onDelete={(f) => { deleteFilter(f); setFilterSheet(true); }}
         />
       )}
+      {planning && <AddToWeekSheet recipe={planning} settings={settings} onClose={() => setPlanning(null)} />}
       {editing && (
         <CookingRecipeForm
           key={editing.recipe?.id ?? "new"}

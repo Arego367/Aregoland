@@ -111,6 +111,7 @@ import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accoun
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
+import { OPEN_COOKING_EVENT, type OpenCookingDetail } from "@/app/lib/cooking-nav";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -839,6 +840,19 @@ export default function App() {
       window.removeEventListener(OPEN_SUPPORT_EVENT, openSupport);
       window.removeEventListener(OPEN_SUPPORT_DRAFT_EVENT, openDraft);
     };
+  }, []);
+
+  // Ways into Kochen from Alltag (Essen card, „Woche planen", Vorräte signpost) —
+  // `cooking-nav.ts`. The start asks for a view or a recipe; the nonce remounts.
+  const [cookingStart, setCookingStart] = useState<(OpenCookingDetail & { nonce: number }) | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => {
+      if (!isTileShown("cooking")) return;
+      setCookingStart({ ...((e as CustomEvent<OpenCookingDetail>).detail ?? {}), nonce: Date.now() });
+      setCurrentScreen("cooking");
+    };
+    window.addEventListener(OPEN_COOKING_EVENT, open);
+    return () => window.removeEventListener(OPEN_COOKING_EVENT, open);
   }, []);
 
   // Der Verweis „Aregoland unterstützen" im Entwicklungs-Fenster (Card 9.7)
@@ -5080,7 +5094,10 @@ export default function App() {
         {/* Kochen — own recipes, saved filters, cooking mode (0.1.106, card 5.61). */}
         {screenOpen && currentScreen === "cooking" && (
           <CookingScreen
-            onBack={() => setCurrentScreen("dashboard")}
+            key={cookingStart?.nonce ?? "cooking"}
+            initialView={cookingStart?.view}
+            initialRecipeId={cookingStart?.recipeId}
+            onBack={() => { setCookingStart(null); setCurrentScreen("dashboard"); }}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}

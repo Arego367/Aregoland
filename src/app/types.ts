@@ -946,6 +946,8 @@ export interface MealPlanEntry {
    * ins Leere, blendet die UI den Slot-Verweis aus (wie bei Aufgaben).
    */
   timeBlockId?: string;
+  /** Meal it is planned as — an id from Settings › Kochen › Mahlzeiten (Wochenplan, 0.1.106). */
+  meal?: string;
   /** ISO-Datetime der Erstellung. */
   createdAt: string;
   /** Last-Write-Wins-Anker für Multi-Device-Sync. ISO-Datetime des letzten Schreibens. */

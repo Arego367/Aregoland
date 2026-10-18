@@ -71,6 +71,8 @@ export interface CookingSettings {
   shops: string[];
   kcal: boolean;
   filters: CookingFilter[];
+  /** „Als Zeitblöcke in Alltag": every meal with times stands as a block „Essen" (`cooking-blocks.ts`). */
+  mealBlocks: boolean;
 }
 
 /** The filter that always stands and is never stored. */
@@ -113,6 +115,7 @@ export function defaultCookingSettings(recipes: readonly Recipe[] = []): Cooking
     shops: shopsOfRecipes(recipes),
     kcal: false,
     filters: [{ ...emptyFilter("favorites"), factory: "favorites", favoritesOnly: true }],
+    mealBlocks: false,
   };
 }
 
@@ -213,6 +216,7 @@ export function normalizeCookingSettings(raw: unknown, recipes: readonly Recipe[
     shops: Array.isArray(v.shops) ? shops : base.shops,
     kcal: v.kcal === true,
     filters: Array.isArray(v.filters) ? uniqueById(v.filters.map(cleanFilter)) : base.filters,
+    mealBlocks: v.mealBlocks === true,
   };
 }
 

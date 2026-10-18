@@ -146,14 +146,14 @@ export default function AppToastHost() {
           leer nehmen sie keinen Platz. Warnung/Fehler dringlicher (assertive). Der
           Preis: Toasts verschiedenen Tons stehen nach Ton gruppiert statt streng
           nach Eingang — gleichzeitig verschiedene Töne sind selten. */}
-      <LiveRegion tone="polite" className="flex flex-col items-center gap-2">
+      <LiveRegion tone="polite" className="flex flex-col items-center gap-2 max-w-full">
         <AnimatePresence>
           {toasts.filter((toast) => TONE[toast.type].live === "polite").map((toast) => (
             <ToastItem key={toast.id} toast={toast} />
           ))}
         </AnimatePresence>
       </LiveRegion>
-      <LiveRegion tone="assertive" className="flex flex-col items-center gap-2">
+      <LiveRegion tone="assertive" className="flex flex-col items-center gap-2 max-w-full">
         <AnimatePresence>
           {toasts.filter((toast) => TONE[toast.type].live === "assertive").map((toast) => (
             <ToastItem key={toast.id} toast={toast} />

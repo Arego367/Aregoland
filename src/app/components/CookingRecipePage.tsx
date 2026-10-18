@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Flame, Heart, Minus, Pencil, Play, Plus, Store, Trash2 } from "lucide-react";
+import { CalendarPlus, Flame, Heart, Minus, Pencil, Play, Plus, Store, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { ConfirmDialog } from "./ui/AppDialog";
@@ -7,7 +7,7 @@ import Button from "./Button";
 import Badge from "./Badge";
 import { allergensOfIngredient } from "@/app/lib/allergens";
 import { ingredientsByShop, kcalPerServing, MAX_SERVINGS, myAllergensIn, scaleAmount, servingsOf } from "@/app/lib/cooking";
-import { isInPantry, normalizeName } from "@/app/lib/shopping-list";
+import { isStocked, normalizeName } from "@/app/lib/shopping-list";
 import type { CookingSettings } from "@/app/lib/cooking-settings";
 import type { Recipe } from "@/app/types";
 import { RecipePicture } from "./CookingParts";
@@ -19,6 +19,8 @@ interface CookingRecipePageProps {
   onBack: () => void;
   onToggleFavorite: () => void;
   onCook: () => void;
+  /** „In den Wochenplan". */
+  onPlan: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onOpenProfile: () => void;
@@ -29,11 +31,12 @@ interface CookingRecipePageProps {
 
 /**
  * A recipe as its own page (0.1.106): picture, marks, favourite, persons
- * stepper (amounts scale), ingredients by shop, steps, „Jetzt kochen", and
+ * stepper (amounts scale), ingredients by shop, steps, „Jetzt kochen",
+ * „In den Wochenplan", and
  * „Bearbeiten" / „Löschen" sharing the last row.
  */
 export default function CookingRecipePage({
-  recipe, settings, onBack, onToggleFavorite, onCook, onEdit, onDelete,
+  recipe, settings, onBack, onToggleFavorite, onCook, onPlan, onEdit, onDelete,
   onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp,
 }: CookingRecipePageProps) {
   const { t } = useTranslation();
@@ -108,7 +111,7 @@ export default function CookingRecipePage({
                         <li key={ing.id} className="flex items-center gap-2 py-2">
                           <span className="flex-1 min-w-0 text-sm text-fg">
                             {ing.name}
-                            {isInPantry(normalizeName(ing.name)) && <Badge tone="neutral" className="ms-1.5">{t("cooking.inStock")}</Badge>}
+                            {isStocked(normalizeName(ing.name)) && <Badge tone="neutral" className="ms-1.5">{t("cooking.inStock")}</Badge>}
                             {own.map((a) => <Badge key={a} tone="danger" className="ms-1.5">{allergenName(a, t)}</Badge>)}
                           </span>
                           {settings.kcal && ing.kcal ? (
@@ -143,6 +146,10 @@ export default function CookingRecipePage({
           <Button block onClick={onCook}>
             <Play size={15} aria-hidden="true" />
             {t("cooking.cookNow")}
+          </Button>
+          <Button variant="secondary" block onClick={onPlan}>
+            <CalendarPlus size={16} aria-hidden="true" />
+            {t("cooking.week.addTitle")}
           </Button>
 
           <div className="flex gap-2">

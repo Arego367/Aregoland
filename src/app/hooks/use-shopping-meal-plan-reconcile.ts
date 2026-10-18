@@ -21,6 +21,7 @@ import { useEffect } from "react";
 import { reconcileFromMealPlan, todayIso } from "@/app/lib/shopping-list";
 import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
 import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
+import { DAY_LAYOUT_EVENT } from "@/app/lib/day-layout";
 import { whenListening } from "@/app/lib/listen-latch";
 
 /** Bündel-Fenster: „Letzte Woche übernehmen" legt mehrere Essen hintereinander an. */
@@ -80,6 +81,8 @@ export function useShoppingMealPlanReconcile(deviceId: string | undefined): void
     armMidnight();
     window.addEventListener(MEAL_PLAN_CHANGED_EVENT, schedule);
     window.addEventListener(RECIPES_CHANGED_EVENT, schedule);
+    // Switching „Zutaten auf die Einkaufsliste" on or off (Einstellungen › Alltag › Kochen).
+    window.addEventListener(DAY_LAYOUT_EVENT, schedule);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
@@ -87,6 +90,7 @@ export function useShoppingMealPlanReconcile(deviceId: string | undefined): void
       if (midnight !== null) window.clearTimeout(midnight);
       window.removeEventListener(MEAL_PLAN_CHANGED_EVENT, schedule);
       window.removeEventListener(RECIPES_CHANGED_EVENT, schedule);
+      window.removeEventListener(DAY_LAYOUT_EVENT, schedule);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [deviceId]);

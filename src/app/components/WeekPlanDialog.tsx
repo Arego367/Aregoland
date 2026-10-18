@@ -4,8 +4,8 @@
  * Kein eigener Bereich, kein Planungs-Werkzeug: ein Impuls-Banner (`WeekPlanImpulse`)
  * oben in der Alltag-Ansicht lädt einmal die Woche ein, Essen und Aufgaben locker
  * auf die sieben Tage zu legen. Der Dialog (`WeekPlanDialog`) fragt in drei
- * Schritten statt zu zeigen — Gerüst (Zeitblöcke) · Essen (von oben) · Aufgaben
- * (von unten) — und schreibt direkt in Essensplan (5.61) und Aufgaben (5.34).
+ * Schritten statt zu zeigen — Gerüst (Zeitblöcke) · Aufgaben (von unten); das
+ * Essen plant der Wochenplan in Kochen (0.1.106), der Gerüst-Schritt weist dorthin.
  *
  * Weicher Plan: nichts ist Pflicht. Alles Angelegte bleibt erhalten, auch wenn
  * man mittendrin schließt. Bausteine nur aus dem Design-System (0.1): AdaptiveSheet,
@@ -13,7 +13,7 @@
  * und Aufgaben syncen nur zwischen den eigenen Geräten.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SelectField from "./SelectField";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -24,11 +24,8 @@ import {
   X,
   Check,
   CalendarClock,
-  Repeat,
 } from "lucide-react";
 import type {
-  MealPlanEntry,
-  Recipe,
   TimeBlock,
   BlockTypeDef,
   Task,
@@ -39,14 +36,13 @@ import TextField from "./TextField";
 import StatusCard from "./StatusCard";
 import NoticeBox from "./NoticeBox";
 import SectionTile from "./SectionTile";
-import { addMeal, mealDisplayName } from "@/app/lib/meal-plan";
-import { findRecipeByName } from "@/app/lib/recipes";
 import { addTask } from "@/app/lib/tasks";
 import { getBlockTypeDef, blockTypeIconComponent } from "@/app/lib/block-types";
 import { parseDate } from "@/app/lib/calendar-grid";
-import { weekDayIsos, copyPreviousWeekMeals } from "@/app/lib/week-plan";
-import { showAppToast } from "@/app/lib/app-toast";
+import { weekDayIsos } from "@/app/lib/week-plan";
 import { appLocale } from "@/app/lib/clock-format";
+import { openCooking } from "@/app/lib/cooking-nav";
+import { DAY_LAYOUT_EVENT, loadDayLayout, updateDayLayout } from "@/app/lib/day-layout";
 
 
 // ── Impuls-Banner in der Alltag-Kachel ───────────────────────────────────────
@@ -91,34 +87,28 @@ interface WeekPlanDialogProps {
   onClose: () => void;
   /** Irgendein Tag der Zielwoche (die Woche wird daraus abgeleitet). */
   day: string;
-  /** Echtes Heute (ISO) — markiert „heute" im Tage-Streifen. */
-  todayIso: string;
-  /** Voller Essensplan (alle Tage) — für die Wochen-Übersicht. */
-  allMeals: MealPlanEntry[];
-  recipes: Recipe[];
   timeBlocks: TimeBlock[];
   blockTypeCatalog: BlockTypeDef[];
 }
 
-const STEP_COUNT = 3;
+const STEP_COUNT = 2;
 
 export default function WeekPlanDialog({
   open,
   onClose,
   day,
-  todayIso,
-  allMeals,
-  recipes,
   timeBlocks,
   blockTypeCatalog,
 }: WeekPlanDialogProps) {
   const { t } = useTranslation();
+  const [cookingUse, setCookingUse] = useState(() => loadDayLayout().cooking.use);
+  useEffect(() => {
+    const reload = () => setCookingUse(loadDayLayout().cooking.use);
+    window.addEventListener(DAY_LAYOUT_EVENT, reload);
+    return () => window.removeEventListener(DAY_LAYOUT_EVENT, reload);
+  }, []);
 
   const weekDays = useMemo(() => weekDayIsos(day), [day]);
-  const mealBlocks = useMemo(
-    () => timeBlocks.filter((b) => b.blockType === "meal"),
-    [timeBlocks],
-  );
   const weekdaysShort = useMemo(
     () => t("calendar.weekdaysShort", { returnObjects: true }) as string[],
     [t],
@@ -139,23 +129,7 @@ export default function WeekPlanDialog({
     }
   }, [weekDays, locale]);
 
-  // Essen je Wochentag (aus dem vollen Plan gefiltert).
-  const mealsByDay = useMemo(() => {
-    const map = new Map<string, MealPlanEntry[]>();
-    for (const iso of weekDays) map.set(iso, []);
-    for (const m of allMeals) {
-      const bucket = map.get(m.date);
-      if (bucket) bucket.push(m);
-    }
-    return map;
-  }, [allMeals, weekDays]);
-
   const [step, setStep] = useState(0);
-  // Essen-Schritt: gewählter Tag (Default = heute, falls in dieser Woche, sonst Montag).
-  const initialMealIdx = Math.max(0, weekDays.indexOf(todayIso));
-  const [mealDayIdx, setMealDayIdx] = useState(initialMealIdx);
-  const [mealName, setMealName] = useState("");
-  const [mealSlot, setMealSlot] = useState("");
   // Aufgaben-Schritt.
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDay, setTaskDay] = useState(""); // "" = ohne Tag
@@ -172,9 +146,6 @@ export default function WeekPlanDialog({
     setWasOpen(open);
     if (open) {
       setStep(0);
-      setMealDayIdx(initialMealIdx);
-      setMealName("");
-      setMealSlot("");
       setTaskTitle("");
       setTaskDay("");
       setTaskBlockId("");
@@ -183,38 +154,6 @@ export default function WeekPlanDialog({
   }
 
   const dayNum = (iso: string): number => parseDate(iso).getDate();
-
-  const handleCopyLast = () => {
-    const n = copyPreviousWeekMeals(day);
-    showAppToast({
-      text: n > 0 ? t("day.weekPlanCopyDone", { count: n }) : t("day.weekPlanCopyEmpty"),
-      type: n > 0 ? "success" : "info",
-    });
-  };
-
-  // Kochbuch-Rezepte als Vorschläge (0.1.37). Die Herkunft steht als leise
-  // Zweitzeile daneben, damit erkennbar ist, woher der Vorschlag kommt.
-  const mealSuggestions = useMemo(
-    () => recipes.map((r) => ({ value: r.name, hint: t("cookbook.title") })),
-    [recipes, t],
-  );
-
-  const handleAddMeal = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = mealName.trim();
-    if (!trimmed) return;
-    const matched = findRecipeByName(recipes, trimmed);
-    const created = addMeal({
-      date: weekDays[mealDayIdx],
-      title: matched ? matched.name : trimmed,
-      recipeId: matched?.id,
-      timeBlockId: mealSlot || undefined,
-    });
-    // Nicht abgelegt (Speicher voll): die Eingabe stehen lassen — der
-    // Speicher-Hinweis der Alltag-Ansicht sagt, warum.
-    if (!created) return;
-    setMealName("");
-  };
 
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,7 +168,6 @@ export default function WeekPlanDialog({
     setTaskTitle("");
   };
 
-  const selectedMeals = mealsByDay.get(weekDays[mealDayIdx]) ?? [];
 
   return (
     <AdaptiveSheet
@@ -288,121 +226,24 @@ export default function WeekPlanDialog({
                 description={t("day.weekPlanBlocksHaveDesc")}
               />
             )}
-          </div>
-        )}
-
-        {/* ── Schritt 1: Essen (von oben) ── */}
-        {step === 1 && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Utensils size={18} className="text-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-fg">{t("day.weekPlanMealsTitle")}</h3>
-            </div>
-            <p className="text-sm text-fg-muted leading-relaxed">{t("day.weekPlanMealsHint")}</p>
-
-            <Button variant="secondary" size="sm" block onClick={handleCopyLast}>
-              <Repeat size={16} aria-hidden="true" />
-              {t("day.weekPlanCopyLast")}
-            </Button>
-
-            {/* Tage-Streifen */}
-            <div className="grid grid-cols-7 gap-1">
-              {weekDays.map((iso, i) => {
-                const count = (mealsByDay.get(iso) ?? []).length;
-                const selected = i === mealDayIdx;
-                const isToday = iso === todayIso;
-                return (
-                  <button
-                    key={iso}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={`${weekdaysShort[i]} ${dayNum(iso)}.${count > 0 ? ` — ${t("day.weekPlanMealsPlanned", { count })}` : ""}`}
-                    onClick={() => setMealDayIdx(i)}
-                    className={`flex flex-col items-center gap-0.5 min-h-[52px] py-1.5 rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                      selected
-                        ? "bg-accent-soft text-accent ring-1 ring-accent"
-                        : "bg-surface-2 text-fg-muted hover:brightness-110"
-                    }`}
-                  >
-                    <span className="font-medium">{weekdaysShort[i]}</span>
-                    <span className={`text-sm ${isToday ? "font-bold" : ""}`}>{dayNum(iso)}</span>
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${count > 0 ? "bg-current" : "bg-transparent"}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Essen des gewählten Tages */}
-            <div className="space-y-1" aria-live="polite">
-              {selectedMeals.length === 0 ? (
-                <p className="text-sm text-fg-muted italic px-1 py-1">
-                  {t("day.weekPlanMealsEmptyDay")}
-                </p>
-              ) : (
-                selectedMeals.map((m) => {
-                  const slot = m.timeBlockId
-                    ? timeBlocks.find((b) => b.id === m.timeBlockId)
-                    : undefined;
-                  return (
-                    <div
-                      key={m.id}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-2 text-sm text-fg"
-                    >
-                      <Utensils size={14} className="shrink-0 text-icon-amber" aria-hidden="true" />
-                      <span className="flex-1 min-w-0 truncate">{mealDisplayName(m, recipes)}</span>
-                      {slot && (
-                        <span className="shrink-0 text-xs text-fg-muted">{slot.name}</span>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Anlege-Form für den gewählten Tag */}
-            <form onSubmit={handleAddMeal} className="space-y-2">
-              <div className="flex gap-2">
-                {/* Vorschläge aus dem Kochbuch (0.1.37): getippt wird frei,
-                    die Liste bietet nur an. */}
-                <TextField
-                  value={mealName}
-                  onChange={setMealName}
-                  suggestions={mealSuggestions}
-                  placeholder={t("day.mealPlaceholder")}
-                  ariaLabel={t("day.weekPlanMealAddFor", { day: `${weekdaysShort[mealDayIdx]} ${dayNum(weekDays[mealDayIdx])}.` })}
-                  className="flex-1 min-w-0"
-                />
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="icon"
-                  disabled={!mealName.trim()}
-                  aria-label={t("day.mealAdd")}
-                  className="shrink-0"
-                >
-                  <Plus size={18} aria-hidden="true" />
+            {/* Essen is planned in Kochen's Wochenplan (0.1.106) — this step points there. */}
+            <NoticeBox tone="info" icon={<Utensils size={16} aria-hidden="true" />}>
+              <span className="block">{t("day.weekPlanMealsInCooking")}</span>
+              {cookingUse ? (
+                <Button variant="ghost" size="sm" className="ps-0" onClick={() => { onClose(); openCooking({ view: "week" }); }}>
+                  {t("day.weekPlanToWeek")}
                 </Button>
-              </div>
-              {mealBlocks.length > 0 && (
-                <SelectField
-                  value={mealSlot}
-                  onChange={setMealSlot}
-                  ariaLabel={t("day.mealSlotLabel")}
-                  options={[
-                    { value: "", label: t("day.mealSlotNone") },
-                    ...mealBlocks.map((b) => ({ value: b.id, label: b.name })),
-                  ]}
-                />
+              ) : (
+                <Button variant="ghost" size="sm" className="ps-0" onClick={() => updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, use: true } }))}>
+                  {t("day.weekPlanCookingOn")}
+                </Button>
               )}
-            </form>
+            </NoticeBox>
           </div>
         )}
 
-        {/* ── Schritt 2: Aufgaben (von unten) ── */}
-        {step === 2 && (
+        {/* ── Schritt 1: Aufgaben (von unten) ── */}
+        {step === 1 && (
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <ListChecks size={18} className="text-accent" aria-hidden="true" />

@@ -61,6 +61,7 @@ import type {
 } from "@/app/types";
 import { loadMealPlan } from "@/app/lib/meal-plan";
 import { loadRecipes } from "@/app/lib/recipes";
+import { cookingShopsIngredients } from "@/app/lib/day-layout";
 import { loadIdentity } from "@/app/auth/identity";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
@@ -166,8 +167,20 @@ export interface PantryEntry {
   id: string;
   /** Anzeige-Name (Schreibweise), z.B. „Salz". */
   name: string;
+  /**
+   * Kochen › Vorräte (0.1.106): `full` („da") never goes onto the list, `low`
+   * („knapp") is only a note, `empty` („leer") was put onto the list. Missing =
+   * `full` — what „Immer im Vorrat" stored before Vorräte existed.
+   */
+  state?: PantryState;
   /** Last-Write-Wins-Anker. */
   updatedAt?: string;
+}
+
+export type PantryState = "full" | "low" | "empty";
+
+export function pantryStateOf(entry: PantryEntry): PantryState {
+  return entry.state === "low" || entry.state === "empty" ? entry.state : "full";
 }
 
 function nowIso(): string {
@@ -479,6 +492,29 @@ export function isInPantry(key: string, scope?: ShoppingScope): boolean {
   return loadPantry(scope).some((p) => p.id === key);
 }
 
+/** Is this ingredient „da" in Vorräte — the one state that keeps it off the list? */
+export function isStocked(key: string, scope?: ShoppingScope): boolean {
+  return loadPantry(scope).some((p) => p.id === key && pantryStateOf(p) === "full");
+}
+
+/**
+ * Set a Vorrat's state (adds it when new). `false` = not stored. Setting
+ * „leer" does not touch the list here — the caller decides (it depends on the
+ * Alltag option).
+ */
+export function setPantryState(name: string, state: PantryState, scope?: ShoppingScope): boolean {
+  const key = normalizeName(name);
+  if (!key) return false;
+  const p = loadPantry(scope);
+  const idx = p.findIndex((x) => x.id === key);
+  const entry: PantryEntry = { id: key, name: idx >= 0 ? p[idx].name : name.trim(), state, updatedAt: nowIso() };
+  if (idx >= 0) p[idx] = entry;
+  else p.push(entry);
+  if (!savePantry(p, scope)) return false;
+  syncPantry(entry, scope);
+  return true;
+}
+
 /** Einen Namen in den Vorrat aufnehmen (kommt nie mehr auf die Liste). */
 export function addToPantry(name: string, scope?: ShoppingScope): void {
   const key = normalizeName(name);
@@ -646,11 +682,15 @@ export function reconcileFromMealPlan(): void {
   const items = loadShoppingItems();
   const meals = loadMealPlan();
   const recipes = loadRecipes();
-  const pantry = new Set(loadPantry().map((p) => p.id));
+  // Only „da" keeps an ingredient off the list; „knapp" and „leer" do not (0.1.106).
+  const pantry = new Set(loadPantry().filter((p) => pantryStateOf(p) === "full").map((p) => p.id));
   const today = todayIso();
   // Weggeräumtes (`clearedAt`) zählt nur für danach geplante Essen als benötigt.
   const clearedAtById = new Map(items.filter((x) => x.clearedAt).map((x) => [x.id, x.clearedAt!] as const));
-  const needed = computeNeededIngredients(meals, recipes, pantry, today).filter((ni) => {
+  // Einstellungen › Alltag › Kochen: without „Zutaten auf die Einkaufsliste" the
+  // plan projects nothing, and the rows it projected before go.
+  const planned = cookingShopsIngredients() ? meals : [];
+  const needed = computeNeededIngredients(planned, recipes, pantry, today).filter((ni) => {
     const cleared = clearedAtById.get(recipeItemId(ni.key));
     return !cleared || ni.plannedAt > cleared;
   });

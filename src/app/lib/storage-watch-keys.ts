@@ -118,8 +118,8 @@ export const DAY_STORAGE_KEYS = [
   WEEK_PLAN_HANDLED_KEY,
 ];
 
-/** Kochen: the recipes and the person's own meals, sorts, shops and saved filters. */
-export const COOKING_STORAGE_KEYS = [RECIPES_KEY, COOKING_SETTINGS_KEY];
+/** Kochen: the recipes, the person's own meals, sorts, shops and saved filters, the Wochenplan and Vorräte. */
+export const COOKING_STORAGE_KEYS = [RECIPES_KEY, COOKING_SETTINGS_KEY, MEAL_PLAN_KEY, SHOPPING_PANTRY_KEY];
 
 /**
  * Welt: die eigenen Filter, Listen, Gesehen-Vermerke und Einstellungen des Feeds.

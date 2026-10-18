@@ -74,6 +74,9 @@ import {
   subscribeBirthdaySources,
 } from "@/app/lib/calendar-birthday-sources";
 import { parseBirthdayDE } from "@/app/lib/calendar-birthdays";
+import { isCookingMealBlock } from "@/app/lib/cooking-blocks";
+import { openCooking } from "@/app/lib/cooking-nav";
+import Badge from "../Badge";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -343,7 +346,10 @@ export function DaysViewSection() {
               <span className="text-xs text-fg-muted tabular-nums">{i + 1}.</span>
               <Timer size={16} aria-hidden="true" className={`shrink-0 ${b.color ? PALETTE_TEXT_CLASS[toPaletteTone(b.color)] : "text-fg-muted"}`} />
               <span className="flex-1 min-w-0">
-                <span className="block text-sm font-medium text-fg truncate">{b.name}</span>
+                <span className="block text-sm font-medium text-fg truncate">
+                  {b.name}
+                  {isCookingMealBlock(b) && <Badge tone="accent" className="ms-1.5">{t("daySettings.fromCooking")}</Badge>}
+                </span>
                 <span className="block text-xs text-fg-muted truncate">
                   {b.daysOfWeek.length === 0
                     ? t("calendar.substituteOnly")
@@ -354,6 +360,9 @@ export function DaysViewSection() {
             </button>
           ))}
         </div>
+        {blocks.some(isCookingMealBlock) && (
+          <p className="text-xs text-fg-muted mt-2">{t("daySettings.fromCookingHint")}</p>
+        )}
         <AddEntryButton className="mt-2" label={t("calendar.addTimeBlock")} onClick={() => setEditor({ adding: true })} />
       </div>
 
@@ -571,6 +580,54 @@ export function WeekPlanSection() {
         checked={layout.weekPlan}
         onChange={(weekPlan) => updateDayLayout((l) => ({ ...l, weekPlan }))}
       />
+    </div>
+  );
+}
+
+// ── Kochen (0.1.106) ─────────────────────────────────────────────────────────
+
+export function useCookingSummary(): string {
+  const { t } = useTranslation();
+  return useDayLayout().cooking.use ? t("daySettings.cookingOn") : t("daySettings.cookingOff");
+}
+
+/**
+ * Einstellungen › Alltag › Kochen: Alltag uses Kochen only as an option.
+ * „Kochen nutzen" makes the Essen card today's day of the Wochenplan; the two
+ * below it only work while it is on.
+ */
+export function CookingSection() {
+  const { t } = useTranslation();
+  const { cooking } = useDayLayout();
+  const set = (patch: Partial<typeof cooking>) => updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, ...patch } }));
+  return (
+    <div className="p-3 space-y-3">
+      <SettingRow
+        title={t("daySettings.cookingUse")}
+        hint={t("daySettings.cookingUseHint")}
+        checked={cooking.use}
+        onChange={(use) => set({ use })}
+      />
+      {cooking.use && (
+        <div className="ms-4 space-y-3">
+          <SettingRow
+            title={t("daySettings.cookingSuggest")}
+            hint={t("daySettings.cookingSuggestHint")}
+            checked={cooking.suggest}
+            onChange={(suggest) => set({ suggest })}
+          />
+          <SettingRow
+            title={t("daySettings.cookingShop")}
+            hint={t("daySettings.cookingShopHint")}
+            checked={cooking.shop}
+            onChange={(shop) => set({ shop })}
+          />
+        </div>
+      )}
+      <Button variant="ghost" size="sm" className="ps-0 shrink whitespace-normal text-start" onClick={() => openCooking()}>
+        <Utensils size={14} aria-hidden="true" />
+        {t("daySettings.cookingSignpost")}
+      </Button>
     </div>
   );
 }

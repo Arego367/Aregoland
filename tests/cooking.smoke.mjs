@@ -99,6 +99,42 @@ const n = normalizeCookingSettings({ meals: [{ id: "m", name: "  " }, { id: "z",
 ok(eq(n.meals, [{ id: "z", name: "Brunch" }]), "nameless meal dropped, bad time dropped");
 ok(eq(n.allergens, ["nuts"]) && n.view.mode === "tiles", "unknown allergen and view mode dropped");
 
+console.log("part 2: time blocks, Vorräte, Alltag option");
+const { mealBlocksPlan } = await import("../src/app/lib/cooking-blocks.ts");
+const { shoppingEffect, addDaysIso } = await import("../src/app/lib/cooking.ts");
+const nameOf = (m) => m.name ?? m.factory;
+const other = { id: "work", name: "Arbeit", daysOfWeek: [0], startTime: "08:00", endTime: "16:00", isInterruptible: false, priority: 0 };
+const mealsS = { meals: [{ id: "breakfast", factory: "breakfast", from: "07:00", to: "07:30" }, { id: "x", name: "Ohne Zeit" }], mealBlocks: true };
+const planned = mealBlocksPlan([other], mealsS, nameOf);
+ok(eq(planned.map((b) => b.id), ["work", "cooking-meal-breakfast"]) && planned[1].blockType === "meal" && planned[1].daysOfWeek.length === 7, "on: one daily „Essen\" block per meal with times, others untouched");
+const renamed = mealBlocksPlan([planned[1], other], { ...mealsS, meals: [{ id: "breakfast", name: "Morgens", from: "06:30", to: "07:00" }] }, nameOf);
+ok(renamed[0].id === "cooking-meal-breakfast" && renamed[0].name === "Morgens" && renamed[0].startTime === "06:30", "a changed meal changes its block in place");
+ok(eq(mealBlocksPlan(planned, { ...mealsS, mealBlocks: false }, nameOf).map((b) => b.id), ["work"]), "off: Kochen's blocks go, the others stay");
+ok(eq(shoppingEffect([pancakes, muesli], new Set(["mehl"])), { onList: 1, inStock: 1 }), "shopping effect counts each ingredient once, „da\" apart");
+ok(addDaysIso("2026-10-31", 1) === "2026-11-01" && addDaysIso("2026-01-01", -1) === "2025-12-31", "addDaysIso across month and year");
+
+const sl = await import("../src/app/lib/shopping-list.ts");
+const dl = await import("../src/app/lib/day-layout.ts");
+const mp = await import("../src/app/lib/meal-plan.ts");
+ok(eq(dl.loadDayLayout().cooking, { use: true, suggest: true, shop: true }), "Alltag option defaults on (as Alltag behaved before)");
+ok(sl.setPantryState("Salz", "full") && sl.isStocked("salz"), "Vorrat „da\"");
+ok(sl.setPantryState("Salz", "low") && !sl.isStocked("salz") && sl.isInPantry("salz"), "„knapp\" is no longer „da\"");
+localStorage.setItem("aregoland_shopping_pantry", JSON.stringify([{ id: "zucker", name: "Zucker" }]));
+ok(sl.pantryStateOf(sl.loadPantry()[0]) === "full", "an old „Immer im Vorrat\" entry reads as „da\"");
+const pan = addRecipe({ name: "Kuchen", ingredients: [{ id: "1", name: "Zucker" }, { id: "2", name: "Butter" }] });
+const tday = sl.todayIso();
+mp.addMeal({ date: tday, title: "Kuchen", recipeId: pan.id });
+sl.reconcileFromMealPlan();
+const onList = () => sl.loadShoppingItems().filter((i) => !i.removed && i.origin === "recipe").map((i) => i.key).sort();
+ok(eq(onList(), ["butter"]), "planned recipe → its ingredients on the list, „da\" skipped");
+dl.updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, shop: false } }));
+sl.reconcileFromMealPlan();
+ok(eq(onList(), []), "„Zutaten auf die Einkaufsliste\" off → the projected rows go");
+dl.updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, shop: true } }));
+sl.setPantryState("Zucker", "empty");
+sl.reconcileFromMealPlan();
+ok(eq(onList(), ["butter", "zucker"]), "„leer\" lets the ingredient onto the list again");
+
 if (failed) {
   console.error(`\n${failed} failed`);
   process.exit(1);

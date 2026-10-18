@@ -10,13 +10,21 @@ import AppToastHost from '@/app/components/AppToast';
 import i18n from '@/i18n/i18n';
 import { addRecipe, initRecipesSync, loadRecipes } from '@/app/lib/recipes';
 import { initCookingSettingsSync, loadCookingSettings } from '@/app/lib/cooking-settings';
+import { initMealPlanSync, loadMealPlan } from '@/app/lib/meal-plan';
+import { initShoppingListSync, loadShoppingItems } from '@/app/lib/shopping-list';
 
 export const HOST_ID = 'cooking-host';
 
 export async function mountCooking(opts: { empty?: boolean } = {}): Promise<void> {
   localStorage.removeItem('aregoland_recipes');
   localStorage.removeItem('aregoland_cooking_settings');
+  localStorage.removeItem('aregoland_meal_plan');
+  localStorage.removeItem('aregoland_shopping_pantry');
+  localStorage.removeItem('aregoland_shopping_items');
+  localStorage.removeItem('aregoland_day_layout');
   initRecipesSync();
+  initMealPlanSync();
+  initShoppingListSync();
   initCookingSettingsSync();
   if (!opts.empty) {
     addRecipe({
@@ -53,4 +61,13 @@ export function recipeNames(): string[] {
 
 export function settingsNow() {
   return loadCookingSettings();
+}
+
+export function planNow(): string[] {
+  const recipes = loadRecipes();
+  return loadMealPlan().map((e) => `${recipes.find((r) => r.id === e.recipeId)?.name ?? e.title}|${e.meal ?? ''}`);
+}
+
+export function listNow(): string[] {
+  return loadShoppingItems().filter((i) => !i.removed).map((i) => i.key).sort();
 }

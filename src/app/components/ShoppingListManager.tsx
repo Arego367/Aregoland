@@ -18,6 +18,7 @@
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import { openCooking } from "@/app/lib/cooking-nav";
 import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
 import { EntityManagerSheet } from "./EntityManagerSheet";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
@@ -193,7 +194,9 @@ export function ShoppingRow({
         )}
       </div>
 
-      {/* Vorrats-Haken „hab ich immer da". */}
+      {/* Vorrats-Haken „hab ich immer da" — only on a profile's list: the page's
+          Vorräte live in Kochen › Vorräte (0.1.106). */}
+      {scope && (
       <button
         type="button"
         onClick={() => markAlwaysStocked(item, scope)}
@@ -203,6 +206,7 @@ export function ShoppingRow({
       >
         <PackageCheck size={18} aria-hidden="true" />
       </button>
+      )}
 
       {/* Löschen — nur manuelle Einträge (Rezept-Zeilen räumt die Neuberechnung / der Vorrats-Haken). */}
       {item.origin === "manual" && (
@@ -415,8 +419,16 @@ export default function ShoppingListManager({ onClose, scope = null }: { onClose
         </div>
       )}
 
-      {/* Vorrat verwalten — „hab ich immer da"-Namen wieder freigeben. */}
-      {pantry.length > 0 && (
+      {/* The page's Vorräte stand in Kochen (0.1.106): a signpost instead of the old list. */}
+      {!scope && (
+        <Button variant="ghost" size="sm" className="mt-3 ps-1 shrink whitespace-normal text-start" onClick={() => openCooking({ view: "stock" })}>
+          <PackageCheck size={14} aria-hidden="true" />
+          {t("shopping.stockInCooking")}
+        </Button>
+      )}
+
+      {/* Vorrat verwalten — „hab ich immer da"-Namen wieder freigeben (a profile's list). */}
+      {scope && pantry.length > 0 && (
         <div className="mt-4 pt-4 border-t border-line">
           <div className="flex items-center gap-1.5 px-1 mb-2">
             <PackageCheck size={13} className="text-fg-muted shrink-0" aria-hidden="true" />

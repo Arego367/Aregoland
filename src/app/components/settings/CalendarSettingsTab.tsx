@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange } from "lucide-react";
+import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -69,6 +69,8 @@ import {
   useDayLayoutSummary,
   useDaysViewSummary,
   useWeekPlanSummary,
+  CookingSection,
+  useCookingSummary,
 } from "./DaySettingsSections";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
@@ -100,9 +102,9 @@ function loadLayersLocal(): CalendarLayer[] {
 
 
 /** The sections a gear in the Alltag bar (or a birthday) can open directly. */
-export type CalendarSettingsSection = "dayLayout" | "daysView" | "birthdays";
+export type CalendarSettingsSection = "dayLayout" | "daysView" | "birthdays" | "cooking";
 
-type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | null;
+type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "dayLayout" | "daysView" | "birthdays" | "weekPlan" | "cooking" | null;
 
 interface Props {
   onBack: () => void;
@@ -128,6 +130,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const daysViewSummary = useDaysViewSummary();
   const birthdaysSummary = useBirthdaysSummary();
   const weekPlanSummary = useWeekPlanSummary();
+  const cookingSummary = useCookingSummary();
   const toggleSection = (key: Exclude<SectionKey, null>) =>
     setOpenSection(prev => (prev === key ? null : key));
 
@@ -639,6 +642,18 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             onToggle={() => toggleSection('weekPlan')}
           >
             <WeekPlanSection />
+          </AccordionSection>
+
+          {/* Kochen (0.1.106): Alltag uses the tile only as an option. */}
+          <AccordionSection
+            id="calendar-settings-cooking"
+            icon={<SectionTile icon={Utensils} tone="amber" />}
+            title={t('daySettings.cookingTitle')}
+            summary={cookingSummary}
+            isOpen={openSection === 'cooking'}
+            onToggle={() => toggleSection('cooking')}
+          >
+            <CookingSection />
           </AccordionSection>
 
           {/* 4. Homescreen-Widget — was das „Heute"-Widget zeigt (Forgejo #58) */}
