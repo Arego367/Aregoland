@@ -85,11 +85,25 @@ export function getConfigsBySpace(spaceId: string): ChildScheduleConfig[] {
 export function replaceConfigsForSpace(
   spaceId: string,
   remote: ChildScheduleConfig[],
+  keepLocal?: (config: ChildScheduleConfig) => boolean,
 ): void {
   const all = loadScheduleConfigs();
   const others = all.filter((c) => c.spaceId !== spaceId);
   const incoming = remote.filter((c) => c.spaceId === spaceId);
-  saveScheduleConfigs([...others, ...incoming]);
+  // 3404: the sender only sends the configs this device may hold, and a
+  // manager's device does not know who a child's guardians are — so a
+  // guardian's (or the child's) own config may be missing from the sync. It is
+  // kept unless the sync brings the same config in a version at least as new.
+  const byId = new Map(incoming.map((c) => [c.id, c] as const));
+  const incomingIsNewer = (c: ChildScheduleConfig): boolean => {
+    const inc = byId.get(c.id);
+    return !!inc && (inc.updatedAt ?? "") >= (c.updatedAt ?? "");
+  };
+  const kept = keepLocal
+    ? all.filter((c) => c.spaceId === spaceId && keepLocal(c) && !incomingIsNewer(c))
+    : [];
+  const keptIds = new Set(kept.map((c) => c.id));
+  saveScheduleConfigs([...others, ...incoming.filter((c) => !keptIds.has(c.id)), ...kept]);
 }
 
 // ── SchoolHoliday CRUD ──

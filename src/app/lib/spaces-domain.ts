@@ -15,7 +15,8 @@ import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-help
 import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
-import type { RoomTaskAward } from "@/app/types";
+import type { RoomTaskAward, ChildScheduleConfig } from "@/app/types";
+import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
 import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import type { SpaceMemberBundle } from "@/app/lib/space-member-bundles";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
@@ -1759,6 +1760,80 @@ export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId"
 }
 
 /**
+ * 3404: Who a child's data in a house is for. A child's day configuration
+ * (OGS/after-school times, bus times, notes — 6.45) and its reward ledger
+ * (`rewardAwards`, 6.34f) used to travel in the full house sync to every
+ * member, guests included: the daily routine of every child of a school or club
+ * on every member's device. Now only to
+ *
+ * - the house managers (founder, admin) — and for the configuration also the
+ *   roles with `manageSchedule`, who plan the day around it;
+ * - the child itself (any of its member devices);
+ * - its guardians — as far as the deciding device knows them
+ *   (`guardiansOf`, see `space-child-guardians.ts`; the roster carries no
+ *   guardian link, so a manager's device never names one);
+ * - my own other devices (`self`): they hold what I hold.
+ *
+ * A recipient that is not in the roster gets nothing. On receipt the same
+ * question is asked about this device itself, with `myDeviceId` left out so
+ * the `self` shortcut does not apply.
+ */
+export interface ChildDataAudience {
+  members: readonly SpaceMember[] | undefined;
+  customRoles: readonly CustomRole[] | undefined;
+  founderId: string | undefined;
+  /** The deciding device — only to let my own devices pass; leave out on receipt. */
+  myDeviceId?: string;
+  guardiansOf: (childId: string) => ReadonlySet<string>;
+}
+
+export function mayReceiveChildData(
+  kind: "schedule" | "rewards",
+  childId: string,
+  recipientId: string | undefined,
+  ctx: ChildDataAudience,
+): boolean {
+  if (!childId || !recipientId) return false;
+  const recipient = findSpaceMember(ctx.members, recipientId);
+  if (!recipient) return false;
+  const auth = spaceSyncSenderAuthority({
+    members: ctx.members,
+    customRoles: ctx.customRoles,
+    founderId: ctx.founderId,
+    senderDeviceId: recipientId,
+    myDeviceId: ctx.myDeviceId,
+  });
+  if (auth.self || auth.founder || auth.admin) return true;
+  if (kind === "schedule" && auth.perms.has("manageSchedule")) return true;
+  if (memberHasDevice(recipient, childId)) return true;
+  const guardians = ctx.guardiansOf(childId);
+  if (guardians.size === 0) return false;
+  if (guardians.has(recipientId) || guardians.has(recipient.deviceId)) return true;
+  return recipient.memberDevices?.devices?.some(d => !!d?.deviceId && guardians.has(d.deviceId)) === true;
+}
+
+/** 3404: The child configurations of a house the recipient may hold (see {@link ChildDataAudience}). */
+export function filterChildConfigsForRecipient(
+  configs: readonly ChildScheduleConfig[] | undefined,
+  recipientId: string | undefined,
+  ctx: ChildDataAudience,
+): ChildScheduleConfig[] {
+  if (!configs || configs.length === 0) return [];
+  return configs.filter(c => !!c && typeof c.childId === "string" && mayReceiveChildData("schedule", c.childId, recipientId, ctx));
+}
+
+/** 3404: The audience of this device's own house data — what both send paths use. */
+export function localChildDataAudience(space: Pick<Space, "members" | "customRoles" | "founderId">): ChildDataAudience {
+  return {
+    members: space.members,
+    customRoles: space.customRoles,
+    founderId: space.founderId,
+    myDeviceId: loadIdentity()?.deviceId,
+    guardiansOf: localGuardiansOfChild,
+  };
+}
+
+/**
  * What the AUTHENTICATED sender of a `space_sync` may change on this device.
  *
  * Admission (`space-sync-admission.ts`) only asks whether the sender belongs to
@@ -2453,6 +2528,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
   const spaceImages = (imageRefs.icon || imageRefs.emojiBundle)
     ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
     : undefined;
+  const childAudience = localChildDataAudience(space);
   const full: SpaceSyncPayload = {
     space_id: space.id,
     name: space.name,
@@ -2489,7 +2565,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
     // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
     // zu fragen verriete ihm, wer sich für wen interessiert (S2).
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.displayNameAt ? { displayNameAt: m.displayNameAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
+    // 3404: the reward ledger of a child only to managers, the child and its
+    // guardians (`mayReceiveChildData`) — not the day-by-day record of every
+    // child to every member. The receiver unites ledgers, so leaving it out
+    // removes nothing there.
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.displayNameAt ? { displayNameAt: m.displayNameAt } : {}), ...(m.rewardAwards?.length && mayReceiveChildData("rewards", m.deviceId, recipientId, childAudience) ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -2600,7 +2680,8 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Ersetzung beim Empfänger über `replaceHolidaysForSpace` /
     // `replaceConfigsForSpace` (LWW über `versionMeta` wie timetableEntries).
     schoolHolidays: getHolidaysBySpace(space.id),
-    childScheduleConfigs: getConfigsBySpace(space.id),
+    // 3404: per recipient — see `filterChildConfigsForRecipient`.
+    childScheduleConfigs: filterChildConfigsForRecipient(getConfigsBySpace(space.id), recipientId, childAudience),
     // Der Gründer-Heartbeat reist mit (er trägt den Roster).
     founderLastSeen: space.founderLastSeen,
     // Die Wahl „weitergeben oder auflösen" reist mit, damit sie auf allen

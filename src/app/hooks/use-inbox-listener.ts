@@ -112,9 +112,10 @@ import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pul
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
+import { localGuardiansOfChild, isOwnChildData } from "@/app/lib/space-child-guardians";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, localChildDataAudience, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -2570,6 +2571,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 } catch { return undefined; }
               })();
               const imageRefs = loadSpaceImageRefs(space.id);
+              const childAudience3404 = localChildDataAudience(space);
               const payload: SpaceSyncPayload = {
                 space_id: space.id,
                 name: space.name,
@@ -2601,7 +2603,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 1221: `memberDevices` (konto-signierte Geräte-Liste) ebenso —
                 // sonst käme ausgerechnet über den Nachlade-Weg ein Haus an, das
                 // die eigenen Geschwister-Geräte nicht mehr erreicht.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 && mayReceiveChildData('rewards', m.deviceId, msg.requester_id, childAudience3404) ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
@@ -2681,7 +2683,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs in die
                 // Sync-Antwort, sonst sieht nur der Moderator sie.
                 schoolHolidays: getHolidaysBySpace(space.id),
-                childScheduleConfigs: getConfigsBySpace(space.id),
+                // 3404: per recipient, like buildSyncPayload.
+                childScheduleConfigs: filterChildConfigsForRecipient(getConfigsBySpace(space.id), msg.requester_id, childAudience3404),
                 founderLastSeen: space.founderLastSeen,
                 founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
                 // Attachment-storage pointer, as in `buildSyncPayload` (not on
@@ -3901,7 +3904,21 @@ export function useInboxListener(args: InboxListenerArgs) {
               replaceHolidaysForSpace(msg.space_id, (msg as any).schoolHolidays);
             }
             if (Array.isArray((msg as any).childScheduleConfigs) && may2945('schedule')) {
-              replaceConfigsForSpace(msg.space_id, (msg as any).childScheduleConfigs);
+              // 3404: keep only what this device itself may hold (an old or
+              // careless sender still sends every child's config), and never
+              // let a manager's sync wipe my own child's config.
+              const mine3404 = identity?.deviceId;
+              const audience3404 = {
+                members: mergedMembers,
+                customRoles: matrix925.customRoles as readonly CustomRole[] | undefined,
+                founderId: founderIdToStore863,
+                guardiansOf: localGuardiansOfChild,
+              };
+              replaceConfigsForSpace(
+                msg.space_id,
+                filterChildConfigsForRecipient((msg as any).childScheduleConfigs, mine3404, audience3404),
+                (c) => isOwnChildData(c.childId),
+              );
             }
             // Aufgabe 1173a: Erbfolge-Detection (Founder-Wechsel-Notice idempotent pro Space+founderId).
             try {

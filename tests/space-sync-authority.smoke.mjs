@@ -260,6 +260,51 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
   ok(payload.rooms[0].channels[0].lastMessageTime && payload.rooms[0].channels[0].lastMessage === undefined, "room channel payload: stamp yes, preview no");
 }
 
+// ── 6. Child data only to who needs it (3404) ──────────────────────────────
+{
+  const { filterChildConfigsForRecipient, mayReceiveChildData, buildSyncPayload } =
+    await import("../src/app/lib/spaces-domain.ts");
+  const { replaceConfigsForSpace, loadScheduleConfigs, saveScheduleConfigs } =
+    await import("../src/app/lib/school-schedule.ts");
+  const members = [
+    { deviceId: "F", role: "founder", roles: ["founder"] },
+    { deviceId: "A", role: "admin", roles: ["admin"] },
+    { deviceId: "T", role: "Lehrer", roles: ["Lehrer"] },
+    { deviceId: "P", role: "guest", roles: ["guest"], memberDevices: { devices: [{ deviceId: "P2" }] } },
+    { deviceId: "G", role: "guest", roles: ["guest"] },
+    { deviceId: "K", role: "guest", roles: ["guest"], is_child: true, rewardAwards: [{ id: "t1", points: 3, day: "2026-10-17" }] },
+  ];
+  const customRoles = [{ name: "Lehrer", permissions: { manageSchedule: true } }];
+  const guardians = { K: new Set(["P"]) };
+  const ctx = { members, customRoles, founderId: "F", myDeviceId: "F", guardiansOf: (c) => guardians[c] ?? new Set() };
+  const cfg = [{ id: "c1", childId: "K", spaceId: "S", busArrival: "07:10", updatedBy: "P", updatedAt: "2026-10-17T08:00:00.000Z" }];
+  const to = (r) => filterChildConfigsForRecipient(cfg, r, ctx).length === 1;
+  ok(to("A") && to("T"), "config: admin and manageSchedule role get it");
+  ok(to("K") && to("P") && to("P2"), "config: the child and its guardian (any of his devices) get it");
+  ok(!to("G") && !to("X") && !to(undefined), "config: a plain member, a stranger, no recipient — nothing");
+  ok(!mayReceiveChildData("rewards", "K", "T", ctx), "ledger: a manageSchedule role without admin gets no ledger");
+  ok(mayReceiveChildData("rewards", "K", "A", ctx) && mayReceiveChildData("rewards", "K", "K", ctx) && mayReceiveChildData("rewards", "K", "P", ctx), "ledger: admin, child, guardian");
+  ok(!mayReceiveChildData("rewards", "K", "P", { ...ctx, guardiansOf: () => new Set() }), "ledger: a device that knows no guardian names none");
+
+  // The real send path.
+  saveScheduleConfigs(cfg);
+  const space = { id: "S", name: "H", founderId: "F", members, customRoles, channels: [], rooms: [], posts: [] };
+  const toG = buildSyncPayload(space, "G");
+  const toA = buildSyncPayload(space, "A");
+  ok(toG.childScheduleConfigs.length === 0 && toA.childScheduleConfigs.length === 1, "buildSyncPayload: config to admin, not to a plain member");
+  ok(!toG.members.find(m => m.deviceId === "K").rewardAwards && toA.members.find(m => m.deviceId === "K").rewardAwards.length === 1, "buildSyncPayload: ledger to admin, not to a plain member");
+
+  // Receive: a manager's sync that lacks my child's config does not wipe it;
+  // a newer version of it wins; a foreign child's config is never kept.
+  saveScheduleConfigs([...cfg, { id: "c2", childId: "Z", spaceId: "S", updatedBy: "Q", updatedAt: "2026-10-01T00:00:00.000Z" }]);
+  replaceConfigsForSpace("S", [], (c) => c.childId === "K");
+  ok(loadScheduleConfigs().map(c => c.id).join() === "c1", "receive: own child's config kept, a foreign one not");
+  replaceConfigsForSpace("S", [{ ...cfg[0], busArrival: "07:30", updatedAt: "2026-10-18T08:00:00.000Z" }], (c) => c.childId === "K");
+  ok(loadScheduleConfigs().length === 1 && loadScheduleConfigs()[0].busArrival === "07:30", "receive: a newer version of my child's config wins");
+  replaceConfigsForSpace("S", [{ ...cfg[0], busArrival: "06:00", updatedAt: "2026-10-01T08:00:00.000Z" }], (c) => c.childId === "K");
+  ok(loadScheduleConfigs()[0].busArrival === "07:30", "receive: an older one does not");
+}
+
 console.log("");
 if (failed > 0) { console.error(`${failed} check(s) failed.`); process.exit(1); }
 console.log("All checks green.");
