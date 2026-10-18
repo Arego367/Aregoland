@@ -117,15 +117,17 @@ ok(`großes Feld: keine falschen Treffer (${falsch} von ${N})`, falsch === 0);
 ok("genau zwei Quellen", LINK_SAFETY_SOURCES.length === 2);
 ok(
   "keine Quelle trägt einen Schlüssel in der Adresse",
-  LINK_SAFETY_SOURCES.every(s => !/[?&](key|auth|token|api)/i.test(s.url)),
+  LINK_SAFETY_SOURCES.every(s => !/[?&](key|auth|token|api)/i.test(s.upstream)),
 );
 ok(
-  "alle Quellen über https",
-  LINK_SAFETY_SOURCES.every(s => s.url.startsWith("https://")),
+  "alle Anbieter über https",
+  LINK_SAFETY_SOURCES.every(s => s.upstream.startsWith("https://")),
 );
+// 3410: das Gerät lädt über unseren EU-Server (link-lists-proxy.js), nie direkt
+// beim Anbieter — sonst sähen GitHub/GitLab (USA) IP, Gerätekennung und Zeit.
 ok(
-  "keine Quelle zeigt auf unseren Server",
-  LINK_SAFETY_SOURCES.every(s => !/aregoland/i.test(s.url)),
+  "jede Quelle lädt über /lists/<id> bei uns",
+  LINK_SAFETY_SOURCES.every(s => s.url.endsWith(`/lists/${s.id}`) && !/githubusercontent|gitlab\.io/.test(s.url)),
 );
 
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

@@ -1,0 +1,12 @@
+diff --git a/signaling-server/link-lists-proxy.js b/signaling-server/link-lists-proxy.js
+--- a/signaling-server/link-lists-proxy.js
++++ b/signaling-server/link-lists-proxy.js
+@@ -88,7 +88,7 @@
+   /** The copy to serve: fresh from memory, else refreshed, else the last good one. */
+   async function copyOf(id) {
+     const held = copies.get(id);
+-    if (held && held.expires > now()) return held;
++    if (held && false) return held;
+     let p = inFlight.get(id);
+     if (!p) {
+       p = refresh(id).finally(() => inFlight.delete(id));

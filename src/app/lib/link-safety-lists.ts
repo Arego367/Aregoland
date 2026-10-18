@@ -2,20 +2,24 @@
  * Link-Sicherheitsprüfung — Listen-Bestand auf dem Gerät (Aufgabe 866).
  *
  * ── Bauart (von Aras festgelegt, 838j/838k) ──────────────────────────────────
- * Die Listen bekannter Betrugs-/Schadseiten werden EINMAL direkt vom Anbieter
- * aufs Gerät geladen und danach nur noch LOKAL abgefragt. Es gibt bewusst KEINE
+ * Die Listen bekannter Betrugs-/Schadseiten werden EINMAL aufs Gerät geladen
+ * und danach nur noch LOKAL abgefragt. Es gibt bewusst KEINE
  * Online-Prüfung pro Link: die würde jede angetippte Adresse an einen Dritten
  * schicken (bei einer Kinder-App ein laufendes Protokoll aller Adressen, die ein
  * Kind antippt) — genau das Gegenteil des Privatsphäre-Kerns.
  *
- * EISERNE REGEL: Unser Server ist komplett raus. Kein Proxy, keine Anfrage pro
- * Link über uns — reiner Gerät-zu-Anbieter-Download, wie beim Wetter
- * (`weather.ts`). Standard AUS: wer den Schalter nie anschaltet, lädt NIE etwas.
+ * EISERNE REGEL: Keine Anfrage pro Link — weder an uns noch an einen Dritten.
+ * Geladen wird nur die GANZE Liste, und zwar über unseren EU-Server (3410,
+ * `signaling-server/link-lists-proxy.js`), wie beim Wetter (`weather.ts`): der
+ * holt sie beim Anbieter und hält sie vor, ohne IP oder Kennung des Geräts
+ * weiterzugeben oder zu speichern. Bis 3410 lud das Gerät direkt von GitHub und
+ * GitLab Pages (beide USA) — die sahen dabei IP, Gerätekennung und Zeit.
+ * Standard AUS: wer den Schalter nie anschaltet, lädt NIE etwas.
  *
  * ── Quellen (fallbezogen von Aras freigegeben, 838k) ─────────────────────────
  * Fremd-DATEN, die wir selbst nicht herstellen können (wie Wetter/Karten) — kein
  * Fremd-CODE. Beide Wege kommen ohne eingebauten Schlüssel und ohne Konto aus:
- *  - Phishing.Database (MIT) — Betrugs-/Phishing-Adressen, direkt von GitHub.
+ *  - Phishing.Database (MIT) — Betrugs-/Phishing-Adressen, von GitHub.
  *  - URLhaus (abuse.ch, CC0) — Schadprogramm-Adressen, „nur aktive"-Ausgabe.
  *    Der Direkt-Download bei abuse.ch verlangt inzwischen einen Schlüssel; weil
  *    die Daten CC0 sind, nehmen wir den freien Spiegel des malware-filter-
@@ -42,6 +46,10 @@
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
+
+// Same reading as `weather.ts`: empty in the web and the shells (same origin,
+// the shells' fetch wrapper points it at the backend), set in dev.
+const SERVER_BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 // ── Quellen ───────────────────────────────────────────────────────────────────
 
 export interface LinkSafetySource {
@@ -49,8 +57,10 @@ export interface LinkSafetySource {
   id: string;
   /** Anzeige-Name in der Einstellung. */
   name: string;
-  /** Direkter Download, ohne Schlüssel/Konto, mit CORS-Freigabe. */
+  /** Download über unseren Server (`/lists/<id>`, link-lists-proxy.js) — nie direkt beim Anbieter. */
   url: string;
+  /** Wo unser Server die Liste holt (Herkunft; LINK_LISTS in link-lists-proxy.js — beide ändern). */
+  upstream: string;
   /** Projekt-Seite (Herkunfts-Nachweis in der Einstellung). */
   homepage: string;
   /** Lizenz der Daten. */
@@ -61,14 +71,16 @@ export const LINK_SAFETY_SOURCES: readonly LinkSafetySource[] = [
   {
     id: "phishing-database",
     name: "Phishing.Database",
-    url: "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt",
+    url: `${SERVER_BASE}/lists/phishing-database`,
+    upstream: "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt",
     homepage: "https://github.com/mitchellkrogza/Phishing.Database",
     license: "MIT",
   },
   {
     id: "urlhaus",
     name: "URLhaus (abuse.ch)",
-    url: "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt",
+    url: `${SERVER_BASE}/lists/urlhaus`,
+    upstream: "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt",
     homepage: "https://gitlab.com/malware-filter/urlhaus-filter",
     license: "CC0",
   },

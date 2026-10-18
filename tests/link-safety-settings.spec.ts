@@ -36,6 +36,8 @@ type MountOptions = Parameters<
 >[0];
 
 const CARD_TITLE = 'Links auf Gefahren prüfen';
+/** Ein Listen-Abruf über unseren Server (3410, signaling-server/link-lists-proxy.js). */
+const LIST_URL = /\/lists\/(phishing-database|urlhaus)$/;
 
 async function mount(page: Page, opts: MountOptions): Promise<void> {
   await page.goto('/');
@@ -80,13 +82,15 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
 
     // Und es darf NICHTS geladen worden sein.
     const urls = await requestedUrls(page);
-    expect(urls.filter(u => /githubusercontent|malware-filter/.test(u))).toEqual([]);
+    expect(urls.filter(u => LIST_URL.test(u))).toEqual([]);
 
     // Kein „geladen"-Zustand, kein Löschen-Knopf.
     await expect(page.getByText(/liegen auf diesem Gerät/)).toHaveCount(0);
   });
 
-  test('Quellen-Zeile nennt die echten Download-Hosts', async ({ page }) => {
+  // Die Zeile nennt, woher die Listen kommen — geladen wird seit 3410 über
+  // unseren Server, der sie dort holt.
+  test('Quellen-Zeile nennt die Hosts der Anbieter', async ({ page }) => {
     await mount(page, { language: 'de' });
     const line = page.getByText(/^Quellen:/);
     await expect(line).toContainText('raw.githubusercontent.com');
@@ -102,12 +106,14 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
     await expect(page.getByText(/liegen auf diesem Gerät/)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/Geladen am/)).toBeVisible();
 
-    // Genau die zwei freigegebenen Quellen — kein Abruf über unseren Server.
-    const urls = (await requestedUrls(page)).filter(u => /githubusercontent|malware-filter/.test(u));
+    // Genau die zwei freigegebenen Quellen, über unseren Server (3410) — kein
+    // Abruf direkt bei GitHub/GitLab.
+    const all = await requestedUrls(page);
+    const urls = all.filter(u => LIST_URL.test(u));
     expect(urls).toHaveLength(2);
-    expect(urls.some(u => u.includes('Phishing.Database'))).toBe(true);
-    expect(urls.some(u => u.includes('urlhaus-filter'))).toBe(true);
-    expect(urls.some(u => /aregoland/i.test(u))).toBe(false);
+    expect(urls.some(u => u.endsWith('/lists/phishing-database'))).toBe(true);
+    expect(urls.some(u => u.endsWith('/lists/urlhaus'))).toBe(true);
+    expect(all.filter(u => /githubusercontent|gitlab\.io/.test(u))).toEqual([]);
 
     // Ablage: liegt wirklich etwas auf dem Gerät?
     const stored = await page.evaluate(async () => {
@@ -145,7 +151,7 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
     ).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByText(/Auf diesem Gerät liegt noch keine Liste/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Laden' })).toBeVisible();
-    expect((await requestedUrls(page)).filter(u => /githubusercontent|malware-filter/.test(u))).toEqual([]);
+    expect((await requestedUrls(page)).filter(u => LIST_URL.test(u))).toEqual([]);
 
     // Erst der Knopf löst den Abruf aus.
     await page.getByRole('button', { name: 'Laden' }).click();

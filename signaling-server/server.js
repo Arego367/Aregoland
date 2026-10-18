@@ -59,6 +59,7 @@
  *  GET  /admin/user-stats       → Summen zu AL-IDs/Häusern/Löschfristen für KZ, nur Zahlen (2968, MONITORING_STATS_TOKEN)
  *  GET  /admin/haus-stats       → was von Häusern über uns läuft und bei uns liegt, nur Zahlen und Tabellennamen (3217ce, MONITORING_STATS_TOKEN)
  *  GET  /weather/<endpoint>     → Wetter über unseren Server statt direkt bei Open-Meteo, ohne IP/Identität, Koordinaten gerundet (3025n, weather-proxy.js)
+ *  GET  /lists/<list>          → die Gefahren-Listen der Link-Prüfung über unseren Server statt direkt bei GitHub/GitLab, ohne IP/Identität (3410, link-lists-proxy.js)
  *
  *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
  *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
@@ -180,6 +181,7 @@ import {
   HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
 } from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
+import { createLinkListsProxy } from './link-lists-proxy.js';
 import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM } from './eudi-sandbox.js';
 import {
   ensureVaultTable, findVaultDevice, findVaultEudiHash, listVaultDevices, addVaultDevice,
@@ -17264,6 +17266,7 @@ process.on('unhandledRejection', (reason) => {
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
 const weatherProxy = createWeatherProxy();
+const linkListsProxy = createLinkListsProxy();
 // 3304: der Prüfer des EUDI-Sandbox-Rundlaufs. Er hält nichts außer offenen
 // Rundläufen im Speicher; der Schlüssel liegt in `server_keys` wie VAPID.
 const eudiSandbox = createEudiSandboxVerifier({
@@ -17337,6 +17340,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // check on purpose: that one logs the request path with its query, and a
   // weather query carries a place.
   if (req.url?.startsWith('/weather/') && await weatherProxy.handle(req, res, parseRequestUrl(req))) return;
+  // 3410: the danger lists of „Links auf Gefahren prüfen" through our server
+  // (link-lists-proxy.js) instead of straight from GitHub / GitLab Pages.
+  if (req.url?.startsWith('/lists/') && await linkListsProxy.handle(req, res, parseRequestUrl(req))) return;
 
   // 1261d: Bundle-Integritaets-Pruefung (best-effort, blockt nie). Loggt
   // wenn ein Client einen unbekannten Bundle-Commit schickt — die UI zeigt
