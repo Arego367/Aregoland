@@ -48,7 +48,10 @@ export function entryLines(entries: readonly { t: number; ev: string; d?: string
       day = label;
       lines.push(dayMarker(e.t));
     }
-    const sincePrev = e.t - prev;
+    // 3390: whole milliseconds — a clock that is not the plain system one (a
+    // test run's controlled clock) hands out fractions, and the line read
+    // „+10767.02587890625ms" (#42).
+    const sincePrev = Math.round(e.t - prev);
     prev = e.t;
     const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
     const detail = e.d ? `  ${e.d}` : "";

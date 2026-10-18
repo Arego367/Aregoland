@@ -673,10 +673,22 @@ export async function recordPairedAccountDevice(deviceId: string, publicKeyJwk: 
  */
 export const OWN_DEVICE_BUNDLE_LEARNED_EVENT = "aregoland-own-device-bundle-learned";
 
+/**
+ * 3390: what this run last announced of its own entry. The start announces it
+ * twice — once here at the wiring, once more when the Signal bundle mirror is
+ * ready (BackgroundPiece, 3305) — and on an unchanged entry the second was a
+ * second Outbox send with a new history step (#38–#45: two `sync_change` at
+ * every start). Only for the run: the first announce of every start stays.
+ */
+let lastAnnouncedSelf: string | null = null;
+
 /** Kündigt den eigenen Geräte-Eintrag an alle verknüpften Geräte an. */
 export function announceSelfDevice(): void {
   const self = ensureSelf();
   if (!self) return;
+  const ser = JSON.stringify(self);
+  if (ser === lastAnnouncedSelf) return;
+  lastAnnouncedSelf = ser;
   syncUpsert(POT_ACCOUNT_DEVICE, self);
 }
 

@@ -235,7 +235,7 @@ export function shortId(id: string | null | undefined): string {
 export function logDiag(id: ProbeId, ev: string, detail?: string): void {
   if (!isProbeEnabled(id)) return; // standardmäßig AUS, erst opt-in
   const b = getBuffer(id);
-  b.push({ t: Date.now(), ev, d: detail });
+  b.push({ t: Math.round(Date.now()), ev, d: detail }); // 3390: whole ms (diag-time.ts)
   if (b.length > MAX_ENTRIES) buffers[id] = b.slice(-MAX_ENTRIES);
   scheduleWrite(id);
 }
@@ -473,7 +473,7 @@ function installNetworkProbe(): void {
 
     return orig(input as RequestInfo, init).then(
       (res) => {
-        const line = `host=${host} path=${path}${sentNote} +${Date.now() - t0}ms`;
+        const line = `host=${host} path=${path}${sentNote} +${Math.round(Date.now() - t0)}ms`;
         // 3359: a refusal names its reason code (`err=invalid_signature`) — a
         // bare „403" left the cause to guessing (#15 /push/reminders).
         if (res.status >= 400 && res.status < 500) {

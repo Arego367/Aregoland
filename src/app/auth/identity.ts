@@ -2244,9 +2244,26 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
 async function fetchOwnCluster(as?: OwnClusterReader): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   const eudi = getEudiHash();
   if (!eudi) return { linked: [], notLinked: false };
+  const token = as ? as.sessionToken : getSessionToken();
+  if (!token) return { linked: [], notLinked: false };
+  // 3390: the start asks for the list from four or five places in the same
+  // moment (#39–#45: five identical `/identity/list` within 30 ms). Callers
+  // that ask while the same question is out share its answer — each with its
+  // own copy of the list. Only while it is out: a later ask goes to the server.
+  const key = `${as ? `as:${as.deviceId}` : 'own'}|${token}|${eudi}`;
+  let pending = ownClusterInFlight.get(key);
+  if (!pending) {
+    pending = askOwnCluster(eudi, token, as).finally(() => ownClusterInFlight.delete(key));
+    ownClusterInFlight.set(key, pending);
+  }
+  const { linked, notLinked } = await pending;
+  return { linked: linked.map((d) => ({ ...d })), notLinked };
+}
+
+const ownClusterInFlight = new Map<string, Promise<{ linked: LinkedDevice[]; notLinked: boolean }>>();
+
+async function askOwnCluster(eudi: string, token: string, as?: OwnClusterReader): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   try {
-    const token = as ? as.sessionToken : getSessionToken();
-    if (!token) return { linked: [], notLinked: false };
     const resp = await fetch('/identity/list', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': token },

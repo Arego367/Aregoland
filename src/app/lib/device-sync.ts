@@ -1314,7 +1314,11 @@ class DeviceSyncManager {
     if (this.stopped) return;
     const id = crypto.randomUUID();
     const ob = enqueueDeviceSyncOutbox(event, id, Date.now());
-    logDiag('sync', 'send', `kind=${event.type}${ob ? ' (Outbox)' : ' (flüchtig)'}`); // 564b: nur Ereignis-Art, kein Inhalt
+    // 564b: nur Ereignis-Art, kein Inhalt. 3390: bei `sync_change` auch der Topf
+    // (ein Name wie `account_device`, kein Inhalt) — „zwei sync_change bei jedem
+    // Start" (#38–#45) ließ sich ohne ihn keinem Absender zuordnen.
+    const pot = event.type === 'sync_change' ? ` pot=${event.pot}` : '';
+    logDiag('sync', 'send', `kind=${event.type}${pot}${ob ? ' (Outbox)' : ' (flüchtig)'}`);
     if (ob) this.wakeOwnDevices();
     const raw = await this.encodeEnvelope(event, ob);
     if (raw && this.mesh) {
