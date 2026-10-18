@@ -49,8 +49,8 @@ for _ in $(seq 1 600); do
 	sleep 1
 done
 sleep 2
-echo "— Mac (existing device)"; grep -E '^KZ' "$mac_log" | grep -v '^KZVAL' || tail -20 "$mac_log"
-echo "— iPhone (joining device)"; grep -E '^KZ' "$phone_log" | grep -v '^KZVAL' || tail -20 "$phone_log"
+echo "— Mac (existing device)"; grep -E '^KZ' "$mac_log" | grep -vE '^KZVAL (deviceId|pushRegister|contactCode|alId|otherAlId) ' || tail -20 "$mac_log"
+echo "— iPhone (joining device)"; grep -E '^KZ' "$phone_log" | grep -vE '^KZVAL (deviceId|pushRegister|contactCode|alId|otherAlId) ' || tail -20 "$phone_log"
 xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-pair.png" 2>&1 | tail -1 || true
 kill "$phone" "$server" 2>/dev/null || true
 pkill -x Aregoland 2>/dev/null || true

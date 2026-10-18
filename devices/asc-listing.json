@@ -1,0 +1,63 @@
+{
+  "_comment": "The App Store entry (3375w). Wording approved by Aras in 3375at/3375do; review notes = Doku/Store/Apple/review-notes.md (ceo 3375dm). The review contact phone is not kept here: it lies only in the Mac job folder copy (~/keep/3375-asc on the build server), from Aras 3375ds.",
+  "primaryLocale": "de-DE",
+  "appInfo": {
+    "name": "Aregoland",
+    "subtitle": "Für Kinder sicher. Aus Europa.",
+    "privacyPolicyUrl": "https://aregoland.eu/datenschutz"
+  },
+  "category": "SOCIAL_NETWORKING",
+  "version": {
+    "copyright": "2026 Aras Wilkat",
+    "description": "Für jeden offen. Für Kinder sicher. Aus Europa, quelloffen, ohne Werbung.\n\n• Chats und Anrufe – Ende-zu-Ende verschlüsselt, wir können nichts lesen.\n• Familie: Kinder-Konten mit Verwalter, Kontakte nur mit Freigabe.\n• Alltag: Kalender, Aufgaben, Listen, Erinnerungen.\n• Häuser für Verein, Schule oder Nachbarschaft.\n• Wolke, Passwörter und Tagebuch – alles bleibt bei dir.\n\nKein Tracking, keine Werbung, kein Verkauf von Daten.",
+    "keywords": "Messenger,Familie,Kinder,Chat,Kalender,Verein,Schule,sicher,verschlüsselt,Europa,Haus,ohne Werbung",
+    "supportUrl": "https://aregoland.eu/hilfe",
+    "marketingUrl": "https://aregoland.eu"
+  },
+  "review": {
+    "contactFirstName": "Aras",
+    "contactLastName": "Wilkat",
+    "contactEmail": "info@aregoland.de",
+    "contactPhone": "",
+    "demoAccountRequired": false,
+    "notes": "No login needed. Open the app, choose a language, tick the privacy checkbox, tap „Neues Konto anlegen\". There are no credentials; the account lives on the device. A second account for testing chat: install on a second device and repeat; add each other under Menschen → Menü → „Kontakt hinzufügen\" with the 6-character short code shown under Menü → „QR-Code\" → „Kurzcode zum Durchsagen\".\n\nHow Aregoland is built. Messages, calls, photos and files are end-to-end encrypted between the devices; our server relays only encrypted data and cannot read content. There is no central content store and no public feed of strangers' posts in the chat part: people reach each other only after both sides exchanged a code (QR in person, or a short code passed on), i.e. by mutual consent. Children's accounts are set up and supervised by a guardian, who decides about contacts and functions; content in shared areas follows age levels.\n\nProtection against abuse — what exists today:\n- Report: in a chat (menu → „Melden\"), on a single message (long press → „Nachricht melden\") and on a person's profile. A report goes to our support team together with the reported messages, which the reporter's device decrypts and sends along (we could not read them otherwise). Every report is reviewed.\n- Block: in the chat menu and on the profile („Blockieren\"); a blocked person can no longer reach the blocker — no messages, no calls, no wake-ups. Blocking can be combined with reporting in one step.\n- Contacts only by consent: nobody can message or call a person who did not first share a code with them.\n- Account deletion: in the app, Einstellungen → Wolke → „Daten löschen\" → „Konto löschen\".\n\nDevelopment state and what we are building. Aregoland is in development and not finished; we need App Store access to build and test it on Apple devices with real users. Several things are possible today only because they are not built to the end yet — for example, an account can be created without any proof of identity, and a person currently chooses their own age level for trying the app (a guardian sets it for a child). This is planned to change: identification through the EU Digital Identity Wallet (EUDI). The EUDI wallet is not yet available to the public; once it is, it will be built in and switched on, and every account will then have to identify itself through it, including a verified age. Further moderation tools beyond reporting and blocking are also still being built. None of this is claimed to work today.\n\nEncryption / export: standard algorithms (ECDH P-256, AES-GCM, Ed25519, Signal/MLS protocols); no proprietary cryptography. The French declaration (ANSSI) has been filed; see the app's encryption declaration.\n\nContact for review: info@aregoland.de."
+  },
+  "screenshots": {
+    "IOS": {
+      "iphone": "APP_IPHONE_67",
+      "ipad": "APP_IPAD_PRO_3GEN_129"
+    },
+    "MAC_OS": {
+      "mac": "APP_DESKTOP"
+    }
+  },
+  "versionString": "0.0.1",
+  "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "ageRating": {
+    "advertising": false,
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": "NONE",
+    "gambling": false,
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "healthOrWellnessTopics": false,
+    "lootBox": false,
+    "medicalOrTreatmentInformation": "NONE",
+    "messagingAndChat": true,
+    "parentalControls": true,
+    "profanityOrCrudeHumor": "NONE",
+    "ageAssurance": false,
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "socialMedia": true,
+    "socialMediaAgeRestricted": false,
+    "horrorOrFearThemes": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "unrestrictedWebAccess": false,
+    "userGeneratedContent": true,
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "violenceRealistic": "NONE"
+  },
+  "_comment_ageRating": "Answered honestly (Aras 3375bv): chat, user content, social features (Welt/Häuser), parental controls (guardians); no age assurance today (EUDI planned); no ads, gambling, violence, sexual content; links open outside the app."
+}

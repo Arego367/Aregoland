@@ -87,7 +87,7 @@ enum DebugDriver {
 
     /// Chat between two devices (3375cd), the side that hands out its short code
     /// and then waits for the other side's message.
-    static let chatHost: [Step] = adultAccount + [
+    private static let chatHostBase: [Step] = adultAccount + [
         Step(what: "own AL-ID", op: ["local": "aregoland_al_id", "as": "otherAlId"]),
         Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
         Step(what: "QR-Code", op: ["text": "QR-Code", "exact": true, "click": true]),
@@ -100,13 +100,16 @@ enum DebugDriver {
         Step(what: "send", op: ["selector": "[aria-label='Senden']", "click": true]),
         Step(what: "own message shown", op: ["text": "Hallo von Aregoland 3375 (Mac)", "timeout": 15000]),
         Step(what: "reply arrived", op: ["text": "Antwort vom iPhone 3375", "timeout": 120000]),
+    ]
+
+    static let chatHost: [Step] = chatHostBase + [
         Step(what: "photo to the other side", op: ["file": "input[type=file][accept^='image/*']"]),
         Step(what: "chat after both photos", op: ["dump": true, "wait": 90000]),
         Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
     ]
 
     /// The side that types the short code in and writes the message.
-    static let chatGuest: [Step] = adultAccount + [
+    private static let chatGuestBase: [Step] = adultAccount + [
         Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
         Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
         Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
@@ -120,6 +123,9 @@ enum DebugDriver {
         Step(what: "message arrived", op: ["text": "Hallo von Aregoland 3375 (Mac)", "timeout": 120000]),
         Step(what: "write", op: ["field": "Nachricht...", "value": "Antwort vom iPhone 3375"]),
         Step(what: "send", op: ["selector": "[aria-label='Senden']", "click": true]),
+    ]
+
+    static let chatGuest: [Step] = chatGuestBase + [
         Step(what: "photo", op: ["file": "input[type=file][accept^='image/*']"]),
         Step(what: "chat after both photos", op: ["dump": true, "wait": 90000]),
         Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
@@ -151,6 +157,21 @@ enum DebugDriver {
         Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
     ]
 
+    /// A video call between the two (3375cd): the host calls from the chat,
+    /// the guest answers in the page, both measure what plays, the host hangs up.
+    static let callHost: [Step] = chatHostBase + [
+        Step(what: "video call", op: ["selector": "[aria-label='Videoanruf starten']", "click": true]),
+        Step(what: "page after the call button", op: ["dump": true, "wait": 6000]),
+        Step(what: "streams in the call", op: ["videos": true, "as": "hostMedia", "wait": 30000]),
+        Step(what: "hang up", op: ["selector": "[aria-label='Auflegen']", "click": true, "optional": true, "timeout": 10000]),
+    ]
+
+    static let callGuest: [Step] = chatGuestBase + [
+        Step(what: "page while it rings", op: ["dump": true, "wait": 25000]),
+        Step(what: "answer the video call", op: ["selector": "[aria-label='Videoanruf annehmen']", "click": true, "timeout": 60000]),
+        Step(what: "streams in the call", op: ["videos": true, "as": "guestMedia", "wait": 15000]),
+    ]
+
     /// Camera and microphone once (3375cd): the system's question stays on the
     /// screen until a person answers it — `apple-permissions` lays it on both
     /// devices and leaves; a later run of the same scenario says at once
@@ -173,7 +194,7 @@ enum DebugDriver {
     static let scenarios: [String: [Step]] = [
         "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
         "pushtest": pushTest,
-        "chathost": chatHost, "chatguest": chatGuest, "chatcode": chatCode,
+        "chathost": chatHost, "chatguest": chatGuest, "callhost": callHost, "callguest": callGuest, "chatcode": chatCode,
         // 3375cn: a new account, then the job ends the app and waits for a call push;
         // callring opens the contact gate for strangers first, so the push rings
         "callwait": account,
@@ -321,6 +342,7 @@ enum DebugDriver {
     /// waited for or clicked; a `field` (its label, aria-label or placeholder)
     /// filled with `value` the way React sees typing; a `read` box (the label
     /// it is named by) read out; `media` asks for camera and microphone;
+    /// `videos` reports the video elements of a call and their live tracks;
     /// `expand` clicks a fold-out header only when it is closed.
     private static let stepScript = """
     const deadline = Date.now() + (op.timeout || 30000);
@@ -365,6 +387,18 @@ enum DebugDriver {
         return { r: 'ok', v: '' };
     }
     if (op.local) return { r: 'ok', v: localStorage.getItem(op.local) || '' };
+    if (op.videos) {
+        // What plays in the call: video elements with a live stream, their tracks.
+        await pause(op.wait || 0);
+        const vids = [...document.querySelectorAll('video')];
+        const rows = vids.map((v) => {
+            const tracks = v.srcObject && v.srcObject.getTracks ? v.srcObject.getTracks() : [];
+            return { playing: v.readyState >= 2 && !v.paused, w: v.videoWidth, h: v.videoHeight,
+                     video: tracks.filter((t) => t.kind === 'video' && t.readyState === 'live').length,
+                     audio: tracks.filter((t) => t.kind === 'audio' && t.readyState === 'live').length };
+        });
+        return { r: 'ok', v: JSON.stringify(rows) };
+    }
     if (op.dump) {
         await pause(op.wait || 0);
         return { r: 'ok', v: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 900) };
