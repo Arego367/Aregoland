@@ -11,7 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small', cellular: boolean): Promise<void> {
+async function oeffne(page: Page, lage: 'size' | 'cellular' | 'small' | 'smallVideo', cellular: boolean): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ({ l, cell }) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: cell ? 'cellular' : 'wifi' } });
@@ -62,7 +62,7 @@ test('1490be: the small version of a photo, and „Original nachfragen“', asyn
   await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
   const img = page.getByRole('img', { name: /Foto von Ben/ });
   await expect(img).toBeVisible();
-  await expect(page.getByText('Foto, 4 MB')).toBeVisible();
+  await expect(page.getByText('Kleine Fassung', { exact: true })).toBeVisible();
   await expect(page.getByText('Hier liegt die kleine Fassung. Das Original hat, wer es geschickt hat.')).toBeVisible();
   await page.getByRole('button', { name: 'Original nachfragen' }).click();
   await expect(page.getByText('Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.')).toBeVisible();
@@ -92,4 +92,19 @@ test('1490be: „Bleibt klein“ asks before, and only the small version is kept
     const mine = feed.find((m: { authorDeviceId: string; keepsSmall?: boolean }) => m.keepsSmall === true);
     return mine ? `${mine.mediaSmall === true}:${typeof mine.mediaId}` : 'none';
   })).toBe('true:string');
+});
+
+test('1490bd: a waiting video — blurred still, size on the tile, the transfer as a bar', async ({ page }) => {
+  await oeffne(page, 'smallVideo', false);
+  const tile = page.getByRole('button', { name: 'Beitrag von Ben öffnen' });
+  await expect(tile).toContainText('300 MB');
+  await tile.click();
+  await expect(page.getByRole('img', { name: 'Standbild aus dem Video von Ben' })).toBeVisible();
+  await expect(page.getByText('Video, 300 MB')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Video laden' })).toBeVisible();
+  // The transfer state: the bytes come in — a bar with x of y, no button.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('aregoland-moment-media-progress', { detail: { momentId: 'moment-1490af', received: 50, total: 100 } })));
+  await expect(page.getByText('Wird übertragen: 150 MB von 300 MB')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Video laden' })).toHaveCount(0);
 });

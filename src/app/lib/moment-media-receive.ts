@@ -88,3 +88,9 @@ export function loadOriginalAlways(): boolean {
 export function saveOriginalAlways(on: boolean): void {
   writeLocal(ORIGINAL_ALWAYS_KEY, on ? "1" : "0");
 }
+
+/**
+ * 1490bd: fired with `{ momentId, received, total }` (chunks) while a moment's
+ * medium comes in — the full view shows „Wird übertragen: x von y MB" from it.
+ */
+export const MOMENT_MEDIA_PROGRESS_EVENT = "aregoland-moment-media-progress";

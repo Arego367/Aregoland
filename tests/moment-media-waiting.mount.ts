@@ -6,6 +6,7 @@
  *   'size'     — 300 MB, above this device's value
  *   'cellular' — 12 MB, held because the device was on mobile data
  *   'small'    — 1490be: the small version of a photo lies here, the original (4 MB) waits at Ben
+ *   'smallVideo' — 1490bd: the still frame of a 300-MB video lies here, the video waits at Ben
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -16,7 +17,7 @@ import { putMomentMedia } from '@/app/lib/moment-media';
 let root: Root | null = null;
 const NOOP = () => {};
 
-export async function mount(lage: 'size' | 'cellular' | 'small'): Promise<void> {
+export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo'): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -42,7 +43,7 @@ export async function mount(lage: 'size' | 'cellular' | 'small'): Promise<void> 
   }));
   const now = new Date().toISOString();
   const bytes = lage === 'size' ? 300 * 1024 * 1024 : 12 * 1024 * 1024;
-  if (lage === 'small') {
+  if (lage === 'small' || lage === 'smallVideo') {
     // A real little JPEG (red square), drawn here so the full view shows a picture.
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
     const cx = cv.getContext('2d')!; cx.fillStyle = '#c33'; cx.fillRect(0, 0, 64, 48);
@@ -54,7 +55,9 @@ export async function mount(lage: 'size' | 'cellular' | 'small'): Promise<void> 
     recipients: [{ deviceId: me, name: 'Ich' }],
     ...(lage === 'small'
       ? { mediaId: 'mm-small-1490be', mediaKind: 'photo', mediaSmall: true, mediaWaiting: { kind: 'photo', bytes: 4 * 1024 * 1024, cause: 'small', peer: BEN } }
-      : { mediaWaiting: { kind: 'video', bytes, cause: lage, peer: BEN } }),
+      : lage === 'smallVideo'
+        ? { mediaId: 'mm-small-1490be', mediaKind: 'video', mediaSmall: true, mediaWaiting: { kind: 'video', bytes: 300 * 1024 * 1024, cause: 'small', peer: BEN } }
+        : { mediaWaiting: { kind: 'video', bytes, cause: lage, peer: BEN } }),
   }]));
 
   const host = document.createElement('div');

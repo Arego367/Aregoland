@@ -2398,6 +2398,8 @@ export class P2PManager {
   /** 1490af: may this head's medium be taken in? No callback = take (tests, old wiring). */
   private momentMediaAdmitCb: ((roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) | null = null;
   private momentMediaRequestCb: ((roomId: string, msg: MomentMediaRequestMessage) => void) | null = null;
+  /** 1490bd: how far an incoming moment medium has got — for „Wird übertragen: x von y MB". */
+  private momentProgressCb: ((momentId: string, received: number, total: number) => void) | null = null;
   /** 1490af: heads whose medium was not taken in — filed by the `moment_start` branch. */
   private momentHeld = new Map<string, MomentMediaHeld & { sendId?: string }>();
   /** 1490af: running `sendMoment` transfers (sendId → room) and the ones a receiver held. */
@@ -2764,6 +2766,7 @@ export class P2PManager {
   onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) { this.momentPostCb = cb; }
   onMomentMediaAdmit(cb: (roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) { this.momentMediaAdmitCb = cb; }
   onMomentMediaRequest(cb: (roomId: string, msg: MomentMediaRequestMessage) => void) { this.momentMediaRequestCb = cb; }
+  onMomentMediaProgress(cb: (momentId: string, received: number, total: number) => void) { this.momentProgressCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => ReceiptResult) { this.momentRevokeCb = cb; }
   onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => ReceiptResult) { this.momentReactCb = cb; }
   onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
@@ -6200,6 +6203,11 @@ export class P2PManager {
       buf.chunks.set(chunk.idx, chunk.data);
       buf.received += 1;
       buf.lastAt = Date.now();
+      // 1490bd: one report per whole percent — a 300-MB video is ~29,000 chunks.
+      if (this.momentProgressCb && !buf.small
+        && Math.floor((buf.received * 100) / buf.totalChunks) !== Math.floor(((buf.received - 1) * 100) / buf.totalChunks)) {
+        this.momentProgressCb(chunk.momentId, buf.received, buf.totalChunks);
+      }
       if (buf.received >= buf.totalChunks) {
         this.momentBuffers.delete(key);
         let media = '';

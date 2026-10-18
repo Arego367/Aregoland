@@ -159,7 +159,7 @@ import { createResendWaker } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
-import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS } from "@/app/lib/moment-media-receive";
+import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
@@ -2620,6 +2620,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // the delta). A medium that does not lie here is not answered — the ask
     // stays open there and goes to whoever has it next time.
     const momentMediaAnswered = new Map<string, number>();
+    // 1490bd: the transfer state of an incoming moment medium, for the full view.
+    manager.onMomentMediaProgress((momentId, received, total) => {
+      window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_PROGRESS_EVENT, { detail: { momentId, received, total } }));
+    });
     manager.onMomentMediaRequest((roomId, msg) => {
       void (async () => {
         const me = ownIdentityForRoom(roomId);

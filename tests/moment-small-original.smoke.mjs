@@ -15,6 +15,11 @@
 //   [core] „Bleibt klein" without a small version (none could be made) refuses
 //          with its own reason instead of sharing the original silently
 //   [core] „Original immer holen" is off by default
+//   [core] 1490bd: the small version lies in its own record beside the medium,
+//          readable without the medium; the size stands on the entry; the
+//          wire copy carries neither; the orphan sweep keeps the small record
+//          as long as its medium is referenced; dropping takes both
+//   [core] 1490bd: an incoming medium reports its progress once per percent
 //
 // Runs as:  npx tsx tests/moment-small-original.smoke.mjs
 
@@ -81,7 +86,8 @@ ok(await M.applyReceivedMoment(moment("v1", { video: "data:video/mp4;base64,b3Jp
 const v1b = find("v1");
 ok(!v1b?.mediaSmall && !v1b?.mediaWaiting && v1b?.mediaKind === "video", "…it replaces the small version, nothing waits any more");
 const rec = await getMomentMedia(v1b.mediaId);
-ok(rec?.dataUrl?.startsWith("data:video/mp4") && rec?.preview === SMALL, "…and the small version stays on as its preview");
+const smallRec = await getMomentMedia(M.momentSmallId(v1b.mediaId));
+ok(rec?.dataUrl?.startsWith("data:video/mp4") && smallRec?.dataUrl === SMALL, "…and the small version stays on in its own record (1490bd)");
 const wire = await M.momentSmallForWire(v1b);
 ok(wire?.small === SMALL && wire.kind === "video" && wire.originalBytes > 0, "the holder of the original hands out the small version and the original's size");
 
@@ -99,6 +105,31 @@ ok("blocked" in refused && refused.blocked === "nosmall", "„Bleibt klein“ wi
 const plain = await M.addOwnMoment({ authorDeviceId: "ICH", authorName: "Ich", text: "", photo: "data:image/jpeg;base64,AAAA", recipients: [{ deviceId: "MIA", name: "Mia" }] });
 ok("done" in plain && await M.momentSmallForWire(plain.done) === null, "without a small version a post goes out as before — the original to everyone");
 ok(R.loadOriginalAlways() === false, "„Original immer holen“ is off by default");
+
+// ── 1490bd: the small record ────────────────────────────────────────────────
+const MM = await import("../src/app/lib/moment-media.ts");
+const ext = await M.externalizeMomentMedia({ ...moment("e1"), video: "data:video/mp4;base64,AAAAAAAA" }, SMALL);
+ok(ext.mediaId && (await MM.getMomentMedia(M.momentSmallId(ext.mediaId)))?.dataUrl === SMALL, "the small version lies in its own record beside the medium");
+ok(await M.readMomentSmallUrl(ext) === SMALL, "…and is read without the medium");
+ok(ext.mediaBytes === 6, "the size of what is stored stands on the entry");
+const wire2 = await M.inlineMomentMedia(ext);
+ok(wire2 && !("mediaBytes" in wire2), "the wire copy carries no size of this device");
+// The sweep keeps the small record while the medium is referenced (a moment in the feed points at it).
+const feedNow = JSON.parse(store.get("aregoland_moments") ?? "[]");
+store.set("aregoland_moments", JSON.stringify([...feedNow, ext]));
+await M.sweepOrphanedMomentMedia();
+ok(!!(await MM.getMomentMedia(M.momentSmallId(ext.mediaId))), "the orphan sweep keeps a small record whose medium is referenced");
+ok(M.removeMomentLocal("e1"), "the moment goes");
+await new Promise((r) => setTimeout(r, 50));
+ok(!(await MM.getMomentMedia(ext.mediaId)) && !(await MM.getMomentMedia(M.momentSmallId(ext.mediaId))), "dropping its medium takes the small version with it");
+
+// ── 1490bd: progress ────────────────────────────────────────────────────────
+const pm = new P2PManager();
+const reports = [];
+pm.onMomentMediaProgress((id, received, total) => reports.push([id, received, total]));
+pm.registerStartBuffer({ roomId: "ICH:MIA" }, "moment_start", start("p1", 250, { mediaKind: "photo" }));
+for (let i = 0; i < 249; i++) await pm.absorbMomentChunk({ roomId: "ICH:MIA" }, JSON.stringify({ _t: "moment_chunk", momentId: "p1", idx: i, data: "x" }));
+ok(reports.length >= 98 && reports.length <= 100 && reports.every(([id, , total]) => id === "p1" && total === 250), `an incoming medium reports once per percent (${reports.length} reports for 249 of 250 chunks)`);
 
 if (failed) { console.error(`\n${failed} rot`); process.exit(1); }
 console.log("\nAlle Pruefungen gruen");

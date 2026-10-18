@@ -120,6 +120,12 @@ export interface Moment extends MomentWire {
    */
   mediaSmall?: true;
   /**
+   * 1490bd: the size of the medium that lies here, in bytes — for the tile's
+   * size label without loading the medium (**P10**). Local, set where the
+   * bytes are stored.
+   */
+  mediaBytes?: number;
+  /**
    * 1490be: the author chose „Bleibt klein" — there is no original anywhere,
    * only the small version. The author's statement about the moment, so it
    * travels on the wire; nothing can ask for an original then.
@@ -407,11 +413,14 @@ async function storeMomentMedia(moment: Moment, id: string, small?: string): Pro
   if (!dataUrl) return moment;
   const kind: MomentMediaKind = moment.video ? "video" : "photo";
   try {
-    await putMomentMedia({ id, kind, dataUrl, ...(small ? { preview: small } : {}), storedAt: new Date().toISOString() });
+    await putMomentMedia({ id, kind, dataUrl, storedAt: new Date().toISOString() });
+    // 1490bd: the small version in its own record (`momentSmallId`); without it the medium still stands.
+    if (small) await putMomentMedia({ id: momentSmallId(id), kind: "photo", dataUrl: small, storedAt: new Date().toISOString() }).catch(() => {});
   } catch {
     return moment;
   }
-  const out: Moment = { ...moment, mediaId: id, mediaKind: kind };
+  // 1490bd: the size the tile shows, without loading the medium.
+  const out: Moment = { ...moment, mediaId: id, mediaKind: kind, mediaBytes: dataUrlBytes(dataUrl) };
   delete out.photo;
   delete out.video;
   return out;
@@ -468,8 +477,9 @@ export async function momentSmallForWire(moment: Moment): Promise<{ small: strin
     const kind: MomentMediaKind = moment.mediaKind ?? media.kind;
     // Only the small version lies here: there is no original to name (a receiver, or „Bleibt klein").
     if (moment.mediaSmall) return { small: media.dataUrl, originalBytes: 0, kind };
-    if (!media.preview) return null;
-    return { small: media.preview, originalBytes: dataUrlBytes(media.dataUrl), kind };
+    const small = (await getMomentMedia(momentSmallId(moment.mediaId)).catch(() => null))?.dataUrl || media.preview;
+    if (!small) return null;
+    return { small, originalBytes: dataUrlBytes(media.dataUrl), kind };
   } catch {
     return null;
   }
@@ -518,6 +528,7 @@ export async function inlineMomentMedia(moment: Moment, keepId = false): Promise
   // 1490be: this device's own state of the medium never goes to a contact.
   delete out.mediaSmall;
   delete out.mediaWaiting;
+  delete out.mediaBytes;
   return out;
 }
 
@@ -539,7 +550,30 @@ export async function readMomentMediaUrl(mediaId: string): Promise<StorageRead<s
 function dropMomentMedia(ids: readonly (string | undefined)[]): void {
   const clean = ids.filter((id): id is string => !!id);
   if (!clean.length) return;
-  void deleteMomentMedia(clean).catch(() => { /* der Aufräum-Lauf holt es */ });
+  // 1490bd: the small version goes with its medium.
+  void deleteMomentMedia([...clean, ...clean.map(momentSmallId)]).catch(() => { /* der Aufräum-Lauf holt es */ });
+}
+
+/**
+ * 1490bd: where the small version of a medium lies — its own record beside the
+ * medium, so a tile can show it without loading a whole video (**P10**). It
+ * hangs on the medium's id: whatever references the medium references it, and
+ * the orphan sweep and every drop treat both as one.
+ */
+export function momentSmallId(mediaId: string): string {
+  return `${mediaId}.s`;
+}
+
+/** 1490bd: the small version of this moment's medium, or `null` (none here). */
+export async function readMomentSmallUrl(moment: Moment): Promise<string | null> {
+  if (!moment.mediaId) return null;
+  try {
+    // A receiver's medium IS the small version (`mediaSmall`).
+    if (moment.mediaSmall) return (await getMomentMedia(moment.mediaId))?.dataUrl || null;
+    return (await getMomentMedia(momentSmallId(moment.mediaId)))?.dataUrl || null;
+  } catch {
+    return null;
+  }
 }
 
 export const MOMENTS_KEY = localKey("aregoland_moments", { travels: "pot", pot: "moment" });
@@ -3266,6 +3300,8 @@ export async function sweepOrphanedMomentMedia(): Promise<void> {
   // Nur die Ids, ohne eine einzige DataURL anzufassen.
   for (const meta of await listMomentMediaMeta()) {
     if (scan.ids.has(meta.id)) continue;
+    // 1490bd: a small version is referenced by whatever references its medium.
+    if (meta.id.endsWith(".s") && scan.ids.has(meta.id.slice(0, -2))) continue;
     const since = seen[meta.id] ?? now;
     if (now - since >= MEDIA_ORPHAN_GRACE_MS) doomed.push(meta.id);
     else next[meta.id] = since;

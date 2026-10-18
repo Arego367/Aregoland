@@ -238,6 +238,7 @@ import {
   momentHasMedia,
   momentMediaKind,
   askMomentMedia,
+  readMomentSmallUrl,
   mayModerateMoment,
   moderationGroupIdOf,
   removeMomentLocal,
@@ -247,7 +248,7 @@ import {
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
-import { MOMENT_MEDIA_ASK_EVENT } from "@/app/lib/moment-media-receive";
+import { MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
 import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
@@ -5586,6 +5587,47 @@ function useMomentMedia(moment: Moment, wanted = true): {
 }
 
 /**
+ * 1490bd: the small version of a moment's medium — its own record, so a tile
+ * or a waiting video shows it without loading the whole medium (**P10**).
+ */
+function useMomentSmall(moment: Moment, wanted = true): string | null {
+  const [small, setSmall] = useState<{ key: string; url: string | null } | null>(null);
+  const key = `${moment.mediaId ?? ""}|${moment.mediaSmall ? 1 : 0}`;
+  useEffect(() => {
+    if (!wanted || !moment.mediaId) return;
+    let alive = true;
+    void readMomentSmallUrl(moment).then((url) => { if (alive) setSmall({ key, url }); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the moment's medium
+  }, [key, wanted]);
+  return small?.key === key ? small.url : null;
+}
+
+/** 1490bd: the size a video tile names — the original's where it waits, else what lies here. */
+function momentVideoBytes(moment: Moment): number | null {
+  const waiting = moment.mediaWaiting?.bytes;
+  if (waiting && waiting > 0) return waiting;
+  if (!moment.mediaSmall && moment.mediaBytes && moment.mediaBytes > 0) return moment.mediaBytes;
+  return null;
+}
+
+/** 1490bd: how far this moment's medium has come in (chunks), while it comes. */
+function useMomentProgress(momentId: string): { received: number; total: number } | null {
+  const [progress, setProgress] = useState<{ received: number; total: number } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ momentId?: string; received?: number; total?: number }>).detail;
+      if (d?.momentId === momentId && typeof d.received === "number" && typeof d.total === "number" && d.total > 0) {
+        setProgress({ received: d.received, total: d.total });
+      }
+    };
+    window.addEventListener(MOMENT_MEDIA_PROGRESS_EVENT, on);
+    return () => window.removeEventListener(MOMENT_MEDIA_PROGRESS_EVENT, on);
+  }, [momentId]);
+  return progress;
+}
+
+/**
  * Foto/Video in der Vollansicht — lädt aus dem Medien-Speicher (1461). Liegt es
  * hier nicht, sagt dieselbe Fläche das (0.1.69); einen Weg zurück gibt es für
  * diesen Speicher nicht, also steht dort kein Knopf. Solange nachgesehen wird,
@@ -5597,11 +5639,20 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
   const { t } = useTranslation();
   const { url, settled, failure, recheck, rechecking } = useMomentMedia(moment);
   const kind = momentMediaKind(moment);
+  const poster = useMomentSmall(moment, kind === "video" && !moment.mediaSmall);
   if (!kind) return null;
-  // 1490be: a small version is a picture — for a video its still frame; it does not play.
+  // 1490be/bd: a small version is a picture. For a video its still frame, blurred
+  // in the video's own shape — it does not play; the box below fetches it.
   if (moment.mediaSmall && url) {
+    if (kind === "video") {
+      return (
+        <div className="w-full rounded-2xl overflow-hidden bg-surface-2">
+          <img src={url} alt={t("kreis.momentVideoStillAlt", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full h-auto max-h-[50vh] object-cover blur-md scale-110" />
+        </div>
+      );
+    }
     return (
-      <img src={url} alt={t(kind === "video" ? "kreis.momentVideoStillAlt" : "kreis.momentPhotoAlt", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+      <img src={url} alt={t("kreis.momentPhotoAlt", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
     );
   }
   if (!url) {
@@ -5620,8 +5671,9 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
     );
   }
   if (kind === "video") {
+    // 1490bd: plays only on tap — the still frame stands until then.
     return (
-      <video src={url} controls playsInline aria-label={t("kreis.momentVideoAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
+      <video src={url} poster={poster ?? undefined} controls playsInline preload="metadata" aria-label={t("kreis.momentVideoAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
     );
   }
   return (
@@ -5642,9 +5694,24 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
   const [confirmCellular, setConfirmCellular] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waiting = moment.mediaWaiting;
+  const progress = useMomentProgress(moment.id);
   if (!waiting) return null;
   const video = waiting.kind === "video";
   const size = formatBytes(waiting.bytes);
+  // 1490bd: the third state — the bytes are coming in; a bar, no spinner (0.1.41).
+  if (progress && progress.received < progress.total) {
+    const done = waiting.bytes > 0 ? formatBytes(Math.round((progress.received / progress.total) * waiting.bytes)) : null;
+    const percent = Math.round((progress.received / progress.total) * 100);
+    return (
+      <div className="w-full rounded-2xl bg-surface-2 px-3 py-3">
+        <ProgressBar
+          value={percent}
+          label={done ? t("kreis.momentMediaTransferring", { done, total: size }) : t("kreis.momentMediaTransferringPercent", { percent })}
+          ariaLabel={t(video ? "kreis.momentVideoTransferAria" : "kreis.momentPhotoTransferAria")}
+        />
+      </div>
+    );
+  }
   const ask = () => {
     if (!askMomentMedia(moment.id)) { setError(failText); return; }
     setError(null);
@@ -5658,9 +5725,11 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
           : <ImageIcon size={18} className="shrink-0 text-fg-muted" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
           <p className="text-sm text-fg">
-            {waiting.bytes > 0
-              ? t(video ? "kreis.momentVideoWaiting" : "kreis.momentPhotoWaiting", { size })
-              : t(video ? "kreis.momentVideoWaitingNoSize" : "kreis.momentPhotoWaitingNoSize")}
+            {!video && waiting.cause === "small"
+              ? t("kreis.momentSmallPhotoTitle")
+              : waiting.bytes > 0
+                ? t(video ? "kreis.momentVideoWaiting" : "kreis.momentPhotoWaiting", { size })
+                : t(video ? "kreis.momentVideoWaitingNoSize" : "kreis.momentPhotoWaitingNoSize")}
           </p>
           <p className="text-[11px] text-fg-muted">
             {waiting.asked || waiting.autoAsk
@@ -5720,24 +5789,18 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
   // `wanted: false` beim Video — der Haken läuft (Regeln der Haken), lädt aber
   // nichts. Für ein Play-Zeichen ein 3-MB-Video aus dem Speicher zu holen wäre
   // genau das, was **P10** verbietet.
-  const { url, settled } = useMomentMedia(moment, kind === "photo" || !!moment.mediaSmall);
-  // 1490be: the small version of a video is its still frame — shown, with the play sign on it.
-  if (kind === "video" && moment.mediaSmall && url) {
-    return (
-      <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
-        <img src={url} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover" />
-        <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
-          <Play size={18} className="ms-0.5" />
-        </span>
-      </span>
-    );
-  }
+  const { url, settled } = useMomentMedia(moment, kind === "photo");
+  const videoStill = useMomentSmall(moment, kind === "video");
+  const videoBytes = momentVideoBytes(moment);
+  // 1490bd (0.1.27): a video tile carries its still frame blurred, the play sign and the size.
   if (kind === "video") {
     return (
-      <span className="relative aspect-video bg-surface flex items-center justify-center">
+      <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
+        {videoStill && <img src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
+        {videoBytes && <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatBytes(videoBytes)}</MediaLabel>}
         {/* Aufschrift auf Medien (0.1.27): eigene Fläche statt Theme-Rolle —
             `text-fg` wäre im Hellmodus dunkel auf dunklem Schleier. */}
-        <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+        <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
           <Play size={18} className="ms-0.5" />
         </span>
       </span>
@@ -6057,20 +6120,23 @@ function MomentCoverImage({ moment }: { moment: Moment }) {
 function MomentSquareTile({ moment, onOpen }: { moment: Moment; onOpen: () => void }) {
   const { t } = useTranslation();
   const kind = momentMediaKind(moment);
-  const { url, settled } = useMomentMedia(moment, kind === "photo" || !!moment.mediaSmall);
+  const { url, settled } = useMomentMedia(moment, kind === "photo");
+  const videoStill = useMomentSmall(moment, kind === "video");
+  const videoBytes = momentVideoBytes(moment);
   let inner: ReactNode;
   if (isMomentRemoved(moment)) {
     inner = <Trash2 size={18} className="text-fg-muted" aria-hidden="true" />;
   } else if (!momentHasMedia(moment) && moment.mediaWaiting) {
     inner = <MomentTileWaiting moment={moment} square />;
   } else if (kind === "video") {
-    // 1490be: the still frame of the small version under the play sign, where it lies here.
+    // 1490bd (0.1.27): the still frame blurred, the play sign and the size.
     inner = (
       <>
-        {moment.mediaSmall && url && <img src={url} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover" />}
+        {videoStill && <img src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
         <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
           <Play size={18} className="ms-0.5" />
         </span>
+        {videoBytes && <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatBytes(videoBytes)}</MediaLabel>}
       </>
     );
   } else if (kind === "photo" && url) {
