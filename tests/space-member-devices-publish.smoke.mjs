@@ -175,6 +175,9 @@ function storedProof() {
 const { reconcileOwnMemberDevicesForSpace } = await import("../src/app/lib/space-member-devices-sync.ts");
 const { buildOwnMemberDevices } = await import("../src/app/lib/space-member-devices.ts");
 void signalMock;
+// 3359: the own cluster is asked only with this run's session token (a real
+// device has it from its `auth_ok`); without one nothing goes to /identity/list.
+(await import("../src/app/auth/session-token.ts")).setSessionToken("token-3359g");
 
 // ── 1. Der Normalfall: frisch gegründetes Haus, PC als Geschwister ───────────
 seed();
