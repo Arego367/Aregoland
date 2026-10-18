@@ -61,6 +61,12 @@ export interface SavedReport {
   /** 3375bk — Echtheit: the fingerprint this device signed, and our confirmation of it. */
   proof?: ReportProof | null;
   /**
+   * 3384 — „Meldung ergänzen": when the report was last changed, and when that
+   * change went to us on the same ticket (null while only kept here).
+   */
+  amendedAt?: number | null;
+  amendSentAt?: number | null;
+  /**
    * 3400 — a report about a house's public page: the page as its node served
    * it (with the node's signature), what was reported and what the person
    * said. The proof is then taken over this (page-report.ts), not over messages.
@@ -309,6 +315,34 @@ function updateSaved(id: string, change: (rep: SavedReport) => SavedReport): Pro
 /** It went to us: when, under which ticket. */
 export async function markSavedReportSent(id: string, ticket: string | null, at = Date.now()): Promise<void> {
   await updateSaved(id, (rep) => ({ ...rep, sentAt: at, ticket }));
+}
+
+/**
+ * 3384 — „Meldung ergänzen": new reasons and note, and the messages that stay
+ * (`keep[i]` for `messages[i]`; an unticked one leaves the copy with its
+ * original). The proof is taken anew — it named what was kept before, and a
+ * check of the changed copy against it would read „weicht ab". Returns the
+ * report as it stands now, or null when it is gone.
+ */
+export async function amendSavedReport(
+  id: string,
+  change: { reasons: ReadonlyArray<ReportReason>; note: string; keep: ReadonlyArray<boolean> },
+): Promise<SavedReport | null> {
+  let dropped: number[] = [];
+  const next = await updateSaved(id, (rep) => {
+    const messages = rep.messages.filter((_, i) => change.keep[i] !== false);
+    dropped = rep.messages.filter((m, i) => change.keep[i] === false && m.media).map((m) => m.media!.n);
+    return { ...rep, reasons: [...change.reasons], note: change.note.trim(), messages, proof: null, amendedAt: Date.now(), amendSentAt: null };
+  });
+  if (next && dropped.length) {
+    await tx([MEDIA], "readwrite", (t) => { for (const n of dropped) t.objectStore(MEDIA).delete(`${id}/${n}`); });
+  }
+  return next ? ensureSavedReportProof(next).catch(() => next) : null;
+}
+
+/** The change of a sent report went to us. */
+export async function markSavedReportAmendSent(id: string, at = Date.now()): Promise<void> {
+  await updateSaved(id, (rep) => ({ ...rep, amendSentAt: at }));
 }
 
 /**

@@ -337,6 +337,33 @@ export function reportIssueBody(value, { ticket, alId, proofLine = '' }, resolve
   return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}${files}${proofLine ? `${proofLine}\n` : ''}${haus}`;
 }
 
+// ── „Meldung ergänzen" — a change of a sent report (3384, card 0.1.104) ─────
+//
+// The person changed a report they had sent: the reasons and note as they are
+// now and which messages stay (their media lie with the report already, none
+// travels again). It goes to the SAME issue as a comment; nothing about the
+// report's first text changes.
+
+/** Reads `POST /support/report-amend`: the report's own form plus its ticket, without media. */
+export function readReportAmend(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  const ticket = typeof payload.ticket === 'string' && /^[0-9a-f]{32}$/.test(payload.ticket) ? payload.ticket : null;
+  if (!ticket) return { ok: false, error: 'ticket_invalid' };
+  if (payload.media !== undefined && payload.media !== null) return { ok: false, error: 'attachment_type' };
+  const read = readReportPayload({ ...payload, page: undefined, house: undefined });
+  if (!read.ok) return read;
+  return { ok: true, value: { ...read.value, ticket } };
+}
+
+/** The comment for a change — the report's text block with what stands now, fenced like the issue. */
+export function reportAmendBody(value, resolveAlId) {
+  const text = ['Ergänzung der meldenden Person — so steht die Meldung jetzt:', reportText(value, resolveAlId)
+    .replace(/\[(Foto|Sprachnachricht|Video|Datei), nicht mitgeschickt\]/g, '[$1 — liegt im Anhang der Meldung]')].join('\n');
+  const f = fenceFor(text);
+  const meta = [`App: ${value.version || '?'}`, `Plattform: ${value.platform || '?'}`, `Sprache: ${value.locale || '?'}`].join(' · ');
+  return `${f}text\n${text}\n${f}\n\n${meta}\nTicket: ${value.ticket}\n${value.proof ? `Prüfwert der geänderten Kopie: ${value.proof}\n` : ''}`;
+}
+
 // ── Echtheit — the proof of a saved report (3375bk, card 0.1.104) ───────────
 //
 // When a person keeps a report, the device builds its FINGERPRINT — SHA-256

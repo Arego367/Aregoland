@@ -3383,6 +3383,7 @@ export default function ChatScreen({
             senderOf={senderOf}
             canBlock={!!target.deviceId && !isBlocked(target.deviceId)}
             onBlocked={() => { if (!isGroup) onBack(); }}
+            onOpenHelp={onOpenHelp}
           />
         );
       })()}

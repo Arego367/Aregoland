@@ -11,9 +11,14 @@
  * the note, and the messages in their original look — each with sender,
  * sender's AL-ID and time to the second. „Jetzt an Aregoland senden" while it
  * is not sent; „Löschen" with the two-stage delete (0.1.8).
+ *
+ * 3384: under the list „Einstellungen fürs Melden" (ReportSettingsPanel), and
+ * on a kept report „Ergänzen" → „Meldung ergänzen": the messages that stay,
+ * the reasons, the note and blocking; a sent report sends the change to us on
+ * its ticket (`postReportAmend`). The report then carries a row „Ergänzt".
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Flag, Send, Trash2, FileText, ShieldCheck, Share2, CheckCircle2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Ban, Flag, Pencil, Send, Settings, Trash2, FileText, ShieldCheck, Share2, CheckCircle2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -24,14 +29,19 @@ import InlineError from "./InlineError";
 import StatusDot from "./StatusDot";
 import { ConfirmDialog } from "./ui/AppDialog";
 import { appLocale } from "@/app/lib/clock-format";
+import TextField from "./TextField";
+import ReportCheckRow from "./ReportCheckRow";
+import ReportSwitchRow from "./ReportSwitchRow";
+import ReportSettingsPanel from "./ReportSettingsPanel";
+import { blockContact, isBlocked } from "@/app/auth/contacts";
 import {
-  checkSavedReport, deleteSavedReport, ensureSavedReportProof, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
+  amendSavedReport, markSavedReportAmendSent, checkSavedReport, deleteSavedReport, ensureSavedReportProof, listSavedReports, markSavedReportSent, savedReportItems, savedReportMedia,
   SAVED_REPORTS_EVENT, type SavedReport, type SavedReportCheck, type SavedReportMessage,
 } from "@/app/lib/saved-reports";
 import {
   hideSupportTicket, loadReportTickets, markSupportTicketRead, supportWhen, SUPPORT_TICKETS_EVENT, type SupportTicket,
 } from "@/app/lib/support-tickets";
-import { postReport, REPORT_REASONS } from "@/app/lib/report-send";
+import { postReport, postReportAmend, REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from "@/app/lib/report-send";
 import { newSupportRequestId } from "@/app/lib/support-message";
 import { buildReportFiles, shareReportFiles } from "@/app/lib/report-share";
 import NoticeBox from "./NoticeBox";
@@ -102,10 +112,23 @@ export default function SavedReportsTab({ onBack, ...slots }: SavedReportsTabPro
   const { t } = useTranslation();
   const entries = useEntries();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
   const contentLine = useContentLine();
   const open = useMemo(() => entries?.find((e) => e.id === openId) ?? null, [entries, openId]);
 
   if (open) return <ReportView entry={open} onBack={() => setOpenId(null)} {...slots} />;
+  if (settings) {
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+        <AppHeader title={t("chat.report.settings")} onBack={() => setSettings(false)} {...slots} />
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
+          <div className="max-w-lg mx-auto">
+            <ReportSettingsPanel onOpenHelp={slots.onOpenHelp} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -143,6 +166,20 @@ export default function SavedReportsTab({ onBack, ...slots }: SavedReportsTabPro
                   />
                 );
               })}
+            </SettingsCard>
+          )}
+          {entries && (
+            <SettingsCard padding="none">
+              <ListRow
+                onClick={() => setSettings(true)}
+                icon={
+                  <span className="shrink-0 w-9 h-9 rounded-lg bg-surface-2 text-fg-muted flex items-center justify-center">
+                    <Settings size={18} aria-hidden="true" />
+                  </span>
+                }
+                label={t("chat.report.settings")}
+                sublabel={t("help.reportSettingsRowSub")}
+              />
             </SettingsCard>
           )}
         </div>
@@ -189,6 +226,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
   const [check, setCheck] = useState<SavedReportCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [sendPage, setSendPage] = useState(false);
+  const [amending, setAmending] = useState(false);
   const ticket = entry.ticket;
   const rep = entry.kind === "saved" ? entry.rep : null;
   const sentAt = rep ? rep.sentAt : entry.at;
@@ -242,6 +280,8 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
     onBack();
   };
 
+  if (amending && rep) return <AmendView rep={rep} onBack={() => setAmending(false)} {...slots} />;
+
   const kv = (k: string, v: string | null | undefined, mono = false) => (
     <div className="grid grid-cols-[7rem_1fr] gap-2 py-1 text-sm">
       <span className="text-fg-muted">{k}</span>
@@ -287,6 +327,9 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
               {kv(t("help.reportSavedAt"), fullTime(rep.savedAt))}
               {kv(t("help.reportReasons"), rep.reasons.map((r) => t(`chat.report.reason.${r}`)).join(", "))}
               {kv(t("help.reportNote"), rep.note)}
+              {rep.amendedAt ? kv(t("help.reportAmended"), rep.amendSentAt
+                ? t("help.reportAmendedSent", { when: fullTime(rep.amendedAt) })
+                : fullTime(rep.amendedAt)) : null}
             </SettingsCard>
           ) : (
             <SettingsCard>
@@ -366,6 +409,12 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                 {t("help.reportSendLater")}
               </Button>
             )}
+            {rep && !rep.page && (
+              <Button variant="secondary" block onClick={() => setAmending(true)}>
+                <Pencil size={18} aria-hidden="true" />
+                {t("help.reportAmend")}
+              </Button>
+            )}
             {rep && rep.sentAt === null && !rep.page && (
               <>
                 <Button block onClick={() => void sendNow()} disabled={busy}>
@@ -419,6 +468,114 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
         finalDescription={t("help.reportDeleteFinal")}
         onConfirm={() => void remove()}
       />
+    </div>
+  );
+}
+
+/**
+ * „Meldung ergänzen" (3384): the window's list (the kept messages, each
+ * un-tickable), the reasons, the note and „… auch blockieren" — title only.
+ * One button: „Änderung speichern", for a sent report „Änderung an uns
+ * senden" (the change goes on the same ticket). A refusal stays under it; the
+ * change itself is kept on the device already.
+ */
+function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => void } & Omit<SavedReportsTabProps, "onBack">) {
+  const { t, i18n } = useTranslation();
+  const [keep, setKeep] = useState<boolean[]>(() => rep.messages.map(() => true));
+  const [reasons, setReasons] = useState<Set<ReportReason>>(() => new Set(rep.reasons));
+  const [note, setNote] = useState(rep.note);
+  const blockOffered = rep.target.kind !== "group" && !!rep.target.deviceId && !isBlocked(rep.target.deviceId);
+  const [block, setBlock] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [requestId] = useState(() => newSupportRequestId());
+  const sent = rep.sentAt !== null && !!rep.ticket;
+  const firstName = rep.target.name.split(" ")[0];
+
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    setRefusal(null);
+    const next = await amendSavedReport(rep.id, { reasons: REPORT_REASONS.filter((r) => reasons.has(r)), note, keep }).catch(() => null);
+    if (!next) {
+      setRefusal(t("chat.report.refusalSave"));
+      setBusy(false);
+      return;
+    }
+    if (block && blockOffered) blockContact(rep.target.deviceId!);
+    if (sent) {
+      const r = await postReportAmend({
+        ticket: rep.ticket!, target: rep.target, reasons: next.reasons, note: next.note,
+        messages: next.messages, locale: i18n.language, requestId, proof: next.proof?.fingerprint ?? null,
+      });
+      if (!r.ok) {
+        setRefusal(r.reason === "too-long" ? t("chat.report.refusalTooLong") : r.reason === "rate-limited" ? t("chat.report.refusalLimit") : t("chat.report.refusalOffline"));
+        setBusy(false);
+        return;
+      }
+      await markSavedReportAmendSent(rep.id).catch(() => undefined);
+    }
+    setBusy(false);
+    onBack();
+  };
+
+  const toggleReason = (r: ReportReason) => setReasons((s) => {
+    const n = new Set(s);
+    if (n.has(r)) n.delete(r); else n.add(r);
+    return n;
+  });
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader title={t("help.reportAmendTitle")} onBack={onBack} {...slots} />
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
+        <div className="max-w-lg mx-auto flex flex-col gap-5">
+          {rep.messages.length > 0 && (
+            <section>
+              <p className="text-sm font-semibold text-fg mb-2">{t("chat.report.messagesLabel")}</p>
+              <div className="flex flex-col gap-1.5">
+                {rep.messages.map((m, i) => (
+                  <ReportCheckRow key={i} on={keep[i]} onToggle={() => setKeep((k) => k.map((v, j) => (j === i ? !v : v)))}>
+                    <span className="break-words">
+                      <b>{m.mine ? t("chat.report.you") : m.name}:</b> {m.kind === "text" ? m.text : [t(`chat.report.kind.${m.kind}`), m.kind !== "voice" ? m.text : ""].filter(Boolean).join(" · ")}
+                    </span>
+                  </ReportCheckRow>
+                ))}
+              </div>
+            </section>
+          )}
+          <section>
+            <p className="text-sm font-semibold text-fg mb-2">
+              {t("chat.report.reasonsLabel")} <span className="font-normal text-fg-muted">{t("chat.report.reasonsHint")}</span>
+            </p>
+            <div className="flex flex-col gap-1.5" role="group" aria-label={t("chat.report.reasonsLabel")}>
+              {REPORT_REASONS.map((r) => (
+                <ReportCheckRow key={r} on={reasons.has(r)} onToggle={() => toggleReason(r)}>{t(`chat.report.reason.${r}`)}</ReportCheckRow>
+              ))}
+            </div>
+            {reasons.has("threat") && (
+              <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+                <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
+              </NoticeBox>
+            )}
+          </section>
+          <TextField form="multiline" rows={3} label={t("chat.report.noteLabel")} value={note} onChange={setNote} maxLength={REPORT_NOTE_MAX} />
+          {blockOffered && (
+            <ReportSwitchRow on={block} onToggle={() => setBlock((b) => !b)} icon={<Ban size={18} />} tone="danger" label={t("chat.report.alsoBlock", { name: firstName })} />
+          )}
+          <div className="flex flex-col gap-2 pt-2">
+            <Button block onClick={() => void save()} disabled={busy}>
+              {sent ? <Send size={18} aria-hidden="true" /> : null}
+              {sent ? t("help.reportAmendSend") : t("help.reportAmendSave")}
+            </Button>
+            <InlineError>{refusal}</InlineError>
+            <Button variant="ghost" block onClick={onBack} disabled={busy}>
+              <ArrowLeft size={18} aria-hidden="true" />
+              {t("common.back")}
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

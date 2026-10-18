@@ -12,6 +12,12 @@ import { test, expect } from '@playwright/test';
  *   * the confirmation replaces the form; „auch blockieren" blocks only after
  *     the report stands;
  *   * the chat's ⋮ menu carries „Melden" and opens the window.
+ *
+ * 3384 — quick first: the window opens with only the quote and the buttons;
+ * one tap sends with the defaults of „Einstellungen fürs Melden"; the pencil
+ * opens the whole window (gear, title-only switch rows that keep their full
+ * height at 390×844); no PIN is ever asked for a first time; „Ergänzen" on a
+ * kept report, and a sent one sends the change on its ticket.
  */
 type Sent = { target: { kind: string; name: string; deviceId?: string }; reasons: string[]; note: string; messages: Array<{ text: string; reported: boolean; mine: boolean }> };
 
@@ -20,6 +26,12 @@ async function mountSheet(page: import('@playwright/test').Page, canBlock = true
     const m = await import('/tests/report-sheet.mount.ts');
     await m.mountSheet({ canBlock: b, withPhoto: p });
   }, [canBlock, withPhoto] as const);
+}
+
+/** The pencil: from the quick view into the whole window (3384). */
+async function openFull(page: import('@playwright/test').Page) {
+  await page.getByRole('dialog').getByRole('button', { name: 'Meldung bearbeiten' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Einstellungen fürs Melden' })).toBeVisible();
 }
 
 test('nothing required: one tap sends the message and the 5 before it', async ({ page }) => {
@@ -32,16 +44,12 @@ test('nothing required: one tap sends the message and the 5 before it', async ({
   await mountSheet(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Nachricht melden', { exact: true })).toBeVisible();
+  // 3384: the quick view — the quote and the buttons, nothing to tick, no „Alles unten ist freiwillig.".
   await expect(dialog.getByText('Du bist dumm')).toBeVisible();
-  const checks = dialog.getByRole('checkbox');
-  // 5 earlier messages + 6 reasons.
-  await expect(checks).toHaveCount(11);
-  for (let i = 0; i < 5; i++) await expect(checks.nth(i)).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByText('Diese Nachricht und 5 weitere gehen lesbar an uns.', { exact: false })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Ältere Nachrichten zeigen (3)' }).click();
-  await expect(checks).toHaveCount(14);
-  await expect(checks.nth(0)).toHaveAttribute('aria-checked', 'false');
-  // The footer is in view without scrolling.
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
+  await expect(dialog.getByText('Alles unten ist freiwillig.', { exact: false })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Meldung bearbeiten' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Meldung senden' })).toBeInViewport();
   await dialog.getByRole('button', { name: 'Meldung senden' }).click();
   await expect(dialog.getByText('Danke. Deine Meldung ist bei uns.')).toBeVisible();
@@ -53,6 +61,78 @@ test('nothing required: one tap sends the message and the 5 before it', async ({
   expect(sent[0].messages.filter((m) => m.reported).map((m) => m.text)).toEqual(['Du bist dumm']);
 });
 
+test('the pencil opens the whole window: 5 ticked, older on demand, title-only rows at full height', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await mountSheet(page);
+  await openFull(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Alles unten ist freiwillig.', { exact: false })).toBeVisible();
+  const checks = dialog.getByRole('checkbox');
+  // 5 earlier messages + 6 reasons.
+  await expect(checks).toHaveCount(11);
+  for (let i = 0; i < 5; i++) await expect(checks.nth(i)).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByText('Diese Nachricht und 5 weitere gehen lesbar an uns.', { exact: false })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Ältere Nachrichten zeigen (3)' }).click();
+  await expect(checks).toHaveCount(14);
+  await expect(checks.nth(0)).toHaveAttribute('aria-checked', 'false');
+  // The explaining lines went to the manual (3384ab).
+  await expect(dialog.getByText('Kann dir dann nicht mehr schreiben oder anrufen.')).toHaveCount(0);
+  // 3384v: in the scroll column the switch rows keep their content's height — nothing runs over their
+  // border — also with the text enlarged (system font scaling makes a row taller than its 56 px minimum).
+  for (const scale of ['100%', '150%']) {
+    await page.evaluate((v) => { document.documentElement.style.fontSize = v; }, scale);
+    for (const name of [/Für mich speichern/, /Jonas auch blockieren/]) {
+      const row = dialog.getByRole('switch', { name });
+      const fits = await row.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [...el.querySelectorAll('span')].every((c) => { const b = c.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; }) && r.height >= 56;
+      });
+      expect(fits, `${name} at ${scale}`).toBe(true);
+    }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  // The footer is in view without scrolling; „Abbrechen" goes back to the quick view.
+  await expect(dialog.getByRole('button', { name: 'Meldung senden' })).toBeInViewport();
+  await dialog.locator('footer').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Meldung bearbeiten' })).toBeVisible();
+});
+
+test('„Einstellungen fürs Melden" from the gear: switched off, the quick send takes nothing before and keeps no copy', async ({ page }) => {
+  const sent: Sent[] = [];
+  await page.route('**/support/report', async (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: 'f'.repeat(32) }) });
+  });
+  await page.goto('/');
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
+  await mountSheet(page);
+  await openFull(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Einstellungen fürs Melden' }).click();
+  await expect(dialog.getByText('Einstellungen fürs Melden')).toBeVisible();
+  const keep = dialog.getByRole('switch', { name: 'Für mich speichern' });
+  const earlier = dialog.getByRole('switch', { name: 'Nachrichten davor mitschicken' });
+  const pin = dialog.getByRole('switch', { name: 'PIN für „Weitere Anliegen“' });
+  await expect(keep).toHaveAttribute('aria-checked', 'true');
+  await expect(earlier).toHaveAttribute('aria-checked', 'true');
+  await expect(pin).toHaveAttribute('aria-checked', 'false');
+  await keep.click();
+  await earlier.click();
+  // Back in the window, what was changed there holds for this report too.
+  await dialog.getByRole('button', { name: 'Zurück' }).click();
+  await expect(dialog.getByRole('switch', { name: /Für mich speichern/ })).toHaveAttribute('aria-checked', 'false');
+  for (let i = 0; i < 5; i++) await expect(dialog.getByRole('checkbox').nth(i)).toHaveAttribute('aria-checked', 'false');
+  // A new opening starts from the settings — the quick send sends only the message.
+  await mountSheet(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Meldung senden' }).click();
+  await expect(page.getByRole('dialog').getByText('Danke. Deine Meldung ist bei uns.')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Dort kannst du sie auch noch ergänzen.')).toHaveCount(0);
+  expect(sent[0].messages.map((m) => m.text)).toEqual(['Du bist dumm']);
+  expect(await page.evaluate(async () => (await import('/src/app/lib/saved-reports.ts')).listSavedReports().then((l) => l.length))).toBe(0);
+});
+
 test('reasons: several at once, 110/112 with „Drohung", note and block go along', async ({ page }) => {
   const sent: Sent[] = [];
   await page.route('**/support/report', async (route) => {
@@ -61,6 +141,7 @@ test('reasons: several at once, 110/112 with „Drohung", note and block go alon
   });
   await page.goto('/');
   await mountSheet(page);
+  await openFull(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: 'Mobbing' }).click();
   await expect(dialog.getByText('Ruf sofort 110')).toHaveCount(0);
@@ -80,6 +161,7 @@ test('a refused send says so under the button and blocks nobody', async ({ page 
   await page.route('**/support/report', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"support_unreachable"}' }));
   await page.goto('/');
   await mountSheet(page);
+  await openFull(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('switch', { name: /Jonas auch blockieren/ }).click();
   await dialog.getByRole('button', { name: 'Meldung senden' }).click();
@@ -101,7 +183,7 @@ test('the chat ⋮ menu carries „Melden" and opens the window', async ({ page 
   await expect(page.getByRole('dialog').getByText('Testkontakt melden')).toBeVisible();
 });
 
-test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht gesendet", sends later, deletes in two steps', async ({ page }) => {
+test('„Meldung speichern" keeps it; without lock or PIN it opens at once, waits „Noch nicht gesendet", sends later, deletes in two steps', async ({ page }) => {
   const sent: Sent[] = [];
   const proofs: Array<{ fingerprint: string; signature: string }> = [];
   await page.route('**/support/report-proof', async (route) => {
@@ -116,17 +198,17 @@ test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht ge
   await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
   await mountSheet(page);
   let dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('switch', { name: /Für mich speichern/ })).toHaveAttribute('aria-checked', 'true');
   await dialog.getByRole('button', { name: 'Meldung speichern' }).click();
   await expect(dialog.getByText('Gespeichert. Noch nichts ging an uns.')).toBeVisible();
+  await expect(dialog.getByText('jederzeit ergänzen oder an uns senden', { exact: false })).toBeVisible();
+  // No lock, no PIN: the line about asking for one is not there (3384).
+  await expect(dialog.getByText('Zum Öffnen fragt die App', { exact: false })).toHaveCount(0);
   expect(sent).toHaveLength(0);
 
   await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
   const host = page.locator('#report-host');
-  await expect(host.getByText('Lege eine PIN fest', { exact: false })).toBeVisible();
-  await host.getByLabel('PIN', { exact: true }).fill('123456');
-  await host.getByLabel('PIN wiederholen').fill('123456');
-  await host.getByRole('button', { name: 'PIN festlegen' }).click();
+  // 3384 (Q280): no PIN is asked for a first time — the list opens at once.
+  await expect(host.getByLabel('PIN', { exact: true })).toHaveCount(0);
   await expect(host.getByText('Meldung: Jonas Bauer')).toBeVisible();
   await expect(host.getByText('Noch nicht gesendet')).toBeVisible();
   await expect(host.getByText('6 Nachrichten', { exact: false })).toBeVisible();
@@ -156,32 +238,58 @@ test('„Meldung speichern" keeps it; behind a new PIN it waits „Noch nicht ge
   await expect(host.getByText('Hier liegt nichts mehr.')).toBeVisible();
 });
 
-test('with the toggle on, a sent report is kept with its ticket; the PIN then asks', async ({ page }) => {
+test('a sent report is kept with its ticket; a PIN set under the settings then asks; „Ergänzen" sends the change on the ticket', async ({ page }) => {
   await page.route('**/support/report', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ticket: 'd'.repeat(32) }) }));
+  const amends: Array<Record<string, unknown>> = [];
+  await page.route('**/support/report-amend', async (route) => {
+    amends.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
   await page.goto('/');
   await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.clearSaved(); });
   await mountSheet(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Meldung senden' }).click();
   await expect(dialog.getByText('Eine Kopie mit allen Fotos', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('Dort kannst du sie auch noch ergänzen.')).toBeVisible();
   await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
   const host = page.locator('#report-host');
+  // The PIN only as a switch on „Einstellungen fürs Melden" (Q280).
+  await host.getByRole('button', { name: /Einstellungen fürs Melden/ }).click();
+  await host.getByRole('switch', { name: 'PIN für „Weitere Anliegen“' }).click();
+  await expect(host.getByText('Mindestens 6 Ziffern.')).toBeVisible();
+  await host.getByLabel('PIN', { exact: true }).fill('123456');
+  await host.getByLabel('PIN wiederholen').fill('123456');
+  await host.getByRole('button', { name: 'PIN festlegen' }).click();
+  await expect(host.getByRole('switch', { name: 'PIN für „Weitere Anliegen“' })).toHaveAttribute('aria-checked', 'true');
+  // Set once the fields fold away (the PIN is derived first, PBKDF2).
+  await expect(host.getByText('Mindestens 6 Ziffern.')).toHaveCount(0);
+  await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
   const pinField = host.getByLabel('PIN', { exact: true });
-  await expect(pinField).toBeVisible();
-  // the PIN of the test before stands on this origin — or none: set one either way
-  if (await host.getByLabel('PIN wiederholen').count()) {
-    await pinField.fill('123456');
-    await host.getByLabel('PIN wiederholen').fill('123456');
-    await host.getByRole('button', { name: 'PIN festlegen' }).click();
-  } else {
-    await pinField.fill('000000');
-    await host.getByRole('button', { name: 'Entsperren' }).click();
-    await expect(host.getByText('Falsche PIN', { exact: false })).toBeVisible();
-    await pinField.fill('123456');
-    await host.getByRole('button', { name: 'Entsperren' }).click();
-  }
+  await pinField.fill('000000');
+  await host.getByRole('button', { name: 'Entsperren' }).click();
+  await expect(host.getByText('Falsche PIN', { exact: false })).toBeVisible();
+  await pinField.fill('123456');
+  await host.getByRole('button', { name: 'Entsperren' }).click();
   await expect(host.getByText('Meldung: Jonas Bauer')).toBeVisible();
   await expect(host.getByText('Gesendet', { exact: true })).toBeVisible();
+
+  // „Ergänzen" on the sent report: reasons, note, one message less — „Änderung an uns senden".
+  await host.getByText('Meldung: Jonas Bauer').click();
+  await host.getByRole('button', { name: 'Ergänzen' }).click();
+  await expect(host.getByText('Meldung ergänzen')).toBeVisible();
+  await host.getByRole('checkbox', { name: 'Beleidigung oder Belästigung' }).click();
+  await host.getByLabel('Möchtest du noch etwas sagen? (freiwillig)').fill('Seit Wochen.');
+  await host.getByRole('checkbox', { name: /Nachricht 4/ }).click();
+  await host.getByRole('button', { name: 'Änderung an uns senden' }).click();
+  await expect(host.getByText('Ergänzt', { exact: true })).toBeVisible();
+  await expect(host.getByText(/· an uns gesendet$/)).toBeVisible();
+  expect(amends).toHaveLength(1);
+  expect(amends[0].ticket).toBe('d'.repeat(32));
+  expect(amends[0].reasons).toEqual(['insult']);
+  expect(amends[0].note).toBe('Seit Wochen.');
+  expect((amends[0].messages as Array<{ text: string }>).map((m) => m.text)).toEqual(['Nachricht 5', 'Nachricht 6', 'Nachricht 7', 'Nachricht 8', 'Du bist dumm']);
+  expect(amends[0]).not.toHaveProperty('media');
 });
 
 test('with an app lock the gate is that lock, titled „Weitere Anliegen", with a way back', async ({ page }) => {
@@ -212,7 +320,9 @@ test('Hilfe › „Meine Anliegen": no row without a report, one plain row „We
   await expect(row).not.toContainText(/\d/);
   await row.click();
   await expect(host.getByText('Weitere Anliegen').first()).toBeVisible();
-  await expect(host.getByLabel('PIN', { exact: true })).toBeVisible();
+  // 3384: without lock or PIN no PIN is asked — the list stands at once.
+  await expect(host.getByLabel('PIN', { exact: true })).toHaveCount(0);
+  await expect(host.getByText('Meldung: Jonas Bauer')).toBeVisible();
 });
 
 test('„Als Datei teilen": a PDF and a ZIP with the original photo, the text and the proof', async ({ page }) => {
@@ -224,13 +334,6 @@ test('„Als Datei teilen": a PDF and a ZIP with the original photo, the text an
   await expect(page.getByRole('dialog').getByText('Gespeichert. Noch nichts ging an uns.')).toBeVisible();
   await page.evaluate(async () => { const m = await import('/tests/report-sheet.mount.ts'); await m.mountMore(); });
   const host = page.locator('#report-host');
-  const pin = host.getByLabel('PIN', { exact: true });
-  if (await host.getByLabel('PIN wiederholen').count()) {
-    await pin.fill('123456'); await host.getByLabel('PIN wiederholen').fill('123456');
-    await host.getByRole('button', { name: 'PIN festlegen' }).click();
-  } else {
-    await pin.fill('123456'); await host.getByRole('button', { name: 'Entsperren' }).click();
-  }
   await host.getByText('Meldung: Jonas Bauer').click();
   await expect(host.getByRole('img', { name: 'Foto' })).toBeVisible();
   const downloads: import('@playwright/test').Download[] = [];

@@ -63,7 +63,7 @@ const forgejo = createServer((req, res) => {
       res.end('{}');
       return;
     }
-    issues.push(JSON.parse(buf.toString('utf8')));
+    issues.push({ ...JSON.parse(buf.toString('utf8')), _url: req.url });
     res.writeHead(201, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ number: issues.length }));
   });
@@ -253,6 +253,33 @@ try {
     eq((await send('/support/report-proof', bad, { fingerprint: fpO, signature: await sigBad(reportProofSignedString(bad.id, fpO)), public_key_jwk: bad.jwk })).status, 200, 'confirmed for the other');
     await send('/support/report', me, { ...other, proof: fpO });
     truthy(issues.at(-1).body.includes(`aber bestätigt für eine andere AL-ID (${alIds[bad.id]}), nicht für die meldende`), issues.at(-1).body);
+  });
+
+  await check('3384: a change of a sent report goes on the same issue, once per change, only for its own reporter', async () => {
+    const body = {
+      target: { kind: 'person', name: 'Me', deviceId: me.id }, reasons: ['spam'], note: 'erst',
+      messages: [{ at: 1000, name: 'Me', deviceId: me.id, kind: 'photo', file: 'medien/1.jpg' }, { at: 2000, name: 'Me', deviceId: me.id, kind: 'text', text: 'hallo' }],
+      media: tinyZip().toString('base64'),
+    };
+    const r = await send('/support/report', bad, body, 'f'.repeat(32));
+    eq(r.status, 200, 'the report');
+    const { ticket, issue } = await r.json();
+    const amend = { ticket, target: body.target, reasons: ['spam', 'threat'], note: 'jetzt mehr', messages: [{ at: 1000, name: 'Me', deviceId: me.id, kind: 'photo' }] };
+    const before = issues.length;
+    eq((await send('/support/report-amend', bad, amend, '1'.repeat(32))).status, 200, 'the change');
+    eq(issues.length, before + 1, 'one comment');
+    const c = issues.at(-1);
+    truthy(c._url.endsWith(`/issues/${issue}/comments`), `on the report's issue: ${c._url}`);
+    truthy(c.body.includes('Ergänzung der meldenden Person') && c.body.includes('Drohung') && c.body.includes('jetzt mehr'), c.body);
+    truthy(c.body.includes('[Foto — liegt im Anhang der Meldung]') && !c.body.includes('hallo'), c.body);
+    truthy(c.body.includes(`Ticket: ${ticket}`), 'the ticket line');
+    eq((await send('/support/report-amend', bad, amend, '1'.repeat(32))).status, 200, 'the same change again');
+    eq(issues.length, before + 1, 'a retry writes no second comment');
+    eq((await send('/support/report-amend', me, amend, '2'.repeat(32))).status, 404, 'another person\'s report');
+    eq((await send('/support/report-amend', bad, { ...amend, ticket: 'e'.repeat(32) }, '3'.repeat(32))).status, 404, 'an unknown ticket');
+    eq((await send('/support/report-amend', bad, { ...amend, media: tinyZip().toString('base64') }, '4'.repeat(32))).status, 400, 'no media with a change');
+    eq((await send('/support/report-amend', null, amend, '5'.repeat(32))).status, 401, 'no session');
+    eq(issues.length, before + 1, 'no refusal wrote anything');
   });
 } catch (err) {
   fail++;

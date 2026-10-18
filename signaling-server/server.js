@@ -132,7 +132,7 @@ import {
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
-import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
+import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
@@ -23921,6 +23921,66 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (key) supportInFlight.delete(key);
     }
     return reply(result.status, result.body);
+  }
+
+  // ── POST /support/report-amend — „Meldung ergänzen" (3384, card 0.1.104) ──
+  // A change of a SENT report goes to us on the same ticket: a comment on the
+  // report's issue with the reasons, note and messages as they stand now
+  // (readReportAmend / reportAmendBody). Whose report: the proven caller's
+  // account devices on the ticket's row (kind 'report'); a ticket whose row
+  // went is no longer ours to change (404). Header `x-support-request`: the
+  // change's own id — a retry writes no second comment (kept in
+  // `followup_req`, which a report's row has no other use for). Brakes: the
+  // address and the report ones per device, and the global one.
+  if (req.method === 'POST' && req.url === '/support/report-amend') {
+    const reply = (status, body) => {
+      if (!req.complete) req.resume();
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
+    if (!ipSlot) return reply(429, { error: 'rate_limited' });
+    const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
+    if (!SUPPORT_FORGEJO.token) return refuseFree(503, { error: 'support_not_configured' });
+    const alId = currentAlId(deviceId, 'person');
+    if (!alId) return refuseFree(403, { error: 'no_al_id' });
+    const requestId = readSupportRequestId(req.headers['x-support-request']);
+    if (!requestId) return refuseFree(400, { error: 'invalid_request_id' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req, 4 * 1024 * 1024)); } catch { return refuseFree(400, { error: 'invalid_json' }); }
+    const read = readReportAmend(payload);
+    payload = null;
+    if (!read.ok) return refuseFree(400, { error: read.error });
+    const owners = supportOwnerDevices(deviceId);
+    const row = db.exec(`SELECT issue, followup_req FROM support_tickets WHERE ticket = ? AND kind = 'report' AND ${owners.sql}`, [read.value.ticket, ...owners.params])[0]?.values[0] ?? null;
+    if (!row || row[0] === null) return refuseFree(404, { error: 'report_unknown' });
+    if (row[1] === requestId) return refuseFree(200, { ok: true });
+    const slots = [];
+    for (const [map, key, lim] of [
+      [reportDeviceRateLimit, deviceId, REPORT_LIMITS.perDevice],
+      [reportDeviceDayRateLimit, deviceId, REPORT_LIMITS.perDeviceDay],
+      [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
+    ]) {
+      const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
+      if (!slot) {
+        for (const x of slots) x.release();
+        return refuseFree(429, { error: 'rate_limited' });
+      }
+      slots.push(slot);
+    }
+    const issue = row[0];
+    const resolveAlId = (id) => (isDeviceIdForm(id) ? currentAlId(id, 'person') : null);
+    const made = await createSupportComment({ ...SUPPORT_FORGEJO, issue, body: reportAmendBody(read.value, resolveAlId), timeoutMs: 30_000 });
+    if (!made.ok) {
+      for (const x of slots) x.release();
+      console.warn(`[report] change not written to issue #${issue}: ${made.error}`);
+      return reply(502, { error: made.error });
+    }
+    try { db.run(`UPDATE support_tickets SET followup_req = ? WHERE ticket = ?`, [requestId, read.value.ticket]); } catch {}
+    console.log(`[report] change on issue #${issue}`);
+    return reply(200, { ok: true });
   }
 
   // ── POST /support/diagnostics — a diagnostics report (2166, rebuilt 3329af)

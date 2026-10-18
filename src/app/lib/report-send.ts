@@ -263,3 +263,52 @@ export async function sendReport(input: {
   const items = await reportItems(input.messages);
   return postReport({ ...input, items });
 }
+
+/**
+ * 3384 — „Änderung an uns senden": the change of a sent report goes to us on
+ * the SAME ticket (signaling writes it as a comment on the report's issue).
+ * It carries the reasons and note as they are now and which messages stay —
+ * their media already lie with the report, so none travels again.
+ * `requestId` stays the same while the same change is retried.
+ */
+export async function postReportAmend(input: {
+  ticket: string;
+  target: ReportTarget;
+  reasons: ReadonlyArray<ReportReason>;
+  note: string;
+  messages: ReadonlyArray<{ mine: boolean; name: string; deviceId: string | null; at: number; kind: ReportKindWord; text: string; reported: boolean }>;
+  locale: string;
+  requestId: string;
+  proof?: string | null;
+}): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure | "too-long" | "unknown" }> {
+  const token = getSessionToken();
+  if (!token) return { ok: false, reason: "no-session" };
+  if (input.note.trim().length > REPORT_NOTE_MAX) return { ok: false, reason: "too-long" };
+  const edition = await getEditionInfo().catch(() => null);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/support/report-amend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": input.requestId },
+      body: JSON.stringify({
+        ticket: input.ticket,
+        target: { kind: input.target.kind, name: input.target.name, ...(input.target.deviceId ? { deviceId: input.target.deviceId } : {}) },
+        reasons: input.reasons,
+        note: input.note.trim(),
+        messages: input.messages.map((m) => ({ mine: m.mine, name: m.name, deviceId: m.deviceId, at: m.at, kind: m.kind, text: m.text, reported: m.reported })),
+        ...(input.proof ? { proof: input.proof } : {}),
+        version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
+        platform: edition?.system ?? (edition ? "" : "web"),
+        locale: input.locale,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+  if (res.ok) return { ok: true };
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  if (res.status === 404) return { ok: false, reason: "unknown" };
+  const r = supportResultFromResponse(res.status, body?.error, undefined, undefined, undefined);
+  return r.ok ? { ok: true } : r;
+}

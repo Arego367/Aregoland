@@ -1,11 +1,13 @@
 /**
  * The PIN in front of „Weitere Anliegen" when this device has no app lock
  * (3375bj, card 0.1.104). With an app lock the place asks that lock (PIN or
- * fingerprint); without one it asks once for a PIN of its own — only for this
- * place, the app keeps opening as before. Stored like the app-lock PIN:
+ * fingerprint); without one it asks a PIN of its own only when the person
+ * switched one on under „Einstellungen fürs Melden" (3384, Aras Q280: no PIN
+ * is ever pressed on anyone) — only for this place, the app keeps opening as
+ * before. Stored like the app-lock PIN:
  * PBKDF2-SHA-256 over the digits, never the digits.
  */
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 
 const PIN_KEY = localKey("aregoland_reports_pin", {
   stays: "secret",
@@ -58,4 +60,9 @@ export async function verifyReportsPin(pin: string): Promise<boolean> {
   let diff = 0;
   for (let i = 0; i < got.length; i++) diff |= got[i] ^ want[i];
   return diff === 0;
+}
+
+/** „PIN für „Weitere Anliegen"" switched off: the PIN goes, the place opens without one. */
+export function clearReportsPin(): void {
+  dropLocal(PIN_KEY);
 }

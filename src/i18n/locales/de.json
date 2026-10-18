@@ -1630,7 +1630,6 @@
       "dangerBody": "Ruf sofort 110 (Polizei) oder 112. Wir lesen deine Meldung, aber nicht sofort.",
       "noteLabel": "Möchtest du noch etwas sagen? (freiwillig)",
       "alsoBlock": "{{name}} auch blockieren",
-      "alsoBlockHint": "Kann dir dann nicht mehr schreiben oder anrufen.",
       "send": "Meldung senden",
       "sending": "Wird gesendet …",
       "refusalOffline": "Server nicht erreichbar. Bitte versuche es später. Speichern geht trotzdem.",
@@ -1651,13 +1650,18 @@
       },
       "keep": "Für mich speichern",
       "keepHint": "Mit allen Fotos, Sprachnachrichten und Videos, unterschrieben, unter Hilfe › Meine Anliegen › Weitere Anliegen. Bleibt, auch wenn {{name}} löscht.",
-      "keepHintGroup": "Mit allen Fotos, Sprachnachrichten und Videos, unterschrieben, unter Hilfe › Meine Anliegen › Weitere Anliegen. Bleibt, auch wenn jemand in der Gruppe löscht.",
       "save": "Meldung speichern",
       "refusalSave": "Speichern ging nicht. Auf diesem Gerät ist vielleicht kein Platz mehr.",
       "sentCopy": "Eine Kopie mit allen Fotos, Sprachnachrichten und Videos liegt dort auch.",
       "savedTitle": "Gespeichert. Noch nichts ging an uns.",
       "savedWhere": "Du findest die Meldung unter Hilfe › Meine Anliegen › Weitere Anliegen und kannst sie dort jederzeit an uns senden.",
-      "savedLock": "Zum Öffnen fragt die App nach deiner PIN oder deinem Fingerabdruck."
+      "savedLock": "Zum Öffnen fragt die App nach deiner PIN oder deinem Fingerabdruck.",
+      "introQuick": "Geht direkt an das Aregoland-Team. {{name}} erfährt nicht, dass du gemeldet hast.",
+      "introQuickGroup": "Geht direkt an das Aregoland-Team. Niemand in der Gruppe erfährt, dass du gemeldet hast.",
+      "edit": "Meldung bearbeiten",
+      "settings": "Einstellungen fürs Melden",
+      "sentAmendable": "Dort kannst du sie auch noch ergänzen.",
+      "savedWhereAmend": "Du findest die Meldung unter Hilfe › Meine Anliegen › Weitere Anliegen und kannst sie dort jederzeit ergänzen oder an uns senden."
     }
   },
   "people": {
@@ -7172,7 +7176,6 @@
     },
     "moreRequests": "Weitere Anliegen",
     "moreRequestsLock": "Bestätige dich, um sie zu öffnen.",
-    "moreRequestsPinNew": "Lege eine PIN fest (mindestens 6 Ziffern). Sie schützt nur diese Stelle.",
     "moreRequestsPin": "PIN",
     "moreRequestsPinAgain": "PIN wiederholen",
     "moreRequestsPinSet": "PIN festlegen",
@@ -7238,7 +7241,17 @@
     "reportCheckUnknownTitle": "Uns unbekannt.",
     "reportCheckUnknownBody": "Zu dieser Meldung liegt bei uns kein Prüfwert.",
     "reportCheckFileHint": "Wer die Datei aus „Als Datei teilen“ hat, prüft sie selbst auf aregoland.eu/echtheit.",
-    "reportSendLater": "Jetzt senden …"
+    "reportSendLater": "Jetzt senden …",
+    "reportSettingsRowSub": "Was beim schnellen Melden mitgeht",
+    "reportSettingsPin": "PIN für „Weitere Anliegen“",
+    "reportSettingsPinMin": "Mindestens 6 Ziffern.",
+    "reportSettingsMore": "Mehr zum Melden",
+    "reportAmend": "Ergänzen",
+    "reportAmendTitle": "Meldung ergänzen",
+    "reportAmendSave": "Änderung speichern",
+    "reportAmendSend": "Änderung an uns senden",
+    "reportAmended": "Ergänzt",
+    "reportAmendedSent": "{{when}} · an uns gesendet"
   },
   "menschen": {
     "title": "Menschen",

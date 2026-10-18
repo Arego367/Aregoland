@@ -16,17 +16,28 @@
  * „Für mich speichern" (on by default) keeps the report on this device with
  * every original (saved-reports.ts, 3375bj); „Meldung speichern" keeps it
  * without sending — to send later from „Weitere Anliegen", or never.
+ *
+ * QUICK FIRST (3384, Aras 3384w): the window opens with only the buttons —
+ * and, for a reported message, its quote. „Meldung senden" there sends with
+ * the defaults of „Einstellungen fürs Melden" (report-settings.ts): the
+ * message and the 5 before it, a copy kept. The pencil beside it opens the
+ * whole window as described above; its gear opens those settings, its
+ * „Abbrechen" goes back to the quick view.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Ban, CheckCircle2, Flag, Lock, Send, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Flag, Lock, Pencil, Send, Settings, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
 import InlineError from "@/app/components/InlineError";
 import TextField from "@/app/components/TextField";
-import { ToggleTrack } from "@/app/components/Toggle";
 import ReportCheckRow from "@/app/components/ReportCheckRow";
+import ReportSwitchRow from "@/app/components/ReportSwitchRow";
+import ReportSettingsPanel from "@/app/components/ReportSettingsPanel";
+import { loadReportSettings, type ReportSettings } from "@/app/lib/report-settings";
+import { isAppLockActive } from "@/app/auth/app-lock";
+import { hasReportsPin } from "@/app/auth/reports-pin";
 import type { StoredMessage } from "@/app/lib/chats";
 import { blockContact } from "@/app/auth/contacts";
 import { newSupportRequestId } from "@/app/lib/support-message";
@@ -58,7 +69,12 @@ export interface ReportSheetProps {
   canBlock: boolean;
   /** After blocking from here — the chat leaves, as „Blockieren" in the menu does. */
   onBlocked?: () => void;
+  /** To the manual from „Einstellungen fürs Melden" (its „Mehr zum Melden"); without it the link is not shown. */
+  onOpenHelp?: () => void;
 }
+
+/** What the window shows while it is a form: the quick view, the whole window, or its settings. */
+type View = "quick" | "full" | "settings";
 
 type Phase =
   | { kind: "form" }
@@ -77,8 +93,21 @@ function useMessageLine() {
   };
 }
 
+/** The reported message as a quote — the quick view keeps it (Q279), the whole window too. */
+function QuoteBox({ label, who, text }: { label: string; who: string | null; text: string }) {
+  return (
+    <div className="rounded-lg border-s-4 border-danger bg-surface-2 px-3 py-2">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">{label}</p>
+      <p className="text-sm text-fg mt-0.5 break-words">
+        {who && <b>{who}: </b>}
+        {text}
+      </p>
+    </div>
+  );
+}
+
 export default function ReportSheet(props: ReportSheetProps) {
-  const { open, onClose, target, firstName, history, reported, senderOf, canBlock, onBlocked } = props;
+  const { open, onClose, target, firstName, history, reported, senderOf, canBlock, onBlocked, onOpenHelp } = props;
   const { t, i18n } = useTranslation();
   const line = useMessageLine();
 
@@ -97,6 +126,9 @@ export default function ReportSheet(props: ReportSheetProps) {
   const [block, setBlock] = useState(false);
   const [keep, setKeep] = useState(true);
   const [phase, setPhase] = useState<Phase>({ kind: "form" });
+  const [view, setView] = useState<View>("quick");
+  // The settings as they stood when the gear was tapped — what changed there is taken over on the way back.
+  const settingsBefore = useRef<ReportSettings | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   // The same report retried keeps its id: a retry after a timeout gets the ticket that stands.
   const requestId = useRef(newSupportRequestId());
@@ -105,16 +137,21 @@ export default function ReportSheet(props: ReportSheetProps) {
   // 3375bk — the kept copy's fingerprint goes with the report, so we can say it is unchanged.
   const savedProof = useRef<string | null>(null);
 
-  // Every opening starts fresh: the 5 before a reported message ticked, nothing else.
+  /** The 5 before a reported message, when the settings send them along. */
+  const defaultTicks = (s: ReportSettings) => new Set(reported && s.sendEarlier ? earlier.slice(-EARLIER_TICKED).map((m) => m.id) : []);
+
+  // Every opening starts fresh from the settings, in the quick view.
   useEffect(() => {
     if (!open) return;
-    setTicked(new Set(reported ? earlier.slice(-EARLIER_TICKED).map((m) => m.id) : []));
+    const s = loadReportSettings();
+    setTicked(defaultTicks(s));
     setShowAll(false);
     setReasons(new Set());
     setNote("");
     setBlock(false);
-    setKeep(true);
+    setKeep(s.keepCopy);
     setPhase({ kind: "form" });
+    setView("quick");
     setRefusal(null);
     requestId.current = newSupportRequestId();
     savedId.current = null;
@@ -230,6 +267,19 @@ export default function ReportSheet(props: ReportSheetProps) {
     setPhase({ kind: "saved", blocked: blockNow() });
   };
 
+  const openSettings = () => {
+    settingsBefore.current = loadReportSettings();
+    setView("settings");
+  };
+  /** Back from the settings: what was changed there now holds for this report too. */
+  const closeSettings = () => {
+    const before = settingsBefore.current;
+    const now = loadReportSettings();
+    if (before && before.keepCopy !== now.keepCopy) setKeep(now.keepCopy);
+    if (before && before.sendEarlier !== now.sendEarlier) setTicked(defaultTicks(now));
+    setView("full");
+  };
+
   const finish = () => {
     const blocked = (phase.kind === "sent" || phase.kind === "saved") && phase.blocked;
     onClose();
@@ -257,6 +307,7 @@ export default function ReportSheet(props: ReportSheetProps) {
           </p>
           <p className="text-sm text-fg-muted">{t("chat.report.sentWhere")}</p>
           {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentCopy")}</p>}
+          {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentAmendable")}</p>}
           {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
           <Button block className="mt-2" onClick={finish}>{t("chat.report.done")}</Button>
         </div>
@@ -266,11 +317,23 @@ export default function ReportSheet(props: ReportSheetProps) {
             <Lock size={28} />
           </span>
           <DialogTitle className="text-lg font-bold text-fg">{t("chat.report.savedTitle")}</DialogTitle>
-          <p className="text-sm text-fg-muted">{t("chat.report.savedWhere")}</p>
-          <p className="text-sm text-fg-muted">{t("chat.report.savedLock")}</p>
+          <p className="text-sm text-fg-muted">{t("chat.report.savedWhereAmend")}</p>
+          {(isAppLockActive() || hasReportsPin()) && <p className="text-sm text-fg-muted">{t("chat.report.savedLock")}</p>}
           {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
           <Button block className="mt-2" onClick={finish}>{t("chat.report.done")}</Button>
         </div>
+      ) : view === "settings" ? (
+        <>
+          <header className="shrink-0 px-3 pt-3 pb-3 border-b border-line flex items-center gap-2">
+            <Button variant="ghost" size="icon" onClick={closeSettings} className="text-fg-muted" aria-label={t("common.back")}>
+              <ArrowLeft size={20} aria-hidden="true" className="rtl-mirror" />
+            </Button>
+            <DialogTitle className="text-base font-bold text-fg">{t("chat.report.settings")}</DialogTitle>
+          </header>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+            <ReportSettingsPanel onOpenHelp={onOpenHelp ? () => { onClose(); onOpenHelp(); } : undefined} />
+          </div>
+        </>
       ) : (
         <>
           <header className="shrink-0 px-5 pt-4 pb-3 border-b border-line flex items-start gap-3">
@@ -280,24 +343,33 @@ export default function ReportSheet(props: ReportSheetProps) {
             <div className="flex-1 min-w-0">
               <DialogTitle className="text-base font-bold text-fg">{title}</DialogTitle>
               <p className="text-xs text-fg-muted mt-0.5">
-                {target.kind === "group" ? t("chat.report.introGroup") : t("chat.report.intro", { name: firstName })}
+                {view === "quick"
+                  ? target.kind === "group" ? t("chat.report.introQuickGroup") : t("chat.report.introQuick", { name: firstName })
+                  : target.kind === "group" ? t("chat.report.introGroup") : t("chat.report.intro", { name: firstName })}
               </p>
             </div>
+            {view === "full" && (
+              <Button variant="ghost" size="icon" onClick={openSettings} className="text-fg-muted" aria-label={t("chat.report.settings")}
+                disabled={phase.kind === "sending"}>
+                <Settings size={20} aria-hidden="true" />
+              </Button>
+            )}
             <Button variant="ghost" size="icon" onClick={onClose} className="text-fg-muted -me-2" aria-label={t("common.cancel")}
               disabled={phase.kind === "sending"}>
               <X size={20} aria-hidden="true" />
             </Button>
           </header>
 
+          {view === "quick" ? (
+            reported && (
+              <div className="shrink-0 px-5 py-4">
+                <QuoteBox label={t("chat.report.reportedLabel")} who={reported.sender !== "me" ? senderOf(reported).name : null} text={line(reported)} />
+              </div>
+            )
+          ) : (
           <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-5">
             {reported && (
-              <div className="rounded-lg border-s-4 border-danger bg-surface-2 px-3 py-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">{t("chat.report.reportedLabel")}</p>
-                <p className="text-sm text-fg mt-0.5 break-words">
-                  {reported.sender !== "me" && <b>{senderOf(reported).name}: </b>}
-                  {line(reported)}
-                </p>
-              </div>
+              <QuoteBox label={t("chat.report.reportedLabel")} who={reported.sender !== "me" ? senderOf(reported).name : null} text={line(reported)} />
             )}
 
             {earlier.length > 0 && (
@@ -361,57 +433,33 @@ export default function ReportSheet(props: ReportSheetProps) {
               maxLength={REPORT_NOTE_MAX}
             />
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={keep}
-              onClick={() => setKeep((k) => !k)}
-              className="w-full flex items-center gap-3 min-h-[56px] px-3 py-2 rounded-xl border border-line bg-surface text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <span className="shrink-0 w-9 h-9 rounded-lg bg-warning-soft text-warning flex items-center justify-center" aria-hidden="true">
-                <Lock size={18} />
-              </span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-semibold text-fg">{t("chat.report.keep")}</span>
-                <span className="block text-xs text-fg-muted">
-                  {target.kind === "group" ? t("chat.report.keepHintGroup") : t("chat.report.keepHint", { name: firstName })}
-                </span>
-              </span>
-              <ToggleTrack checked={keep} />
-            </button>
+            <ReportSwitchRow on={keep} onToggle={() => setKeep((k) => !k)} icon={<Lock size={18} />} tone="warning" label={t("chat.report.keep")} />
 
             {blockOffered && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={block}
-                onClick={() => setBlock((b) => !b)}
-                className="w-full flex items-center gap-3 min-h-[56px] px-3 py-2 rounded-xl border border-line bg-surface text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <span className="shrink-0 w-9 h-9 rounded-lg bg-danger-soft text-danger flex items-center justify-center" aria-hidden="true">
-                  <Ban size={18} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-semibold text-fg">{t("chat.report.alsoBlock", { name: firstName })}</span>
-                  <span className="block text-xs text-fg-muted">{t("chat.report.alsoBlockHint")}</span>
-                </span>
-                <ToggleTrack checked={block} />
-              </button>
+              <ReportSwitchRow on={block} onToggle={() => setBlock((b) => !b)} icon={<Ban size={18} />} tone="danger" label={t("chat.report.alsoBlock", { name: firstName })} />
             )}
           </div>
+          )}
 
           <footer className="shrink-0 border-t border-line px-5 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] flex flex-col gap-2">
-            <Button block onClick={() => void send()} disabled={phase.kind === "sending"}>
-              <Send size={18} aria-hidden="true" />
-              {phase.kind === "sending" ? t("chat.report.sending") : t("chat.report.send")}
-            </Button>
+            <div className="flex gap-2">
+              <Button className="flex-1" onClick={() => void send()} disabled={phase.kind === "sending"}>
+                <Send size={18} aria-hidden="true" />
+                {phase.kind === "sending" ? t("chat.report.sending") : t("chat.report.send")}
+              </Button>
+              {view === "quick" && (
+                <Button variant="secondary" size="icon" onClick={() => setView("full")} aria-label={t("chat.report.edit")} disabled={phase.kind === "sending"}>
+                  <Pencil size={18} aria-hidden="true" />
+                </Button>
+              )}
+            </div>
             <InlineError>{refusal}</InlineError>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="soft" tone="warning" onClick={() => void saveOnly()} disabled={phase.kind === "sending"}>
                 <Lock size={18} aria-hidden="true" />
                 {t("chat.report.save")}
               </Button>
-              <Button variant="secondary" onClick={onClose} disabled={phase.kind === "sending"}>
+              <Button variant="secondary" onClick={view === "full" ? () => setView("quick") : onClose} disabled={phase.kind === "sending"}>
                 {t("common.cancel")}
               </Button>
             </div>
