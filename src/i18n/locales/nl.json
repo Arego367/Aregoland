@@ -2970,6 +2970,7 @@
     "officialPrivacyDevP1": "Aregoland is nog in ontwikkeling. Veel verandert voortdurend, en veel daarvan ontstaat met hulp van AI. Daarom beschrijft deze verklaring niet elk detail; ze wordt herschreven zodra Aregoland af is.",
     "officialPrivacyDevP2": "Wat je in de app aanmaakt, blijft in de app. Wat daarbij via onze servers loopt — berichten, gesprekken, bestanden, back-ups — is end-to-end versleuteld; wij kunnen het niet lezen.",
     "officialPrivacyDevP3": "Stuur je ons zelf iets — bijvoorbeeld via de support of een diagnose — dan lezen ons team en een AI dat. Voer daarbij alsjeblieft geen persoonlijke gegevens in.",
+    "officialPrivacyDevP4": "Wat voorlopig nog tijdelijk is: de AI die samen met ons team verzoeken, diagnoses en wensen leest, is op dit moment Claude van Anthropic (VS). Later doet een eigen model dit op onze eigen servers. Wensen die je ons via de app stuurt, met hun reacties en stemmen, en foto's die als bewijs aan een taak in het huis hangen (deze versleuteld), bewaren we voorlopig zonder vaste termijn. Oudere versleutelde back-ups van onze servers van vóór 28 september 2026 staan nog bij Hetzner en worden nog niet verwijderd. Vaste termijnen hiervoor leggen we vast voordat Aregoland in gebruik gaat. Tot die tijd verkopen we niets.",
     "createSpace": "Space aanmaken",
     "members": "Leden",
     "spaceName": "Naam",

@@ -2973,6 +2973,7 @@
     "officialPrivacyDevP1": "Aregoland joprojām tiek izstrādāta. Daudz kas nepārtraukti mainās, un liela daļa top ar mākslīgā intelekta palīdzību. Tāpēc šis paziņojums neapraksta katru detaļu; tas tiks pārrakstīts, kad Aregoland būs gatava.",
     "officialPrivacyDevP2": "Tas, ko izveido lietotnē, paliek lietotnē. Tas, kas iet caur mūsu serveriem — ziņas, zvani, faili, rezerves kopijas —, ir šifrēts no gala līdz galam; mēs to nevaram izlasīt.",
     "officialPrivacyDevP3": "Ja tu pats mums kaut ko sūti — piemēram, caur atbalstu vai diagnostiku —, to lasa mūsu komanda un mākslīgais intelekts. Lūdzu, neievadi tur personas datus.",
+    "officialPrivacyDevP4": "Kas pagaidām vēl ir provizorisks: mākslīgais intelekts, kas kopā ar mūsu komandu lasa pieprasījumus, diagnostiku un vēlmes, pašlaik ir Anthropic (ASV) Claude. Vēlāk to darīs mūsu pašu modelis mūsu pašu serveros. Vēlmes, ko tu mums sūti caur lietotni, ar to komentāriem un balsīm, un fotoattēlus, kas pievienoti kā pierādījums mājas uzdevumam (tie šifrēti), pagaidām glabājam bez noteikta termiņa. Vecākas mūsu serveru šifrētās rezerves kopijas no laika pirms 2026. gada 28. septembra joprojām atrodas Hetzner un pagaidām netiek dzēstas. Noteiktus termiņus mēs noteiksim, pirms Aregoland sāks darbu. Līdz tam mēs neko nepārdodam.",
     "createSpace": "Izveidot māju",
     "members": "Dalībnieki",
     "spaceName": "Nosaukums",

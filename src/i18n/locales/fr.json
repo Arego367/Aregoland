@@ -2975,6 +2975,7 @@
     "officialPrivacyDevP1": "Aregoland est encore en développement. Beaucoup de choses changent en permanence, et une grande partie est réalisée avec l’aide de l’IA. C’est pourquoi cette déclaration ne décrit pas chaque détail ; elle sera réécrite lorsque Aregoland sera terminé.",
     "officialPrivacyDevP2": "Ce que tu crées dans l’application reste dans l’application. Ce qui passe par nos serveurs — messages, appels, fichiers, sauvegardes — est chiffré de bout en bout ; nous ne pouvons pas le lire.",
     "officialPrivacyDevP3": "Si tu nous envoies toi-même quelque chose — par exemple via le support ou un diagnostic —, notre équipe et une IA le lisent. Merci de ne pas y saisir de données personnelles.",
+    "officialPrivacyDevP4": "Ce qui reste provisoire pour l'instant : l'IA qui lit, avec notre équipe, les demandes, les diagnostics et les souhaits est actuellement Claude d'Anthropic (États-Unis). Plus tard, un modèle à nous s'en chargera sur nos propres serveurs. Les souhaits que tu nous envoies via l'app, avec leurs commentaires et leurs votes, et les photos jointes comme preuve à une tâche de la maison (celles-ci chiffrées) sont pour l'instant conservés sans délai fixe. D'anciennes sauvegardes chiffrées de nos serveurs datant d'avant le 28 septembre 2026 sont encore stockées chez Hetzner et ne sont pas encore supprimées. Nous fixerons des délais avant la mise en service d'Aregoland. D'ici là, nous ne vendons rien.",
     "createSpace": "Créer un espace",
     "members": "Membres",
     "spaceName": "Nom",

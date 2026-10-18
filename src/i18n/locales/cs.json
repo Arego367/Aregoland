@@ -2970,6 +2970,7 @@
     "officialPrivacyDevP1": "Aregoland je stále ve vývoji. Mnoho věcí se neustále mění a velká část vzniká s pomocí AI. Proto toto prohlášení nepopisuje každý detail; bude přepsáno, až bude Aregoland hotový.",
     "officialPrivacyDevP2": "Co v aplikaci vytvoříš, zůstává v aplikaci. Co přitom prochází našimi servery — zprávy, hovory, soubory, zálohy — je šifrováno end-to-end; nemůžeme to číst.",
     "officialPrivacyDevP3": "Pokud nám sám něco pošleš — například přes podporu nebo diagnostiku —, čte to náš tým a AI. Nezadávej tam prosím žádné osobní údaje.",
+    "officialPrivacyDevP4": "Co je zatím ještě prozatímní: AI, která spolu s naším týmem čte žádosti, diagnostiku a přání, je nyní Claude od společnosti Anthropic (USA). Později to bude dělat vlastní model na našich vlastních serverech. Přání, která nám posíláš přes aplikaci, včetně komentářů a hlasů, a fotky připojené jako doklad k úkolu v domě (ty šifrovaně) zatím uchováváme bez pevné lhůty. Starší šifrované zálohy našich serverů z doby před 28. zářím 2026 jsou stále uloženy u Hetzneru a zatím se nemažou. Pevné lhůty pro to stanovíme, než Aregoland začne fungovat. Do té doby nic neprodáváme.",
     "createSpace": "Vytvořit Space",
     "members": "Členové",
     "spaceName": "Název",

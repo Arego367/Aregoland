@@ -2973,6 +2973,7 @@
     "officialPrivacyDevP1": "Aregoland dar kuriama. Daug kas nuolat keičiasi, o didelė dalis sukuriama padedant dirbtiniam intelektui. Todėl šis pranešimas neaprašo kiekvienos smulkmenos; jis bus perrašytas, kai Aregoland bus baigta.",
     "officialPrivacyDevP2": "Tai, ką sukuri programėlėje, lieka programėlėje. Tai, kas keliauja per mūsų serverius — žinutės, skambučiai, failai, atsarginės kopijos, — yra užšifruota nuo galo iki galo; mes to negalime perskaityti.",
     "officialPrivacyDevP3": "Jei pats mums ką nors siunti — pavyzdžiui, per pagalbą ar diagnostiką, — tai skaito mūsų komanda ir dirbtinis intelektas. Prašome ten neįvesti asmens duomenų.",
+    "officialPrivacyDevP4": "Kas kol kas dar laikina: dirbtinis intelektas, kuris kartu su mūsų komanda skaito kreipimusis, diagnostiką ir norus, šiuo metu yra Anthropic (JAV) Claude. Vėliau tai darys mūsų pačių modelis mūsų serveriuose. Norus, kuriuos mums siunti per programėlę, su jų komentarais ir balsais, ir nuotraukas, pridėtas kaip įrodymas prie namų užduoties (jos šifruotos), kol kas saugome be nustatyto termino. Senesnės šifruotos mūsų serverių atsarginės kopijos iš laikotarpio iki 2026 m. rugsėjo 28 d. vis dar laikomos Hetzner ir kol kas netrinamos. Nustatytus terminus nustatysime prieš pradedant Aregoland veiklą. Iki tol nieko neparduodame.",
     "createSpace": "Sukurti erdvę",
     "members": "Nariai",
     "spaceName": "Pavadinimas",

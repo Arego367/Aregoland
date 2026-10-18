@@ -2975,6 +2975,7 @@
     "officialPrivacyDevP1": "Aregoland on vielä kehitysvaiheessa. Moni asia muuttuu jatkuvasti, ja paljon siitä tehdään tekoälyn avulla. Siksi tämä seloste ei kuvaa jokaista yksityiskohtaa; se kirjoitetaan uudelleen, kun Aregoland on valmis.",
     "officialPrivacyDevP2": "Se, mitä luot sovelluksessa, pysyy sovelluksessa. Se, mikä kulkee palvelimiemme kautta — viestit, puhelut, tiedostot, varmuuskopiot — on päästä päähän salattua; emme voi lukea sitä.",
     "officialPrivacyDevP3": "Jos lähetät meille itse jotain — esimerkiksi tuen tai diagnostiikan kautta — tiimimme ja tekoäly lukevat sen. Älä syötä sinne henkilötietoja.",
+    "officialPrivacyDevP4": "Mikä on vielä väliaikaista: tekoäly, joka lukee tiimimme rinnalla yhteydenotot, diagnostiikan ja toiveet, on tällä hetkellä Anthropicin (USA) Claude. Myöhemmin sen tekee oma mallimme omilla palvelimillamme. Sovelluksen kautta lähettämäsi toiveet kommentteineen ja äänineen sekä talon tehtävään todisteeksi liitetyt kuvat (nämä salattuina) säilytämme toistaiseksi ilman kiinteää määräaikaa. Palvelimiemme vanhemmat salatut varmuuskopiot ajalta ennen 28. syyskuuta 2026 ovat yhä Hetznerillä, eikä niitä vielä poisteta. Kiinteät määräajat asetamme ennen kuin Aregoland otetaan käyttöön. Siihen asti emme myy mitään.",
     "createSpace": "Luo tila",
     "members": "Jäsenet",
     "spaceName": "Nimi",

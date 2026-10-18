@@ -3521,6 +3521,7 @@
     "officialPrivacyDevP1": "Aregoland este încă în dezvoltare. Multe lucruri se schimbă tot timpul, iar o mare parte se face cu ajutorul IA. De aceea, această declarație nu descrie fiecare detaliu; va fi rescrisă când Aregoland va fi gata.",
     "officialPrivacyDevP2": "Ce creezi în aplicație rămâne în aplicație. Ce trece prin serverele noastre — mesaje, apeluri, fișiere, copii de rezervă — este criptat end-to-end; nu îl putem citi.",
     "officialPrivacyDevP3": "Dacă ne trimiți tu ceva — de exemplu prin suport sau printr-un diagnostic —, îl citesc echipa noastră și o IA. Te rugăm să nu introduci acolo date personale.",
+    "officialPrivacyDevP4": "Ce este încă provizoriu deocamdată: IA care citește, împreună cu echipa noastră, solicitările, diagnosticele și dorințele este în prezent Claude de la Anthropic (SUA). Mai târziu, acest lucru îl va face un model propriu pe serverele noastre. Dorințele pe care ni le trimiți prin aplicație, cu comentariile și voturile lor, și fotografiile atașate ca dovadă la o sarcină din casă (acestea criptate) le păstrăm deocamdată fără un termen fix. Copii de siguranță criptate mai vechi ale serverelor noastre, de dinainte de 28 septembrie 2026, se află încă la Hetzner și deocamdată nu sunt șterse. Vom stabili termene fixe înainte ca Aregoland să intre în funcțiune. Până atunci nu vindem nimic.",
     "createSpace": "Creează spațiu",
     "members": "Membri",
     "spaceName": "Nume",

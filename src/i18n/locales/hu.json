@@ -2975,6 +2975,7 @@
     "officialPrivacyDevP1": "Az Aregoland még fejlesztés alatt áll. Sok minden folyamatosan változik, és nagy része mesterséges intelligencia segítségével készül. Ezért ez a nyilatkozat nem ír le minden részletet; akkor írjuk újra, amikor az Aregoland elkészül.",
     "officialPrivacyDevP2": "Amit az alkalmazásban létrehozol, az az alkalmazásban marad. Ami közben a szervereinken halad át — üzenetek, hívások, fájlok, biztonsági mentések —, végponttól végpontig titkosított; nem tudjuk elolvasni.",
     "officialPrivacyDevP3": "Ha te magad küldesz nekünk valamit — például a támogatáson vagy egy diagnosztikán keresztül —, azt a csapatunk és egy mesterséges intelligencia olvassa. Kérjük, ne adj meg ott személyes adatokat.",
+    "officialPrivacyDevP4": "Ami egyelőre még ideiglenes: a mesterséges intelligencia, amely csapatunkkal együtt olvassa a megkereséseket, a diagnosztikát és a kívánságokat, jelenleg az Anthropic (USA) Claude modellje. Később ezt saját modellünk végzi a saját szervereinken. Az alkalmazáson keresztül küldött kívánságaidat a hozzájuk tartozó hozzászólásokkal és szavazatokkal, valamint egy házbeli feladathoz bizonyítékként csatolt fotókat (ezeket titkosítva) egyelőre rögzített határidő nélkül őrizzük. Szervereink 2026. szeptember 28. előtti, régebbi titkosított biztonsági mentései még a Hetznernél vannak, és egyelőre nem töröljük őket. Rögzített határidőket még azelőtt meghatározunk, hogy az Aregoland éles üzembe lép. Addig semmit sem árulunk.",
     "createSpace": "Tér létrehozása",
     "members": "Tagok",
     "spaceName": "Név",

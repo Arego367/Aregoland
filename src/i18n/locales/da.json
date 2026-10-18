@@ -2970,6 +2970,7 @@
     "officialPrivacyDevP1": "Aregoland er stadig under udvikling. Meget ændrer sig hele tiden, og meget af det bliver lavet med hjælp fra AI. Derfor beskriver denne erklæring ikke alle detaljer; den bliver skrevet om, når Aregoland er færdig.",
     "officialPrivacyDevP2": "Det, du opretter i appen, bliver i appen. Det, der går gennem vores servere — beskeder, opkald, filer, sikkerhedskopier — er end-to-end-krypteret; vi kan ikke læse det.",
     "officialPrivacyDevP3": "Sender du selv noget til os — for eksempel via support eller en diagnose — læser vores team og en AI det. Indtast venligst ingen personlige oplysninger.",
+    "officialPrivacyDevP4": "Hvad der stadig er foreløbigt: Den AI, der sammen med vores team læser henvendelser, diagnoser og ønsker, er i øjeblikket Claude fra Anthropic (USA). Senere klarer en egen model det på vores egne servere. Ønsker, du sender os via appen, med kommentarer og stemmer, og fotos, der er vedhæftet som bevis til en opgave i huset (disse krypteret), opbevarer vi indtil videre uden fast frist. Ældre krypterede sikkerhedskopier af vores servere fra før 28. september 2026 ligger stadig hos Hetzner og slettes endnu ikke. Faste frister for dette fastsætter vi, før Aregoland går i drift. Indtil da sælger vi ingenting.",
     "createSpace": "Opret Space",
     "members": "Medlemmer",
     "spaceName": "Navn",

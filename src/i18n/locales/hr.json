@@ -2970,6 +2970,7 @@
     "officialPrivacyDevP1": "Aregoland je još u razvoju. Mnogo toga se stalno mijenja, a velik dio nastaje uz pomoć umjetne inteligencije. Zato ova izjava ne opisuje svaki detalj; bit će iznova napisana kad Aregoland bude gotov.",
     "officialPrivacyDevP2": "Ono što stvoriš u aplikaciji ostaje u aplikaciji. Ono što pritom prolazi kroz naše poslužitelje — poruke, pozivi, datoteke, sigurnosne kopije — šifrirano je s kraja na kraj; ne možemo to pročitati.",
     "officialPrivacyDevP3": "Ako nam sam nešto pošalješ — na primjer putem podrške ili dijagnostike — to čitaju naš tim i umjetna inteligencija. Molimo te da tamo ne unosiš osobne podatke.",
+    "officialPrivacyDevP4": "Što je zasad još privremeno: umjetna inteligencija koja zajedno s našim timom čita upite, dijagnostiku i želje trenutačno je Claude tvrtke Anthropic (SAD). Kasnije će to raditi naš vlastiti model na našim poslužiteljima. Želje koje nam šalješ putem aplikacije, s komentarima i glasovima, te fotografije priložene kao dokaz uz zadatak u kući (one šifrirane) zasad čuvamo bez utvrđenog roka. Starije šifrirane sigurnosne kopije naših poslužitelja iz razdoblja prije 28. rujna 2026. još su pohranjene kod Hetznera i zasad se ne brišu. Utvrđene rokove za to odredit ćemo prije nego što Aregoland počne s radom. Do tada ništa ne prodajemo.",
     "createSpace": "Stvori Space",
     "members": "Članovi",
     "spaceName": "Naziv",

@@ -3129,6 +3129,7 @@
     "officialPrivacyDevP1": "Aregoland is still in development. Much of it changes all the time, and much of it is made with the help of AI. That is why this statement does not describe every detail; it will be rewritten once Aregoland is finished.",
     "officialPrivacyDevP2": "What you create in the app stays in the app. Whatever passes through our servers on the way — messages, calls, files, backups — is end-to-end encrypted; we cannot read it.",
     "officialPrivacyDevP3": "If you send us something yourself — for example through support or a diagnostics report — our team and an AI read it. Please do not enter any personal data there.",
+    "officialPrivacyDevP4": "What is still provisional for now: the AI that reads requests, diagnostics and wishes alongside our team is currently Claude by Anthropic (USA). Later, our own model will do this on our own servers. Wishes you send us through the app, with their comments and votes, and photos attached as proof to a house task (these encrypted) are kept for now without a fixed time limit. Older encrypted backups of our servers from before 28 September 2026 are still stored at Hetzner and are not deleted yet. We will set fixed time limits for this before Aregoland goes into operation. Until then we sell nothing.",
     "createSpace": "Create Space",
     "members": "Members",
     "spaceName": "Name",

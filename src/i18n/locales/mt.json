@@ -2975,6 +2975,7 @@
     "officialPrivacyDevP1": "Aregoland għadu qed jiġi żviluppat. Ħafna affarijiet jinbidlu l-ħin kollu, u ħafna minnhom isiru bl-għajnuna tal-IA. Għalhekk din id-dikjarazzjoni ma tiddeskrivix kull dettall; se tinkiteb mill-ġdid meta Aregoland ikun lest.",
     "officialPrivacyDevP2": "Dak li toħloq fl-app jibqa’ fl-app. Dak li jgħaddi mis-servers tagħna — messaġġi, sejħiet, fajls, backups — huwa kriptat minn tarf għal tarf; ma nistgħux naqrawh.",
     "officialPrivacyDevP3": "Jekk tibgħatilna xi ħaġa int stess — pereżempju permezz tas-support jew dijanjosi — jaqrawha t-tim tagħna u IA. Jekk jogħġbok iddaħħalx data personali hemmhekk.",
+    "officialPrivacyDevP4": "X'għadu provviżorju għalissa: l-IA li taqra flimkien mat-tim tagħna t-talbiet, id-dijanjostiċi u x-xewqat bħalissa hija Claude ta' Anthropic (l-Istati Uniti). Aktar 'il quddiem dan isir minn mudell tagħna fuq is-servers tagħna stess. Ix-xewqat li tibgħatilna permezz tal-app, bil-kummenti u l-voti tagħhom, u r-ritratti mehmuża bħala prova ma' kompitu tad-dar (dawn kriptati) inżommuhom għalissa mingħajr limitu fiss. Backups kriptati eqdem tas-servers tagħna minn qabel it-28 ta' Settembru 2026 għadhom maħżuna għand Hetzner u s'issa ma jitħassrux. Nistabbilixxu limiti fissi qabel ma Aregoland jibda jopera. Sa dakinhar ma nbiegħu xejn.",
     "createSpace": "Oħloq spazju",
     "members": "Membri",
     "spaceName": "Isem",

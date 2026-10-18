@@ -225,13 +225,13 @@ export default function PrivacyPolicy() {
       title: t("spaces.officialPrivacyDevTitle"),
       body: (
         <>
-          {(["officialPrivacyDevP1", "officialPrivacyDevP2"] as const).map((key) => (
+          {(["officialPrivacyDevP1", "officialPrivacyDevP2", "officialPrivacyDevP3"] as const).map((key) => (
             <p key={key} className="text-sm text-fg-muted leading-relaxed mb-2">
               {t(`spaces.${key}`)}
             </p>
           ))}
           <p className="text-sm text-fg-muted leading-relaxed">
-            {t("spaces.officialPrivacyDevP3")}
+            {t("spaces.officialPrivacyDevP4")}
           </p>
         </>
       ),
