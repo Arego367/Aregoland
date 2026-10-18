@@ -24,6 +24,10 @@
 //  12  slug with no house but the 404 page did not come → PublicSpace after all
 //  13  slug with a house → PublicSpace, the 404 page is not fetched
 //  14  zeigeFehlerseite writes the fetched text over the document
+// 3398h — the playground path `/haus/<kürzel>` (pagePath):
+//  15  `/haus/<kürzel>` and `/haus/<kürzel>/` read the short name
+//  16  `/<kürzel>` is unchanged, and `/haus` alone stays a short name
+//  17  the prefix is not cut from a short name that only begins like it
 //
 // Run: npx tsx tests/public-root-404-swap.smoke.mjs
 
@@ -111,6 +115,13 @@ if (!entrySrc || !showSrc) {
   const shown = await drive(showSrc, { document: doc, fehlerseiteHolen: async () => '<html>404</html>' }, { strict: true }).value();
   ok(shown === true && JSON.stringify(written) === JSON.stringify(['open', '<html>404</html>', 'close']), 'zeigeFehlerseite writes the fetched page over the document');
 }
+
+const { pagePath } = await import('../src/public-root.ts');
+ok(pagePath('/haus/pruef-haus') === 'pruef-haus' && pagePath('/haus/pruef-haus/') === 'pruef-haus',
+  '15 /haus/<kürzel> reads the short name');
+ok(pagePath('/pruef-haus') === 'pruef-haus' && pagePath('/haus') === 'haus',
+  '16 /<kürzel> unchanged, /haus alone stays a short name');
+ok(pagePath('/hausverein') === 'hausverein', '17 a short name beginning with „haus“ keeps it');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

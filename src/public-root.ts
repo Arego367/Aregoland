@@ -45,6 +45,21 @@ export function extractSlug(path: string): string | null {
   return klein;
 }
 
+/**
+ * 3398h: On the playground the page stands under `/haus/<kürzel>` — dev.'s
+ * host serves the app and the API on single-segment paths (`/soft-blocks`,
+ * `/spaces`, …), so a catch-all for `/<kürzel>` there would swallow them. Live
+ * never sends `/haus/…` here (nginx answers it 404), so the prefix changes
+ * nothing on aregoland.eu.
+ */
+export const DEV_PAGE_PREFIX = "haus/";
+
+/** The path the short name is read from: without slashes at both ends and without the playground prefix. */
+export function pagePath(pathname: string): string {
+  const pfad = pathname.replace(/^\//, "").replace(/\/$/, "");
+  return pfad.toLowerCase().startsWith(DEV_PAGE_PREFIX) ? pfad.slice(DEV_PAGE_PREFIX.length) : pfad;
+}
+
 /** Das Kürzel des Wurzel-Hauses, wenn es eins gibt und seine Seite trägt. */
 export async function rootSpaceSlug(): Promise<string | null> {
   let slug: string | null;

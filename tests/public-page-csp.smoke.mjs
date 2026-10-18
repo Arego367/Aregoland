@@ -59,6 +59,33 @@ function serverBloecke(text) {
   return bloecke;
 }
 
+/**
+ * 3398h: the `location { … }` bodies of a server block, and what stands
+ * outside them. nginx sets a policy per location (an `add_header` in a
+ * location replaces the server's), so what counts for the page is the
+ * location that serves `public.html` plus anything at server level — not an
+ * app location beside it (dev serves the app AND, under `/haus/`, the page).
+ */
+function locationTeile(block) {
+  const orte = [];
+  let aussen = '';
+  const re = /\blocation\b[^{;]*\{/g;
+  let letztes = 0, m;
+  while ((m = re.exec(block))) {
+    let tiefe = 0, i = block.indexOf('{', m.index);
+    for (; i < block.length; i++) {
+      if (block[i] === '{') tiefe++;
+      else if (block[i] === '}' && --tiefe === 0) break;
+    }
+    aussen += block.slice(letztes, m.index);
+    orte.push(block.slice(m.index, i + 1));
+    letztes = i + 1;
+    re.lastIndex = i + 1;
+  }
+  aussen += block.slice(letztes);
+  return { orte, aussen };
+}
+
 /** Alle Policies, die in einem Block stehen — direkt oder über ein Snippet aus dem Repo. */
 function policies(block) {
   const out = [];
@@ -92,6 +119,19 @@ function oeffnetHttps(policy) {
   check(p.length === 1 && !oeffnetHttps(p[0]), 'Gegenprobe: die App-Policy (img-src/media-src ohne https:) fällt durch');
   check(oeffnetHttps("default-src 'self'; img-src 'self' https:; media-src 'self' https:"), 'Gegenprobe: eine Policy mit https: geht durch');
 }
+// 3398h: the location cut must still see a policy at server level and in the
+// page's own location — else it would check nothing.
+{
+  const appInclude = 'include /root/Aregoland/deploy/nginx/snippets/app-csp.conf;';
+  const aufServer = `{ ${appInclude} location ^~ /haus/ { try_files /public.html =404; } }`;
+  const t1 = locationTeile(aufServer);
+  check(![...policies(t1.aussen), ...t1.orte.filter((o) => o.includes('public.html')).flatMap(policies)].every(oeffnetHttps),
+    'Gegenprobe: die App-Policy auf Server-Ebene trifft auch die Seite');
+  const imOrt = `{ location ^~ /haus/ { ${appInclude} try_files /public.html =404; } location / { try_files $uri =404; } }`;
+  const t2 = locationTeile(imOrt);
+  check(![...policies(t2.aussen), ...t2.orte.filter((o) => o.includes('public.html')).flatMap(policies)].every(oeffnetHttps),
+    'Gegenprobe: die App-Policy im Ort der Seite fällt durch');
+}
 
 // ── Jeder Block, der public.html ausliefert ───────────────────────────────────
 const quellen = [
@@ -105,7 +145,8 @@ for (const [name, pfad] of quellen) {
     if (!block.includes('public.html')) continue;
     seitenBloecke++;
     const kopf = (block.match(/server_name\s+([^;]+);/) ?? [, '?'])[1].trim();
-    const ps = policies(block);
+    const { orte, aussen } = locationTeile(block);
+    const ps = [...policies(aussen), ...orte.filter((o) => o.includes('public.html')).flatMap(policies)];
     check(ps.every(oeffnetHttps),
       `${name} (${kopf}): ${ps.length === 0 ? 'keine Policy' : 'jede Policy öffnet img-src und media-src für https:'}`);
   }

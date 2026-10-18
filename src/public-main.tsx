@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
-import { fehlerseiteHolen, hausFehlt, seitenZiel } from "./public-root";
+import { fehlerseiteHolen, hausFehlt, pagePath, seitenZiel } from "./public-root";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -39,7 +39,7 @@ if (typeof caches !== "undefined") {
  * — und beim Entwickeln liegt dort die App-Hülle desselben Bau-Ordners.
  */
 function normalizedPath(): string {
-  return window.location.pathname.replace(/^\//, "").replace(/\/$/, "");
+  return pagePath(window.location.pathname);
 }
 
 // Entschieden wird in `public-root.ts`, hier wird nur noch gerendert. Das

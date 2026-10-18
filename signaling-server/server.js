@@ -25618,6 +25618,43 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
+  // ── GET /admin/space-url-requests — the open address requests (3398h) ─────
+  //
+  // The list the activation needs: before, a `requestId` for
+  // `POST /admin/space-url-activate` came from reading the database by hand.
+  // `space-url-antrag.mjs liste` reads this (and kz-host's dev check action).
+  // Deliberately WITHOUT the imprint (name, address, contact) and without the
+  // device ids: the id, the wished short name, the state, the times and
+  // whether the founder proof stands are what deciding which row to press
+  // needs; the imprint is read where the decision is made, not in a list that
+  // can end up in a screenshot. `?alle=1` adds decided rows.
+  if (req.method === 'GET' && req.url?.startsWith('/admin/space-url-requests')) {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const u = new URL(req.url, `http://localhost:${PORT}`);
+      const alle = u.searchParams.get('alle') === '1';
+      const rows = db.exec(
+        `SELECT id, slug_wish, status, founder_verified_at, created_at, updated_at FROM space_url_requests
+          ${alle ? '' : `WHERE status = 'pending'`}
+          ORDER BY id DESC LIMIT 100`
+      );
+      const liste = (rows.length ? rows[0].values : []).map(([id, slug, status, verified, created, updated]) => ({
+        id, slug_wish: slug, status, founder_verified: !!verified, created_at: created, updated_at: updated,
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ requests: liste }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
   // ── POST /admin/space-url-activate ─────────────────────────────────────────
   if (req.method === 'POST' && req.url === '/admin/space-url-activate') {
     const auth = checkAdminAuth(req);
