@@ -20,6 +20,7 @@
 // Lauf: `node signaling-server/calendar-broadcast-auth.smoke.mjs`.
 
 import { spawn } from 'child_process';
+import Database from 'better-sqlite3';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -262,6 +263,13 @@ async function run() {
       const feedData = await feedRes.json();
       const feedIds = (feedData.events ?? []).map(e => e.post_id).sort();
       assertEq(JSON.stringify(feedIds), JSON.stringify(['post-mufa0002']), 'feed events only public');
+
+      // c) 3399a: the members-only event is not even stored on the server.
+      const ro = new Database(TEST_DB, { readonly: true, fileMustExist: true });
+      try {
+        const stored = ro.prepare('SELECT post_id FROM calendar_feed WHERE space_id = ? ORDER BY post_id').all(spaceId).map(r => r.post_id);
+        assertEq(JSON.stringify(stored), JSON.stringify(['post-mufa0002']), 'only public events stored');
+      } finally { ro.close(); }
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

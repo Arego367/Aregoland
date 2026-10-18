@@ -2982,10 +2982,13 @@ async function initDb() {
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN event_end_time TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN description    TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN rrule          TEXT DEFAULT NULL`); } catch {}
-  // Aufgabe 1178b: per-Event public-Flag — nur Events mit is_public = 1 landen
-  // im /public-space/<slug>-Render. CalDAV-Subscriber und Alltag-Layer sehen
-  // weiterhin alle Events (Mitgliedschafts-Permission, gleiches Sicht-Modell).
+  // Aufgabe 1178b: per-Event public-Flag. Every reader of this table shows
+  // only is_public = 1 (366f), so a members-only row has no reader here.
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 3399a: members-only events from before the client filter (366f) still lay
+  // here readable for nobody. calendar-broadcast stores no such row any more,
+  // so after the first start this deletes nothing.
+  try { db.run(`DELETE FROM calendar_feed WHERE is_public = 0`); } catch {}
 
   // Aufgabe 1137a: Tombstone-Liste für endgültig gelöschte Aregoland-IDs.
   // Enthält ausschließlich den öffentlichen Identifier — keinen Konto-Zustand,
@@ -18061,9 +18064,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // `public: true` für Posts, die Gründer/Admin als öffentlich markiert
         // hat (siehe 1171a — SpacePost.public). /public-space/<slug>-Render
         // filtert anschließend WHERE is_public = 1.
-        const isPublic = ev.public === true || ev.is_public === 1 ? 1 : 0;
+        // 3399a: a members-only event is not stored at all — no reader shows
+        // it, so it would only lie readable on our server.
+        if (!(ev.public === true || ev.is_public === 1)) continue;
         if (!postId || !title || !eventDate) continue;
-        feedRows.push([spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule, isPublic]);
+        feedRows.push([spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule, 1]);
       }
       let staleBroadcast = false;
       db.run('BEGIN IMMEDIATE');
