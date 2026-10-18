@@ -1,0 +1,11 @@
+--- a/src/app/lib/gdpr-export.ts
++++ b/src/app/lib/gdpr-export.ts
+@@ -1327,7 +1327,7 @@
+   const parts: GdprOtherPart[] = [];
+   let index = firstIndex;
+   for (const record of listIdentities()) {
+-    if (record.hidden || record.id === active) continue;
++    if (record.id === active) continue; // mutant 3403: a hidden identity goes into the export
+     const exportData: GdprExportResult = {
+       exportDate: new Date().toISOString(),
+       appVersion: appStateLabel(),

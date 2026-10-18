@@ -128,10 +128,15 @@ const loc = { protocol: "https:", host: "localhost", hostname: "localhost", orig
 globalThis.window = { location: loc, addEventListener: () => {}, removeEventListener: () => {}, navigator: globalThis.navigator };
 globalThis.location = loc;
 
+// The delivery door first, as the app reaches it: entered from `chat-media.ts`
+// the circle receipt queues build their operations before `circle-receipts.ts`
+// is evaluated (`__name is not a function` at load, 3403).
+await import("../src/app/lib/delivery-pipeline.ts");
 const { putChatMedia, getChatMedia } = await import("../src/app/lib/chat-media.ts");
 const {
   analyzeGdprMedia, buildGdprArchive, importGdprData, ACTIVE_PART, snapshotPart,
   collectGdprExport, collectGdprExportFull, importGdprExport, gdprUnhandledExportKeys, GDPR_IMPORT_EXCLUDED,
+  collectIdentityParts,
 } = await import("../src/app/lib/gdpr-export.ts");
 
 // ── Testdaten ────────────────────────────────────────────────────────────────
@@ -490,6 +495,57 @@ ok("3005: daten.json fremd — no trace of the other profile's moment", !new Tex
 localStorage.removeItem("aregoland_identity");
 const noIdent = await collectGdprExportFull(null);
 ok("3005: no identity → no archived moment at all (fail-closed)", !JSON.stringify(noIdent).includes("mo-own"));
+
+// ── 3403: the further identities (profiles, 2.7.3) each get their own part ──
+// Since H5f a profile is never the active namespace, so only this path reaches
+// what the server holds under it. Its request must be signed with ITS key.
+{
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const pub = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const priv = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const rec = (id, nickname, hidden) => ({ id, deviceIds: [`dev-${id}`], alId: `AL-${id}`, nickname, avatar: null,
+    createdAt: "2026-10-01T00:00:00.000Z", hidden, updatedAt: "2026-10-01T00:00:00.000Z" });
+  localStorage.setItem("aregoland_identities", JSON.stringify([
+    rec("idwork", "Arbeit", false), rec("idsecret", "Geheim", true), rec("idelsewhere", "Verein", false),
+  ]));
+  localStorage.setItem("aregoland_identity_bindings", JSON.stringify([{ identityId: "idwork", kind: "haus", ref: "space-9" }]));
+  localStorage.setItem("aregoland_identity_keys_idwork", JSON.stringify({ identityId: "idwork", deviceId: "dev-idwork",
+    publicKeyJwk: pub, privateKeyJwk: priv, eudiHash: "e".repeat(64), profileRoot: "dev-idwork", accountSecret: null }));
+  localStorage.setItem("aregoland_identity_keys_idsecret", JSON.stringify({ identityId: "idsecret", deviceId: "dev-idsecret",
+    publicKeyJwk: pub, privateKeyJwk: priv, eudiHash: "e".repeat(64), profileRoot: "dev-idsecret", accountSecret: null }));
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const h = init?.headers ?? {};
+    const sig = Uint8Array.from(atob(h["x-aregoland-signature"]), (c) => c.charCodeAt(0));
+    const dev = decodeURIComponent(String(url).split("/account/export/")[1].split("?")[0]);
+    const signed = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, sig,
+      new TextEncoder().encode(dev + "account_export" + h["x-aregoland-timestamp"]));
+    asked.push({ dev, signed });
+    return new Response(JSON.stringify({ export: { konto_geraete: [dev], daten: { al_id_profil: [{ al_id: "AL-idwork" }] } } }), { status: 200 });
+  };
+  const idParts = await collectIdentityParts(2);
+  globalThis.fetch = realFetch;
+  const byName = Object.fromEntries(idParts.map((p) => [p.folder, p.exportData]));
+  ok("3403: one part per visible identity (hidden left out)", idParts.length === 2
+    && "profil-2-Arbeit/" in byName && "profil-3-Verein/" in byName);
+  ok("3403: hidden identity — no part, no request, no trace", !JSON.stringify(idParts).includes("idsecret") && !asked.some((a) => a.dev === "dev-idsecret"));
+  ok("3403: the server part is asked for the identity's device, signed with its key",
+    asked.length === 1 && asked[0].dev === "dev-idwork" && asked[0].signed);
+  const work = byName["profil-2-Arbeit/"];
+  ok("3403: the identity's server part stands in its folder",
+    JSON.stringify(work.categories.find((c) => c.category === "server_konto")?.data ?? null).includes("al_id_profil"));
+  const profil = work.categories.find((c) => c.category === "profil")?.data;
+  ok("3403: its record and its places stand there", profil?.alId === "AL-idwork" && profil?.orte?.[0]?.ref === "space-9");
+  ok("3403: no private key in a profile part", !JSON.stringify(idParts).includes(priv.d));
+  const elsewhere = byName["profil-3-Verein/"];
+  ok("3403: no key on this device → named gap, not silence",
+    elsewhere.gaps?.[0]?.reason === "not_on_this_device" && !elsewhere.categories.some((c) => c.category === "server_konto"));
+  const idZip = parseZip(Buffer.from(await (await buildGdprArchive(null, await analyzeGdprMedia([]), { photos: true, voice: true }, idParts)).arrayBuffer()));
+  ok("3403: archive carries each profile folder, the gap as fehlende-daten.txt",
+    "profil-2-Arbeit/daten.json" in idZip && "profil-3-Verein/fehlende-daten.txt" in idZip);
+  for (const k of ["aregoland_identities", "aregoland_identity_bindings", "aregoland_identity_keys_idwork", "aregoland_identity_keys_idsecret"]) localStorage.removeItem(k);
+}
 
 console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

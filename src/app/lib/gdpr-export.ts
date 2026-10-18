@@ -27,6 +27,9 @@ import { ZipWriter } from "@/app/lib/zip-writer";
 import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
 import { appStateLabel } from "@/app/lib/app-state";
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { listBindings, listIdentities } from "@/app/lib/identities/registry";
+import { readIdentityKeys } from "@/app/lib/identities/keys";
+import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
 
 interface ExportCategory {
   category: string;
@@ -553,7 +556,9 @@ export type GdprExportGapReason =
   /** Der Server war nicht erreichbar oder antwortete unlesbar. */
   | "unreachable"
   /** Der Server antwortete mit einem Fehler. */
-  | "server_error";
+  | "server_error"
+  /** 3403: a further identity whose key this device does not hold (not set up here yet). */
+  | "not_on_this_device";
 
 /** Eine Kategorie, die in den Export gehört hätte, aber nicht geholt werden konnte. */
 export interface GdprExportGap {
@@ -629,19 +634,29 @@ export function collectGdprExport(src: GdprPartSource = ACTIVE_PART): GdprExport
  * Antwort. Wer sie nicht bekommt, soll das schwarz auf weiß sehen.
  */
 export async function fetchServerAccountData(identity: UserIdentity): Promise<GdprServerPart> {
+  return fetchServerPart(identity.deviceId, identity.publicKeyJwk,
+    (data) => signData(getSigningKey(identity), data));
+}
+
+/** The server part of one device id, signed by `sign` (the main identity or a further one, 3403). */
+async function fetchServerPart(
+  deviceId: string,
+  publicKeyJwk: JsonWebKey,
+  sign: (data: string) => Promise<string>,
+): Promise<GdprServerPart> {
   const category = "server_konto";
   const ts = new Date().toISOString();
   let sig: string;
   try {
-    sig = await signData(getSigningKey(identity), identity.deviceId + "account_export" + ts);
+    sig = await sign(deviceId + "account_export" + ts);
   } catch {
     return { data: null, gap: { category, reason: "signature_failed" } };
   }
   try {
     // 2955cq: the proof in headers, not in the address.
-    const params = new URLSearchParams({ requester_id: identity.deviceId });
-    const resp = await fetch(`/account/export/${encodeURIComponent(identity.deviceId)}?${params}`, {
-      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: identity.publicKeyJwk }),
+    const params = new URLSearchParams({ requester_id: deviceId });
+    const resp = await fetch(`/account/export/${encodeURIComponent(deviceId)}?${params}`, {
+      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk }),
     });
     if (!resp.ok) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
     const data = await resp.json();
@@ -1032,6 +1047,11 @@ function gapReasonText(gap: GdprExportGap): string {
         `Der Server hat mit einem Fehler geantwortet${gap.status ? ` (Code ${gap.status})` : ""}. ` +
         "Starte den Export später noch einmal. Bleibt es dabei, melde dich über " +
         "Hilfe & Support."
+      );    case "not_on_this_device":
+      return (
+        "Dieses Profil ist auf diesem Gerät noch nicht eingerichtet, darum kann " +
+        "dieses Gerät seine Angaben beim Server nicht abfragen. Starte den Export " +
+        "auf einem Gerät, auf dem du das Profil schon benutzt."
       );
   }
 }
@@ -1283,6 +1303,55 @@ export interface GdprOtherChoice {
   source: GdprPartSource;
 }
 
+/** A part's folder in the archive: `profil-<n>-<name>/`. */
+function partFolderName(index: number, name: string): string {
+  const safe = name.normalize("NFC").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 24);
+  return `profil-${index}${safe ? `-${safe}` : ""}/`;
+}
+
+/**
+ * 3403 — THE PERSON'S FURTHER IDENTITIES (profiles, 2.7.3). Since 3301 (H5f) a
+ * profile is made in place and never becomes the active namespace, so the
+ * active part above carries none of what the server holds under it: its device
+ * rows, its AL-ID, its push token. Each gets a folder of its own, with its
+ * record on this device and its server part, signed with ITS key — the server
+ * answers a profile device with that profile's rows (`sammleKontoKontext`).
+ *
+ * A HIDDEN identity is left out without a word (2.7.4: nothing on this device
+ * gives it away); shown again with the unlock secret, it is in the next export.
+ * The one active on this page is the active part already.
+ */
+export async function collectIdentityParts(firstIndex: number): Promise<GdprOtherPart[]> {
+  const active = activeSignalIdentityId();
+  const bindings = listBindings();
+  const parts: GdprOtherPart[] = [];
+  let index = firstIndex;
+  for (const record of listIdentities()) {
+    if (record.hidden || record.id === active) continue;
+    const exportData: GdprExportResult = {
+      exportDate: new Date().toISOString(),
+      appVersion: appStateLabel(),
+      categories: [{
+        category: "profil",
+        data: stripPrivateJwksDeep({
+          ...record,
+          orte: bindings.filter((b) => b.identityId === record.id).map(({ kind, ref }) => ({ kind, ref })),
+        }),
+      }],
+    };
+    const keys = readIdentityKeys(record.id);
+    // One after the other, like the parts above (1178).
+    const server = keys
+      ? await fetchServerPart(keys.deviceId, keys.publicKeyJwk,
+        (data) => signData({ keyType: "jwk", privateKeyJwk: keys.privateKeyJwk }, data))
+      : { data: null, gap: { category: "server_konto", reason: "not_on_this_device" } satisfies GdprExportGap };
+    if (server.data) exportData.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(server.data) });
+    if (server.gap) exportData.gaps = [server.gap];
+    parts.push({ folder: partFolderName(index++, record.nickname), exportData });
+  }
+  return parts;
+}
+
 /** The identity a part signs its server request with — read from that part. */
 function identityOfPart(src: GdprPartSource): UserIdentity | null {
   try {
@@ -1307,6 +1376,8 @@ export async function downloadGdprArchive(
   for (const o of parts.others ?? []) {
     others.push({ folder: o.folder, exportData: await collectGdprExportFull(identityOfPart(o.source), o.source) });
   }
+  // 3403: the further identities live in the active part's stores — they go with it.
+  if (exportData) others.push(...await collectIdentityParts(others.length + 1));
   const blob = await buildGdprArchive(exportData, analysis, selection, others);
   const date = todayLocal();
   downloadBlob(blob, `aregoland-datenexport-${date}.zip`);
