@@ -132,6 +132,9 @@ const call = async (origin, opts) => {
   const r2 = await call(A);
   ok(r2.kind === "res" && r2.status === 200, "4 the next call goes normally");
   ok(diagLines("nest reachable") === 1, '6 one "reachable" line when it came back', `${diagLines("nest reachable")}`);
+  // 3396: the recording names the Nest by number, never its home address.
+  const sync = getProbeText("sync", "sync");
+  ok(!sync.includes("192.168.1.") && /nest (un)?reachable.*host=nest#1\b/.test(sync), "8 the diag line says nest#1, not the host", sync.slice(-400));
 }
 
 // ── 5. online ends every wait ───────────────────────────────────────────────

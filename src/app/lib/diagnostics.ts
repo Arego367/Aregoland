@@ -383,6 +383,46 @@ export function maskDiagPath(path: string): string {
 }
 
 /**
+ * 3396 — Welcher Host in den Mitschnitt darf. Der Mitschnitt geht in der
+ * Entwicklungsphase einmal am Tag mit der AL-ID an uns (diagnostics-auto-send.ts),
+ * und die Erklärung (§11) verspricht gekürzte Kennungen. Ein fremder Host ist
+ * aber oft genau so eine Kennung: der eigene S3-/WebDAV-Server einer Person
+ * (Bucket-Namen stehen klein im Host oder Pfad, cloud-storage-adapter.ts), ihre
+ * Heim-IP, ihr DynDNS-Name. Darum steht ein Host nur bei Aregolands eigenen
+ * Servern (und dem Ort, von dem die App selbst geladen ist) im Klartext; jeder
+ * andere nur als Art: `google`, `lan` (Heimnetz, localhost, `.local`), `ip`
+ * (eine andere IP-Adresse), `public` (die wenigen öffentlichen Dienste, die die
+ * App von sich aus fragt — Wetter, Sperrlisten) und sonst `own-storage`.
+ * `path` ist bei allem, was nicht uns gehört, ganz `…` (diagHostLabel → `own: false`).
+ */
+const OWN_DOMAINS = ["aregoland.eu", "aregoland.de", "aregoland.com"];
+const GOOGLE_DOMAINS = ["google.com", "googleapis.com", "gstatic.com", "googleusercontent.com"];
+const PUBLIC_DOMAINS = ["open-meteo.com", "gitlab.io", "githubusercontent.com", "github.com"];
+
+function underDomain(hostname: string, domains: readonly string[]): boolean {
+  return domains.some((d) => hostname === d || hostname.endsWith(`.${d}`));
+}
+
+function isPrivateIpv4(h: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+}
+
+export function diagHostLabel(url: URL, appHostname: string = typeof window !== "undefined" ? window.location.hostname : ""): { host: string; own: boolean } {
+  const h = url.hostname.toLowerCase();
+  if (underDomain(h, OWN_DOMAINS) || (appHostname !== "" && h === appHostname.toLowerCase())) return { host: url.host, own: true };
+  if (underDomain(h, GOOGLE_DOMAINS)) return { host: "google", own: false };
+  const bare = h.replace(/^\[|\]$/g, "");
+  if (bare === "localhost" || h.endsWith(".local") || isPrivateIpv4(h) || bare === "::1" || /^f[cd][0-9a-f]{2}:/.test(bare) || /^fe80:/.test(bare)) return { host: "lan", own: false };
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || bare.includes(":")) return { host: "ip", own: false };
+  if (underDomain(h, PUBLIC_DOMAINS)) return { host: "public", own: false };
+  return { host: "own-storage", own: false };
+}
+
+/**
  * 571 — „Server-/Netz-Anfragen"-Sonde: legt EINMAL einen Mithörer um window.fetch,
  * der jede ausgehende Anfrage roh protokolliert — Methode, Host, Pfad, Status,
  * gesendete Bytes, Dauer. NIE der Inhalt, und ausdrücklich OHNE Query-Teil: dort
@@ -460,8 +500,11 @@ function installNetworkProbe(): void {
       // Rewrite ist reine Adress-Rechnung ohne Nebenwirkung, die Anfrage selbst
       // bleibt unberührt — hier wird nur die Anzeige geradegerückt.
       const u = new URL(rewriteForBackend(raw), window.location.href);
-      host = u.host; // KEIN u.search — Query trägt Token/Signatur/device_id
-      path = maskDiagPath(u.pathname);
+      // KEIN u.search — Query trägt Token/Signatur/device_id. 3396: ein fremder
+      // Host nur als Art, sein Pfad gar nicht (diagHostLabel).
+      const label = diagHostLabel(u);
+      host = label.host;
+      path = label.own ? maskDiagPath(u.pathname) : "…";
       method = (
         init?.method ?? (input instanceof Request ? input.method : "GET") ?? "GET"
       ).toUpperCase();

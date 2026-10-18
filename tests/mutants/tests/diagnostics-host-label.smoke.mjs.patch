@@ -1,0 +1,13 @@
+--- a/src/app/lib/diagnostics.ts
++++ b/src/app/lib/diagnostics.ts
+@@ -499,8 +499,8 @@
+       // KEIN u.search — Query trägt Token/Signatur/device_id. 3396: ein fremder
+       // Host nur als Art, sein Pfad gar nicht (diagHostLabel).
+       const label = diagHostLabel(u);
+-      host = label.host;
+-      path = label.own ? maskDiagPath(u.pathname) : "…";
++      host = u.host;
++      path = maskDiagPath(u.pathname);
+       method = (
+         init?.method ?? (input instanceof Request ? input.method : "GET") ?? "GET"
+       ).toUpperCase();

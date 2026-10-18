@@ -78,8 +78,20 @@ type Unreachable = { since: number; failures: number; retryAt: number; skipped: 
 /** Origin → why and until when calls to it are held back (3361). */
 const unreachable = new Map<string, Unreachable>();
 
-function hostOf(origin: string): string {
-  try { return new URL(origin).host; } catch { return origin; }
+/**
+ * 3396: How a Nest is named in the diagnostics recording — `nest#<n>`, its
+ * number in the order this app first met it, never its host. A Nest often sits
+ * at a home IP or a DynDNS name, and the recording travels (daily report,
+ * support); the number still tells two Nests of one account apart.
+ */
+const nestNumbers = new Map<string, number>();
+function nestLabel(origin: string): string {
+  let n = nestNumbers.get(origin);
+  if (n === undefined) {
+    n = nestNumbers.size + 1;
+    nestNumbers.set(origin, n);
+  }
+  return `nest#${n}`;
 }
 
 /** A call reached nothing (network error or timeout): start or grow the wait. */
@@ -91,7 +103,7 @@ function markUnreachable(origin: string): void {
   const failures = (prev?.failures ?? 0) + 1;
   const wait = Math.min(UNREACHABLE_BASE_MS * 2 ** (failures - 1), UNREACHABLE_MAX_MS);
   unreachable.set(origin, { since: prev?.since ?? now, failures, retryAt: now + wait, skipped: prev?.skipped ?? 0 });
-  if (!prev) logDiag("sync", "nest unreachable", `host=${hostOf(origin)} retry=${Math.round(wait / 1000)}s`);
+  if (!prev) logDiag("sync", "nest unreachable", `host=${nestLabel(origin)} retry=${Math.round(wait / 1000)}s`);
 }
 
 /** The Nest answered (any status): the state ends. */
@@ -99,7 +111,7 @@ function markReachable(origin: string): void {
   const prev = unreachable.get(origin);
   if (!prev) return;
   unreachable.delete(origin);
-  logDiag("sync", "nest reachable", `host=${hostOf(origin)} down=${Math.round((Date.now() - prev.since) / 1000)}s tries=${prev.failures} held=${prev.skipped}`);
+  logDiag("sync", "nest reachable", `host=${nestLabel(origin)} down=${Math.round((Date.now() - prev.since) / 1000)}s tries=${prev.failures} held=${prev.skipped}`);
 }
 
 /** Is this Nest (any URL on it) in its backoff right now? */
