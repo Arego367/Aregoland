@@ -109,6 +109,36 @@ export function reportListenSetupFailure(reason: unknown, kind: ListenSetupFailu
  */
 export const LISTEN_LATCH_WATCH_MS = 30_000;
 
+/** Event fired when the watch clock is held or restarted — the banner re-times. */
+export const LISTEN_LATCH_WATCH_EVENT = "aregoland-listen-latch-watch";
+
+let waitingForAccount = false;
+
+function announceWatch(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(LISTEN_LATCH_WATCH_EVENT));
+}
+
+/**
+ * No account on this device yet (first start, the person is still in the
+ * welcome flow): there is nothing to receive, so the watch does not run. Until
+ * 3202bb the clock ran from `armListenLatch` at load, and a first start whose
+ * account took longer than `LISTEN_LATCH_WATCH_MS` showed „Nachrichten kommen
+ * gerade nicht an" right after the account stood. Called by `BackgroundPiece`.
+ */
+export function holdListenLatchWatch(): void {
+  if (open || waitingForAccount) return;
+  waitingForAccount = true;
+  announceWatch();
+}
+
+/** The setup starts now (an account stands) — the watch counts from here. */
+export function startListenLatchWatch(): void {
+  if (open || !waitingForAccount) return;
+  waitingForAccount = false;
+  armedAt = typeof performance !== "undefined" ? performance.now() : null;
+  announceWatch();
+}
+
 /** A shut latch that is KNOWN to fail — not the ordinary first moment after start. */
 export type ListenLatchFailure = ListenSetupFailure | "stuck";
 
@@ -126,6 +156,7 @@ export type ListenLatchFailure = ListenSetupFailure | "stuck";
 export function listenLatchFailure(): ListenLatchFailure | null {
   if (!armed || open) return null;
   if (setupFailed) return failureKind ?? "setup";
+  if (waitingForAccount) return null;
   return armedAt !== null && typeof performance !== "undefined" && performance.now() - armedAt >= LISTEN_LATCH_WATCH_MS
     ? "stuck"
     : null;

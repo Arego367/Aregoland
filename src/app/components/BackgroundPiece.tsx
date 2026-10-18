@@ -73,7 +73,7 @@ import { refreshRecoveryDepositIfStale } from "@/app/lib/nest/nest-recovery";
 import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
 import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { initCloudBackupSources } from "@/app/lib/cloud-backup-sources";
-import { openListening, reportListenSetupFailure } from "@/app/lib/listen-latch";
+import { holdListenLatchWatch, openListening, reportListenSetupFailure, startListenLatchWatch } from "@/app/lib/listen-latch";
 
 /**
  * The surfaces that only appear on an event or a state, loaded with this piece
@@ -385,8 +385,12 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
   // Sitzung, sobald die Identität steht — wie vorher im Start-Lauf von App.tsx.
   const deviceSyncStarted = useRef(false);
   useEffect(() => {
-    if (!identity || deviceSyncStarted.current) return;
+    // 3202bb: without an account there is nothing to receive yet — the watch
+    // waits, and counts from the moment the setup really starts.
+    if (!identity) { if (!deviceSyncStarted.current) holdListenLatchWatch(); return; }
+    if (deviceSyncStarted.current) return;
     deviceSyncStarted.current = true;
+    startListenLatchWatch();
     // 2942: EACH init on its own. Until 2942 the ~47 calls stood in one chain:
     // the first that threw skipped every init after it, and the log did not say
     // which one it was. Now every init runs, a failing one is logged by its

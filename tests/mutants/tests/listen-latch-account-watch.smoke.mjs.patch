@@ -1,0 +1,11 @@
+--- a/src/app/lib/listen-latch.ts
++++ b/src/app/lib/listen-latch.ts
+@@ -156,7 +156,7 @@
+ export function listenLatchFailure(): ListenLatchFailure | null {
+   if (!armed || open) return null;
+   if (setupFailed) return failureKind ?? "setup";
+-  if (waitingForAccount) return null;
++  /* mutant 3202bb: the watch runs while no account stands */
+   return armedAt !== null && typeof performance !== "undefined" && performance.now() - armedAt >= LISTEN_LATCH_WATCH_MS
+     ? "stuck"
+     : null;

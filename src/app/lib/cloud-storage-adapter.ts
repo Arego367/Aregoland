@@ -714,7 +714,7 @@ class GoogleDriveAdapter implements StorageAdapter {
 // ── Aregoland-Desktop-Adapter (Wolke-Ordner auf dem eigenen PC) ─────────────────
 //
 // Der Anbieter „eigener PC" hat keinen Server und kein Protokoll: der Speicher ist
-// ein Ordner auf der Platte, den der Nutzer beim Erststart der Desktop-Hülle wählt.
+// ein Ordner auf der Platte, den der Nutzer beim Hinzufügen von „Eigener PC" wählt.
 // Dieser Adapter setzt die Adapter-Schnittstelle direkt auf die lokale Datei-Schicht
 // der Hülle (`tauri-bridge.ts` → Rust-Commands `desktop_write_file`/`_read_file`/
 // `_delete_file`). KEIN Server ist beteiligt — weder für Bytes noch für einen

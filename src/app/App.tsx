@@ -216,7 +216,6 @@ import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeath
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import {
-  ensureRootFolderOnStart as ensureDesktopRootFolderOnStart,
   isTauri as isAregolandDesktop,
 } from "@/app/lib/tauri-bridge";
 import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
@@ -1057,13 +1056,8 @@ export default function App() {
   const onOpenWeatherCb = useCallback(() => setCurrentScreen("weather"), []);
   usePushRouting({ identity, onOpenWeather: onOpenWeatherCb });
 
-  // 1227a: Aregoland-Desktop-Erststart — Wolke-Wurzelordner einmal initialisieren.
-  useEffect(() => {
-    if (!isAregolandDesktop()) return;
-    ensureDesktopRootFolderOnStart().catch((err) => {
-      console.warn('[Desktop-1227a] Wurzel-Ordner-Setup fehlgeschlagen:', err);
-    });
-  }, []);
+  // 3202ax: Kein Ordner-Dialog beim Start. Der Wolke-Ordner dieses PCs wird erst
+  // gefragt, wenn jemand „Eigener PC" als Anbieter hinzufügt (ProviderChainSheet).
 
   // 493: Aregoland-Desktop — beim Start im Hintergrund nach einem Hüllen-Update
   // suchen (nur wenn der Nutzer „automatisch suchen" anhat, Default an). Findet

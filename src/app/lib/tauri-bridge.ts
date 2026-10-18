@@ -5,8 +5,8 @@
  * Laufzeit, ob die App in Aregoland-Desktop läuft (Tauri 2 setzt
  * `window.__TAURI_INTERNALS__`), und stellt einen Storage-Adapter für den
  * `aregoland-desktop`-Cloud-Provider bereit: er schreibt und liest verschlüsselte
- * Wolke-Bytes direkt im lokalen Ordner, den der Nutzer beim Tauri-Erststart
- * gewählt hat.
+ * Wolke-Bytes direkt im lokalen Ordner, den der Nutzer wählt, wenn er „Eigener
+ * PC" als Anbieter hinzufügt (nie von selbst beim Start, 3202ax).
  *
  * Im normalen Web-Browser ist `isTauri()` falsch und alle Operationen werfen
  * `tauri_only` — die übergeordnete Logik in `cloud-api.ts` springt dann zum
@@ -215,19 +215,6 @@ export async function deleteBlob(storageKey: string): Promise<void> {
   if (!isTauri()) return;
   const core = await getCore();
   await core.invoke<void>('desktop_delete_file', { storageKey });
-}
-
-/**
- * Beim App-Start einmalig prüfen: läuft die App in Tauri und ist noch kein
- * Wurzel-Ordner gesetzt → den Erst-Start-Dialog öffnen. Der CloudScreen
- * konsumiert die Promise und blendet, solange sie offen ist, einen Setup-
- * Hinweis ein.
- */
-export async function ensureRootFolderOnStart(): Promise<string | null> {
-  if (!isTauri()) return null;
-  const existing = await getRootFolder();
-  if (existing) return existing;
-  return await pickRootFolder();
 }
 
 // ── 1301o: Der Cross-Device-Relay auf der Tauri-Seite ist AUSGEBAUT ───────────
