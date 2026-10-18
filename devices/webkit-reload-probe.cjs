@@ -11,6 +11,12 @@ const blockSw = mode === "block-sw";
 // reload — tells whether the old document's open sockets starve the new
 // document's first uncached request (HTTP/1.1, a few connections per host).
 const closeWs = mode === "close-ws";
+// 3382bk: `blank-first` = leave to about:blank and load the app again instead
+// of reloading; `static` = after the app ran once, open a static page of the
+// same origin (no app code) and reload THAT — whether the hang is the reload
+// of the app document or anything in this profile.
+const blankFirst = mode === "blank-first";
+const staticPage = mode === "static";
 const t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
 
@@ -116,7 +122,7 @@ const INIT = `(() => {
 
 (async () => {
   const ctx = await webkit.launchPersistentContext(profile, { headless: true, ...(blockSw ? { serviceWorkers: "block" } : {}) });
-  log(`mode ${blockSw ? "block-sw (service workers blocked)" : "normal"}`);
+  log(`mode ${mode || "normal"}`);
   await ctx.addInitScript(INIT);
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.on("console", (m) => log(`[${m.type()}] ${m.text().slice(0, 400)}`));
@@ -169,8 +175,22 @@ const INIT = `(() => {
     await page.waitForTimeout(3000);
     openNow("after close-ws");
   }
+  if (staticPage) {
+    const staticUrl = new URL("/datenschutz.html", url).href;
+    log(`static: goto ${staticUrl}`);
+    await page.goto(staticUrl, { waitUntil: "commit", timeout: 60000 }).catch((e) => log(`static goto: ${e.message}`));
+    await page.waitForTimeout(5000);
+    await state("static page");
+  }
   log("RELOAD");
-  await page.reload({ waitUntil: "commit", timeout: 60000 }).catch((e) => log(`reload: ${e.message}`));
+  if (blankFirst) {
+    await page.goto("about:blank", { timeout: 30000 }).catch((e) => log(`blank: ${e.message}`));
+    await page.waitForTimeout(3000);
+    log("blank-first: about:blank reached, loading the app again");
+    await page.goto(url, { waitUntil: "commit", timeout: 60000 }).catch((e) => log(`goto again: ${e.message}`));
+  } else {
+    await page.reload({ waitUntil: "commit", timeout: 60000 }).catch((e) => log(`reload: ${e.message}`));
+  }
   await page.waitForTimeout(5000);
   openNow("5 s after reload");
   await page.waitForTimeout(55000);

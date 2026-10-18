@@ -6,10 +6,12 @@
 # requests of both documents. Finds where a reload of an account with contacts
 # hangs (tester finding 3382z).
 #
-#   kz-device mac start <folder> webkit-reload-probe [profile-dir] [url] [block-sw|close-ws]
+#   kz-device mac start <folder> webkit-reload-probe [profile-dir] [url] [block-sw|close-ws|blank-first|static]
 #
 # block-sw: the same run with service workers blocked (3382bc).
 # close-ws: closes the page's WebSockets right before the reload (3382bh).
+# blank-first: about:blank, then the app again, instead of a reload (3382bk).
+# static: after the app ran, reload a static page of the origin (3382bk).
 # profile-dir defaults to the tester's WebKit profile under ~/kz-testkonten.
 set -u
 profile=${1:-}
