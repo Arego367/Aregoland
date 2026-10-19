@@ -8,8 +8,9 @@
 //      invalid_signature) — for every pair that shares fields.
 //   3. Wake-up: a v2 signature over kind 'message' does not carry kind
 //      'revoke'; test and delay_ms are bound the same way.
-//   4. The old string still passes during the legacy window, but its unsigned
-//      kind/test/delay_ms fall to the defaults ('message', no test, no delay).
+//   4. 2955br: the old unprefixed strings (no `sig_v: 2`) are refused — 403
+//      invalid_signature; a v2 self-test with a delay is still scheduled (4d),
+//      and no legacy push line appears in the log (4e).
 //
 //   (also /push/register, which signed `device_id + token + timestamp`.)
 // Format (`pushSignedStringV2` in server.js and push-wakeup.ts):
@@ -204,26 +205,30 @@ try {
   const tamperedDelay = await wake({ signed: { kind: 'message', test: 1, delay: 0 }, sent: { kind: 'message', test: true, delay: 25000 } });
   assertEq(tamperedDelay.status, 403, '3e delay changed after signing → 403');
 
-  // 4) Legacy window: the old unprefixed strings still pass.
+  // 4) 2955br: the legacy window is over — the old unprefixed strings (signed
+  //    correctly by the right key, just without `sig_v: 2`) are refused.
   {
     const c = await fresh(); const t = await fresh(); const timestamp = ts();
     const signature = await sign(c, c.id + t.id + room + timestamp);
     const r = await post('/push/cancel', { device_id: c.id, target_device_id: t.id, room, signature, timestamp, public_key_jwk: c.jwk });
-    assertEq(r.status, 200, '4a legacy cancel string still accepted (window)');
+    assertEq(r.status, 403, '4a legacy cancel string refused');
+    assertEq(r.json?.error, 'invalid_signature', '4a legacy cancel error');
   }
   {
     const c = await fresh(); const timestamp = ts();
     const signature = await sign(c, c.id + c.id + timestamp);
     const r = await post('/push/wakeup', { device_id: c.id, target_device_id: c.id, kind: 'message', signature, timestamp, public_key_jwk: c.jwk });
-    assertEq(r.status, 200, '4b legacy wake-up string still accepted (window)');
+    assertEq(r.status, 403, '4b legacy wake-up string refused');
+    assertEq(r.json?.error, 'invalid_signature', '4b legacy wake-up error');
   }
   {
-    // A legacy self-test with a delay: accepted, but the unsigned delay is
-    // ignored (no `scheduled` answer) — test and delay need v2.
+    // A legacy self-test with a delay (the device has a token): refused, and
+    // nothing is scheduled.
     const c = await withToken(await fresh()); const timestamp = ts();
     const signature = await sign(c, c.id + c.id + timestamp);
     const r = await post('/push/wakeup', { device_id: c.id, target_device_id: c.id, kind: 'message', test: true, delay_ms: 20000, signature, timestamp, public_key_jwk: c.jwk });
-    assertEq(r.status === 200 && r.json?.scheduled === undefined, true, '4c legacy self-test: unsigned delay ignored');
+    assertEq(r.status, 403, '4c legacy self-test refused');
+    assertEq(r.json?.scheduled, undefined, '4c legacy self-test: nothing scheduled');
   }
   {
     // A v2 self-test with a delay is honoured — the counter-probe to 4c.
@@ -233,13 +238,13 @@ try {
     assertEq(r.status === 200 && r.json?.scheduled === true, true, '4d v2 self-test with delay scheduled');
   }
   {
-    // 2955br: every accepted legacy form is counted in the log, so the drop can
-    // wait for a production log that reads zero (rule of 2955cs/2998).
+    // 2955br: the legacy push counter is gone with the window. What stays true:
+    // no legacy push request was accepted, so no `legacy push` line in the log
+    // (it would come back only with a route that accepts the old form again).
+    // The former 4f/4g (per-route counter lines) have nothing left to count.
     await new Promise((r) => setTimeout(r, 200));
     const out = childOutput.filter(([k]) => k === 'out').map(([, t]) => t).join('');
-    assertEq(/\[2955br\] legacy push push-cancel accepted: 1 since start/.test(out), true, '4e legacy cancel counted in the log');
-    assertEq(/\[2955br\] legacy push push-wakeup accepted: \d+ since start/.test(out), true, '4f legacy wake-up counted in the log');
-    assertEq(/\[2955br\] legacy push push-call/.test(out), false, '4g no line for a route that only saw v2');
+    assertEq(/\[2955br\] legacy push push-/.test(out), false, '4e no legacy push line in the log');
   }
 
   console.log('\nALL PASS');

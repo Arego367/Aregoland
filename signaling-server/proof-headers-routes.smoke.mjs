@@ -1,5 +1,5 @@
 // Smoke-Test 2955cq / 2955ct (written in 3006a) — the proof of a signed GET
-// travels in headers, and the query stays as the fallback for old apps.
+// travels in headers; since 2955br a proof in the query is no proof at all.
 //
 // proof-headers.smoke.mjs covers five routes with the proof in headers. This
 // smoke covers the rest, and the legacy path nobody tested:
@@ -8,11 +8,10 @@
 //      /spaces/:id/caldav-token (GET), /join-requests/:gruender,
 //      /space-bans?space_id=, /child-settings/export/:id (2955ct, FamilyTab),
 //      /child-settings/:id (2955ct, FamilyTab's guardian-name lookup).
-//   B) the legacy fallback (`proofField(req, name, legacy)` in server.js): an
-//      app from before 2955cq still sends sig/ts/pubkey (or signature/
-//      timestamp, caller_pubkey) in the query. Until 2955br every one of the
-//      ten routes must still accept that — else the live app (7 days behind
-//      dev, 2987u) loses contact policy, join requests, bans and exports.
+//   B) the old form (an app from before 2955cq sent sig/ts/pubkey, or
+//      signature/timestamp/caller_pubkey, in the query): since 2955br
+//      `proofField` has no query fallback, so on every one of the ten routes a
+//      correct query proof is refused just like a tampered one.
 //   C) a header wins over the query: a tampered header proof next to a good
 //      query proof is refused (the header is read first, no silent fallback).
 //
@@ -173,6 +172,16 @@ function withQueryProof(r, sig) {
 }
 const is2xx = (s) => s >= 200 && s < 300;
 const refused = (s) => s === 401 || s === 403;
+// 2955br: a query proof is no proof — the route sees none. Most routes answer
+// 401/403; the three requester_id routes (both exports, child-settings/:id)
+// answer 400 "signature missing" (`requester_id, signature, timestamp
+// erforderlich`). Both are a refusal; anything else (2xx above all) is not.
+async function refusedNoProof(res) {
+  if (refused(res.status)) return true;
+  if (res.status !== 400) return false;
+  const j = await res.json().catch(() => null);
+  return typeof j?.error === 'string' && j.error.includes('signature');
+}
 
 let failed = false;
 let line = null;
@@ -209,14 +218,14 @@ try {
     ok(refused(r2.status), `${name}: tampered header proof refused (${r2.status})`);
   }
 
-  console.log('\nB) legacy: an old app sends the proof in the query');
+  console.log('\nB) 2955br: a proof in the query is refused, even a correct one');
   for (const [name, route] of Object.entries(ROUTES)) {
     const good = route.make();
     const r1 = await fetch(withQueryProof(good, await sign(good.canonical)), { headers: { ...(good.extra ?? {}) } });
-    ok(is2xx(r1.status), `${name}: query proof still accepted (${r1.status})`);
+    ok(await refusedNoProof(r1), `${name}: correct query proof refused (${r1.status})`);
     const bad = route.make();
     const r2 = await fetch(withQueryProof(bad, tamper(await sign(bad.canonical))), { headers: { ...(bad.extra ?? {}) } });
-    ok(refused(r2.status), `${name}: tampered query proof refused (${r2.status})`);
+    ok(await refusedNoProof(r2), `${name}: tampered query proof refused (${r2.status})`);
   }
 
   console.log('\nC) the header wins over the query');

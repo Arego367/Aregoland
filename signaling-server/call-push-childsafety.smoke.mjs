@@ -38,7 +38,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, makeIdentity, signChildLink, signChildSettings, online } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signChildSettings, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -96,9 +96,9 @@ async function sign(ident, data) {
 }
 async function callPush(caller, targetId, room, tamper = false) {
   const timestamp = new Date().toISOString();
-  let signature = await sign(caller, caller.id + targetId + room + timestamp);
+  let signature = await sign(caller, pushSignedStringV2('push-call', [caller.id, targetId, room, 'audio', timestamp]));
   if (tamper) signature = signature.slice(0, -4) + 'AAAA';
-  return post('/push/call', { device_id: caller.id, target_device_id: targetId, room, signature, timestamp });
+  return post('/push/call', { device_id: caller.id, target_device_id: targetId, room, signature, timestamp, sig_v: 2 });
 }
 
 let failed = false;

@@ -82,7 +82,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import {
-  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate,
+  makeChildIdentity, signChildLink, whoamiOwnerRequest, signGuardianSettingUpdate,
   signIdentityLink, signEudiRegister, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -170,8 +170,8 @@ async function post(path, body, base = BASE) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function stufe(identity, base = BASE) {
-  const q = await signWhoamiQuery(identity);
-  const r = await fetch(`${base}/whoami/${encodeURIComponent(identity.id)}${q}`);
+  const init = await whoamiOwnerRequest(identity);
+  const r = await fetch(`${base}/whoami/${encodeURIComponent(identity.id)}`, init);
   return (await r.json().catch(() => null))?.fsk_stufe;
 }
 

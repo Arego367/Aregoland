@@ -18,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, signWhoamiQuery, online } from './test-child-identity.mjs';
+import { makeChildIdentity, whoamiOwnerRequest, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -73,8 +73,8 @@ async function signStart(identity, { signedId = null } = {}) {
   return { device_id: identity.id, signature: b64(sig), timestamp: ts };
 }
 async function stufe(s, identity) {
-  const q = await signWhoamiQuery(identity);
-  return (await (await fetch(`${s.base}/whoami/${encodeURIComponent(identity.id)}${q}`)).json().catch(() => null))?.fsk_stufe;
+  const init = await whoamiOwnerRequest(identity);
+  return (await (await fetch(`${s.base}/whoami/${encodeURIComponent(identity.id)}`, init)).json().catch(() => null))?.fsk_stufe;
 }
 
 const sockets = [];

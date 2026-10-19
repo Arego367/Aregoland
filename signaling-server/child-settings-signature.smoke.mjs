@@ -28,7 +28,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signWhoamiQuery, online } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signChildSettings, whoamiOwnerRequest, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -74,7 +74,7 @@ async function post(path, body) {
 // Server-Wahrheit lesen (`user_auth.calls_enabled`). Seit 1276 gibt /whoami das
 // Feld nur mit Eigentümer-Nachweis heraus — das Kind fragt nach sich selbst.
 async function callsEnabled(child) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(child.id)}${await signWhoamiQuery(child)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(child.id)}`, await whoamiOwnerRequest(child));
   const j = await r.json().catch(() => null);
   return j?.calls_enabled;
 }

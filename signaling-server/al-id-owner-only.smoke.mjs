@@ -59,7 +59,7 @@ import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, makeChildIdentity, signEudiRegister, signChildLink,
-  signWhoamiQuery, signWsAuth, signIdentityLink, signAlIdChange, signIdentitySeparate,
+  whoamiOwnerRequest, signWsAuth, signIdentityLink, signAlIdChange, signIdentitySeparate,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -112,18 +112,18 @@ async function post(path, body) {
 }
 /** /whoami — `signer` fehlt = unsignierter (fremder) Abruf. */
 async function whoami(deviceId, signer) {
-  const q = signer ? await signWhoamiQuery(signer) : '';
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(deviceId)}${q}`);
+  const init = signer ? await whoamiOwnerRequest(signer) : undefined;
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(deviceId)}`, init);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 /**
- * `/whoami` mit einer Signatur, die zu einer ANDEREN Identität gehört: Query von
- * `signer`, Pfad auf `deviceId`. Der Server muss das genauso behandeln wie gar
+ * `/whoami` mit einer Signatur, die zu einer ANDEREN Identität gehört: Nachweis von
+ * `signer` (POST-Body), Pfad auf `deviceId`. Der Server muss das genauso behandeln wie gar
  * keinen Nachweis — sonst zählte irgendeine gültige Signatur, statt der richtigen.
  */
 async function whoamiWithForeignProof(deviceId, signer) {
-  const q = await signWhoamiQuery(signer);
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(deviceId)}${q}`);
+  const init = await whoamiOwnerRequest(signer);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(deviceId)}`, init);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 /** Einmal per WS anmelden und das `auth_ok` zurückgeben. `proof=false` = ohne Nachweis. */

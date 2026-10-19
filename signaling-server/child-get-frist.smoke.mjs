@@ -77,22 +77,22 @@ function assertEq(a, e, label) {
   if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
   console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
 }
-async function get(path) {
-  const r = await fetch(`${BASE}${path}`);
+async function get(path, headers = {}) {
+  const r = await fetch(`${BASE}${path}`, { headers });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-// Spiegelbild des Clients (FamilyTab): Signatur über `<zielId><zweck><ts>`, alles
-// drei als Query-Parameter an der Adresse. `timestamp` ist absichtlich frei
-// wählbar — nur so lässt sich ein ALTER Zettel ECHT unterschreiben.
-async function signedQuery(identity, zielId, zweck, timestamp) {
+// Spiegelbild des Clients (FamilyTab): Signatur über `<zielId><zweck><ts>`;
+// requester_id als Query-Parameter, Signatur + Zeit in den x-aregoland-*-Headern
+// (2955cq; die Query-Form ist seit 2955br keine mehr). `timestamp` ist
+// absichtlich frei wählbar — nur so lässt sich ein ALTER Zettel ECHT unterschreiben.
+async function signedRequest(identity, zielId, zweck, timestamp) {
   const bytes = new TextEncoder().encode(zielId + zweck + timestamp);
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, bytes);
-  return new URLSearchParams({
-    requester_id: identity.id,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-  }).toString();
+  return {
+    query: new URLSearchParams({ requester_id: identity.id }).toString(),
+    headers: { 'x-aregoland-signature': Buffer.from(sig).toString('base64'), 'x-aregoland-timestamp': timestamp },
+  };
 }
 
 const guardian = await makeIdentity();
@@ -138,13 +138,15 @@ try {
     // 1) Der normale Weg bleibt offen. Wichtig, weil die Frist beide
     //    Zeit-Schreibweisen des Hauses lesen muss — die App signiert hier einen
     //    ISO-String, /whoami dagegen Millisekunden.
-    const frisch = await get(`${adresse}?${await signedQuery(guardian, childId, ep.zweck, new Date().toISOString())}`);
+    const s1 = await signedRequest(guardian, childId, ep.zweck, new Date().toISOString());
+    const frisch = await get(`${adresse}?${s1.query}`, s1.headers);
     assertEq(frisch.status, 200, `${n}a ${ep.name}: frisch + echt signiert → 200`);
 
     // 2) Der Befund selbst: ein Jahr alter Zettel, ECHT über diesen alten
     //    Zeitstempel unterschrieben. Die Signatur stimmt — es ist die Frist,
     //    die abweist.
-    const alt = await get(`${adresse}?${await signedQuery(guardian, childId, ep.zweck, jahrAlt)}`);
+    const s2 = await signedRequest(guardian, childId, ep.zweck, jahrAlt);
+    const alt = await get(`${adresse}?${s2.query}`, s2.headers);
     assertEq(alt.status, 400, `${n}b ${ep.name}: ein Jahr alt → 400`);
     assertEq(alt.json?.error, 'timestamp_expired', `${n}b ${ep.name}: Grund`);
 
@@ -152,10 +154,8 @@ try {
     //    Signaturprüfung durch → 403. Alt gibt 400, falsch gibt 403; genau
     //    dieser Unterschied zeigt, dass die Frist zuerst greift und nicht
     //    irgendwo hinter der Zugriffsprüfung mitläuft.
-    const falsch = new URLSearchParams({
-      requester_id: guardian.id, signature: 'AAAA', timestamp: new Date().toISOString(),
-    });
-    const r3 = await get(`${adresse}?${falsch}`);
+    const falsch = new URLSearchParams({ requester_id: guardian.id });
+    const r3 = await get(`${adresse}?${falsch}`, { 'x-aregoland-signature': 'AAAA', 'x-aregoland-timestamp': new Date().toISOString() });
     assertEq(r3.status, 403, `${n}c ${ep.name}: frisch + falsch signiert → 403`);
     assertEq(r3.json?.error, 'invalid_signature', `${n}c ${ep.name}: und scheitert erst dort`);
   }

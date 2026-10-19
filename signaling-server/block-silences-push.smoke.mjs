@@ -36,7 +36,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { subtle, createECDH, randomBytes } from 'crypto';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -94,21 +94,22 @@ async function registerPush(id) {
     },
   });
   const timestamp = Date.now();
-  const signature = await signCanonical(id.priv, id.id + token + timestamp);
+  const signature = await signCanonical(id.priv, pushSignedStringV2('push-register', [id.id, 'webpush', timestamp, token]));
   const res = await fetch(`${BASE}/push/register`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: id.id, token, provider: 'webpush', signature, timestamp, public_key_jwk: id.jwk }),
+    body: JSON.stringify({ device_id: id.id, token, provider: 'webpush', signature, timestamp, sig_v: 2, public_key_jwk: id.jwk }),
   });
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
 async function wakeup(sender, targetId, extra = {}) {
   const timestamp = Date.now();
-  const signature = await signCanonical(sender.priv, sender.id + targetId + timestamp);
+  const signature = await signCanonical(sender.priv, pushSignedStringV2('push-wakeup',
+    [sender.id, targetId, timestamp, 'message', extra.test === true ? '1' : '0', 0]));
   const res = await fetch(`${BASE}/push/wakeup`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      device_id: sender.id, target_device_id: targetId, signature, timestamp,
+      device_id: sender.id, target_device_id: targetId, signature, timestamp, sig_v: 2,
       kind: 'message', public_key_jwk: sender.jwk, ...extra,
     }),
   });
@@ -118,11 +119,11 @@ async function wakeup(sender, targetId, extra = {}) {
 async function callPush(caller, targetId) {
   const timestamp = Date.now();
   const room = [caller.id, targetId].sort().join(':');
-  const signature = await signCanonical(caller.priv, caller.id + targetId + room + timestamp);
+  const signature = await signCanonical(caller.priv, pushSignedStringV2('push-call', [caller.id, targetId, room, 'audio', timestamp]));
   const res = await fetch(`${BASE}/push/call`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      device_id: caller.id, target_device_id: targetId, room, signature, timestamp,
+      device_id: caller.id, target_device_id: targetId, room, signature, timestamp, sig_v: 2,
       public_key_jwk: caller.jwk, callType: 'audio',
     }),
   });
@@ -133,10 +134,10 @@ async function callPush(caller, targetId) {
 async function cancelPush(caller, targetId) {
   const timestamp = new Date().toISOString();
   const room = [caller.id, targetId].sort().join(':');
-  const signature = await signCanonical(caller.priv, caller.id + targetId + room + timestamp);
+  const signature = await signCanonical(caller.priv, pushSignedStringV2('push-cancel', [caller.id, targetId, room, timestamp]));
   const res = await fetch(`${BASE}/push/cancel`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: caller.id, target_device_id: targetId, room, signature, timestamp, public_key_jwk: caller.jwk }),
+    body: JSON.stringify({ device_id: caller.id, target_device_id: targetId, room, signature, timestamp, sig_v: 2, public_key_jwk: caller.jwk }),
   });
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }

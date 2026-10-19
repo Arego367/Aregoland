@@ -31,7 +31,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
-import { makeIdentityWide } from './test-child-identity.mjs';
+import { makeIdentityWide, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -97,36 +97,37 @@ async function sign(identity, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-// Spiegelbild von registerPushToken (push-wakeup.ts): Signatur über
-// device_id + token + timestamp; withKey hängt den self-zert. Public-Key an.
+// Spiegelbild von registerPushToken (push-wakeup.ts): v2-Signatur (2955 C) über
+// `aregoland/push-register/v2|id|provider|ts|token`; withKey hängt den
+// self-zert. Public-Key an. Ohne `sig_v: 2` weist der Server seit 2955br ab.
 async function signPushRegister(identity, token, { withKey = true } = {}) {
   const timestamp = new Date().toISOString();
   const body = {
-    device_id: identity.id, token, provider: 'fcm',
-    signature: await sign(identity, identity.id + token + timestamp), timestamp,
+    device_id: identity.id, token, provider: 'fcm', sig_v: 2,
+    signature: await sign(identity, pushSignedStringV2('push-register', [identity.id, 'fcm', timestamp, token])), timestamp,
   };
   if (withKey) body.public_key_jwk = identity.jwk;
   return body;
 }
-// Aufgabe 876v: Spiegelbild von sendWakeup (push-wakeup.ts): Signatur über
-// device_id + target_device_id + timestamp; `kind` geht NICHT in die Signatur ein.
-// withKey hängt den self-zertifizierenden Public-Key an.
+// Aufgabe 876v: Spiegelbild von sendWakeup (push-wakeup.ts): v2-Signatur über
+// `aregoland/push-wakeup/v2|id|target|ts|kind|test|delay_ms` (2955 C: `kind`
+// ist mitsigniert). withKey hängt den self-zertifizierenden Public-Key an.
 async function signWakeup(sender, targetId, kind, { withKey = true } = {}) {
   const timestamp = new Date().toISOString();
   const body = {
-    device_id: sender.id, target_device_id: targetId, kind,
-    signature: await sign(sender, sender.id + targetId + timestamp), timestamp,
+    device_id: sender.id, target_device_id: targetId, kind, sig_v: 2,
+    signature: await sign(sender, pushSignedStringV2('push-wakeup', [sender.id, targetId, timestamp, kind, '0', 0])), timestamp,
   };
   if (withKey) body.public_key_jwk = sender.jwk;
   return body;
 }
-// Spiegelbild von sendCallPush (push-wakeup.ts): Signatur über
-// device_id + target_device_id + room + timestamp.
+// Spiegelbild von sendCallPush (push-wakeup.ts): v2-Signatur über
+// `aregoland/push-call/v2|id|target|room|callType|ts` (hier audio).
 async function signCallPush(caller, targetId, room, { withKey = true } = {}) {
   const timestamp = new Date().toISOString();
   const body = {
-    device_id: caller.id, target_device_id: targetId, room, permit: null,
-    signature: await sign(caller, caller.id + targetId + room + timestamp), timestamp,
+    device_id: caller.id, target_device_id: targetId, room, permit: null, sig_v: 2,
+    signature: await sign(caller, pushSignedStringV2('push-call', [caller.id, targetId, room, 'audio', timestamp])), timestamp,
   };
   if (withKey) body.public_key_jwk = caller.jwk;
   return body;

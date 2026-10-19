@@ -19,7 +19,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import {
-  makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink,
+  makeChildIdentity, makeIdentity, signChildLink, whoamiOwnerRequest, signIdentityLink,
   signWsAuth, signDeviceConfirm, signChildSettings,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -76,8 +76,8 @@ async function post(path, body) {
 // Aufgabe 280: sensible Felder (linked_children etc.) nur gegen Eigentümer-
 // Nachweis. `signer` (Identität mit priv/jwk) signiert; ohne `signer` unsigniert.
 async function whoami(id, signer) {
-  const q = signer ? await signWhoamiQuery(signer) : '';
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
+  const init = signer ? await whoamiOwnerRequest(signer) : undefined;
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`, init);
   return r.json();
 }
 

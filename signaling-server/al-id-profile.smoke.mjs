@@ -21,7 +21,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signEudiRegister, signIdentityLink, signFskSelfSet, signIdentitySeparate, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityLink, signFskSelfSet, signIdentitySeparate, whoamiOwnerRequest } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -69,8 +69,8 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoamiAlId(identity) {
-  const q = await signWhoamiQuery(identity);
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${q}`);
+  const init = await whoamiOwnerRequest(identity);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, init);
   const j = await r.json().catch(() => null);
   return j?.al_id ?? null;
 }

@@ -82,16 +82,18 @@ async function post(path, body) {
 // übergebbar, um Angriffe (fremder Schlüssel, fremde ID) nachzustellen.
 async function exportAccount(deviceId, { signer, requesterId, pubkey, omit = false, timestamp } = {}) {
   const ts = timestamp ?? new Date().toISOString();
+  // 2955br: requester_id stays in the query, the proof travels in headers (2955cq).
   const params = new URLSearchParams();
+  const headers = {};
   if (!omit) {
     const sigRaw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signer.priv,
       new TextEncoder().encode(deviceId + 'account_export' + ts));
     params.set('requester_id', requesterId ?? signer.id);
-    params.set('signature', Buffer.from(sigRaw).toString('base64'));
-    params.set('timestamp', ts);
-    params.set('pubkey', JSON.stringify(pubkey ?? signer.jwk));
+    headers['x-aregoland-signature'] = Buffer.from(sigRaw).toString('base64');
+    headers['x-aregoland-timestamp'] = ts;
+    headers['x-aregoland-pubkey'] = JSON.stringify(pubkey ?? signer.jwk);
   }
-  const r = await fetch(`${BASE}/account/export/${encodeURIComponent(deviceId)}?${params}`);
+  const r = await fetch(`${BASE}/account/export/${encodeURIComponent(deviceId)}?${params}`, { headers });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 

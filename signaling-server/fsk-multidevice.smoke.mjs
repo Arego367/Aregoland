@@ -18,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signIdentityLink, signWsAuth, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signWsAuth, whoamiOwnerRequest } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -83,7 +83,7 @@ async function post(path, body) {
 }
 // 1276: /whoami gibt die Stufe nur noch dem Eigentümer — der Helfer fragt signiert.
 async function whoamiFsk(identity) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, await whoamiOwnerRequest(identity));
   const j = await r.json();
   return j.fsk_stufe;
 }

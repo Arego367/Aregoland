@@ -33,7 +33,7 @@ import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentityWide, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentityWide, signIdentityLink, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -85,21 +85,22 @@ async function sign(identity, data) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return Buffer.from(sig).toString('base64');
 }
-// Spiegelbild von registerPushToken: Signatur über device_id + token + timestamp.
+// Spiegelbild von registerPushToken: v2-Signatur über id, provider, timestamp, token.
 async function signPushRegister(identity, token) {
   const timestamp = new Date().toISOString();
   return {
-    device_id: identity.id, token, provider: 'fcm',
-    signature: await sign(identity, identity.id + token + timestamp), timestamp,
+    device_id: identity.id, token, provider: 'fcm', sig_v: 2,
+    signature: await sign(identity, pushSignedStringV2('push-register', [identity.id, 'fcm', timestamp, token])), timestamp,
     public_key_jwk: identity.jwk,
   };
 }
-// Spiegelbild von sendSyncWakeup: Signatur über device_id + target_device_id + timestamp.
+// Spiegelbild von sendSyncWakeup: v2-Signatur (2955 C) über
+// `aregoland/push-sync-wakeup/v2|device_id|target_device_id|timestamp`.
 async function signSyncWakeup(sender, targetId, { breakSig = false } = {}) {
   const timestamp = new Date().toISOString();
-  const sig = await sign(sender, sender.id + targetId + timestamp);
+  const sig = await sign(sender, pushSignedStringV2('push-sync-wakeup', [sender.id, targetId, timestamp]));
   return {
-    device_id: sender.id, target_device_id: targetId, timestamp,
+    device_id: sender.id, target_device_id: targetId, timestamp, sig_v: 2,
     signature: breakSig ? 'AAAA' + sig.slice(4) : sig,
     public_key_jwk: sender.jwk,
   };

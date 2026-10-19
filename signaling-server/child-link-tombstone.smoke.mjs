@@ -36,7 +36,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signChildLink, signWhoamiQuery, signEudiRegister, signIdentityLink,
+  makeIdentity, signChildLink, whoamiOwnerRequest, signEudiRegister, signIdentityLink,
   signAccountDelete, signWsAuth, online,
 } from './test-child-identity.mjs';
 import { WebSocket } from './websocket-client.js';
@@ -90,7 +90,7 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoami(id, signer) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${await signWhoamiQuery(signer)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`, await whoamiOwnerRequest(signer));
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 /** Direkt in die Datenbank sehen: ob eine Zeile über diesen Menschen zurückkam. */

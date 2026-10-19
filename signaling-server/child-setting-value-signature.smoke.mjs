@@ -35,7 +35,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, guardianSettingSignedData, online,
+  makeChildIdentity, signChildLink, whoamiOwnerRequest, signGuardianSettingUpdate, guardianSettingSignedData, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -84,7 +84,7 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function stufe() {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(kind.id)}${await signWhoamiQuery(kind)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(kind.id)}`, await whoamiOwnerRequest(kind));
   return (await r.json().catch(() => null))?.fsk_stufe;
 }
 async function unterschreibe(identity, daten) {

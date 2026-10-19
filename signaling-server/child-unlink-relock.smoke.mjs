@@ -27,7 +27,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeIdentityWide, signChildLink, signChildUnlink, signEudiRegister, signGuardianSettingUpdate,
-  online, signWhoamiQuery,
+  online, whoamiOwnerRequest,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -93,7 +93,7 @@ async function post(path, body) {
 }
 // 1276: /whoami gibt die Stufe nur noch dem Eigentümer — der Helfer fragt signiert.
 async function whoamiFsk(identity) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, await whoamiOwnerRequest(identity));
   const j = await r.json().catch(() => null);
   return j?.fsk_stufe;
 }

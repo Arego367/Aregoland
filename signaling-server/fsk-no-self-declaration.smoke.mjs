@@ -37,7 +37,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import {
-  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online, signWsAuth, signFskSelfSet,
+  makeChildIdentity, signChildLink, whoamiOwnerRequest, signGuardianSettingUpdate, online, signWsAuth, signFskSelfSet,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -108,8 +108,8 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoami(id, signer) {
-  const q = signer ? await signWhoamiQuery(signer) : '';
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
+  const init = signer ? await whoamiOwnerRequest(signer) : undefined;
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`, init);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 

@@ -17,7 +17,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
-import { makeIdentity, signEudiRegister, signWhoamiQuery, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, whoamiOwnerRequest, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -61,8 +61,8 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoami(deviceId, signer) {
-  const q = signer ? await signWhoamiQuery(signer) : '';
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(deviceId)}${q}`);
+  const init = signer ? await whoamiOwnerRequest(signer) : undefined;
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(deviceId)}`, init);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 function withDb(fn) {

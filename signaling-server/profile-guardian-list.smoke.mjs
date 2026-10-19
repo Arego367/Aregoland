@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signChildLink, signWhoamiQuery, signIdentitySeparate, online,
+  makeIdentity, signIdentityLink, signChildLink, whoamiOwnerRequest, signIdentitySeparate, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -74,8 +74,8 @@ try {
   ok(row(profile.id)?.g1 === guardian.id, '1: the profile row keeps the guardian (rules apply on the server)');
 
   // 2.
-  const q = await signWhoamiQuery(guardian);
-  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(guardian.id)}${q}`)).json();
+  const init = await whoamiOwnerRequest(guardian);
+  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(guardian.id)}`, init)).json();
   const whoIds = (who.linked_children ?? []).map((c) => c.child_id);
   ok(whoIds.includes(child.id), '2: /whoami lists the child');
   ok(!whoIds.includes(profile.id), '2: /whoami does not list the profile');

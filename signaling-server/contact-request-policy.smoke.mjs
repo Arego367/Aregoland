@@ -91,12 +91,14 @@ function encodeSharePayload(id) {
   return Buffer.from(JSON.stringify(share)).toString('base64');
 }
 
-// Signierter GET — liest das eigene Flag.
+// Signierter GET — liest das eigene Flag. Der Nachweis reist in den
+// x-aregoland-*-Headern (2955cq); die Query-Form ist seit 2955br keine mehr.
 async function getPolicy(id) {
   const ts = Date.now();
   const sig = await signCanonical(id.privateKey, `contact-request-policy|${id.deviceId}|${ts}`);
-  const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(id.publicKeyJwk) });
-  const res = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(id.deviceId)}?${params}`);
+  const res = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(id.deviceId)}`, {
+    headers: { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(id.publicKeyJwk) },
+  });
   const data = await res.json().catch(() => ({}));
   return { status: res.status, data };
 }

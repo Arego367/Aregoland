@@ -91,24 +91,10 @@ export async function online(port, identity, { watchIds = [], hideOnlineStatus =
   return ws;
 }
 
-// Aufgabe 280: signiert eine GET /whoami-Anfrage als Eigentümer der ID und
-// liefert den Query-String (?sig=&ts=&pubkey=). The legacy form (2955: the
-// app sends `whoamiOwnerRequest` below); the server takes it for a short window.
-export async function signWhoamiQuery(identity) {
-  const ts = Date.now().toString();
-  const data = identity.id + 'whoami' + ts;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
-  const params = new URLSearchParams({
-    sig: Buffer.from(sig).toString('base64'),
-    ts,
-    pubkey: JSON.stringify(identity.jwk),
-  });
-  return `?${params.toString()}`;
-}
-
 // 2955 (E): the owner proof as the app sends it now (`buildWhoamiUrl` in
 // src/app/auth/identity.ts) — a POST whose body carries sig, ts and the JWK,
-// nothing in the URL. Returns the fetch init.
+// nothing in the URL. Returns the fetch init. Since 2955br it is the only
+// owner proof; a GET with ?sig&ts&pubkey answers like a bare GET.
 export async function whoamiOwnerRequest(identity) {
   const ts = Date.now().toString();
   const data = identity.id + 'whoami' + ts;
@@ -118,6 +104,19 @@ export async function whoamiOwnerRequest(identity) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sig: Buffer.from(sig).toString('base64'), ts, pubkey: identity.jwk }),
   };
+}
+
+// 2955 (C) / 2955br: the signed string of a push/call route — mirror of
+// `pushSignedStringV2` in server.js: `aregoland/<route>/v2|<field>|<field>|…`.
+// The body carries `sig_v: 2`; a request without it is refused (403) since
+// 2955br. The field order per route stands at each `verifyPushRequest` call.
+export function pushSignedStringV2(route, fields) {
+  return `aregoland/${route}/v2|${fields.map((f) => String(f ?? '')).join('|')}`;
+}
+export async function signPushV2(identity, route, fields) {
+  const data = pushSignedStringV2(route, fields);
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return Buffer.from(sig).toString('base64');
 }
 
 /**
@@ -731,23 +730,10 @@ export async function signInviteHeartbeat(identity, extra = {}) {
   };
 }
 
-// 987f: Signiert den Query-String für GET /child-settings/export/:child_id.
-// Spiegelbild des Clients (FamilyTab „DSGVO-Datenexport" bzw. gdpr-export.ts):
-// Signatur über `<child_id>export<ts>`.
-export async function signChildExportQuery(requesterIdentity, childId) {
-  const timestamp = new Date().toISOString();
-  const data = childId + 'export' + timestamp;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, requesterIdentity.priv, new TextEncoder().encode(data));
-  return `?${new URLSearchParams({
-    requester_id: requesterIdentity.id,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-  })}`;
-}
-
-// 2944 #22: the same proof as the app sends it since 2955cq (FamilyTab):
-// requester_id stays in the query, signature + timestamp travel in headers.
-// signChildExportQuery above is the legacy form (old live clients, 2955br).
+// 987f / 2944 #22: the proof for GET /child-settings/export/:child_id as the app
+// sends it since 2955cq (FamilyTab) — signature over `<child_id>export<ts>`;
+// requester_id stays in the query, signature + timestamp travel in headers
+// (the query form is refused since 2955br).
 export async function signChildExportRequest(requesterIdentity, childId) {
   const timestamp = new Date().toISOString();
   const data = childId + 'export' + timestamp;

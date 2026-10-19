@@ -7969,10 +7969,12 @@ async function verifyPushRequest(route, body, v2Fields, legacyData) {
   const v2 = body?.sig_v === PUSH_SIG_V2;
   const data = v2 ? pushSignedStringV2(route, v2Fields) : legacyData;
   const jwk = body?.public_key_jwk && typeof body.public_key_jwk === 'object' ? body.public_key_jwk : null;
+  // 2955br: the legacy window is over — every app build in use signs sig_v 2
+  // (live and test builds measured 19.10, the counters showed no legacy push).
+  if (!v2) return null;
   const ok = await verifyIdentityOwnership(body.device_id, body.signature, data, jwk);
   if (!ok) return null;
-  if (!v2) noteLegacyForm(`push ${route}`);
-  return v2 ? 'v2' : 'legacy';
+  return 'v2';
 }
 
 // The support window's brakes (2729) — the numbers stand in support-intake.js.
@@ -10138,12 +10140,9 @@ function spaceNeedsQrInvite(spaceId) {
 function proofField(req, name, legacy) {
   const h = req?.headers?.[`x-aregoland-${name}`];
   if (typeof h === 'string' && h.length > 0 && h.length <= 4096) return h;
-  // 2955br: counted once per request (on the signature), named by the route head.
-  if (legacy && name === 'signature') {
-    const head = String(req?.url ?? '').split('?')[0].split('/').slice(0, 2).join('/');
-    noteLegacyForm(`query-proof ${head}`);
-  }
-  return legacy ?? null;
+  // 2955br: the query fallback is gone — a proof in the address is refused.
+  void legacy;
+  return null;
 }
 
 function cors(res) {
@@ -27034,9 +27033,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           pubkey: b?.pubkey && typeof b.pubkey === 'object' ? JSON.stringify(b.pubkey) : field(b?.pubkey),
         };
       } else {
-        const qs = new URLSearchParams(whoamiMatch[2] || '');
-        whoamiProof = { sig: qs.get('sig'), ts: qs.get('ts'), pubkey: qs.get('pubkey') };
-        if (whoamiProof.sig) noteLegacyForm('whoami-query-proof');
+        // 2955br: a proof in the query is no proof any more (it stood in every
+        // access log). A GET is the bare existence question only.
+        whoamiProof = { sig: null, ts: null, pubkey: null };
       }
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
       if (isDeviceIdTombstoned(deviceId)) {

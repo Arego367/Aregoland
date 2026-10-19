@@ -71,7 +71,7 @@ import { dirname, resolve } from 'path';
 import {
   makeIdentity, makeChildIdentity, signChildLink, signChildUnlink,
   signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
-  signApproveSpaceJoin, signWhoamiQuery, online,
+  signApproveSpaceJoin, whoamiOwnerRequest, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -147,7 +147,7 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoami(identity) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, await whoamiOwnerRequest(identity));
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function signCanonical(priv, data) {

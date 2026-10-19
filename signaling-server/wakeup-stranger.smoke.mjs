@@ -69,7 +69,7 @@ import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import crypto, { webcrypto } from 'crypto';
-import { makeIdentity, makeChildIdentity, signChildLink, online } from './test-child-identity.mjs';
+import { makeIdentity, makeChildIdentity, signChildLink, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { warnPoint } from '../tests/gate-warn-point.mjs';
@@ -145,9 +145,9 @@ async function register(ident) {
     keys: { p256dh: b64url(ua.getPublicKey()), auth: b64url(authSecret) },
   });
   const timestamp = new Date().toISOString();
-  const signature = await sign(ident, ident.id + token + timestamp);
+  const signature = await sign(ident, pushSignedStringV2('push-register', [ident.id, 'webpush', timestamp, token]));
   // `reveal: 'full'` — genau die private Einstellung, die früher an jeden ging.
-  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp, public_key_jwk: ident.jwk, prefs: { reveal: 'full' } });
+  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp, sig_v: 2, public_key_jwk: ident.jwk, prefs: { reveal: 'full' } });
 }
 // 2955 (B/C): mirrors sendWakeup / sendTestWakeup — the v2 string
 // covers kind, test and delay_ms (an unsigned kind is ignored by the server).

@@ -82,7 +82,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
-import { makeIdentity, online, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeIdentity, online, whoamiOwnerRequest } from './test-child-identity.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -428,7 +428,7 @@ try {
   assertEq(authZweit.al_id_forced?.word, 'FUCK', '5 das zweite Gerät bekommt sie auch');
   // 2941h: Dieselbe Meldung in der NACHGEWIESENEN /whoami-Antwort — von dort
   // liest die App sie (das auth_ok ist relayfähig). Ohne Nachweis fehlt sie.
-  const whoamiMit = await (await fetch(`${BASE}/whoami/${encodeURIComponent(a1.id)}${await signWhoamiQuery(a1)}`)).json();
+  const whoamiMit = await (await fetch(`${BASE}/whoami/${encodeURIComponent(a1.id)}`, await whoamiOwnerRequest(a1))).json();
   assertEq(whoamiMit.al_id_forced?.word, 'FUCK', '5 /whoami mit Nachweis trägt die Meldung');
   assertEq(whoamiMit.al_id, neu, '5 samt der neuen AL-ID aus derselben Antwort');
   const whoamiOhne = await (await fetch(`${BASE}/whoami/${encodeURIComponent(a1.id)}`)).json();

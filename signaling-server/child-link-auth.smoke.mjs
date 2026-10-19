@@ -31,7 +31,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, signChildLink, signWhoamiQuery, makeChildLinkTicket } from './test-child-identity.mjs';
+import { makeChildIdentity, signChildLink, whoamiOwnerRequest, makeChildLinkTicket } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -82,8 +82,8 @@ async function post(path, body) {
 // Aufgabe 280: sensible Felder gibt es nur gegen Eigentümer-Nachweis. `signer`
 // (Identität mit priv/jwk) signiert die Anfrage; ohne `signer` unsigniert.
 async function whoami(id, signer) {
-  const q = signer ? await signWhoamiQuery(signer) : '';
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
+  const init = signer ? await whoamiOwnerRequest(signer) : undefined;
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`, init);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
@@ -250,10 +250,12 @@ try {
   const forgedTs = Date.now().toString();
   const forgedSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
     new TextEncoder().encode(victim.id + 'whoami' + forgedTs));
-  const forgedParams = new URLSearchParams({
-    sig: Buffer.from(forgedSig).toString('base64'), ts: forgedTs, pubkey: JSON.stringify(attackerJwk),
+  // 2955br: the owner proof travels only in the POST body (a query proof is
+  // ignored altogether), so the forged proof goes there too.
+  const forged = await fetch(`${BASE}/whoami/${encodeURIComponent(victim.id)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sig: Buffer.from(forgedSig).toString('base64'), ts: forgedTs, pubkey: attackerJwk }),
   });
-  const forged = await fetch(`${BASE}/whoami/${encodeURIComponent(victim.id)}?${forgedParams.toString()}`);
   const forgedJson = await forged.json().catch(() => null);
   assertEq(forgedJson?.guardian_1, undefined, '280 fremde Signatur bleibt unautorisiert');
 

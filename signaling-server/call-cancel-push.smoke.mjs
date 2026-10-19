@@ -105,8 +105,8 @@ try {
   assertEq(r2.json?.error, 'invalid_signature', '2 tampered sig error');
 
   // 2b) 2943 (B LOW 14c): domain separation — a v2 signature made for
-  //     /push/reject (same fields) is refused here; the legacy string (old app
-  //     versions) is still accepted.
+  //     /push/reject (same fields) is refused here; so is the legacy string
+  //     without `sig_v: 2` (2955br: the window for old app versions is over).
   {
     const timestamp = new Date().toISOString();
     const signature = await sign(caller, `aregoland/push-reject/v2|${caller.id}|${target.id}|${room}|${timestamp}`);
@@ -115,7 +115,8 @@ try {
     const ts2 = new Date().toISOString();
     const legacy = await sign(caller, caller.id + target.id + room + ts2);
     const l = await post('/push/cancel', { device_id: caller.id, target_device_id: target.id, room, signature: legacy, timestamp: ts2 });
-    assertEq(l.status, 200, '2b legacy signature still accepted');
+    assertEq(l.status, 403, '2b legacy signature refused (2955br)');
+    assertEq(l.json?.error, 'invalid_signature', '2b legacy signature error');
   }
 
   // 3) Fehlende Felder → 400.
@@ -126,7 +127,9 @@ try {
   // 4) 2943: a pot per sender — 20 per minute, then 429 (before: unlimited,
   //    and every request woke all of the target's devices).
   let last = null;
-  for (let i = 0; i < 18; i += 1) last = await cancelPush(caller, target.id, room); // + tests 1 and 2b = 20
+  // Only accepted requests count (the pot sits behind the signature check):
+  // test 1 + 19 here = 20; the refused ones of 2 and 2b do not count.
+  for (let i = 0; i < 19; i += 1) last = await cancelPush(caller, target.id, room);
   assertEq(last.status, 200, '4 20th cancel in the minute still passes');
   const r4 = await cancelPush(caller, target.id, room);
   assertEq(r4.status, 429, '4 21st cancel in the minute → 429');

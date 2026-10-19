@@ -20,7 +20,7 @@ import { dirname, resolve } from 'path';
 import crypto, { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth, signWhoamiQuery, online } from './test-child-identity.mjs';
+import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 

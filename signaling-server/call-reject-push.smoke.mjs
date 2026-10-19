@@ -16,7 +16,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -71,9 +71,9 @@ async function sign(ident, data) {
 // device_id = der ABLEHNENDE (Angerufene), target = der ANRUFER.
 async function rejectPush(callee, callerId, room, tamper = false) {
   const timestamp = new Date().toISOString();
-  let signature = await sign(callee, callee.id + callerId + room + timestamp);
+  let signature = await sign(callee, pushSignedStringV2('push-reject', [callee.id, callerId, room, timestamp]));
   if (tamper) signature = signature.slice(0, -4) + 'AAAA';
-  return post('/push/reject', { device_id: callee.id, target_device_id: callerId, room, signature, timestamp });
+  return post('/push/reject', { device_id: callee.id, target_device_id: callerId, room, signature, timestamp, sig_v: 2 });
 }
 
 let failed = false;

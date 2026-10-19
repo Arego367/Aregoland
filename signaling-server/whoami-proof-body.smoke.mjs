@@ -8,7 +8,8 @@
 //   3. POST with a stale ts (6 min) → only the id.
 //   4. POST with a foreign key (fingerprint ≠ id) → only the id.
 //   5. POST without a body → only the id (the existence question).
-//   6. GET with the old query → owner answer during the legacy window.
+//   6. GET with the old query proof → answers like a bare GET: the proof in
+//      the address is no proof any more (2955br, the legacy window is over).
 //   7. bare GET → only the id.
 //
 // Lauf: node signaling-server/whoami-proof-body.smoke.mjs
@@ -18,7 +19,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, online, whoamiOwnerRequest, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeIdentity, online, whoamiOwnerRequest } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -104,8 +105,14 @@ try {
   assertEq(r5.status, 200, '5 POST without body status');
   assertEq(JSON.stringify(Object.keys(r5.json ?? {})), JSON.stringify(['device_id']), '5 POST without body → only the id');
 
-  const r6 = await fetch(`${BASE}/whoami/${encodeURIComponent(me.id)}${await signWhoamiQuery(me)}`);
-  assertEq(ownerFields(await r6.json()), true, '6 GET old query → owner fields (legacy window)');
+  // The old form, built here: a valid owner proof in the query (?sig&ts&pubkey).
+  const ts6 = Date.now().toString();
+  const q6 = new URLSearchParams({ sig: await sign(me, me.id + 'whoami' + ts6), ts: ts6, pubkey: JSON.stringify(me.jwk) });
+  const r6res = await fetch(`${BASE}/whoami/${encodeURIComponent(me.id)}?${q6}`);
+  const r6 = { status: r6res.status, json: await r6res.json().catch(() => null) };
+  assertEq(r6.status, 200, '6 GET old query proof status (like a bare GET)');
+  assertEq(ownerFields(r6.json), false, '6 GET old query proof → no owner fields (2955br)');
+  assertEq(JSON.stringify(Object.keys(r6.json ?? {})), JSON.stringify(['device_id']), '6 GET old query proof → only the id');
 
   const r7 = await whoami(me.id);
   assertEq(r7.status, 200, '7 bare GET status');

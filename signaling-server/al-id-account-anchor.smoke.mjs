@@ -67,7 +67,7 @@ import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, online, signIdentityLink, signIdentityUnlink, signAlIdChange,
-  signIdentitySeparate, signEudiRegister, signWhoamiQuery,
+  signIdentitySeparate, signEudiRegister, whoamiOwnerRequest,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -128,8 +128,8 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoamiAlId(identity) {
-  const q = await signWhoamiQuery(identity);
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${q}`);
+  const init = await whoamiOwnerRequest(identity);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, init);
   const j = await r.json().catch(() => null);
   return j?.al_id ?? null;
 }

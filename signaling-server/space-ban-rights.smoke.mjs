@@ -109,14 +109,19 @@ async function setBan(caller, spaceId, targetId, { v2 = false, reason = 'Smoke',
 async function listBans(caller, spaceId) {
   const ts = Date.now();
   const sig = await signCanonical(caller.priv, `space-bans-list|${caller.id}|${spaceId}|${ts}`);
-  const q = new URLSearchParams({ space_id: spaceId, ts: String(ts), sig, caller_pubkey: JSON.stringify(caller.jwk) });
-  return json(await fetch(`${BASE}/space-bans?${q}`, { headers: { 'x-aregoland-id': caller.id } }));
+  // 2955br: the proof travels in headers only (2955cq).
+  const q = new URLSearchParams({ space_id: spaceId });
+  return json(await fetch(`${BASE}/space-bans?${q}`, { headers: {
+    'x-aregoland-id': caller.id, 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(caller.jwk),
+  } }));
 }
 async function bansForSelf(id) {
   const ts = Date.now();
   const sig = await signCanonical(id.priv, `space-bans-for-user|${id.id}|${id.id}|${ts}`);
-  const q = new URLSearchParams({ device_id: id.id, ts: String(ts), sig, caller_pubkey: JSON.stringify(id.jwk) });
-  return json(await fetch(`${BASE}/space-bans-for-user?${q}`, { headers: { 'x-aregoland-id': id.id } }));
+  const q = new URLSearchParams({ device_id: id.id });
+  return json(await fetch(`${BASE}/space-bans-for-user?${q}`, { headers: {
+    'x-aregoland-id': id.id, 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(id.jwk),
+  } }));
 }
 async function revokeBan(caller, banId) {
   const ts = Date.now();

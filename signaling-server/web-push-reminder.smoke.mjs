@@ -29,7 +29,7 @@ import { dirname, resolve } from 'path';
 import { createServer } from 'http';
 import crypto from 'crypto';
 import { webcrypto } from 'crypto';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -134,8 +134,8 @@ async function sign(ident, data) {
 async function registerWebPush(ident, subscription) {
   const token = JSON.stringify(subscription);
   const timestamp = new Date().toISOString();
-  const signature = await sign(ident, ident.id + token + timestamp);
-  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
+  const signature = await sign(ident, pushSignedStringV2('push-register', [ident.id, 'webpush', timestamp, token]));
+  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp, sig_v: 2 });
 }
 // 2944d #21: Der Server nimmt je Gerät nur einen jüngeren Satz an — wie die App
 // zählt der Smoke streng hoch (zwei Syncs in derselben Millisekunde).

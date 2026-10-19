@@ -101,13 +101,13 @@ async function exportAccount(ident) {
   const ts = new Date().toISOString();
   const sigRaw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv,
     new TextEncoder().encode(ident.id + 'account_export' + ts));
-  const params = new URLSearchParams({
-    requester_id: ident.id,
-    signature: Buffer.from(sigRaw).toString('base64'),
-    timestamp: ts,
-    pubkey: JSON.stringify(ident.jwk),
-  });
-  const r = await fetch(`${BASE}/account/export/${encodeURIComponent(ident.id)}?${params}`);
+  // 2955br: requester_id in the query, the proof in headers (2955cq).
+  const params = new URLSearchParams({ requester_id: ident.id });
+  const r = await fetch(`${BASE}/account/export/${encodeURIComponent(ident.id)}?${params}`, { headers: {
+    'x-aregoland-signature': Buffer.from(sigRaw).toString('base64'),
+    'x-aregoland-timestamp': ts,
+    'x-aregoland-pubkey': JSON.stringify(ident.jwk),
+  } });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 function withDb(fn) {

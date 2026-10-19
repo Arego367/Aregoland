@@ -22,7 +22,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -71,10 +71,10 @@ async function ring(caller, targetId, ip) {
   const before = count('[push/call]');
   const room = `${caller.id}:${targetId}`;
   const timestamp = new Date().toISOString();
-  const signature = await sign(caller, caller.id + targetId + room + timestamp);
+  const signature = await sign(caller, pushSignedStringV2('push-call', [caller.id, targetId, room, 'audio', timestamp]));
   const r = await fetch(`${BASE}/push/call`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-real-ip': ip },
-    body: JSON.stringify({ device_id: caller.id, target_device_id: targetId, room, signature, timestamp }),
+    body: JSON.stringify({ device_id: caller.id, target_device_id: targetId, room, signature, timestamp, sig_v: 2 }),
   });
   if (r.status !== 200) throw new Error(`ring status ${r.status}`);
   const deadline = Date.now() + 2000;

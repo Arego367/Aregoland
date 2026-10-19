@@ -25,6 +25,9 @@
 //   9. Dieselbe Markierung an ein FREMDES Gerät wird ignoriert: normaler
 //      Weckruf, sofort, ohne Marke. Sonst könnte jeder fremden Geräten
 //      „Test"-Meldungen unterschieben oder verzögerte Weckrufe stellen.
+//  10. 2955br: a legacy wakeup (no `sig_v: 2`) is refused — 403, nothing pushed.
+//  11./12. A v2 signature carries over neither to another kind nor another route.
+//  13. 2955br: a legacy self-test is refused too — 403, nothing scheduled.
 //
 // Lauf: node signaling-server/web-push-vapid.smoke.mjs
 
@@ -35,7 +38,7 @@ import { dirname, resolve } from 'path';
 import { createServer } from 'http';
 import crypto from 'crypto';
 import { webcrypto } from 'crypto';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -128,8 +131,8 @@ async function sign(ident, data) {
 async function registerWebPush(ident, subscription) {
   const token = JSON.stringify(subscription);
   const timestamp = new Date().toISOString();
-  const signature = await sign(ident, ident.id + token + timestamp);
-  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
+  const signature = await sign(ident, pushSignedStringV2('push-register', [ident.id, 'webpush', timestamp, token]));
+  return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp, sig_v: 2 });
 }
 // 2955 (B/C): mirrors sendWakeup / sendTestWakeup — the v2 string names
 // the route and covers kind, test and delay_ms.
@@ -143,7 +146,8 @@ async function wakeup(caller, targetId, kind, extra = {}) {
   const signature = await sign(caller, wakeupV2String(caller.id, targetId, timestamp, kind, extra));
   return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp, sig_v: 2, ...(kind ? { kind } : {}), ...extra });
 }
-/** The pre-2955 request: signature over id + target + ts, nothing else signed. */
+/** The pre-2955 request: signature over id + target + ts, nothing else signed.
+ *  Refused since 2955br — kept to prove exactly that (cases 10 and 13). */
 async function wakeupLegacy(caller, targetId, kind, extra = {}) {
   const timestamp = new Date().toISOString();
   const signature = await sign(caller, caller.id + targetId + timestamp);
@@ -197,8 +201,8 @@ try {
   {
     const token = JSON.stringify({ endpoint: 'http://x', keys: {} });
     const timestamp = new Date().toISOString();
-    const signature = await sign(bob, bob.id + token + timestamp);
-    const r = await post('/push/register', { device_id: bob.id, token, provider: 'webpush', signature, timestamp });
+    const signature = await sign(bob, pushSignedStringV2('push-register', [bob.id, 'webpush', timestamp, token]));
+    const r = await post('/push/register', { device_id: bob.id, token, provider: 'webpush', signature, timestamp, sig_v: 2 });
     assertEq(r.status, 400, '3 broken sub status');
     assertEq(r.json?.error, 'invalid_subscription', '3 broken sub error');
   }
@@ -207,8 +211,8 @@ try {
   {
     const token = 'whatever';
     const timestamp = new Date().toISOString();
-    const signature = await sign(bob, bob.id + token + timestamp);
-    const r = await post('/push/register', { device_id: bob.id, token, provider: 'gcm', signature, timestamp });
+    const signature = await sign(bob, pushSignedStringV2('push-register', [bob.id, 'gcm', timestamp, token]));
+    const r = await post('/push/register', { device_id: bob.id, token, provider: 'gcm', signature, timestamp, sig_v: 2 });
     assertEq(r.status, 400, '4 bad provider status');
     assertEq(r.json?.error, 'invalid_provider', '4 bad provider error');
   }
@@ -308,15 +312,13 @@ try {
     '9 fremder Weckruf trägt KEINE Test-Markierung',
   );
 
-  // 10) 2955 (B): a legacy request (old app version) still wakes, but
-  //     its unsigned `kind` is ignored — the route's default 'message' goes out.
+  // 10) 2955br: a legacy request (no `sig_v: 2`, old app version) is refused —
+  //     the window is over. Nothing reaches the push endpoint.
   received = null;
   const lg = await wakeupLegacy(carol, bob.id, 'revoke');
-  assertEq(lg.status, 200, '10 legacy wakeup still accepted');
-  assert(await waitForPush(), '10 legacy wakeup delivered');
-  const carolRoom = [carol.id, bob.id].sort().join(':');
-  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message', room: carolRoom }),
-    '10 legacy wakeup: unsigned kind ignored');
+  assertEq(lg.status, 403, '10 legacy wakeup refused (2955br)');
+  assertEq(lg.json?.error, 'invalid_signature', '10 legacy wakeup error');
+  assertEq(await waitForPush(1000), false, '10 legacy wakeup: nothing pushed');
 
   // 11) A v2 signature does not carry over to another kind …
   {
@@ -332,11 +334,12 @@ try {
     const r = await post('/push/wakeup', { device_id: carol.id, target_device_id: bob.id, signature, timestamp, sig_v: 2, kind: '' });
     assertEq(r.status, 403, '12 another route\'s v2 signature is refused');
   }
-  // 13) A legacy self-test: `test`/`delay_ms` unsigned → no test mark, no delay.
+  // 13) 2955br: a legacy self-test is refused as well — nothing scheduled.
   received = null;
   const lt = await wakeupLegacy(carol, carol.id, 'calendar', { test: true, delay_ms: 20000 });
-  assertEq(lt.status, 200, '13 legacy self wakeup status');
-  assertEq(lt.json?.scheduled, undefined, '13 legacy self wakeup: unsigned delay ignored');
+  assertEq(lt.status, 403, '13 legacy self wakeup refused (2955br)');
+  assertEq(lt.json?.error, 'invalid_signature', '13 legacy self wakeup error');
+  assertEq(lt.json?.scheduled, undefined, '13 legacy self wakeup: nothing scheduled');
 
   console.log('\nALL PASS');
 } catch (e) {

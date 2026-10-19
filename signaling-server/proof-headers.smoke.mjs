@@ -2,8 +2,8 @@
 // the address. A signature in the URL lands in every access log and proxy on
 // the way (the leak 2955e closed for /whoami). The server reads
 // `x-aregoland-signature`, `x-aregoland-timestamp`, `x-aregoland-pubkey`
-// (`proofField` in server.js; the query stays as the fallback for old clients
-// until 2955br). Per route, with NOTHING signed in the URL:
+// (`proofField` in server.js; since 2955br there is no query fallback — see
+// proof-headers-routes.smoke.mjs B). Per route, with NOTHING signed in the URL:
 //   a) a good proof in the headers → accepted (2xx);
 //   b) the same with a tampered signature → refused (401/403).
 // Routes: /contact-request-policy/:id, /join-requests/mine/:id,

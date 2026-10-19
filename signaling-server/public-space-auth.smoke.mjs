@@ -78,9 +78,13 @@ async function generateIdentity() {
   return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
-// Deckblatt 1182: den Zustand des CalDAV-Feeds LESEN. Signatur als Query-
-// Parameter (sig, ts, pubkey) wie bei /join-requests — und mit eigenem
-// Verb-Teil `caldav-status`, damit sie nicht als Enable/Disable durchgeht.
+// Deckblatt 1182: den Zustand des CalDAV-Feeds LESEN. Nachweis in den
+// x-aregoland-*-Headern (2955cq; die Query-Form ist seit 2955br keine mehr),
+// gruender_id bleibt in der Query — und mit eigenem Verb-Teil
+// `caldav-status`, damit sie nicht als Enable/Disable durchgeht.
+function proofHeaders(sig, ts, jwk) {
+  return { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(jwk) };
+}
 // 2944c #14: Der Server nimmt je Haus nur einen jüngeren Feed-Zeitstempel als
 // den zuletzt angenommenen — zwei Aufträge in derselben Millisekunde dürfen
 // also nicht denselben tragen (die App zählt genauso hoch, spaces-api.ts).
@@ -95,13 +99,8 @@ async function caldavStatus(spaceId, ident, base = BASE) {
   const ts = nextCaldavTs(spaceId);
   const canonical = `caldav-status|${spaceId}|${ident.deviceId}|${ts}`;
   const sig = await signCanonical(ident.privateKey, canonical);
-  const qs = new URLSearchParams({
-    gruender_id: ident.deviceId,
-    sig,
-    ts: String(ts),
-    pubkey: JSON.stringify(ident.publicKeyJwk),
-  });
-  const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${qs}`);
+  const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/caldav-token?gruender_id=${encodeURIComponent(ident.deviceId)}`,
+    { headers: proofHeaders(sig, ts, ident.publicKeyJwk) });
   return { status: res.status, body: await res.json().catch(() => ({})) };
 }
 
@@ -441,8 +440,8 @@ async function run() {
       const ts = Date.now();
       const canonical = `caldav-status|${spaceId}|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(mallory.privateKey, canonical);
-      const qs = new URLSearchParams({ gruender_id: founder.deviceId, sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${qs}`);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?gruender_id=${encodeURIComponent(founder.deviceId)}`,
+        { headers: proofHeaders(sig, ts, founder.publicKeyJwk) });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
     });
@@ -451,8 +450,8 @@ async function run() {
       const ts = Date.now() - 6 * 60 * 1000;
       const canonical = `caldav-status|${spaceId}|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
-      const qs = new URLSearchParams({ gruender_id: founder.deviceId, sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${qs}`);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?gruender_id=${encodeURIComponent(founder.deviceId)}`,
+        { headers: proofHeaders(sig, ts, founder.publicKeyJwk) });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
     });
@@ -463,8 +462,8 @@ async function run() {
       const ts = Date.now();
       const canonical = `caldav-status|${spaceId}|${mallory.deviceId}|${ts}`;
       const sig = await signCanonical(mallory.privateKey, canonical);
-      const qs = new URLSearchParams({ gruender_id: mallory.deviceId, sig, ts: String(ts), pubkey: JSON.stringify(mallory.publicKeyJwk) });
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${qs}`);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?gruender_id=${encodeURIComponent(mallory.deviceId)}`,
+        { headers: proofHeaders(sig, ts, mallory.publicKeyJwk) });
       assertEq(res.status, 403, 'status');
       assertTrue(!('caldav_token' in (await res.json().catch(() => ({})))), 'kein Token in der Absage');
     });
@@ -480,10 +479,10 @@ async function run() {
     await check('caldav-status: Status-URL ein zweites Mal (z. B. aus einem Log) → 409, kein Token', async () => {
       const ts = nextCaldavTs(spaceId);
       const sig = await signCanonical(founder.privateKey, `caldav-status|${spaceId}|${founder.deviceId}|${ts}`);
-      const qs = new URLSearchParams({ gruender_id: founder.deviceId, sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const url = `${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${qs}`;
-      assertEq((await fetch(url)).status, 200, 'erster Abruf');
-      const again = await fetch(url);
+      const url = `${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?gruender_id=${encodeURIComponent(founder.deviceId)}`;
+      const headers = proofHeaders(sig, ts, founder.publicKeyJwk);
+      assertEq((await fetch(url, { headers })).status, 200, 'erster Abruf');
+      const again = await fetch(url, { headers });
       assertEq(again.status, 409, 'zweiter Abruf');
       assertTrue(!('caldav_token' in (await again.json().catch(() => ({})))), 'kein Token in der Absage');
     });

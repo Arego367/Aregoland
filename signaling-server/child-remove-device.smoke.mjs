@@ -39,7 +39,7 @@ import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signChildLink, signWhoamiQuery, signWsAuth, signDeviceConfirm,
+  makeIdentity, signIdentityLink, signChildLink, whoamiOwnerRequest, signWsAuth, signDeviceConfirm,
 } from './test-child-identity.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -97,8 +97,8 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoami(identity) {
-  const q = await signWhoamiQuery(identity);
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${q}`);
+  const init = await whoamiOwnerRequest(identity);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, init);
   return r.json();
 }
 function withDb(fn) {

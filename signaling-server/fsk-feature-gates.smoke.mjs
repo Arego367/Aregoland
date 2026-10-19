@@ -512,8 +512,10 @@ async function run() {
     async function getPolicy(identity) {
       const ts = String(Date.now());
       const sig = await signCanonical(identity, `contact-request-policy|${identity.id}|${ts}`);
-      const qs = new URLSearchParams({ sig, ts, pubkey: JSON.stringify(identity.jwk) });
-      const r = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(identity.id)}?${qs}`);
+      // 2955br: the proof travels in headers only (2955cq).
+      const r = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(identity.id)}`, {
+        headers: { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': ts, 'x-aregoland-pubkey': JSON.stringify(identity.jwk) },
+      });
       return { status: r.status, json: await r.json().catch(() => null) };
     }
 

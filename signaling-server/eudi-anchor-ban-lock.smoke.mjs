@@ -221,10 +221,11 @@ async function joinRequest(id, spaceId, gruenderId) {
 async function spaceBansForSelf(id) {
   const ts = Date.now();
   const sig = await signCanonical(id.priv, `space-bans-for-user|${id.id}|${id.id}|${ts}`);
-  const q = new URLSearchParams({
-    device_id: id.id, ts: String(ts), sig, caller_pubkey: JSON.stringify(id.jwk),
-  });
-  const r = await fetch(`${BASE}/space-bans-for-user?${q}`, { headers: { 'x-aregoland-id': id.id } });
+  // 2955br: the proof travels in headers only (2955cq).
+  const q = new URLSearchParams({ device_id: id.id });
+  const r = await fetch(`${BASE}/space-bans-for-user?${q}`, { headers: {
+    'x-aregoland-id': id.id, 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(id.jwk),
+  } });
   const data = await r.json().catch(() => ({}));
   return Array.isArray(data.bans) ? data.bans : [];
 }

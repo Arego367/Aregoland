@@ -80,7 +80,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
-import { makeIdentity, signChildUnlink, signRemoveGuardian, signWhoamiQuery, signIdentityLink, online, makeChildLinkTicket } from './test-child-identity.mjs';
+import { makeIdentity, signChildUnlink, signRemoveGuardian, whoamiOwnerRequest, signIdentityLink, online, makeChildLinkTicket } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -141,7 +141,7 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 async function whoami(id, signer) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${await signWhoamiQuery(signer)}`);
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`, await whoamiOwnerRequest(signer));
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 /** 1375c: Das Löschrecht (DSGVO Art. 17) — signiert über `<child_id>delete<ts>`. */

@@ -54,7 +54,7 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 const { postChildSwitches } = await import("../src/app/lib/child-switches-send.ts");
 const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
-const { signChildLink, signWhoamiQuery, online } = await import("../signaling-server/test-child-identity.mjs");
+const { signChildLink, whoamiOwnerRequest, online } = await import("../signaling-server/test-child-identity.mjs");
 
 // `postChildSwitches` ruft `fetch('/child-settings')` mit relativem Pfad auf —
 // im Browser die eigene Herkunft, hier der Test-Server.
@@ -96,7 +96,7 @@ async function callsEnabled(child) {
 }
 // 2373c: all three switches as the server holds them (the same /whoami answer).
 async function switches(child) {
-  const r = await realFetch(`${BASE}/whoami/${encodeURIComponent(child.id)}${await signWhoamiQuery(child)}`);
+  const r = await realFetch(`${BASE}/whoami/${encodeURIComponent(child.id)}`, await whoamiOwnerRequest(child));
   return await r.json().catch(() => null);
 }
 

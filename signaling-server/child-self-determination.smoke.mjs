@@ -45,7 +45,7 @@ import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signChildUnlink,
   signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
-  signChildExportRequest, signRemoveGuardian, signWhoamiQuery, online,
+  signChildExportRequest, signRemoveGuardian, whoamiOwnerRequest, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -126,7 +126,8 @@ async function exportAs(requester) {
 }
 /** /whoami des Kindes mit Eigentümer-Nachweis — die Schalter kommen seit 1276 nur so. */
 async function whoami(identity) {
-  return (await get(`/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`)).json;
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`, await whoamiOwnerRequest(identity));
+  return r.json().catch(() => null);
 }
 
 let failed = false;
