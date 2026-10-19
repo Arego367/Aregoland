@@ -6,7 +6,7 @@
 
 import { getEudiHash, getSigningKey, loadIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { getSessionToken } from "@/app/auth/session-token";
+import { dropRefusedSessionToken, waitForSessionToken } from "@/app/auth/session-token";
 
 export interface VaultDeviceInfo {
   deviceId: string;
@@ -16,17 +16,26 @@ export interface VaultDeviceInfo {
   lastSeenAt: string | null;
 }
 
+/** How long the list waits for this run's session token (the inbox line's `auth_ok`). */
+const VAULT_LIST_TOKEN_WAIT_MS = 20_000;
+
 /** The account's vault devices; `null` when the server did not answer usefully. */
 export async function listVaultDevices(): Promise<VaultDeviceInfo[] | null> {
   const eudi = getEudiHash();
   if (!eudi) return null;
   try {
-    const token = getSessionToken();
+    // 3435b: the vault feed asks right at the start, before the line's
+    // `auth_ok` — without a token the answer was a 401 in every start's report
+    // (#46, #50, #61, #64). Wait for the token as the own-cluster call does;
+    // without one nothing goes out, and the feed keeps what stands.
+    const token = await waitForSessionToken(VAULT_LIST_TOKEN_WAIT_MS);
+    if (!token) return null;
     const resp = await fetch("/identity/list", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+      headers: { "Content-Type": "application/json", "x-session-token": token },
       body: JSON.stringify({ eudi_hash: eudi }),
     });
+    if (resp.status === 401) dropRefusedSessionToken(token);
     if (!resp.ok) return null;
     const data = (await resp.json()) as { vault_devices?: unknown };
     if (!Array.isArray(data.vault_devices)) return [];

@@ -121,7 +121,8 @@ export function deliveryKind(message: unknown): string {
  *
  *  - holding:   `queued`, `queued_on_shelf`, `refused_not_stored`
  *  - going out: `handed_to_relay`, `sent_over_own_link`, `not_sent_no_link`,
- *               `resent`
+ *               `resent`, `timed_resend_paused` (3435b: the last timed round
+ *               before the child device answers again — still held)
  *  - ending:    `acked`, `ack_unsigned`, `ack_foreign_key`, `ack_bad_signature`,
  *               `ack_replay`, `ack_unknown`, `stale_dropped`, `stale_resend_marked`,
  *               `superseded`, `given_up`

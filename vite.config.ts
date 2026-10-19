@@ -151,22 +151,44 @@ function i18nLocalesPlugin(): Plugin {
   };
 }
 
+// 3435b: the stamp of a folder that travels without its .git. The Apple and
+// device jobs get the repo as an archive without .git (CC `bin/kz-device`), so
+// `git rev-parse` failed there and every iPhone and Mac build reported
+// „Stand der App: unknown" — no report could be tied to a build. The sender
+// writes `.build-commit` into the archive: the commit the folder stands on, its
+// time, and whether the folder carries changes beyond it (`wip`).
+type BuildStamp = { commit: string; epoch: number | null; wip: boolean };
+const buildStamp = ((): BuildStamp | null => {
+  try {
+    const raw = JSON.parse(readFileSync(path.join(projectDir, '.build-commit'), 'utf-8')) as Record<string, unknown>;
+    const commit = typeof raw.commit === 'string' && /^[0-9a-f]{40}$/.test(raw.commit) ? raw.commit : '';
+    if (!commit) return null;
+    const epoch = typeof raw.epoch === 'number' && Number.isFinite(raw.epoch) ? raw.epoch : null;
+    return { commit, epoch, wip: raw.wip === true };
+  } catch {
+    return null;
+  }
+})();
+
 const gitHash = (() => {
   try {
     return execSync('git rev-parse --short HEAD', { encoding: 'utf-8' }).trim();
   } catch {
-    return 'unknown';
+    // A folder with changes beyond its commit says so — it is not that commit.
+    return buildStamp ? `${buildStamp.commit.slice(0, 8)}${buildStamp.wip ? '-wip' : ''}` : 'unknown';
   }
 })();
 
 // 1261b: voller Commit-Hash als Vergleichsgrundlage gegen /version (buildCommit).
 // __GIT_HASH__ (7 Zeichen) bleibt für den Über-Screen — der Versions-Sync
 // braucht aber die volle Form, weil der Signaling-/version-Endpoint sie liefert.
+// 3435b: from the stamp only when the folder IS that commit — a folder with
+// changes stays 'unknown' here, so the version sync does not compare it.
 const gitHashFull = (() => {
   try {
     return execSync('git rev-parse HEAD', { encoding: 'utf-8' }).trim();
   } catch {
-    return 'unknown';
+    return buildStamp && !buildStamp.wip ? buildStamp.commit : 'unknown';
   }
 })();
 
@@ -198,6 +220,7 @@ const buildEpochMs = (() => {
   } catch {
     // kein Git-Checkout — Fallback unten
   }
+  if (buildStamp?.epoch) return buildStamp.epoch * 1000;
   return Date.now();
 })();
 

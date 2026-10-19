@@ -114,6 +114,10 @@ async function fullDevice(page: Page): Promise<{ id: string }> {
   });
   expect(link.status).toBe(200);
   await page.evaluate(async () => {
+    // 3435b: the vault list asks only with this run's session token; the route
+    // above signs the call instead, so any token opens the door here.
+    const { setSessionToken } = await import("/src/app/auth/session-token.ts");
+    setSessionToken("tok-extension-pair");
     const { getVaultFeed } = await import("/src/app/lib/passwords/vault-feed.ts");
     await getVaultFeed().start();
     const { addPasswordEntry } = await import("/src/app/lib/passwords/entries.ts");

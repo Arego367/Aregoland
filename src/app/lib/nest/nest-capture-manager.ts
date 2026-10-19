@@ -84,6 +84,8 @@ let activeDeviceId: string | null = null;
 let observerHeld = false;
 /** The last acquire did not start the observer (3384e) — the next change tries again. */
 let observerFailed = false;
+/** 3435b: the reason last written for a failed start — the same one is not written again. */
+let observerFailLogged: string | null = null;
 let processing = false;
 const queue: PhotoBackupItem[] = [];
 
@@ -221,13 +223,18 @@ function reconcileObserver(cause: "start" | "change"): void {
       if (cause === "change") logDiag("cloud", "nest auto-capture observer acquired");
       // Desktop shells have no gallery observer ("unavailable") — nothing to
       // say there. Only known codes pass; a native message stays out of the log.
-      if (res.ok || res.error === "unavailable") return;
+      if (res.ok || res.error === "unavailable") { observerFailLogged = null; return; }
       if (observerHeld) observerFailed = true;
       const why = res.error === "no_media_permission" ? res.error : "enable_failed";
+      // 3435b: the retry on every change stays (3384e), the line is said once
+      // per reason — #62 carried it 184 times, every few minutes, all alike.
+      if (observerFailLogged === why) return;
+      observerFailLogged = why;
       logDiag("cloud", `nest auto-capture observer not running (${why})`);
     });
   } else {
     void releaseMediaObserver(OBSERVER_OWNER);
+    observerFailLogged = null;
     if (cause === "change") logDiag("cloud", "nest auto-capture observer released");
   }
 }

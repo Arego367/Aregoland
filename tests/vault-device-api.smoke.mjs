@@ -41,6 +41,25 @@ ok((await api.listVaultDevices()) === null && calls.length === 0, "A1 no anchor 
 const ANCHOR = "eudi-anchor-vault-api";
 store.set("aregoland_eudi_hash", ANCHOR);
 
+// A6 (3435b): before the line's auth_ok nothing goes out — the list waits for
+// the session token and asks with it, never without (the start's 401).
+const { setSessionToken, getSessionToken } = await import("../src/app/auth/session-token.ts");
+globalThis.CustomEvent ??= class extends Event { constructor(t, o) { super(t); this.detail = o?.detail; } };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { listeners.set(t, [...(listeners.get(t) ?? []), fn]); };
+globalThis.removeEventListener = (t, fn) => { listeners.set(t, (listeners.get(t) ?? []).filter((f) => f !== fn)); };
+globalThis.dispatchEvent = (e) => { for (const fn of listeners.get(e.type) ?? []) fn(e); return true; };
+calls.length = 0;
+answer = () => json({ vault_devices: [] });
+const early = api.listVaultDevices();
+await new Promise((r) => setTimeout(r, 20));
+ok(calls.length === 0, "A6 no token yet → nothing sent");
+setSessionToken("tok-1");
+ok(JSON.stringify(await early) === "[]" && calls.length === 1 && calls[0].init.headers["x-session-token"] === "tok-1", "A6 the token arrives → asked once, with it");
+answer = () => json({ error: "auth_required" }, 401);
+ok((await api.listVaultDevices()) === null && getSessionToken() === null, "A6 a 401 drops the refused token");
+setSessionToken("tok-2");
+
 // A2
 answer = () => json({ vault_devices: [
   { device_id: "VX-1", device_name: "Chrome", public_key_jwk: { kty: "EC" }, created_at: "2026-10-01T00:00:00Z", last_seen_at: "2026-10-02T00:00:00Z" },

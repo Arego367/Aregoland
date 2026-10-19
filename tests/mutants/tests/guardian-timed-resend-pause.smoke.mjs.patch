@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-delivery-outbox.ts
++++ b/src/app/lib/guardian-delivery-outbox.ts
+@@ -685,7 +685,7 @@
+   // for the guardian's „Erneut senden", not for the next pull.
+   const pending = loadGuardianDeliveries().filter(
+     (i) => (!forChildId || i.childId === forChildId) && isTrying(i)
+-      && (!!forChildId || (timedRoundsWithoutAnswer.get(i.childId) ?? 0) < TIMED_ROUNDS_WITHOUT_ANSWER),
++      && (true || !!forChildId || (timedRoundsWithoutAnswer.get(i.childId) ?? 0) < TIMED_ROUNDS_WITHOUT_ANSWER), // mutant 3435b: timed resend never pauses
+   );
+   // 3435b: a timed round counts once per child device it went to.
+   if (!forChildId) {

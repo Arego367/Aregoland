@@ -10,6 +10,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import VaultDeviceList from '@/app/components/settings/VaultDeviceList';
 import { subscribeAppToast } from '@/app/lib/app-toast';
+import { setSessionToken } from '@/app/auth/session-token';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'vault-devices-host';
@@ -23,6 +24,8 @@ export async function mountVaultDevices(): Promise<void> {
     publicKeyJwk: await crypto.subtle.exportKey('jwk', pair.publicKey),
   }));
   localStorage.setItem('aregoland_eudi_hash', 'eudi-anchor-vault-list');
+  // 3435b: the list asks only with this run's session token (the line's auth_ok).
+  setSessionToken('tok-vault-list');
   const w = window as unknown as { __toasts: string[] };
   w.__toasts = [];
   subscribeAppToast((list) => { for (const toast of list) if (!w.__toasts.includes(toast.text)) w.__toasts.push(toast.text); });

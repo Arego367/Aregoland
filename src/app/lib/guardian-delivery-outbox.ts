@@ -293,6 +293,7 @@ export function enqueueGuardianDelivery( // test seam (2943l)
   );
   list.push({ childId, key, message, createdAt: Date.now() });
   const platz = save(list);
+  childAnswered(childId);
   // 1885k's lesson, on this side of the bridge: `false` from the key store is
   // not „lies nowhere". Did the catch-up shelf take it, the yes IS waiting and
   // the backoff driver finds it — the probe has to say that and not the
@@ -646,7 +647,30 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
  * gelöscht statt zugestellt — so hören die endlosen Weck-Rufe beim Kind beim
  * nächsten Takt von allein auf, ohne dass das Kind etwas melden muss.
  */
+/**
+ * 3435b — THE TIMED RESEND ENDS WITH THE CHILD'S SILENCE. The backoff driver
+ * (App.tsx) comes round every 17 minutes at its ceiling, and this queue has no
+ * deadline (see {@link GUARDIAN_DELIVERY_EXPIRY}) — so a guardian whose child
+ * device was off resent the same packages, each relay with its server wake-up,
+ * every 17 minutes for as long as the app ran (#48: six hours, two child
+ * devices, never an answer). After {@link TIMED_ROUNDS_WITHOUT_ANSWER} timed
+ * rounds without a word from a child device, the driver leaves that device
+ * out. Nothing is given up: the packages stay held, and the child's pull when
+ * it comes online (`child_pull_guardian_settings`, to every guardian device
+ * since 3329l) brings them, as the start of this app does. The count starts
+ * over with every answer of that device (pull, ack), with every new package
+ * for it, and with every start (memory only).
+ */
+const TIMED_ROUNDS_WITHOUT_ANSWER = 6;
+const timedRoundsWithoutAnswer = new Map<string, number>();
+
+/** 3435b: the child device spoke (pull, ack) or got a new package — timed resends may go again. */
+function childAnswered(childId: string): void {
+  timedRoundsWithoutAnswer.delete(childId);
+}
+
 export async function flushGuardianDeliveries(forChildId?: string): Promise<void> {
+  if (forChildId) childAnswered(forChildId);
   // 2955eb: the child's pull means it is online with its guardian registered —
   // the moment my contact card reaches it for sure (`family-card.ts`). Loaded
   // here, like the resend below: neither module is needed on the backoff tick.
@@ -660,8 +684,18 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
   // 3356b: a package the child refused for good is not tried again — it waits
   // for the guardian's „Erneut senden", not for the next pull.
   const pending = loadGuardianDeliveries().filter(
-    (i) => (!forChildId || i.childId === forChildId) && isTrying(i),
+    (i) => (!forChildId || i.childId === forChildId) && isTrying(i)
+      && (!!forChildId || (timedRoundsWithoutAnswer.get(i.childId) ?? 0) < TIMED_ROUNDS_WITHOUT_ANSWER),
   );
+  // 3435b: a timed round counts once per child device it went to.
+  if (!forChildId) {
+    for (const childId of new Set(pending.map((i) => i.childId))) {
+      const rounds = (timedRoundsWithoutAnswer.get(childId) ?? 0) + 1;
+      timedRoundsWithoutAnswer.set(childId, rounds);
+      if (rounds !== TIMED_ROUNDS_WITHOUT_ANSWER) continue;
+      for (const item of pending) if (item.childId === childId) logGuardianAnswerOut(deliveryKind(item.message), "timed_resend_paused");
+    }
+  }
   for (const item of pending) {
     // 3356c: a YES that carries no signature passes no child of today, and a
     // child cannot even answer it when it names no signer. Nothing rebuilds a
@@ -825,6 +859,7 @@ export async function handleGuardianDeliveryAck(msg: {
       return;
     }
     logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
+    childAnswered(childId);
     removeGuardianDelivery(childId, key);
     return;
   }
@@ -838,6 +873,7 @@ export async function handleGuardianDeliveryAck(msg: {
   // The one proof that the yes ARRIVED — counted BEFORE the removal, so the
   // number says how many devices were still waiting when this one answered.
   logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
+  childAnswered(childId);
   removeGuardianDelivery(childId, key);
 }
 

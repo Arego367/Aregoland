@@ -78,6 +78,9 @@ addPasswordEntry({ name: "Sparkasse", username: "mia", password: "geheim-1", url
 const { ensureAccountSecret } = await import("../src/app/auth/account-secret.ts");
 const { deriveVaultKeyBytes, openSnapshot, VAULT_ROOM_PREFIX } = await import("../src/app/lib/passwords/vault-material.ts");
 const { getVaultFeed, VAULT_DEVICE_READY_EVENT, VAULT_DEVICES_CHANGED_EVENT } = await import("../src/app/lib/passwords/vault-feed.ts");
+// 3435b: the list asks only with this run's session token (the line's auth_ok).
+globalThis.CustomEvent ??= class extends Event { constructor(t, o) { super(t); this.detail = o?.detail; } };
+(await import("../src/app/auth/session-token.ts")).setSessionToken("tok-vault-feed");
 const { PASSWORDS_CHANGED_EVENT } = await import("../src/app/lib/passwords/entries.ts");
 
 const feed = getVaultFeed();

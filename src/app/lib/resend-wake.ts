@@ -28,6 +28,16 @@
  *  5. Nothing towards the user: the knock is the silent kind `revoke`, which the
  *     server lets through without a sound slot and both shells show nothing for
  *     (`WakeupNotifier.kt`, `sw.ts`); the receiving app joins the room and fetches.
+ *  6. It ends with the absence too (3435b): an item with no deadline (the
+ *     guardian bridge ends on an event, a stock entry has no `triesUntil` yet)
+ *     never ends bound 3, and the curve's pause stops growing at five minutes —
+ *     a Windows guardian knocked its child's phone every five minutes for six
+ *     hours and more (#48, #66). So a target gets at most
+ *     {@link RESEND_KNOCKS_PER_ABSENCE} resend knocks while it stays away; the
+ *     count starts over once it is measured on the line again or the app
+ *     starts. More knocks would not help either: Google keeps only the latest
+ *     wake for a device that is off, web push drops one after a minute. A new
+ *     send still wakes on its own (`sendWakeup` at the send).
  *
  * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per SENDER, across
  * all kinds (ARE-345). The house path takes at most 2 of them (880). Resend
@@ -45,6 +55,8 @@ import type { PeerPresence } from "@/app/lib/delivery-diag";
 
 /** Resend knocks per minute from this device, all targets together (see head). */
 export const RESEND_WAKE_PER_MINUTE = 1;
+/** Bound 6: resend knocks at one target while it stays off the line. */
+export const RESEND_KNOCKS_PER_ABSENCE = 12;
 const MINUTE_MS = 60_000;
 
 /**
@@ -90,6 +102,13 @@ export interface ResendWaker {
 export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   const timers = new Map<string, unknown>();
   const knocks: number[] = [];
+  /** Bound 6: resend knocks per target since it was last measured on the line. */
+  const spent = new Map<string, { roomId: string; count: number }>();
+  const capped = (target: string) => (spent.get(target)?.count ?? 0) >= RESEND_KNOCKS_PER_ABSENCE;
+  /** A target back on the line starts its count over — looked at on every sweep. */
+  const forgetReturned = () => {
+    for (const [target, s] of spent) if (deps.presence(s.roomId) === "present") spent.delete(target);
+  };
   let stopped = false;
   let sweepTimer: unknown = undefined;
 
@@ -110,11 +129,16 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     if (stopped) return;
     const now = deps.now();
     // Bound 1 and 3: stop — the next wave looks again.
-    if (deps.presence(roomId) !== "absent") return;
+    const presence = deps.presence(roomId);
+    if (presence === "present") spent.delete(target);
+    if (presence !== "absent") return;
+    // Bound 6: enough knocks for this absence.
+    if (capped(target)) return;
     if (!(await deps.hasLiveItem(target, roomId, now))) return;
     const due = Math.max(deps.nextWakeDueAt(target, now), budgetFreeAt(now));
     if (due > now) { schedule(target, roomId, due - now); return; }
     knocks.push(now);
+    spent.set(target, { roomId, count: (spent.get(target)?.count ?? 0) + 1 });
     try { await deps.knock(target); } catch { /* bound 4: the next slot is the answer */ }
     const after = deps.now();
     schedule(target, roomId, Math.max(deps.minGapMs, deps.nextWakeDueAt(target, after) - after));
@@ -124,6 +148,8 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     for (const roomId of roomIds) {
       const target = deps.targetOfRoom(roomId);
       if (!target || timers.has(target)) continue;
+      // Bound 6: a target whose knocks are spent waits until it was back.
+      if (capped(target) && deps.presence(roomId) === "absent") continue;
       schedule(target, roomId, deps.firstLookMs);
     }
   };
@@ -131,6 +157,7 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   const sweep = async () => {
     sweepTimer = undefined;
     if (stopped) return;
+    forgetReturned();
     try { consider(await deps.listWaitingRooms()); } catch { /* the next sweep looks again */ }
     if (!stopped) sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
   };

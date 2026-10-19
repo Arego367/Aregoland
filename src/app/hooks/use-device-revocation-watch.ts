@@ -16,6 +16,9 @@ import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
  * (presence_update in use-inbox-listener) und sofort auf den Server-Live-Anstoß
  * `device_revoked`.
  */
+/** 3435b: the safety tick's pace while the app is in the background. */
+const BACKGROUND_TICK_MS = 5 * 60_000;
+
 export function useDeviceRevocationWatch(): void {
   useEffect(() => {
     // 1159: Beide Briefkästen an denselben Kontakt-Momenten. Der Widerruf läuft
@@ -38,7 +41,17 @@ export function useDeviceRevocationWatch(): void {
     document.addEventListener("visibilitychange", onVisible);
     // Sicherheits-Tick: holt das Flag spätestens minütlich (winzige Anfrage,
     // selbst-gedrosselt auf 15 s gegen die übrigen Kontakt-Momente).
-    const interval = window.setInterval(run, 60_000);
+    // 3435b: in the background only every BACKGROUND_TICK_MS — an idle phone
+    // asked both mailboxes every minute around the clock (#50, #66). The live
+    // nudge (`device_revoked`) still checks at once, and coming to the front
+    // checks too (`onVisible`).
+    let lastTickAt = Date.now();
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      if (document.visibilityState === "hidden" && now - lastTickAt < BACKGROUND_TICK_MS) return;
+      lastTickAt = now;
+      run();
+    }, 60_000);
 
     return () => {
       window.removeEventListener("online", run);

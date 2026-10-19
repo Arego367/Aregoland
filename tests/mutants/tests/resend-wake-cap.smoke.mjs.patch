@@ -1,0 +1,11 @@
+--- a/src/app/lib/resend-wake.ts
++++ b/src/app/lib/resend-wake.ts
+@@ -133,7 +133,7 @@
+     if (presence === "present") spent.delete(target);
+     if (presence !== "absent") return;
+     // Bound 6: enough knocks for this absence.
+-    if (capped(target)) return;
++    if (false && capped(target)) return; // mutant 3435b: no cap per absence
+     if (!(await deps.hasLiveItem(target, roomId, now))) return;
+     const due = Math.max(deps.nextWakeDueAt(target, now), budgetFreeAt(now));
+     if (due > now) { schedule(target, roomId, due - now); return; }

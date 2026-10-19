@@ -76,6 +76,10 @@ const RESTORE_OFFER_WINDOW_MS = 20_000;
 // neu verknüpfte Geräte und holt den Erst-Schnappschuss nach, AUCH ohne ein
 // Lifecycle-Ereignis (Vordergrund/Online/Weckruf). Bewusst gemächlich (Akku/Netz).
 const PERIODIC_HEAL_MS = 30_000;
+// The heal tick learns the account's devices at most this often (`maybeReseed`)
+// — and, 3435b, at most every five minutes while the app is in the background.
+const RESEED_MS = 60_000;
+const RESEED_HIDDEN_MS = 5 * 60_000;
 // 607g (Befund 2): Marker „dieses Gerät hat seit dem Koppeln noch KEINEN
 // Schnappschuss bekommen". Gesetzt vom Pairing-Flow (Tür C) VOR dem Reload,
 // gelöscht beim ersten empfangenen Schnappschuss. Treibt das Erst-Abgleich-
@@ -1077,7 +1081,11 @@ class DeviceSyncManager {
    */
   private maybeReseed(): void {
     if (this.stopped) return;
-    if (Date.now() - this.lastSeedAt < 60_000) return;
+    // 3435b: in the background the device list is learnt every five minutes,
+    // not every minute (#50, #66: an idle phone asked around the clock). A new
+    // token and a confirmed pairing still ask at once (`refreshOwnDevices`).
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    if (Date.now() - this.lastSeedAt < (hidden ? RESEED_HIDDEN_MS : RESEED_MS)) return;
     void this.seedKnownDevices();
   }
 

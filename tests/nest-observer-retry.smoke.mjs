@@ -57,6 +57,18 @@ setNestAutoCapture(DEV, "photos", true);
 await settle();
 ok(enables() === 0, "2 photos on without media permission → no start (the hold stands, the start failed)");
 
+// 3435b: the retry runs on every change, but the line is said once per reason
+// (#62 carried it 184 times).
+const diag = await import("../src/app/lib/diagnostics.ts");
+diag.setProbeEnabled("cloud", true);
+diag.clearProbe("cloud");
+setNestAutoCapture(DEV, "documents", true);
+await settle();
+setNestAutoCapture(DEV, "documents", false);
+await settle();
+const notRunning = diag.getProbeText("cloud", "t").split("\n").filter((l) => l.includes("observer not running")).length;
+ok(enables() === 0 && notRunning <= 1, `2b further changes without permission retry quietly (${notRunning} line(s) about it)`);
+
 permission = true; // granted in the system settings — no permission-result event
 setNestAutoCapture(DEV, "videos", true);
 await settle();

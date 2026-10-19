@@ -66,3 +66,5 @@ __pycache__/
 
 # Lokale Arbeitsablage (Screenshots u.ä. einer Aufgabe) — gehört nicht ins Repo.
 .work/
+# 3435b: the build stamp CC writes into a device archive (no .git there, vite.config.ts)
+.build-commit
