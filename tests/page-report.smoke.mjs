@@ -124,5 +124,11 @@ ok(part.space_id === SPACE_ID && part.node_id === NODE_ID && part.quote.includes
 const lines = pageReportLines(report, { fingerprint: f1, stampedAt: null, nodeOk: true });
 ok(lines.some((l) => l.includes(f1)) && lines.some((l) => l.includes("aregoland.eu/echtheit")), "the readable copy carries the fingerprint and where to check it");
 
+// 3405j: „In der App öffnen" / „App öffnen" — the dev app on the dev host, the live app everywhere else.
+const { aregolandAppAddress } = await import("../src/app/lib/page-report-net.ts");
+ok(aregolandAppAddress("dev.aregoland.de", "https://dev.aregoland.de") === "https://dev.aregoland.de", "on dev the handover stays on dev");
+ok(aregolandAppAddress("aregoland.eu", "https://aregoland.eu") === "https://app.aregoland.eu", "on live it goes to the live app");
+ok(aregolandAppAddress("verein.example.org", "https://verein.example.org") === "https://app.aregoland.eu", "a house's own host cannot point it at itself");
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("\nall green");

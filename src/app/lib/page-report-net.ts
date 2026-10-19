@@ -28,6 +28,19 @@ export function aregolandApiBase(host = typeof location === "undefined" ? "" : l
   return /(^|\.)aregoland\.(eu|de|com)$/.test(host) || host === "localhost" || host === "127.0.0.1" ? "" : "https://aregoland.eu";
 }
 
+/**
+ * Where the app answers, seen from a page (3405j): on the dev host and on a
+ * developer's machine the app beside it, everywhere else the live app. Read
+ * from the host only — no house can point „In der App öffnen" or „App öffnen"
+ * anywhere else.
+ */
+export function aregolandAppAddress(
+  host = typeof location === "undefined" ? "" : location.hostname,
+  origin = typeof location === "undefined" ? "" : location.origin,
+): string {
+  return host === "dev.aregoland.de" || host === "localhost" || host === "127.0.0.1" ? origin : "https://app.aregoland.eu";
+}
+
 /** The HTTP status of one JSON POST, 0 when nothing came back. */
 async function postJson(url: string, body: unknown): Promise<{ status: number; json: unknown }> {
   try {

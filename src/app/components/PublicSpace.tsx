@@ -13,6 +13,7 @@ import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
 import PageReportWindow from "./PageReportWindow";
 import type { PageData } from "@/app/lib/page-report";
+import { aregolandAppAddress } from "@/app/lib/page-report-net";
 
 /**
  * Öffentlicher Render eines Hauses unter aregoland.eu/<kürzel> (1178b, seit
@@ -179,12 +180,6 @@ function BlockTitel({ children }: { children: React.ReactNode }) {
 
 // ── Der Weg in die App (3312o, card 0.1.102) ─────────────────────────────────
 
-/**
- * Wohin „App öffnen“ führt. Fest, für jedes Haus: der Baustein `app` hat keine
- * Felder, also kann kein Haus den Knopf woandershin zeigen lassen.
- */
-const APP_ADRESSE = "https://app.aregoland.eu";
-
 type Plattform = "android" | "windows" | "linux" | "mac";
 type Geraet = Plattform | "iphone" | "ipad";
 
@@ -333,7 +328,9 @@ function AppKnopf({ knopfRef }: { knopfRef?: React.Ref<HTMLAnchorElement> }) {
   return (
     <a
       ref={knopfRef}
-      href={APP_ADRESSE}
+      // Wohin „App öffnen“ führt: fest, für jedes Haus (der Baustein `app` hat
+      // keine Felder) — nur auf dem Dev-Host die Dev-App daneben (3405j).
+      href={aregolandAppAddress()}
       className={buttonClasses({ variant: "primary", size: "lg", block: true, className: "gap-2 rounded-full min-h-[52px] text-base" })}
     >
       <SquareArrowRight size={18} aria-hidden="true" />

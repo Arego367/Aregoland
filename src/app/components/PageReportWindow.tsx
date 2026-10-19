@@ -27,11 +27,10 @@ import {
   type PageData, type PageReport, type PageReportReason, type PageReportTarget,
 } from "@/app/lib/page-report";
 import { buildPdf, handOverFiles } from "@/app/lib/report-pdf";
-import { aregolandApiBase, sendPublicReport, sendReportToNode, stampEvidence } from "@/app/lib/page-report-net";
+import { aregolandApiBase, aregolandAppAddress, sendPublicReport, sendReportToNode, stampEvidence } from "@/app/lib/page-report-net";
 import { buildZip } from "@/app/lib/report-zip";
 
 /** The app, where a copy is signed with the person's AL-ID. */
-const APP_ADRESSE = "https://app.aregoland.eu";
 
 export interface PageReportWindowProps {
   /** The page's answer as it came — with the node's signature. */
@@ -118,7 +117,7 @@ export default function PageReportWindow({ data, seenAt, slug, houseName, bereic
   };
 
   const inDieApp = async () => {
-    window.location.href = `${APP_ADRESSE}/#${await encodeHandover(report())}`;
+    window.location.href = `${aregolandAppAddress()}/#${await encodeHandover(report())}`;
   };
 
   const alsDatei = async () => {
