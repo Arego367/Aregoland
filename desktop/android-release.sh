@@ -39,6 +39,22 @@
 #   - secrets/keystore.env  (AREGOLAND_KEYSTORE_PATH, AREGOLAND_KEYSTORE_PASSWORD,
 #                            AREGOLAND_KEY_ALIAS, AREGOLAND_KEY_PASSWORD)
 #   - secrets/forgejo.env   (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN)
+#
+# 2980c — OR THE NEW PATH (plan 2650m 6.7.1): on the build account
+# `build-android` (no root, no key) with
+#   AREGOLAND_SIGNER=signer             Gradle builds UNSIGNED; each APK/AAB goes
+#                                       over stdin to `sudo -u signer
+#                                       /usr/local/sbin/aregoland-sign android-apk|
+#                                       android-aab <commit>`, the answer is the
+#                                       signed file (the door pins the upload
+#                                       certificate). No keystore.env is read.
+#   AREGOLAND_PUBLISHER=publish-android the signed AAB goes to `sudo -u
+#                                       publish-android /usr/local/sbin/
+#                                       aregoland-play-publish <commit> <code>
+#                                       <name>` — Play track `internal`, then
+#                                       the receiver's native version. No Play
+#                                       key here, no hand-over file.
+#   AREGOLAND_FORGEJO_ENV               the release token (build-android's home).
 set -euo pipefail
 
 # Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs (1481).
@@ -59,7 +75,7 @@ export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TAURI_DIR="${REPO_ROOT}/desktop/src-tauri"
 SECRETS="${REPO_ROOT}/secrets"
-FORGEJO_ENV="${SECRETS}/forgejo.env"
+FORGEJO_ENV="${AREGOLAND_FORGEJO_ENV:-${SECRETS}/forgejo.env}"
 KEYSTORE_ENV="${SECRETS}/keystore.env"
 
 TAG="${1:-}"
@@ -371,6 +387,17 @@ log "Icon-Set aus icons/icon.png erzeugen…"
 cargo tauri icon icons/icon.png
 
 # Schritt 4 — Release-Signierung ins generierte Projekt injizieren.
+# 2980c: mit AREGOLAND_SIGNER kein Schlüssel hier — Gradle baut unsigniert,
+# signiert wird nach dem Bau über die Tür des Signier-Kontos (Schritt 6a).
+GRADLE_DIR="gen/android"
+SIGN_IN_GRADLE=1
+if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
+  SIGN_IN_GRADLE=0
+  log "Signieren über das Signier-Konto (${AREGOLAND_SIGNER}), kein Keystore hier"
+  if [[ -z "${AREGOLAND_PUBLISHER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
+    fail "Signier-Konto ohne Veröffentlicher-Konto: AREGOLAND_PUBLISHER setzen (oder AREGOLAND_PLAY_UPLOAD=0) — der Bau-Account hält keinen Play-Schlüssel."
+  fi
+else
 [[ -f "${KEYSTORE_ENV}" ]] || fail "Keystore-Env fehlt: ${KEYSTORE_ENV}"
 set -a; . "${KEYSTORE_ENV}"; set +a
 : "${AREGOLAND_KEYSTORE_PATH:?AREGOLAND_KEYSTORE_PATH fehlt in ${KEYSTORE_ENV}}"
@@ -379,7 +406,6 @@ set -a; . "${KEYSTORE_ENV}"; set +a
 : "${AREGOLAND_KEY_PASSWORD:?AREGOLAND_KEY_PASSWORD fehlt}"
 [[ -f "${AREGOLAND_KEYSTORE_PATH}" ]] || fail "Keystore-Datei fehlt: ${AREGOLAND_KEYSTORE_PATH}"
 
-GRADLE_DIR="gen/android"
 # keystore.properties — vom injizierten signingConfig gelesen, NICHT committed
 # (gen/ gitignored, zudem stehen hier Passwörter).
 # 2912y: owner-only from the first byte (subshell umask), then chmod for a
@@ -393,17 +419,20 @@ keyPassword=${AREGOLAND_KEY_PASSWORD}
 EOF
 )
 chmod 600 "${GRADLE_DIR}/keystore.properties"
+fi
 
 # app/build.gradle.kts patchen: signingConfigs-Block + release-signingConfig.
 # Die Anker stammen aus dem deterministischen Tauri-Android-Template; bricht der
 # Patch (Anker nicht gefunden), scheitert der Build laut statt unsigniert zu
 # liefern.
-python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" "${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" <<'PYEOF'
+python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" "${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" "${SIGN_IN_GRADLE}" <<'PYEOF'
 import re
 import sys
 path = sys.argv[1]
 required_sdk = int(sys.argv[2])
 required_build_tools = sys.argv[3]
+# 2980c: 0 = unsigned build, the signing account signs afterwards
+sign_in_gradle = sys.argv[4] == "1"
 src = open(path, encoding="utf-8").read()
 
 # Ziel-API-Level erzwingen (Aufgabe 892). Google Play verlangt ab 31.08.2026,
@@ -509,7 +538,7 @@ deps_block = '''    dependenciesInfo {
 anchor_android = "android {\n"
 if anchor_android not in src:
     sys.exit("PATCH-FEHLER: Anker 'android {' nicht gefunden")
-src = src.replace(anchor_android, anchor_android + signing_block + deps_block, 1)
+src = src.replace(anchor_android, anchor_android + (signing_block if sign_in_gradle else "") + deps_block, 1)
 
 anchor_release = '        getByName("release") {\n'
 if anchor_release not in src:
@@ -531,7 +560,7 @@ if anchor_release not in src:
 src = src.replace(
     anchor_release,
     anchor_release
-    + "            signingConfig = signingConfigs.getByName(\"release\")\n"
+    + ("            signingConfig = signingConfigs.getByName(\"release\")\n" if sign_in_gradle else "")
     + "            ndk {\n"
     + "                debugSymbolLevel = \"FULL\"\n"
     + "            }\n",
@@ -558,7 +587,9 @@ for line, wofuer in (("includeInApk = false", "APK ohne Abhängigkeits-Block (na
     if len(re.findall(r"^\s*" + re.escape(line) + r"\s*$", final, re.MULTILINE)) != 1:
         sys.exit(f"PATCH-FEHLER: '{line}' steht nicht genau einmal im generierten "
                  f"app/build.gradle.kts ({wofuer})")
-print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk}, "
+if not sign_in_gradle and "signingConfig" in final:
+    sys.exit("PATCH-FEHLER: unsignierter Bau verlangt, aber im generierten app/build.gradle.kts steht ein signingConfig")
+print(f"signingConfig {'injiziert' if sign_in_gradle else 'weggelassen (Signier-Konto)'}, Ziel-API-Level >= {required_sdk}, "
       f"Build-Tools {required_build_tools} gesetzt, "
       f"Abhängigkeits-Block: aus dem APK raus, im AAB drin")
 PYEOF
@@ -731,7 +762,7 @@ android_build() {
   local out attempt rc
   out="$(mktemp)"
   for attempt in 1 2; do
-    log "cargo tauri android build --${fmt} (Release, signiert)…"
+    log "cargo tauri android build --${fmt} (Release, $([[ "${SIGN_IN_GRADLE}" == 1 ]] && echo signiert || echo unsigniert))…"
     set +e
     cargo tauri android build "--${fmt}" 2>&1 | tee "${out}"
     rc="${PIPESTATUS[0]}"
@@ -815,10 +846,38 @@ collect() {
   log "  ${label}: $(basename "${found}") ($(stat -c%s "${found}") Bytes)"
 }
 if [[ "${build_apk}" == true ]]; then
-  collect "${OUT_BASE}/apk/universal/release/*-universal-release.apk" "APK (universal)"
+  if [[ "${SIGN_IN_GRADLE}" == 1 ]]; then
+    collect "${OUT_BASE}/apk/universal/release/*-universal-release.apk" "APK (universal)"
+  else
+    collect "${OUT_BASE}/apk/universal/release/*-universal-release-unsigned.apk" "APK (universal, unsigniert)"
+  fi
 fi
 if [[ "${build_aab}" == true ]]; then
   collect "${OUT_BASE}/bundle/universalRelease/*.aab" "AAB"
+fi
+
+# Schritt 6a — 2980c: unsigniert gebaut → jede Datei über die Tür des
+# Signier-Kontos. Die Antwort ist die signierte Datei (APK zip-ausgerichtet +
+# apksigner, AAB jarsigner); die Tür vergleicht das Zertifikat mit dem
+# bekannten Upload-Zertifikat, bevor sie etwas herausgibt. Alle Prüfungen ab 6b
+# laufen auf den SIGNIERTEN Dateien.
+if [[ "${SIGN_IN_GRADLE}" == 0 ]]; then
+  SIGN_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  SIGNED=()
+  for f in "${ARTIFACTS[@]}"; do
+    case "$f" in
+      *.apk) kind=android-apk; out="${f%-unsigned.apk}.apk" ;;
+      *.aab) kind=android-aab; out="$f" ;;
+      *) fail "Unbekanntes Artefakt zum Signieren: $f" ;;
+    esac
+    sudo -n -u "${AREGOLAND_SIGNER}" /usr/local/sbin/aregoland-sign "${kind}" "${SIGN_COMMIT}" < "$f" > "$f.signiert" \
+      && [[ -s "$f.signiert" ]] || { rm -f "$f.signiert"; fail "Signier-Konto hat $(basename "$f") nicht signiert (${kind})"; }
+    mv "$f.signiert" "${out}"
+    [[ "${out}" == "$f" ]] || rm -f "$f"
+    SIGNED+=("${out}")
+    log "  signiert: $(basename "${out}") ($(stat -c%s "${out}") Bytes, ${kind})"
+  done
+  ARTIFACTS=("${SIGNED[@]}")
 fi
 
 # Schritt 6b — Nachweis am FERTIGEN Artefakt: Ziel-API-Level und 16-KB-Seiten
@@ -1162,7 +1221,28 @@ write_native_version_manifest() {
 # (z.B. manuelle Test-Builds). Fehlt der Service-Account-Schlüssel, wird sauber
 # übersprungen (kein roter Build) — Aras hinterlegt ihn einmalig, danach lädt
 # jeder Release automatisch hoch.
-if [[ "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
+# 2980c — der neue Weg: das Veröffentlicher-Konto lädt hoch und meldet dem
+# Empfänger des App-Servers die neue Version (kein Play-Schlüssel, keine
+# Übergabe-Datei hier). Exit 3 der Tür ist ein vorübergehender Fehler.
+if [[ -n "${AREGOLAND_PUBLISHER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
+  AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | sed -n 1p || true)"
+  [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
+  PUB_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  log "Veröffentlichen über das Veröffentlicher-Konto (${AREGOLAND_PUBLISHER}), Track internal…"
+  rc=0
+  for attempt in 1 2 3; do
+    rc=0
+    sudo -n -u "${AREGOLAND_PUBLISHER}" /usr/local/sbin/aregoland-play-publish \
+      "${PUB_COMMIT}" "${VERSION_CODE}" "${VERSION_NAME}" < "${AAB_PATH}" || rc=$?
+    [[ "${rc}" == 3 ]] || break
+    log "Veröffentlichen vorübergehend gescheitert (Versuch ${attempt}/3), warte $((attempt*30))s…"
+    sleep $((attempt*30))
+  done
+  [[ "${rc}" == 0 ]] || fail "Veröffentlicher-Konto: ${VERSION_NAME} (Build ${VERSION_CODE}) nicht veröffentlicht (Exit ${rc}) — Grund oben. Forgejo-Release + AAB liegen bereit."
+  log "Veröffentlicht: ${VERSION_NAME} (Build ${VERSION_CODE}) auf Track internal, Update-Hinweis gemeldet."
+elif [[ -n "${AREGOLAND_SIGNER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
+  fail "Signier-Konto ohne Veröffentlicher-Konto: AREGOLAND_PUBLISHER setzen (oder AREGOLAND_PLAY_UPLOAD=0) — der Bau-Account hält keinen Play-Schlüssel."
+elif [[ "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
   AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | sed -n 1p || true)"
   [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
 
