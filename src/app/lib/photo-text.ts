@@ -46,17 +46,36 @@ function ocrBase(): string {
   return new URL("/ocr/", window.location.href).toString();
 }
 
-/** Does this device have what the engine needs (Web Workers and WebAssembly SIMD)? */
-export async function canReadPhotoText(): Promise<boolean> {
-  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return false;
+const SIMD_PROBE = new Uint8Array([
+  // A tiny module that uses SIMD (i32x4.splat + i8x16.popcnt) — the probe wasm-feature-detect uses.
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
+]);
+
+/**
+ * Can this device run the engine? `unsupported` = no Web Workers or no
+ * WebAssembly SIMD; `blocked` = the page's security policy forbids compiling
+ * WebAssembly (an installed app shell from before `'wasm-unsafe-eval'` was in
+ * its policy) — the engine would hang in its worker, so it is not started.
+ */
+export async function photoTextAvailability(): Promise<"ok" | "unsupported" | "blocked"> {
+  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return "unsupported";
   try {
-    // A tiny module that uses SIMD (i32x4.splat + i8x16.popcnt) — the probe wasm-feature-detect uses.
-    return WebAssembly.validate(new Uint8Array([
-      0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
-    ]));
+    if (!WebAssembly.validate(SIMD_PROBE)) return "unsupported";
   } catch {
-    return false;
+    return "unsupported";
   }
+  try {
+    // The worker inherits the page's policy: if compiling is refused here, it is refused there.
+    await WebAssembly.compile(SIMD_PROBE);
+    return "ok";
+  } catch {
+    return "blocked";
+  }
+}
+
+/** Does this device have what the engine needs (Web Workers, WebAssembly SIMD, allowed to compile)? */
+export async function canReadPhotoText(): Promise<boolean> {
+  return (await photoTextAvailability()) === "ok";
 }
 
 /**
@@ -64,7 +83,8 @@ export async function canReadPhotoText(): Promise<boolean> {
  * the picture cannot be read; an empty `text` means nothing was found.
  */
 export async function readPhotoText(image: Blob, opts: PhotoTextOptions = {}): Promise<PhotoTextResult> {
-  if (!(await canReadPhotoText())) throw new Error("photo_text_unsupported");
+  const availability = await photoTextAvailability();
+  if (availability !== "ok") throw new Error(availability === "blocked" ? "photo_text_blocked" : "photo_text_unsupported");
   const { createWorker } = await import("tesseract.js");
   const base = ocrBase();
   const worker = await createWorker("deu", 1, {

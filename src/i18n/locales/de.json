@@ -8154,7 +8154,8 @@
       "photoUncertain": "Handschrift wird manchmal falsch gelesen. Gelb markierte Mengen bitte prüfen.",
       "photoNothing": "Auf dem Foto haben wir kein Rezept erkannt.",
       "photoUnsupported": "Dieses Gerät kann keine Fotos lesen.",
-      "photoFailed": "Das Foto ließ sich nicht lesen."
+      "photoFailed": "Das Foto ließ sich nicht lesen.",
+      "photoUpdateApp": "Diese Fassung der App kann noch keine Fotos lesen. Bitte die App aktualisieren."
     },
     "net": {
       "title": "Im Netz",

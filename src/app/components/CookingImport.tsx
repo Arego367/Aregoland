@@ -229,7 +229,8 @@ export function PhotoImportSheet({ onTake, onClose }: { onTake: (r: PhotoRecipe)
       if (!r) setError(t("cooking.add.photoNothing"));
       else setFound(r);
     } catch (e) {
-      setError(t(e instanceof Error && e.message === "photo_text_unsupported" ? "cooking.add.photoUnsupported" : "cooking.add.photoFailed"));
+      const reason = e instanceof Error ? e.message : "";
+      setError(t(reason === "photo_text_unsupported" ? "cooking.add.photoUnsupported" : reason === "photo_text_blocked" ? "cooking.add.photoUpdateApp" : "cooking.add.photoFailed"));
     } finally {
       setProgress(null);
       if (cameraRef.current) cameraRef.current.value = "";
