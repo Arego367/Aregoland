@@ -15,6 +15,8 @@ import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
+import { isChildAccount } from "@/app/lib/child-lock";
+import { sendablePlace } from "@/app/lib/photo-capture-info";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { listIdentities } from "@/app/lib/identities/registry";
 import { loadIdentity } from "@/app/auth/identity";
@@ -1171,7 +1173,10 @@ export async function addOwnMoment(input: {
    * decision, not ours.
    */
   keepSmall?: boolean;
-  /** 1490bu: „Ort mitschicken" — the photo's place, given only when the person switched it on. */
+  /**
+   * 1490bu: „Ort mitschicken" — the photo's place, given only when the person switched it on.
+   * 3444: never for a child account, and rounded to 3 places (`outgoingPlace`).
+   */
   place?: { lat: number; lon: number };
   /** 1490bv: „Stichwörter mitgeben" — the moment's own tags, given only when the person chose to. */
   tags?: readonly string[];
@@ -1198,7 +1203,7 @@ export async function addOwnMoment(input: {
       ? { moderators: sanitizeModerators(input.moderators) }
       : {}),
     ...(input.family ? { family: true } : {}),
-    ...(wirePlace(input.place) ? { place: wirePlace(input.place)! } : {}),
+    ...(outgoingPlace(input.place) ? { place: outgoingPlace(input.place)! } : {}),
     ...(wireTags(input.tags) ? { tags: wireTags(input.tags)! } : {}),
     createdAt: now,
     updatedAt: now,
@@ -1417,6 +1422,17 @@ function wirePlace(p: unknown): { lat: number; lon: number } | null {
   if (!v || typeof v.lat !== "number" || typeof v.lon !== "number") return null;
   if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180) return null;
   return { lat: Math.round(v.lat * 1e5) / 1e5, lon: Math.round(v.lon * 1e5) / 1e5 };
+}
+
+/**
+ * 3444: the place my own moment carries — none for a child account (DSA Art. 28(1),
+ * GDPR Art. 25(2): a child's photo place is often home or school), whatever the sheet
+ * or a stored default says; for everyone else rounded to 3 places (≈ 100 m).
+ */
+function outgoingPlace(p: unknown): { lat: number; lon: number } | null {
+  if (isChildAccount()) return null;
+  const v = wirePlace(p);
+  return v ? sendablePlace(v) : null;
 }
 
 /** 1490bv: tags in their one form — up to 20 distinct non-empty words of up to 60 characters — or null. */

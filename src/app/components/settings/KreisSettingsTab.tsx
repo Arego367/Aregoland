@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Archive, CalendarHeart, Download, EyeOff, Plus, Share2, Tag } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
+import { isChildAccount } from "@/app/lib/child-lock";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -99,8 +100,9 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   // 1490bv: giving and taking tags — each side decides, both off.
   const [giveTags, setGiveTags] = useState(() => loadGiveTags());
   const [takeTags, setTakeTags] = useState(() => loadTakeTags());
-  // 1490bu: the default of „Ort mitschicken" (off).
+  // 1490bu: the default of „Ort mitschicken" (off). 3444: a child account has no such switch.
   const [sendPlace, setSendPlace] = useState(() => loadSendPlaceDefault());
+  const isChild = useMemo(() => isChildAccount(), []);
   const [rule, setRule] = useState<MomentKeepRule>(() => loadMomentKeepRule());
   const [ruleError, setRuleError] = useState<string | null>(null);
   // Q217: without the own cloud the rule does nothing — the notice says which case holds.
@@ -287,7 +289,7 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
           <CollapsibleSection
             variant="card"
             title={t("kreis.settings.sharingTitle")}
-            subtitle={`${keepSmall ? t("kreis.settings.sharingKeepSmall") : t("kreis.settings.sharingSmallAndOriginal")} · ${sendPlace ? t("kreis.settings.sharingWithPlace") : t("kreis.settings.sharingWithoutPlace")}`}
+            subtitle={`${keepSmall ? t("kreis.settings.sharingKeepSmall") : t("kreis.settings.sharingSmallAndOriginal")}${isChild ? "" : ` · ${sendPlace ? t("kreis.settings.sharingWithPlace") : t("kreis.settings.sharingWithoutPlace")}`}`}
             leading={<SectionTile icon={Share2} tone="pink" />}
             isOpen={openSection === "sharing"}
             onToggle={() => toggleSection("sharing")}
@@ -299,12 +301,14 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 checked={keepSmall}
                 onChange={(next) => { saveKeepSmallDefault(next); setKeepSmall(loadKeepSmallDefault()); }}
               />
-              <SettingRow
-                title={t("kreis.composeSendPlace")}
-                hint={t("kreis.settings.sendPlaceDefaultHint")}
-                checked={sendPlace}
-                onChange={(next) => { saveSendPlaceDefault(next); setSendPlace(loadSendPlaceDefault()); }}
-              />
+              {!isChild && (
+                <SettingRow
+                  title={t("kreis.composeSendPlace")}
+                  hint={t("kreis.settings.sendPlaceDefaultHint")}
+                  checked={sendPlace}
+                  onChange={(next) => { saveSendPlaceDefault(next); setSendPlace(loadSendPlaceDefault()); }}
+                />
+              )}
             </div>
           </CollapsibleSection>
           <CollapsibleSection

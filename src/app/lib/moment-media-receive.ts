@@ -14,6 +14,7 @@
 import { loadAutoFetchLimit, AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, type AutoFetchLimit } from "@/app/lib/auto-fetch-limit";
 import { isOnCellular } from "@/app/lib/network-type";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { isChildAccount } from "@/app/lib/child-lock";
 import type { MomentMediaHoldCause, MomentMediaKind } from "@/app/lib/moment-media";
 
 /** The chunk size of `sendMoment` — the receiver holds every chunk to it (3005x). */
@@ -124,8 +125,9 @@ const SEND_PLACE_DEFAULT_KEY = localKey("aregoland_moments_send_place_default", 
   why: "Die Vorgabe für „Ort mitschicken“ beim Teilen gilt für das Teilen auf diesem Gerät.",
 });
 
+/** 3444: never on for a child account — a default stored before stays without effect. */
 export function loadSendPlaceDefault(): boolean {
-  return readLocal(SEND_PLACE_DEFAULT_KEY) === "1";
+  return !isChildAccount() && readLocal(SEND_PLACE_DEFAULT_KEY) === "1";
 }
 
 export function saveSendPlaceDefault(on: boolean): void {

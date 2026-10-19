@@ -5,8 +5,11 @@
 //      (EXIF-Chunk), PNG (eXIf); Sued/West werden negativ; ohne EXIF, mit 0/0
 //      oder kaputtem Block gibt es einfach nichts, und nichts wirft.
 //   2) Der Ort geht nur mit „Ort mitschicken" auf die Leitung: `addOwnMoment`
-//      traegt ihn nur, wenn er gegeben wird; ankommend nimmt die Tuer nur zwei
-//      Zahlen im Bereich an.
+//      traegt ihn nur, wenn er gegeben wird, und nur auf 3 Stellen (≈ 100 m,
+//      3444); ankommend nimmt die Tuer nur zwei Zahlen im Bereich an.
+//   5) Ein Kind-Konto schickt nie einen Ort (3444): `addOwnMoment` laesst ihn
+//      weg, auch wenn er gegeben wird, und eine frueher gespeicherte Vorgabe
+//      „Ort mitschicken" gilt nicht.
 //   4) Stichwoerter reisen nur mit „Stichwörter mitgeben" und werden nur mit
 //      „Von anderen annehmen" angenommen (1490bv), in ihrer einen Form.
 //   3) Was das Teilen-Blatt waehlt — Zeit, Ort, Album, Stichwoerter — liegt in
@@ -108,7 +111,8 @@ console.log("── 1) Aus dem Foto gelesen ──");
   expect("ohne EXIF: nichts", await cap.readPhotoCaptureInfo(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9, 0, 0, 0, 0, 0, 0, 0, 0])])), {});
   const broken = jpeg(tiff()).slice(0, 40);
   ok("ein abgeschnittener Block wirft nicht", typeof (await cap.readPhotoCaptureInfo(new Blob([broken]))) === "object");
-  expect("so steht der Ort da", cap.formatPlace({ lat: 50.82733, lon: -6.9 }, "de", { n: "N", s: "S", e: "O", w: "W" }), "50,82733° N · 6,90000° W");
+  expect("so steht der Ort da", cap.formatPlace({ lat: 50.82733, lon: -6.9 }, "de", { n: "N", s: "S", e: "O", w: "W" }), "50,82733° N · 6,900° W");
+  expect("so steht ein mitgeschickter Ort da", cap.formatPlace(cap.sendablePlace({ lat: 50.82733, lon: 6.90017 }), "de", { n: "N", s: "S", e: "O", w: "W" }), "50,827° N · 6,900° O");
 }
 
 console.log("── 2) Der Ort auf der Leitung ──");
@@ -118,7 +122,7 @@ console.log("── 2) Der Ort auf der Leitung ──");
   const ohne = await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "ohne Ort", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
   ok("ohne „Ort mitschicken“ traegt der Moment keinen Ort", "done" in ohne && ohne.done.place === undefined);
   const mit = await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "mit Ort", recipients: [{ deviceId: "peer-a", name: "Mama" }], place: { lat: 50.827331, lon: 6.900169 } });
-  expect("mit „Ort mitschicken“ der Ort, gerundet", "done" in mit && mit.done.place, { lat: 50.82733, lon: 6.90017 });
+  expect("mit „Ort mitschicken“ der Ort, auf 3 Stellen (≈ 100 m)", "done" in mit && mit.done.place, { lat: 50.827, lon: 6.9 });
   const at = new Date().toISOString();
   const base = { authorDeviceId: "peer-a", authorName: "Mama", text: "", createdAt: at, updatedAt: at, recipients: [{ deviceId: "me-1", name: "Ich" }] };
   await applyReceivedMoment({ ...base, id: "rx-ok", place: { lat: 48.1, lon: 11.5 } }, "peer-a");
@@ -157,6 +161,20 @@ console.log("── 4) Stichwoerter mitgeben und annehmen (1490bv) ──");
   expect("an: angenommen, nur Woerter, einmal", got.slice(0, 2), ["Ausflug", "x".repeat(60)]);
   expect("hoechstens 20", got.length, 20);
   store.delete("aregoland_moments_tags_take");
+}
+
+console.log("── 5) Ein Kind-Konto schickt keinen Ort (3444) ──");
+{
+  const { loadSendPlaceDefault, saveSendPlaceDefault } = await import("../src/app/lib/moment-media-receive.ts");
+  saveSendPlaceDefault(true);
+  ok("Erwachsen: die Vorgabe gilt", loadSendPlaceDefault() === true);
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "me-1", displayName: "Ich", is_child: true }));
+  ok("Kind: eine frueher gespeicherte Vorgabe gilt nicht", loadSendPlaceDefault() === false);
+  const kind = await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Kind mit Ort", recipients: [{ deviceId: "peer-a", name: "Mama" }], place: { lat: 50.827331, lon: 6.900169 } });
+  ok("Kind: der Moment traegt keinen Ort, auch wenn er gegeben wird", "done" in kind && kind.done.place === undefined);
+  ok("Kind: auch im Feed steht keiner", loadMoments().find((m) => "done" in kind && m.id === kind.done.id)?.place === undefined);
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "me-1", displayName: "Ich" }));
+  saveSendPlaceDefault(false);
 }
 
 console.log(failed ? "\nFEHLGESCHLAGEN" : "\nALLE TESTS GRUEN");

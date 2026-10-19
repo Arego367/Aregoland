@@ -180,7 +180,8 @@ test('1490bu: date and place from the photo, „Ort mitschicken“, album and ta
 
   const place = page.getByRole('switch', { name: 'Ort mitschicken' });
   await expect(place).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByText('50,82733° N · 6,90017° O · aus dem Foto. Ohne den Schalter bleibt der Ort nur bei dir.')).toBeVisible();
+  // 3444: the hint names the place as it would go — 3 places (≈ 100 m).
+  await expect(page.getByText('50,827° N · 6,900° O · aus dem Foto. Ohne den Schalter bleibt der Ort nur bei dir.')).toBeVisible();
   await place.click();
 
   await page.getByRole('button', { name: 'Album: Kein Album' }).click();
@@ -196,12 +197,12 @@ test('1490bu: date and place from the photo, „Ort mitschicken“, album and ta
   await expect(page.getByRole('button', { name: '„Wandern“ entfernen' })).toBeVisible();
   await page.getByRole('button', { name: 'Teilen', exact: true }).click();
 
-  // The place travels (switched on); the capture time stays here.
+  // The place travels (switched on), rounded to 3 places (3444); the capture time stays here.
   await expect.poll(async () => page.evaluate(() => {
     const feed = JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]');
     const mine = feed.find((m: { place?: unknown }) => m.place);
     return mine ? JSON.stringify(mine.place) : 'none';
-  })).toBe('{"lat":50.82733,"lon":6.90017}');
+  })).toBe('{"lat":50.827,"lon":6.9}');
   const labels = JSON.parse(await page.evaluate(() => localStorage.getItem('aregoland_moments_labels') ?? '{}'));
   const entry = Object.values(labels.moments as Record<string, { takenAt?: string; tags?: string[] }>)[0];
   expect(entry.takenAt).toBe('2019-10-18T14:32:05');

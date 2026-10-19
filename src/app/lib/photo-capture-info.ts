@@ -164,8 +164,16 @@ export async function readPhotoCaptureInfo(file: Blob): Promise<PhotoCaptureInfo
   }
 }
 
-/** A place as people read it without a map service: „50,82734° N · 6,90012° O". */
+/**
+ * 3444: the place as it may leave the device — 3 places (≈ 100 m): enough to show
+ * where a photo was taken, not which house. The photo's own 5 places stay with the person.
+ */
+export function sendablePlace(place: { lat: number; lon: number }): { lat: number; lon: number } {
+  return { lat: Math.round(place.lat * 1e3) / 1e3, lon: Math.round(place.lon * 1e3) / 1e3 };
+}
+
+/** A place as people read it without a map service: „50,82734° N · 6,90012° O", a sent one „50,827° N · 6,900° O". */
 export function formatPlace(place: { lat: number; lon: number }, locale: string, words: { n: string; s: string; e: string; w: string }): string {
-  const f = new Intl.NumberFormat(locale, { minimumFractionDigits: 5, maximumFractionDigits: 5 });
+  const f = new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 5 });
   return `${f.format(Math.abs(place.lat))}° ${place.lat >= 0 ? words.n : words.s} · ${f.format(Math.abs(place.lon))}° ${place.lon >= 0 ? words.e : words.w}`;
 }

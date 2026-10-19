@@ -11,13 +11,15 @@ let root: Root | null = null;
 const NOOP = () => {};
 
 /** 1490bq: `group` adds the group „Kegelclub"; `keepLink` opens the page as the gear in „Alle Momente" does. */
-export async function mount(opts: { group?: boolean; keepLink?: boolean; hiddenDay?: boolean; hiddenPerson?: boolean } = {}): Promise<void> {
+/** 3444: `child` mounts it for a child account — with a stored „Ort mitschicken" default from before. */
+export async function mount(opts: { group?: boolean; keepLink?: boolean; hiddenDay?: boolean; hiddenPerson?: boolean; child?: boolean } = {}): Promise<void> {
   unmount();
   localStorage.clear();
   const kp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
   const me = await deriveDeviceIdFromJwk(kp.publicKeyJwk);
-  localStorage.setItem('aregoland_identity', JSON.stringify({ ...kp, deviceId: me, displayName: 'Ich', keyType: 'jwk', createdAt: '2026-01-01T08:00:00.000Z' }));
+  localStorage.setItem('aregoland_identity', JSON.stringify({ ...kp, deviceId: me, displayName: 'Ich', keyType: 'jwk', createdAt: '2026-01-01T08:00:00.000Z', ...(opts.child ? { is_child: true } : {}) }));
   localStorage.setItem('aregoland_language', 'de');
+  if (opts.child) localStorage.setItem('aregoland_moments_send_place_default', '1');
   localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'kreis-settings' }));
   // 1490bh: one day of 2019 already set to „nie mehr zeigen".
   if (opts.hiddenDay) localStorage.setItem('aregoland_moments_on_this_day_hidden', JSON.stringify([{ kind: 'day', date: '2019-10-18' }]));

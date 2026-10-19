@@ -54,7 +54,7 @@ import Breadcrumb from "./Breadcrumb";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import StatusCard from "./StatusCard";
 import { loadContacts } from "@/app/auth/contacts";
-import { formatPlace, readPhotoCaptureInfo, type PhotoCaptureInfo } from "@/app/lib/photo-capture-info";
+import { formatPlace, readPhotoCaptureInfo, sendablePlace, type PhotoCaptureInfo } from "@/app/lib/photo-capture-info";
 import {
   addMomentPerson,
   addMomentTag,
@@ -7308,11 +7308,12 @@ function MomentComposeSheet({
             />
           </>
         )}
-        {/* 1490bu (0.1.105): „Ort mitschicken" — only where the photo has a place. */}
-        {photo && captured?.place && (
+        {/* 1490bu (0.1.105): „Ort mitschicken" — only where the photo has a place;
+            3444: never for a child account. The hint names the place as it would go (≈ 100 m). */}
+        {photo && captured?.place && !isChildAccount() && (
           <SettingRow
             title={t("kreis.composeSendPlace")}
-            hint={t("kreis.composeSendPlaceHint", { place: formatPlace(captured.place, i18n.language, placeWords(t)) })}
+            hint={t("kreis.composeSendPlaceHint", { place: formatPlace(sendablePlace(captured.place), i18n.language, placeWords(t)) })}
             checked={sendPlace}
             onChange={setSendPlace}
           />

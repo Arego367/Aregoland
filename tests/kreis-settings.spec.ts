@@ -41,6 +41,22 @@ test('Einstellungen › Kreis: Originale and Teilen', async ({ page }) => {
   await expect(host.getByText('Bleibt klein · mit Ort')).toBeVisible();
 });
 
+/** 3444: a child account has no „Ort mitschicken" default — not even one stored before. */
+test('Einstellungen › Kreis: no „Ort mitschicken" for a child', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/kreis-settings.mount.ts');
+    await (m as never as { mount: (o: { child: boolean }) => Promise<void> }).mount({ child: true });
+  });
+  const host = page.locator('#tmp-1490bf');
+  await host.getByRole('button', { name: 'Kreis', exact: true }).click();
+  await host.getByRole('button', { name: /Teilen/ }).click();
+  await expect(host.getByRole('switch', { name: 'Bleibt klein' })).toBeVisible();
+  await expect(host.getByRole('switch', { name: 'Ort mitschicken' })).toHaveCount(0);
+  await expect(host.getByText('mit Ort', { exact: false })).toHaveCount(0);
+  await expect(host.getByText('ohne Ort', { exact: false })).toHaveCount(0);
+});
+
 /**
  * 1490bq: „Momente aufbewahren" — RadioCards with their values as pills, the
  * summary follows, the rule is stored on this device; without the own cloud
