@@ -5,7 +5,8 @@
 #                         the review submissions and the encryption declaration
 #   asc-submit attach   — puts the newest valid build of the version on it and
 #                         answers its export compliance (see asc-submit.py)
-#   asc-submit submit   — attach, then hands iOS and macOS to App Review
+#   asc-submit countries — the EU only (France once the declaration is approved)
+#   asc-submit submit   — price, countries, attach, then hands iOS and macOS to App Review
 # The entry itself (texts, pictures, age, review notes) is asc-listing's work;
 # App Privacy was entered by hand (3375dt/3375dy).
 set -euo pipefail

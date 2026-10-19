@@ -96,36 +96,56 @@ def availability():
     aid = j["data"]["id"]
     terr = get(f"/v2/appAvailabilities/{aid}/territoryAvailabilities?limit=200&include=territory").get("data", [])
     on = sorted(t["relationships"]["territory"]["data"]["id"] for t in terr if t["attributes"].get("available"))
-    print(f"available in {len(on)} territories; France: {'FRA' in on}; Germany: {'DEU' in on}")
+    print(f"available in {len(on)} territories: {' '.join(on)}")
 
 
-# Where the store offers the app (3375cy: free, France once Apple approved the
-# declaration 3375bt). Everywhere else App Store Connect offers by default, except
-# China mainland, where Apple asks for a Chinese licence we do not have.
-LEFT_OUT = {"CHN"}
+# Where the store offers the app: the EU only (Aras 3375eb), free (3375cy).
+# France joins once Apple approved the encryption declaration (3375bt).
+EU = {"AUT", "BEL", "BGR", "HRV", "CYP", "CZE", "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN", "IRL",
+      "ITA", "LVA", "LTU", "LUX", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE"}
+
+
+def wanted():
+    approved = any(d["attributes"].get("appEncryptionDeclarationState") == "APPROVED" for d in declarations())
+    return EU if approved else EU - {"FRA"}
 
 
 def set_availability():
+    want = wanted()
     st, j = call("GET", f"/v1/apps/{APP}/appAvailabilityV2")
     if st == 200:
-        print("availability stands")
-        return True
-    approved = any(d["attributes"].get("appEncryptionDeclarationState") == "APPROVED" for d in declarations())
-    out = LEFT_OUT | (set() if approved else {"FRA"})
+        # Already laid: switch each territory that differs (no new availability object).
+        aid, ok, changed = j["data"]["id"], True, 0
+        path = f"/v2/appAvailabilities/{aid}/territoryAvailabilities?limit=200&include=territory"
+        while path:
+            j = get(path)
+            for t in j.get("data", []):
+                code = t["relationships"]["territory"]["data"]["id"]
+                if bool(t["attributes"].get("available")) != (code in want):
+                    st, r = call("PATCH", f"/v1/territoryAvailabilities/{t['id']}", {"data": {
+                        "type": "territoryAvailabilities", "id": t["id"], "attributes": {"available": code in want}}})
+                    ok &= st in (200, 201, 204)
+                    changed += 1
+                    if st not in (200, 201, 204):
+                        print(f"FAIL {code} ({st}): {json.dumps(r)[:400]}")
+            nxt = (j.get("links") or {}).get("next")
+            path = nxt.replace("https://api.appstoreconnect.apple.com", "") if nxt else None
+        print(f"{'ok ' if ok else 'FAIL'} availability: {len(want)} EU territories, {changed} switched")
+        return ok
     terr, path = [], "/v1/territories?limit=200"
     while path:
         j = get(path)
         terr += [t["id"] for t in j.get("data", [])]
         nxt = (j.get("links") or {}).get("next")
         path = nxt.replace("https://api.appstoreconnect.apple.com", "") if nxt else None
-    items = [{"type": "territoryAvailabilities", "id": f"${{{t}}}", "attributes": {"available": t not in out},
+    items = [{"type": "territoryAvailabilities", "id": f"${{{t}}}", "attributes": {"available": t in want},
               "relationships": {"territory": {"data": {"type": "territories", "id": t}}}} for t in terr]
     st, j = call("POST", "/v2/appAvailabilities", {"data": {"type": "appAvailabilities",
                  "attributes": {"availableInNewTerritories": False},
                  "relationships": {"app": {"data": {"type": "apps", "id": APP}},
                                    "territoryAvailabilities": {"data": [{"type": i["type"], "id": i["id"]} for i in items]}}},
                  "included": items})
-    return must(st, j, f"available in {len(terr) - len(out & set(terr))} of {len(terr)} territories, not in {sorted(out)}")
+    return must(st, j, f"available in {len(want)} EU territories")
 
 
 def free_price():
@@ -184,4 +204,4 @@ def submit():
 
 
 mode = sys.argv[1] if len(sys.argv) > 1 else "status"
-{"status": status, "attach": attach, "submit": submit}.get(mode, lambda: sys.exit("asc-submit: status | attach | submit"))()
+{"status": status, "attach": attach, "submit": submit, "countries": set_availability}.get(mode, lambda: sys.exit("asc-submit: status | attach | submit"))()
