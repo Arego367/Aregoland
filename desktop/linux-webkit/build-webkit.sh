@@ -37,6 +37,16 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
+# OUR PATCH. One fix on top of Ubuntu's source, in the heredoc below
+# (`dc-buffered`, 3425bb): WebKit's GStreamer data channel kept the page's
+# `bufferedAmount` by adding deltas, and two racing notifications applied one
+# drop twice — the unsigned count wrapped to ~4 GB (measured 19.10 on the first
+# release build: 4294967281 after four 18.7 KB messages; another run ended at
+# 448800 with everything delivered). Every sender that waits for the count to
+# drop — the app's file and moment loops — then waits forever. The fix lowers
+# the count to what GStreamer still holds, read on the page's thread, and
+# never below zero. Upstream main has the same code (checked 19.10).
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -51,14 +61,17 @@ ARCH_DIR="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 log() { printf '[webkit-webrtc] %s\n' "$*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
 
+# What a finished build says in READY (`mark …`). A cache with another mark is
+# built again; cc-action's webkit-build button reads this line from main.
+BUILD_MARK='release dc-buffered'
+
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
 DEST="$CACHE/$VERSION"
 LIB="$DEST/usr/lib/$ARCH_DIR"
 
-# `release` in READY: built with NDEBUG (3425aw). A cache from before has no
-# such line and is built again.
-if [ "${1:-}" != "--force" ] && grep -qx 'release' "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
+# `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb).
+if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
 fi
@@ -77,6 +90,50 @@ log "version $VERSION, $(df -BG --output=avail "$CACHE" | tail -1 | tr -d ' ') f
 apt-get source --only-source "webkit2gtk=$VERSION" >"$WORK/source.log" 2>&1 || { tail -n 30 "$WORK/source.log"; fail "apt-get source"; }
 SRC="$(find "$WORK" -maxdepth 1 -type d -name 'webkit2gtk-*' | head -n 1)"
 [ -d "$SRC" ] || fail "no unpacked source in $WORK"
+
+# Our patch (see OUR PATCH above). A source it does not fit stops the build —
+# a WebKit without it stalls every file transfer.
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch.log" 2>&1 <<'PATCH' || { cat "$WORK/patch.log"; fail "our dc-buffered patch does not apply"; }
+--- a/Source/WebCore/Modules/mediastream/gstreamer/GStreamerDataChannelHandler.cpp
++++ b/Source/WebCore/Modules/mediastream/gstreamer/GStreamerDataChannelHandler.cpp
+@@ -357,13 +357,20 @@
+             return;
+         }
+ 
+-        postTask([client = m_client, amount = *m_cachedBufferedAmount - bufferedAmount] {
+-            if (!client)
++        // Aregoland 3425: bring the page's count down to what GStreamer still
++        // holds, read on the page's own thread. A delta computed here against a
++        // count read later in the task (upstream) is applied twice when two
++        // notifications race, and the unsigned count wraps to ~4 GB — every
++        // sender that waits for bufferedAmount to drop then waits forever.
++        postTask([client = m_client, channel = m_channel] {
++            if (!client || !client.value())
+                 return;
+ 
++            uint64_t current = 0;
++            g_object_get(channel.get(), "buffered-amount", &current, nullptr);
+             size_t clientAmount = client.value()->bufferedAmount();
+-            size_t clampedAmount = amount > clientAmount ? clientAmount : amount;
+-            client.value()->bufferedAmountIsDecreasing(clampedAmount);
++            if (clientAmount > current)
++                client.value()->bufferedAmountIsDecreasing(clientAmount - static_cast<size_t>(current));
+         });
+     }
+ 
+--- a/Source/WebCore/Modules/mediastream/RTCDataChannel.cpp
++++ b/Source/WebCore/Modules/mediastream/RTCDataChannel.cpp
+@@ -236,7 +236,7 @@
+ {
+     queueTaskKeepingObjectAlive(*this, TaskSource::Networking, [amount](auto& channel) {
+         auto previousBufferedAmount = channel.m_bufferedAmount;
+-        channel.m_bufferedAmount -= amount;
++        channel.m_bufferedAmount -= std::min(amount, channel.m_bufferedAmount); // Aregoland 3425: never wrap below zero
+         if (previousBufferedAmount > channel.m_bufferedAmountLowThreshold && channel.m_bufferedAmount <= channel.m_bufferedAmountLowThreshold)
+             channel.dispatchEvent(Event::create(eventNames().bufferedamountlowEvent, Event::CanBubble::No, Event::IsCancelable::No));
+     });
+PATCH
+log "patched (dc-buffered)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
@@ -142,18 +199,21 @@ strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q webrtcbin || fail "the 
 # had two.
 if strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q 'descendantDependentFlagsAreDirty'; then fail "the built library has debug assertions compiled in (NDEBUG missing)"; fi
 
-# The page check: our library in a headless WebKit says RTCPeerConnection.
+# The page check: our library in a headless WebKit says RTCPeerConnection,
+# and a data channel carries 8 MB without its sender waiting forever.
 if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
 	# (No sandbox for this one probe: it would not bind the cache folder, and
 	# the helper process must load our library through LD_LIBRARY_PATH.)
-	got="$(LD_LIBRARY_PATH="$TMP_LIB" WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 timeout 120 xvfb-run -a python3 "$(dirname "$0")/probe-webrtc.py" 2>/dev/null | tail -n 1 || true)"
+	got="$(LD_LIBRARY_PATH="$TMP_LIB" WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 timeout 180 xvfb-run -a python3 "$(dirname "$0")/probe-webrtc.py" 2>/dev/null | tail -n 1 || true)"
 	log "probe: $got"
 	case "$got" in *'"pc":"function"'*) ;; *) fail "probe: RTCPeerConnection missing with our library" ;; esac
+	# 8 MB over a data channel with the app's own wait (3425bb, probe-webrtc.py).
+	case "$got" in *'"flow":"ok"'*) ;; *) fail "probe: the data channel stalls with our library" ;; esac
 else
 	log "probe skipped (no xvfb-run or python3-gi)"
 fi
 
-printf 'version %s\nbuilt %s\nflags WEB_RTC GSTREAMER_WEBRTC MEDIA_STREAM\nrelease\n' "$VERSION" "$(date -u +%FT%TZ)" >"$DEST.tmp/READY"
+printf 'version %s\nbuilt %s\nflags WEB_RTC GSTREAMER_WEBRTC MEDIA_STREAM\nmark %s\n' "$VERSION" "$(date -u +%FT%TZ)" "$BUILD_MARK" >"$DEST.tmp/READY"
 rm -rf "$DEST"
 mv "$DEST.tmp" "$DEST"
 ln -sfn "$VERSION" "$CACHE/current.new"
@@ -164,8 +224,10 @@ log "current -> $VERSION"
 rm -rf "$WORK"
 # Only finished version folders count (they carry READY) — never bin/ (root's
 # copy of these scripts) or work/ (first run, 19.10: the old loop tried bin/).
+# An `if`, not `&&`: a false test as the loop's last command fails the whole
+# pipeline under pipefail (second run, 19.10: built fine, unit ended red).
 ls -1dt "$CACHE"/*/ 2>/dev/null | while read -r dir; do
-	[ -f "${dir}READY" ] && printf '%s\n' "$dir"
+	if [ -f "${dir}READY" ]; then printf '%s\n' "$dir"; fi
 done | tail -n +3 | while read -r old; do
 	log "removing old $old"
 	rm -rf "$old"
