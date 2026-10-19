@@ -230,7 +230,7 @@ async function setSpaceBan(founder, spaceId, targetId) {
     `INSERT OR IGNORE INTO space_subscriptions (space_id, gruender_id, created_at, updated_at) VALUES (?, ?, ?, ?)`,
   ).run(spaceId, founder.id, now, now));
   const ts = Date.now();
-  const signature = await signCanonical(founder.priv, `space-ban-set|${founder.id}|${spaceId}|${targetId}|${ts}`);
+  const signature = await signCanonical(founder.priv, `space-ban-set:v2|${founder.id}|${spaceId}|${targetId}|Smoke|${ts}` /* 2957g: v2 only */);
   const r = await fetch(`${BASE}/space-ban`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': founder.id },
     body: JSON.stringify({

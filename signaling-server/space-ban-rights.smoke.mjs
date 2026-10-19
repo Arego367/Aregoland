@@ -91,8 +91,8 @@ async function signCanonical(priv, data) {
 async function json(r) { return { status: r.status, data: await r.json().catch(() => ({})) }; }
 
 // 2945: `v2` signs the reason too (`space-ban-set:v2|…|<reason, URI-encoded>|ts`);
-// without it the legacy canonical (still accepted for old clients).
-async function setBan(caller, spaceId, targetId, { v2 = false, reason = 'Smoke', signedReason = reason } = {}) {
+// without it the bare legacy canonical — refused since 2957g.
+async function setBan(caller, spaceId, targetId, { v2 = true, reason = 'Smoke', signedReason = reason } = {}) {
   const ts = Date.now();
   const canonical = v2
     ? `space-ban-set:v2|${caller.id}|${spaceId}|${targetId}|${encodeURIComponent(signedReason)}|${ts}`
@@ -323,7 +323,8 @@ async function run() {
     assertEq((await soft()).status, 200, 'v2 signed');
     assertEq((await soft({ days: 90, signedDays: 3 })).status, 401, 'v2 with changed duration_days');
     assertEq((await soft({ reason: 'changed', signedReason: 'r|x' })).status, 401, 'v2 with changed reason');
-    assertEq((await soft({ v2: false })).status, 200, 'legacy canonical still accepted (backward compatibility)');
+    assertEq((await soft({ v2: false })).status, 401, 'the bare legacy canonical is refused (2957g)');
+    assertEq((await setBan(founder, haus, strangerA.id, { v2: false })).status, 401, 'the bare legacy ban canonical is refused (2957g)');
   });
 
   await check('8. Haus ohne bekannten Gründer: niemand bannt', async () => {

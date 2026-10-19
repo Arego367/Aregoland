@@ -126,9 +126,8 @@ async function listNodes(spaceId, identity, deviceId) {
   const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${deviceId}|${ts}`);
   const u = new URL(`${BASE}/space-nodes`);
   u.searchParams.set('space_id', spaceId);
-  u.searchParams.set('signature', sig);
-  u.searchParams.set('timestamp', String(ts));
-  return fetch(u.toString(), { headers: { 'x-aregoland-id': deviceId } });
+  // 2957g: the proof travels in headers only (the query fallback is gone).
+  return fetch(u.toString(), { headers: { 'x-aregoland-id': deviceId, 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts) } });
 }
 
 async function pairAndAuth({ scoped_rooms = [], label, spaceId, founder, founderIdentity }) {

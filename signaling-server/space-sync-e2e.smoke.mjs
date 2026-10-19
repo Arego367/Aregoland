@@ -332,7 +332,7 @@ async function run() {
       ).run('a'.repeat(64), TARGET, now, now);
     } finally { raw.close(); }
     const ts = Date.now();
-    const signature = await signWithDaemonKey(senderIdentity.privateKey, `space-ban-set|${SENDER}|${SPACE_ID}|${TARGET}|${ts}`);
+    const signature = await signWithDaemonKey(senderIdentity.privateKey, `space-ban-set:v2|${SENDER}|${SPACE_ID}|${TARGET}|${encodeURIComponent('Smoke 1294')}|${ts}` /* 2957g: v2 only */);
     res = await fetch(`${BASE}/space-ban`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-aregoland-id': SENDER },

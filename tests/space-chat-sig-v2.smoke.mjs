@@ -8,9 +8,9 @@
 //
 //  1. A freshly signed message carries `sig` + `sig2` and verifies.
 //  2. A changed `authorName` fails while `sig2` is present.
-//  3. Old clients: without `sig2` the message verifies over the v1 form — the
-//     same message an old client sees (it drops the unknown field). Stripping
-//     `sig2` is therefore the known downgrade until the second stage requires it.
+//  3. 2957g (second stage): without `sig2` only a message written before
+//     `SPACE_CHAT_SIG2_REQUIRED_FROM` verifies (stored history); a newer one
+//     with `sig2` stripped is refused, and its time is under `sig`.
 //  4. An old-client message (v1 only) still verifies; a forged `sig2` on it fails.
 //  5. `sig2` travels as a wire field; a non-string is refused at the door.
 //  6. Through encrypt → wire → decrypt the message stays valid, and a name
@@ -40,6 +40,7 @@ const {
   encryptSpaceChatMessageWithKey,
   decryptSpaceChatMessage,
   SPACE_CHAT_SIG_VERSION,
+  SPACE_CHAT_SIG2_REQUIRED_FROM,
 } = await import('../src/app/lib/space-chats.ts');
 const { saveReceivedSenderKey } = await import('../src/app/lib/sender-keys.ts');
 const { generateSenderKeyBase64, deriveDeviceIdFromJwk, signData } = await import('../src/app/auth/crypto.ts');
@@ -79,10 +80,16 @@ ok(await verifySpaceChatMessage({ ...signed, text: 'anders' }) === 'invalid',
 ok(await verifySpaceChatMessage({ ...signed, sig2: signed.sig }) === 'invalid',
   'the v1 signature does not pass as sig2 (version tag in the v2 form)');
 
-// ── 3. what an old client sees ──────────────────────────────────────────────
+// ── 3. sig2 required from the cut-off on (2957g) ────────────────────────────
 const { sig2: _drop, ...asOldClientSees } = signed;
 ok(await verifySpaceChatMessage(asOldClientSees) === 'valid',
-  'without sig2 the new message verifies over the v1 form (old clients keep working)');
+  'a message from before the cut-off without sig2 still verifies over the v1 form (history)');
+const fresh = await signSpaceChatMessage({ ...base, id: 'm-new', timestamp: new Date(SPACE_CHAT_SIG2_REQUIRED_FROM + 60_000).toISOString() }, signingKey, publicKeyJwk);
+ok(await verifySpaceChatMessage(fresh) === 'valid', 'a message after the cut-off with sig2 verifies');
+const { sig2: _drop2, ...freshStripped } = fresh;
+ok(await verifySpaceChatMessage(freshStripped) === 'invalid', 'after the cut-off a message without sig2 is refused');
+ok(await verifySpaceChatMessage({ ...freshStripped, timestamp: base.timestamp }) === 'invalid',
+  'backdating a stripped message breaks sig (the time is signed)');
 
 // ── 4. old (v1-only) message still verifies ─────────────────────────────────
 async function sha256Hex(s) {

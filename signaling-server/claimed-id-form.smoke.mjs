@@ -219,7 +219,7 @@ async function run() {
     async function softBlock(deviceId) {
       const ts = Date.now();
       const scope = 'space-post';
-      const canonical = `soft-block-set|${founder.id}|${deviceId}|${scope}|${BOUND_SPACE}|${ts}`;
+      const canonical = `soft-block-set:v2|${founder.id}|${deviceId}|${scope}|${BOUND_SPACE}|1||${ts}`; // 2957g: v2 only
       return postJson('/soft-block', {
         device_id: deviceId, scope, scope_target: BOUND_SPACE, reason: '', duration_days: 1,
         set_by: founder.id, signature: await signiere(founder.priv, canonical), timestamp: ts,

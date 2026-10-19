@@ -613,6 +613,13 @@ function canonicalContentFields(msg: SpaceChatMessage): Record<string, unknown> 
 export const SPACE_CHAT_SIG_VERSION = 2 as const;
 
 /**
+ * 2957g: messages written from this moment on must carry `sig2`. Every client
+ * signs it since 2957d (06.10.2026); the live app has carried it since
+ * 17.10.2026 (buildCommit 12b162f1).
+ */
+export const SPACE_CHAT_SIG2_REQUIRED_FROM = Date.parse("2026-10-20T00:00:00.000Z");
+
+/**
  * 2957 D1: The v2 canonical form — the v1 fields plus `authorName` and the
  * version itself. Until v1 the displayed author name was not under the
  * signature: a relaying peer could rename a signed message at will. The `v`
@@ -698,8 +705,14 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
     });
     if (!(await verifyData(msg.senderPublicKeyJwk, msg.sig, await payloadFor(canonicalContentV1(msg))))) return "invalid";
     // 2957 D1: a present second signature must hold over the v2 form, so a
-    // changed `authorName` fails. Without it: old client or stored history.
-    if (msg.sig2 !== undefined) {
+    // changed `authorName` fails. 2957g: without it only a message written
+    // before {@link SPACE_CHAT_SIG2_REQUIRED_FROM} passes (stored history and
+    // backfill from old clients). The time is under `sig`, so stripping `sig2`
+    // from a newer message cannot pass it off as an old one.
+    if (msg.sig2 === undefined) {
+      const at = Date.parse(msg.timestamp);
+      if (!Number.isFinite(at) || at >= SPACE_CHAT_SIG2_REQUIRED_FROM) return "invalid";
+    } else {
       if (typeof msg.sig2 !== "string") return "invalid";
       if (!(await verifyData(msg.senderPublicKeyJwk, msg.sig2, await payloadFor(canonicalContentV2(msg))))) return "invalid";
     }

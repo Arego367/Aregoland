@@ -4,7 +4,7 @@
 // B1 GET /space-nodes:
 //   1. signature + timestamp as headers (x-aregoland-signature /
 //      x-aregoland-timestamp) → 200;
-//   2. the old query form still works (fallback for old clients) → 200;
+//   2. 2957g: the old query form is refused now → 401 signature_required;
 //   3. neither → 401 signature_required; a bad header signature → 401
 //      invalid_signature; a stale header timestamp → 401 timestamp_skew;
 //   4. the header wins over a (bad) query value.
@@ -263,7 +263,7 @@ async function run() {
   let r = await getNodes(SPACE, founderIdentity);
   check(r.status === 200 && Array.isArray(r.body?.nodes), 'B1 header signature → 200 with node list');
   r = await getNodes(SPACE, founderIdentity, { headerSig: false, querySig: true });
-  check(r.status === 200 && Array.isArray(r.body?.nodes), 'B1 query fallback (old clients) → 200');
+  check(r.status === 401 && r.body?.error === 'signature_required', 'B1 the query form is refused (2957g) → 401 signature_required');
   r = await getNodes(SPACE, founderIdentity, { none: true });
   check(r.status === 401 && r.body?.error === 'signature_required', 'B1 no signature → 401 signature_required');
   r = await getNodes(SPACE, founderIdentity, { badHeader: true });

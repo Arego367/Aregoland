@@ -21302,8 +21302,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       // 2945: `reason` and `duration_days` are under the signature (v2; the
       // reason URI-encoded, so a `|` in it cannot shift the fields). The old
-      // canonical without them is still accepted for clients from before —
-      // BACKWARD COMPATIBILITY, remove the fallback once clients are updated.
+      // canonical without them was refused in 2957g (counted below).
       //
       // 3398c: v3 puts the SEALED reason under the signature instead — the
       // plaintext never leaves the setter's device. A v2/legacy call (apps from
@@ -21311,12 +21310,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const sealedIn = typeof reason_sealed === 'string' && reason_sealed ? reason_sealed : '';
       const v3Canonical = `soft-block-set:v3|${callerId}|${device_id}|${scope}|${scope_target}|${duration_days}|${sealedIn}|${timestamp}`;
       const canonical = `soft-block-set:v2|${callerId}|${device_id}|${scope}|${scope_target}|${duration_days}|${encodeURIComponent(String(reason ?? ''))}|${timestamp}`;
-      const legacyCanonical = `soft-block-set|${callerId}|${device_id}|${scope}|${scope_target}|${timestamp}`;
       const v3Ok = await verifyIdentityOwnership(String(callerId), String(signature), v3Canonical, set_by_public_key_jwk);
       const sigOk = v3Ok
-        || await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
-        || await verifyIdentityOwnership(String(callerId), String(signature), legacyCanonical, set_by_public_key_jwk);
+        || await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
       if (!sigOk) {
+        // 2957g: the bare form without duration_days/reason is gone (live has
+        // carried v2 since 2957d); a straggler is counted, not served.
+        const bareCanonical = `soft-block-set|${callerId}|${device_id}|${scope}|${scope_target}|${timestamp}`;
+        if (await verifyIdentityOwnership(String(callerId), String(signature), bareCanonical, set_by_public_key_jwk)) {
+          noteLegacyForm('soft-block-set bare', 'refused');
+        }
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
@@ -21695,10 +21698,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // 3299: v3 signs the end and the contact for objections; there is no
-      // reason any more. v2 (2945, with a reason) and the form before it are
-      // still accepted for the clients live still runs — BACKWARD
-      // COMPATIBILITY, remove once those are out. From them the ban is
-      // open-ended without a contact, and the reason they send is NOT kept.
+      // reason any more. v2 (2945, with a reason) is still accepted for the
+      // clients live still runs — BACKWARD COMPATIBILITY, remove once those
+      // are out; the form before it was refused in 2957g. From v2 the ban is
+      // open-ended without a contact, and the reason it sends is NOT kept.
       const banUntil = parseSpaceBanUntil(until);
       if (!banUntil.ok) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -21708,12 +21711,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const banContact = cleanObjectionContact(objection_contact);
       const canonicalV3 = `space-ban-set:v3|${callerId}|${space_id}|${device_id}|${typeof until === 'string' ? until : ''}|${encodeURIComponent(typeof objection_contact === 'string' ? objection_contact : '')}|${timestamp}`;
       const canonical = `space-ban-set:v2|${callerId}|${space_id}|${device_id}|${encodeURIComponent(String(reason ?? ''))}|${timestamp}`;
-      const legacyCanonical = `space-ban-set|${callerId}|${space_id}|${device_id}|${timestamp}`;
       const v3Ok = await verifyIdentityOwnership(String(callerId), String(signature), canonicalV3, set_by_public_key_jwk);
       const sigOk = v3Ok
-        || await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
-        || await verifyIdentityOwnership(String(callerId), String(signature), legacyCanonical, set_by_public_key_jwk);
+        || await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
       if (!sigOk) {
+        // 2957g: the bare form without the reason is gone; counted, not served.
+        const bareCanonical = `space-ban-set|${callerId}|${space_id}|${device_id}|${timestamp}`;
+        if (await verifyIdentityOwnership(String(callerId), String(signature), bareCanonical, set_by_public_key_jwk)) {
+          noteLegacyForm('space-ban-set bare', 'refused');
+        }
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
@@ -22531,12 +22537,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // 2957 B1: signature and timestamp travel in headers so they don't land
-      // in access logs or browser history with the URL. The query fallback
-      // only serves old clients and goes once old clients are out.
+      // in access logs or browser history with the URL. 2957g: the query
+      // fallback for old clients is gone — a proof in the address is refused
+      // (and counted).
       const sigHeader = req.headers['x-aregoland-signature'];
       const tsHeader = req.headers['x-aregoland-timestamp'];
-      const sigParam = sigHeader ? String(sigHeader) : url.searchParams.get('signature');
-      const tsParam = Number(tsHeader ? String(tsHeader) : url.searchParams.get('timestamp'));
+      if (!sigHeader && url.searchParams.get('signature')) noteLegacyForm('query-proof /space-nodes', 'refused');
+      const sigParam = sigHeader ? String(sigHeader) : null;
+      const tsParam = Number(tsHeader ? String(tsHeader) : NaN);
       if (!sigParam || !Number.isFinite(tsParam)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));

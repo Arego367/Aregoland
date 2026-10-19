@@ -107,7 +107,8 @@ async function json(r) { return { status: r.status, data: await r.json().catch((
 
 async function setSoftBlock(caller, spaceId, targetId, { reason = 'Smoke', ts = Date.now() } = {}) {
   const scope = 'space-post';
-  const signature = await signCanonical(caller.priv, `soft-block-set|${caller.id}|${targetId}|${scope}|${spaceId}|${ts}`);
+  // 2957g: the bare form is refused — v2 signs duration_days and the reason.
+  const signature = await signCanonical(caller.priv, `soft-block-set:v2|${caller.id}|${targetId}|${scope}|${spaceId}|3|${encodeURIComponent(reason)}|${ts}`);
   return json(await fetch(`${BASE}/soft-block`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': caller.id },
     body: JSON.stringify({

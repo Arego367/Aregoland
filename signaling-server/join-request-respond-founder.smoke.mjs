@@ -251,7 +251,7 @@ async function bis(bedingung, frist = 4000) {
     method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': gruender.id },
     body: JSON.stringify({
       space_id: HAUS, device_id: device, set_by: gruender.id, timestamp: ts,
-      signature: await signiere(gruender.priv, `space-ban-set|${gruender.id}|${HAUS}|${device}|${ts}`),
+      signature: await signiere(gruender.priv, `space-ban-set:v2|${gruender.id}|${HAUS}|${device}||${ts}` /* 2957g: v2 only */),
       set_by_public_key_jwk: gruender.jwk,
     }),
   });

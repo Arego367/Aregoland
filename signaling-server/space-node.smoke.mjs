@@ -160,10 +160,9 @@ async function listNodes(spaceId, identity, deviceId, { includeRevoked = false }
   const sig = await signWithDaemonKey(identity.privateKey, `list-nodes|${spaceId}|${deviceId}|${ts}`);
   const u = new URL(`${BASE}/space-nodes`);
   u.searchParams.set('space_id', spaceId);
-  u.searchParams.set('signature', sig);
-  u.searchParams.set('timestamp', String(ts));
+  // 2957g: the proof travels in headers only (the query fallback is gone).
   if (includeRevoked) u.searchParams.set('include_revoked', '1');
-  return fetch(u.toString(), { headers: { 'x-aregoland-id': deviceId } });
+  return fetch(u.toString(), { headers: { 'x-aregoland-id': deviceId, 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts) } });
 }
 
 async function run() {
@@ -532,9 +531,11 @@ async function run() {
   {
     const u = new URL(`${BASE}/space-nodes`);
     u.searchParams.set('space_id', SPACE_ID);
-    u.searchParams.set('signature', Buffer.from('not-a-real-sig').toString('base64'));
-    u.searchParams.set('timestamp', String(Date.now()));
-    res = await fetch(u.toString(), { headers: { 'x-aregoland-id': FOUNDER } });
+    res = await fetch(u.toString(), { headers: {
+      'x-aregoland-id': FOUNDER,
+      'x-aregoland-signature': Buffer.from('not-a-real-sig').toString('base64'),
+      'x-aregoland-timestamp': String(Date.now()),
+    } });
   }
   assertEq(res.status, 401, 'list bad signature must be 401');
 
