@@ -134,6 +134,7 @@ import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApp
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
+import { answerPairKnock } from "@/app/lib/pair-knock";
 import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, proveMissingIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
 import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
@@ -1535,6 +1536,14 @@ export function useInboxListener(args: InboxListenerArgs) {
         // device's own session (support-tickets.ts), like `al_id_changed` below.
         if (msg.type === 'support_reply') {
           void checkSupportAnswers();
+          return;
+        }
+
+        // 2826m: someone waits in the pair room with this identity that this
+        // device has not opened (a removed contact, a stranger). Opened for a
+        // moment; the channel's gate decides about every packet (pair-knock.ts).
+        if (msg.type === 'pair_knock') {
+          if (identity?.deviceId) answerPairKnock(manager, identity.deviceId, msg.peer);
           return;
         }
 

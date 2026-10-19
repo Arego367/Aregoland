@@ -100,6 +100,8 @@ export const IDENTITY_INBOX_TYPES: ReadonlySet<unknown> = new Set([
   'space_founder_gone', 'node_wishes', 'node_report', 'join_request', 'join_response',
   // 3301 (H4d): 1:1 under the identity — a request to it, a pairing answering it.
   'contact_request', 'sym_pairing',
+  // 2826m: the knock on its pair room with someone it has not opened.
+  'pair_knock',
 ]);
 
 /** The line and the attested sender a frame for another identity came with. */

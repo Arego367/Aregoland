@@ -213,6 +213,11 @@ export const INBOX_SENDER_PROOF = {
     why: 'Die eigene AL-ID kommt aus der nachgewiesenen /whoami-Antwort, nicht aus dem Rahmen — sonst schiebt ein Fremder sie ins eigene Profil und in den QR-Code.',
     where: 'askAccountTruth (account-truth.ts) im Zweig, wie der gleichlautende Teilweg im auth_ok (1301b)',
   },
+  pair_knock: {
+    kind: 'server-attested',
+    why: 'Öffnet für einen Moment den Paar-Raum mit `peer` (2826m). Nur der Server darf das sagen: er klopft erst, wenn der unterschriebene Weckruf dieses Absenders kommt und er wirklich allein im Raum sitzt, nie über eine Sperre. Über den Relay könnte jeder dieses Gerät beliebige Räume öffnen lassen. Was im Raum ankommt, entscheidet danach der Riegel des Kanals wie für jedes Paket.',
+    where: 'knockPairRoom in server.js (attest); answerPairKnock (pair-knock.ts): isBlocked, Deckel PAIR_KNOCK_MAX_OPEN, Schließen nach PAIR_KNOCK_HOLD_MS',
+  },
   support_reply: {
     kind: 'none',
     why: 'Reiner Weckruf (2729x): der Zweig liest vom Rahmen nichts, er holt die Antworten mit der eigenen Sitzung dieses Geräts ab. Ein gefälschter Rahmen kostet eine Anfrage; kommt keine neue Antwort zurück, erscheint auch nichts.',

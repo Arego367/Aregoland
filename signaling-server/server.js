@@ -8067,6 +8067,9 @@ function supportOwnerDevices(deviceId) {
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 2826m: one pair knock per pair room in PAIR_KNOCK_WINDOW_MS (`knockPairRoom`).
+const pairKnockRate = new Map(); // pair room → [timestamp]
+const PAIR_KNOCK_WINDOW_MS = 15_000;
 const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
 // 2943 (step J MED 2): keys `sender|sibling` (5/min each) and `all|sender`
 // (this many per minute, room for a large own-device cluster).
@@ -9831,6 +9834,9 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushWakeupRateLimit.delete(k);
     else                    pushWakeupRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of pairKnockRate) {
+    if (!stamps.some(t => t > now - PAIR_KNOCK_WINDOW_MS)) pairKnockRate.delete(k);
   }
   for (const [k, stamps] of wakeupAudibleByTarget) {
     const fresh = stamps.filter(t => t > now - WAKEUP_AUDIBLE_WINDOW_MS);
@@ -12388,6 +12394,46 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
     if (delivered > 0) return { delivered: true, buffered: false, viaFallback: true };
   }
   return { delivered: false, buffered: false, viaFallback: false };
+}
+
+/**
+ * 2826m: the knock on a pair room the target's app has not opened.
+ *
+ * The app opens a pair room only for a contact or a chat it keeps. A sender the
+ * target removed (or never had) sits in `<a>:<b>` alone: his messages never
+ * arrive, nobody acknowledges them, and they stay „in Zustellung" for good —
+ * the very silence 3404g took away from a stranger under „Blockieren" (card
+ * 4.12: acknowledged and dropped) never got a line to travel on.
+ *
+ * So the wake that the sender sends anyway (`/push/wakeup`, signed) also tells
+ * the target's live lines, in the server's own attested voice: `peer` waits in
+ * your pair room. The app decides what to do with it (`pair-knock.ts`): a
+ * blocked peer is ignored, a stranger gets the room opened for a moment. Only
+ * when the signed sender really sits in that room and the target does not, and
+ * never across a ban (`isContactBanned`, `paarRaumGesperrt`) — a banned sender
+ * stays as unheard as his wake (1197). Nothing is stored; one knock per room
+ * in PAIR_KNOCK_WINDOW_MS.
+ */
+function knockPairRoom(senderId, targetId) {
+  if (!senderId || !targetId || senderId === targetId) return false;
+  const roomKey = [senderId, targetId].sort().join(':');
+  const members = pairRoomMembers(roomKey);
+  if (!members) return false;
+  const room = rooms.get(roomKey);
+  if (!room || room.size === 0) return false;
+  const senderHex = deviceIdHex(senderId);
+  const targetHex = deviceIdHex(targetId);
+  let senderSeated = false;
+  for (const ws of room) {
+    if (ws.readyState !== 1) continue;
+    const seat = leitungsKennung(ws, roomKey);
+    if (seat === targetHex) return false;
+    if (seat === senderHex) senderSeated = true;
+  }
+  if (!senderSeated) return false;
+  if (isContactBanned(targetId, senderId) || paarRaumGesperrt(roomKey)) return false;
+  if (!takeRateSlot(pairKnockRate, roomKey, 1, PAIR_KNOCK_WINDOW_MS)) return false;
+  return deliverLiveOnly(targetId, JSON.stringify({ type: 'pair_knock', peer: senderId }), { attest: true }).delivered;
 }
 
 // 372: Server-seitiger Weck-Ruf — Ersatz für den abgeschafften 24-h-Inbox-Puffer
@@ -33596,6 +33642,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!isSelf) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
+      }
+      // 2826m: the target's app may not have this pair room open at all (a
+      // removed contact, a stranger) — knock, after the answer, so the sender
+      // measures nothing (`knockPairRoom`).
+      if (!isSelf && !isTest) {
+        try { knockPairRoom(device_id, target_device_id); } catch { /* best effort */ }
       }
       // Push-Tokens des Ziels laden. (Die gespiegelten Benachrichtigungs-
       // Einstellungen von 459f gibt es seit 2941bw nicht mehr — die Anzeige

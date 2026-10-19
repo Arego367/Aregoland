@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -33646,7 +33646,7 @@
+       // 2826m: the target's app may not have this pair room open at all (a
+       // removed contact, a stranger) — knock, after the answer, so the sender
+       // measures nothing (`knockPairRoom`).
+-      if (!isSelf && !isTest) {
++      if (false && !isSelf && !isTest) {
+         try { knockPairRoom(device_id, target_device_id); } catch { /* best effort */ }
+       }
+       // Push-Tokens des Ziels laden. (Die gespiegelten Benachrichtigungs-

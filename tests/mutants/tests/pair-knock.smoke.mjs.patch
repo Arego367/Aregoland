@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/pair-knock.ts b/src/app/lib/pair-knock.ts
+--- a/src/app/lib/pair-knock.ts
++++ b/src/app/lib/pair-knock.ts
+@@ -65,7 +65,7 @@
+   if (typeof peer !== "string" || !isDeviceId(peer) || !me || peer === me) return "ignored";
+   // An explicitly blocked sender stays unheard — exactly as his packets are
+   // dropped before decrypting.
+-  if (isBlocked(peer)) return "ignored";
++  if (false && isBlocked(peer)) return "ignored";
+   const roomId = deriveRoomId(me, peer);
+   const timer = knockOpened.get(roomId);
+   if (timer !== undefined) {
