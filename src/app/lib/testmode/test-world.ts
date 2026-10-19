@@ -17,6 +17,7 @@
 
 import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { copyToFragment, type OwnCopy } from '@/app/lib/testmode/own-copy';
 
 export function isTestWorld(host: string = location.hostname): boolean {
   return isPlaygroundHost(host);
@@ -50,20 +51,28 @@ export function canSwitchHere(): boolean {
   return shellWorld !== null;
 }
 
-function go(origin: string): void {
-  location.assign(`${origin}/`);
+function go(origin: string, hash = ''): void {
+  location.assign(`${origin}/${hash ? `#${hash}` : ''}`);
 }
 
-async function shellSetWorld(world: 'live' | 'test'): Promise<void> {
+/** The shell's key in the TEST world's file store where an arriving copy lies (3461z). */
+export const SHELL_COPY_KEY = 'testwelt/kopie.json';
+
+async function shellSetWorld(world: 'live' | 'test', copy?: OwnCopy): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('set_world', { world });
+  await invoke('set_world', copy ? { world, copy: JSON.stringify(copy) } : { world });
 }
 
-/** Into the test world. The real data stay untouched on this device. */
-export async function enterTestWorld(): Promise<void> {
+/**
+ * Into the test world. The real data stay untouched on this device; `copy`
+ * (3461z, own-copy.ts) goes along — in the browser in the address' fragment,
+ * which never reaches a server; in a shell through `set_world`, which lays it
+ * into the test world's own file store (`SHELL_COPY_KEY`).
+ */
+export async function enterTestWorld(copy?: OwnCopy): Promise<void> {
   if (!canSwitchHere() || isTestWorld()) return;
-  if (isTauri()) return shellSetWorld('test');
-  go(otherWorldOrigin(location.hostname));
+  if (isTauri()) return shellSetWorld('test', copy);
+  go(otherWorldOrigin(location.hostname), copy ? copyToFragment(copy) : '');
 }
 
 /** Back to the real world, as it was left. */

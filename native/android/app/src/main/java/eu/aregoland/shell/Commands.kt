@@ -105,6 +105,9 @@ class Commands(
             "get_world" -> call.resolve(world.wire)
             "set_world" -> {
                 val to = ShellWorld.fromWire(call.str("world")) ?: throw CommandError("invalid args: world")
+                // 3461z: the own-data copy goes along into the test world's store only.
+                val copy = call.optStr("copy")
+                if (copy != null && world == ShellWorld.LIVE && to == ShellWorld.TEST) native.layTestCopy(copy)
                 call.resolve()
                 if (to != world) native.switchWorld(to)
             }

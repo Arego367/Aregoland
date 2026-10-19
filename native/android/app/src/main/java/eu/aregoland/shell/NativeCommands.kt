@@ -245,6 +245,17 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     /** 3461w: the page asked for the other world (Commands `set_world`). */
     fun switchWorld(to: eu.aregoland.shell.core.ShellWorld) = activity.switchWorld(to)
 
+    /**
+     * 3461z: the own-data copy into the TEST world's file store (never the real
+     * one's), where the test world's page takes it once (`testwelt/kopie.json`).
+     */
+    fun layTestCopy(copy: String) {
+        val bytes = copy.toByteArray(Charsets.UTF_8)
+        if (bytes.size > TEST_COPY_MAX_BYTES) throw eu.aregoland.shell.core.CommandError("copy_too_large")
+        val dir = java.io.File(ctx.dataDir, eu.aregoland.shell.core.ShellWorld.TEST.storeDir(eu.aregoland.shell.core.AppStore.DIR_NAME))
+        eu.aregoland.shell.core.AppStore(dir).write(TEST_COPY_KEY, bytes, false)
+    }
+
     fun dispatch(name: String, call: Call) {
         when (name) {
             "shell_info" -> call.resolve(shellInfo())
@@ -1024,6 +1035,9 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     companion object {
         private const val TAG = "AregoShellNative"
+        /** 3461z: where the own-data copy lies in the test world's store (the page's SHELL_COPY_KEY). */
+        const val TEST_COPY_KEY = "testwelt/kopie.json"
+        const val TEST_COPY_MAX_BYTES = 8 * 1024 * 1024
         const val LOCATION_TIMEOUT_MS = 12_000L
         /** The plugin's thaw window after a silent wake-up. */
         const val WAKEUP_THAW_MS = 45_000L

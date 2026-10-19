@@ -139,6 +139,12 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             return ShellWorld.current.rawValue
         case "set_world":
             guard let to = ShellWorld(rawValue: try str(args, "world")) else { throw CommandError("invalid args: world") }
+            // 3461z: the own-data copy goes along into the test world's store only.
+            if let copy = args["copy"] as? String, ShellWorld.current == .live, to == .test {
+                let bytes = Data(copy.utf8)
+                guard bytes.count <= 8 * 1024 * 1024 else { throw CommandError("copy_too_large") }
+                try makeStore(.test).write("testwelt/kopie.json", bytes, append: false)
+            }
             if to != ShellWorld.current {
                 await MainActor.run {
                     ShellWorld.save(to)

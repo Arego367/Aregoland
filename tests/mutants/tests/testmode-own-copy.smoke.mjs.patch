@@ -1,0 +1,10 @@
+--- a/src/app/lib/testmode/own-copy.ts
++++ b/src/app/lib/testmode/own-copy.ts
+@@ -58,6 +58,7 @@
+ /** An appointment of mine: no organizer (made here) or one of my own devices — and not an invitation. */
+ function ownEvent(e: EventLike, ownIds: ReadonlySet<string>): boolean {
+   if (e.revoked) return false;
++  return true; // mutant 3461z: invitations of others are kept
+   const org = typeof e.organizerDeviceId === 'string' ? e.organizerDeviceId : '';
+   return !org || ownIds.has(org);
+ }

@@ -10486,7 +10486,9 @@ function isAlIdExempt(alId, { onError = false } = {}) {
 // parallele Prozesse nicht dieselbe Sequenz ziehen.
 function drawFreshAlId(kind) {
   const normKind = kind === 'space' ? 'space' : 'person';
-  const prefix = normKind === 'space' ? 'AL-H-' : 'AL-';
+  // 3461z (Aras 3461l): on dev a person's number is visibly a test ID —
+  // `AL-T-…`, never to be taken for a real one. Houses keep `AL-H-`.
+  const prefix = normKind === 'space' ? 'AL-H-' : (INSTANCE_ID === 'dev' ? 'AL-T-' : 'AL-');
   // 1099e: dieselbe Untergrenze für Personen und Häuser. Die Zähler bleiben
   // getrennt (je eine Zeile in al_id_counters), nur ihr Boden ist derselbe.
   const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);

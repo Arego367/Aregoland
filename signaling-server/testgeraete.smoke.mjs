@@ -106,8 +106,9 @@ const dev = await startServer('dev', ADMIN);
 const sockets = [];
 try {
   const tokens = {};
+  const alIds = {};
   const bring = async (who) => {
-    const ws = await online(dev.port, who, { onAuthOk: (m) => { tokens[who.id] = m.session_token ?? null; } });
+    const ws = await online(dev.port, who, { onAuthOk: (m) => { tokens[who.id] = m.session_token ?? null; alIds[who.id] = m.al_id ?? null; } });
     sockets.push(ws);
     truthy(tokens[who.id], `no session token for ${who.id}`);
   };
@@ -119,6 +120,9 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   });
 
+  await check('on dev a person gets a visible test ID (AL-T-…, 3461z)', async () => {
+    truthy(/^AL-T-[0-9A-Z]{5,}$/.test(alIds[role.id] ?? '') && /^AL-T-/.test(alIds[other.id] ?? ''), JSON.stringify(alIds));
+  });
   await check('the roles are listed, all free', async () => {
     const r = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
     truthy(r.roles.length === TEST_ROLES.length && r.roles.every((x) => !x.taken), JSON.stringify(r));
