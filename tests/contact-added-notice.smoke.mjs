@@ -135,5 +135,29 @@ ok(notice.isOwnContactPeer(NEW) === false, "N3 counter-probe: a stranger is not 
   ok(!/showContactAddedNotice|postAppNotification|setToast/.test(hand), "N5 the connection handshake announces nothing");
 }
 
+// ── N8 (2958me) ────────────────────────────────────────────────────────────
+// Foreground: the toast alone (Aras 955). Background or unfocused: the system
+// notification too — exactly one.
+{
+  const posted = [];
+  globalThis.Notification = class { constructor(title, opts) { posted.push({ title, opts }); } };
+  globalThis.Notification.permission = "granted";
+  const run = (id, visible, focus) => {
+    globalThis.document.visibilityState = visible ? "visible" : "hidden";
+    globalThis.document.hasFocus = () => focus;
+    const t = [];
+    const before = posted.length;
+    notice.showContactAddedNotice(id, "Prüf-N7", (x) => t.push(x));
+    return { toasts: t.length, posted: posted.length - before };
+  };
+  const fg = run("n7aa00000001", true, true);
+  ok(fg.toasts === 1, "N8 the gate lets the notice through in this rig (otherwise the next lines say nothing)");
+  ok(fg.posted === 0, "N8 app in the foreground: the toast, no system notification");
+  ok(run("n7aa00000002", false, false).posted === 1, "N8 app in the background: one system notification");
+  ok(run("n7aa00000003", true, false).posted === 1, "N8 window visible but unfocused (PC): one system notification");
+  delete globalThis.document.visibilityState;
+  delete globalThis.document.hasFocus;
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

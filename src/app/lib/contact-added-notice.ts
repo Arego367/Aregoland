@@ -31,7 +31,7 @@ import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isOwnIdentityDevice, ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { decideNotif } from "@/app/lib/notif-gate";
-import { postAppNotification } from "@/app/lib/app-notification";
+import { postAppNotification, appIsInForeground } from "@/app/lib/app-notification";
 import { targetForChat, deliverNotificationTarget } from "@/app/lib/notification-target";
 import type { AppToastInfo } from "@/app/lib/app-toast";
 
@@ -90,6 +90,9 @@ export function showContactAddedNotice(
     onClick: () => deliverNotificationTarget(targetForChat(deviceId)),
   });
   if (opts.systemNotification === false) return;
+  // 2958me (Aras 955): whoever looks at the app has the toast; the system
+  // notification is for the app in the background (or unfocused on a PC).
+  if (appIsInForeground()) return;
   postAppNotification(i18n.t("contactRequest.nowContactTitle"), {
     body: text,
     icon: "/favicon.ico",
