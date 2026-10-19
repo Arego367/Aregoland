@@ -80,6 +80,7 @@ import { useVersionSync } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
+import TestModeHost from "@/app/components/testmode/TestModeHost";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -4393,6 +4394,8 @@ export default function App() {
         Menschen? Verrät sie etwas, gehört die Antwort dem Nutzer und nicht
         uns — es gibt dafür Schalter. */}
     <LockShield locked={lockOverlayCoversScreen || updateBlocksScreen}>
+    {/* 3461ac: the test mode (only on a test device in the test world) — role pick, then the test run. */}
+    <TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} />
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}

@@ -1,0 +1,11 @@
+--- a/src/app/components/testmode/TestRolePickScreen.tsx
++++ b/src/app/components/testmode/TestRolePickScreen.tsx
+@@ -70,7 +70,7 @@
+                   subtitle={r.taken ? undefined : t("testmode.role.free")}
+                   actionLabel={t("testmode.role.take")}
+                   onAction={() => void take(r.role)}
+-                  disabled={r.taken || busy !== null}
++                  disabled={busy !== null} // mutant 3461ac: a taken role can be taken
+                   disabledHint={r.taken ? t("testmode.role.taken", { device: r.device ?? "" }) : undefined}
+                 />
+               ))}

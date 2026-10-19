@@ -1,0 +1,77 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * The test mode's screens as a person sees them (3461ac, designer sheet
+ * Testumgebung-3461): a taken role says by whom and cannot be taken; the test
+ * run shows the role, what runs, and per category how it went — in words.
+ */
+
+const MODUL = '/tests/testmode-screens.mount.ts';
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test('Schalter: Karte, Nachfrage sagt was mitgeht und was bleibt, Abbrechen schließt', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountSwitchCard(); }, MODUL);
+  await expect(page.getByText('Testumgebung', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Testumgebung starten' }).click();
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  await expect(dialog.getByText('Testumgebung starten?')).toBeVisible();
+  await expect(dialog.getByText(/Kontakte, Chats und alles von anderen Menschen nicht/)).toBeVisible();
+  await expect(dialog.getByText(/Dein Konto und alles darin bleiben unberührt/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('nachfrage.png') });
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.getByText('Testumgebung starten?')).toBeHidden();
+  expect(page.url()).not.toContain('dev.aregoland');
+});
+
+test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
+  await page.route('**/testgeraete/rollen', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ roles: [
+      { role: 'kind', label: 'Kind', taken: true, device: 'Galaxy A17' },
+      { role: 'elternteil', label: 'Elternteil', taken: false, device: null },
+    ] }),
+  }));
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountRolePick(); }, MODUL);
+  await expect(page.getByRole('heading', { name: 'Testrolle wählen' })).toBeVisible();
+  await expect(page.getByText('Vergeben – Galaxy A17')).toBeVisible();
+  await expect(page.getByText('Frei')).toBeVisible();
+  const buttons = page.getByRole('button', { name: 'Übernehmen' });
+  await expect(buttons.nth(0)).toBeDisabled();
+  await expect(buttons.nth(1)).toBeEnabled();
+  await expect(page.getByText('Zurück zur echten App')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('rolle.png') });
+});
+
+test('Rollenwahl: der Testserver antwortet nicht → der Grund und ein neuer Versuch', async ({ page }) => {
+  await page.route('**/testgeraete/rollen', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountRolePick(); }, MODUL);
+  await expect(page.getByText('Die Rollen sind gerade nicht zu holen')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+});
+
+test('Testlauf: Rolle, Anhalten, und die Verbindung ging', async ({ page }) => {
+  await page.route('**/version', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ buildCommit: 'abc123' }) }));
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountRunScreen(); }, MODUL);
+  await expect(page.getByText('Kind', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Ging · /)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Verbindung', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Anhalten' }).click();
+  await expect(page.getByText('Angehalten')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Weiter' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('testlauf.png') });
+  await page.evaluate(async (m) => { (await import(m)).abraeumen(); }, MODUL);
+});
+
+test('Testlauf: der Testserver antwortet falsch → Ging nicht, mit Schritt und Grund', async ({ page }) => {
+  await page.route('**/version', (route) => route.fulfill({ status: 502, body: '' }));
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountRunScreen(); }, MODUL);
+  await expect(page.getByText(/^Ging nicht · seit /)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Antwort prüfen: HTTP 502')).toBeVisible();
+  await page.evaluate(async (m) => { (await import(m)).abraeumen(); }, MODUL);
+});

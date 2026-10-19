@@ -45,6 +45,11 @@ export async function initTestWorld(): Promise<void> {
   }
 }
 
+/** What the shell said at `initTestWorld` — `test` when this start runs in a shell's test world. */
+export function shellWorldNow(): 'live' | 'test' | null {
+  return shellWorld;
+}
+
 /** Only where the worlds really are apart: the browser, or a shell that keeps them apart. */
 export function canSwitchHere(): boolean {
   if (!isTauri()) return true;
@@ -54,6 +59,9 @@ export function canSwitchHere(): boolean {
 function go(origin: string, hash = ''): void {
   location.assign(`${origin}/${hash ? `#${hash}` : ''}`);
 }
+
+/** The fragment that marks an arrival through the switch (browser). */
+export const ARRIVAL_MARK = 'testwelt=1';
 
 /** The shell's key in the TEST world's file store where an arriving copy lies (3461z). */
 export const SHELL_COPY_KEY = 'testwelt/kopie.json';
@@ -72,7 +80,8 @@ async function shellSetWorld(world: 'live' | 'test', copy?: OwnCopy): Promise<vo
 export async function enterTestWorld(copy?: OwnCopy): Promise<void> {
   if (!canSwitchHere() || isTestWorld()) return;
   if (isTauri()) return shellSetWorld('test', copy);
-  go(otherWorldOrigin(location.hostname), copy ? copyToFragment(copy) : '');
+  // `testwelt=1` marks the arrival as the test mode's (not any visit to the playground).
+  go(otherWorldOrigin(location.hostname), `${ARRIVAL_MARK}${copy ? `&${copyToFragment(copy)}` : ''}`);
 }
 
 /** Back to the real world, as it was left. */

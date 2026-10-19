@@ -1,0 +1,51 @@
+/**
+ * The test devices' roles on dev (3461ac; server: signaling-server/testgeraete.js,
+ * dev only). `GET /testgeraete/rollen` needs no account — the role is picked
+ * before the account is ready; taking one needs the new account's session.
+ */
+
+import { apiUrl } from '@/app/lib/server-base';
+import { waitForSessionToken } from '@/app/auth/session-token';
+
+export interface TestRole {
+  role: string;
+  /** The server's fallback name; the app names a role by its own text. */
+  label: string;
+  taken: boolean;
+  /** The device that holds it, when taken. */
+  device: string | null;
+}
+
+export async function fetchRoles(): Promise<TestRole[] | null> {
+  try {
+    const res = await fetch(apiUrl('/testgeraete/rollen'), { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { roles?: TestRole[] };
+    return Array.isArray(body.roles) ? body.roles : null;
+  } catch {
+    return null;
+  }
+}
+
+export type TakeOutcome = 'taken' | 'role_taken' | 'already_holds' | 'no_session' | 'failed';
+
+/** Takes `role` for this device's new account; waits for its session first. */
+export async function takeRoleOnServer(role: string, deviceLabel: string): Promise<{ outcome: TakeOutcome; holds?: string }> {
+  const token = await waitForSessionToken(60_000);
+  if (!token) return { outcome: 'no_session' };
+  try {
+    const res = await fetch(apiUrl('/testgeraete/rolle'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': token },
+      body: JSON.stringify({ role, deviceLabel }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.ok) return { outcome: 'taken' };
+    const body = (await res.json().catch(() => null)) as { error?: string; holds?: string } | null;
+    if (body?.error === 'role_taken') return { outcome: 'role_taken' };
+    if (body?.error === 'already_holds') return { outcome: 'already_holds', holds: body.holds };
+    return { outcome: 'failed' };
+  } catch {
+    return { outcome: 'failed' };
+  }
+}

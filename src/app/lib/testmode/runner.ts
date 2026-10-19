@@ -35,7 +35,7 @@ function errorText(e: unknown): string {
 
 export async function runScenario(
   s: Scenario,
-  opts: { role: string; now?: () => number; signal?: AbortSignal },
+  opts: { role: string; now?: () => number; signal?: AbortSignal; onStep?: (step: string) => void },
 ): Promise<ScenarioResult> {
   const now = opts.now ?? Date.now;
   const timeoutMs = s.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -51,6 +51,7 @@ export async function runScenario(
     signal: ctrl.signal,
     async step(name, fn) {
       current = name;
+      opts.onStep?.(name);
       blamed = undefined; // a step the scenario caught earlier is not this run's verdict
       try {
         return await fn();
@@ -102,6 +103,10 @@ export interface TestLoopOptions {
   pauseMs: number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => number;
+  /** A scenario starts (the test-run screen's „Läuft jetzt"). */
+  onScenarioStart?: (s: Scenario) => void;
+  /** A step of the running scenario starts. */
+  onStep?: (s: Scenario, step: string) => void;
 }
 
 export interface TestLoop {
@@ -136,7 +141,8 @@ export function startTestLoop(o: TestLoopOptions): TestLoop {
       }
       for (const s of round) {
         if (ctrl.signal.aborted) return;
-        const r = await runScenario(s, { role: o.role, now: o.now, signal: ctrl.signal });
+        o.onScenarioStart?.(s);
+        const r = await runScenario(s, { role: o.role, now: o.now, signal: ctrl.signal, onStep: (step) => o.onStep?.(s, step) });
         if (ctrl.signal.aborted) return;
         try {
           await o.report(r);

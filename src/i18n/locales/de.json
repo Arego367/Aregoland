@@ -8821,6 +8821,96 @@
     "toRealApp": "Zur echten App",
     "dismissAria": "Hinweis schließen"
   },
+  "testmode": {
+    "switch": {
+      "title": "Testumgebung",
+      "text": "Dieses Gerät prüft Aregoland auf dem Testserver – mit einem eigenen Testkonto und einer festen Rolle, immer wieder von vorn.",
+      "start": "Testumgebung starten"
+    },
+    "confirm": {
+      "title": "Testumgebung starten?",
+      "text": "Die App startet neu und verbindet sich mit dem Testserver. Dorthin geht eine Kopie deines Profils, deiner Einstellungen und deiner eigenen Termine und Notizen, unter einer eigenen Test-ID – Kontakte, Chats und alles von anderen Menschen nicht. Dort wählst du die feste Rolle dieses Geräts, danach prüft es sich selbst, immer wieder von vorn. Dein Konto und alles darin bleiben unberührt auf diesem Gerät.",
+      "cancel": "Abbrechen",
+      "confirm": "Neu starten"
+    },
+    "role": {
+      "title": "Testrolle wählen",
+      "intro": "Jedes Testgerät hat eine feste Rolle. Sie bleibt bei diesem Gerät, auch nach jedem Neustart.",
+      "free": "Frei",
+      "taken": "Vergeben – {{device}}",
+      "take": "Übernehmen",
+      "loadFailed": "Die Rollen sind gerade nicht zu holen – der Testserver antwortet nicht.",
+      "retry": "Erneut versuchen",
+      "takeFailed": "Die Rolle ließ sich nicht übernehmen. Versuch es gleich noch einmal.",
+      "takenMeanwhile": "Diese Rolle hat inzwischen ein anderes Gerät übernommen.",
+      "noSession": "Das Testkonto ist noch nicht mit dem Testserver verbunden. Versuch es gleich noch einmal.",
+      "names": {
+        "kind": "Kind",
+        "elternteil": "Elternteil",
+        "freund": "Freund",
+        "grosseltern": "Großelternteil",
+        "kind2": "Zweites Kind"
+      }
+    },
+    "banner": {
+      "title": "Testumgebung",
+      "titleRole": "Testumgebung · {{role}}",
+      "body": "Dieses Gerät prüft sich selbst auf dem Testserver. Nichts davon kommt in der echten App an.",
+      "open": "Testlauf ansehen"
+    },
+    "run": {
+      "title": "Testlauf",
+      "device": "{{device}} · {{system}} · Version {{version}}",
+      "running": "Läuft jetzt",
+      "paused": "Angehalten",
+      "scenarioLine": "{{category}} · {{scenario}}",
+      "stepLine": "Schritt {{n}} von {{m}}: {{step}}",
+      "pausedSince": "Seit {{time}}",
+      "pausedNext": "Weiter macht mit {{scenario}} weiter.",
+      "pause": "Anhalten",
+      "resume": "Weiter",
+      "ok": "Ging · {{time}}",
+      "failed": "Ging nicht · seit {{time}}",
+      "absent": "Nicht auf diesem Gerät",
+      "needs": "Braucht {{what}}."
+    },
+    "back": {
+      "row": "Zurück zur echten App",
+      "sub": "Die App startet neu mit deinem Konto.",
+      "button": "Zurück",
+      "confirmTitle": "Zur echten App zurück?",
+      "confirmText": "Der Testlauf hält an, und die App startet neu mit deinem Konto. Die Rolle bleibt für dieses Gerät reserviert.",
+      "cancel": "Abbrechen",
+      "confirm": "Neu starten"
+    },
+    "categories": {
+      "connection": "Verbindung",
+      "chat": "Chat",
+      "media": "Bild",
+      "calendar": "Kalender",
+      "calls": "Anruf",
+      "location": "Standort"
+    },
+    "needs": {
+      "camera": "eine Kamera",
+      "microphone": "ein Mikrofon",
+      "location": "GPS",
+      "calls": "Anrufe mit Mikrofon",
+      "push": "Push",
+      "notifications": "Benachrichtigungen"
+    },
+    "scenario": {
+      "connection": {
+        "server-version": {
+          "title": "Testserver erreichen",
+          "steps": {
+            "request": "Testserver fragen",
+            "answer": "Antwort prüfen"
+          }
+        }
+      }
+    }
+  },
   "notifBackground": {
     "testTitle": "Test-Benachrichtigung",
     "testBody": "Nur ein Test · {{type}}",

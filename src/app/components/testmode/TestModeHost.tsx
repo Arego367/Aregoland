@@ -1,0 +1,50 @@
+import { useEffect, useRef, useState } from "react";
+import TestRolePickScreen from "./TestRolePickScreen";
+import TestRunScreen from "./TestRunScreen";
+import { initTestWorld } from "@/app/lib/testmode/test-world";
+import { heldRole, isRunScreenOpen, isTestMode, rememberRole, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
+import { startTestRun } from "@/app/lib/testmode/test-run";
+import { applyArrivingCopy } from "@/app/lib/testmode/world-switch";
+
+/**
+ * The test mode in the app (3461ac): nothing at all outside it. Inside it,
+ * once the account stands and the welcome is through: no role yet → the role
+ * pick; a role → the run starts (and keeps running behind every screen), and
+ * the screen „Testlauf" opens — at start, and again from Band 0's
+ * „Testlauf ansehen".
+ */
+export default function TestModeHost({ ready }: { ready: boolean }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((n) => n + 1);
+    window.addEventListener(TEST_MODE_EVENT, bump);
+    void initTestWorld().then(bump);
+    return () => window.removeEventListener(TEST_MODE_EVENT, bump);
+  }, []);
+
+  const on = isTestMode();
+  const role = heldRole();
+  const openedAtStart = useRef(false);
+  useEffect(() => {
+    if (!on || !ready || !role) return;
+    void startTestRun(role);
+    // A device that holds its role opens on the test run (it is read from a distance).
+    if (!openedAtStart.current) { openedAtStart.current = true; setRunScreenOpen(true); }
+  }, [on, ready, role]);
+
+  if (!on || !ready) return null;
+  if (!role) {
+    return (
+      <TestRolePickScreen
+        onTaken={(r) => {
+          openedAtStart.current = true;
+          void applyArrivingCopy().finally(() => {
+            setRunScreenOpen(true);
+            rememberRole(r);
+          });
+        }}
+      />
+    );
+  }
+  return isRunScreenOpen() ? <TestRunScreen onClose={() => setRunScreenOpen(false)} /> : null;
+}

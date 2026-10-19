@@ -1,0 +1,62 @@
+/**
+ * Is THIS start the test mode — the device switched into the test world
+ * through „Testumgebung starten" — and which role does it hold (3461ac,
+ * card 0.1.79 „Band 0 on a test device")? The test mode decides, not the host:
+ * a plain visit to dev.aregoland.eu is the playground, a device that came
+ * through the switch is the test mode.
+ *
+ *   browser — the arrival fragment `testwelt=1` (test-world.ts) sets the mark
+ *             once, in the test world's own storage;
+ *   shell   — the shell's own world word (`get_world` = `test`).
+ */
+
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { isTestWorld, shellWorldNow, ARRIVAL_MARK } from '@/app/lib/testmode/test-world';
+
+const MODE_KEY = localKey('aregoland_testmodus', {
+  stays: 'device',
+  why: 'Ob dieses Gerät über den Schalter in die Testwelt kam (3461ac) — eine Eigenschaft dieses Geräts in seiner Testwelt, kein Datum eines Menschen.',
+});
+const ROLE_KEY = localKey('aregoland_testrolle', {
+  stays: 'device',
+  why: 'Die feste Testrolle dieses Geräts (3461a Punkt 3). Sie gehört zum Gerät; der Server hält sie ebenfalls, dieses Gerät kennt seine nur zum Anzeigen.',
+});
+
+export const TEST_MODE_EVENT = 'aregoland-testmode-changed';
+
+function changed(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(TEST_MODE_EVENT));
+}
+
+/** At start, before the first paint: an arrival through the switch marks the test mode. */
+export function noteArrival(hash: string = typeof location !== 'undefined' ? location.hash : ''): void {
+  if (!isTestWorld()) return;
+  if (new RegExp(`(?:^#?|&)${ARRIVAL_MARK}(?:&|$)`).test(hash)) writeLocal(MODE_KEY, '1');
+}
+
+export function isTestMode(): boolean {
+  if (!isTestWorld()) return false;
+  return shellWorldNow() === 'test' || readLocal(MODE_KEY) === '1';
+}
+
+export function heldRole(): string | null {
+  return isTestMode() ? readLocal(ROLE_KEY) : null;
+}
+
+export function rememberRole(role: string): void {
+  writeLocal(ROLE_KEY, role);
+  changed();
+}
+
+/** Is the screen „Testlauf" open (Band 0 hides its „Testlauf ansehen" there)? */
+let runScreenOpen = false;
+
+export function isRunScreenOpen(): boolean {
+  return runScreenOpen;
+}
+
+export function setRunScreenOpen(open: boolean): void {
+  if (runScreenOpen === open) return;
+  runScreenOpen = open;
+  changed();
+}

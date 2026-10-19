@@ -69,6 +69,9 @@ export const BANNER_ORDER = [
   // (Designer 2650av; 363z war genau diese Verwechslung). Wegtippbar bis zum
   // Neuladen: die Daten gehen jede Nacht, wer wiederkommt, muss es neu lesen.
   "playground",
+  // 3461ac (designer, 0.1.79): on a test device the state `testumgebung` takes
+  // the place of `playground` — the test mode decides, the two never stand together.
+  "testumgebung",
   // Band 1 — es kommt nichts an.
   "listen-latch",
   "proof-missing",

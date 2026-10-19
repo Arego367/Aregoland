@@ -45,6 +45,8 @@ export interface OwnCopy {
   v: typeof COPY_VERSION;
   /** ISO time it was made (in the real world). */
   made: string;
+  /** The app language of the real world, so the test world opens in it (no language picker). */
+  lang?: string;
   pots: Record<string, unknown[]>;
 }
 
@@ -66,7 +68,7 @@ function ownEvent(e: EventLike, ownIds: ReadonlySet<string>): boolean {
  * The copy from a full state: only OWN_COPY_POTS, only own appointments, and
  * of those nothing that names another person.
  */
-export function ownCopyFromState(state: Pick<SyncStateEvent, 'pots'>, ownIds: ReadonlySet<string>, now = new Date()): OwnCopy {
+export function ownCopyFromState(state: Pick<SyncStateEvent, 'pots'>, ownIds: ReadonlySet<string>, now = new Date(), lang?: string): OwnCopy {
   const pots: Record<string, unknown[]> = {};
   for (const [pot, items] of Object.entries(state.pots ?? {})) {
     if (!OWN_COPY_POTS.has(pot) || !Array.isArray(items)) continue;
@@ -81,7 +83,7 @@ export function ownCopyFromState(state: Pick<SyncStateEvent, 'pots'>, ownIds: Re
     }
     if (kept.length) pots[pot] = kept;
   }
-  return { kind: COPY_KIND, v: COPY_VERSION, made: now.toISOString(), pots };
+  return { kind: COPY_KIND, v: COPY_VERSION, made: now.toISOString(), ...(lang ? { lang } : {}), pots };
 }
 
 /** Reads a copy back; null for anything that is not one (or carries a pot outside the list). */
@@ -94,7 +96,8 @@ export function readOwnCopy(raw: unknown): OwnCopy | null {
     if (!OWN_COPY_POTS.has(pot) || !Array.isArray(items)) return null;
     pots[pot] = items;
   }
-  return { kind: COPY_KIND, v: COPY_VERSION, made: c.made, pots };
+  const lang = typeof c.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(c.lang) ? c.lang : undefined;
+  return { kind: COPY_KIND, v: COPY_VERSION, made: c.made, ...(lang ? { lang } : {}), pots };
 }
 
 /** The state the merge path takes: additive (`full: false`), nothing removed. */

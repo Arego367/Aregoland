@@ -38,11 +38,11 @@ console.log('\n— a device runs what it can, in category order —');
 {
   const noop = async () => {};
   const catalog = [
-    { id: 'calls.ring', category: 'calls', needs: ['calls'], run: noop },
-    { id: 'chat.text', category: 'chat', needs: [], run: noop },
-    { id: 'media.photo', category: 'media', needs: ['camera'], run: noop },
-    { id: 'connection.version', category: 'connection', needs: [], run: noop },
-    { id: 'chat.read', category: 'chat', needs: [], run: noop },
+    { id: 'calls.ring', category: 'calls', needs: ['calls'], steps: [], run: noop },
+    { id: 'chat.text', category: 'chat', needs: [], steps: [], run: noop },
+    { id: 'media.photo', category: 'media', needs: ['camera'], steps: [], run: noop },
+    { id: 'connection.version', category: 'connection', needs: [], steps: [], run: noop },
+    { id: 'chat.read', category: 'chat', needs: [], steps: [], run: noop },
   ];
   const ids = (l) => l.map((s) => s.id).join(',');
   ok(ids(runnableScenarios(catalog, new Set())) === 'connection.version,chat.text,chat.read', 'no capability → only the scenarios without needs, category order, catalog order inside');

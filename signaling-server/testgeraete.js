@@ -25,13 +25,14 @@
  * through `cc-action dev-testlauf` and keeps its own copy.
  */
 
+// The roles of the designer's sheet (Testumgebung-3461.html, 3461ac). The
+// label is a fallback only — the app names a role by its id in its own texts.
 export const TEST_ROLES = Object.freeze([
-  { role: 'elternteil', label: 'Elternteil' },
   { role: 'kind', label: 'Kind' },
+  { role: 'elternteil', label: 'Elternteil' },
   { role: 'freund', label: 'Freund' },
-  { role: 'freundin', label: 'Freundin' },
-  { role: 'oma', label: 'Oma' },
-  { role: 'nachbar', label: 'Nachbar' },
+  { role: 'grosseltern', label: 'Großelternteil' },
+  { role: 'kind2', label: 'Zweites Kind' },
 ]);
 
 const LABEL_MAX = 60;

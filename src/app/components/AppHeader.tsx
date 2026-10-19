@@ -95,6 +95,13 @@ interface AppHeaderProps {
    */
   inkClass?: string;
 
+  /**
+   * 3461ac: no account menu at all — for the one screen that stands before an
+   * account exists (the test device's role pick). Everywhere else the avatar
+   * menu is the header's fixed right end (0.1.1).
+   */
+  noAccountMenu?: boolean;
+
   // Account-Menü (Pflicht)
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -195,6 +202,7 @@ export default function AppHeader({
   dayTools,
   backgroundClass,
   inkClass,
+  noAccountMenu = false,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -341,7 +349,7 @@ export default function AppHeader({
             Darstellung von Untermenüs kommen von dort, nicht aus dem Kopf.
             475: Höhe deckelt der Baustein auf den verfügbaren Platz und scrollt,
             statt unten aus dem Fenster zu ragen. */}
-        <AppMenu
+        {!noAccountMenu && <AppMenu
           label={t("common.menu")}
           actions={menuActions}
           align="end"
@@ -354,7 +362,7 @@ export default function AppHeader({
                Menü tastaturbedienbar und hat über aria-label einen Namen. */
             <ProfileAvatar size={avatarSize} aria-label={t("common.menu")} />
           }
-        />
+        />}
       </div>
     </header>
   );

@@ -50,7 +50,7 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'freund', deviceId: 'k1', alId: 'AL-K', deviceLabel: 'Galaxy A17', now: 3 }).error, 'already_holds', 'second role');
     eq(takeRole(db, { role: 'kind', deviceId: 'k1', alId: 'AL-K', deviceLabel: 'Galaxy A17', now: 4 }).ok, true, 'same role again');
     eq(takeRole(db, { role: 'chef', deviceId: 'y1', alId: 'AL-Y', deviceLabel: 'Mac', now: 5 }).error, 'unknown_role', 'unknown');
-    eq(takeRole(db, { role: 'oma', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
+    eq(takeRole(db, { role: 'grosseltern', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
     truthy(TEST_ROLES.length >= 3, 'roles');
   });
   await check('the sweep keeps the role account with its cluster and its houses, takes the rest', async () => {

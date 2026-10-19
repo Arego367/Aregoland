@@ -39,6 +39,12 @@ export interface Scenario {
   id: string;
   category: Category;
   needs: readonly Capability[];
+  /**
+   * The step ids in their order — `ctx.step` names one of them. The test-run
+   * screen shows „Schritt n von m" from this list and each step's text from
+   * `testmode.scenario.<id>.steps.<step>` (3461ac); the KZ gets the id.
+   */
+  steps: readonly string[];
   /** Upper bound for one run; the runner's default when missing. */
   timeoutMs?: number;
   run(ctx: ScenarioContext): Promise<void>;
