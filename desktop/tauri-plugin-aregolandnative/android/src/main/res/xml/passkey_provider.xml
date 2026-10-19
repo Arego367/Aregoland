@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aregoland as Android's passkey provider (597cw): passkeys only, no
+     passwords (those go through autofill, 597j). No settings screen of its
+     own: the settings are the vault's („Tresor-Einstellungen“ in the app). -->
+<credential-provider xmlns:android="http://schemas.android.com/apk/res/android">
+    <capabilities>
+        <capability name="android.credentials.TYPE_PUBLIC_KEY_CREDENTIAL" />
+    </capabilities>
+</credential-provider>

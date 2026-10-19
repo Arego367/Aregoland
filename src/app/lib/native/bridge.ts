@@ -1123,6 +1123,55 @@ export async function nativeOpenAutofillSettings(): Promise<boolean> {
   }
 }
 
+// ── 597cw: Android passkey provider ───────────────────────────────────────
+
+/**
+ * Hands the shell the copy its passkey provider signs from (`PasskeyVault.kt`):
+ * a JSON list of the vault's passkeys. `wipe` clears the copy and the passkeys
+ * made here that the vault has not taken yet (account gone on this device).
+ * Same answer as `set_autofill_items`; `null` outside the Android shell or
+ * with an older shell.
+ */
+export async function nativeSetPasskeys(itemsJson: string, wipe = false): Promise<AutofillStoreResult | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    return await invokeNativePlugin<AutofillStoreResult>('set_passkeys', { itemsJson, wipe });
+  } catch {
+    return null;
+  }
+}
+
+/** The passkeys the provider made on this phone that the vault has not taken yet (JSON list); `null` without the command. */
+export async function nativeTakeNewPasskeys(): Promise<string | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    const r = await invokeNativePlugin<{ itemsJson: string }>('take_new_passkeys');
+    return typeof r?.itemsJson === 'string' ? r.itemsJson : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Is Aregoland a chosen passkey provider (Android 14+), is there a screen lock, does a copy lie. `null` outside the Android shell or with an older shell. */
+export async function nativePasskeyStatus(): Promise<AutofillStatus | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    return await invokeNativePlugin<AutofillStatus>('passkey_status');
+  } catch {
+    return null;
+  }
+}
+
+/** Opens Android's choice of passkey providers; `false` when it could not. */
+export async function nativeOpenPasskeySettings(): Promise<boolean> {
+  if (!hasTauriAndroidShell()) return false;
+  try {
+    return await invokeNativePlugin<boolean>('open_passkey_settings');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 597ay: whether this shell can light the screen fully for the vault's show
  * view (0.1.103) — only the Android shells. The show view says „ganz hell"

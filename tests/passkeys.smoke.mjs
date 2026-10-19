@@ -12,7 +12,15 @@
 //   • the rpId rule: host itself or a parent — never a public suffix or a
 //     look-alike;
 //   • the store: shape check (a key without `d` is no passkey), add/remove,
-//     deleting an entry takes its passkeys, its own pot `vault_passkey`.
+//     deleting an entry takes its passkeys, its own pot `vault_passkey`;
+//   • 597cw — the vectors the Android authenticator is held to
+//     (desktop/…/src/test/resources/passkey-vectors.txt, `PasskeyLogicCheck`):
+//     webauthn.ts still makes exactly those bytes, node verifies the stored
+//     signature, the rpId rule gives every line's answer;
+//   • 597cw — a passkey made on the phone joins the vault (`passkey-sync.ts`):
+//     the entry of its site and account, else the site's first entry, else a
+//     new entry; the device name; a broken record is skipped; the copy for
+//     the shell carries the entry name and the key parts.
 //
 // Runs as:  npx tsx tests/passkeys.smoke.mjs
 
@@ -124,6 +132,50 @@ ok(P.passkeysOf("e1").length === 1 && P.loadPasskeys().length === 2, "passkeys p
 ok(P.removePasskeysOf("e1") && P.loadPasskeys().length === 1, "deleting an entry takes its passkeys");
 ok(P.removePasskey("x3") && P.loadPasskeys().length === 0, "one passkey deleted");
 ok(P.POT_VAULT_PASSKEY === "vault_passkey" && String(P.VAULT_PASSKEYS_KEY) === "aregoland_vault_passkeys", "own key and pot");
+
+// ── 597cw: the vectors shared with the Android authenticator ─────────────────
+const { readFileSync } = await import("node:fs");
+const vecLines = readFileSync(new URL("../desktop/tauri-plugin-aregolandnative/android/src/test/resources/passkey-vectors.txt", import.meta.url), "utf8")
+  .split("\n").filter((l) => l && !l.startsWith("#"));
+const V = Object.fromEntries(vecLines.filter((l) => !l.startsWith("rule=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+const hex = (b) => Buffer.from(b).toString("hex");
+const vKey = { credentialId: V.credentialId, privateJwk: { kty: "EC", crv: "P-256", d: V.d, x: V.x, y: V.y }, publicJwk: { kty: "EC", crv: "P-256", x: V.x, y: V.y } };
+const vAtt = await W.attestationObject(V.rpId, vKey, true);
+ok(hex(vAtt.authData) === V.createAuthData && hex(vAtt.attestationObject) === V.attestationObject, "vectors: creation authData and attestation object unchanged");
+ok(hex(await W.authenticatorData(V.rpId, W.FLAG_UP | W.FLAG_UV | W.FLAG_BE | W.FLAG_BS)) === V.getAuthData, "vectors: sign-in authData unchanged");
+const vCd = W.clientDataJSON("webauthn.get", W.fromB64url(V.challenge), V.origin);
+ok(hex(vCd) === V.clientDataGet && hex(W.clientDataJSON("webauthn.create", W.fromB64url(V.challenge), V.origin)) === V.clientDataCreate, "vectors: clientDataJSON unchanged");
+const vPub = createPublicKey({ key: vKey.publicJwk, format: "jwk" });
+ok(verify("sha256", Buffer.concat([Buffer.from(V.getAuthData, "hex"), Buffer.from(sha(vCd))]), vPub, Buffer.from(V.nodeSignature, "hex")), "vectors: the stored signature verifies");
+const vSig = await W.assertion(V.rpId, vKey.privateJwk, vCd, true);
+ok(verify("sha256", Buffer.concat([Buffer.from(vSig.authenticatorData), Buffer.from(sha(vCd))]), vPub, Buffer.from(vSig.signature)), "vectors: webauthn.ts signs with the vector key");
+const rules = vecLines.filter((l) => l.startsWith("rule="));
+ok(rules.length >= 8 && rules.every((l) => { const [want, rp, host] = l.slice(5).split(" "); return (W.rpIdAllowed(rp, host) ? "ok" : "no") === want; }), "vectors: every rpId rule line holds");
+
+// ── 597cw: a passkey made on the phone joins the vault ───────────────────────
+const E = await import("../src/app/lib/passwords/entries.ts");
+const S = await import("../src/app/lib/passwords/passkey-sync.ts");
+E.initPasswordsSync();
+const gh1 = E.addPasswordEntry({ name: "GitHub privat", url: "github.com", username: "privat" });
+const gh2 = E.addPasswordEntry({ name: "GitHub Arbeit", url: "https://github.com/login", username: "arbeit" });
+const made = (id, rpId, userName, name) => ({ id, rpId, userName, userHandle: "dXNlcg", name, privateKey: { ...key.privateJwk }, createdAt: "2026-10-19T09:00:00Z" });
+ok(S.entryForPasskey({ rpId: "github.com", userName: "Arbeit" }, E.loadPasswordEntries())?.id === gh2.id, "same site and account → that entry");
+ok(S.entryForPasskey({ rpId: "github.com", userName: "neu" }, E.loadPasswordEntries())?.id === gh1.id, "same site, other account → the site's first entry");
+ok(S.entryForPasskey({ rpId: "github.com.evil.example", userName: "privat" }, E.loadPasswordEntries()) === undefined, "a look-alike site → no entry");
+const stored = S.takeIntoVault(JSON.stringify([made("pk1", "github.com", "arbeit", "GitHub"), made("pk2", "webauthn.io", "aras", "WebAuthn.io"), { id: "broken" }]), "Pixel 8");
+const all = P.loadPasskeys();
+const pk1 = all.find((p) => p.id === "pk1");
+const pk2 = all.find((p) => p.id === "pk2");
+ok(stored && pk1?.entryId === gh2.id && pk1.createdOn === "Pixel 8" && pk1.createdAt === "2026-10-19T09:00:00Z", "the phone's passkey joins its entry, with device and time");
+const newEntry = E.loadPasswordEntries().find((e) => e.id === pk2?.entryId);
+ok(newEntry?.name === "WebAuthn.io" && newEntry.url === "webauthn.io" && newEntry.username === "aras" && !newEntry.password, "a site without entry gets a new one named as the site named itself");
+ok(!all.some((p) => p.id === "broken"), "a broken record is skipped");
+const countBefore = E.loadPasswordEntries().length;
+S.takeIntoVault(JSON.stringify([made("pk2", "webauthn.io", "aras", "WebAuthn.io")]), "Pixel 8");
+ok(E.loadPasswordEntries().length === countBefore && P.loadPasskeys().length === all.length, "taking the same passkey again changes nothing");
+const copy = S.passkeyCopyItems(P.loadPasskeys(), E.loadPasswordEntries());
+const c1 = copy.find((c) => c.id === "pk1");
+ok(c1?.name === "GitHub Arbeit" && c1.rpId === "github.com" && c1.privateKey.d === key.privateJwk.d && !("kty" in c1.privateKey), "the copy for the shell: entry name, site, key parts");
 
 if (fail) { console.log(`\npasskeys: ${fail} check(s) red`); process.exit(1); }
 console.log("\npasskeys: all checks green");

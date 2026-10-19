@@ -12,7 +12,9 @@ export function buildManifest(browser: Browser, version: string): Record<string,
     manifest_version: 3,
     name: "Aregoland Tresor",
     short_name: "Aregoland",
-    description: "Deine Passwörter und 2FA-Codes aus Aregoland — nur lesen, Ausfüllen nur auf der passenden Seite.",
+    // 597dl: the store's short description (media's text) — Chrome shows the
+    // manifest's description as the summary, so both are one text.
+    description: "Passwörter, 2FA-Codes und Passkeys aus deinem Aregoland-Tresor am PC ausfüllen. Nur lesend, nichts geht an uns.",
     version,
     default_locale: undefined,
     // 597av: `offscreen` hosts the engine in Chrome (WebRTC needs a page).

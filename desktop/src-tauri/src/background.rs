@@ -237,8 +237,71 @@ pub fn apply_autostart(enabled: bool) -> Result<(), String> {
     set_autostart(enabled)
 }
 
+/// 597dg: the Store package's startup task (`desktop/msix/AppxManifest.xml`,
+/// TaskId below). A packaged app cannot write the Run key — Windows keeps its
+/// registry writes private — so the task is switched through Windows'
+/// StartupTask API. PowerShell reaches it without a new dependency; started
+/// from the packaged app it runs with the package's identity.
+#[cfg(windows)]
+const STARTUP_TASK_ID: &str = "AregolandAutostart";
+
+/// The PowerShell lines that switch the startup task and print its state.
+#[cfg(any(windows, test))]
+fn startup_task_script(task_id: &str, enabled: bool) -> String {
+    let change = if enabled {
+        "$state = Await ($task.RequestEnableAsync()) ([Windows.ApplicationModel.StartupTaskState])"
+    } else {
+        "$task.Disable(); $state = $task.State"
+    };
+    format!(
+        "$ErrorActionPreference='Stop'; \
+         Add-Type -AssemblyName System.Runtime.WindowsRuntime; \
+         $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]; \
+         function Await($op, $type) {{ $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }}; \
+         [Windows.ApplicationModel.StartupTask,Windows.ApplicationModel,ContentType=WindowsRuntime] | Out-Null; \
+         $task = Await ([Windows.ApplicationModel.StartupTask]::GetAsync('{task_id}')) ([Windows.ApplicationModel.StartupTask]); \
+         {change}; Write-Output $state"
+    )
+}
+
+/// Whether the state PowerShell printed is the one asked for. „DisabledByUser"
+/// on enable: the person switched Aregoland off in Windows' startup apps —
+/// only they can switch it on there again.
+#[cfg(any(windows, test))]
+fn startup_task_state_ok(enabled: bool, state: &str) -> bool {
+    let s = state.trim();
+    if enabled {
+        s == "Enabled" || s == "EnabledByPolicy"
+    } else {
+        s.starts_with("Disabled")
+    }
+}
+
+#[cfg(windows)]
+fn set_startup_task(enabled: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &startup_task_script(STARTUP_TASK_ID, enabled)])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|err| format!("powershell starten: {err}"))?;
+    let state = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if out.status.success() && startup_task_state_ok(enabled, &state) {
+        return Ok(());
+    }
+    Err(format!(
+        "startup task: {} {}",
+        state,
+        String::from_utf8_lossy(&out.stderr).trim()
+    ))
+}
+
 #[cfg(windows)]
 fn set_autostart(enabled: bool) -> Result<(), String> {
+    if crate::ota_assets::STORE_BUILD {
+        return set_startup_task(enabled);
+    }
     use std::os::windows::process::CommandExt;
     // Ohne dieses Flag blitzt bei jedem Aufruf ein schwarzes Konsolenfenster auf.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -444,6 +507,25 @@ mod tests {
         assert_eq!(appimage_file(Some("/nonexistent/aregoland.AppImage".into())), None);
         assert_eq!(appimage_file(None), None);
         let _ = fs::remove_file(&file);
+    }
+
+    #[test]
+    fn store_startup_task_script_and_states() {
+        let on = super::startup_task_script("AregolandAutostart", true);
+        assert!(on.contains("GetAsync('AregolandAutostart')"));
+        assert!(on.contains("RequestEnableAsync"));
+        assert!(!on.contains("Disable()"));
+        let off = super::startup_task_script("AregolandAutostart", false);
+        assert!(off.contains("$task.Disable()"));
+        assert!(!off.contains("RequestEnableAsync"));
+        // The format string's escapes came out as PowerShell braces.
+        assert!(on.contains("Where-Object { $_.Name") && !on.contains("{{"));
+        assert!(super::startup_task_state_ok(true, "Enabled\r\n"));
+        assert!(super::startup_task_state_ok(true, "EnabledByPolicy"));
+        assert!(!super::startup_task_state_ok(true, "DisabledByUser"));
+        assert!(super::startup_task_state_ok(false, "Disabled"));
+        assert!(super::startup_task_state_ok(false, "DisabledByUser"));
+        assert!(!super::startup_task_state_ok(false, "Enabled"));
     }
 
     #[test]

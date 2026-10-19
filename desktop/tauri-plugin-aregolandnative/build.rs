@@ -60,6 +60,11 @@ const COMMANDS: &[&str] = &[
     "set_autofill_items",
     "autofill_status",
     "open_autofill_settings",
+    // 597cw: Android passkey provider — the copy, the handover of new ones, the status card, the system choice.
+    "set_passkeys",
+    "take_new_passkeys",
+    "passkey_status",
+    "open_passkey_settings",
     // 597ay: the vault's show view lights the screen fully while a code is held up.
     "set_full_brightness",
 ];

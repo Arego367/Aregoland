@@ -33,6 +33,8 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.AppVisibility
 import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
+import eu.aregoland.plugin.nativebridge.passkey.PasskeySettings
+import eu.aregoland.plugin.nativebridge.passkey.PasskeyVault
 import eu.aregoland.plugin.nativebridge.AregolandFcmService
 import eu.aregoland.plugin.nativebridge.AregolandLocation
 import eu.aregoland.plugin.nativebridge.CallAudioRouter
@@ -322,6 +324,21 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 )
             }
             "open_autofill_settings" -> call.resolve(JSONObject().put("value", AutofillSettings.openSettings(activity)))
+            // 597cw: Android passkey provider — the copy, the new ones for the vault, the status card, the system choice.
+            "set_passkeys" -> {
+                val error = PasskeySettings.save(ctx, call.str("itemsJson"), call.optBool("wipe") ?: false)
+                if (error != null) Log.w(TAG, "setPasskeys: $error")
+                call.resolve(JSONObject().put("stored", error == null).put("error", error ?: ""))
+            }
+            "take_new_passkeys" -> call.resolve(JSONObject().put("itemsJson", PasskeyVault.takeNew(ctx)))
+            "passkey_status" -> {
+                val st = PasskeySettings.status(ctx)
+                call.resolve(
+                    JSONObject().put("supported", st.supported).put("enabled", st.enabled)
+                        .put("screenLock", st.screenLock).put("stored", st.stored),
+                )
+            }
+            "open_passkey_settings" -> call.resolve(JSONObject().put("value", PasskeySettings.openSettings(activity)))
             "set_full_brightness" -> {
                 val on = call.bool("on")
                 activity.runOnUiThread {

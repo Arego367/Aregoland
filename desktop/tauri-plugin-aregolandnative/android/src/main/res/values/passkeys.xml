@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Passkeys (597cw). Nur Deutsch (KZ-Regel: neue Oberflächen-Texte auf
+  Deutsch). Diese Texte zeichnet Android in seinem eigenen Fenster, darum
+  stehen sie hier und nicht in de.json.
+-->
+<resources>
+    <string name="passkey_provider_label">Aregoland</string>
+    <string name="passkey_account">Tresor</string>
+    <string name="passkey_create_description">Der Passkey landet in deinem Aregoland-Tresor, auf allen deinen Geräten.</string>
+    <string name="passkey_get_title">Aregoland: Anmelden bestätigen</string>
+    <string name="passkey_create_title">Aregoland: Passkey anlegen</string>
+    <string name="passkey_subtitle">%1$s · %2$s</string>
+</resources>

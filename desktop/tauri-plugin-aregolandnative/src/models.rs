@@ -69,6 +69,15 @@ pub struct AutofillStatus {
     pub stored: bool,
 }
 
+/// 597cw: the passkeys Android's passkey provider made while the app was closed
+/// (`take_new_passkeys`), a JSON list as `PasskeyVault.takeNew` writes it.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NewPasskeys {
+    #[serde(default)]
+    pub items_json: String,
+}
+
 /// 2949be: one blob of `mirror_seal` / `mirror_open`, standard Base64.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

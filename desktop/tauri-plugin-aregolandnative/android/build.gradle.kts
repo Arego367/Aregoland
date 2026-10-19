@@ -78,6 +78,21 @@ val pruefeFaelligRechnung by tasks.registering(JavaExec::class) {
 
 // 597j: dieselbe Art Pruef-Lauf fuer die reine Logik des Ausfuell-Dienstes
 // (2FA-Codes gegen die RFC-Pruefwerte, Zuordnung Seite/App → Eintrag).
+val pruefePasskeyLogik by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Passkey-Bytes (authData, Attestierung, Signatur, rpId-Regel) gegen die gemeinsamen Pruefwerte der App pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.passkey.PasskeyLogicCheck")
+    // 597cw: die Pruefwerte liegen als Textdatei neben dem Pruefer; die App
+    // (tests/passkeys.smoke.mjs) liest dieselbe Datei.
+    args(layout.projectDirectory.file("src/test/resources/passkey-vectors.txt").asFile.absolutePath)
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
 val pruefeAusfuellLogik by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "2FA-Codes und Seiten-Zuordnung des Ausfuell-Dienstes gegen AutofillTotp/AutofillMatch pruefen."
@@ -115,4 +130,10 @@ dependencies {
     // Entkoppelt den FirebaseMessagingService von der (ggf. toten) WebView:
     // Dienst -> LocalBroadcast -> Plugin feuert das JS-Event.
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+    // Passkey-Anbieter (597cw): Googles offizielles Jetpack-Baustueck fuer
+    // Androids Credential Manager (CredentialProviderService, PendingIntentHandler).
+    // Von Aras freigegeben in 597dc (19.10.2026) — Operations/Server.md
+    // „Released by Aras". Es traegt nur die Anfrage; Schluessel und Signatur
+    // macht unser eigener PasskeyAuthenticator.
+    implementation("androidx.credentials:credentials:1.3.0")
 }

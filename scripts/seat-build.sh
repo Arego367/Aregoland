@@ -10,6 +10,11 @@
 #                      logic checks (the same two android-release.sh runs)
 #             shell    the Kotlin test shell (native/android/build-shell.sh)
 #             windows  the NSIS installer, cross-built with cargo-xwin
+#             msix     the Microsoft Store package (597dg): the exe built as the
+#                      Store's (AREGOLAND_STORE_BUILD, cross-built like windows)
+#                      and packed by scripts/build-msix.ts — a test package with
+#                      the unsigned test identity, and the Store package when
+#                      desktop/msix/identity.env holds Partner Center's identity
 #             linux    the AppImage
 #   out-dir one folder per run: <kind>.log, the built files, summary
 #
@@ -103,7 +108,7 @@ kind_android() {
 	cargo tauri android build --apk --debug --target aarch64 || return 1
 	# The plugin's Gradle module exists only after the Rust build wrote
 	# tauri.settings.gradle — the same order as android-release.sh.
-	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik ) || return 1
+	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik ) || return 1
 	local apk
 	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
@@ -132,6 +137,35 @@ kind_windows() {
 	ablegen windows "$f" "aregoland-windows-$SHORT-setup.exe"
 }
 
+kind_msix() {
+	cd "$TAURI_DIR" || return 1
+	cargo tauri icon icons/icon.png || return 1
+	# The Store's exe: no shell updater, the startup task for autostart
+	# (ota_assets.rs STORE_BUILD). It is the exe the Store gets, so it is not a
+	# check build — it may take the live content bundle like every install.
+	rm -f target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe
+	env -u AREGOLAND_CHECK_BUILD AREGOLAND_STORE_BUILD=1 \
+		cargo tauri build --no-bundle --runner cargo-xwin --target x86_64-pc-windows-msvc --config "$ohne_updater" || return 1
+	local exe=target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe
+	[ -f "$exe" ] || { log "no $exe"; return 1; }
+	exe=$(realpath "$exe")
+	local tmp
+	tmp=$(mktemp -d) || return 1
+	# The test package: installs on a test PC with Add-AppxPackage -AllowUnsigned.
+	( cd "$REPO_ROOT" && env -u AREGOLAND_MSIX_IDENTITY_NAME -u AREGOLAND_MSIX_PUBLISHER -u AREGOLAND_MSIX_PUBLISHER_DISPLAY_NAME \
+		pnpm exec tsx scripts/build-msix.ts "$exe" "$tmp/test.msix" ) || return 1
+	ablegen msix "$tmp/test.msix" "aregoland-windows-$SHORT-test.msix" || return 1
+	# The Store package, once Partner Center's identity is in the repo.
+	if [ -f "$REPO_ROOT/desktop/msix/identity.env" ]; then
+		( cd "$REPO_ROOT" && set -a && . desktop/msix/identity.env && set +a && \
+			pnpm exec tsx scripts/build-msix.ts "$exe" "$tmp/store.msix" ) || return 1
+		ablegen msix "$tmp/store.msix" "aregoland-windows-$SHORT-store.msix" || return 1
+	else
+		log "no desktop/msix/identity.env yet — only the test package (the Store refuses it)"
+	fi
+	rm -rf "$tmp"
+}
+
 kind_linux() {
 	cd "$TAURI_DIR" || return 1
 	cargo tauri icon icons/icon.png || return 1
@@ -144,15 +178,15 @@ kind_linux() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_shell kind_windows kind_linux
+export -f log ablegen kind_rust kind_android kind_shell kind_windows kind_msix kind_linux
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | shell | windows | linux) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, shell, windows, linux)"; log "RESULT red"; exit 2 ;;
+		rust | android | shell | windows | msix | linux) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, shell, windows, msix, linux)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -171,18 +205,18 @@ schluss() { # kind rc seconds
 	fi
 }
 
-if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[windows]:-}${gewollt[linux]:-}" ]]; then
+if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[windows]:-}${gewollt[msix]:-}${gewollt[linux]:-}" ]]; then
 	t=$SECONDS
 	( web ) >"$OUT/web.log" 2>&1
 	rc=$?
 	schluss web "$rc" $((SECONDS - t))
 	if [ "$rc" -ne 0 ]; then
-		log "the web bundle is red — rust, android, windows and linux need it and were not built"
-		unset 'gewollt[rust]' 'gewollt[android]' 'gewollt[windows]' 'gewollt[linux]'
+		log "the web bundle is red — rust, android, windows, msix and linux need it and were not built"
+		unset 'gewollt[rust]' 'gewollt[android]' 'gewollt[windows]' 'gewollt[msix]' 'gewollt[linux]'
 	fi
 fi
 
-for k in rust android shell windows linux; do
+for k in rust android shell windows msix linux; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"

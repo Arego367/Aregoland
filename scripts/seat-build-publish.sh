@@ -30,7 +30,7 @@ MAX=$((600 * 1024 * 1024))
 
 [ -d "$ERG" ] && [ ! -L "$ERG" ] || { echo "[seat-build] publish: run $RUN left no results folder — nothing to publish"; exit 0; }
 mapfile -t DATEIEN < <(find -P "$ERG" -maxdepth 1 -type f -regextype posix-extended \
-	-regex '.*/aregoland-[A-Za-z0-9._-]+\.(apk|exe|AppImage)' -size -"$MAX"c -printf '%f\n' | sort)
+	-regex '.*/aregoland-[A-Za-z0-9._-]+\.(apk|exe|AppImage|msix)' -size -"$MAX"c -printf '%f\n' | sort)
 [ "${#DATEIEN[@]}" -gt 0 ] || { echo "[seat-build] publish: run $RUN built no files — nothing to publish"; exit 0; }
 
 set -a; . /root/Aregoland/secrets/forgejo.env; set +a

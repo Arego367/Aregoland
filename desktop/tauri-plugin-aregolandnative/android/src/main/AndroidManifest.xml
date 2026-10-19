@@ -326,5 +326,33 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!--
+          Passkeys (597cw, `13 Passwords Module.md` 13.11): Aregoland als
+          Passkey-Anbieter ab Android 14. Android bindet den Dienst nur, wenn der
+          Mensch Aregoland unter „Passwörter, Passkeys und Konten“ wählt; die
+          Berechtigung BIND_CREDENTIAL_PROVIDER_SERVICE lässt nur das System heran.
+          Unter Android 14 kennt das System die Aktion nicht und übergeht ihn.
+          Die Bestätigungs-Activity hat keinen eigenen Bildschirm und ist nicht
+          exportiert — Android startet sie über den PendingIntent des Dienstes.
+        -->
+        <service
+            android:name="eu.aregoland.plugin.nativebridge.passkey.PasskeyProviderService"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/passkey_provider_label"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
+            tools:targetApi="34">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/passkey_provider" />
+        </service>
+        <activity
+            android:name="eu.aregoland.plugin.nativebridge.passkey.PasskeyConfirmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

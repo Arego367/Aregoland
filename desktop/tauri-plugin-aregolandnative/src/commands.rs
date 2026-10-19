@@ -7,7 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult,
     MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::AregolandNativeExt;
@@ -443,6 +443,33 @@ pub(crate) fn autofill_status<R: Runtime>(app: AppHandle<R>) -> Result<AutofillS
 #[tauri::command]
 pub(crate) fn open_autofill_settings<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
     app.aregolandnative().open_autofill_settings()
+}
+
+/// 597cw: the copy Android's passkey provider signs from (`PasskeyVault.kt`):
+/// a JSON list of the vault's passkeys. Same answer as `set_autofill_items`
+/// (`error` is `autofill_no_screen_lock` without a secure screen lock). `wipe`:
+/// the account is gone here — the copy and the new ones not yet taken go too.
+#[tauri::command]
+pub(crate) fn set_passkeys<R: Runtime>(app: AppHandle<R>, items_json: String, wipe: bool) -> Result<AutofillStoreResult> {
+    app.aregolandnative().set_passkeys(items_json, wipe)
+}
+
+/// 597cw: the passkeys the provider made since the last call, for the vault.
+#[tauri::command]
+pub(crate) fn take_new_passkeys<R: Runtime>(app: AppHandle<R>) -> Result<NewPasskeys> {
+    app.aregolandnative().take_new_passkeys()
+}
+
+/// 597cw: is Aregoland a chosen passkey provider, is there a screen lock, does a copy lie.
+#[tauri::command]
+pub(crate) fn passkey_status<R: Runtime>(app: AppHandle<R>) -> Result<AutofillStatus> {
+    app.aregolandnative().passkey_status()
+}
+
+/// 597cw: opens Android's choice of passkey providers.
+#[tauri::command]
+pub(crate) fn open_passkey_settings<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    app.aregolandnative().open_passkey_settings()
 }
 
 /// 597ay: full screen brightness while the vault's show view is open (`on`), back

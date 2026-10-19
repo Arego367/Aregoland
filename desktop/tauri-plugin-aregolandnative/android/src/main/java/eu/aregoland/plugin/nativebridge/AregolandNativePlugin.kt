@@ -48,6 +48,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
 import eu.aregoland.plugin.nativebridge.day.DayWidgetShared
 import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
+import eu.aregoland.plugin.nativebridge.passkey.PasskeySettings
+import eu.aregoland.plugin.nativebridge.passkey.PasskeyVault
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -64,6 +66,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Wahr/Falsch-Schalter in app-private SharedPreferences — keine Kontakte, kein
  * Inhalt (eiserne Regel). Sie liegen brach, bis der FCM-Dienst (497p) sie liest.
  */
+@InvokeArg
+class PasskeysArgs {
+    var itemsJson: String? = null
+    var wipe: Boolean = false
+}
+
 @InvokeArg
 class BrightnessArgs {
     var on: Boolean = false
@@ -992,6 +1000,49 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun openAutofillSettings(invoke: Invoke) {
         val ret = JSObject()
         ret.put("value", AutofillSettings.openSettings(activity))
+        invoke.resolve(ret)
+    }
+
+    /**
+     * 597cw: the copy the passkey provider signs from (`PasskeyVault`).
+     * Resolves { stored, error } like `setAutofillItems`; `wipe` clears it all.
+     */
+    @Command
+    fun setPasskeys(invoke: Invoke) {
+        val args = invoke.parseArgs(PasskeysArgs::class.java)
+        val error = PasskeySettings.save(activity.applicationContext, args.itemsJson ?: "[]", args.wipe)
+        if (error != null) Log.w(TAG, "setPasskeys: $error")
+        val ret = JSObject()
+        ret.put("stored", error == null)
+        ret.put("error", error ?: "")
+        invoke.resolve(ret)
+    }
+
+    /** 597cw: the passkeys made on this phone the vault has not taken yet: { itemsJson }. */
+    @Command
+    fun takeNewPasskeys(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("itemsJson", PasskeyVault.takeNew(activity.applicationContext))
+        invoke.resolve(ret)
+    }
+
+    /** 597cw: { supported, enabled, screenLock, stored } for the settings card „Passkeys". */
+    @Command
+    fun passkeyStatus(invoke: Invoke) {
+        val st = PasskeySettings.status(activity.applicationContext)
+        val ret = JSObject()
+        ret.put("supported", st.supported)
+        ret.put("enabled", st.enabled)
+        ret.put("screenLock", st.screenLock)
+        ret.put("stored", st.stored)
+        invoke.resolve(ret)
+    }
+
+    /** 597cw: opens Android's choice of passkey providers: { value: Boolean }. */
+    @Command
+    fun openPasskeySettings(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("value", PasskeySettings.openSettings(activity))
         invoke.resolve(ret)
     }
 

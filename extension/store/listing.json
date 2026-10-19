@@ -1,0 +1,76 @@
+{
+  "_comment": "Store entry of the vault extension (597dh, card 13.9): Microsoft Edge Add-ons first, the Chrome Web Store with the same package once that account stands (597cs). The package is dist-extension/aregoland-tresor-chromium-<version>.zip from `pnpm build:extension` (live server, never the -dev or -test zip). Description, logo, promo tile, screenshots and search words are media's (597di/597dl, sources /srv/cc/media/behalten/edge-tresor/); the descriptions end with „Mit KI erstellt.“ / „Made with AI.“ — our rule for everything published (Aras 22.09.2026), keep it. tests/extension-store.smoke.mjs holds this file to the manifest: every permission and every content-script reach has its justification here.",
+  "package": "dist-extension/aregoland-tresor-chromium-<version>.zip",
+  "name": "Aregoland Tresor",
+  "publisher": "Aregoland",
+  "category": "Productivity",
+  "primaryLanguage": "de",
+  "privacyPolicyUrl": "https://aregoland.eu/datenschutz",
+  "supportUrl": "https://aregoland.eu/hilfe",
+  "websiteUrl": "https://aregoland.eu",
+  "singlePurpose": "Fill in logins, 2FA codes and passkeys from the person's own Aregoland vault on the matching website — read-only, the vault is kept and changed only in the Aregoland app.",
+  "remoteCode": "No. All code is in the package; nothing is loaded or evaluated from elsewhere.",
+  "permissionJustifications": {
+    "storage": "Keeps the vault copy the paired phone sends, sealed with the person's PIN (PBKDF2 + AES-GCM) on this computer, and the extension's own settings.",
+    "alarms": "Locks the vault after 15 minutes without use and wakes the connection to the person's own devices.",
+    "offscreen": "The connection to the person's own devices runs over WebRTC, which needs a page; the offscreen document hosts it (Chromium only).",
+    "activeTab": "„Ausfüllen“ in the extension's window writes user name and password into the tab that is open when the person clicks the toolbar button — only there, only then.",
+    "scripting": "Used with activeTab to put the picked login into that tab's login fields.",
+    "contentScriptsAllSites": "The fill card: when the person clicks into a login or 2FA-code field on any website, a small card under the field offers the matching entries of the vault. To see such a field the content script must stand on every page; it reads only the field the person clicked (type, name, autocomplete) and the page's address to find matching entries, and sends nothing from the page to us or anyone. A second script in the page's own world answers passkey sign-ins (navigator.credentials) from the vault when the person agrees; otherwise the browser's own dialog takes over."
+  },
+  "dataUsage": {
+    "collected": "Authentication information (passwords, 2FA secrets, passkeys) of the person's own vault — kept on this computer only, sealed with the person's PIN; it reaches the extension end-to-end encrypted from the person's own phone. Website address of the open page — used on the device to pick matching entries, never sent.",
+    "notCollected": "No browsing history, no page content, no analytics, no advertising identifiers.",
+    "sold": false,
+    "usedForUnrelatedPurposes": false,
+    "usedForCreditworthiness": false
+  },
+  "certificationNotes": "How to test without a phone: 1) Load the package and click the toolbar icon; the window shows a QR code and below it a text beginning „AG1v:“ — copy that text. 2) In a second browser window open https://app.aregoland.eu, choose a language, tick the privacy box and tap „Neues Konto anlegen“ (no e-mail, no password). 3) In the app: Tresor → „+ Neu“ → „Neues Passwort“; name „Test“, Webseite = a site whose login page you will open (e.g. „github.com“), any user name and password, „Speichern“. 4) Einstellungen → Geräte → „Gerät verbinden“ → „Code einfügen statt scannen“, paste the AG1v text, „Gerät verbinden“; the app shows a 6-character code („Code am neuen Gerät eintippen“). 5) Type that code into the extension, then choose a PIN twice. The extension now lists „Test“. 6) Open that site's login page and click into the user field: the fill card offers „Test“; the extension window lists it under „Für diese Seite“. The extension can only read; new entries are made in the app.",
+  "listing": {
+    "de": {
+      "shortDescription": "Passwörter, 2FA-Codes und Passkeys aus deinem Aregoland-Tresor am PC ausfüllen. Nur lesend, nichts geht an uns.",
+      "description": "Aregoland Tresor bringt deinen Tresor aus der Aregoland-App vom Handy in den Browser am PC.\n\nDu verbindest die Erweiterung einmal mit deinem Handy: Code scannen, eigene PIN festlegen. Danach bekommt sie die Einträge deines Tresors von deinen eigenen Geräten.\n\nWas sie kann:\n• Benutzer und Passwort im Anmeldefeld ausfüllen, mit einem Klick ins Feld oder über das Fenster der Erweiterung\n• 2FA-Codes anzeigen und ins Code-Feld einsetzen\n• mit Passkeys anmelden, die du am Handy angelegt hast\n• entsperren mit eigener PIN, mit Windows Hello oder Touch ID\n• sich nach 15 Minuten von selbst sperren\n\nWas sie bewusst nicht kann:\n• Sie kann nur lesen. Neue Passwörter legst du am Handy an, ändern und löschen auch.\n• Sie schickt nichts an uns. Was du ausfüllst, bleibt auf deinem Gerät und auf der Seite, auf der du dich anmeldest.\n\nWarum „alle Webseiten lesen“? Damit die Erweiterung merkt, wenn du in ein Anmeldefeld klickst, und dir dort deinen passenden Eintrag anbieten kann. Sie liest die Seite nur an dem Feld, in das du klickst, und sendet nichts davon weiter.\n\nDu brauchst dafür die Aregoland-App auf deinem Handy.\n\nMit KI erstellt.",
+      "searchTerms": [
+        "Passwort-Manager",
+        "Passwörter",
+        "2FA",
+        "Passkey",
+        "Automatisch ausfüllen",
+        "Tresor",
+        "Aregoland"
+      ],
+      "logo300": "extension/store/images/logo-300.png",
+      "promoTile440x280": "extension/store/images/kachel-440x280.png",
+      "screenshots1280x800": [
+        "extension/store/images/screenshot-1-fenster.png",
+        "extension/store/images/screenshot-2-ausfuellen.png",
+        "extension/store/images/screenshot-3-code.png",
+        "extension/store/images/screenshot-4-passkey.png",
+        "extension/store/images/screenshot-5-verbinden.png"
+      ]
+    },
+    "en": {
+      "shortDescription": "Fill in passwords, 2FA codes and passkeys from your Aregoland vault on your PC. Read-only, nothing is sent to us.",
+      "description": "Aregoland Tresor brings the vault from the Aregoland app on your phone to the browser on your PC.\n\nYou connect the extension to your phone once: scan a code, set your own PIN. From then on it receives your vault entries from your own devices.\n\nWhat it does:\n• fills in user name and password at the login field, with one click into the field or from the extension window\n• shows 2FA codes and puts them into the code field\n• signs you in with passkeys you created on your phone\n• unlocks with your own PIN, Windows Hello or Touch ID\n• locks itself after 15 minutes\n\nWhat it deliberately does not do:\n• It can only read. New passwords are added on your phone, and that is also where you change or delete them.\n• It sends nothing to us. What you fill in stays on your device and on the site you sign in to.\n\nWhy \"read all websites\"? So the extension notices when you click into a login field and can offer your matching entry right there. It reads the page only at the field you click and passes nothing on.\n\nYou need the Aregoland app on your phone.\n\nMade with AI.",
+      "searchTerms": [
+        "password manager",
+        "passwords",
+        "2FA",
+        "passkey",
+        "autofill",
+        "vault",
+        "Aregoland"
+      ],
+      "logo300": "extension/store/images/logo-300.png",
+      "promoTile440x280": "extension/store/images/kachel-440x280.png",
+      "screenshots1280x800": [
+        "extension/store/images/screenshot-1-fenster.png",
+        "extension/store/images/screenshot-2-ausfuellen.png",
+        "extension/store/images/screenshot-3-code.png",
+        "extension/store/images/screenshot-4-passkey.png",
+        "extension/store/images/screenshot-5-verbinden.png"
+      ],
+      "_note": "The pictures carry German captions."
+    }
+  }
+}

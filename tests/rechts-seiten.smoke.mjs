@@ -149,6 +149,10 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
   for (const k of ['officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  // 597dh: the vault and the browser extension — the store listings point here.
+  pruefe(html.includes(de.officialPrivacyS6P3), 'datenschutz.html carries officialPrivacyS6P3 word for word');
+  pruefe(['Tresor', 'Browser-Erweiterung', 'Ende-zu-Ende', 'schickt sie nichts'].every((w) => de.officialPrivacyS6P3.includes(w)),
+    '§6 names the vault, the extension, end-to-end and that the extension sends nothing from the page');
   // 3401: the house's storage provider, and that nothing loads before a tap.
   pruefe(html.includes(de.officialPrivacyS7P3), 'datenschutz.html carries officialPrivacyS7P3 word for word');
   pruefe(['Speicher-Anbieter', 'antippst', 'IP-Adresse'].every((w) => de.officialPrivacyS7P3.includes(w)),

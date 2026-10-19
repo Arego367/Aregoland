@@ -56,5 +56,9 @@ permissions = [
     "allow-set-autofill-items",
     "allow-autofill-status",
     "allow-open-autofill-settings",
+    "allow-set-passkeys",
+    "allow-take-new-passkeys",
+    "allow-passkey-status",
+    "allow-open-passkey-settings",
     "allow-set-full-brightness",
 ]

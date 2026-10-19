@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult,
     MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::Error;
@@ -279,6 +279,23 @@ impl<R: Runtime> AregolandNative<R> {
     }
 
     pub fn open_autofill_settings(&self) -> crate::Result<bool> {
+        Ok(false)
+    }
+
+    // 597cw: the passkey provider is Android's; on the PC the extension signs (597cv).
+    pub fn set_passkeys(&self, _items_json: String, _wipe: bool) -> crate::Result<AutofillStoreResult> {
+        Ok(AutofillStoreResult { stored: false, error: String::new() })
+    }
+
+    pub fn take_new_passkeys(&self) -> crate::Result<NewPasskeys> {
+        Ok(NewPasskeys::default())
+    }
+
+    pub fn passkey_status(&self) -> crate::Result<AutofillStatus> {
+        Ok(AutofillStatus::default())
+    }
+
+    pub fn open_passkey_settings(&self) -> crate::Result<bool> {
         Ok(false)
     }
 

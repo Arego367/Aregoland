@@ -389,7 +389,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ListFilter>("all");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"autofill" | "filter" | null>(null);
+  const [settingsSection, setSettingsSection] = useState<"autofill" | "passkeys" | "filter" | null>(null);
   const [ownFilters, setOwnFilters] = useState<VaultFilter[]>(() => loadVaultFilters());
   const [filterMenu, setFilterMenu] = useState(() => loadFilterMenu());
   const [passkeys, setPasskeys] = useState<VaultPasskey[]>(() => loadPasskeys());
@@ -739,6 +739,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
           entries={entries}
           cards={cards}
           autofill={autofillAvailable}
+          passkeys={autofill !== null}
           section={settingsSection}
           onClose={() => setSettingsSection(null)}
         />

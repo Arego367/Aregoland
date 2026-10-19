@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Smartphone, TriangleAlert } from "lucide-react";
+import { Check, Fingerprint, Smartphone, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -7,9 +7,11 @@ import CollapsibleSection from "../CollapsibleSection";
 import NoticeBox from "../NoticeBox";
 import SectionTile from "../SectionTile";
 import LetterTile from "./LetterTile";
-import { nativeOpenAutofillSettings } from "@/app/lib/native/bridge";
+import { nativeOpenAutofillSettings, nativeOpenPasskeySettings } from "@/app/lib/native/bridge";
 import { lastAutofillStore, pushAutofillItems } from "@/app/lib/passwords/autofill-sync";
 import { useAutofillStatus } from "@/app/hooks/use-autofill-status";
+import { usePasskeyStatus } from "@/app/hooks/use-passkey-status";
+import { lastPasskeyStore, syncPasskeyCopy } from "@/app/lib/passwords/passkey-sync";
 import { isChromeAutofillTicked, setChromeAutofillTicked } from "@/app/lib/passwords/autofill-prefs";
 import type { PasswordEntry } from "@/app/lib/passwords/entries";
 import type { VaultCardItem } from "@/app/lib/passwords/cards";
@@ -19,12 +21,18 @@ import { FilterSection } from "./FilterSettings";
 /**
  * „Tresor-Einstellungen" (`Tresor-597.html` 9; since 597cl on every device, opened
  * by the gear in the vault's bar): one card open at a time (0.1.61) —
- * „Automatisch ausfüllen", Android only, and „Filter" (`FilterSettings.tsx`).
+ * „Automatisch ausfüllen" and „Passkeys" (597cw), Android only, and „Filter"
+ * (`FilterSettings.tsx`).
  *
  * „Automatisch ausfüllen": Step 1 ticks itself (Android tells
  * whether Aregoland is the chosen service); step 2 the person ticks, because
  * the app cannot see Chrome's setting; step 3 shows how a row looks.
+ *
+ * „Passkeys": one step that ticks itself (Android tells whether Aregoland is a
+ * chosen passkey provider); below Android 14 only why it does not go.
  */
+
+type Section = "autofill" | "passkeys" | "filter";
 
 function Step({ n, done, title, children }: { n: number; done: boolean; title: string; children: React.ReactNode }) {
   return (
@@ -47,6 +55,7 @@ export default function AutofillSettingsSheet({
   entries,
   cards = [],
   autofill = true,
+  passkeys = false,
   section,
   onClose,
 }: {
@@ -54,13 +63,16 @@ export default function AutofillSettingsSheet({
   cards?: VaultCardItem[];
   /** The card „Automatisch ausfüllen" — only in the Android shell. */
   autofill?: boolean;
+  /** The card „Passkeys" — only in the Android shell. */
+  passkeys?: boolean;
   /** The card open at the start; default the first one there is. */
-  section?: "autofill" | "filter";
+  section?: Section;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const status = useAutofillStatus();
-  const [openSection, setOpenSection] = useState<"autofill" | "filter" | null>(section ?? (autofill ? "autofill" : "filter"));
+  const passkeyStatus = usePasskeyStatus();
+  const [openSection, setOpenSection] = useState<Section | null>(section ?? (autofill ? "autofill" : passkeys ? "passkeys" : "filter"));
   const open = openSection === "autofill";
   const setOpen = (fn: (v: boolean) => boolean) => setOpenSection(fn(open) ? "autofill" : null);
   const [filters, setFilters] = useState(() => loadVaultFilters());
@@ -90,6 +102,15 @@ export default function AutofillSettingsSheet({
   useEffect(() => {
     if (status?.screenLock && stored?.error === "autofill_no_screen_lock") void pushAutofillItems();
   }, [status?.screenLock, stored?.error]);
+
+  const passkeyStored = lastPasskeyStore();
+  const providerOn = !!passkeyStatus?.enabled;
+  const providerTooOld = !!passkeyStatus && !passkeyStatus.supported;
+  const providerNoLock = passkeyStatus ? !passkeyStatus.screenLock || passkeyStored?.error === "autofill_no_screen_lock" : false;
+  const providerSummary = providerTooOld ? t("passwords.passkeyProviderTooOld") : providerOn ? t("passwords.passkeyProviderOn") : t("passwords.passkeyProviderOff");
+  useEffect(() => {
+    if (passkeyStatus?.screenLock && passkeyStored?.error === "autofill_no_screen_lock") void syncPasskeyCopy();
+  }, [passkeyStatus?.screenLock, passkeyStored?.error]);
 
   return (
     <FullScreenDialog open onClose={onClose} title={t("passwords.settingsTitle")}>
@@ -153,6 +174,40 @@ export default function AutofillSettingsSheet({
             <p className="text-xs text-fg-muted">{t("passwords.autofillOnlyWithAddress")}</p>
           </div>
         </CollapsibleSection>
+        )}
+        {passkeys && (
+          <CollapsibleSection
+            variant="card"
+            title={t("passwords.passkeyProviderTitle")}
+            subtitle={providerSummary}
+            leading={<SectionTile icon={Fingerprint} tone="violet" />}
+            isOpen={openSection === "passkeys"}
+            onToggle={() => setOpenSection((s) => (s === "passkeys" ? null : "passkeys"))}
+          >
+            <div className="p-3 space-y-4">
+              <p className="text-xs text-fg-muted">{t("passwords.passkeyProviderIntro")}</p>
+              {providerTooOld ? (
+                <NoticeBox tone="info">{t("passwords.passkeyProviderTooOldText")}</NoticeBox>
+              ) : (
+                <>
+                  {providerNoLock && (
+                    <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                      {t("passwords.passkeyProviderNoScreenLock")}
+                    </NoticeBox>
+                  )}
+                  <Step n={1} done={providerOn} title={t("passwords.passkeyProviderStep")}>
+                    <p className="text-xs text-fg-muted">{providerOn ? t("passwords.passkeyProviderStepDone") : t("passwords.passkeyProviderStepTodo")}</p>
+                    {!providerOn && (
+                      <Button size="sm" onClick={() => void nativeOpenPasskeySettings()}>
+                        {t("passwords.autofillOpenAndroid")}
+                      </Button>
+                    )}
+                  </Step>
+                  <p className="text-xs text-fg-muted">{t("passwords.passkeyProviderOnlyBrowsers")}</p>
+                </>
+              )}
+            </div>
+          </CollapsibleSection>
         )}
         <FilterSection
           entries={entries}

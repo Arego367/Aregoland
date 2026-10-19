@@ -771,10 +771,11 @@ fn desktop_present_window(app: tauri::AppHandle) -> bool {
 /// Aufgabe 493: the shell updater. 3424: a seat's check build never takes an
 /// update — the live release is a different build with a higher version, and
 /// it replaced the AppImage under test in place (run 10840 → v0.0.53 of 25.09).
+/// 597dg: nor does the Store package — the Store updates it.
 #[cfg(desktop)]
 fn shell_updater<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
     let builder = tauri_plugin_updater::Builder::new();
-    if ota_assets::CHECK_BUILD {
+    if ota_assets::CHECK_BUILD || ota_assets::STORE_BUILD {
         builder.default_version_comparator(|_, _| false).build()
     } else {
         builder.build()

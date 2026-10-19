@@ -11,7 +11,7 @@ use tauri::{
 };
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
     LocationFix, MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
@@ -52,6 +52,14 @@ struct SetNotifPrefsPayload {
 #[serde(rename_all = "camelCase")]
 struct AutofillItemsPayload {
     items_json: String,
+}
+
+// 597cw: the vault's passkeys for the passkey provider.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PasskeysPayload {
+    items_json: String,
+    wipe: bool,
 }
 
 // 597ay: the show view's light.
@@ -519,6 +527,28 @@ impl<R: Runtime> AregolandNative<R> {
 
     pub fn open_autofill_settings(&self) -> crate::Result<bool> {
         let r: BoolResult = self.0.run_mobile_plugin("openAutofillSettings", ())?;
+        Ok(r.value)
+    }
+
+    // ── 597cw: passkey provider ─────────────────────────────────────────────
+
+    pub fn set_passkeys(&self, items_json: String, wipe: bool) -> crate::Result<AutofillStoreResult> {
+        let r: AutofillStoreResult = self.0.run_mobile_plugin("setPasskeys", PasskeysPayload { items_json, wipe })?;
+        Ok(r)
+    }
+
+    pub fn take_new_passkeys(&self) -> crate::Result<NewPasskeys> {
+        let r: NewPasskeys = self.0.run_mobile_plugin("takeNewPasskeys", ())?;
+        Ok(r)
+    }
+
+    pub fn passkey_status(&self) -> crate::Result<AutofillStatus> {
+        let r: AutofillStatus = self.0.run_mobile_plugin("passkeyStatus", ())?;
+        Ok(r)
+    }
+
+    pub fn open_passkey_settings(&self) -> crate::Result<bool> {
+        let r: BoolResult = self.0.run_mobile_plugin("openPasskeySettings", ())?;
         Ok(r.value)
     }
 

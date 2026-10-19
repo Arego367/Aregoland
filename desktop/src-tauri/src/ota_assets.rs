@@ -38,6 +38,14 @@ pub(crate) const ACTIVE_PTR: &str = "active";
 /// takes a shell update (lib.rs). Release builds never set the variable.
 pub(crate) const CHECK_BUILD: bool = matches!(option_env!("AREGOLAND_CHECK_BUILD"), Some(v) if !v.is_empty());
 
+/// 597dg: the Microsoft Store package (MSIX, `scripts/build-msix.ts`; the
+/// seat build's kind `msix` sets AREGOLAND_STORE_BUILD at compile time). The
+/// Store updates the shell, so it never takes a shell update of its own
+/// (lib.rs), and autostart is the package's startup task instead of the
+/// registry Run key (background.rs). The content bundle (OTA) stays as in
+/// every build — it is the app's web content, not the shell.
+pub(crate) const STORE_BUILD: bool = matches!(option_env!("AREGOLAND_STORE_BUILD"), Some(v) if !v.is_empty());
+
 /// 2912y: name of the OTA version folder THIS session is pinned to (set once in
 /// `setup`, unset = the session serves only the embedded bundle). The
 /// downloader must never delete or replace this folder while the process runs

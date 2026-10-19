@@ -790,6 +790,12 @@ log "Ausfuell-Logik pruefen (2FA-Codes, Seiten-Zuordnung)…"
 ( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAusfuellLogik ) \
   || fail "Pruefung der Ausfuell-Logik fehlgeschlagen — falsche 2FA-Codes oder Passwoerter fuer fremde Seiten. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
 
+# 597cw: the passkey bytes against the vectors the app shares (a phone passkey
+# must sign as the extension does, and a look-alike site must get nothing).
+log "Passkey-Logik pruefen (authData, Signatur, rpId-Regel)…"
+( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefePasskeyLogik ) \
+  || fail "Pruefung der Passkey-Logik fehlgeschlagen — Passkeys vom Handy wuerden am PC nicht passen oder fremde Seiten bedienen. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+
 # Step 5c — the build must not have rewritten Cargo.lock (cover sheet 2177).
 # Gradle starts cargo itself, no `--locked` reaches it; this is the check.
 "${REPO_ROOT}/desktop/cargo-lock-check.sh" after

@@ -125,6 +125,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::set_autofill_items,
             commands::autofill_status,
             commands::open_autofill_settings,
+            commands::set_passkeys,
+            commands::take_new_passkeys,
+            commands::passkey_status,
+            commands::open_passkey_settings,
             commands::set_full_brightness,
         ])
         .setup(|app, api| {

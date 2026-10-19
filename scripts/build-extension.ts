@@ -64,7 +64,9 @@ for (const browser of browsers) {
   const zip = new ZipWriter(new Date());
   for (const f of files(dir).sort()) zip.addFile(relative(dir, f).split("\\").join("/"), new Uint8Array(readFileSync(f)));
   const blob = zip.finish();
-  const target = join(OUT, `aregoland-tresor-${browser}-${version}${server === "dev" ? "-dev" : ""}.zip`);
+  // 597dh: a test build (host access everywhere) is named so — it must never reach a store.
+  const testHosts = process.env.AREGOLAND_EXTENSION_TEST_HOSTS === "1";
+  const target = join(OUT, `aregoland-tresor-${browser}-${version}${server === "dev" ? "-dev" : ""}${testHosts ? "-test" : ""}.zip`);
   writeFileSync(target, new Uint8Array(await blob.arrayBuffer()));
   console.log(`[extension] ${relative(ROOT, target)}`);
 }

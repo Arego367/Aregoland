@@ -224,8 +224,9 @@ export async function wipeLocalAccount(): Promise<boolean> {
   // 2944d #3: Erinnerungs-Plan + Wecker und Widget-Schnappschuss der Hülle
   // (beide mit Titeln) räumen — sonst klingelt/zeigt das gelöschte Konto weiter.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
-  // 597j: the autofill service's sealed copy of the vault lies outside the WebView storage too.
+  // 597j/597cw: the autofill service's and the passkey provider's sealed copies lie outside the WebView storage too.
   try { await (await import('@/app/lib/passwords/autofill-sync')).wipeAutofillCopy(); } catch {}
+  try { await (await import('@/app/lib/passwords/passkey-sync')).wipePasskeyCopy(); } catch {}
   // The weather widget's own copy of the location (native prefs) goes too —
   // otherwise it keeps the city and polls Open-Meteo for it.
   try { nativeSetWeatherWidgetLocation(''); } catch {}
@@ -371,8 +372,9 @@ export async function wipeLocalCacheKeepIdentity(): Promise<boolean> {
   const mirrorsCleared = await clearNativeMirrors();
   // 2944d #3: wie beim Voll-Reset — die Abschriften in der Hülle gehen mit.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
-  // 597j: the autofill service's sealed copy of the vault lies outside the WebView storage too.
+  // 597j/597cw: the autofill service's and the passkey provider's sealed copies lie outside the WebView storage too.
   try { await (await import('@/app/lib/passwords/autofill-sync')).wipeAutofillCopy(); } catch {}
+  try { await (await import('@/app/lib/passwords/passkey-sync')).wipePasskeyCopy(); } catch {}
   // The home-screen widget keeps its own copy of the active weather location
   // (native prefs) and would go on fetching for it — the list goes below.
   try { nativeSetWeatherWidgetLocation(''); } catch {}

@@ -38,7 +38,7 @@ on:
         required: true
         type: string
       kinds:
-        description: 'comma list of rust, android, shell, windows, linux'
+        description: 'comma list of rust, android, shell, windows, msix, linux'
         required: true
         type: string
 

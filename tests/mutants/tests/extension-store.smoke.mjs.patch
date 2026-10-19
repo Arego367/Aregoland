@@ -1,0 +1,10 @@
+--- a/extension/store/listing.json
++++ b/extension/store/listing.json
+@@ -15,7 +15,6 @@
+     "alarms": "Locks the vault after 15 minutes without use and wakes the connection to the person's own devices.",
+     "offscreen": "The connection to the person's own devices runs over WebRTC, which needs a page; the offscreen document hosts it (Chromium only).",
+     "activeTab": "„Ausfüllen“ in the extension's window writes user name and password into the tab that is open when the person clicks the toolbar button — only there, only then.",
+-    "scripting": "Used with activeTab to put the picked login into that tab's login fields.",
+     "contentScriptsAllSites": "The fill card: when the person clicks into a login or 2FA-code field on any website, a small card under the field offers the matching entries of the vault. To see such a field the content script must stand on every page; it reads only the field the person clicked (type, name, autocomplete) and the page's address to find matching entries, and sends nothing from the page to us or anyone. A second script in the page's own world answers passkey sign-ins (navigator.credentials) from the vault when the person agrees; otherwise the browser's own dialog takes over."
+   },
+   "dataUsage": {
