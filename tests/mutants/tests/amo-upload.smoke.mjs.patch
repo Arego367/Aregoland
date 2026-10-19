@@ -1,7 +1,7 @@
 --- a/scripts/amo-upload.ts
 +++ b/scripts/amo-upload.ts
-@@ -58,7 +58,7 @@
-     name: Object.fromEntries(Object.keys(listing.listing).map((lang) => [lang, listing.name])),
+@@ -67,7 +67,7 @@
+     name: Object.fromEntries(Object.keys(listing.listing).map((lang) => [amoLocale(lang), listing.name])),
      summary: tr((l) => l.shortDescription),
      description: tr((l) => l.description),
 -    categories: { firefox: ["privacy-security"] },

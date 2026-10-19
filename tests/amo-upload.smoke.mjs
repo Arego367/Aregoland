@@ -31,7 +31,8 @@ ok(A.amoJwt("i", "k").split(".")[1] !== A.amoJwt("i", "k").split(".")[1], "every
 
 const listing = JSON.parse(readFileSync(new URL("../extension/store/listing.json", import.meta.url), "utf8"));
 const body = A.addonCreateBody(listing, "uuid-1", "all-rights-reserved");
-ok(body.default_locale === "de" && body.name.de === "Aregoland Tresor" && body.name.en === "Aregoland Tresor", "name per language");
+ok(body.default_locale === "de" && body.name.de === "Aregoland Tresor" && body.name["en-US"] === "Aregoland Tresor", "name per language");
+ok(["name", "summary", "description"].every((f) => Object.keys(body[f]).every((k) => k === "de" || k === "en-US")), "only locales AMO takes: de, en-US — never bare en (refused at the first press, 597ea)");
 ok(Object.values(body.summary).every((t) => t.length > 0 && t.length <= 250), "summary per language, ≤ 250 characters");
 ok(Object.values(body.description).every((t) => t.length >= 250), "description per language");
 ok(JSON.stringify(body.categories) === JSON.stringify({ firefox: ["privacy-security"] }), "categories as AMO v5 wants them");

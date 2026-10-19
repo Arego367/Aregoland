@@ -49,13 +49,22 @@ interface Listing {
   listing: Record<string, { shortDescription: string; description: string }>;
 }
 
+/**
+ * The listing's language → AMO's locale code. AMO takes Mozilla's locales:
+ * `de` as is, but English only as `en-US`/`en-GB` (`en` alone is refused —
+ * the first press, 597ea).
+ */
+export function amoLocale(lang: string): string {
+  return lang === "en" ? "en-US" : lang;
+}
+
 /** The body of „create the add-on" — everything AMO needs for a listed add-on. */
 export function addonCreateBody(listing: Listing, uploadUuid: string, license: string): Record<string, unknown> {
   const tr = (pick: (l: { shortDescription: string; description: string }) => string) =>
-    Object.fromEntries(Object.entries(listing.listing).map(([lang, l]) => [lang, pick(l)]));
+    Object.fromEntries(Object.entries(listing.listing).map(([lang, l]) => [amoLocale(lang), pick(l)]));
   return {
     default_locale: "de",
-    name: Object.fromEntries(Object.keys(listing.listing).map((lang) => [lang, listing.name])),
+    name: Object.fromEntries(Object.keys(listing.listing).map((lang) => [amoLocale(lang), listing.name])),
     summary: tr((l) => l.shortDescription),
     description: tr((l) => l.description),
     categories: { firefox: ["privacy-security"] },
