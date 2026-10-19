@@ -81,13 +81,22 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink, signDeviceConfirm,
+  makeIdentity as makeIdentityRaw, online, signEudiRegister, signIdentityLink, signIdentityUnlink, signDeviceConfirm,
   signIdentitySeparate, signChildLink, signChildAccountAnchor,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const { subtle } = webcrypto;
+
+// 3404o: every identity of this run by id — the contact-request probe below
+// signs in as the TARGET to see whether a request reached it.
+const knownIds = new Map();
+async function makeIdentity(...args) {
+  const id = await makeIdentityRaw(...args);
+  knownIds.set(id.id, id);
+  return id;
+}
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('eudi-anchor-ban-lock-smoke.db');
 const TEST_PORT = await smokePort();
@@ -176,7 +185,7 @@ async function revokeContactBan(blocker, targetId) {
   });
   return { status: r.status, data: await r.json().catch(() => ({})) };
 }
-async function sendContactRequest(sender, targetId) {
+async function postContactRequest(sender, targetId) {
   const ts = Date.now();
   const sig = await signCanonical(sender.priv, `contact-request|${sender.id}|${targetId}|${ts}`);
   const r = await fetch(`${BASE}/contact-request/${encodeURIComponent(targetId)}`, {
@@ -184,6 +193,34 @@ async function sendContactRequest(sender, targetId) {
     body: JSON.stringify({ payload: encodeSharePayload(sender), signature: sig, timestamp: ts }),
   });
   return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+/**
+ * 3404o: the server answers a blocked request exactly like a delivered one
+ * (202), so the block is read where it acts — at the target. The target signs
+ * in for the probe with strangers allowed (its own switch on, so only the block
+ * can hold the request), and counts the `contact_request` frames it gets.
+ * `status` keeps the meaning the checks below were written in: 202 = the
+ * request reached the target, 403 = it did not (blocked). A request the server
+ * itself refused for another reason (401, 429) passes its own status through.
+ */
+async function sendContactRequest(sender, targetId) {
+  const target = knownIds.get(targetId);
+  if (!target) throw new Error(`sendContactRequest: target ${targetId} unknown to the probe`);
+  const ws = await online(TEST_PORT, target);
+  withDb((raw) => raw.prepare(
+    `UPDATE user_auth SET accept_unknown_requests = 1, accept_unknown_chosen = 1 WHERE device_id = ?`,
+  ).run(targetId));
+  let reached = 0;
+  ws.on('message', (m) => { try { if (JSON.parse(m.toString()).type === 'contact_request') reached++; } catch { /* other frame */ } });
+  try {
+    const r = await postContactRequest(sender, targetId);
+    if (r.status !== 202) return r;
+    await new Promise((res) => setTimeout(res, 300));
+    return { status: reached > 0 ? 202 : 403, data: r.data };
+  } finally {
+    ws.close();
+    await new Promise((res) => setTimeout(res, 100));
+  }
 }
 async function setSpaceBan(founder, spaceId, targetId) {
   // 1286: bannen darf nur der Gründer, den der Server festhält — also erst die

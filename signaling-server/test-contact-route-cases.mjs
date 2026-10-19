@@ -129,8 +129,11 @@ export async function runContactRouteCases({ base, port, route, check, assertEq,
       bannedAnswer = await send(banned);
       await wait(300);
       if (route === 'contact-request') {
-        assertEq(bannedAnswer.status, 403, 'status');
-        assertEq(JSON.parse(bannedAnswer.body).error, 'requests_disabled', 'error');
+        // 3404o: a refused request answers like a delivered one — 202, no
+        // refusal word; only the target's line shows that nothing came.
+        assertEq(bannedAnswer.status, 202, 'status');
+        assertEq(JSON.parse(bannedAnswer.body).error, undefined, 'no refusal word');
+        assertEq(JSON.parse(bannedAnswer.body).buffered, false, 'buffered');
       } else {
         assertEq(bannedAnswer.status, 202, 'status');
         assertEq(JSON.parse(bannedAnswer.body).delivered, null, 'delivered: no answer');
