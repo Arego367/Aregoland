@@ -1,0 +1,102 @@
+name: Android — build, sign, publish (2980c)
+
+# THE ANDROID RELEASE ON ITS OWN ACCOUNTS (cover sheet 2980c, plan 2650m 6.7.1;
+# the Tauri shell eu.aregoland.app, CEO 2980e).
+#
+#   * BUILD — on the runner of `build-android` (label `android`, no root, no
+#     key): desktop/android-release.sh builds APK and AAB UNSIGNED, with the
+#     shared toolchains under /mnt/HC_Volume_106260231/build (read-only) and
+#     its own caches and tree.
+#   * SIGN — each file over stdin to `sudo -u signer /usr/local/sbin/
+#     aregoland-sign android-apk|android-aab <commit>`; the answer is the signed
+#     file, and the door hands nothing out that is not signed by the known
+#     upload certificate.
+#   * RELEASE — to Forgejo with the release-only token in build-android's home.
+#   * PUBLISH — the signed AAB to `sudo -u publish-android /usr/local/sbin/
+#     aregoland-play-publish <commit> <code> <name>`: Play track `internal`,
+#     then the app server's receiver writes the native version the update
+#     notice reads. No Play key and no ssh key here.
+#
+# WHEN: a pushed tag android-v* (desktop/android-next-release.sh), or by hand.
+# android-release.yml (the root path) is by hand only since this file, kept as
+# the way back until 2650aa retires it.
+on:
+  push:
+    tags:
+      - 'android-v*'
+  workflow_dispatch:
+
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: android
+    # bound: the 60 min build (p95 30.6 min, see android-release.yml) + upload
+    timeout-minutes: 120
+    steps:
+      - name: Build, sign, release, publish
+        env:
+          COMMIT: ${{ github.sha }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit sha ('$COMMIT')"; exit 1; }
+          [[ "$TAG" =~ ^android-v0\.0\.[0-9]+$ ]] || { echo "not an Android version tag: '$TAG' — start it from a tag android-v0.0.<n>"; exit 1; }
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          git fetch -q origin main
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules -e desktop/src-tauri/target
+          SHARED=/mnt/HC_Volume_106260231/build
+          export RUSTUP_HOME="$SHARED/rustup" CARGO_HOME="$HOME/.cargo" PATH="$SHARED/cargo/bin:$PATH"
+          export ANDROID_HOME="$SHARED/android-sdk"
+          export AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env"
+          echo "[android] building $TAG at $COMMIT as $(id -un)"
+          rc=0
+          CI=true AREGOLAND_ANDROID_FORMATS=aab,apk AREGOLAND_SIGNER=signer AREGOLAND_PUBLISHER=publish-android \
+            timeout -k 120s 3600s ./desktop/android-release.sh "$TAG" || rc=$?
+          if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+            echo "[build-timeout] Android build ran over 3600s without ending and was aborted — normally ~30 min; an emptied cache is the usual slow reason. Start it again."
+          fi
+          exit $rc
+
+      # As in android-release.yml: a red run opens (or comments on) one issue;
+      # CC reads it as a task to tester.
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          [ -n "$FORGEJO_TOKEN" ] || { echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."; exit 0; }
+          python3 - > "$RUNNER_TEMP/issue.json" <<'PYEOF'
+          import json, os
+          print(json.dumps({
+            "title": "[Android-Build-Failure] Aregoland Android release failed",
+            "id": "android-release/failed",
+            "body": (
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n"
+              f"**Tag/Ref:** `{os.environ['REF']}`\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n\n"
+              f"The Android release over build-android (android.yml, 2980c) failed: the "
+              f"build, the signing door, the Forgejo release or the publisher door. "
+              f"The run log names which and why (the doors write their reason).\n\n"
+              f"If the publisher says the AAB was published but the update notice did "
+              f"not move, the version is on Play — start the run again: the door sees "
+              f"the track already holds it and only hands the version on.\n\n"
+              f"If it is a PERMANENT Play error (rights/track/approval): do NOT blindly "
+              f"retry — step to: aras, to look in the Google Play Console (task 659).\n"
+            ),
+          }))
+          PYEOF
+          python3 "$HOME/workspace/Aregoland/.forgejo/scripts/report-failure.py" "$RUNNER_TEMP/issue.json" 2>/dev/null \
+            || curl -sk -X POST "$REPO_API" -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" -d @"$RUNNER_TEMP/issue.json" \
+            || true

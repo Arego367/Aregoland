@@ -43,6 +43,7 @@ ExecStart=/usr/bin/docker run \
     --env-file /srv/aregoland-dev/signaling.env \
     -e INSTANCE_ID=dev \
     -e VERSION_DATA_DIR=/srv/aregoland-meta \
+    -e NATIVE_VERSION_DIR=/srv/aregoland-meta \
     --memory=1g \
     --cpus=1.0 \
     --log-opt max-size=10m \

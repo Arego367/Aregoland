@@ -24,6 +24,14 @@ name: Build Aregoland Android
 # alten Hülle entfernt (Aufgabe 508p); der Name ist seit Deckblatt 1075 wieder
 # frei und hier bewusst übernommen, damit Android genauso heißt wie Desktop.
 # Builds startet man bewusst per Tag/Dispatch.
+#
+# 2980c: BY HAND ONLY. A pushed tag android-v* builds over android.yml (build
+# account build-android, signing account, publisher account; no root). This
+# root path stays as the way back until 2650aa retires it. Its Play upload
+# still moves the update notice in the old place only (the data volume), which
+# the units no longer read — after a release over this path, tell the receiver
+# by hand: run android.yml once for the same tag (the publisher sees the build
+# on the track and only hands the version on).
 on:
   workflow_dispatch:
     inputs:
@@ -32,9 +40,6 @@ on:
         required: false
         default: '620'
         type: string
-  push:
-    tags:
-      - 'android-v*'
 
 # Android-Builds (Gradle/Keystore) strikt serialisieren.
 concurrency:

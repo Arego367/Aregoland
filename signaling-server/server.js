@@ -203,10 +203,10 @@ const INSTANCE_ID = (process.env.INSTANCE_ID || 'prod').toLowerCase();
 const VERSION_CHANNEL = INSTANCE_ID === 'dev' ? 'test' : 'live';
 const VERSION_DATA_DIR = process.env.VERSION_DATA_DIR || '/home/node/app/data';
 const VERSION_MANIFEST_PATH = `${VERSION_DATA_DIR}/version-${INSTANCE_ID}.json`;
-// 2650bz — the native versions stay in the data volume (publish-native-version.sh
-// writes them there), even where the manifest comes from the receiver's meta
-// folder (VERSION_DATA_DIR, read-only): that folder holds only what the
-// receiver wrote.
+// 2650bz — the native versions have their own folder. Since 2980c the receiver
+// writes them too (the Android publisher's `native <code> <name>`), so both
+// units point NATIVE_VERSION_DIR at its meta folder, the same as
+// VERSION_DATA_DIR; without the variable it is the data volume.
 const NATIVE_VERSION_DIR = process.env.NATIVE_VERSION_DIR || '/home/node/app/data';
 const NATIVE_VERSION_PATH = `${NATIVE_VERSION_DIR}/native-version-${INSTANCE_ID}.json`;
 // 1261d: Known-Commits-Window pro Channel (eine sha pro Zeile, juengster oben).
