@@ -8129,7 +8129,20 @@
       "takeAndCheck": "Übernehmen und prüfen",
       "noRecipe": "Auf dieser Seite haben wir kein Rezept gefunden.",
       "badLink": "Das ist kein Link zu einer Webseite.",
-      "unreachable": "Die Seite ließ sich nicht laden."
+      "unreachable": "Die Seite ließ sich nicht laden.",
+      "photo": "Von einem Foto",
+      "photoHint": "Kochbuchseite, Zettel, Omas Karteikarte.",
+      "photoTake": "Foto aufnehmen",
+      "photoGallery": "Aus der Galerie wählen",
+      "photoStays": "Das Foto bleibt bei dir — gelesen wird auf diesem Gerät.",
+      "photoReading": "Wird gelesen … {{percent}} %",
+      "photoFound": "Erkannt: {{name}}",
+      "photoFoundNoName": "Rezept erkannt",
+      "photoCounts": "{{ingredients}} Zutaten · {{steps}} Schritte.",
+      "photoUncertain": "Handschrift wird manchmal falsch gelesen. Gelb markierte Mengen bitte prüfen.",
+      "photoNothing": "Auf dem Foto haben wir kein Rezept erkannt.",
+      "photoUnsupported": "Dieses Gerät kann keine Fotos lesen.",
+      "photoFailed": "Das Foto ließ sich nicht lesen."
     },
     "net": {
       "title": "Im Netz",
@@ -8145,7 +8158,9 @@
       "yours": "Bei dir",
       "taken": "„{{name}}“ steht jetzt bei deinen Rezepten.",
       "takeFailed": "Das Rezept ließ sich gerade nicht holen."
-    }
+    },
+    "formFromPhoto": "Vom Foto gelesen. Gelb markierte Mengen bitte prüfen.",
+    "formAmountCheck": "Unsicher gelesen — bitte prüfen"
   },
   "shopping": {
     "title": "Einkaufsliste",

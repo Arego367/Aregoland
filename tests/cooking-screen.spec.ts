@@ -84,6 +84,9 @@ test.describe('Kochen', () => {
     const h = host(page);
     await expect(h.getByText('Noch keine Rezepte.')).toBeVisible();
     await h.getByRole('button', { name: 'Rezept', exact: true }).click();
+    // In the browser „Rezept hinzufügen" offers Selbst schreiben and Von einem Foto — no link.
+    await expect(page.getByRole('dialog').getByText('Aus einem Link')).toHaveCount(0);
+    await page.getByRole('dialog').getByRole('button', { name: /Selbst schreiben/ }).click();
     const form = page.getByRole('dialog', { name: 'Neues Rezept' });
     await form.getByRole('button', { name: 'Rezept anlegen' }).click();
     await expect(form.getByText('Gib dem Rezept einen Namen.')).toBeVisible();
@@ -189,5 +192,31 @@ test.describe('Kochen', () => {
     await expect(h.getByText('Aus: Wikibooks-Kochbuch')).toBeVisible();
     await expect(h.getByText('· CC BY-SA 4.0')).toBeVisible();
     await expect(h.getByText('800 g')).toBeVisible();
+  });
+
+  test('Von einem Foto: auf dem Gerät gelesen, Formular gefüllt', async ({ page }) => {
+    test.setTimeout(120_000);
+    await mount(page, { empty: true });
+    const h = host(page);
+    const png = await page.evaluate(async () => {
+      const m = await import('/tests/photo-text.mount.ts');
+      const blob = await m.cardImage(['Linsensuppe', 'Zutaten', '250 g Linsen', '1 l Brühe', 'Zubereitung', '1. Linsen waschen.', '2. In der Brühe kochen.']);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (const b of bytes) bin += String.fromCharCode(b);
+      return btoa(bin);
+    });
+    await h.getByRole('button', { name: 'Rezept', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Von einem Foto/ }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Das Foto bleibt bei dir — gelesen wird auf diesem Gerät.')).toBeVisible();
+    await sheet.locator('input[type=file]:not([capture])').setInputFiles({ name: 'karte.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect(sheet.getByText('Erkannt: Linsensuppe')).toBeVisible({ timeout: 60_000 });
+    await expect(sheet.getByText('2 Zutaten · 2 Schritte.')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Übernehmen und prüfen' }).click();
+    const form = page.getByRole('dialog', { name: 'Neues Rezept' });
+    await expect(form.getByLabel('Name')).toHaveValue('Linsensuppe');
+    await expect(form.getByLabel('Zutat 1')).toHaveValue('Linsen');
+    await expect(form.getByLabel('Zubereitung')).toHaveValue('Linsen waschen.\nIn der Brühe kochen.');
   });
 });

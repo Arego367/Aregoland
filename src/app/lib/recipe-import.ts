@@ -27,7 +27,8 @@ export interface ImportedRecipe {
   servings?: number;
   /** Sort ids the source states plainly (Wikibooks: „Vegetarisch = Ja/Vegan"). */
   sorts?: string[];
-  source: RecipeSource;
+  /** Missing for a recipe read from the person's own photo — it is theirs. */
+  source?: RecipeSource;
 }
 
 // ── Ingredient lines ─────────────────────────────────────────────────────────

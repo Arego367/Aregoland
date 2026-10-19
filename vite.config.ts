@@ -3,6 +3,7 @@ import path from 'path'
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
+import { createRequire } from 'module'
 // Die oeffentliche Seite /al-id-regeln entsteht aus der Bedienungs-Hilfe.
 // Eigenes Modul, damit der Pruef-Lauf denselben Weg messen kann wie der Bau.
 import * as AL_ID_REGELN from './scripts/al-id-regeln-seite.mjs'
@@ -1086,6 +1087,47 @@ function groessteDateiImBau(ordner: string): number {
  * Dateien schon im Ordner und die App würde die öffentliche Seite mit
  * einlagern — Ballast auf jedem Gerät, für eine Seite, die die App nie öffnet.
  */
+/**
+ * „Text aus einem Foto lesen" (0 App Module.md 0.1.108, `src/app/lib/photo-text.ts`):
+ * the three files Tesseract.js needs come from OUR origin under `/ocr/`, never
+ * from its default CDN — no request about a person's photo leaves for anyone.
+ * Copied out of `node_modules` (no binary in git), served the same way by the
+ * dev server. Only the SIMD + LSTM core (every WebView the app supports has
+ * SIMD) and the compact German data (`4.0.0_best_int`). They are loaded only
+ * when someone reads a photo and are kept out of the precache (`globIgnores`).
+ */
+const FOTO_TEXT_DATEIEN: Record<string, string> = (() => {
+  const req = createRequire(import.meta.url)
+  const tess = path.dirname(req.resolve('tesseract.js/package.json'))
+  const core = path.dirname(createRequire(path.join(tess, 'package.json')).resolve('tesseract.js-core/package.json'))
+  const deu = path.dirname(req.resolve('@tesseract.js-data/deu/package.json'))
+  return {
+    'worker.min.js': path.join(tess, 'dist', 'worker.min.js'),
+    'tesseract-core-simd-lstm.wasm.js': path.join(core, 'tesseract-core-simd-lstm.wasm.js'),
+    'deu.traineddata.gz': path.join(deu, '4.0.0_best_int', 'deu.traineddata.gz'),
+  }
+})()
+
+function fotoTextDateienPlugin(): Plugin {
+  return {
+    name: 'aregoland-foto-text-dateien',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/ocr\/([^/?#]+)/.exec(req.url ?? '')
+        const datei = m ? FOTO_TEXT_DATEIEN[m[1]] : undefined
+        if (!datei) return next()
+        res.setHeader('Content-Type', m![1].endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
+        res.end(readFileSync(datei))
+      })
+    },
+    generateBundle() {
+      for (const [name, datei] of Object.entries(FOTO_TEXT_DATEIEN)) {
+        this.emitFile({ type: 'asset', fileName: `ocr/${name}`, source: readFileSync(datei) })
+      }
+    },
+  }
+}
+
 function oeffentlicheSeiteBauenPlugin(): Plugin {
   let outDir = '';
   let root = '';
@@ -1636,6 +1678,8 @@ export default defineConfig(({ command }) => ({
           // kam keine Erinnerung bei geschlossener App.
           '404.html',
           '**/locale-*.js',
+          // 0.1.108: the photo-text engine (~5 MB) loads only when a photo is read.
+          'ocr/**',
           'pwa-512x512.png', 'maskable-512x512.png',
           'og-image.jpg', 'twitter-card.jpg',
         ],
@@ -1654,6 +1698,7 @@ export default defineConfig(({ command }) => ({
       },
     }),
     oeffentlicheSeiteBauenPlugin(),
+    fotoTextDateienPlugin(),
   ],
   resolve: {
     alias: {

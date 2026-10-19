@@ -174,6 +174,19 @@ const own = r("own", {}); const net = r("net", { source: { name: "Wikibooks-Koch
 ok(recipeFits(own, f({ origin: "own" }), []) && !recipeFits(net, f({ origin: "own" }), []) && recipeFits(net, f({ origin: "net" }), []) && !recipeFits(own, f({ origin: "net" }), []), "filter origin: own vs from the net");
 ok(loadCookingSettings().sources.wikibooks === true, "Wikibooks source on by default");
 
+console.log("photo: text → recipe");
+const rft = await import("../src/app/lib/recipe-from-text.ts");
+const L = (text, conf = 90) => ({ text, confidence: conf, words: text.split(" ").map((w) => ({ text: w, confidence: conf })) });
+const card = { text: "", lines: [L("Omas Apfelkuchen"), L("Zutaten"), L("200 g Mehl"), { ...L("3 Eier"), words: [{ text: "3", confidence: 41 }, { text: "Eier", confidence: 90 }] }, L("- 1 Prise Salz"), L("Zubereitung"), L("1. Alles verrühren."), L("2. Backen bei 180 Grad"), L("bis goldbraun.")] };
+const pr = rft.recipeFromPhotoText(card);
+ok(pr.name === "Omas Apfelkuchen", "photo: first non-amount line is the name");
+ok(eq(pr.ingredients.map((i) => [i.amount, i.name]), [["200 g", "Mehl"], ["3", "Eier"], ["1 Prise", "Salz"]]), "photo: ingredients under „Zutaten\", list marks dropped");
+ok(eq(pr.steps, ["Alles verrühren.", "Backen bei 180 Grad bis goldbraun."]), "photo: numbered steps, wrapped lines joined");
+ok(pr.uncertainIds.length === 1 && pr.uncertainIds[0] === pr.ingredients[1].id, "photo: the amount read at 41 % is marked uncertain");
+const plain = rft.recipeFromPhotoText({ text: "", lines: [L("Linsensuppe"), L("250 g Linsen"), L("1 l Brühe"), L("Linsen waschen und in der Brühe weich kochen. Dann würzen.")] });
+ok(eq(plain.ingredients.map((i) => i.name), ["Linsen", "Brühe"]) && eq(plain.steps, ["Linsen waschen und in der Brühe weich kochen.", "Dann würzen."]), "photo without headings: amount lines, then sentences as steps");
+ok(rft.recipeFromPhotoText({ text: "", lines: [] }) === null, "photo with no text → null");
+
 if (failed) {
   console.error(`\n${failed} failed`);
   process.exit(1);

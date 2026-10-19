@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, ChevronRight, Download, Globe, Link2, Pencil, Settings } from "lucide-react";
+import { useRef, useState } from "react";
+import { AlertTriangle, Camera, Check, ChevronRight, Download, Globe, ImageIcon, Link2, Pencil, Settings } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle } from "./ui/AppDialog";
 import Button from "./Button";
@@ -18,6 +18,8 @@ import {
   type NetHit,
 } from "@/app/lib/recipe-import";
 import type { CookingSettings } from "@/app/lib/cooking-settings";
+import { readPhotoText } from "@/app/lib/photo-text";
+import { recipeFromPhotoText, type PhotoRecipe } from "@/app/lib/recipe-from-text";
 import type { Recipe } from "@/app/types";
 
 function ChoiceRow({ icon: Icon, title, hint, onClick }: { icon: typeof Pencil; title: string; hint: string; onClick: () => void }) {
@@ -37,15 +39,16 @@ function ChoiceRow({ icon: Icon, title, hint, onClick }: { icon: typeof Pencil; 
   );
 }
 
-/** „Rezept hinzufügen" (0.1.106): Selbst schreiben · Aus einem Link (native apps only). */
-export function AddRecipeSheet({ onSelf, onLink, onClose }: { onSelf: () => void; onLink: () => void; onClose: () => void }) {
+/** „Rezept hinzufügen" (0.1.106): Selbst schreiben · Aus einem Link (native apps only) · Von einem Foto. */
+export function AddRecipeSheet({ onSelf, onLink, onPhoto, onClose }: { onSelf: () => void; onLink?: () => void; onPhoto: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
       <div className="p-4 pt-2 space-y-2">
         <DialogTitle className="text-lg font-bold pb-1">{t("cooking.add.title")}</DialogTitle>
         <ChoiceRow icon={Pencil} title={t("cooking.add.self")} hint={t("cooking.add.selfHint")} onClick={onSelf} />
-        <ChoiceRow icon={Link2} title={t("cooking.add.link")} hint={t("cooking.add.linkHint")} onClick={onLink} />
+        {onLink && <ChoiceRow icon={Link2} title={t("cooking.add.link")} hint={t("cooking.add.linkHint")} onClick={onLink} />}
+        <ChoiceRow icon={Camera} title={t("cooking.add.photo")} hint={t("cooking.add.photoHint")} onClick={onPhoto} />
       </div>
     </BottomSheet>
   );
@@ -201,5 +204,73 @@ export function NetSearchBlock({ query, recipes, settings, onOpen, onChooseSourc
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * „Von einem Foto": a cookbook page, a note, a card — read on the device
+ * (`photo-text.ts`), never sent anywhere; then checked in the form.
+ */
+export function PhotoImportSheet({ onTake, onClose }: { onTake: (r: PhotoRecipe) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [found, setFound] = useState<PhotoRecipe | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    setFound(null);
+    setProgress(0);
+    try {
+      const text = await readPhotoText(file, { onProgress: (p) => setProgress(p) });
+      const r = recipeFromPhotoText(text);
+      if (!r) setError(t("cooking.add.photoNothing"));
+      else setFound(r);
+    } catch (e) {
+      setError(t(e instanceof Error && e.message === "photo_text_unsupported" ? "cooking.add.photoUnsupported" : "cooking.add.photoFailed"));
+    } finally {
+      setProgress(null);
+      if (cameraRef.current) cameraRef.current.value = "";
+      if (galleryRef.current) galleryRef.current.value = "";
+    }
+  };
+  const busy = progress !== null;
+  return (
+    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+      <div className="p-4 pt-2 space-y-3">
+        <DialogTitle className="text-lg font-bold">{t("cooking.add.photo")}</DialogTitle>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void read(e.target.files?.[0])} />
+        <input ref={galleryRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void read(e.target.files?.[0])} />
+        {found ? (
+          <>
+            <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>
+              <strong>{found.name ? t("cooking.add.photoFound", { name: found.name }) : t("cooking.add.photoFoundNoName")}</strong>
+              <span className="block">{t("cooking.add.photoCounts", { ingredients: found.ingredients.length, steps: found.steps.length })}</span>
+            </NoticeBox>
+            {found.uncertainIds.length > 0 && (
+              <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t("cooking.add.photoUncertain")}</NoticeBox>
+            )}
+            <Button block onClick={() => onTake(found)}>{t("cooking.add.takeAndCheck")}</Button>
+          </>
+        ) : (
+          <>
+            <Button block disabled={busy} onClick={() => cameraRef.current?.click()}>
+              <Camera size={16} aria-hidden="true" />
+              {t("cooking.add.photoTake")}
+            </Button>
+            <Button block variant="secondary" disabled={busy} onClick={() => galleryRef.current?.click()}>
+              <ImageIcon size={16} aria-hidden="true" />
+              {t("cooking.add.photoGallery")}
+            </Button>
+            <p className="text-xs text-fg-muted" aria-live="polite">
+              {busy ? t("cooking.add.photoReading", { percent: Math.round((progress ?? 0) * 100) }) : t("cooking.add.photoStays")}
+            </p>
+          </>
+        )}
+        <InlineError>{error}</InlineError>
+      </div>
+    </BottomSheet>
   );
 }

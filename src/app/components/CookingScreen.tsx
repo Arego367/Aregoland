@@ -10,7 +10,7 @@ import CookingRecipeForm, { type RecipeInput } from "./CookingRecipeForm";
 import CookingRecipePage from "./CookingRecipePage";
 import CookingMode from "./CookingMode";
 import CookingSettingsTab, { type CookingSettingsSection } from "./settings/CookingSettingsTab";
-import { AddRecipeSheet, LinkImportSheet, NetSearchBlock } from "./CookingImport";
+import { AddRecipeSheet, LinkImportSheet, NetSearchBlock, PhotoImportSheet } from "./CookingImport";
 import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import type { ImportedRecipe } from "@/app/lib/recipe-import";
 import { CookingFilterEditor, CookingFilterSheet } from "./CookingFilters";
@@ -53,7 +53,7 @@ interface CookingScreenProps {
   initialRecipeId?: string;
 }
 
-type Editing = { recipe: Recipe | null; prefill?: ImportedRecipe } | null;
+type Editing = { recipe: Recipe | null; prefill?: ImportedRecipe & { uncertainIds?: string[] } } | null;
 type FilterEditing = { filter: CookingFilter | null } | null;
 
 export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialView, initialRecipeId }: CookingScreenProps) {
@@ -76,6 +76,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   const [settingsOpen, setSettingsOpen] = useState<false | { section?: CookingSettingsSection }>(false);
   const [adding, setAdding] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   useEffect(() => {
     const reload = () => setRecipes(loadRecipes());
@@ -218,7 +219,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
             <span className="flex-1" />
             {view === "recipes" && (
             <>
-            <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => (isNativeHttpAvailable() ? setAdding(true) : setEditing({ recipe: null }))}>
+            <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => setAdding(true)}>
               <Plus size={15} aria-hidden="true" />
               {t("cooking.addRecipe")}
             </Button>
@@ -344,7 +345,14 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
         <AddRecipeSheet
           onClose={() => setAdding(false)}
           onSelf={() => { setAdding(false); setEditing({ recipe: null }); }}
-          onLink={() => { setAdding(false); setLinkOpen(true); }}
+          onLink={isNativeHttpAvailable() ? () => { setAdding(false); setLinkOpen(true); } : undefined}
+          onPhoto={() => { setAdding(false); setPhotoOpen(true); }}
+        />
+      )}
+      {photoOpen && (
+        <PhotoImportSheet
+          onClose={() => setPhotoOpen(false)}
+          onTake={(prefill) => { setPhotoOpen(false); setEditing({ recipe: null, prefill }); }}
         />
       )}
       {linkOpen && (

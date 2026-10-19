@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Globe, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Globe, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, FullScreenDialog } from "./ui/AppDialog";
 import Button from "./Button";
@@ -9,6 +9,7 @@ import MultiSelect from "./MultiSelect";
 import ChoicePills from "./ChoicePills";
 import AddEntryButton from "./AddEntryButton";
 import InlineError from "./InlineError";
+import NoticeBox from "./NoticeBox";
 import { showAppToast } from "@/app/lib/app-toast";
 import { makeImagePreview } from "@/app/lib/media-preview";
 import { localImageSrc } from "@/app/lib/safe-image-src";
@@ -30,7 +31,7 @@ const SERVING_CHOICES = ["1", "2", "3", "4", "5", "6"];
 interface CookingRecipeFormProps {
   recipe: Recipe | null;
   /** A new recipe read from a link or a collection — the form opens filled, the person checks it. */
-  prefill?: ImportedRecipe;
+  prefill?: ImportedRecipe & { uncertainIds?: string[] };
   settings: CookingSettings;
   onClose: () => void;
   /** `false` = the store refused it; the form stays open. */
@@ -58,6 +59,8 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
   );
   const [stepsText, setStepsText] = useState(() => (seed?.steps ?? []).join("\n"));
   const [shopFor, setShopFor] = useState<string | null>(null);
+  // „Von einem Foto": amounts read uncertainly stay marked until the person touches them.
+  const [uncertain, setUncertain] = useState<Set<string>>(() => new Set(prefill?.uncertainIds ?? []));
   const [newShop, setNewShop] = useState("");
   const [shopError, setShopError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -136,6 +139,9 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
   return (
     <FullScreenDialog open onClose={onClose} title={recipe ? t("cooking.formEditTitle") : t("cooking.formNewTitle")}>
       <div className="space-y-5 pb-4">
+        {uncertain.size > 0 && (
+          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t("cooking.formFromPhoto")}</NoticeBox>
+        )}
         {source && (
           <p className="flex items-center gap-1.5 text-xs text-fg-muted">
             <Globe size={12} aria-hidden="true" />
@@ -219,7 +225,7 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
         <div className="space-y-2">
           <p className="text-sm font-medium text-fg">{t("cooking.ingredients")}</p>
           {ingredients.map((ing, idx) => (
-            <div key={ing.id} className="rounded-2xl border border-line bg-surface p-2 space-y-2">
+            <div key={ing.id} className={`rounded-2xl border p-2 space-y-2 ${uncertain.has(ing.id) ? "border-warning bg-warning-soft" : "border-line bg-surface"}`}>
               <div className="flex items-center gap-1">
                 <TextField
                   className="flex-1"
@@ -256,8 +262,12 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
                   size="sm"
                   ariaLabel={t("cooking.formAmountAria")}
                   value={ing.amount ?? ""}
-                  onChange={(v) => patch(ing.id, { amount: v })}
+                  onChange={(v) => {
+                    patch(ing.id, { amount: v });
+                    if (uncertain.has(ing.id)) setUncertain((u) => { const n = new Set(u); n.delete(ing.id); return n; });
+                  }}
                   placeholder={t("cooking.formAmountPlaceholder")}
+                  hint={uncertain.has(ing.id) ? t("cooking.formAmountCheck") : undefined}
                 />
               </div>
               {settings.kcal && (
