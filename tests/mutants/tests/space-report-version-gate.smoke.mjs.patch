@@ -1,0 +1,19 @@
+--- a/src/app/hooks/use-inbox-listener.ts
++++ b/src/app/hooks/use-inbox-listener.ts
+@@ -3348,16 +3348,6 @@
+               // but it may carry one: a guest's counter often stands level with
+               // or behind the founder's, and its report was dropped right here.
+               // Only from a sender my roster knows, only for my roles.
+-              if (findSpaceMember(existing[idx]?.members, sender2945) && findSpaceMember(existing[idx]?.members, identity?.deviceId ?? '')) {
+-                const rep2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, existing[idx]?.members);
+-                if (rep2961.added.length > 0) {
+-                  existing[idx] = { ...existing[idx], reports: rep2961.reports };
+-                  if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
+-                    notifySpacesChanged();
+-                    try { announceNewReports(existing[idx], rep2961.added); } catch { /* ignore */ }
+-                  }
+-                }
+-              }
+               if (Array.isArray(msg.removedMembers)) {
+                 const localSpace = existing[idx] ?? {};
+                 // Guards VERTRAUENSWÜRDIG (lokal): Gründer + eigenes Gerät nie

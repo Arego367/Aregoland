@@ -1659,6 +1659,37 @@ export function filterReportsForRecipient(
 }
 
 /**
+ * 2961at: Incoming reports merged into the local list — union by `id`, the
+ * local entry wins. Kept are only reports whose target role I carry (the same
+ * filter as on sending); without an own member entry the union stays as it is
+ * (the old rule of the full merge: never empty a list on an unknown role).
+ * `added` = what is new here and kept — the reports to announce.
+ *
+ * The union is commutative and idempotent, so a sync that loses the version
+ * gate may still bring its reports: a report only ever adds. Without that, a
+ * guest whose house counter stood level with or behind the founder's lost
+ * every report on the founder's device, while its own screen said „sent".
+ */
+export function mergeIncomingReports(
+  local: SpaceReport[] | undefined,
+  remote: unknown,
+  myDeviceId: string | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
+): { reports: SpaceReport[]; added: SpaceReport[] } {
+  const byId = new Map<string, SpaceReport>();
+  for (const r of local ?? []) if (r && typeof r.id === "string") byId.set(r.id, r);
+  const fresh: SpaceReport[] = [];
+  for (const r of Array.isArray(remote) ? remote as SpaceReport[] : []) {
+    if (!r || typeof r.id !== "string" || byId.has(r.id)) continue;
+    byId.set(r.id, r);
+    fresh.push(r);
+  }
+  const me = myDeviceId ? findSpaceMember(members, myDeviceId) : undefined;
+  const mine = (r: SpaceReport) => !me || (r.targetRoleId !== undefined && memberHasRole(me, r.targetRoleId));
+  return { reports: Array.from(byId.values()).filter(mine), added: fresh.filter(mine) };
+}
+
+/**
  * 237e (Aras): Beiträge (`SpacePost`) gehören nur auf das Gerät eines Empfängers,
  * der sie laut seiner Rolle auch sehen darf — gleiche Grundregel wie bei den
  * Meldungen (`filterReportsForRecipient`). Vorher landete der VOLLE Text aller

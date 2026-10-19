@@ -117,7 +117,7 @@ import { localGuardiansOfChild, isOwnChildData } from "@/app/lib/space-child-gua
 import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, localChildDataAudience, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, localChildDataAudience, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -215,6 +215,19 @@ const INVITE_HEARTBEAT_KEY = localKey("aregoland_invite_heartbeat", {
 function spaceDecision(spaceId: string | undefined | null, cls: SpaceEventClass = "important") {
   const modeBlocks = !!spaceId && !spaceEventAllowed(spaceId, cls);
   return decideNotif("spaces", { chatId: spaceId ?? null, muted: modeBlocks });
+}
+
+/**
+ * 1171b / 2961at: New reports aimed at my role → one notice. Reports to the
+ * moderators are „important" (873i): they pass „Nur Erwähnungen", not „Stumm".
+ */
+function announceNewReports(space: { id: string; name?: string }, added: readonly unknown[]): void {
+  if (added.length === 0) return;
+  const d = spaceDecision(space.id);
+  if (!d.show) return;
+  const title = space.name || 'Aregoland';
+  const body = i18n.t('spaceInbox.reportNew', { count: added.length, name: title });
+  postAppNotification(title, { body, tag: `space-report-${space.id}`, silent: !d.sound }, targetForSpace(space.id));
 }
 
 interface SpaceDeepLink {
@@ -3330,6 +3343,21 @@ export function useInboxListener(args: InboxListenerArgs) {
               // mit identischer Meta abgelehnt), und ein Kick vom Gerät mit der
               // niedrigeren Rolle erreichte das Gründer-Gerät erst beim nächsten
               // Versions-Sprung. Die Space-Version selbst bleibt unangetastet.
+              // 2961at: reports pass the version gate — an add-only union
+              // (`mergeIncomingReports`), so a not-newer sync cannot harm them,
+              // but it may carry one: a guest's counter often stands level with
+              // or behind the founder's, and its report was dropped right here.
+              // Only from a sender my roster knows, only for my roles.
+              if (findSpaceMember(existing[idx]?.members, sender2945) && findSpaceMember(existing[idx]?.members, identity?.deviceId ?? '')) {
+                const rep2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, existing[idx]?.members);
+                if (rep2961.added.length > 0) {
+                  existing[idx] = { ...existing[idx], reports: rep2961.reports };
+                  if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
+                    notifySpacesChanged();
+                    try { announceNewReports(existing[idx], rep2961.added); } catch { /* ignore */ }
+                  }
+                }
+              }
               if (Array.isArray(msg.removedMembers)) {
                 const localSpace = existing[idx] ?? {};
                 // Guards VERTRAUENSWÜRDIG (lokal): Gründer + eigenes Gerät nie
@@ -3620,6 +3648,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               });
             const removedChannels2957 = new Set(removed2957.channelIds);
             const removedRooms2957 = new Set(removed2957.roomIds);
+            const reportMerge2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, mergedMembers);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -3768,23 +3797,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Aufgabe 415: Beitritts-Anforderung übernehmen; fehlend → lokalen
               // Stand behalten, sonst 'displayName' (heutiges Verhalten).
               joinIdentityRequirement: (may2945('joinIdentity') ? msg.joinIdentityRequirement : undefined) ?? existing[idx]?.joinIdentityRequirement ?? 'displayName',
-              reports: (() => {
-                const local: any[] = existing[idx]?.reports ?? [];
-                const remote: any[] = msg.reports ?? [];
-                const byId = new Map<string, any>();
-                for (const r of local) byId.set(r.id, r);
-                for (const r of remote) if (!byId.has(r.id)) byId.set(r.id, r);
-                const union = Array.from(byId.values());
-                // 238b: Defense-in-depth — nur Meldungen behalten, deren Ziel-
-                // Rolle ICH (der Empfänger) trage. Ein alter/manipulierter Voll-
-                // Sync kann so keine fremden Meldungen auf meinem Gerät ablegen.
-                // Nur filtern, wenn die eigene Rolle bekannt ist — sonst Bestand
-                // unangetastet lassen statt zu leeren.
-                // 187j: gegen die ganze Rollen-Liste (multi-role) — eine Meldung für
-                // eine nicht-primäre Rolle darf nicht fälschlich verworfen werden.
-                const myMemberForReports = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
-                return myMemberForReports ? union.filter((r: any) => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
-              })(),
+              // 238b/187j: union, then only what my roles may see — the helper
+              // (`mergeIncomingReports`). Its `added` is announced below.
+              reports: reportMerge2961.reports,
               // 863: `founderLastSeen` MONOTON (späterer Stempel gewinnt) — ein
               // Angreifer kann ihn so nicht zurückdrehen und keine Früh-Nachfolge
               // auslösen; echte Gründer-Heartbeats halten ihn frisch.
@@ -3992,23 +4007,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               }
             } catch { /* ignore */ }
 
-            // 1171b: Neue Meldungen erkennen, die an meine Rolle gerichtet sind,
-            // und Browser-Notification feuern (gleiches Muster wie Event-Posts).
-            try {
-              const oldReportIds = new Set<string>((existing[idx]?.reports ?? []).map((r: any) => r.id));
-              const newReports: any[] = (msg.reports ?? []).filter((r: any) => !oldReportIds.has(r.id));
-              const myMember = (mergedSpace.members ?? []).find((m: any) => m.deviceId === identity?.deviceId);
-              const myRole = myMember?.role;
-              const myInboxNew = newReports.filter(r => r.targetRoleId === myRole);
-              // 873i: Meldung an Moderatoren ist „important" — kommt auch im Modus
-              // „Nur Erwähnungen" durch, aber nicht bei „Stumm"/aus.
-              const reportD = spaceDecision(mergedSpace.id);
-              if (myInboxNew.length > 0 && reportD.show) {
-                const title = mergedSpace.name || 'Aregoland';
-                const body = i18n.t('spaceInbox.reportNew', { count: myInboxNew.length, name: title });
-                postAppNotification(title, { body, tag: `space-report-${mergedSpace.id}`, silent: !reportD.sound }, targetForSpace(mergedSpace.id));
-              }
-            } catch { /* ignore */ }
+            // 1171b: new reports aimed at my role → notice (all my roles, 2961at).
+            try { announceNewReports(mergedSpace, reportMerge2961.added); } catch { /* ignore */ }
 
             // Aufgabe 213b (Zusatz): Neue Event-Posts, die per Voll-Sync
             // ankommen, lösen jetzt auch auf dem Empfänger-Gerät eine
