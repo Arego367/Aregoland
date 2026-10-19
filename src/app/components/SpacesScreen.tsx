@@ -211,6 +211,7 @@ import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { wakeSpaceMembers, reassertSpaceWakePref } from "@/app/lib/space-wake";
+import { sendSpaceReport } from "@/app/lib/space-report-send";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace } from "@/app/lib/notification-target";
@@ -3558,6 +3559,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // einer Bestätigung, die stehen bleibt (0.1.56, „Der Erfolg ist kein
   // Gegenstück"); vorher trug ein Toast sie sechs Sekunden lang.
   const [reportSent, setReportSent] = useState(false);
+  // 2961ax: the report is on its way (button off) / nobody could be reached —
+  // the form stays, nothing was stored, a second press sends again.
+  const [reportSending, setReportSending] = useState(false);
+  const [reportNotSent, setReportNotSent] = useState(false);
   const [permanentBanError, setPermanentBanError] = useState<string | null>(null);
 
   // Deep-Link: direkt in einen Space + Tab navigieren
@@ -5484,6 +5489,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const openReportMessage = (msg: SpaceChatMessage, channelId: string) => {
     const preview = (msg.text ?? msg.fileName ?? "").slice(0, 200);
     setReportSent(false);
+    setReportNotSent(false);
     setReportSheet({ type: "message", targetId: msg.id, channelId, preview });
     setReportTargetRole("founder");
     setReportAnonymous(false);
@@ -5492,14 +5498,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const openReportMember = (deviceId: string) => {
     setReportSent(false);
+    setReportNotSent(false);
     setReportSheet({ type: "member", targetId: deviceId });
     setReportTargetRole("founder");
     setReportAnonymous(false);
     setReportNote("");
   };
 
-  const submitReport = () => {
-    if (!selectedSpace || !identity || !reportSheet) return;
+  const submitReport = async () => {
+    if (!selectedSpace || !identity || !reportSheet || reportSending) return;
     const report: SpaceReport = {
       id: `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       spaceId: selectedSpace.id,
@@ -5517,19 +5524,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       createdAt: new Date().toISOString(),
       preview: reportSheet.preview,
     };
+    const recipients = selectedSpace.members.filter(m => memberHasRole(m, reportTargetRole) && m.deviceId !== identity.deviceId);
+    // 2961ax: the report first goes on its own to each recipient, marked so it
+    // passes a soft block (`space-report-send.ts`) — a blocked member's full
+    // sync is refused, and the report in it was lost while this sheet said
+    // „Meldung gesendet". If the server took it for nobody, nothing is stored
+    // and the sheet says so; a second press sends again.
+    if (recipients.length > 0) {
+      setReportSending(true);
+      setReportNotSent(false);
+      const taken = await sendSpaceReport(selectedSpace.id, report, recipients.map(r => r.deviceId));
+      setReportSending(false);
+      if (!taken) {
+        setReportNotSent(true);
+        return;
+      }
+    }
+    // After the await: on the stored state, not the one this handler closed
+    // over — a sync may have written meanwhile (`latestStoredSpace`).
+    const base = recipients.length > 0 ? latestStoredSpace(selectedSpace) : selectedSpace;
     const updated = {
-      ...selectedSpace,
-      reports: [...(selectedSpace.reports ?? []), report],
+      ...base,
+      reports: [...(base.reports ?? []).filter(r => r.id !== report.id), report],
     };
     updateSpace(updated);
-    // Sync an alle Mitglieder mit der Empfänger-Rolle. Mitglieder, die einen
-    // anderen Raum-Stand haben, ziehen über die Gossip-Probe nach — wir pushen
-    // hier nur einen direkten Hinweis, damit der Empfänger sofort eine Notif
-    // sieht (siehe space_sync-Handler in App.tsx).
-    // 238b: Payload pro Empfänger bauen — buildSyncPayload filtert die
-    // Meldungen auf die Ziel-Rolle des jeweiligen Empfängers, damit kein
-    // Mitglied fremde Meldungen erhält.
-    const recipients = selectedSpace.members.filter(m => memberHasRole(m, reportTargetRole) && m.deviceId !== identity.deviceId);
+    // The full sync still goes to every recipient as before: it carries the
+    // report to a recipient that was offline (the server buffers no house
+    // packet) once the two meet. Payload per recipient (238b) —
+    // buildSyncPayload filters the reports to that recipient's roles.
     for (const r of recipients) {
       void sendSpaceSyncTo(r.deviceId, updated);
     }
@@ -19020,8 +19042,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div className="flex gap-2">
                   <Button variant="secondary" onClick={() => setReportSheet(null)} className="flex-1">{t('common.cancel')}</Button>
-                  <Button variant="warn" onClick={submitReport} className="flex-1">{t('spaces.reportSend')}</Button>
+                  <Button variant="warn" onClick={() => { void submitReport(); }} disabled={reportSending} className="flex-1">{t('spaces.reportSend')}</Button>
                 </div>
+                <LiveRegion tone="assertive">
+                  {reportNotSent && (
+                    <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                      <p>{t('spaces.reportNotSent')}</p>
+                    </NoticeBox>
+                  )}
+                </LiveRegion>
                 </>
                 )}
             </AdaptiveSheet>

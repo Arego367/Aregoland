@@ -13,6 +13,8 @@
 //  4. Bad request: kein `enc` → 400.
 //  8. 1294: ein gebanntes Ziel bekommt nichts —
 //     außer einem kleinen verschlüsselten Hinweis mit `notice: true` (2961an).
+//  9. 2961ax: a soft-blocked SENDER gets only a small encrypted report through,
+//     marked `report: true`; its full sync stays refused.
 //  5. GRÖSSE (Befund 814, Fix 815): Bodies in Alltagsgröße gehen DURCH —
 //     ~200 KB (echter Haus-Voll-Sync mit Icon nach E2E-Envelope) und ~470 KB
 //     (ein 256-KiB-Chunk des Haus-Wolke-Relays) werden zugestellt. Vorher warf
@@ -395,6 +397,49 @@ async function run() {
   assertEq(res.status, 200, '1294: anderes Haus — status');
   msgs = await received;
   assertTrue(!!msgs.find((m) => m.type === 'space_sync_enc' && m.space_id === 'sp-sync-e2e-anderes-haus'), '1294: anderes Haus kommt an');
+
+  // — 9. 2961ax: a soft block „Posten in diesem Haus" on the SENDER refuses
+  // its house sync (1176) — except a REPORT, marked `report: true`, encrypted
+  // and small. It arrives with the mark (the app takes only a report message
+  // out of it). Counter-checks: the unmarked sync is refused with
+  // `soft_blocked`, an oversized „report" too, and nothing else arrives.
+  {
+    const BLOCK_HOUSE = 'sp-sync-e2e-block-haus';
+    const raw = new Database(TEST_DB);
+    try {
+      raw.pragma('busy_timeout = 5000');
+      const now = new Date();
+      raw.prepare(
+        `INSERT INTO aregoland_soft_blocks (id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
+         VALUES (?, ?, 'space-post', ?, '', ?, ?, ?, 'active')`,
+      ).run('sb-smoke-2961ax', SENDER, BLOCK_HOUSE, TARGET, now.toISOString(), new Date(now.getTime() + 86_400_000).toISOString());
+    } finally { raw.close(); }
+    received = collectMessages(targetWs, 600);
+    res = await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+      body: JSON.stringify({ target_user_id: TARGET, space_id: BLOCK_HOUSE, enc }),
+    });
+    assertEq(res.status, 403, '2961ax: blocked sender, full sync — refused');
+    assertEq((await res.json()).error, 'soft_blocked', '2961ax: … as soft_blocked');
+    res = await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+      body: JSON.stringify({ target_user_id: TARGET, space_id: BLOCK_HOUSE, enc, report: true }),
+    });
+    assertEq(res.status, 200, '2961ax: blocked sender, report — taken');
+    res = await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+      body: JSON.stringify({ target_user_id: TARGET, space_id: BLOCK_HOUSE, enc: { ...enc, pad: 'x'.repeat(20 * 1024) }, report: true }),
+    });
+    assertEq(res.status, 403, '2961ax: oversized „report" — refused like a sync');
+    msgs = await received;
+    const meldungen = msgs.filter((m) => m.space_id === BLOCK_HOUSE);
+    assertEq(meldungen.length, 1, '2961ax: exactly the one small report arrives');
+    assertTrue(meldungen[0].type === 'space_sync_enc' && meldungen[0].report === true && !meldungen[0].enc?.pad && meldungen[0].notice === undefined,
+      '2961ax: it carries the mark `report` and is the small one');
+  }
 
   senderWs.close();
   targetWs.close();

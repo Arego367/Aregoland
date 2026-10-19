@@ -15,6 +15,11 @@
 //   • The listener merges reports in the not-newer branch too, before the
 //     roster bypass returns — and only from a sender the roster knows.
 //
+//   • 2961ax: the report message of its own (`space-report-send.ts`) — lands
+//     only from a roster member, in its own name or anonymous, for this house
+//     and my roles; a packet marked `report` yields nothing else; the sheet
+//     says „sent“ only once the server took it.
+//
 // Runs as:  npx tsx tests/space-report-version-gate.smoke.mjs
 
 import { readFileSync } from "node:fs";
@@ -74,6 +79,49 @@ const rep = (id, targetRoleId, note) => ({ id, spaceId: "s1", type: "member", ta
   check("entries without id never land", out.reports.length === 1 && out.reports[0].id === "r4");
   const notArray = mergeIncomingReports([rep("r1", "founder")], { r: 1 }, "A", members);
   check("non-array remote is no statement", notArray.reports.length === 1 && notArray.added.length === 0);
+}
+
+// 2961ax: the report message of its own (passes a soft block on the server).
+{
+  const { applyIncomingSpaceReport, isSpaceReportMessage, SPACE_REPORT_MESSAGE_MAX } = await import("../src/app/lib/space-report-send.ts");
+  const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
+  const seed = () => localStorage.setItem(SPACES_KEY, JSON.stringify([{ id: "s1", name: "H", members, reports: [] }]));
+  const msgOf = (...reports) => ({ kind: "space-report", space_id: "s1", reports });
+  // An app without the kind treats the message as a full sync: its version
+  // must count as stale there, so nothing is merged (see module head).
+  const { sanitizeIncomingVersionMeta, resolveConflict } = await import("../src/app/lib/gossip.ts");
+  const { STALE_VERSION_META } = await import("../src/app/lib/space-report-send.ts");
+  check("report message version is malformed for the old gate", sanitizeIncomingVersionMeta(STALE_VERSION_META) === null);
+  check("…and below every stored version for an older one", resolveConflict({ version: 0, lastChangedBy: "", lastChangedRole: "member", lastChangedAt: "" }, STALE_VERSION_META) === "reject");
+  const fromB = (id, extra = {}) => ({ ...rep(id, "founder"), reporterId: "B", ...extra });
+  const stored = () => JSON.parse(localStorage.getItem(SPACES_KEY))[0].reports.map((r) => r.id).join(",");
+
+  check("isSpaceReportMessage knows its kind", isSpaceReportMessage(msgOf()) && !isSpaceReportMessage({ kind: "space-member-seen", reports: [] }) && !isSpaceReportMessage({ kind: "space-report" }));
+  seed();
+  const added = applyIncomingSpaceReport(msgOf(fromB("m1")), "s1", "B", "A");
+  check("member's own report lands on the founder", added.length === 1 && stored() === "m1");
+  check("the same report again adds nothing", applyIncomingSpaceReport(msgOf(fromB("m1")), "s1", "B", "A").length === 0);
+  seed();
+  check("anonymous report (no reporterId) lands", applyIncomingSpaceReport(msgOf({ ...rep("m2", "founder"), reporterAnonymous: true }), "s1", "B", "A").length === 1);
+  seed();
+  check("a report in someone else's name never lands", applyIncomingSpaceReport(msgOf(fromB("m3", { reporterId: "M" })), "s1", "B", "A").length === 0 && stored() === "");
+  check("a sender outside the roster is not heard", applyIncomingSpaceReport(msgOf(fromB("m4", { reporterId: "X" })), "s1", "X", "A").length === 0);
+  check("message for another house than its envelope: nothing", applyIncomingSpaceReport({ ...msgOf(fromB("m5")), space_id: "s2" }, "s1", "B", "A").length === 0);
+  check("report naming another house: nothing", applyIncomingSpaceReport(msgOf(fromB("m6", { spaceId: "s2" })), "s1", "B", "A").length === 0);
+  check("report for a role I lack: not kept", applyIncomingSpaceReport(msgOf(fromB("m7", { targetRoleId: "moderator" })), "s1", "B", "A").length === 0);
+  const many = Array.from({ length: SPACE_REPORT_MESSAGE_MAX + 1 }, (_, i) => fromB("n" + i));
+  check("an oversized message is not taken", applyIncomingSpaceReport(msgOf(...many), "s1", "B", "A").length === 0 && stored() === "");
+}
+
+// The listener: a packet marked `report` yields nothing but a report message.
+{
+  const src = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8");
+  check("marked packet: anything but a report message is dropped", /\.report === true && !isSpaceReportMessage\(payload\)\) \{\s*return;/.test(src));
+  check("report message applied against the envelope sender", src.includes("applyIncomingSpaceReport(payload, encSpaceId, encSender, myId)"));
+  const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+  const submit = screen.slice(screen.indexOf("const submitReport = async"), screen.indexOf("const handleMarkReportSeen"));
+  check("sheet: report sent on its own before „sent“ is shown", submit.indexOf("sendSpaceReport(") > 0 && submit.indexOf("sendSpaceReport(") < submit.indexOf("setReportSent(true)"));
+  check("sheet: nothing taken → no „sent“, nothing stored", /if \(!taken\) \{\s*setReportNotSent\(true\);\s*return;/.test(submit));
 }
 
 // The listener: the not-newer branch merges reports before the roster bypass.

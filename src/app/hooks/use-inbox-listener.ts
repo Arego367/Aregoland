@@ -160,6 +160,7 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { claimContactAddedNotice, showContactAddedNotice } from "@/app/lib/contact-added-notice";
 import { answerContactRequest, postContactRequestNotice, requestActionsOn } from "@/app/lib/contact-request-notice";
 import { postAppNotification } from "@/app/lib/app-notification";
+import { applyIncomingSpaceReport, isSpaceReportMessage } from "@/app/lib/space-report-send";
 import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { type P2PManager, FILE_REFUSED_EVENT, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
@@ -2819,6 +2820,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               && !isSpaceDeathMessage(payload) && !isSpaceRemovalMessage(payload)) {
               return;
             }
+            // 2961ax: a packet marked as REPORT passed a soft block on the
+            // server. Out of it this device takes the report message and
+            // nothing else — a full sync under the mark would carry the very
+            // posts the block cuts off.
+            if ((msg as { report?: unknown }).report === true && !isSpaceReportMessage(payload)) {
+              return;
+            }
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
             // lebenden ankommen (dort tötet sie es). Geprüft wird sie gegen den
@@ -2889,6 +2897,19 @@ export function useInboxListener(args: InboxListenerArgs) {
             // und taugt nicht als Grund, jemanden abzuweisen).
             if (encSender && currentSpaceRemoval(encSpaceId, encSender)) {
               answerWithSpaceRemoval(encSender, encSpaceId);
+              return;
+            }
+            // 2961ax: a report on its own (`space-report-send.ts`) — against the
+            // authenticated sender and the local roster, only for my roles.
+            if (isSpaceReportMessage(payload)) {
+              if (!encSender) return;
+              const added = applyIncomingSpaceReport(payload, encSpaceId, encSender, myId);
+              if (added.length > 0) {
+                try {
+                  const sp = (JSON.parse(readLocal(SPACES_KEY) ?? '[]') as any[]).find((x: any) => x?.id === encSpaceId);
+                  if (sp) announceNewReports(sp, added);
+                } catch { /* ignore */ }
+              }
               return;
             }
             // 2114d: A member asks this device for its own chat sender key of

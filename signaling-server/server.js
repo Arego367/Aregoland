@@ -12576,6 +12576,8 @@ const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
 // bounds what a member could push through the lane — what the receiver takes
 // from it is fixed on the device (removal and death only).
 const SPACE_SYNC_NOTICE_MAX_BYTES = 64 * 1024;
+// 2961ax: a report message (one report, note ≤ 500 characters) is far below this.
+const SPACE_SYNC_REPORT_MAX_BYTES = 16 * 1024;
 
 // ── Aufgabe 1421: die Bausteine der Haus-Webseite ──────────────────────────
 //
@@ -20911,7 +20913,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { target_user_id, enc, space_id: bodySpaceId, notice } = JSON.parse(body);
+      const { target_user_id, enc, space_id: bodySpaceId, notice, report } = JSON.parse(body);
       // 366c: `enc` = opaker E2E-Envelope (libsignal-Ciphertext) + Klartext-
       // `space_id` (Routing/Enforcement) — der Server sieht den Hausstand nie.
       // 3409: der alte Klartext-`payload` (Alt-Clients vor 366c) ist weg — der
@@ -20972,7 +20974,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // ebenfalls über diesen Endpoint — aber der Aufrufer hat dann ohnehin
       // keine Berechtigung, sie zu setzen; Soft-Block bleibt der Standard-
       // Filter für „darfst hier nichts mehr schreiben".
-      if (spaceId) {
+      // 2961ax — ONE thing passes the soft block: a REPORT. Being blocked is
+      // exactly when a member may still have to report someone; with the
+      // whole sync refused, the report was lost while the sender's sheet said
+      // „Meldung gesendet" (P64 → P65 on dev, 19.10.2026). The sender marks
+      // such a packet `report: true`; it passes only encrypted and small, goes
+      // to the target's live lines (no house-node copy), and the receiving app
+      // takes nothing out of a marked packet but a report message
+      // (`space-report-send.ts`). The ban above still stops it.
+      const alsMeldung = report === true && !!enc && typeof enc === 'object'
+        && JSON.stringify(enc).length <= SPACE_SYNC_REPORT_MAX_BYTES;
+      if (spaceId && !alsMeldung) {
         const block = findActiveSoftBlock(callerId, 'space-post', spaceId);
         if (block) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -21034,7 +21046,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // oben und für die Empfänger-Dedup.
       const msg = JSON.stringify(alsHinweis
         ? { type: 'space_sync_enc', space_id: spaceId, enc, notice: true }
-        : { type: 'space_sync_enc', space_id: spaceId, enc });
+        : alsMeldung
+          ? { type: 'space_sync_enc', space_id: spaceId, enc, report: true }
+          : { type: 'space_sync_enc', space_id: spaceId, enc });
 
       // Online per WebSocket
       const userSockets = onlineUsers.get(target_user_id);
@@ -21068,7 +21082,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // des Voll-Snapshots (abgelegt, nicht zurückgespielt, 3279). Scoped Knoten
       // bekommen den Voll-Sync NICHT — sie würden sonst Mitglieder/Aufgaben
       // sehen, die ihren Räumen nicht zugewiesen sind (Disney-Privacy).
-      if (spaceId && !zielGebannt) {
+      if (spaceId && !zielGebannt && !alsMeldung) {
         const hausNodes = getHausWeitNodeSocketsForSpace(spaceId);
         for (const nodeWs of hausNodes) {
           // 857: dieselbe Backpressure wie beim Ziel-Fan-Out — ein Knoten, dessen
