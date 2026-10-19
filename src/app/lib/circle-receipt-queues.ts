@@ -22,7 +22,7 @@
  */
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
-  receiptOf, receiptQueue, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type WithReceipt,
+  announceCirclePending, receiptOf, receiptQueue, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type WithReceipt,
 } from "@/app/lib/circle-receipts";
 import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { listFoodPendingRooms, loadFoodPending, writeFoodPending, type FoodOffer } from "@/app/lib/food-offers";
@@ -55,6 +55,7 @@ function lazyQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueu
     load: (roomId) => real().load(roomId),
     askIds: (roomId) => real().askIds(roomId),
     reopenEnded: (roomId, pick, now) => real().reopenEnded(roomId, pick, now),
+    sweep: (roomId, keep, parkedAt, now) => real().sweep(roomId, keep, parkedAt, now),
     sendingsAnsweredBy: (roomId, ackIds) => real().sendingsAnsweredBy(roomId, ackIds),
   };
 }
@@ -244,6 +245,47 @@ export function readCirclePending(): CirclePendingEntry[] {
     }
   }
   return out;
+}
+
+/** One entry as the start sweep weighs it (3460). */
+export interface CircleSweepEntry {
+  kind: CircleReceiptKind;
+  /** The group the entry went into; `null` when this device cannot tell. */
+  groupId: string | null;
+  /** The device the line leads to (`<peer>@<own id>` for a further own identity). */
+  target: string;
+  item: object;
+}
+
+/**
+ * 3460: the start sweep over every circle queue — drop what `keep` refuses,
+ * give what lies without a deadline its deadline (see `ReceiptQueueOps.sweep`).
+ * A line whose target this device cannot name is left alone: nothing reads it.
+ */
+export function sweepCirclePending(args: {
+  keep(entry: CircleSweepEntry): boolean;
+  parkedAt(item: object): number | null;
+  now?: number;
+}): { removed: number; stamped: number } {
+  const momentGroup = momentGroupLookup();
+  let removed = 0;
+  let stamped = 0;
+  for (const s of CIRCLE_SCANS) {
+    for (const roomId of s.rooms()) {
+      const target = targetOfRoom(roomId);
+      if (!target) continue;
+      const n = s.ops.sweep(
+        roomId,
+        (item) => args.keep({ kind: s.ops.kind, groupId: s.groupOf(item, momentGroup), target, item }),
+        args.parkedAt,
+        args.now,
+      );
+      removed += n.removed;
+      stamped += n.stamped;
+    }
+  }
+  if (removed + stamped > 0) announceCirclePending();
+  return { removed, stamped };
 }
 
 /**

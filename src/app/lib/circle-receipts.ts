@@ -158,6 +158,19 @@ export interface ReceiptQueueOps<T extends object> {
    */
   reopenEnded(roomId: string, pick: (item: WithReceipt<T>) => boolean, now?: number): number;
   /**
+   * 3460: the start sweep of one line — drop every entry `keep` refuses, and
+   * give an entry without a deadline its deadline counted from `parkedAt`
+   * (never later than `now`). The flush gives that deadline only to a line
+   * that comes up; a line that never comes up again kept its entry „in
+   * Zustellung" for good. Returns what changed.
+   */
+  sweep(
+    roomId: string,
+    keep: (item: WithReceipt<T>) => boolean,
+    parkedAt: (item: WithReceipt<T>) => number | null,
+    now?: number,
+  ): { removed: number; stamped: number };
+  /**
    * 2754: the ledger records a receipt on this line answers — read BEFORE the
    * queue is cleared, so the receipt handler can note them reached. Only
    * entries that name a record; the target is the other side of the line.
@@ -246,6 +259,24 @@ export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: R
       });
       if (n > 0 && !store.write(roomId, next)) return 0;
       return n;
+    },
+    sweep(roomId, keep, parkedAt, now = Date.now()) {
+      const items = store.load(roomId);
+      let removed = 0;
+      let stamped = 0;
+      const next: WithReceipt<T>[] = [];
+      for (const item of items) {
+        if (!keep(item)) { removed++; continue; }
+        const r = receiptOf(item);
+        const until = typeof r.triesUntil === "number" && Number.isFinite(r.triesUntil)
+          ? null
+          : triesUntilFor(kind, Math.min(parkedAt(item) ?? now, now));
+        if (until === null) { next.push(item); continue; }
+        stamped++;
+        next.push({ ...item, _receipt: { ...r, triesUntil: until } });
+      }
+      if (removed + stamped === 0 || !store.write(roomId, next)) return { removed: 0, stamped: 0 };
+      return { removed, stamped };
     },
     sendingsAnsweredBy(roomId, ackIds) {
       if (ackIds.length === 0) return [];

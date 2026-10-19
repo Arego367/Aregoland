@@ -21,6 +21,7 @@ import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
 import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
 import { initSendingLedgerSync } from "@/app/lib/sending-ledger";
 import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
+import { sweepCirclePendingAtStart } from "@/app/lib/circle-pending-sweep";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { migrateLegacyTextQueue } from "@/app/lib/chats";
 import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
@@ -341,6 +342,13 @@ export function useInboxListener(args: InboxListenerArgs) {
     // Nicht im Start selbst: das Aufräumen liest jeden Verlauf einmal, und der
     // Start soll davon nichts merken (**P10**).
     const sendingSweepTimer = setTimeout(() => {
+      // 3460: first the circle queues — an entry without a deadline gets one,
+      // an entry towards a device outside its group goes. Then the ledger,
+      // which keeps a record as long as one of its entries still waits.
+      try {
+        const kreis = sweepCirclePendingAtStart();
+        if (kreis.removed + kreis.stamped > 0) console.info(`[3460] Kreis-Warteschlangen: ${kreis.removed} weg, ${kreis.stamped} mit Frist`);
+      } catch { /* das Aufräumen darf nichts aufhalten */ }
       try {
         const gefegt = sweepSendingLedgerAtStart();
         if (gefegt.removed + gefegt.folded > 0) console.info(`[1834] Sendungs-Buch: ${gefegt.removed} weg, ${gefegt.folded} zusammengelegt`);

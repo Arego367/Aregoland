@@ -1,0 +1,11 @@
+--- a/src/app/lib/circle-pending-sweep.ts
++++ b/src/app/lib/circle-pending-sweep.ts
+@@ -79,7 +79,7 @@
+     const list = membersOf(e.groupId);
+     if (!list) return true;
+     const device = targetDevice(e.target);
+-    if (list.includes(device)) return true;
++    if (list.includes(device) || list.length > 0) return true; /* mutant 3460: a device outside the group keeps its entry */
+     index ??= buildDeliveryIndex();
+     return list.some((m) => index!.sameAccount(m, device));
+   };

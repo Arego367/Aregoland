@@ -1,0 +1,185 @@
+// 3460 (Support #74) — the circle queues at start.
+//
+// Before: the row above the group list stood on „In Zustellung" for good when
+// a circle entry lay without a deadline in a line that never came up again
+// (the deadline was given only by that line's flush), or towards a device that
+// was no member of the group any more. Measured here:
+//   A. An entry without a deadline gets one at start, counted from its own
+//      newest time stamp: an old one ends at once (X, „Erneut senden"), a young
+//      one keeps its clock until seven days after its stamp; one without any
+//      stamp counts from now.
+//   B. An entry towards a device that is no member of its group goes — the row
+//      leaves; one towards a member stays.
+//   C. Timeline `member_removed` and `left` stay towards a device outside the
+//      list (they are meant for it); a `meta_updated` there goes.
+//   D. A group this device holds no member list for is left alone.
+//   E. An entry that already has its deadline keeps it.
+//
+// Runs as:  npx tsx tests/circle-pending-sweep.smoke.mjs
+
+import { webcrypto } from "node:crypto";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+if (typeof globalThis.CustomEvent !== "function") {
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+}
+if (typeof globalThis.Event !== "function") {
+  globalThis.Event = class Event { constructor(type) { this.type = type; } };
+}
+
+const TAG = 24 * 60 * 60 * 1000;
+let jetzt = Date.parse("2026-10-19T12:00:00.000Z");
+Date.now = () => jetzt;
+
+let failed = 0;
+const ok = (c, m) => { if (!c) { console.error("FAIL:", m); failed++; } else console.log("ok:", m); };
+
+const ICH = "a1a1a1a1a1a1a1a1a1a1a1a1";
+const MAMA = "b1b1b1b1b1b1b1b1b1b1b1b1";
+const KIND = "c1c1c1c1c1c1c1c1c1c1c1c1";
+const ALTES_GERAET = "d1d1d1d1d1d1d1d1d1d1d1d1";
+const raum = (a, b) => [a, b].sort().join(":");
+const frisch = () => {
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+};
+frisch();
+
+const kreis = await import("../src/app/lib/circle-receipt-queues.ts");
+const fegen = await import("../src/app/lib/circle-pending-sweep.ts");
+const lesen = await import("../src/app/lib/sending-read.ts");
+const pinnwand = await import("../src/app/lib/pinboard.ts");
+const zeitleiste = await import("../src/app/lib/group-event-pending.ts");
+const gruppen = await import("../src/app/lib/menschen-group-members.ts");
+
+const G = "grp-3460", OHNE_LISTE = "grp-ohne-liste";
+const rMama = raum(ICH, MAMA), rKind = raum(ICH, KIND), rAlt = raum(ICH, ALTES_GERAET);
+const iso = (t) => new Date(t).toISOString();
+
+const gruppe = () => {
+  gruppen.saveGroupMeta({ id: G, name: "Mit Mama und Papa.", createdAt: iso(jetzt - 60 * TAG) });
+  gruppen.saveGroupMembers(G, [
+    { deviceId: ICH, displayName: "Ich", role: "owner" },
+    { deviceId: MAMA, displayName: "Mama", role: "member" },
+    { deviceId: KIND, displayName: "Kind", role: "member" },
+  ]);
+};
+const eintrag = (id, groupId, stamp) => ({
+  id, groupId, authorDeviceId: ICH, authorName: "Ich", text: "Tor 4711", order: 1,
+  ...(stamp === undefined ? {} : { createdAt: stamp, updatedAt: stamp }),
+});
+/** Park like a queue from before 1758l: the same entry, no deadline. */
+const ohneFrist = (r, e, ack) => {
+  pinnwand.addPinboardPending(r, e, ack);
+  const items = pinnwand.loadPinboardPending(r).map((x) => {
+    const { triesUntil: _weg, ...rest } = x._receipt ?? {};
+    return { ...x, _receipt: rest };
+  });
+  pinnwand.writePinboardPending(r, items);
+};
+const frist = (r, id) => pinnwand.loadPinboardPending(r).find((x) => x.id === id)?._receipt?.triesUntil;
+
+// ── A) ohne Frist ───────────────────────────────────────────────────────────
+{
+  frisch(); gruppe();
+  ohneFrist(rMama, eintrag("p-alt", G, iso(jetzt - 30 * TAG)), "ob-alt");
+  ok(lesen.readCircleGroupStates(jetzt).states.get(G) === "in-delivery", "A0: vorher — ohne Frist steht die Zeile fuer immer auf der Uhr");
+  const n = fegen.sweepCirclePendingAtStart(jetzt);
+  ok(n.stamped === 1 && n.removed === 0, `A1: der Eintrag bekommt seine Frist (${JSON.stringify(n)})`);
+  ok(frist(rMama, "p-alt") === Date.parse(iso(jetzt - 30 * TAG)) + 7 * TAG, "A2: gezaehlt vom eigenen Zeitstempel, nicht von jetzt");
+  ok(lesen.readCircleGroupStates(jetzt).states.get(G) === "not-delivered", "A3: dreissig Tage alt — die Zeile sagt X (Erneut senden), nicht mehr die Uhr");
+  ok(fegen.sweepCirclePendingAtStart(jetzt).stamped === 0, "A4: ein zweiter Lauf aendert nichts");
+
+  frisch(); gruppe();
+  ohneFrist(rMama, eintrag("p-jung", G, iso(jetzt - 1 * TAG)), "ob-jung");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(frist(rMama, "p-jung") === jetzt + 6 * TAG, "A5: einen Tag alt — noch sechs Tage Versuchen");
+  ok(lesen.readCircleGroupStates(jetzt).states.get(G) === "in-delivery", "A6: und solange die Uhr");
+
+  frisch(); gruppe();
+  ohneFrist(rMama, eintrag("p-ohne", G, undefined), "ob-ohne");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(frist(rMama, "p-ohne") === jetzt + 7 * TAG, "A7: ohne jeden Zeitstempel — sieben Tage ab jetzt");
+
+  frisch(); gruppe();
+  ohneFrist(rMama, eintrag("p-zukunft", G, iso(jetzt + 3 * TAG)), "ob-z");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(frist(rMama, "p-zukunft") === jetzt + 7 * TAG, "A8: ein Zeitstempel in der Zukunft zaehlt nie spaeter als jetzt");
+}
+
+// ── B) Ziel ausserhalb der Gruppe ───────────────────────────────────────────
+{
+  frisch(); gruppe();
+  const e = eintrag("p-1", G, iso(jetzt - 2 * TAG));
+  pinnwand.addPinboardPending(rAlt, e, "ob-alt");
+  pinnwand.addPinboardPending(rKind, e, "ob-kind");
+  const n = fegen.sweepCirclePendingAtStart(jetzt);
+  ok(n.removed === 1, `B1: der Eintrag an das Geraet, das kein Mitglied ist, geht (${JSON.stringify(n)})`);
+  ok(pinnwand.loadPinboardPending(rAlt).length === 0, "B2: seine Leitung ist leer");
+  ok(pinnwand.loadPinboardPending(rKind).length === 1, "B3: der an das Kind (Mitglied) bleibt");
+
+  frisch(); gruppe();
+  pinnwand.addPinboardPending(rAlt, e, "ob-alt");
+  ok(lesen.readCircleGroupStates(jetzt).states.get(G) === "in-delivery", "B4: vorher — die Zeile auf der Uhr, nur wegen des fremden Geraets");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(!lesen.readCircleGroupStates(jetzt).states.has(G), "B5: danach — die Zeile ueber der Liste ist weg");
+}
+
+// ── C) Zeitleiste ───────────────────────────────────────────────────────────
+{
+  frisch(); gruppe();
+  const evt = (action, extra) => ({ _t: "group_event", groupId: G, action, senderDeviceId: ICH, ts: iso(jetzt - TAG), ...extra });
+  zeitleiste.addGroupEventPending(rAlt, ALTES_GERAET, evt("member_removed", { memberDeviceId: ALTES_GERAET }), "ob-rm");
+  zeitleiste.addGroupEventPending(rAlt, ALTES_GERAET, evt("meta_updated", { groupMeta: { name: "x" } }), "ob-meta");
+  zeitleiste.addGroupEventPending(rKind, KIND, evt("meta_updated", { groupMeta: { name: "x" } }), "ob-meta2");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  const alt = zeitleiste.loadGroupEventPending(rAlt).map((q) => q.evt.action);
+  ok(alt.length === 1 && alt[0] === "member_removed", `C1: an das entfernte Geraet bleibt nur member_removed (${alt.join(",")})`);
+  ok(zeitleiste.loadGroupEventPending(rKind).length === 1, "C2: meta_updated an ein Mitglied bleibt");
+
+  frisch(); gruppe();
+  zeitleiste.addGroupEventPending(rAlt, ALTES_GERAET, evt("left", {}), "ob-left");
+  fegen.sweepCirclePendingAtStart(jetzt);
+  ok(zeitleiste.loadGroupEventPending(rAlt).length === 1, "C3: left bleibt");
+}
+
+// ── D) keine Mitglieder-Liste ───────────────────────────────────────────────
+{
+  frisch(); gruppe();
+  pinnwand.addPinboardPending(rAlt, eintrag("p-x", OHNE_LISTE, iso(jetzt)), "ob-x");
+  const n = fegen.sweepCirclePendingAtStart(jetzt);
+  ok(n.removed === 0 && pinnwand.loadPinboardPending(rAlt).length === 1, "D1: ohne Liste wird nichts weggeraeumt");
+}
+
+// ── E) Frist schon da ───────────────────────────────────────────────────────
+{
+  frisch(); gruppe();
+  pinnwand.addPinboardPending(rMama, eintrag("p-f", G, iso(jetzt - 30 * TAG)), "ob-f");
+  const vorher = frist(rMama, "p-f");
+  const n = fegen.sweepCirclePendingAtStart(jetzt);
+  ok(n.stamped === 0 && frist(rMama, "p-f") === vorher, "E1: eine vorhandene Frist bleibt, wie sie ist");
+}
+
+// Every queue of the read is swept — one list, not a second one beside it.
+{
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/lib/circle-receipt-queues.ts", import.meta.url), "utf8");
+  ok(/export function sweepCirclePending[\s\S]*?for \(const s of CIRCLE_SCANS\)/.test(src), "F1: der Lauf geht ueber dieselbe Liste wie die Anzeige (CIRCLE_SCANS)");
+}
+
+if (failed > 0) { console.error(`\n${failed} FAIL`); process.exit(1); }
+console.log("\nall ok");
