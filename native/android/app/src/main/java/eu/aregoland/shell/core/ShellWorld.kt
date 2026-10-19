@@ -1,0 +1,69 @@
+package eu.aregoland.shell.core
+
+/**
+ * The two worlds of one install (3461w; Aras 3461l: the switch „Testumgebung“
+ * only changes the server, and nothing done in the test world ever touches the
+ * real one).
+ *
+ *  - [LIVE]: the embedded bundle under http://tauri.localhost, as always.
+ *  - [TEST]: the page of https://dev.aregoland.eu, loaded from dev — so a test
+ *    device runs the code that is on dev, not the code of its last release
+ *    (3461h point 1). Its own origin gives it its own WebView storage.
+ *
+ * What the WebView does not separate by origin, the shell separates here: the
+ * file store gets its own folder, and the test world gets only the plugin
+ * commands that neither read nor write state the real world keeps (keys,
+ * passkeys, autofill, photo backup, widgets, reminders, notification texts and
+ * switches, the queued call events, the wake key). Any other name is refused
+ * with the shell's „command … not found", so the page falls back exactly as on
+ * a shell that never had the command.
+ *
+ * Pure JVM (no Android import), checked by ShellWorldCheck.
+ */
+enum class ShellWorld(val wire: String) {
+    LIVE("live"),
+    TEST("test");
+
+    /** The file store's folder for this world: the real one keeps its name. */
+    fun storeDir(base: String): String = if (this == LIVE) base else "$base-test"
+
+    fun allowsPlugin(name: String): Boolean = this == LIVE || name in TEST_PLUGIN_COMMANDS
+
+    companion object {
+        const val TEST_SCHEME = "https"
+        const val TEST_HOST = "dev.aregoland.eu"
+        const val TEST_ORIGIN = "$TEST_SCHEME://$TEST_HOST"
+        const val TEST_START_URL = "$TEST_ORIGIN/"
+
+        fun fromWire(s: String?): ShellWorld? = values().firstOrNull { it.wire == s }
+
+        /** Is (scheme, host, port) the test world's page? Only https, only dev.aregoland.eu, default port. */
+        fun isTestOrigin(scheme: String?, host: String?, port: Int): Boolean =
+            scheme == TEST_SCHEME && host == TEST_HOST && (port == -1 || port == 443)
+
+        val TEST_PLUGIN_COMMANDS: Set<String> = setOf(
+            "shell_info",
+            "get_fcm_token",
+            "call_readiness",
+            "open_full_screen_intent_settings",
+            "battery_unrestricted",
+            "request_battery_unrestricted",
+            "request_notification_permission",
+            "has_media_permissions",
+            "request_media_permissions",
+            "get_location",
+            "start_ringtone",
+            "stop_ringtone",
+            "set_incoming_caller_name",
+            "notify_call_screen_visible",
+            "notify_call_ended",
+            "cancel_incoming_call_notification",
+            "notify_missed_call_caller",
+            "enrich_wakeup",
+            "register_listener",
+            "remove_listener",
+            "set_call_audio_mode",
+            "set_full_brightness",
+        )
+    }
+}

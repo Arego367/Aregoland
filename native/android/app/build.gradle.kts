@@ -137,8 +137,21 @@ val checkMediaPickerChoice by tasks.registering(JavaExec::class) {
     )
 }
 
+// 3461w: the test world never reaches what the real world keeps (ShellWorld).
+val checkShellWorld by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Test world store folder, plugin commands and page origin against the real ShellWorld."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.shell.core.ShellWorldCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        checkRunClasspath,
+    )
+}
+
 dependencies {
-    // Only for checkNativeHttpGuard and checkMediaPickerChoice above — kotlin-stdlib is in the tree anyway
+    // Only for checkNativeHttpGuard, checkMediaPickerChoice and checkShellWorld above — kotlin-stdlib is in the tree anyway
     // (the Kotlin plugin brings it); this fetches it as a plain file list.
     checkRunClasspath(kotlin("stdlib"))
     implementation(project(":plugin-core"))

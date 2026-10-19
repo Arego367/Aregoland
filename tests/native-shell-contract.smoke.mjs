@@ -200,7 +200,10 @@ const hostCommands = [...libRs.match(/generate_handler!\[([\s\S]*?)\]/)[1].match
   .map((m) => m[1].split('::').pop());
 // Tauri's own event plugin: the bundle's `listen('regal-ask', …)` (0.91 „The seam").
 const eventPlugin = ['plugin:event|listen', 'plugin:event|unlisten'];
-const contract = new Set([...pluginCommands, ...hostCommands, ...eventPlugin]);
+// 3461w: the two worlds — the phone shells' own host commands (the desktop
+// shell gets them with 3461y), part of the contract from there on.
+const shellWorld = ['get_world', 'set_world'];
+const contract = new Set([...pluginCommands, ...hostCommands, ...eventPlugin, ...shellWorld]);
 ok(pluginNames.length >= 39 && hostCommands.includes('native_http_request'), 'the contract lists were read from build.rs and lib.rs');
 
 /** Names of a Kotlin `when` between two markers: lines `"a", "b" ->`. */
@@ -291,12 +294,24 @@ warnPoint(!/AregolandFcmService"\s*\n?\s*tools:node="remove"/.test(manifest) && 
   'the shell compiles and keeps the FCM service, with the plugin\'s Firebase library (2711p)');
 warnPoint(gradle.includes('implementation(project(":plugin-core"))'), 'the app compiles against plugin-core');
 warnPoint(gradle.includes('native/shared/ipc-shim.js'), 'the Android build embeds the shared shim, not a copy');
-warnPoint(/:app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleDebug/.test(read('native/android/build-shell.sh'))
+warnPoint(/:app:checkNativeHttpGuard :app:checkMediaPickerChoice :app:checkShellWorld assembleDebug/.test(read('native/android/build-shell.sh'))
   && /mainClass\.set\("eu\.aregoland\.shell\.core\.NativeHttpGuardCheck"\)/.test(gradle),
   'the shell build runs the NativeHttp guard check before the APK (3041n)');
 warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.MediaPickerChoiceCheck"\)/.test(gradle)
   && /MediaPickerChoice\.of\(acceptTypes\)/.test(read('native/android/app/src/main/java/eu/aregoland/shell/MainActivity.kt')),
   'the file chooser picks its picker through MediaPickerChoice, which the shell build checks before the APK (3346)');
+// 3461w: the test world's plugin list names only real commands, and the gate
+// stands before the dispatch (a name it lacks never reaches NativeCommands).
+{
+  const worldKt = read('native/android/app/src/main/java/eu/aregoland/shell/core/ShellWorld.kt');
+  const testList = [...between(worldKt, 'val TEST_PLUGIN_COMMANDS', '\n        )').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  warnPoint(testList.length > 0 && testList.every((n) => pluginNames.includes(n)),
+    `the test world's plugin commands are all contract commands (${testList.filter((n) => !pluginNames.includes(n)).join(', ') || 'none foreign'})`);
+  warnPoint(/if \(!world\.allowsPlugin\(name\)\) throw CommandError\("command \$cmd not found"\)\s*\n\s*native\.dispatch\(name, c\)/.test(commandsKt),
+    'the test world is refused before the dispatch, with the missing-command wording (3461w)');
+  warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.ShellWorldCheck"\)/.test(gradle),
+    'the shell build checks ShellWorld before the APK (3461w)');
+}
 // 3198: the iOS door carries the same guards as NativeHttp.kt (source only —
 // there is no Mac to compile it on yet).
 const iosHttp = read('native/ios/AregolandShell/NativeHttp.swift');

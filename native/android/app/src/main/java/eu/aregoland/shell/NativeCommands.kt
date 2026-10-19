@@ -242,6 +242,9 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     // ── The closed list ──────────────────────────────────────────────────────
 
+    /** 3461w: the page asked for the other world (Commands `set_world`). */
+    fun switchWorld(to: eu.aregoland.shell.core.ShellWorld) = activity.switchWorld(to)
+
     fun dispatch(name: String, call: Call) {
         when (name) {
             "shell_info" -> call.resolve(shellInfo())
@@ -464,7 +467,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             .put("versionCode", versionCode)
             .put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             .put("fcmAvailable", true)
-            .put("hardwareKeystore", true)
+            // 3461w: the test world gets no hardware key (ShellWorld) — it says so.
+            .put("hardwareKeystore", activity.world == eu.aregoland.shell.core.ShellWorld.LIVE)
             .put("rootDetected", rooted)
             .put("certPinning", true)
             .put("playIntegrityAvailable", false)

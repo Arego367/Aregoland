@@ -4,6 +4,7 @@ import android.util.Base64
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.CommandError
 import eu.aregoland.shell.core.NativeHttp
+import eu.aregoland.shell.core.ShellWorld
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +35,7 @@ class Commands(
     private val events: ShellEvents,
     private val regal: RegalStream,
     private val native: NativeCommands,
+    private val world: ShellWorld,
 ) {
 
     /** One request from the page → exactly one reply through [respond], on any thread. */
@@ -48,7 +50,10 @@ class Commands(
         val cmd = req.optString("cmd", "")
         try {
             if (cmd.startsWith(PLUGIN_PREFIX)) {
-                native.dispatch(cmd.removePrefix(PLUGIN_PREFIX), c)
+                val name = cmd.removePrefix(PLUGIN_PREFIX)
+                // 3461w: what the test world may not reach, it is told the shell lacks.
+                if (!world.allowsPlugin(name)) throw CommandError("command $cmd not found")
+                native.dispatch(name, c)
             } else {
                 host(cmd, c)
             }
@@ -95,6 +100,14 @@ class Commands(
             }
 
             "ota_staged_version", "ota_check_now" -> call.resolve(null)
+
+            // 3461w: the two worlds. `set_world` restarts the shell into the other one.
+            "get_world" -> call.resolve(world.wire)
+            "set_world" -> {
+                val to = ShellWorld.fromWire(call.str("world")) ?: throw CommandError("invalid args: world")
+                call.resolve()
+                if (to != world) native.switchWorld(to)
+            }
 
             "regal_answer" -> {
                 regal.answer(call)

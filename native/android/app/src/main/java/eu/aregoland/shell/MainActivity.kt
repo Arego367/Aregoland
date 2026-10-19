@@ -26,6 +26,7 @@ import eu.aregoland.plugin.nativebridge.BootCover
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.MediaPickerChoice
 import eu.aregoland.shell.core.NativeHttp
+import eu.aregoland.shell.core.ShellWorld
 import java.io.File
 
 /**
@@ -41,6 +42,9 @@ import java.io.File
 class MainActivity : Activity() {
 
     var shellWebView: WebView? = null
+        private set
+    /** 3461w: the world this start runs in — fixed for the activity's life. */
+    var world: ShellWorld = ShellWorld.LIVE
         private set
     private var bridge: IpcBridge? = null
     private var native: NativeCommands? = null
@@ -62,6 +66,7 @@ class MainActivity : Activity() {
             return
         }
 
+        world = WorldPrefs.read(this)
         val hub = ShellEvents()
         val nativeCommands = NativeCommands(this, hub)
         if (!nativeCommands.admitDevice()) {
@@ -69,8 +74,9 @@ class MainActivity : Activity() {
             return
         }
         val regal = RegalStream(hub)
-        val store = AppStore(File(applicationContext.dataDir, AppStore.DIR_NAME))
-        val ipc = IpcBridge(Commands(store, NativeHttp(), hub, regal, nativeCommands), hub)
+        // 3461w: the test world's file store is a folder of its own.
+        val store = AppStore(File(applicationContext.dataDir, world.storeDir(AppStore.DIR_NAME)))
+        val ipc = IpcBridge(Commands(store, NativeHttp(), hub, regal, nativeCommands, world), hub, world)
         val bundle = BundleAssets(assets, BuildConfig.CONTENT_SECURITY_POLICY)
 
         val view = WebView(this)
@@ -100,8 +106,10 @@ class MainActivity : Activity() {
         BootCover.show(this, frame, view)
 
         nativeCommands.start(intent)
-        if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
-            view.loadUrl(BundleAssets.START_URL)
+        // A saved page of the other world is never restored into this one (3461w).
+        val sameWorld = savedInstanceState?.getString(STATE_WORLD) == world.wire
+        if (savedInstanceState == null || !sameWorld || view.restoreState(savedInstanceState) == null) {
+            view.loadUrl(if (world == ShellWorld.TEST) ShellWorld.TEST_START_URL else BundleAssets.START_URL)
         }
         // POST_NOTIFICATIONS is not asked here (3412): the page asks through
         // `request_notification_permission` when a notification feature is used.
@@ -126,6 +134,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         shellWebView?.saveState(outState)
+        outState.putString(STATE_WORLD, world.wire)
     }
 
     @Deprecated("Deprecated in Java")
@@ -142,6 +151,24 @@ class MainActivity : Activity() {
         bridge = null
         super.onDestroy()
     }
+
+    /**
+     * 3461w: into the other world. The word is written first, then the activity
+     * starts anew — fresh, without the saved page, so the new world's page is
+     * the first thing loaded and the bridge opens to its origin alone.
+     */
+    fun switchWorld(to: ShellWorld) {
+        WorldPrefs.save(applicationContext, to)
+        runOnUiThread {
+            finish()
+            startActivity(Intent(this, MainActivity::class.java))
+        }
+    }
+
+    /** Is (scheme, host, port) the page of this start's world? */
+    fun isOwnPage(scheme: String?, host: String?, port: Int): Boolean =
+        if (world == ShellWorld.TEST) ShellWorld.isTestOrigin(scheme, host, port)
+        else scheme == BundleAssets.SCHEME && host == BundleAssets.HOST && port == -1
 
     // ── Run-time permissions ─────────────────────────────────────────────────
 
@@ -199,7 +226,8 @@ class MainActivity : Activity() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
             if (url.scheme == BundleAssets.SCHEME && url.port == -1) {
-                if (url.host == BundleAssets.HOST) return bundle.serve(url.encodedPath)
+                // The embedded bundle belongs to the real world; the test world's page comes from dev.
+                if (url.host == BundleAssets.HOST) return if (world == ShellWorld.LIVE) bundle.serve(url.encodedPath) else null
                 if (url.host == RegalStream.HOST) return regal.intercept(request)
             }
             // Everything else (signaling WebSocket, images by URL) goes to the
@@ -207,10 +235,10 @@ class MainActivity : Activity() {
             return null
         }
 
-        /** The WebView stays on the bundle's origin; any other link opens outside. */
+        /** The WebView stays on its world's page origin; any other link opens outside. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
-            if (url.scheme == BundleAssets.SCHEME && url.host == BundleAssets.HOST && url.port == -1) return false
+            if (isOwnPage(url.scheme, url.host, url.port)) return false
             if (url.scheme == "https" || url.scheme == "http" || url.scheme == "mailto" || url.scheme == "tel") {
                 openOutside(url)
             }
@@ -233,7 +261,7 @@ class MainActivity : Activity() {
          */
         override fun onPermissionRequest(request: PermissionRequest) {
             val origin = request.origin
-            if (origin.scheme != BundleAssets.SCHEME || origin.host != BundleAssets.HOST) {
+            if (!isOwnPage(origin.scheme, origin.host, origin.port)) {
                 request.deny()
                 return
             }
@@ -317,5 +345,6 @@ class MainActivity : Activity() {
     companion object {
         private const val FILE_CHOOSER_REQUEST = 1
         private const val FIRST_PERMISSION_REQUEST = 100
+        private const val STATE_WORLD = "aregoland.world"
     }
 }
