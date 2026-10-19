@@ -135,6 +135,7 @@ import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_T
 import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
+import { createTestgeraeteRoutes, ensureTestgeraeteTables } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -3402,6 +3403,8 @@ async function initDb() {
   db.run(`CREATE INDEX IF NOT EXISTS idx_report_proofs_device ON report_proofs(device_id)`);
   // 3400: evidence stamps (fingerprint + time, nothing else) and our age-rating floor.
   ensurePageReportTables(db);
+  // 3461d: the test devices' roles (dev only; the table stays empty on live).
+  ensureTestgeraeteTables(db);
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -17398,6 +17401,46 @@ function pageReportRoutes(checkAdminAuth) {
   });
 }
 
+// 3461d: the test devices' roles and the playground sweep (testgeraete.js) —
+// dev only, 404 on every other instance. Built once, like the page reports.
+let testgeraeteRoutesMade = null;
+function testgeraeteRoutes(checkAdminAuth) {
+  const personAlId = (deviceId) => {
+    try {
+      const r = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`, [deviceId]);
+      return r.length && r[0].values.length ? String(r[0].values[0][0]) : null;
+    } catch { return null; }
+  };
+  return testgeraeteRoutesMade ??= createTestgeraeteRoutes({
+    db,
+    isDev: () => INSTANCE_ID === 'dev',
+    readBody,
+    provenCaller: provenCallerFromSession,
+    alIdOf: personAlId,
+    checkAdminAuth,
+    sweepDeps: {
+      accountDeviceIds: () => {
+        const r = db.exec(`SELECT device_id FROM user_auth`);
+        return r.length ? r[0].values.map((v) => String(v[0])) : [];
+      },
+      alIdOf: personAlId,
+      clusterOf: (deviceId) => collectDeviceIdsForDeletion(deviceId).ids,
+      deleteAccount: (deviceId) => deleteAccountForUser(deviceId, { reason: 'dev_reset' }),
+      spaceFounders: () => {
+        const founders = new Map();
+        for (const table of ['space_subscriptions', 'public_spaces']) {
+          try {
+            const r = db.exec(`SELECT space_id, gruender_id FROM ${table}`);
+            for (const [id, f] of r.length ? r[0].values : []) if (!founders.has(id) || f) founders.set(String(id), f ? String(f) : null);
+          } catch {}
+        }
+        return [...founders];
+      },
+      deleteSpace: (spaceId) => deleteSpaceCompletely(spaceId, 'dev_reset'),
+    },
+  });
+}
+
 const server = createServer(guardHttpHandler(async (req, res) => {
   // 1139: EUDI-Riegel vor JEDE Antwort. Ein Aufruf hier reicht für alle ~840
   // `res.end`-Stellen — sie benutzen alle dasselbe `res`-Objekt, und ein neuer
@@ -17413,6 +17456,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // checks, the age-rating floor (page-report-routes.js). Their own CORS: a
   // node's page posts here from the house's own address.
   if (await pageReportRoutes(checkAdminAuth).handle(req, res)) return;
+
+  // 3461d: the test devices' roles and the playground sweep — dev only.
+  if (await testgeraeteRoutes(checkAdminAuth).handle(req, res)) return;
 
   // 3025n: weather through our server (weather-proxy.js). Before the bundle
   // check on purpose: that one logs the request path with its query, and a

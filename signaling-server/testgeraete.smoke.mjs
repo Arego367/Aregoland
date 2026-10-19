@@ -1,0 +1,178 @@
+// Smoke for 3461d — the test devices' accounts survive the playground sweep
+// (card 0.130). Aras (3461a point 3): a test device's role account STAYS; the
+// nightly reset must not take it, and everything else on dev still goes.
+//
+// Part 1 (no server): `sweepPlayground` against fake paths — kept accounts and
+// their device cluster stay, every other account goes through the deletion
+// path once per cluster, houses go unless their founder is kept.
+// Part 2 (a real dev server): two accounts come online, one takes a role; a
+// second role for the same account and a taken role are refused; the sweep
+// deletes the other account (its whoami answers deleted) and keeps the role
+// account. Part 3: the same routes on a live instance answer 404 — live never
+// has a role and never sweeps.
+//
+// Proof: tests/mutants/signaling-server/testgeraete.smoke.mjs.patch lets the
+// sweep ignore the keep list → red on 'the role account is kept'.
+//
+// Run: `node signaling-server/testgeraete.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { makeIdentity, online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
+import { sweepPlayground, ensureTestgeraeteTables, takeRole, TEST_ROLES } from './testgeraete.js';
+import { openDb } from './db.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+let ok = 0;
+let fail = 0;
+async function check(name, fn) {
+  try { await fn(); ok++; console.log(`✓ ${name}`); }
+  catch (err) { fail++; console.error(`✗ ${name} — ${err?.message || err}`); }
+}
+function eq(actual, expected, label) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function truthy(cond, label) { if (!cond) throw new Error(label); }
+
+// ── Part 1: the sweep's rule, against fake paths ──────────────────────────
+{
+  const UNIT_DB = smokeDbPath('testgeraete-unit-smoke.db');
+  for (const p of [UNIT_DB, UNIT_DB + '-wal', UNIT_DB + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }
+  const db = await openDb(UNIT_DB);
+  ensureTestgeraeteTables(db);
+  await check('a role is taken once, one role per account, unknown roles refused', async () => {
+    eq(takeRole(db, { role: 'kind', deviceId: 'k1', alId: 'AL-K', deviceLabel: 'Galaxy A17', now: 1 }).ok, true, 'take');
+    eq(takeRole(db, { role: 'kind', deviceId: 'x1', alId: 'AL-X', deviceLabel: 'iPhone', now: 2 }).error, 'role_taken', 'taken');
+    eq(takeRole(db, { role: 'freund', deviceId: 'k1', alId: 'AL-K', deviceLabel: 'Galaxy A17', now: 3 }).error, 'already_holds', 'second role');
+    eq(takeRole(db, { role: 'kind', deviceId: 'k1', alId: 'AL-K', deviceLabel: 'Galaxy A17', now: 4 }).ok, true, 'same role again');
+    eq(takeRole(db, { role: 'chef', deviceId: 'y1', alId: 'AL-Y', deviceLabel: 'Mac', now: 5 }).error, 'unknown_role', 'unknown');
+    eq(takeRole(db, { role: 'oma', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
+    truthy(TEST_ROLES.length >= 3, 'roles');
+  });
+  await check('the sweep keeps the role account with its cluster and its houses, takes the rest', async () => {
+    const alIds = { k1: 'AL-K', k2: 'AL-K', s1: 'AL-S', s2: 'AL-S', t1: 'AL-T' };
+    const clusters = { k1: ['k1', 'k2'], k2: ['k1', 'k2'], s1: ['s1', 's2'], s2: ['s1', 's2'], t1: ['t1'] };
+    const deleted = [];
+    const spacesGone = [];
+    const r = await sweepPlayground(db, {
+      accountDeviceIds: () => ['k1', 'k2', 's1', 's2', 't1'],
+      alIdOf: (id) => alIds[id] ?? null,
+      clusterOf: (id) => clusters[id],
+      deleteAccount: async (id) => { deleted.push(id); },
+      spaceFounders: () => [['h-kept', 'k2'], ['h-gone', 's1'], ['h-orphan', null]],
+      deleteSpace: (id) => { spacesGone.push(id); },
+    });
+    eq(deleted, ['s1', 't1'], 'deleted once per cluster, never the kept one');
+    eq(spacesGone, ['h-gone', 'h-orphan'], 'houses without a kept founder go');
+    eq(r, { kept: 2, roles: 1, accounts: 2, spaces: 2 }, 'counts');
+  });
+  db.close?.();
+  for (const p of [UNIT_DB, UNIT_DB + '-wal', UNIT_DB + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }
+}
+
+// ── Parts 2 and 3: a real server, dev and live ────────────────────────────
+async function startServer(instance, adminToken) {
+  const db = smokeDbPath(`testgeraete-${instance}-smoke.db`);
+  for (const p of [db, db + '-wal', db + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }
+  const port = await smokePort();
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: db, PORT: String(port), NODE_ENV: 'test', S3_BUCKET: '', INSTANCE_ID: instance, AREGOLAND_ADMIN_TOKEN: adminToken },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const out = [];
+  child.stdout.on('data', (b) => out.push(b.toString()));
+  child.stderr.on('data', (b) => out.push(b.toString()));
+  let exited = null;
+  child.on('exit', (code) => { exited = code; });
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    if (exited !== null) throw new Error(`server (${instance}) ended at start:\n${out.join('').slice(-1500)}`);
+    try { const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { port, base: `http://127.0.0.1:${port}`, child, db, out };
+}
+function stop(s) {
+  try { s.child.kill('SIGTERM'); } catch {}
+  for (const p of [s.db, s.db + '-wal', s.db + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }
+}
+
+const ADMIN = 'testgeraete-smoke-admin';
+const dev = await startServer('dev', ADMIN);
+const sockets = [];
+try {
+  const tokens = {};
+  const bring = async (who) => {
+    const ws = await online(dev.port, who, { onAuthOk: (m) => { tokens[who.id] = m.session_token ?? null; } });
+    sockets.push(ws);
+    truthy(tokens[who.id], `no session token for ${who.id}`);
+  };
+  const role = await makeIdentity();
+  const other = await makeIdentity();
+  await bring(role);
+  await bring(other);
+  const post = (path, body, headers = {}) => fetch(`${dev.base}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+
+  await check('the roles are listed, all free', async () => {
+    const r = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
+    truthy(r.roles.length === TEST_ROLES.length && r.roles.every((x) => !x.taken), JSON.stringify(r));
+  });
+  await check('without a proven account no role is taken (401)', async () => {
+    eq((await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'Galaxy' })).status, 401, 'status');
+  });
+  await check('a proven account takes a role, the list names the device', async () => {
+    const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'Galaxy A17' }, { 'x-session-token': tokens[role.id] });
+    eq(r.status, 200, `status ${await r.clone().text()}`);
+    const l = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
+    const kind = l.roles.find((x) => x.role === 'kind');
+    eq([kind.taken, kind.device], [true, 'Galaxy A17'], 'kind');
+  });
+  await check('a taken role is refused to another account (409)', async () => {
+    const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, { 'x-session-token': tokens[other.id] });
+    eq([r.status, (await r.json()).error], [409, 'role_taken'], 'refusal');
+  });
+  await check('the sweep needs dev\'s admin token', async () => {
+    eq((await post('/admin/testgeraete/sweep', {})).status, 401, 'no token');
+    eq((await post('/admin/testgeraete/sweep', {}, { Authorization: 'Bearer wrong' })).status, 403, 'wrong token');
+  });
+  for (const ws of sockets) { try { ws.close(); } catch {} }
+  await new Promise((r) => setTimeout(r, 200));
+  await check('the sweep takes the account without a role, and keeps the role account', async () => {
+    const r = await post('/admin/testgeraete/sweep', {}, { Authorization: `Bearer ${ADMIN}` });
+    eq(r.status, 200, 'status');
+    const counts = await r.json();
+    eq([counts.accounts, counts.roles], [1, 1], `counts ${JSON.stringify(counts)}`);
+  });
+  await check('the role account is kept', async () => {
+    const w = await fetch(`${dev.base}/whoami/${role.id}`);
+    const body = await w.json().catch(() => ({}));
+    truthy(w.status === 200 && !body.deleted, `role account: ${w.status} ${JSON.stringify(body)}`);
+  });
+  await check('the other account is gone', async () => {
+    const w = await fetch(`${dev.base}/whoami/${other.id}`);
+    const body = await w.json().catch(() => ({}));
+    truthy(w.status !== 200 || body.deleted === true || body.exists === false, `other account: ${w.status} ${JSON.stringify(body)}`);
+  });
+} finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
+  stop(dev);
+}
+
+const live = await startServer('prod', ADMIN);
+try {
+  await check('on live every route of it answers 404', async () => {
+    eq((await fetch(`${live.base}/testgeraete/rollen`)).status, 404, 'roles');
+    eq((await fetch(`${live.base}/admin/testgeraete/sweep`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: '{}' })).status, 404, 'sweep');
+  });
+} finally {
+  stop(live);
+}
+
+console.log(`\ntestgeraete: ${ok} ok, ${fail} failed`);
+process.exit(fail ? 1 : 0);

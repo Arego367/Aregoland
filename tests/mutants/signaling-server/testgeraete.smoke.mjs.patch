@@ -1,0 +1,11 @@
+--- a/signaling-server/testgeraete.js
++++ b/signaling-server/testgeraete.js
+@@ -107,7 +107,7 @@
+   let accounts = 0;
+   const gone = new Set();
+   for (const id of all) {
+-    if (keepDevices.has(id) || gone.has(id)) continue;
++    if (gone.has(id)) continue; // mutant 3461d: the keep list is ignored
+     for (const c of deps.clusterOf(id)) gone.add(c);
+     await deps.deleteAccount(id);
+     accounts++;
