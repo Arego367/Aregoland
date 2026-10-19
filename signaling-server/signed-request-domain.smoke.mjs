@@ -238,13 +238,13 @@ try {
     assertEq(r.status === 200 && r.json?.scheduled === true, true, '4d v2 self-test with delay scheduled');
   }
   {
-    // 2955br: the legacy push counter is gone with the window. What stays true:
-    // no legacy push request was accepted, so no `legacy push` line in the log
-    // (it would come back only with a route that accepts the old form again).
-    // The former 4f/4g (per-route counter lines) have nothing left to count.
+    // 2955ir: a refused legacy request is counted, so a stranded install (an
+    // embedded shell with its own bundle) shows in the production log.
     await new Promise((r) => setTimeout(r, 200));
     const out = childOutput.filter(([k]) => k === 'out').map(([, t]) => t).join('');
-    assertEq(/\[2955br\] legacy push push-/.test(out), false, '4e no legacy push line in the log');
+    assertEq(/\[2955br\] legacy push push-cancel refused: 1 since start/.test(out), true, '4e refused legacy cancel counted in the log');
+    assertEq(/\[2955br\] legacy push push-wakeup refused: \d+ since start/.test(out), true, '4f refused legacy wake-up counted in the log');
+    assertEq(/\[2955br\] legacy push push-\S+ accepted/.test(out), false, '4g no legacy push accepted');
   }
 
   console.log('\nALL PASS');

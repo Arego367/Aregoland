@@ -7971,7 +7971,13 @@ async function verifyPushRequest(route, body, v2Fields, legacyData) {
   const jwk = body?.public_key_jwk && typeof body.public_key_jwk === 'object' ? body.public_key_jwk : null;
   // 2955br: the legacy window is over — every app build in use signs sig_v 2
   // (live and test builds measured 19.10, the counters showed no legacy push).
-  if (!v2) return null;
+  if (!v2) {
+    // 2955ir: a stranded install (an embedded shell runs its own bundle, it
+    // does not follow the live channel) shows as a counted line, not only as
+    // a 403 at its own end.
+    noteLegacyForm(`push ${route}`, 'refused');
+    return null;
+  }
   const ok = await verifyIdentityOwnership(body.device_id, body.signature, data, jwk);
   if (!ok) return null;
   return 'v2';
@@ -10141,7 +10147,11 @@ function proofField(req, name, legacy) {
   const h = req?.headers?.[`x-aregoland-${name}`];
   if (typeof h === 'string' && h.length > 0 && h.length <= 4096) return h;
   // 2955br: the query fallback is gone — a proof in the address is refused.
-  void legacy;
+  // 2955ir: counted once per request (on the signature), named by the route head.
+  if (legacy && name === 'signature') {
+    const head = String(req?.url ?? '').split('?')[0].split('/').slice(0, 2).join('/');
+    noteLegacyForm(`query-proof ${head}`, 'refused');
+  }
   return null;
 }
 
@@ -13436,13 +13446,14 @@ let legacyWsAuthCount = 0;
 // on the production log (rule of 2955cs/2998). One line per kind and minute.
 const legacyFormCounts = new Map();
 const legacyFormLoggedAt = new Map();
-function noteLegacyForm(kind) {
-  const n = (legacyFormCounts.get(kind) ?? 0) + 1;
-  legacyFormCounts.set(kind, n);
+function noteLegacyForm(kind, verb = 'accepted') {
+  const key = `${kind} ${verb}`;
+  const n = (legacyFormCounts.get(key) ?? 0) + 1;
+  legacyFormCounts.set(key, n);
   const now = Date.now();
-  if (now - (legacyFormLoggedAt.get(kind) ?? 0) >= 60_000) {
-    legacyFormLoggedAt.set(kind, now);
-    console.log(`[2955br] legacy ${kind} accepted: ${n} since start`);
+  if (now - (legacyFormLoggedAt.get(key) ?? 0) >= 60_000) {
+    legacyFormLoggedAt.set(key, now);
+    console.log(`[2955br] legacy ${kind} ${verb}: ${n} since start`);
   }
 }
 let legacyWsAuthLoggedAt = 0;
@@ -27036,6 +27047,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 2955br: a proof in the query is no proof any more (it stood in every
         // access log). A GET is the bare existence question only.
         whoamiProof = { sig: null, ts: null, pubkey: null };
+        if (new URLSearchParams(whoamiMatch[2] || '').get('sig')) noteLegacyForm('whoami-query-proof', 'refused');
       }
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
       if (isDeviceIdTombstoned(deviceId)) {

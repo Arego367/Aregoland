@@ -1,10 +1,9 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -10141,8 +10141,7 @@
-   const h = req?.headers?.[`x-aregoland-${name}`];
-   if (typeof h === 'string' && h.length > 0 && h.length <= 4096) return h;
-   // 2955br: the query fallback is gone — a proof in the address is refused.
--  void legacy;
+@@ -10152,7 +10152,7 @@
+     const head = String(req?.url ?? '').split('?')[0].split('/').slice(0, 2).join('/');
+     noteLegacyForm(`query-proof ${head}`, 'refused');
+   }
 -  return null;
 +  return legacy ?? null; // mutant 2955br: the query fallback is back
  }
