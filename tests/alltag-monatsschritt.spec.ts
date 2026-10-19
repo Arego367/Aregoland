@@ -18,9 +18,8 @@ async function mountAt(page: Page, iso: string): Promise<void> {
     const m = (await import('/tests/alltag-wischen.mount.ts')) as unknown as Record<string, () => Promise<void>>;
     await m.mountCalendar();
   });
-  // 3300b: die Ansicht ist ein Auswahl-Knopf „Alltag ▾" mit Menü, keine Reiter-Leiste mehr.
-  await page.getByRole('button', { name: 'Ansicht: Alltag' }).click();
-  await page.getByRole('menuitem', { name: 'Monat' }).click();
+  // 3452i: die Ansicht sind wieder Reiter Monat · Tage · Alltag.
+  await page.getByRole('tab', { name: 'Monat', exact: true }).click();
 }
 
 async function kopf(page: Page): Promise<string> {
@@ -28,13 +27,9 @@ async function kopf(page: Page): Promise<string> {
 }
 
 async function erwartet(page: Page, jahr: number, monat: number): Promise<string> {
-  // 3300b: steht der heutige Monat da, heißt das Datum der Leiste „Heute".
+  // 3452i: der Monat steht immer ausgeschrieben da, „Oktober 2026".
   return page.evaluate(
-    ({ jahr, monat }) => {
-      const now = new Date();
-      if (now.getFullYear() === jahr && now.getMonth() === monat) return 'Heute';
-      return new Date(jahr, monat, 1).toLocaleDateString('de', { month: 'short', year: '2-digit' });
-    },
+    ({ jahr, monat }) => new Date(jahr, monat, 1).toLocaleDateString('de', { month: 'long', year: 'numeric' }),
     { jahr, monat },
   );
 }

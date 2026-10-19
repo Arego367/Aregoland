@@ -30,13 +30,10 @@ import {
   Edit2,
   Copy,
   Clock,
-  Search,
   Repeat,
   UserPlus,
   Check,
   XCircle,
-  Settings,
-  ChevronDown,
   Tag,
   Save,
   EyeOff,
@@ -45,7 +42,7 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
-import AppMenu from "./AppMenu";
+import Tabs from "./Tabs";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
@@ -658,6 +655,36 @@ function useElementHeight<T extends HTMLElement>(
     return () => ro.disconnect();
   }, [ref]);
   return h;
+}
+
+/**
+ * Ist „Heute" in der Leiste in die zweite Zeile gerutscht (3452g)? Die Leiste
+ * bricht mit `flex-wrap` um; solange „Heute" oben steht, schiebt `ms-auto` es
+ * nach rechts, unten muss es links stehen — vor dem Datum. Ob es umgebrochen
+ * ist, sagt nur die Messung: Breite, Schriftgröße und Datumslänge entscheiden
+ * es. Der Außenabstand ändert am Umbruch nichts (eine automatische Marge zählt
+ * beim Umbrechen als 0), darum kann das Umschalten nicht hin und her springen.
+ * Ein Callback-Ref, weil die Leiste weg ist, solange die Einstellungen offen
+ * sind, und beim Zurückkommen neu vermessen werden muss.
+ */
+function useHeuteWrapped(): [(el: HTMLDivElement | null) => void, boolean] {
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    if (!bar) return;
+    const measure = () => {
+      const tabs = bar.querySelector<HTMLElement>('[role="tablist"]');
+      const heute = bar.querySelector<HTMLElement>("[data-bar-heute]");
+      if (!tabs || !heute) return;
+      setWrapped(heute.getBoundingClientRect().top >= tabs.getBoundingClientRect().bottom - 4);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    for (const el of Array.from(bar.children)) ro.observe(el);
+    return () => ro.disconnect();
+  }, [bar]);
+  return [setBar, wrapped];
 }
 
 interface DayTimeColumnProps {
@@ -1493,7 +1520,7 @@ export default function CalendarScreen({
   const [proposalFormDefaults, setProposalFormDefaults] = useState<{ date?: string; startTime?: string }>({});
   const [showProposalInbox, setShowProposalInbox] = useState(false);
   const [visibleSpaceIds, setVisibleSpaceIdsState] = useState<string[] | null>(() => loadCalendarSpaceFilter());
-  // Datum wählen (3240ac): ein Tipp auf „Heute" in der Leiste.
+  // Datum wählen (3240ac, 3452i): ein Tipp auf das Datum in der Leiste.
   const [showDatePicker, setShowDatePicker] = useState(false);
   // Einstellungen → Alltag, vom Zahnrad der Leiste aus geöffnet (0.1.61): es
   // öffnet den Abschnitt der gerade gezeigten Ansicht, und „Zurück" führt
@@ -2773,7 +2800,7 @@ export default function CalendarScreen({
     v === "month" ? t('calendar.month') : v === "days" ? t('calendar.days') : t('calendar.alltag');
 
   // Steht in der gezeigten Ansicht der heutige Tag (Monat: der heutige Monat)?
-  // Dann heißt das Datum der Leiste „Heute" (3240e).
+  // Dann steht das Datum der Leiste in der Akzentfarbe (3452i).
   const showsToday = (() => {
     const now = new Date();
     if (view === "alltag") return alltagDay === toDateStr(now);
@@ -2781,21 +2808,27 @@ export default function CalendarScreen({
     return selectedDate.getFullYear() === now.getFullYear() && selectedDate.getMonth() === now.getMonth();
   })();
 
-  // Das Datum in der Leiste, wenn nicht heute: Tag und Monat kurz, liegt es in
-  // einem anderen Jahr, mit Jahr (3240ae); im Monat der Monat mit Jahr.
+  // Das Datum in der Leiste, immer ausgeschrieben (3452i): Alltag „19. Oktober",
+  // Tage die Spanne der gezeigten Tage „19.–21. Oktober", Monat „Oktober 2026";
+  // liegt ein Tag in einem anderen Jahr, kommt das Jahr dazu.
   const dateLabel = (() => {
     const lang = i18n.language;
     if (view === "month") {
-      const y = selectedDate.getFullYear();
-      return selectedDate.toLocaleDateString(lang, { month: 'short', year: y >= 2000 && y <= 2099 ? '2-digit' : 'numeric' });
+      return selectedDate.toLocaleDateString(lang, { month: 'long', year: 'numeric' });
     }
-    const d = view === "alltag"
-      ? parseDate(alltagDay)
-      : (computeRollingDates(daysAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays)[0] ?? new Date());
-    return d.getFullYear() === new Date().getFullYear()
-      ? d.toLocaleDateString(lang, { day: 'numeric', month: 'short' })
-      : d.toLocaleDateString(lang, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const thisYear = new Date().getFullYear();
+    if (view === "alltag") {
+      const d = parseDate(alltagDay);
+      return d.toLocaleDateString(lang, { day: 'numeric', month: 'long', ...(d.getFullYear() === thisYear ? {} : { year: 'numeric' }) });
+    }
+    const shown = computeRollingDates(daysAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays);
+    const first = shown[0] ?? new Date();
+    const last = shown[shown.length - 1] ?? first;
+    const withYear = first.getFullYear() !== thisYear || last.getFullYear() !== thisYear;
+    return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) })
+      .formatRange(first, last);
   })();
+  const [barRef, heuteWrapped] = useHeuteWrapped();
 
   /** Ein im Datums-Auswähler gewählter Tag — für die gerade gezeigte Ansicht. */
   const jumpToDate = (iso: string) => {
@@ -3069,10 +3102,19 @@ export default function CalendarScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        // Lupe und Zahnrad stehen im Kopf vor dem Profil (0.1.1 Ausnahme 5,
+        // 3452i) — die Leiste darunter braucht den Platz für Reiter, „Heute"
+        // und das ausgeschriebene Datum.
+        dayTools={{
+          searchOpen: calSearchOpen,
+          onSearch: toggleSearch,
+          settingsLabel: view === "days" ? t('calendar.gearDays') : view === "alltag" ? t('calendar.gearAlltag') : t('calendar.gearModule'),
+          onSettings: () => setSettingsOpen({ section: view === "days" ? "daysView" : view === "alltag" ? "dayLayout" : null }),
+        }}
         // Das Menü hinter dem Profilbild ist nur noch Konto (3240aa, 3300b):
         // Profil, QR-Code, Einstellungen, Hilfe bringt der Kopf selbst mit.
         // Alles, was vorher hier hing, hat seinen Platz in der Seite: Neues
-        // legt man in den Karten an, Lupe und Zahnrad stehen in der Leiste,
+        // legt man in den Karten an, Lupe und Zahnrad stehen im Kopf,
         // Zeitblöcke und Geburtstage in Einstellungen → Alltag, die
         // Einkaufsliste unter Listen. „Termin anfragen" gibt es nicht mehr —
         // wer jemanden dabeihaben will, lädt ihn im Termin ein. Ein Kind unter
@@ -3363,72 +3405,47 @@ export default function CalendarScreen({
           (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
           Plus, Heute, Suche, Avatar. */}
 
-      {/* Die Leiste unter dem Kopf (3240y/3240ac, 3300b): EINE Zeile —
-          links die Ansicht als Auswahl-Knopf „Alltag ▾" (Menü 0.1.33, die
-          gewählte Ansicht trägt den Haken), daneben Lupe und Zahnrad, rechts
-          ‹ Datum ›. Kein eigener „Heute"-Knopf mehr: steht der heutige Tag da,
-          heißt das Datum „Heute" und ein Tipp darauf wählt ein Datum (jedes
-          Jahr von 1 bis 9999); steht ein anderes da, bringt ein Tipp zurück zu
-          heute. Damit fällt der Umbruch weg, den der Heute-Knopf auf 360 px
-          kostete (Support #118, 1388): drei schmale Knöpfe links, die
-          Datums-Gruppe rechts. */}
-      <div className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center gap-1 bg-background`}>
-        <AppMenu
-          align="start"
-          trigger={
-            <button
-              type="button"
-              aria-label={t('calendar.viewSwitchCurrent', { view: viewName(view) })}
-              className="shrink-0 inline-flex items-center gap-1 min-h-[44px] focus-visible:outline-none group"
-            >
-              <span className="inline-flex items-center gap-1 min-h-[36px] ps-2.5 pe-2 rounded-lg border border-line-strong bg-surface-2 text-sm font-semibold text-fg whitespace-nowrap group-hover:border-fg-muted group-focus-visible:ring-2 group-focus-visible:ring-accent">
-                {viewName(view)}
-                <ChevronDown size={15} aria-hidden="true" />
-              </span>
-            </button>
-          }
-          actions={(["month", "days", "alltag"] as View[]).map((v) => ({
-            id: v,
-            label: viewName(v),
-            active: view === v,
-            onClick: () => pickView(v),
-          }))}
+      {/* Die Leiste unter dem Kopf (3452i, Blatt Alltag-Ansichtszeile-3452
+          #bauvorlage): Reiter Monat · Tage · Alltag (schmale Form, 0.1.35) ·
+          „Heute" · ‹ Datum ›. Lupe und Zahnrad stehen im Kopf (0.1.1 Ausnahme
+          5). Das Datum ist immer ausgeschrieben und öffnet immer die
+          Datumswahl; zu heute springt allein „Heute".
+          Umbruch nach Aras' Regel (3452g): passt alles, eine Zeile — Reiter
+          links, „Heute" und Datum rechts. Passt das Datum nicht, rutscht es
+          linksbündig in Zeile 2, „Heute" bleibt oben rechts. Passt auch „Heute"
+          nicht, steht es in Zeile 2 vorn, das Datum rechts daneben. */}
+      <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex flex-wrap items-center gap-x-1 bg-background`}>
+        <Tabs
+          size="compact"
+          ariaLabel={t('calendar.viewTabs')}
+          value={view}
+          onChange={pickView}
+          options={(["month", "days", "alltag"] as View[]).map((v) => ({ value: v, label: viewName(v) }))}
         />
-        <span className="flex-1" />
-        <Button
-          variant={calSearchOpen ? "soft" : "ghost"}
-          tone="accent"
-          size="icon"
-          onClick={toggleSearch}
-          aria-label={t('common.search')}
-          aria-pressed={calSearchOpen}
-          className="rounded-xl"
+        <button
+          type="button"
+          data-bar-heute=""
+          onClick={goToday}
+          aria-label={t('calendar.todayJump')}
+          className={`group shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${heuteWrapped ? "" : "ms-auto"}`}
         >
-          <Search size={19} aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setSettingsOpen({ section: view === "days" ? "daysView" : view === "alltag" ? "dayLayout" : null })}
-          aria-label={view === "days" ? t('calendar.gearDays') : view === "alltag" ? t('calendar.gearAlltag') : t('calendar.gearModule')}
-          className="rounded-xl"
-        >
-          <Settings size={19} aria-hidden="true" />
-        </Button>
-        <span className="flex-1" />
-        <div className="flex items-center">
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap border border-line text-fg group-hover:bg-fg/10 transition-colors">
+            {t('calendar.today')}
+          </span>
+        </button>
+        <div className="flex items-center gap-0.5 min-w-0">
           <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous')}>
             <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
           </button>
           {/* Die Trefferfläche ist der Knopf (44 px hoch), nicht der Text. */}
           <button
             type="button"
-            onClick={showsToday ? () => setShowDatePicker(true) : goToday}
-            aria-label={showsToday ? t('calendar.todayPickDate') : t('calendar.backToToday', { date: dateLabel })}
-            aria-haspopup={showsToday ? "dialog" : undefined}
-            className={`shrink-0 min-h-[44px] px-1 text-sm font-semibold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${showsToday ? "text-accent" : "text-fg"}`}
+            onClick={() => setShowDatePicker(true)}
+            aria-label={t('calendar.pickDateFor', { date: dateLabel })}
+            aria-haspopup="dialog"
+            className={`min-w-0 min-h-[44px] px-1 text-sm font-bold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${showsToday ? "text-accent" : "text-fg"}`}
           >
-            {showsToday ? t('calendar.today') : dateLabel}
+            {dateLabel}
           </button>
           <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next')}>
             <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />

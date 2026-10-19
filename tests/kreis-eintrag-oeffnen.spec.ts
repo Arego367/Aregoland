@@ -306,8 +306,7 @@ test('3347t: die Monats-Ansicht zeigt den eigenen Termin, den nur fürs Kind ges
   await seedKindTermine(page, [tagIn(0), tagIn(0)], [true, false], 'Monatstermin');
   await page.goto('/');
   await page.getByTestId('dashboard-tile-calendar').click();
-  await page.getByRole('button', { name: 'Ansicht: Alltag' }).click();
-  await page.getByRole('menuitem', { name: 'Monat' }).click();
+  await page.getByRole('tab', { name: 'Monat', exact: true }).click();
   await expect(page.getByText('Monatstermin 1').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Monatstermin 2')).toHaveCount(0);
 });

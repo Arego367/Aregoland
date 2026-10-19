@@ -64,11 +64,11 @@ async function openApp(page: Page): Promise<void> {
 }
 
 /**
- * Die Datums-Anzeige rechts in der Werkzeugleiste — „Mi, 26. Aug." (Alltag),
- * „Aug. 26" (Monat), „ab 26. Aug." (Tage).
+ * Das Datum in der Leiste — „19. Oktober" (Alltag), „Oktober 2026" (Monat),
+ * „19.–21. Oktober" (Tage), 3452i.
  *
  * Gelesen wird die Gruppe um den Zurück-Pfeil, nicht ein eigener Testhaken: die
- * Anzeige ist in allen drei Ansichten ein nackter `<span>` zwischen den beiden
+ * Anzeige ist in allen drei Ansichten ein Knopf zwischen den beiden
  * Pfeilen, und der Pfeil trägt als einziges Element dort einen stabilen Namen.
  */
 async function dateLabel(page: Page): Promise<string> {
@@ -77,16 +77,15 @@ async function dateLabel(page: Page): Promise<string> {
 }
 
 /**
- * Die Werkzeugleiste des Kalenders — dieselbe Suche wie in `seitenrand.spec.ts`
- * (`flex-wrap` + `justify-between` + Reiter darin), damit ein gleichnamiger
- * Knopf anderswo auf dem Schirm nicht als Treffer durchgeht.
+ * Die Leiste unter dem Kopf (3452i): `flex-wrap` mit den Reitern darin, damit
+ * ein gleichnamiger Knopf anderswo auf dem Schirm nicht als Treffer durchgeht.
  */
 const leiste = (page: Page) =>
-  page.locator('div.flex-wrap.justify-between:has([role="tablist"])').first();
+  page.locator('div.flex-wrap:has(> [role="tablist"])').first();
 
-/** „Heute" in der Werkzeugleiste antippen — der echte Klickpfad. */
+/** „Heute" in der Leiste antippen — der echte Klickpfad. */
 async function clickHeute(page: Page): Promise<void> {
-  const knopf = leiste(page).getByRole('button', { name: 'Heute', exact: true });
+  const knopf = leiste(page).getByRole('button', { name: 'Zu heute springen', exact: true });
   await expect(knopf, '„Heute" fehlt in der Kalender-Werkzeugleiste').toBeVisible();
   await knopf.click();
 }
@@ -130,4 +129,54 @@ test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten 
     await clickHeute(page);
     expect(await dateLabel(page), `${tab}: „Heute" springt nicht auf heute`).toBe(heute);
   }
+});
+
+/**
+ * Die Zeile bricht nach Aras' Regel um (3452g, Blatt Alltag-Ansichtszeile-3452
+ * #bauvorlage): breit eine Zeile; schmaler rutscht zuerst das Datum linksbündig
+ * in Zeile 2 und „Heute" bleibt oben rechts; mit großer Schrift auf dem kleinen
+ * Handy steht „Heute" vorn in Zeile 2, das Datum rechts daneben. Und ein Tipp
+ * aufs Datum öffnet die Datumswahl — nie ein Sprung zu heute.
+ */
+test('Alltag-Zeile: Umbruch nach 3452g, Datum öffnet die Datumswahl', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await openApp(page);
+  await page.getByTestId('dashboard-tile-calendar').click();
+
+  const tabs = leiste(page).getByRole('tablist', { name: 'Ansicht' });
+  const heute = leiste(page).getByRole('button', { name: 'Zu heute springen', exact: true });
+  const datum = leiste(page).getByRole('button', { name: /– Datum wählen$/ });
+  const box = async (l: typeof tabs) => (await l.boundingBox())!;
+  const lage = async () => {
+    const [t, h, d, bar] = [await box(tabs), await box(heute), await box(datum), await box(leiste(page))];
+    return {
+      heuteOben: h.y < t.y + t.height,
+      datumOben: d.y < t.y + t.height,
+      heuteRechts: h.x + h.width > bar.x + bar.width - 40,
+      datumNachHeute: d.x > h.x,
+    };
+  };
+
+  await expect(tabs).toBeVisible();
+  // Ausgeschrieben, nicht „Heute" (3452i).
+  await expect(datum).not.toHaveText('Heute');
+
+  // Fall 1: alles in einer Zeile.
+  expect(await lage()).toMatchObject({ heuteOben: true, datumOben: true, heuteRechts: false });
+
+  // Fall 2: das Datum rutscht nach unten, „Heute" bleibt oben rechts.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(lage).toMatchObject({ heuteOben: true, datumOben: false, heuteRechts: true });
+
+  // Fall 3: große Schrift auf dem kleinen Handy — „Heute" vorn in Zeile 2.
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--font-size', '22px'));
+  await expect.poll(lage).toMatchObject({ heuteOben: false, datumOben: false, datumNachHeute: true });
+  const h = await box(heute);
+  const bar = await box(leiste(page));
+  expect(h.x - bar.x, '„Heute" steht in Zeile 2 nicht vorn links').toBeLessThan(40);
+
+  // Ein Tipp aufs Datum öffnet die Datumswahl.
+  await datum.click();
+  await expect(page.getByRole('dialog', { name: 'Datum wählen' })).toBeVisible();
 });

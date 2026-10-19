@@ -1,5 +1,5 @@
 import { useTranslation } from "@/i18n/react";
-import { User, QrCode, Settings, HelpCircle, Phone, Video } from "lucide-react";
+import { User, QrCode, Settings, HelpCircle, Phone, Video, Search } from "lucide-react";
 import AppMenu, { type AppMenuAction } from "./AppMenu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
@@ -13,7 +13,9 @@ import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
 // Menü (oben die Konto-Punkte, Trennstrich, darunter die Aktionen dieser Seite).
 // Kein separates Drei-Punkte-Menü mehr, kein Plus-Knopf, kein Suchfeld, keine
 // angehefteten Schnellzugriff-Knöpfe im Kopf — jede Seiten-Aktion läuft über
-// `actions` in die untere Gruppe des Profil-Menüs.
+// `actions` in die untere Gruppe des Profil-Menüs. Die einzigen sichtbaren
+// Zusatz-Knöpfe sind eng getippt: `callActions` (Chat, Haus-Kanal) und
+// `dayTools` (Alltag).
 
 /**
  * Eine modul-spezifische Header-Aktion. Ist derselbe Eintrag-Typ wie in jedem
@@ -52,6 +54,20 @@ interface AppHeaderProps {
   callActions?: {
     onAudio: () => void;
     onVideo: () => void;
+  };
+
+  /**
+   * Alltag — Lupe und Zahnrad vor dem Profil (0.1.1 Ausnahme 5, 3452i). Eng
+   * getippt wie `callActions`: genau diese zwei Knöpfe, kein freier Slot. Die
+   * Lupe öffnet die Suchzeile unter dem Kopf (`searchOpen` = gedrückt), das
+   * Zahnrad die Einstellungen der gezeigten Ansicht — sein Name kommt mit,
+   * weil er je Ansicht ein anderer ist.
+   */
+  dayTools?: {
+    searchOpen: boolean;
+    onSearch: () => void;
+    settingsLabel: string;
+    onSettings: () => void;
   };
 
   /**
@@ -176,6 +192,7 @@ export default function AppHeader({
   leadingContent,
   actions,
   callActions,
+  dayTools,
   backgroundClass,
   inkClass,
   onOpenProfile,
@@ -289,6 +306,32 @@ export default function AppHeader({
               className="shrink-0"
             >
               <Phone size={20} aria-hidden="true" />
+            </Button>
+          </>
+        )}
+
+        {/* Alltag-Ausnahme (0.1.1, 5): Lupe, dann Zahnrad — ghost, 44×44. */}
+        {dayTools && (
+          <>
+            <Button
+              variant={dayTools.searchOpen ? "soft" : "ghost"}
+              tone="accent"
+              size="icon"
+              onClick={dayTools.onSearch}
+              aria-label={t("common.search")}
+              aria-pressed={dayTools.searchOpen}
+              className="shrink-0"
+            >
+              <Search size={20} aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={dayTools.onSettings}
+              aria-label={dayTools.settingsLabel}
+              className="shrink-0"
+            >
+              <Settings size={20} aria-hidden="true" />
             </Button>
           </>
         )}

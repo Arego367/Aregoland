@@ -4442,13 +4442,13 @@
     "deleteFinalOne": "Dieser Termin ist danach weg.",
     "deleteFinalFuture": "Dieser und alle folgenden Termine der Serie sind danach weg.",
     "deleteFinalAll": "Die ganze Serie ist danach weg.",
-    "viewSwitchCurrent": "Ansicht: {{view}}",
     "gearDays": "Tage-Ansicht einstellen",
     "gearAlltag": "Alltag-Ansicht einstellen",
     "gearModule": "Alltag einstellen",
-    "todayPickDate": "Heute – Datum wählen",
-    "backToToday": "{{date}} – zurück zu heute",
     "pickDateTitle": "Datum wählen",
+    "viewTabs": "Ansicht",
+    "todayJump": "Zu heute springen",
+    "pickDateFor": "{{date}} – Datum wählen",
     "nowLineLabel": "Jetzt, {{time}} Uhr"
   },
   "hausSettings": {
