@@ -12,7 +12,8 @@
 # without admin). So the job registers the UNPACKED package instead — Windows'
 # developer way: Developer Mode on (Einstellungen → System → Für Entwickler →
 # Entwicklermodus, once, by a person), then Add-AppxPackage -Register on the
-# folder's AppxManifest.xml, per user, no admin, no signature. Same manifest,
+# folder's AppxManifest.xml, per user, no admin, no signature — with the
+# publisher's „unsigned" OID taken out, which that way refuses (597er). Same manifest,
 # exe and pictures as the Store package; the ZIP itself Windows already read
 # (the refusal named the content, not the file).
 # A packaged app keeps its data apart from the NSIS install's — both may stand
@@ -50,6 +51,15 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::ExtractToDirectory($paket.FullName, $ziel)
 # The package's own bookkeeping parts are not part of a layout.
 Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $ziel 'AppxBlockMap.xml'), (Join-Path $ziel '[Content_Types].xml')
+
+# The test package's publisher carries Microsoft's „unsigned" OID — what an
+# unsigned .msix needs. A loose registration (-Register) refuses exactly that
+# OID (0x80073D2D, 597er: „nicht im Unsigned-Namespace"), so the unpacked
+# manifest gets the plain publisher back. The package itself stays as built.
+$manifest = Join-Path $ziel 'AppxManifest.xml'
+$text = [System.IO.File]::ReadAllText($manifest)
+$text = $text -replace ', OID\.2\.25\.311729368913984317654407730594956997722=1', ''
+[System.IO.File]::WriteAllText($manifest, $text, (New-Object System.Text.UTF8Encoding($false)))
 
 "registering $($paket.Name) from $ziel"
 try {
