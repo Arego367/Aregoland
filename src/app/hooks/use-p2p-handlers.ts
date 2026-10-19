@@ -4142,7 +4142,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             myDeviceId: ownIdentityForRoom(connRoomId)?.deviceId ?? null,
           });
           if (decideNotif('messages', { chatId: evt.groupId }).show) setToast({
-            text: `${inviterName} hat dich zur Gruppe „${groupName}" hinzugefügt`,
+            text: i18n.t('kreis.addedToGroup', { who: inviterName, group: groupName }),
             type: 'info',
             onClick: () => {
               openChatRef.current?.(evt.groupId, {

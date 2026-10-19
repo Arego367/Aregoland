@@ -752,6 +752,7 @@
     "membershipEnded": "Du bist nicht mehr Mitglied in dieser Gruppe.",
     "membershipEndedWayBack": "Lesen kannst du weiter — wieder aufnehmen kann dich nur, wer die Gruppe gegründet hat.",
     "membershipBack": "Du bist wieder Mitglied in „{{name}}“.",
+    "addedToGroup": "{{who}} hat dich zur Gruppe {{group}} hinzugefügt",
     "childSharedMore_one": "{{count}} weiterer Eintrag — im Alltag ansehen",
     "childSharedMore_other": "{{count}} weitere Einträge — im Alltag ansehen",
     "childAddEventShort": "Termin",

@@ -136,7 +136,12 @@ export function savePersistedChat(chat: PersistedChat): boolean {
   } else {
     all.unshift(tag ? { ...chat, identityId: tag } : chat);
   }
-  return writeLocal(CHATS_KEY, JSON.stringify(all));
+  // 2831i: the Kreis reads its groups from this list. A group taken in while the
+  // Kreis stood open wrote its meta (which does announce) before this row, so
+  // the screen redrew without the group and only showed it after a reload.
+  const stored = writeLocal(CHATS_KEY, JSON.stringify(all));
+  if (stored) notifyChatsChanged();
+  return stored;
 }
 
 /**
