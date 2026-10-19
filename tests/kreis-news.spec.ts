@@ -76,8 +76,10 @@ test('a group with news says „Neu" and what; opening marks the area and clears
     await expect(page.getByRole('button', { name: 'Gruppe verwalten' }).or(page.getByText('Gruppe verwalten')).first())
       .toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
-  // The polls card carries the mark while the window stays open.
-  await expect(page.getByText('Neu', { exact: true })).toBeVisible();
+  // The polls card carries the mark in its title line (designer 3454h),
+  // inside the card, while the window stays open.
+  const titleLine = page.locator('h4', { hasText: 'Abstimmungen' }).locator('xpath=..');
+  await expect(titleLine.getByText('Neu', { exact: true })).toBeVisible();
 
   // Back to the list: seen, the row shows its last message again.
   await page.getByRole('button', { name: /zurück/i }).first().click();

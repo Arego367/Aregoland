@@ -101,6 +101,8 @@ import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import Badge from "./Badge";
+import { NewsBadge, AreaNewsMark } from "./KreisAreaNews";
+import { KreisAreaNewsContext } from "@/app/lib/kreis-area-news-context";
 import {
   loadKreisNews, takeKreisNews, pruneKreisNews, setKreisNewsViewing, KREIS_NEWS_KIDS,
   KREIS_NEWS_CHANGED_EVENT, KREIS_NEWS_LIVE_EVENT, KREIS_NEWS_AREA_LABEL, type KreisNewsArea, type KreisNewsLiveDetail,
@@ -1879,14 +1881,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             // gehörte zur aufgeklappten Gruppen-Karte und fällt hier weg.
             const key = isValidElement(node) && node.key != null ? String(node.key) : String(i);
             // 3454: the area that got news since the person last looked carries
-            // „Neu" on its top edge, as long as the window stays open.
+            // „Neu" in its title line, as long as the window stays open.
             const isNew = windowNews?.key === chat.id && windowNews.areas.includes(key as KreisNewsArea);
             return (
-              <div key={key} className="relative">
-                <div className="bg-surface border border-line rounded-2xl overflow-hidden *:border-t-0">
-                  {node}
-                </div>
-                {isNew && <NewsBadge className="absolute -top-2 start-4" />}
+              <div key={key} className="bg-surface border border-line rounded-2xl overflow-hidden *:border-t-0">
+                <KreisAreaNewsContext.Provider value={isNew}>{node}</KreisAreaNewsContext.Provider>
               </div>
             );
           })
@@ -3616,9 +3615,12 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          {icon} {title}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            {icon} {title}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -3658,9 +3660,12 @@ function GroupMomentsSection({ moments, likesBlocked, olderOnly, onOpenMoment, o
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <Heart size={13} aria-hidden="true" /> {t("kreis.groupMoments")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <Heart size={13} aria-hidden="true" /> {t("kreis.groupMoments")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -3727,9 +3732,12 @@ function GroupPinboardSection({ entries, myDeviceId, ownDeviceIds, canAdd, onAdd
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <Pin size={13} aria-hidden="true" /> {t("kreis.areaPinboard")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <Pin size={13} aria-hidden="true" /> {t("kreis.areaPinboard")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -4042,9 +4050,12 @@ function GroupBringSection({ lists, myDeviceId, ownDeviceIds, myName, canAdd, re
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <Package size={13} aria-hidden="true" /> {t("kreis.areaBring")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <Package size={13} aria-hidden="true" /> {t("kreis.areaBring")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -4258,9 +4269,12 @@ function GroupPollSection({ polls, myDeviceId, ownDeviceIds, myName, canAdd, rea
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <BarChart3 size={13} aria-hidden="true" /> {t("kreis.areaPolls")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <BarChart3 size={13} aria-hidden="true" /> {t("kreis.areaPolls")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -4445,9 +4459,12 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <ShoppingCart size={13} aria-hidden="true" /> {t("kreis.areaCosts")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <ShoppingCart size={13} aria-hidden="true" /> {t("kreis.areaCosts")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -4650,9 +4667,12 @@ function GroupBudgetSection({ groupId, myDeviceId, readOnly, onConfigure, onSpen
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <Wallet size={13} aria-hidden="true" /> {t("kreis.areaBudget")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <Wallet size={13} aria-hidden="true" /> {t("kreis.areaBudget")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
@@ -5583,12 +5603,6 @@ function KreisRowCard({ leading, title, subtitle, mark, onOpen }: {
       <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
     </button>
   );
-}
-
-/** 3454: the „Neu" on a place in the Kreis — one word, the accent tint (0.1.39). */
-function NewsBadge({ className }: { className?: string }) {
-  const { t } = useTranslation();
-  return <Badge tone="accent" className={className}>{t("kreis.newsBadge")}</Badge>;
 }
 
 /** 3454: what is new, named — „Neu: Momente, Pinnwand". */

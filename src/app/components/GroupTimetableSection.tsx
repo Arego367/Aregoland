@@ -69,6 +69,7 @@ import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidayForDate } from "@/app/lib/school-schedule";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { CircleObjectLine } from "./SendingLine";
+import { AreaNewsMark } from "./KreisAreaNews";
 
 /**
  * Der Wochentag von heute als 0–4 (Montag–Freitag).
@@ -1056,9 +1057,12 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-          <CalendarDays size={13} aria-hidden="true" /> {t("kreis.areaTimetable")}
-        </h4>
+        <span className="flex items-center gap-2 min-w-0">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
+            <CalendarDays size={13} aria-hidden="true" /> {t("kreis.areaTimetable")}
+          </h4>
+          <AreaNewsMark />
+        </span>
         <button
           type="button"
           onClick={onHide}
