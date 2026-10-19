@@ -1,6 +1,8 @@
 /**
  * The group area „Essen" (0.1.107, card 11): meals offered in a Kreis group —
- * with or without a recipe, a day if given, who cooks and who eats along.
+ * with or without a recipe, a day if given, who cooks and who eats along — and
+ * recipes sent from Kochen („Rezept schicken", `kind: "recipe"`), which the
+ * others read and take over.
  * Modelled on „Wer bringt was" (`bring-list.ts`, 11.19) and transported the
  * same way: one package carries the whole offer, it travels only P2P to the
  * group's member devices and through the distributor to my own devices, never
@@ -51,6 +53,11 @@ export interface FoodEater {
 export interface FoodOffer {
   id: string;
   groupId: string;
+  /**
+   * `recipe` = „Rezept schicken": the recipe only, to read and take over — no
+   * day, no cook, no eaters. Missing = an offer. Set once by the author.
+   */
+  kind?: "recipe";
   title: string;
   /** `YYYY-MM-DD`, or missing = „Ohne Tag". */
   day?: string;
@@ -163,21 +170,26 @@ export interface FoodOfferInput {
   recipe?: FoodRecipe;
   /** „Ich koche" (true) or „Noch offen — wer mag?" (false). */
   iCook: boolean;
+  /** „Rezept schicken" — see {@link FoodOffer.kind}. */
+  kind?: "recipe";
 }
 
 /** „Essen anbieten" — returns the wire form for the fan-out, `null` when not stored. */
 export function createFoodOffer(groupId: string, input: FoodOfferInput, me: { deviceId: string; name: ShareableName }): FoodOffer | null {
   const title = input.title.trim();
   if (!title) return null;
+  const sent = input.kind === "recipe";
+  if (sent && !input.recipe) return null;
   const now = new Date().toISOString();
   const offer: FoodOffer = {
     id: rid(),
     groupId,
+    ...(sent ? { kind: "recipe" as const } : {}),
     title: title.slice(0, TITLE_MAX),
-    ...(input.day ? { day: input.day } : {}),
+    ...(input.day && !sent ? { day: input.day } : {}),
     ...(input.recipe ? { recipe: input.recipe } : {}),
     contentUpdatedAt: now,
-    ...(input.iCook ? { cookDeviceId: me.deviceId, cookName: me.name } : {}),
+    ...(input.iCook && !sent ? { cookDeviceId: me.deviceId, cookName: me.name } : {}),
     cookUpdatedAt: now,
     eaters: [],
     createdBy: me.deviceId,
@@ -275,6 +287,7 @@ function mergeIncomingFoodOffer(incoming: FoodOffer, sender?: string): boolean {
   const clean: FoodOffer = {
     id: incoming.id,
     groupId: incoming.groupId,
+    ...(incoming.kind === "recipe" ? { kind: "recipe" as const } : {}),
     title: cleanText(incoming.title, TITLE_MAX) || "—",
     ...(typeof incoming.day === "string" && DAY.test(incoming.day) ? { day: incoming.day } : {}),
     ...(cleanRecipe(incoming.recipe) ? { recipe: cleanRecipe(incoming.recipe) } : {}),

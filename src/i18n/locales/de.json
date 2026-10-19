@@ -1040,7 +1040,11 @@
     "foodNeedWhat": "Wähle ein Rezept oder schreib, was es gibt.",
     "foodOffer": "Anbieten",
     "foodOffered": "„{{title}}“ angeboten — alle in der Gruppe sehen es.",
-    "foodOnlyYou": "Du isst mit"
+    "foodOnlyYou": "Du isst mit",
+    "foodSentTitle": "Rezept: {{title}}",
+    "foodSentBy": "Geschickt von {{name}}",
+    "foodSentByMe": "Von dir geschickt",
+    "foodTakeShort": "Übernehmen"
   },
   "diary": {
     "title": "Tagebuch",
@@ -8232,7 +8236,29 @@
       "onlyKreis": "Geteilt wird nur in Gruppen aus Kreis, direkt von Gerät zu Gerät.",
       "offerTitle": "In welcher Gruppe?",
       "whichGroup": "Gruppen",
-      "noGroups": "Du bist noch in keiner Gruppe in Kreis."
+      "noGroups": "Du bist noch in keiner Gruppe in Kreis.",
+      "show": "Zeigen, was ich koche",
+      "showHint": "Ein Moment in einer Gruppe: Foto und Name des Essens.",
+      "showAction": "In der Gruppe zeigen",
+      "showText": "Heute koche ich: {{name}}",
+      "shown": "In „{{group}}“ gezeigt.",
+      "send": "Rezept schicken",
+      "sendHint": "Die Gruppe bekommt das Rezept und kann es übernehmen.",
+      "sentDone": "„{{name}}“ an „{{group}}“ geschickt.",
+      "invite": "Zum Essen einladen",
+      "inviteHint": "Ein Termin in der Gruppe, auf Wunsch mit „Wer bringt was“ aus den Zutaten.",
+      "inviteAction": "Einladen",
+      "inviteEventTitle": "Einladung zum Essen: {{name}}",
+      "inviteWhen": "{{day}} · {{time}} Uhr",
+      "inviteTime": "Uhrzeit",
+      "inviteForm": "Du siehst den Termin gleich noch einmal und speicherst ihn dort.",
+      "bringToggle": "„Wer bringt was“ anlegen",
+      "bringHint": "Aus den Zutaten — jeder kann sich etwas nehmen.",
+      "bringPreview": "Wer bringt was: {{list}}",
+      "bringDone": "„Wer bringt was“ steht jetzt in der Gruppe.",
+      "preview": "So sieht es die Gruppe",
+      "previewFrom": "Von dir in „{{group}}“ · jetzt",
+      "failed": "Das ließ sich nicht teilen — die Gruppe ist hier nicht mehr da."
     }
   },
   "shopping": {

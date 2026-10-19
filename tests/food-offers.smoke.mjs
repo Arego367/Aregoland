@@ -8,6 +8,9 @@
 //     offer only for himself and release only his own; „Ich ess mit" only the
 //     sender's own mark; per-person LWW keeps two marks made at once.
 //   • refused / waits-for-author; pending outbox keeps one version per offer.
+//   • „Rezept schicken" (kind "recipe"): only with a recipe, never a day or a
+//     cook; the kind arrives with a member's new entry and stays on later
+//     states; bringItemsOf turns ingredients into „Wer bringt was" items.
 // (Sender proof and group membership are bound in use-p2p-handlers like
 //  „Wer bringt was"; across devices the tester checks it.)
 //
@@ -102,6 +105,18 @@ fo.addFoodPending("r1", { ...cur, title: "v2" });
 ok(fo.loadFoodPending("r1").length === 1 && fo.loadFoodPending("r1")[0].title === "v2", "pending keeps the newest version");
 fo.removeFoodPending("r1", cur.id);
 ok(fo.loadFoodPending("r1").length === 0, "pending removed");
+
+// „Rezept schicken": the recipe only.
+const sentR = fo.createFoodOffer(G, { title: "Curry", day: "2026-10-26", recipe, iCook: true, kind: "recipe" }, me);
+ok(sentR && sentR.kind === "recipe" && !sentR.day && !sentR.cookDeviceId && sentR.recipe, "sent recipe: no day, no cook, recipe kept");
+ok(fo.createFoodOffer(G, { title: "Leer", iCook: false, kind: "recipe" }, me) === null, "sent recipe without a recipe → nothing");
+const theirs = { ...sentR, id: "food-sent-karin", createdBy: karin, createdByName: "Karin" };
+ok(fo.applyReceivedFoodOffer(theirs, karin) && fo.loadFoodOffers(G).find((o) => o.id === theirs.id).kind === "recipe", "a member's sent recipe arrives as one");
+ok(fo.applyReceivedFoodOffer({ ...theirs, kind: undefined, title: "Curry 2", contentUpdatedAt: later(theirs.contentUpdatedAt) }, karin)
+  && fo.loadFoodOffers(G).find((o) => o.id === theirs.id).kind === "recipe", "the kind stays on a later state");
+const { bringItemsOf } = await import("../src/app/lib/cooking-nav.ts");
+ok(bringItemsOf({ ingredients: [{ id: "1", name: "Hackfleisch", amount: "500 g" }, { id: "2", name: " Salz " }, { id: "3", name: "" }] }).join("|") === "Hackfleisch (500 g)|Salz",
+  "bring items from ingredients, amount in brackets, empty dropped");
 
 // Leaving the group drops its offers here.
 fo.removeGroupFoodOffersLocal(G);

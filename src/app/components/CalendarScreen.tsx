@@ -1322,8 +1322,10 @@ interface CalendarScreenProps {
    * Kreis → „+ Termin/Aufgabe/Liste": öffnet beim Mount direkt die passende
    * Anlege-Maske mit den Kreis-Mitgliedern vorbelegt (einmalig, danach consumed).
    */
-  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean } | null;
+  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: { title: string; date: string; startTime: string } } | null;
   onCircleCreatePresetConsumed?: () => void;
+  /** The appointment from the Kreis way was saved (not cancelled) — Kochen's „Zum Essen einladen" brings its list then. */
+  onCircleEventSaved?: () => void;
   /**
    * Diese Maske ist wieder zu — angelegt oder abgebrochen. Nur für den Weg aus
    * dem Kreis: der Alltag war hier bloß die Durchreise, also gehört der Nutzer
@@ -1357,6 +1359,7 @@ export default function CalendarScreen({
   circleCreatePreset = null,
   onCircleCreatePresetConsumed,
   onCircleCreateDone,
+  onCircleEventSaved,
   onOpenContact,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
@@ -1446,6 +1449,9 @@ export default function CalendarScreen({
   const [formDefaultDate, setFormDefaultDate] = useState<string | undefined>(undefined);
   // Kreis → „+ Termin": vorbelegte Eingeladene der Termin-Maske (Kontakt-IDs).
   const [formDefaultInvitees, setFormDefaultInvitees] = useState<string[] | undefined>(undefined);
+  // Kochen › „Zum Essen einladen" (0.1.106): the title stands, and what the
+  // group saw in the preview — the content — goes to every invitee.
+  const [formDefaultTitle, setFormDefaultTitle] = useState<string | undefined>(undefined);
   // Kreis → „+ Termin/Aufgabe/Liste": habe ich mich in der Zuweisung selbst
   // ausgetragen (5.66)? Vorbelegung für den „Ich mache selbst mit"-Schalter.
   const [formDefaultIncludeSelf, setFormDefaultIncludeSelf] = useState<boolean | undefined>(undefined);
@@ -2099,22 +2105,23 @@ export default function CalendarScreen({
   // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only
   // EventManagerSheet, in dem man nochmal „+ Termin hinzufügen" tippen musste —
   // ist damit weg. Kind bleibt beim Vorschlag-Form (wie der Frei-Slot-Klick).
-  const openNewEventForm = (presetInviteeIds?: string[], presetIncludeSelf?: boolean) => {
+  const openNewEventForm = (presetInviteeIds?: string[], presetIncludeSelf?: boolean, presetEvent?: { title: string; date: string; startTime: string }) => {
     // Forgejo #56 — der aktuell angezeigte Tag wird vorbelegt, nicht heute.
     const displayDay =
       view === "alltag" ? alltagDay
       : view === "days" ? toDateStr(daysAnchor ?? new Date())
       : toDateStr(selectedDate);
     if (proposesToGuardian) {
-      setProposalFormDefaults({ date: displayDay });
+      setProposalFormDefaults({ date: presetEvent?.date ?? displayDay });
       setShowProposalForm(true);
       return;
     }
     setEditingEvent(null);
     setDuplicating(false);
     setEditingInstanceDate(null);
-    setFormDefaultStartTime(undefined);
-    setFormDefaultDate(displayDay);
+    setFormDefaultStartTime(presetEvent?.startTime);
+    setFormDefaultDate(presetEvent?.date ?? displayDay);
+    setFormDefaultTitle(presetEvent?.title);
     setFormDefaultInvitees(presetInviteeIds?.length ? presetInviteeIds : undefined);
     setFormDefaultIncludeSelf(presetIncludeSelf);
     setShowForm(true);
@@ -2133,7 +2140,7 @@ export default function CalendarScreen({
     // (5.66) — dann entsteht schlicht eine ungeteilte Sache.
     if (circleCreatePreset) {
       const self = circleCreatePreset.includeSelf;
-      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self);
+      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self, circleCreatePreset.event);
       else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds, self);
       else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds, self);
       circleReturn.current = { kind: circleCreatePreset.kind, opened: false };
@@ -3580,8 +3587,12 @@ export default function CalendarScreen({
             defaultStartTime={formDefaultStartTime}
             defaultInviteeIds={formDefaultInvitees}
             defaultIncludeSelf={formDefaultIncludeSelf}
-            onSave={addOrUpdateEvent}
-            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
+            defaultTitle={formDefaultTitle}
+            onSave={(ev, opts) => {
+              addOrUpdateEvent(ev, opts);
+              if (!editingEvent && circleReturn.current?.kind === "event") onCircleEventSaved?.();
+            }}
+            onClose={() => { setShowForm(false); setFormDefaultTitle(undefined); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
@@ -4526,7 +4537,7 @@ function SectionPill({
 // Formular allein mounten kann — die Verdrahtung Dauer-Feld ↔ „Bis"-Zeit sieht
 // man nur am gerenderten Formular, nicht am Code.
 export function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultIncludeSelf, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
+  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultIncludeSelf, defaultTitle, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
 }: {
   initial: CalendarEvent | null;
   instanceDate?: string | null;
@@ -4539,6 +4550,12 @@ export function EventFormModal({
    * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
    */
   defaultIncludeSelf?: boolean;
+  /**
+   * A title given from outside (Kochen's „Zum Essen einladen", 0.1.106): it
+   * stands instead of a draft, and the content goes to every invitee — the
+   * person saw exactly that in the preview. Both stay changeable in the form.
+   */
+  defaultTitle?: string;
   onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => void;
   onClose: () => void;
   timeBlocks?: TimeBlock[];
@@ -4561,10 +4578,10 @@ export function EventFormModal({
   // des Formulars und einen Neuaufbau der Oberfläche. Beim Bearbeiten eines
   // bestehenden Termins bewusst nicht — dort steht der Text schon im Termin,
   // und ein wiederhergestellter Entwurf landete später als NEUER Termin.
-  const eventDraftKey = initial ? null : "calendar-event";
+  const eventDraftKey = initial || defaultTitle ? null : "calendar-event";
   const [title, setTitle, clearTitleDraft] = useDraft(
     eventDraftKey ? `${eventDraftKey}-title` : null,
-    initial?.title ?? "",
+    initial?.title ?? defaultTitle ?? "",
   );
   // Bei Serien-Instanzen: Default-Datum = Klick-Datum (mental „diesen Termin"); bei 'all' setzt der Scope-Picker zurück.
   const [date, setDate] = useState(isSeriesInstance && instanceDate ? instanceDate : (initial?.date ?? defaultDate));
@@ -4632,7 +4649,10 @@ export function EventFormModal({
   //               Eingeladenen, 1389).
   // `[]`        = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
   // `[id, ...]` = Voll-Invite an die Ausgewählten, blocked-only an den Rest.
-  const [shieldedRecipients, setShieldedRecipients] = useState<string[] | undefined>(initial?.shieldedRecipients);
+  const [shieldedRecipients, setShieldedRecipients] = useState<string[] | undefined>(() =>
+    initial ? initial.shieldedRecipients
+    : defaultTitle && defaultInviteeIds?.length ? onePerPerson(defaultInviteeIds, contactPersonRows().samePerson)
+    : undefined);
   // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen.
   const [priority, setPriority] = useState<'fixed' | 'flexible'>(() => {
     if (initial?.priority === 'fixed') return 'fixed';

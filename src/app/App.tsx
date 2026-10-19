@@ -111,7 +111,7 @@ import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accoun
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
-import { OPEN_COOKING_EVENT, OPEN_FOOD_OFFER_EVENT, type OpenCookingDetail, type OpenFoodOfferDetail } from "@/app/lib/cooking-nav";
+import { OPEN_COOKING_EVENT, OPEN_FOOD_OFFER_EVENT, SHARE_RECIPE_EVENT, type CircleEventPreset, type OpenCookingDetail, type OpenFoodOfferDetail, type ShareRecipeDetail } from "@/app/lib/cooking-nav";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -470,7 +470,12 @@ export default function App() {
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
   const [familyInitialShowAddChild, setFamilyInitialShowAddChild] = useState(false);
   // Kreis → „+ Termin/Aufgabe/Liste": Anlege-Maske im Kalender mit vorbelegten Kreis-Mitgliedern.
-  const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean } | null>(null);
+  const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: CircleEventPreset } | null>(null);
+  // Kochen's „Zum Essen einladen" (0.1.106): the „Wer bringt was" list waits for
+  // the appointment to be saved; `saved` turns true then, and the way back into
+  // the group hands it to Kreis. Cancelled = no list.
+  const circleBring = useRef<{ groupId: string; title: string; items: string[]; saved: boolean } | null>(null);
+  const [kreisBringList, setKreisBringList] = useState<{ groupId: string; title: string; items: string[] } | null>(null);
   // Aus welcher Gruppen-Karte des Kreises das Anlegen kam. Der Alltag ist dabei
   // nur die Durchreise — er hält die Maske. Ist sie zu (angelegt oder
   // abgebrochen), geht es zurück in den Kreis auf genau diese Karte, statt den
@@ -490,6 +495,18 @@ export default function App() {
     };
     window.addEventListener(OPEN_FOOD_OFFER_EVENT, open);
     return () => window.removeEventListener(OPEN_FOOD_OFFER_EVENT, open);
+  }, []);
+  // 0.1.106: Kochen's „Zeigen" / „Schicken" / „Einladen" — Kreis carries them out in the group.
+  const [kreisRecipeShare, setKreisRecipeShare] = useState<ShareRecipeDetail | null>(null);
+  useEffect(() => {
+    const share = (e: Event) => {
+      const d = (e as CustomEvent<ShareRecipeDetail>).detail;
+      if (!d?.groupId || !d.recipeId || !isTileShown("kreis")) return;
+      setKreisRecipeShare({ ...d });
+      setCurrentScreen("kreis");
+    };
+    window.addEventListener(SHARE_RECIPE_EVENT, share);
+    return () => window.removeEventListener(SHARE_RECIPE_EVENT, share);
   }, []);
   // 3454: a notification tap that meant the children window.
   const [kreisInitialOpenKids, setKreisInitialOpenKids] = useState(false);
@@ -4873,6 +4890,7 @@ export default function App() {
             onEntryDeepLinkConsumed={() => setCalendarEntryLink(null)}
             circleCreatePreset={circleCreatePreset}
             onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
+            onCircleEventSaved={() => { if (circleBring.current) circleBring.current.saved = true; }}
             onOpenContact={(deviceId) => {
               const stored = loadContacts().find((c) => c.deviceId === deviceId);
               if (!stored) return;
@@ -4897,6 +4915,9 @@ export default function App() {
               // keine Karte mehr gibt, und die Rückkehr landete auf einer
               // zugeklappten Liste.
               setKreisInitialOpenGroupId(currentGroupId(circleReturnGroupId));
+              const bring = circleBring.current;
+              circleBring.current = null;
+              if (bring?.saved) setKreisBringList({ groupId: currentGroupId(bring.groupId), title: bring.title, items: bring.items });
               setCircleReturnGroupId(null);
               setCurrentScreen("kreis");
             }}
@@ -4976,6 +4997,10 @@ export default function App() {
             onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
             initialFoodOffer={kreisFoodOffer}
             onInitialFoodOfferConsumed={() => setKreisFoodOffer(null)}
+            initialRecipeShare={kreisRecipeShare}
+            onInitialRecipeShareConsumed={() => setKreisRecipeShare(null)}
+            initialBringList={kreisBringList}
+            onInitialBringListConsumed={() => setKreisBringList(null)}
             initialOpenKids={kreisInitialOpenKids}
             onInitialOpenKidsConsumed={() => setKreisInitialOpenKids(false)}
             onStartGroupCall={startGroupCall}
@@ -5067,11 +5092,12 @@ export default function App() {
               );
               setCurrentScreen("calendar");
             }}
-            onCreateCircleEvent={(inviteeIds, includeSelf, groupId) => {
+            onCreateCircleEvent={(inviteeIds, includeSelf, groupId, preset) => {
               // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
               // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur
               // ich ausgewählt heisst „nicht geteilt", nicht „nichts anlegen".
-              setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf });
+              setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf, ...(preset ? { event: preset } : {}) });
+              circleBring.current = preset?.bring ? { groupId, ...preset.bring, saved: false } : null;
               setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");
             }}

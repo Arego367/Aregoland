@@ -1,11 +1,15 @@
 /**
  * Test helper for `kreis-food.spec.ts` (0.1.107): the REAL area „Essen" of a
- * group window — section, offer sheet, recipe sheet — over the real store.
+ * group window — section, offer sheet, recipe sheet — over the real store;
+ * and Kochen's share sheet that leads into it (0.1.106).
  */
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GroupFoodSection, FoodOfferSheet } from '@/app/components/KreisFoodSection';
 import AppToastHost from '@/app/components/AppToast';
+import { CookingShareSheet } from '@/app/components/CookingShare';
+import { savePersistedChat } from '@/app/lib/chats';
+import { SHARE_RECIPE_EVENT } from '@/app/lib/cooking-nav';
 import i18n from '@/i18n/i18n';
 import { addRecipe, initRecipesSync, loadRecipes } from '@/app/lib/recipes';
 import { FOOD_EVENT, createFoodOffer, initFoodOfferSync, loadFoodOffers, type FoodOffer } from '@/app/lib/food-offers';
@@ -40,6 +44,8 @@ export async function mountFood(): Promise<void> {
   // An offer by Karin with a recipe, cook still open.
   const karin = createFoodOffer(G, { title: 'Kartoffelsalat', recipe: { ingredients: [{ name: 'Kartoffeln', amount: '1 kg' }], steps: ['Kochen.', 'Mischen.'] }, iCook: false }, { deviceId: 'karin-device', name: 'Karin' as never });
   void karin;
+  // A recipe Lena sent („Rezept schicken").
+  createFoodOffer(G, { title: 'Linsensuppe', recipe: { ingredients: [{ name: 'Linsen', amount: '300 g' }, { name: 'Möhren' }], steps: ['Köcheln.'] }, iCook: false, kind: 'recipe' }, { deviceId: 'lena-device', name: 'Lena' as never });
   await i18n.changeLanguage('de');
   for (const id of ['root', 'boot-splash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
   document.getElementById(HOST_ID)?.remove();
@@ -51,6 +57,29 @@ export async function mountFood(): Promise<void> {
 }
 
 export function offersNow() {
-  return loadFoodOffers(G).map((o) => ({ title: o.title, cook: o.cookDeviceId ?? '', eaters: o.eaters.filter((e) => e.on).map((e) => e.deviceId), recipe: !!o.recipe }));
+  return loadFoodOffers(G).filter((o) => o.kind !== 'recipe').map((o) => ({ title: o.title, cook: o.cookDeviceId ?? '', eaters: o.eaters.filter((e) => e.on).map((e) => e.deviceId), recipe: !!o.recipe }));
 }
+/** Kochen's share sheet on its own, over two groups (0.1.106). */
+export async function mountShare(): Promise<void> {
+  for (const k of ['aregoland_recipes']) localStorage.removeItem(k);
+  initRecipesSync();
+  const recipe = addRecipe({ name: 'Lasagne', ingredients: [{ id: 'i1', name: 'Hackfleisch', amount: '500 g' }, { id: 'i2', name: 'Nudelplatten' }, { id: 'i3', name: 'Tomaten' }, { id: 'i4', name: 'Käse' }], steps: ['Schichten.'], servings: 4, meals: [], sorts: [] });
+  for (const [id, name] of [['g-fam', 'Familie'], ['g-nach', 'Nachbarn']]) {
+    savePersistedChat({ id, name, avatarUrl: '', isGroup: true, lastMessage: '', time: '', sortKey: Date.now(), unreadCount: 0, roomId: id });
+  }
+  const shared: unknown[] = [];
+  (window as unknown as { __shared: unknown[] }).__shared = shared;
+  window.addEventListener(SHARE_RECIPE_EVENT, (e) => shared.push((e as CustomEvent).detail));
+  await i18n.changeLanguage('de');
+  for (const id of ['root', 'boot-splash']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
+  document.getElementById(HOST_ID)?.remove();
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.body.appendChild(host);
+  if (!recipe) throw new Error('no recipe');
+  createRoot(host).render(React.createElement(CookingShareSheet, { recipe, onClose: () => {} }));
+  await new Promise((r) => setTimeout(r, 80));
+}
+export function sharedNow() { return (window as unknown as { __shared: unknown[] }).__shared; }
+
 export function recipeNames() { return loadRecipes().map((r) => r.name).sort(); }

@@ -1,6 +1,6 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Archive,
@@ -135,7 +135,10 @@ import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupS
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { resendCircleGroup } from "@/app/lib/sending-resend";
 import { FoodOfferSheet, GroupFoodSection } from "./KreisFoodSection";
-import { FOOD_EVENT, announceFoodOffer, foodOfferCount, loadFoodOffers, type FoodOffer } from "@/app/lib/food-offers";
+import { FOOD_EVENT, announceFoodOffer, createFoodOffer, foodOfferCount, foodRecipeOf, loadFoodOffers, type FoodOffer } from "@/app/lib/food-offers";
+import { bringItemsOf, type CircleEventPreset, type ShareRecipeDetail } from "@/app/lib/cooking-nav";
+import { loadRecipes } from "@/app/lib/recipes";
+import { showAppToast } from "@/app/lib/app-toast";
 import { CircleObjectLine, GroupSendingWord } from "./SendingLine";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMembers, subscribeGroupMembersChanged, type GroupMeta } from "@/app/lib/menschen-group-members";
@@ -421,7 +424,8 @@ interface KreisScreenProps {
   /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen
    *  vorbelegen. `includeSelf` = stehe ich selbst mit drin (5.66). `groupId` =
    *  die Gruppen-Karte, aus der es losging — dorthin geht es danach zurück. */
-  onCreateCircleEvent: (inviteeIds: string[], includeSelf: boolean, groupId: string) => void;
+  /** `preset`: Kochen's „Zum Essen einladen" — title, day and time stand in the form already. */
+  onCreateCircleEvent: (inviteeIds: string[], includeSelf: boolean, groupId: string, preset?: CircleEventPreset) => void;
   /** „+ Aufgabe" im Kreis: Kalender öffnen + Aufgaben-Editor mit diesen Mitgliedern vorbelegen. */
   onCreateCircleTask: (memberIds: string[], includeSelf: boolean, groupId: string) => void;
   /** „+ Liste" im Kreis: Kalender öffnen + Listen-Editor mit diesen Mitgliedern vorbelegen. */
@@ -437,6 +441,12 @@ interface KreisScreenProps {
   /** 0.1.107: Kochen's „In einer Gruppe anbieten" — open this group with the offer sheet on this recipe. */
   initialFoodOffer?: { groupId: string; recipeId: string } | null;
   onInitialFoodOfferConsumed?: () => void;
+  /** 0.1.106: Kochen's „Zeigen, was ich koche" / „Rezept schicken" / „Zum Essen einladen" — carried out in this group. */
+  initialRecipeShare?: ShareRecipeDetail | null;
+  onInitialRecipeShareConsumed?: () => void;
+  /** 0.1.106: the invitation to eat is saved — its „Wer bringt was" list goes into the group now. */
+  initialBringList?: { groupId: string; title: string; items: string[] } | null;
+  onInitialBringListConsumed?: () => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
@@ -496,7 +506,7 @@ function dayOfMonthLabel(day: string): string {
 
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
   const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
@@ -1254,6 +1264,123 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialOpenKids]);
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
+  /**
+   * Post a moment in a group — the composer's „Teilen" and Kochen's „Zeigen,
+   * was ich koche" (0.1.106) both take this one way. `null` = posted; a text =
+   * why not (the composer shows it); `""` = this device may not post here.
+   */
+  const postMomentIn = async (
+    group: PersistedChat,
+    text: string,
+    photo?: string,
+    video?: string,
+    keepSmall?: boolean,
+    extra?: Parameters<ComponentProps<typeof MomentComposeSheet>["onShare"]>[4],
+  ): Promise<string | null> => {
+    const persons = groupMemberPersonsById[group.id] ?? [];
+    // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
+    // alle reist, nimmt die Sende-Fassung (0.1.60).
+    const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
+    // 3301 (H5c): posted as the identity this group knows.
+    const author = meInGroup(group.id);
+    // 3347g: never as the page in a profile's group (the share is off
+    // there, `contribute`; this holds it at the store too).
+    if (!author) return "";
+    const result = await addOwnMoment({
+      authorDeviceId: author,
+      authorName: ownShareableNameAs(author),
+      text,
+      photo,
+      video,
+      keepSmall,
+      // 1490bu: the place goes on the line only with „Ort mitschicken".
+      ...(extra?.place && extra.sendPlace ? { place: extra.place } : {}),
+      // 1490bv: the tags go on the line only with „Stichwörter mitgeben".
+      ...(extra?.giveTags?.length ? { tags: extra.giveTags } : {}),
+      recipients,
+      // Der Zuordnungs-Anker (1076): der Moment bleibt in DIESER Gruppe,
+      // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
+      // weiter allein `recipients`.
+      groupId: group.id,
+      // Wen ICH als Moderation dieser Gruppe anerkenne (11.27): die
+      // Gründerin aus MEINEM Spiegel, festgehalten im Augenblick des
+      // Postens. Beim Empfänger ist das die zweite Quelle — sein
+      // eigener Spiegel allein genügt nicht (Befund 1323k). Sie hängt
+      // aber am selben Hebel wie meiner (Befund 1323r), darum ist der
+      // Wurzel-Fix die Gründer-Bindung der Kennung (1380), nicht sie.
+      moderators: loadGroupMembers(group.id)
+        .filter((m) => m.role === "owner")
+        .map((m) => m.deviceId),
+    });
+    // Nichts abgelegt heißt: nichts gesendet, Blatt bleibt offen (1381).
+    // Ein Moment, den nur die anderen haben, stünde in keinem eigenen
+    // Feed und ließe sich nie zurückziehen.
+    if ("blocked" in result) return momentBlockedText(result.blocked);
+    // 1490bu: the person's own extras — capture time, place, album, tags — on this phone only.
+    // The moment is shared whatever happens here; a refusal lies nowhere only in a closed-off
+    // browser, and the storage notice (0.48) says that for the whole app.
+    if (extra && (extra.takenAt || extra.place || extra.album || extra.tags?.length)) {
+      setNewMomentLabels(result.done.id, { takenAt: extra.takenAt, place: extra.place, album: extra.album, tags: extra.tags });
+    }
+    const targets = new Set(groupRecipientDevicesById[group.id] ?? []);
+    targets.delete(author);
+    window.dispatchEvent(
+      new CustomEvent("aregoland-send-moment", {
+        detail: { moment: result.done, recipientDeviceIds: Array.from(targets) },
+      }),
+    );
+    return null;
+  };
+  // Kochen › Teilen (0.1.106): the three ways that end in a group, each through
+  // the group's own transport — a moment, an entry in „Essen", a group
+  // appointment (with „Wer bringt was" once it is saved).
+  useEffect(() => {
+    if (!initialRecipeShare) return;
+    const share = initialRecipeShare;
+    onInitialRecipeShareConsumed?.();
+    const group = loadPersistedChats().find((c) => c.id === share.groupId && c.isGroup);
+    const recipe = loadRecipes().find((r) => r.id === share.recipeId);
+    const author = group ? meInGroup(group.id) : "";
+    if (!group || !recipe || !author || groupMembershipEnded(group.id)) {
+      showAppToast({ type: "danger", text: t("cooking.share.failed") });
+      return;
+    }
+    setOpenGroupId(group.id);
+    if (share.action === "show") {
+      const photo = localImageSrc(recipe.photo);
+      void postMomentIn(group, t("cooking.share.showText", { name: recipe.name }), photo?.startsWith("data:") ? photo : undefined)
+        .then((failed) => showAppToast(failed === null
+          ? { type: "success", text: t("cooking.share.shown", { group: group.name }) }
+          : { type: "danger", text: failed || t("cooking.share.failed") }));
+    } else if (share.action === "send") {
+      const sent = createFoodOffer(group.id, { title: recipe.name, recipe: foodRecipeOf(recipe), iCook: false, kind: "recipe" }, { deviceId: author, name: ownShareableNameAs(author) });
+      if (!sent) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return; }
+      announceFoodOffer(sent, Array.from(groupRecipientDevicesById[group.id] ?? new Set<string>()));
+      showAppToast({ type: "success", text: t("cooking.share.sentDone", { name: recipe.name, group: group.name }) });
+    } else if (share.invite) {
+      const devices = Array.from(new Set((groupMemberPersonsById[group.id] ?? []).flatMap((m) => recipientDevicesOf(m.id))));
+      onCreateCircleEvent(devices, true, group.id, {
+        title: t("cooking.share.inviteEventTitle", { name: recipe.name }),
+        date: share.invite.date,
+        startTime: share.invite.time,
+        ...(share.invite.bring ? { bring: { title: recipe.name, items: bringItemsOf(recipe) } } : {}),
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRecipeShare]);
+  // The invitation is saved: its „Wer bringt was" list now stands in the group.
+  useEffect(() => {
+    if (!initialBringList) return;
+    const want = initialBringList;
+    onInitialBringListConsumed?.();
+    const author = meInGroup(want.groupId);
+    if (!author) return;
+    const list = createBringList(want.groupId, want.title, want.items, { deviceId: author });
+    if (!list) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return; }
+    announceBringList(list, Array.from(groupRecipientDevicesById[want.groupId] ?? new Set<string>()));
+    showAppToast({ type: "success", text: t("cooking.share.bringDone") });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBringList]);
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
   // „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
   // einer Gruppe wählt der Nutzer die Mitglieder (Default = alle, abwählbar). Die
@@ -2883,58 +3010,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           members={groupMemberPersonsById[composeGroup.id] ?? []}
           onClose={() => setComposeGroup(null)}
           onShare={async (text, photo, video, keepSmall, extra) => {
-            const persons = groupMemberPersonsById[composeGroup.id] ?? [];
-            // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
-            // alle reist, nimmt die Sende-Fassung (0.1.60).
-            const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
-            // 3301 (H5c): posted as the identity this group knows.
-            const author = meInGroup(composeGroup.id);
-            // 3347g: never as the page in a profile's group (the share is off
-            // there, `contribute`; this holds it at the store too).
-            if (!author) { setComposeGroup(null); return null; }
-            const result = await addOwnMoment({
-              authorDeviceId: author,
-              authorName: ownShareableNameAs(author),
-              text,
-              photo,
-              video,
-              keepSmall,
-              // 1490bu: the place goes on the line only with „Ort mitschicken".
-              ...(extra?.place && extra.sendPlace ? { place: extra.place } : {}),
-              // 1490bv: the tags go on the line only with „Stichwörter mitgeben".
-              ...(extra?.giveTags?.length ? { tags: extra.giveTags } : {}),
-              recipients,
-              // Der Zuordnungs-Anker (1076): der Moment bleibt in DIESER Gruppe,
-              // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
-              // weiter allein `recipients`.
-              groupId: composeGroup.id,
-              // Wen ICH als Moderation dieser Gruppe anerkenne (11.27): die
-              // Gründerin aus MEINEM Spiegel, festgehalten im Augenblick des
-              // Postens. Beim Empfänger ist das die zweite Quelle — sein
-              // eigener Spiegel allein genügt nicht (Befund 1323k). Sie hängt
-              // aber am selben Hebel wie meiner (Befund 1323r), darum ist der
-              // Wurzel-Fix die Gründer-Bindung der Kennung (1380), nicht sie.
-              moderators: loadGroupMembers(composeGroup.id)
-                .filter((m) => m.role === "owner")
-                .map((m) => m.deviceId),
-            });
-            // Nichts abgelegt heißt: nichts gesendet, Blatt bleibt offen (1381).
-            // Ein Moment, den nur die anderen haben, stünde in keinem eigenen
-            // Feed und ließe sich nie zurückziehen.
-            if ("blocked" in result) return momentBlockedText(result.blocked);
-            // 1490bu: the person's own extras — capture time, place, album, tags — on this phone only.
-            // The moment is shared whatever happens here; a refusal lies nowhere only in a closed-off
-            // browser, and the storage notice (0.48) says that for the whole app.
-            if (extra && (extra.takenAt || extra.place || extra.album || extra.tags?.length)) {
-              setNewMomentLabels(result.done.id, { takenAt: extra.takenAt, place: extra.place, album: extra.album, tags: extra.tags });
-            }
-            const targets = new Set(groupRecipientDevicesById[composeGroup.id] ?? []);
-            targets.delete(author);
-            window.dispatchEvent(
-              new CustomEvent("aregoland-send-moment", {
-                detail: { moment: result.done, recipientDeviceIds: Array.from(targets) },
-              }),
-            );
+            const failed = await postMomentIn(composeGroup, text, photo, video, keepSmall, extra);
+            if (failed) return failed;
             setComposeGroup(null);
             return null;
           }}

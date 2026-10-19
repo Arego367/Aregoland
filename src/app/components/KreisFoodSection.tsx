@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, ChefHat, Download, EyeOff, Utensils } from "lucide-react";
+import { BookOpen, Check, ChefHat, Download, EyeOff, Utensils } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "./ui/AppDialog";
 import Button from "./Button";
@@ -32,7 +32,8 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 /**
  * The group area „Essen" (0.1.107): offers with a day, „Wer kocht?" /
  * „Ich koch's", „Ich ess mit"; only the author changes or deletes; the others
- * view the recipe and take it into their Kochen. Data and merge rules:
+ * view the recipe and take it into their Kochen. Recipes sent from Kochen
+ * („Rezept schicken") stand among them as their own card. Data and merge rules:
  * `food-offers.ts`.
  */
 
@@ -57,6 +58,80 @@ function eaterNames(offer: FoodOffer, me: Me, t: (k: string) => string): string 
   const names = eatersOf(offer).map((e) => (isMine(e.deviceId, me) ? t("kreis.foodYou") : nameOf(e.deviceId, e.name, me, t)));
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} ${t("kreis.foodAnd")} ${names[names.length - 1]}`;
+}
+
+/** Is a recipe of this name already in my Kochen? */
+function isFoodRecipeTaken(offer: FoodOffer): boolean {
+  return !!findRecipeByName(loadRecipes(), offer.title);
+}
+
+/** „In mein Kochen übernehmen" — a copy of the carried recipe; says how it went. */
+function takeFoodRecipe(offer: FoodOffer, t: (k: string) => string): boolean {
+  const recipe = offer.recipe;
+  if (!recipe) return false;
+  const saved = addRecipe({
+    name: offer.title,
+    ingredients: recipe.ingredients.map((i) => ({ id: newIngredientId(), name: i.name, ...(i.amount ? { amount: i.amount } : {}) })),
+    steps: recipe.steps,
+    ...(recipe.servings ? { servings: recipe.servings } : {}),
+    meals: [],
+    sorts: [],
+  });
+  if (!saved) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return false; }
+  showAppToast({ type: "success", text: t("kreis.foodTaken") });
+  return true;
+}
+
+/** A recipe sent from Kochen („Rezept schicken"): read it, take it over; only the sender deletes it. */
+function SentRecipeCard({ offer, me, readOnly, onAnnounce, onView }: {
+  offer: FoodOffer;
+  me: Me;
+  readOnly?: boolean;
+  onAnnounce: (o: FoodOffer | null) => void;
+  onView: () => void;
+}) {
+  const { t } = useTranslation();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const mine = isMine(offer.createdBy, me);
+  const [taken, setTaken] = useState(() => isFoodRecipeTaken(offer));
+  const count = offer.recipe?.ingredients.length ?? 0;
+  return (
+    <div className="rounded-xl bg-surface-2 border border-line px-3 py-2">
+      <div className="flex items-center gap-2">
+        <BookOpen size={15} className="shrink-0 text-accent" aria-hidden="true" />
+        <span className="flex-1 min-w-0 text-sm font-semibold text-fg truncate">{t("kreis.foodSentTitle", { title: offer.title })}</span>
+        {mine && !readOnly && (
+          <button type="button" onClick={() => setConfirmDelete(true)} className="shrink-0 min-h-[44px] -my-2 px-2 text-[11px] font-semibold text-fg-muted hover:text-danger rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            {t("common.delete")}
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-fg-muted">
+        {mine ? t("kreis.foodSentByMe") : t("kreis.foodSentBy", { name: nameOf(offer.createdBy, offer.createdByName, me, t) })}
+        {" · "}
+        {t("cooking.ingredientCount", { count })}
+      </p>
+      <CircleObjectLine object="food" id={offer.id} className="mt-0.5" />
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onClick={onView}>{t("kreis.foodViewRecipe")}</Button>
+        {!mine && (
+          <Button variant={taken ? "soft" : "primary"} size="sm" disabled={taken} onClick={() => { if (takeFoodRecipe(offer, t)) setTaken(true); }}>
+            {taken ? <Check size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
+            {taken ? t("kreis.foodInMyCooking") : t("kreis.foodTakeShort")}
+          </Button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t("kreis.foodDeleteConfirm", { title: offer.title })}
+        confirmLabel={t("common.delete")}
+        variant="delete"
+        finalDescription={t("kreis.foodDeleteFinal")}
+        onConfirm={() => onAnnounce(removeFoodOffer(offer.id))}
+      />
+    </div>
+  );
 }
 
 function FoodOfferCard({ offer, me, readOnly, onAnnounce, onEdit, onView }: {
@@ -191,7 +266,9 @@ export function GroupFoodSection({ offers, me, canAdd, readOnly, onCreate, onEdi
         <p className="text-xs text-fg-muted">{t("kreis.foodEmpty")}</p>
       ) : (
         <div className="space-y-2">
-          {offers.map((o) => (
+          {offers.map((o) => o.kind === "recipe" ? (
+            <SentRecipeCard key={o.id} offer={o} me={me} readOnly={readOnly} onAnnounce={onAnnounce} onView={() => setViewing(o)} />
+          ) : (
             <FoodOfferCard key={o.id} offer={o} me={me} readOnly={readOnly} onAnnounce={onAnnounce} onEdit={() => onEdit(o)} onView={() => setViewing(o)} />
           ))}
         </div>
@@ -206,22 +283,9 @@ export function GroupFoodSection({ offers, me, canAdd, readOnly, onCreate, onEdi
 function FoodRecipeSheet({ offer, me, onClose }: { offer: FoodOffer; me: Me; onClose: () => void }) {
   const { t } = useTranslation();
   const mine = isMine(offer.createdBy, me);
-  const [taken, setTaken] = useState(() => !!findRecipeByName(loadRecipes(), offer.title));
+  const [taken, setTaken] = useState(() => isFoodRecipeTaken(offer));
   const recipe = offer.recipe;
-  const take = () => {
-    if (!recipe) return;
-    const saved = addRecipe({
-      name: offer.title,
-      ingredients: recipe.ingredients.map((i) => ({ id: newIngredientId(), name: i.name, ...(i.amount ? { amount: i.amount } : {}) })),
-      steps: recipe.steps,
-      ...(recipe.servings ? { servings: recipe.servings } : {}),
-      meals: [],
-      sorts: [],
-    });
-    if (!saved) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return; }
-    setTaken(true);
-    showAppToast({ type: "success", text: t("kreis.foodTaken") });
-  };
+  const take = () => { if (takeFoodRecipe(offer, t)) setTaken(true); };
   return (
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={offer.title}>
       <div className="p-4 space-y-3">
