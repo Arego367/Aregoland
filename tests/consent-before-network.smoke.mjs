@@ -8,6 +8,9 @@
 //   3. The notification permission is asked when it is used
 //      (`askNotificationPermissionOnUse`): only while unanswered, never for a
 //      child account — and no longer at start (BackgroundPiece, calendar load).
+//   4. In the phone shells the shell asks (`request_notification_permission`,
+//      3412b/d): on use, never for a child, through the push switch; neither
+//      shell asks at its own start any more.
 //
 // Run:  npx tsx tests/consent-before-network.smoke.mjs
 
@@ -86,6 +89,47 @@ ok("3e asked when a reminder is set and a message is sent",
   cal.includes("if (eventHasActiveReminder(ev)) askNotificationPermissionOnUse();")
   && readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8").includes("askNotificationPermissionOnUse();")
   && readFileSync(new URL("../src/app/lib/time-blocks-store.ts", import.meta.url), "utf8").includes("askNotificationPermissionOnUse();"));
+
+// ── 4. the phone shells ask on use, not at start ───────────────────────────
+const shellCalls = [];
+let shellGrants = true;
+globalThis.__TAURI_INTERNALS__ = {
+  invoke: async (cmd) => {
+    shellCalls.push(cmd);
+    if (cmd.endsWith("|shell_info")) return { platform: "ios", pushProvider: "apns" };
+    if (cmd.endsWith("|request_notification_permission")) return shellGrants;
+    return null;
+  },
+  transformCallback: () => 1,
+};
+const { initNativeBridge } = await import("../src/app/lib/native/bridge.ts");
+await initNativeBridge();
+const asks = () => shellCalls.filter((c) => c.endsWith("|request_notification_permission")).length;
+const webAsked = asked;
+changed = 0;
+askNotificationPermissionOnUse();
+await tick(); await tick(); await tick();
+ok("4a shell → the shell asks, not the web API; push routing told",
+  asks() === 1 && asked === webAsked && changed === 1, `asks ${asks()}, web ${asked - webAsked}, changed ${changed}`);
+store.set("aregoland_identity", JSON.stringify({ is_child: true }));
+askNotificationPermissionOnUse();
+await tick(); await tick();
+ok("4b shell, child account → not asked on use (586at)", asks() === 1);
+store.delete("aregoland_identity");
+const tab = readFileSync(new URL("../src/app/components/settings/NotificationsTab.tsx", import.meta.url), "utf8");
+ok("4c the push switch asks the shell when turned on, the test send asks on use",
+  tab.includes('if (key === "push" && !notif.push && isNativeShell()) askSystemNotificationPermission();')
+  && /const runTest = async \(\) => \{[\s\S]{0,120}askNotificationPermissionOnUse\(\);/.test(tab));
+const swift = readFileSync(new URL("../native/ios/AregolandShell/PushWake.swift", import.meta.url), "utf8");
+const ipc = readFileSync(new URL("../native/ios/AregolandShell/IpcHandler.swift", import.meta.url), "utf8");
+const launch = swift.slice(swift.indexOf("didFinishLaunchingWithOptions"), swift.indexOf("didRegisterForRemoteNotificationsWithDeviceToken"));
+ok("4d iPhone: no request at launch, asked through the command",
+  launch.length > 0 && !launch.includes("requestAuthorization")
+  && ipc.includes('case "plugin:aregolandnative|request_notification_permission":'));
+const activity = readFileSync(new URL("../native/android/app/src/main/java/eu/aregoland/shell/MainActivity.kt", import.meta.url), "utf8");
+const nativeKt = readFileSync(new URL("../native/android/app/src/main/java/eu/aregoland/shell/NativeCommands.kt", import.meta.url), "utf8");
+ok("4e Android shell: no request at start, asked through the command",
+  !activity.includes("permission.POST_NOTIFICATIONS") && nativeKt.includes('"request_notification_permission" -> requestNotificationPermission(call)'));
 
 console.log(failed ? `\n${failed} failed` : "\nall green");
 process.exit(failed ? 1 : 0);

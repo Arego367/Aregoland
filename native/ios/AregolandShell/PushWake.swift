@@ -5,9 +5,9 @@ import UserNotifications
 
 /// The wake-up channel of the iPhone app (cover sheet 3375ab), the counterpart
 /// of FCM in the Android shell: APNs straight from our server
-/// (signaling-server/apns.js), no Firebase. The shell asks for permission to
-/// show notifications once at the first start (as the Android shell asks
-/// POST_NOTIFICATIONS), registers with APNs, keeps the device token and hands
+/// (signaling-server/apns.js), no Firebase. The shell registers with APNs at
+/// start (no dialog: the token comes without the permission), keeps the device
+/// token and hands
 /// it to the page — `get_fcm_token` answers it (the command keeps Tauri's name),
 /// the `fcmTokenChanged` event brings a new one — and the page registers it with
 /// provider `apns` or `apns-dev`, whichever host this build's entitlement names.
@@ -36,18 +36,39 @@ enum PushWake {
     /// 3407's key, kept in the shared keychain group so the notification extension can open
     /// the sealed kind (NotifShared, 3375ac).
     static var wakeKey: String { NotifShared.wakeKey }
+
+    /// 3412d: the system dialog only when the page asks — a notification
+    /// feature is used for the first time or the push switch is turned on
+    /// (`request_notification_permission`, notif-permission-ask.ts), never at
+    /// start, so never before the privacy consent and never unprompted on a
+    /// child account (card 3 §3.1). Asks only while unanswered; a yes or no
+    /// stands and is just reported.
+    static func requestPermission() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined:
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            print("push: notifications \(granted ? "allowed" : "not allowed")")
+            return granted
+        case .denied:
+            return false
+        default:
+            return true // authorized, provisional, ephemeral
+        }
+    }
 }
 
-/// The app's delegate on iPhone/iPad: the permission question and the APNs
-/// registration at start, the token's way in.
+/// The app's delegate on iPhone/iPad: the APNs and PushKit registration at
+/// start, the token's way in. No permission question here (3412d): neither
+/// registration needs it — the APNs token comes without it, and PushKit calls
+/// are shown by CallKit, not as notifications — so incoming calls work before
+/// the page ever asked.
 final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            print("push: notifications \(granted ? "allowed" : "not allowed")")
-        }
         application.registerForRemoteNotifications()
         print("push: APNs registration asked")
         VoipCalls.shared.start() // calls through PushKit + CallKit (3375cm)

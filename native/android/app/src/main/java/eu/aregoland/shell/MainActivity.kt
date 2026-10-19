@@ -103,12 +103,8 @@ class MainActivity : Activity() {
         if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
             view.loadUrl(BundleAssets.START_URL)
         }
-        // Android 13 and newer show no notification — message, reminder, call —
-        // without this run-time permission, and the WebView has no web
-        // Notification API through which the page could ask (2711n). So the
-        // shell asks at start while it is missing; Android itself stops showing
-        // the dialog once the person has refused it twice.
-        if (savedInstanceState == null) askPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS)) {}
+        // POST_NOTIFICATIONS is not asked here (3412): the page asks through
+        // `request_notification_permission` when a notification feature is used.
     }
 
     override fun onNewIntent(intent: Intent) {

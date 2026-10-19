@@ -6,22 +6,38 @@
  * had used anything that notifies.
  *
  * Called from a tap (save, send), so Firefox and Safari show it (2943 I LOW 7).
- * Asks only while nothing was answered yet (`default`): a yes or no stands. The
- * Android shell's WebView reports `denied` for good (it posts natively,
- * `notif-capability.ts`), so this stays silent there by itself.
+ * Asks only while nothing was answered yet (`default`): a yes or no stands. In
+ * the phone shells (Android, iPhone) the WebView has no web Notification API;
+ * the shell asks itself (`request_notification_permission`, 3412b/d), likewise
+ * only while unanswered.
  *
  * Not for child accounts (586at): their push default is off (DSA Art. 28); the
  * permission comes through the switch in the notification settings only.
  */
 
 import { isChildAccount } from "@/app/lib/child-lock";
+import { isNativeShell, nativeRequestNotificationPermission } from "@/app/lib/native/bridge";
 
 export function askNotificationPermissionOnUse(): void {
-  if (typeof window === "undefined" || !("Notification" in window)) return;
-  if (Notification.permission !== "default" || isChildAccount()) return;
+  if (typeof window === "undefined" || isChildAccount()) return;
+  if (isNativeShell()) {
+    askSystemNotificationPermission();
+    return;
+  }
+  if (!("Notification" in window) || Notification.permission !== "default") return;
   // `usePushRouting` listens to this and sets up the web push subscription
   // once the permission is granted.
   void Notification.requestPermission()
     .then(() => window.dispatchEvent(new CustomEvent("aregoland:notifications-changed")))
     .catch(() => {});
+}
+
+/**
+ * The shell's dialog, without the child check — also the push switch's way
+ * (NotificationsTab), which is a child account's way to the permission too.
+ */
+export function askSystemNotificationPermission(): void {
+  void nativeRequestNotificationPermission().then((granted) => {
+    if (granted !== null) window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
+  });
 }

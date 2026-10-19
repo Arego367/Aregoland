@@ -114,6 +114,14 @@ pub(crate) fn request_battery_unrestricted<R: Runtime>(app: AppHandle<R>) -> Res
     app.aregolandnative().request_battery_unrestricted()
 }
 
+/// 3412: Fragt POST_NOTIFICATIONS (Android 13+), wenn eine Benachrichtigungs-
+/// Funktion zum ersten Mal genutzt wird — nie beim Start. Antwortet, ob sie
+/// erteilt ist; steht sie schon, kommt kein Dialog. Desktop -> true.
+#[tauri::command]
+pub(crate) fn request_notification_permission<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    app.aregolandnative().request_notification_permission()
+}
+
 // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────────
 //
 // AndroidKeyStore-Hardware-Schlüssel (ECDSA P-256, StrongBox bevorzugt, TEE-

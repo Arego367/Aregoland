@@ -101,6 +101,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    // 3412: der PC fragt die Benachrichtigungs-Erlaubnis nicht über die Hülle.
+    pub fn request_notification_permission(&self) -> crate::Result<bool> {
+        Ok(true)
+    }
+
     // Hardware-Schlüssel gibt es nur auf Android (AndroidKeyStore). Auf Desktop
     // ruft das Frontend diese Befehle nie auf (es prüft vorher hasTauriAndroidShell()
     // bzw. die gecachte ShellInfo). Die Stubs müssen nur sauber kompilieren.

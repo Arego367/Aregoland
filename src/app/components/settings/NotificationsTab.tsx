@@ -60,6 +60,7 @@ import {
 } from "@/app/lib/test-notification";
 import QuietHoursEditor from "./QuietHoursEditor";
 import { isNativeShell } from "@/app/lib/native/bridge";
+import { askNotificationPermissionOnUse, askSystemNotificationPermission } from "@/app/lib/notif-permission-ask";
 
 /**
  * Zustand des Selbst-Tests (Knopf „Test-Benachrichtigung senden").
@@ -191,6 +192,8 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   const testableKinds = enabledTestKinds(notif);
   const quietNow = isQuietHoursActive();
   const runTest = async () => {
+    // 3412: der Test ist eine Nutzung — ohne Erlaubnis käme er nie an.
+    askNotificationPermissionOnUse();
     setTest({ phase: "sending" });
     const result = await sendTestNotification();
     if (!result.ok || !result.kind) {
@@ -223,6 +226,8 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     // dauerhaft „denied". Ohne diese Ausnahme brach das Umschalten unten
     // still ab (`return`): Der Nutzer tippte auf „an", nichts wurde
     // gespeichert, nichts sagte ihm warum.
+    // 3412: Dort fragt die Hülle die System-Erlaubnis beim Einschalten selbst.
+    if (key === "push" && !notif.push && isNativeShell()) askSystemNotificationPermission();
     if (key === "push" && !notif.push && !isNativeShell() && "Notification" in window) {
       // Aufgabe 316d: Ohne Browser-Erlaubnis kann nichts feuern — den Schalter
       // dann NICHT auf „an“ setzen, sonst täuscht er Bereitschaft vor. Der rote

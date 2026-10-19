@@ -586,6 +586,23 @@ export function nativeRequestBatteryUnrestricted(): void {
   void invokeNativePlugin<void>('request_battery_unrestricted').catch(() => {});
 }
 
+/**
+ * 3412: the system's notification permission, asked by the phone shell —
+ * POST_NOTIFICATIONS on Android, UNUserNotificationCenter on the iPhone; their
+ * WebViews give the page no web Notification API to ask through. The shell
+ * shows the dialog only while nothing was answered; a yes or no stands.
+ * Resolves granted yes/no; null outside a phone shell or in a shell from
+ * before 3412, which lacks the command.
+ */
+export async function nativeRequestNotificationPermission(): Promise<boolean | null> {
+  if (!hasPhoneShell()) return null;
+  try {
+    return (await invokeNativePlugin<boolean>('request_notification_permission')) === true;
+  } catch {
+    return null;
+  }
+}
+
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
 
 /**

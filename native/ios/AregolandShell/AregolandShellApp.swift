@@ -10,7 +10,8 @@ import SwiftUI
 @main
 struct AregolandShellApp: App {
     #if os(iOS)
-    /// Notification permission and the APNs registration at start (PushWake.swift).
+    /// The APNs and PushKit registration at start (PushWake.swift); the notification
+    /// permission is asked on use (3412d).
     @UIApplicationDelegateAdaptor(ShellAppDelegate.self) private var appDelegate
     #endif
 

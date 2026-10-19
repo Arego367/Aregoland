@@ -227,7 +227,13 @@ class CallScreenVisibleArgs {
         Permission(
             strings = [Manifest.permission.ACCESS_COARSE_LOCATION],
             alias = "location",
-        )
+        ),
+        // 3412: Benachrichtigungen (Android 13+), gefragt erst bei der ersten
+        // Nutzung (requestNotificationPermission), nie beim Start.
+        Permission(
+            strings = [Manifest.permission.POST_NOTIFICATIONS],
+            alias = "notifications",
+        ),
     ]
 )
 class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
@@ -1130,6 +1136,30 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             }
         }
     }
+
+    /**
+     * 3412: POST_NOTIFICATIONS, wenn eine Benachrichtigungs-Funktion zum ersten
+     * Mal genutzt wird (notif-permission-ask.ts) — nie beim Start, also nie vor
+     * der Datenschutz-Einwilligung. Steht sie schon, kommt kein Dialog;
+     * Android selbst zeigt ihn nach zwei Ablehnungen nicht mehr. Antwortet
+     * `{value}`: jetzt erteilt ja/nein.
+     */
+    @Command
+    fun requestNotificationPermission(invoke: Invoke) {
+        if (notificationsAllowed()) {
+            invoke.resolve(JSObject().put("value", true))
+            return
+        }
+        requestPermissionForAlias("notifications", invoke, "onNotificationPermissionResult")
+    }
+
+    @PermissionCallback
+    fun onNotificationPermissionResult(invoke: Invoke) {
+        invoke.resolve(JSObject().put("value", notificationsAllowed()))
+    }
+
+    private fun notificationsAllowed(): Boolean =
+        NotificationManagerCompat.from(activity.applicationContext).areNotificationsEnabled()
 
     /** Observer einschalten. includeExisting=false (Default) sichert nur Neues. */
     @Command

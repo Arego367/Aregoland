@@ -264,6 +264,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "open_full_screen_intent_settings" -> { openFullScreenIntentSettings(); call.resolve() }
             "battery_unrestricted" -> call.resolve(JSONObject().put("unrestricted", isBatteryUnrestricted()))
             "request_battery_unrestricted" -> { requestBatteryUnrestricted(); call.resolve() }
+            "request_notification_permission" -> requestNotificationPermission(call)
 
             "has_hardware_key" -> call.resolve(HardwareKeyStore.has(call.str("alias")))
             "generate_hardware_key" -> {
@@ -600,6 +601,18 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             )
             photoBackup.refreshAccess()
             call.resolve()
+        }
+    }
+
+    /**
+     * 3412: POST_NOTIFICATIONS when a notification feature is used for the first
+     * time (notif-permission-ask.ts) — never at start, so never before the
+     * privacy consent. No dialog while it stands; Android itself stops showing
+     * it after two refusals. Resolves granted yes/no.
+     */
+    private fun requestNotificationPermission(call: Call) {
+        activity.askPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {
+            call.resolve(NotificationManagerCompat.from(ctx).areNotificationsEnabled())
         }
     }
 

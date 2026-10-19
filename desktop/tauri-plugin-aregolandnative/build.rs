@@ -22,6 +22,8 @@ const COMMANDS: &[&str] = &[
     "open_full_screen_intent_settings",
     "battery_unrestricted",
     "request_battery_unrestricted",
+    // 3412: the notification permission, asked when a notification feature is used.
+    "request_notification_permission",
     "has_hardware_key",
     "generate_hardware_key",
     "sign_with_hardware_key",

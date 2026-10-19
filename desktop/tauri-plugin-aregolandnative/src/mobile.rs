@@ -271,6 +271,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn request_notification_permission(&self) -> crate::Result<bool> {
+        let r: BoolResult = self.0.run_mobile_plugin("requestNotificationPermission", ())?;
+        Ok(r.value)
+    }
+
     pub fn has_hardware_key(&self, alias: String) -> crate::Result<bool> {
         let r: BoolResult = self
             .0
