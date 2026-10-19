@@ -4,7 +4,9 @@
 #
 #   desktop/extension-firefox-release.sh
 #
-# Run as root on the build server in its checkout of main (/root/Aregoland):
+# Run by the build server's button `firefox-release` (deploy/hosts/cc-action
+# in the CC repo, 597dy: show, then `ja`; under the build lock) as root in
+# its checkout of main (/root/Aregoland):
 # only there lies the AMO key (secrets/amo.env: AMO_JWT_ISSUER, AMO_JWT_SECRET,
 # root 600). Builds the live extension, packs the source archive Mozilla's
 # reviewer rebuilds from, and hands both to scripts/amo-upload.ts — the first
@@ -18,6 +20,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SECRETS="${AREGOLAND_SECRETS:-/root/Aregoland/secrets}"
 cd "$REPO_ROOT"
+# pnpm's starter turns on Node's compile cache; without a folder of its own it
+# lands in /tmp (as in release.sh).
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
 
 log() { echo "[firefox-release] $*"; }
 fail() { log "FEHLER: $*"; exit 1; }
