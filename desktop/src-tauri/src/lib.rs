@@ -40,6 +40,7 @@ mod linux_webrtc;
 mod ota_assets;
 mod ota_downloader;
 mod regal_stream;
+mod shell_world;
 
 struct RootFolderState(Mutex<Option<PathBuf>>);
 
@@ -538,7 +539,39 @@ const APP_STORE_DIR: &str = "app-store";
 const APP_STORE_MAX_READ: u32 = 4 * 1024 * 1024;
 
 fn app_store_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_data_root(app)?.join(APP_STORE_DIR))
+    // 3461y: the test world's store is a folder of its own.
+    Ok(app_data_root(app)?.join(shell_world::current().store_dir(APP_STORE_DIR)))
+}
+
+// ── 3461y: the two worlds (contract 0.91 `get_world`/`set_world`) ─────────────
+
+#[tauri::command]
+fn get_world() -> &'static str {
+    shell_world::current().wire()
+}
+
+/// Into the other world: the word is written, the own-data copy (only on the
+/// way live → test) laid into the TEST store, then the shell starts anew.
+#[tauri::command]
+fn set_world(app: tauri::AppHandle, world: String, copy: Option<String>) -> Result<(), String> {
+    let to = shell_world::World::from_wire(&world).ok_or_else(|| "invalid args: world".to_string())?;
+    let root = app_data_root(&app)?;
+    if let Some(copy) = copy {
+        if shell_world::current() == shell_world::World::Live && to == shell_world::World::Test {
+            if copy.len() > shell_world::TEST_COPY_MAX_BYTES {
+                return Err("copy_too_large".into());
+            }
+            let target = root
+                .join(shell_world::World::Test.store_dir(APP_STORE_DIR))
+                .join(validate_storage_key(shell_world::TEST_COPY_KEY)?);
+            store_write(&target, copy.as_bytes(), false)?;
+        }
+    }
+    if to == shell_world::current() {
+        return Ok(());
+    }
+    shell_world::save(&root, to)?;
+    app.restart();
 }
 
 fn resolve_app_store_key(app: &tauri::AppHandle, key: &str) -> Result<PathBuf, String> {
@@ -874,6 +907,10 @@ pub fn run() {
 
     builder
         .setup(move |app| {
+            // 3461y: the world of this start, before any page asks for anything.
+            let world = app_data_root(&app.handle())
+                .map(|root| shell_world::init(&root))
+                .unwrap_or(shell_world::World::Live);
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
 
@@ -886,6 +923,13 @@ pub fn run() {
             // 3425: WebRTC on, before the first page is made (linux_webrtc.rs).
             #[cfg(target_os = "linux")]
             linux_webrtc::enable(app);
+            // 3461y: the test world shows dev's page instead of the bundle. Until it
+            // stands, the bundle's page gets no command (`shell_world::admit`).
+            if world == shell_world::World::Test {
+                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), shell_world::TEST_START_URL.parse()) {
+                    let _ = window.navigate(url);
+                }
+            }
             #[cfg(desktop)]
             {
                 let _ = background::apply_autostart(behavior.start_with_system);
@@ -911,7 +955,8 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             desktop_get_root_folder,
             desktop_set_root_folder,
             desktop_write_file,
@@ -933,7 +978,26 @@ pub fn run() {
             desktop_set_behavior,
             desktop_present_window,
             regal_stream::regal_answer,
-        ])
+            get_world,
+            set_world,
+        ]);
+            // 3461y: a command is answered only for a page of this start's world;
+            // the test world's page only for the commands that hold no real-world
+            // state (shell_world::TEST_COMMANDS).
+            move |invoke: tauri::ipc::Invoke| {
+                let from_test = invoke
+                    .message
+                    .webview()
+                    .url()
+                    .map(|u| shell_world::is_test_url(u.scheme(), u.host_str(), u.port()))
+                    .unwrap_or(false);
+                if let Err(refusal) = shell_world::admit(shell_world::current(), from_test, invoke.message.command()) {
+                    invoke.resolver.reject(refusal);
+                    return true;
+                }
+                handler(invoke)
+            }
+        })
         .run(context)
         .expect("error while running aregoland-desktop");
 }

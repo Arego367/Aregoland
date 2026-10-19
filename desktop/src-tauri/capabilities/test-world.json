@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "test-world",
+  "description": "3461y — the test world: with the switch „Testumgebung“ the main window shows https://dev.aregoland.eu (card 0.130). Only that origin, only core IPC; which app commands it may call decides the shell itself (src/shell_world.rs `admit`: the app store of the test world, the native http path, the world pair) — no root folder, no updater, no window behaviour, no dialog.",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://dev.aregoland.eu", "https://dev.aregoland.eu/*"]
+  },
+  "permissions": ["core:default"]
+}

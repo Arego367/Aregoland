@@ -200,8 +200,9 @@ const hostCommands = [...libRs.match(/generate_handler!\[([\s\S]*?)\]/)[1].match
   .map((m) => m[1].split('::').pop());
 // Tauri's own event plugin: the bundle's `listen('regal-ask', …)` (0.91 „The seam").
 const eventPlugin = ['plugin:event|listen', 'plugin:event|unlisten'];
-// 3461w: the two worlds — the phone shells' own host commands (the desktop
-// shell gets them with 3461y), part of the contract from there on.
+// 3461w/y: the two worlds — host commands of every shell (lib.rs has them
+// since 3461y); listed here as well so the phone shells' check does not hang
+// on the desktop's list.
 const shellWorld = ['get_world', 'set_world'];
 const contract = new Set([...pluginCommands, ...hostCommands, ...eventPlugin, ...shellWorld]);
 ok(pluginNames.length >= 39 && hostCommands.includes('native_http_request'), 'the contract lists were read from build.rs and lib.rs');
