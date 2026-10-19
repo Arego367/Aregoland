@@ -707,14 +707,32 @@ export const EXPORT_TABELLEN = {
       token: 'Zugangs-Wert. Wer ihn hat, kann den Knoten übernehmen.',
     },
   },
+  // 3445: Two people hang on this row — who uploaded the file, and who created
+  // the task (`creator_id`, 3402), who may delete it too. Both get the row in
+  // their own export; neither gets the other's id. Like `space_nodes`, the own
+  // part comes as a yes/no field instead of the id column.
   room_task_attachment_owners: {
     gruppe: 'hochgeladene_anhaenge',
-    beschreibung: 'Anhänge, die du in Raum-Aufgaben hochgeladen hast (Plattform-Rückfall).',
-    wo: (ctx) => ({ sql: inListe('uploader_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['s3_key', 'uploader_id', 'created_at'],
+    beschreibung: 'Anhänge in Raum-Aufgaben (Plattform-Rückfall), die du hochgeladen hast oder die an einer von dir erstellten Aufgabe hängen — die darfst du ebenfalls löschen.',
+    wo: (ctx) => ({
+      sql: `(${inListe('uploader_id', ctx.geraete)} OR ${inListe('creator_id', ctx.geraete)})`,
+      params: [...ctx.geraete, ...ctx.geraete],
+    }),
+    spalten: ['s3_key', 'created_at'],
     weggelassen: {
-      creator_id: 'Kennung eines anderen Menschen — des Erstellers der Aufgabe (3402); die Auskunft erzählt nicht über Dritte.',
+      uploader_id: 'Kennung — kann ein anderer Mensch sein (wer an deiner Aufgabe etwas anhängt). Ob DU hochgeladen hast, steht als eigenes Feld dabei.',
+      creator_id: 'Kennung — kann ein anderer Mensch sein (wer die Aufgabe erstellt hat, 3402). Ob DU sie erstellt hast, steht als eigenes Feld dabei.',
     },
+    nachbereiten: (zeilen, ctx, db) => zeilen.map((z) => {
+      const r = db.exec(`SELECT uploader_id, creator_id FROM room_task_attachment_owners WHERE s3_key = ?`, [z.s3_key]);
+      const [up, cr] = (r.length && r[0].values.length) ? r[0].values[0] : [null, null];
+      return {
+        ...z,
+        von_mir_hochgeladen: ctx.geraete.includes(up),
+        an_meiner_aufgabe: ctx.geraete.includes(cr),
+        ich_darf_loeschen: true,
+      };
+    }),
   },
 
   // ── Nur als Kategorie: die Sperren (Aras 1142m) ──────────────────────────

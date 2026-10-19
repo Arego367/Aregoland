@@ -398,6 +398,35 @@ try {
   assertEq(rohUebertragung.includes('Urkunde-XYZ'), false,
     '12i der unterschriebene Übergabe-Nachweis geht NICHT mit hinaus');
 
+  // ── 13) 3445: Anhang an meiner Aufgabe — die Zeile ja, der Hochlader nein
+  //
+  // `room_task_attachment_owners.creator_id` gibt dem Ersteller der Aufgabe
+  // ein Löschrecht (3402). Bis 3445 wählte der Export nur über `uploader_id`
+  // aus — die Auskunft des Erstellers verschwieg die Zeile, die ihn nennt.
+  // Gegenprobe: `wo` wieder nur auf `uploader_id` → stirbt an 13a;
+  // `uploader_id` zurück nach `spalten` → stirbt an 13e.
+  withDb((s) => s.prepare(`INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at, creator_id)
+                           VALUES (?, ?, ?, ?)`)
+    .run('room-task-attachments/haus-3445/anhang-ersteller', fremder.id, new Date().toISOString(), ich.id));
+  const mitAnhang = await exportAccount(ich);
+  const anhaenge = mitAnhang.json?.export?.daten?.hochgeladene_anhaenge ?? [];
+  const anMeiner = anhaenge.find((z) => z.s3_key === 'room-task-attachments/haus-3445/anhang-ersteller');
+  assertTrue(!!anMeiner, '13a der Anhang an meiner Aufgabe steht in meiner Auskunft');
+  assertEq(anMeiner?.an_meiner_aufgabe, true, '13b als Anhang an meiner Aufgabe gekennzeichnet');
+  assertEq(anMeiner?.von_mir_hochgeladen, false, '13c nicht als von mir hochgeladen');
+  assertEq(anMeiner?.ich_darf_loeschen, true, '13d mit dem Löschrecht');
+  assertEq('uploader_id' in (anMeiner ?? {}), false, '13e ohne die Kennung des Hochladers');
+  assertEq(JSON.stringify(mitAnhang.json).includes(fremder.id), false,
+    '13f und die fremde Kennung steht auch sonst nirgends in seiner Auskunft');
+  // Der Hochlader sieht die Zeile auch — ohne die Kennung des Erstellers.
+  const beimHochlader = await exportAccount(fremder);
+  const seine = (beimHochlader.json?.export?.daten?.hochgeladene_anhaenge ?? [])
+    .find((z) => z.s3_key === 'room-task-attachments/haus-3445/anhang-ersteller');
+  assertEq(seine?.von_mir_hochgeladen, true, '13g der Hochlader sieht die Zeile als seine');
+  assertEq(seine?.an_meiner_aufgabe, false, '13h nicht als Anhang an seiner Aufgabe');
+  assertEq(JSON.stringify(beimHochlader.json).includes(ich.id), false,
+    '13i und die Kennung des Erstellers steht nirgends in seiner Auskunft');
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;
