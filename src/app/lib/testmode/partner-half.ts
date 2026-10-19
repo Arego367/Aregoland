@@ -3,14 +3,15 @@
  * every test device while it holds a role, and answers what another role's
  * device does — never anyone else's.
  *   * a contact request from a partner device → accepted;
- *   * a test text `[Testlauf] <scenario> <nonce>` from a partner → answered
- *     with `[Testlauf-Quittung] <nonce>`, once per nonce.
+ *   * a test text `[Testlauf] <scenario> <nonce>` from a partner, or a test
+ *     picture `testlauf-<scenario>-<nonce>.png` (3461bl) → answered with
+ *     `[Testlauf-Quittung] <nonce>`, once per nonce.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
-import { historyWith, isContact, partners, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
+import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 
@@ -40,7 +41,7 @@ async function answerTexts(): Promise<void> {
     const mine = new Set(history.filter((m) => m.sender === 'me').map((m) => m.text.trim()));
     for (const m of history.slice(-30)) {
       if (m.sender !== 'them') continue;
-      const t = readTestText(m.text);
+      const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
       await sendText(peer, receiptText(t.nonce)).catch(() => answered.delete(t.nonce));

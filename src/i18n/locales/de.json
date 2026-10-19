@@ -8926,6 +8926,16 @@
             "receipt": "Partner bestätigt"
           }
         }
+      },
+      "media": {
+        "picture": {
+          "title": "Bild an Partner",
+          "steps": {
+            "partner": "Partner wählen",
+            "send": "Bild senden",
+            "receipt": "Partner bestätigt"
+          }
+        }
       }
     }
   },

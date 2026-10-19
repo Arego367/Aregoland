@@ -4,7 +4,7 @@
 //
 // Runs as:  npx tsx tests/testmode-peer.smoke.mjs
 
-import { testText, readTestText, receiptText, newNonce } from '../src/app/lib/testmode/test-text.ts';
+import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64 } from '../src/app/lib/testmode/test-text.ts';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -28,6 +28,15 @@ for (const other of [
 ]) {
   ok(readTestText(other) === null, `not a test text: ${JSON.stringify(other)}`);
 }
+
+console.log('\n— the test picture (3461bl) —');
+const f = readTestFileName(testFileName('media.picture', n));
+ok(f && f.scenario === 'media.picture' && f.nonce === n, 'a test picture name reads back scenario and nonce');
+for (const name of ['IMG_0001.png', `testlauf-media.picture-${n}.jpg`, `x-testlauf-media.picture-${n}.png`, undefined]) {
+  ok(readTestFileName(name) === null, `not a test picture: ${JSON.stringify(name)}`);
+}
+const png = Buffer.from(TEST_PNG_B64, 'base64');
+ok(png.subarray(1, 4).toString() === 'PNG' && png.length < 100, `the test picture is a tiny PNG (${png.length} bytes)`);
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

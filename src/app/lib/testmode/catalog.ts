@@ -9,7 +9,7 @@ import { apiUrl } from '@/app/lib/server-base';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { loadContacts } from '@/app/auth/contacts';
-import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
   id: 'connection.server-version',
@@ -77,4 +77,20 @@ const chatText: Scenario = {
   },
 };
 
-export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion, contacts, chatText];
+/** 3461bl: a picture to a partner device, which answers it — sent, carried, arrived. */
+const picture: Scenario = {
+  id: 'media.picture',
+  category: 'media',
+  needs: [],
+  steps: ['partner', 'send', 'receipt'],
+  timeoutMs: 150_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const nonce = newNonce();
+    await ctx.step('send', () => sendTestPicture(p.deviceId, testFileName('media.picture', nonce)));
+    await ctx.step('receipt', () =>
+      waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 120_000, ctx.signal, `${p.role} hat das Bild nicht bestätigt`));
+  },
+};
+
+export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion, contacts, chatText, picture];

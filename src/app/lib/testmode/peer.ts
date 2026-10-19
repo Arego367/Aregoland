@@ -12,10 +12,10 @@ import { loadContacts } from '@/app/auth/contacts';
 import { getSigningKey } from '@/app/auth/identity';
 import { deriveRoomId } from '@/app/auth/share';
 import { CHATS_CHANGED_EVENT, loadHistory } from '@/app/lib/chats';
-import { fanOutText } from '@/app/lib/message-fanout';
+import { fanOutFile, fanOutText } from '@/app/lib/message-fanout';
 
-export { TEST_PREFIX, RECEIPT_PREFIX, newNonce, testText, readTestText, receiptText } from '@/app/lib/testmode/test-text';
-import { newNonce, receiptText } from '@/app/lib/testmode/test-text';
+export { TEST_PREFIX, RECEIPT_PREFIX, newNonce, testText, readTestText, receiptText, testFileName, readTestFileName } from '@/app/lib/testmode/test-text';
+import { newNonce, receiptText, TEST_PNG_B64 } from '@/app/lib/testmode/test-text';
 
 let partnerCache: { at: number; list: Partner[] } | null = null;
 
@@ -48,6 +48,18 @@ export async function sendText(peerId: string, text: string): Promise<void> {
   const { manager, identity } = getTestBridge();
   const msgId = `testlauf-${Date.now()}-${newNonce()}`;
   await fanOutText(manager, identity.deviceId, peerId, text, msgId, {
+    deviceId: identity.deviceId,
+    publicKeyJwk: identity.publicKeyJwk,
+    signingKey: getSigningKey(identity),
+  });
+}
+
+/** Sends the 1×1 test picture under `fileName` (3461bl). */
+export async function sendTestPicture(peerId: string, fileName: string): Promise<void> {
+  const { manager, identity } = getTestBridge();
+  const bytes = Uint8Array.from(atob(TEST_PNG_B64), (c) => c.charCodeAt(0));
+  const msgId = `testlauf-${Date.now()}-${newNonce()}`;
+  await fanOutFile(manager, identity.deviceId, peerId, new Blob([bytes], { type: 'image/png' }), fileName, 'image/png', msgId, {
     deviceId: identity.deviceId,
     publicKeyJwk: identity.publicKeyJwk,
     signingKey: getSigningKey(identity),

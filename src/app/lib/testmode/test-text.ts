@@ -29,3 +29,16 @@ export function receiptText(nonce: string): string {
   return `${RECEIPT_PREFIX} ${nonce}`;
 }
 
+
+/** The file name a test picture carries: `testlauf-<scenario>-<nonce>.png` (3461bl). */
+export function testFileName(scenario: string, nonce: string): string {
+  return `testlauf-${scenario}-${nonce}.png`;
+}
+
+export function readTestFileName(name: string | undefined): { scenario: string; nonce: string } | null {
+  const m = /^testlauf-([a-z]+\.[a-z0-9-]+)-([a-z0-9]{4,16})\.png$/.exec(name ?? '');
+  return m ? { scenario: m[1], nonce: m[2] } : null;
+}
+
+/** A 1×1 PNG — the test picture; no camera, no person in it. */
+export const TEST_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
