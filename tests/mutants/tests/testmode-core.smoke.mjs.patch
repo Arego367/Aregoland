@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/runner.ts
++++ b/src/app/lib/testmode/runner.ts
+@@ -69,7 +69,7 @@
+       s.run(ctx),
+       new Promise<never>((_, reject) => {
+         timer = setTimeout(() => {
+-          if (blamed === undefined) blamed = current;
++          /* mutant 3461e: the hanging step is not blamed */
+           ctrl.abort();
+           reject(new ScenarioTimeout(timeoutMs));
+         }, timeoutMs);

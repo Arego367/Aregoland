@@ -682,6 +682,7 @@ export default tseslint.config(
       "src/app/lib/profiles.ts", // `/identity/separate`, `/identity/unlink`
       "src/app/lib/passwords/vault-device-api.ts", // `/identity/list` (vault devices), `/identity/link-vault`, `/identity/unlink-vault` (597am)
       "src/app/lib/version-sync.ts", // `/version`
+      "src/app/lib/testmode/catalog.ts", // test mode (3461e): a scenario's own probe, `/version`
       "src/public-root.ts", // `/public-root`, `/public-space`, `/404.html` (2961h)
       // Contacts and blocks.
       "src/app/lib/contact-bans.ts", // `/contact-ban`

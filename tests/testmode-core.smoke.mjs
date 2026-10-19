@@ -1,0 +1,108 @@
+// Check run for the built-in test mode's core (3461e, plan 3461a points 4+5).
+//
+// Three promises the test devices rest on:
+//   * a device runs only the scenarios it has the capabilities for, in
+//     category order, minus what the plan switches off;
+//   * a red result names the step that failed (or ran out of time) and why;
+//   * the loop goes on after a red scenario and after a lost report, and
+//     stops when told.
+//
+// Runs as:  npx tsx tests/testmode-core.smoke.mjs
+
+import { capabilitiesFrom } from '../src/app/lib/testmode/capabilities.ts';
+import { runnableScenarios } from '../src/app/lib/testmode/scenarios.ts';
+import { runScenario, startTestLoop, ERROR_MAX } from '../src/app/lib/testmode/runner.ts';
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+
+const probe = (o = {}) => ({
+  videoInputs: 0, audioInputs: 0, geolocation: false, webrtc: false,
+  wakeWhenClosed: false, systemNotifications: false, ...o,
+});
+
+console.log('\n— capabilities come from what was measured —');
+{
+  const none = capabilitiesFrom(probe());
+  ok(none.size === 0, 'nothing measured → no capability');
+  const phone = capabilitiesFrom(probe({ videoInputs: 2, audioInputs: 1, geolocation: true, webrtc: true, wakeWhenClosed: true, systemNotifications: true }));
+  ok(['camera', 'microphone', 'location', 'calls', 'push', 'notifications'].every((c) => phone.has(c)), 'a phone with everything has all six');
+  ok(!capabilitiesFrom(probe({ webrtc: true })).has('calls'), 'peer connection without microphone → no calls');
+  ok(!capabilitiesFrom(probe({ audioInputs: 1 })).has('calls'), 'microphone without peer connection → no calls');
+}
+
+console.log('\n— a device runs what it can, in category order —');
+{
+  const noop = async () => {};
+  const catalog = [
+    { id: 'calls.ring', category: 'calls', needs: ['calls'], run: noop },
+    { id: 'chat.text', category: 'chat', needs: [], run: noop },
+    { id: 'media.photo', category: 'media', needs: ['camera'], run: noop },
+    { id: 'connection.version', category: 'connection', needs: [], run: noop },
+    { id: 'chat.read', category: 'chat', needs: [], run: noop },
+  ];
+  const ids = (l) => l.map((s) => s.id).join(',');
+  ok(ids(runnableScenarios(catalog, new Set())) === 'connection.version,chat.text,chat.read', 'no capability → only the scenarios without needs, category order, catalog order inside');
+  ok(ids(runnableScenarios(catalog, new Set(['calls', 'camera']))) === 'connection.version,chat.text,chat.read,media.photo,calls.ring', 'all capabilities → all, sorted');
+  ok(ids(runnableScenarios(catalog, new Set(['camera']), { disabled: ['chat.text'] })) === 'connection.version,chat.read,media.photo', 'the plan switches one off');
+}
+
+console.log('\n— a red result says which step and why —');
+{
+  const green = await runScenario({ id: 'a.ok', category: 'chat', needs: [], async run(ctx) { await ctx.step('one', async () => 1); } }, { role: 'kind' });
+  ok(green.ok && green.failedStep === null && green.error === null, 'green: ok, no step, no error');
+  const red = await runScenario({
+    id: 'a.red', category: 'chat', needs: [],
+    async run(ctx) {
+      await ctx.step('send', async () => {});
+      await ctx.step('partner confirms', async () => { throw new Error('no receipt'); });
+    },
+  }, { role: 'kind' });
+  ok(!red.ok && red.failedStep === 'partner confirms', 'red: the failed step is named');
+  ok(red.error === 'no receipt', 'red: the error text is kept');
+  const outside = await runScenario({ id: 'a.out', category: 'chat', needs: [], async run(ctx) { await ctx.step('x', async () => {}); throw new Error('after'); } }, { role: 'kind' });
+  ok(!outside.ok && outside.failedStep === null, 'a throw between steps names no step');
+  let aborted = false;
+  const slow = await runScenario({
+    id: 'a.slow', category: 'chat', needs: [], timeoutMs: 30,
+    async run(ctx) {
+      await ctx.step('wait for partner', () => new Promise((r) => { ctx.signal.addEventListener('abort', () => { aborted = true; r(); }); }));
+    },
+  }, { role: 'kind' });
+  ok(!slow.ok && slow.failedStep === 'wait for partner' && /timed out/.test(slow.error), 'time up: red, the hanging step named');
+  ok(aborted, 'time up: the scenario is told through its signal');
+  const long = await runScenario({ id: 'a.long', category: 'chat', needs: [], async run() { throw new Error('x'.repeat(2000)); } }, { role: 'kind' });
+  ok(long.error.length === ERROR_MAX, 'a long error text is cut');
+}
+
+console.log('\n— the loop goes on and stops —');
+{
+  const seen = [];
+  let rounds = 0;
+  const loop = startTestLoop({
+    role: 'freund',
+    pauseMs: 0,
+    sleep: async () => {},
+    scenarios: () => {
+      rounds++;
+      return [
+        { id: 'chat.red', category: 'chat', needs: [], async run() { throw new Error('boom'); } },
+        { id: 'chat.green', category: 'chat', needs: [], async run() {} },
+      ];
+    },
+    report: (r) => {
+      seen.push(`${r.scenario}:${r.ok}`);
+      if (seen.length === 1) throw new Error('report lost');
+      if (seen.length >= 5) loop.stop();
+    },
+  });
+  await loop.done;
+  ok(seen.slice(0, 4).join(',') === 'chat.red:false,chat.green:true,chat.red:false,chat.green:true', 'a red scenario and a lost report do not stop the loop');
+  ok(rounds >= 3 && seen.length === 5, 'the loop starts new rounds and stops when told');
+}
+
+if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
+console.log('\nall green');
