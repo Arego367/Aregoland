@@ -21,6 +21,14 @@ RestartSec=5
 #     Schluessel, kein S3, kein FCM, eigener Admin-Zugang; gelegt in 2650af)
 # Ohne FCM-Konto im Daten-Ordner weckt dev keine Android-Geraete (Push aus).
 #
+# PUSH AUF DEV (3461l, Aras: dev ist ein Spiegel von live, auch Push): die
+# Push-Schluessel liegen NICHT im Daten-Ordner — den leert der naechtliche
+# Reset —, sondern in /srv/aregoland-dev/secrets (root, nur lesend
+# eingehaengt). Es sind eigene Schluessel nur fuer dev, die nichts koennen als
+# Push senden (Google: Dienstkonto nur mit der FCM-Rolle; Apple: ein zweiter
+# APNs-Schluessel; APNS_KEY_ID/APNS_TEAM_ID in signaling.env). Fehlt eine
+# Datei, bleibt der Weg aus wie bisher.
+#
 # WAS DEV GERADE LAEUFT (2716c): `/version` liest sein Manifest nicht mehr aus
 # dem Daten-Ordner, den deploy.yml beschrieb, sondern aus dem, was der Empfaenger
 # des neuen Wegs nach seiner Pruefung schreibt — /srv/aregoland/dev/meta
@@ -40,8 +48,11 @@ ExecStart=/usr/bin/docker run \
     -p 127.0.0.1:3002:3001 \
     -v /srv/aregoland-dev/signaling-data:/home/node/app/data \
     -v /srv/aregoland/dev/meta:/srv/aregoland-meta:ro \
+    -v /srv/aregoland-dev/secrets:/srv/aregoland-dev-secrets:ro \
     --env-file /srv/aregoland-dev/signaling.env \
     -e INSTANCE_ID=dev \
+    -e FCM_SERVICE_ACCOUNT_PATH=/srv/aregoland-dev-secrets/fcm-service-account.json \
+    -e APNS_KEY_PATH=/srv/aregoland-dev-secrets/apns-auth-key.p8 \
     -e VERSION_DATA_DIR=/srv/aregoland-meta \
     -e NATIVE_VERSION_DIR=/srv/aregoland-meta \
     --memory=1g \
