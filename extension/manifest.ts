@@ -41,7 +41,18 @@ export function buildManifest(browser: Browser, version: string): Record<string,
       : { service_worker: "background.js", type: "module" };
   const extra =
     browser === "firefox"
-      ? { browser_specific_settings: { gecko: { id: "tresor@aregoland.eu", strict_min_version: "128.0" } } }
+      ? {
+          browser_specific_settings: {
+            gecko: {
+              id: "tresor@aregoland.eu",
+              strict_min_version: "128.0",
+              // 597dv: AMO wants every new add-on to declare what it sends to its
+              // maker or others — nothing: the vault comes end-to-end encrypted
+              // from the person's own devices, the page's data stays on the page.
+              data_collection_permissions: { required: ["none"] },
+            },
+          },
+        }
       : {};
   // Tests only (`AREGOLAND_EXTENSION_TEST_HOSTS=1`): a browser driven by a test
   // cannot click the toolbar button that grants `activeTab`, so the test build
