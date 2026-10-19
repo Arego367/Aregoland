@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/test-text.ts
++++ b/src/app/lib/testmode/test-text.ts
+@@ -21,7 +21,7 @@
+ 
+ /** A test text's scenario and nonce, or null. */
+ export function readTestText(text: string): { scenario: string; nonce: string } | null {
+-  const m = /^\[Testlauf\] ([a-z]+\.[a-z0-9-]+) ([a-z0-9]{4,16})$/.exec(text.trim());
++  const m = /\[Testlauf\] ([a-z]+\.[a-z0-9-]+) ([a-z0-9]{4,16})/.exec(text.trim()); // mutant 3461g: anywhere in a message
+   return m ? { scenario: m[1], nonce: m[2] } : null;
+ }
+ 

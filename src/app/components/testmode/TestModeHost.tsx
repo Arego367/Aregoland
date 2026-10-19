@@ -5,6 +5,7 @@ import { initTestWorld } from "@/app/lib/testmode/test-world";
 import { heldRole, isRunScreenOpen, isTestMode, rememberRole, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
 import { startTestRun } from "@/app/lib/testmode/test-run";
 import { applyArrivingCopy } from "@/app/lib/testmode/world-switch";
+import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
 
 /**
  * The test mode in the app (3461ac): nothing at all outside it. Inside it,
@@ -32,6 +33,8 @@ export default function TestModeHost({ ready, navigateTo }: {
   useEffect(() => {
     if (!on || !ready || !role) return;
     void startTestRun(role);
+    // 3461g: this device answers the other roles' scenarios as long as it holds a role.
+    startPartnerHalf();
     // A device that holds its role opens on the test run (it is read from a distance).
     if (!openedAtStart.current) { openedAtStart.current = true; setRunScreenOpen(true); }
   }, [on, ready, role]);

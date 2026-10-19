@@ -6,6 +6,10 @@
 
 import type { Scenario } from '@/app/lib/testmode/scenarios';
 import { apiUrl } from '@/app/lib/server-base';
+import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { sendContactRequest } from '@/app/lib/contact-pairing';
+import { loadContacts } from '@/app/auth/contacts';
+import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
   id: 'connection.server-version',
@@ -25,4 +29,52 @@ const serverVersion: Scenario = {
   },
 };
 
-export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion];
+/**
+ * 3461g: the test devices know each other — every partner role's account is a
+ * contact. Sends a request where one is missing; the partner's device accepts
+ * it by itself (partner-half.ts).
+ */
+const contacts: Scenario = {
+  id: 'connection.contacts',
+  category: 'connection',
+  needs: [],
+  steps: ['partners', 'request', 'mutual'],
+  timeoutMs: 120_000,
+  async run(ctx) {
+    const list = await ctx.step('partners', () => partners());
+    const missing = list.filter((p) => !isContact(p.deviceId));
+    await ctx.step('request', async () => {
+      const { identity } = getTestBridge();
+      for (const p of missing) {
+        const r = await sendContactRequest(identity, p.deviceId);
+        if (!r.ok) throw new Error(`Anfrage an ${p.role}: ${r.reason ?? 'failed'}`);
+      }
+    });
+    await ctx.step('mutual', () =>
+      waitFor(
+        () => list.every((p) => isContact(p.deviceId)),
+        ['aregoland-contacts-changed', ...CHAT_EVENTS],
+        90_000,
+        ctx.signal,
+        `kein Kontakt mit ${list.filter((p) => !loadContacts().some((c) => c.deviceId === p.deviceId)).map((p) => p.role).join(', ')}`,
+      ));
+  },
+};
+
+/** 3461g: a text to a partner device, which answers it — sent and arrived. */
+const chatText: Scenario = {
+  id: 'chat.text',
+  category: 'chat',
+  needs: [],
+  steps: ['partner', 'send', 'receipt'],
+  timeoutMs: 120_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const nonce = newNonce();
+    await ctx.step('send', () => sendText(p.deviceId, testText('chat.text', nonce)));
+    await ctx.step('receipt', () =>
+      waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 90_000, ctx.signal, `${p.role} hat nicht geantwortet`));
+  },
+};
+
+export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion, contacts, chatText];

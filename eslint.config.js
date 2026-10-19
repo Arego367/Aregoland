@@ -684,7 +684,7 @@ export default tseslint.config(
       "src/app/lib/version-sync.ts", // `/version`
       "src/app/lib/testmode/catalog.ts", // test mode (3461e): a scenario's own probe, `/version`
       "src/app/lib/testmode/report.ts", // test mode, dev only: each scenario's result, `/testgeraete/ergebnis` (3461f)
-      "src/app/lib/testmode/roles-api.ts", // test mode, dev only: the roles `/testgeraete/rollen`, taking one `/testgeraete/rolle` (3461ac)
+      "src/app/lib/testmode/roles-api.ts", // test mode, dev only: the roles `/testgeraete/rollen`, taking one `/testgeraete/rolle` (3461ac), the partners `/testgeraete/partner` (3461g)
       "src/public-root.ts", // `/public-root`, `/public-space`, `/404.html` (2961h)
       // Contacts and blocks.
       "src/app/lib/contact-bans.ts", // `/contact-ban`

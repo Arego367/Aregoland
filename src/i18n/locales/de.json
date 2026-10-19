@@ -8907,6 +8907,24 @@
             "request": "Testserver fragen",
             "answer": "Antwort prüfen"
           }
+        },
+        "contacts": {
+          "title": "Partner-Geräte als Kontakte",
+          "steps": {
+            "partners": "Partner-Geräte holen",
+            "request": "Kontakt anfragen",
+            "mutual": "Partner nimmt an"
+          }
+        }
+      },
+      "chat": {
+        "text": {
+          "title": "Nachricht an Partner",
+          "steps": {
+            "partner": "Partner wählen",
+            "send": "Nachricht senden",
+            "receipt": "Partner bestätigt"
+          }
         }
       }
     }

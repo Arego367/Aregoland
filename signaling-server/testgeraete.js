@@ -18,6 +18,7 @@
  *   POST /admin/testgeraete/sweep     (dev admin token) the nightly sweep; answers the counts
  *   POST /testgeraete/ergebnis        one scenario result from a role account (3461f)
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id, for CC
+ *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *
  * The results (3461f, Aras 3461a point 5): the test mode sends each result the
  * moment it exists; only an account that holds a role may send, and the table
@@ -174,6 +175,12 @@ export function resultsAfter(db, nach) {
   ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], cols[i] === 'ok' ? v === 1 : v])));
 }
 
+/** The other roles' accounts, for the scenarios between devices (3461g). */
+export function partnersOf(db, alId) {
+  return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? ORDER BY role`, [alId])
+    .map(([role, deviceId]) => ({ role, deviceId }));
+}
+
 export function keptAlIds(db) {
   return new Set(rows(db, `SELECT al_id FROM testgeraete_rollen`).map(([a]) => a));
 }
@@ -241,6 +248,15 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!body) { reply(res, 400, { error: 'bad_body' }); return true; }
         const r = takeRole(db, { role: String(body.role ?? ''), deviceId, alId: alIdOf(deviceId), deviceLabel: body.deviceLabel, now: now() });
         reply(res, r.ok ? 200 : r.status, r.ok ? { role: r.role } : { error: r.error, holds: r.holds });
+        return true;
+      }
+      if (path === '/testgeraete/partner' && req.method === 'GET') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const alId = alIdOf(deviceId);
+        const holder = roleOf(db, alId);
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        reply(res, 200, { role: holder.role, partners: partnersOf(db, alId) });
         return true;
       }
       if (path === '/testgeraete/ergebnis' && req.method === 'POST') {

@@ -152,6 +152,13 @@ try {
     const bad = await post('/testgeraete/ergebnis', { ...RESULT, scenario: 'Chat Text' }, { 'x-session-token': tokens[role.id] });
     eq([bad.status, (await bad.json()).error], [400, 'bad_scenario'], 'bad scenario');
   });
+  await check('a role account gets the other roles\' devices; without a role none (3461g)', async () => {
+    const r = await fetch(`${dev.base}/testgeraete/partner`, { headers: { 'x-session-token': tokens[role.id] } });
+    eq(r.status, 200, 'status');
+    eq((await r.json()).role, 'kind', 'own role');
+    eq((await fetch(`${dev.base}/testgeraete/partner`, { headers: { 'x-session-token': tokens[other.id] } })).status, 403, 'no role');
+    eq((await fetch(`${dev.base}/testgeraete/partner`)).status, 401, 'no session');
+  });
   await check('CC fetches the results after an id, with dev\'s admin token only', async () => {
     eq((await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`)).status, 401, 'no token');
     const r = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();

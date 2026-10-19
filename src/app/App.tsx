@@ -81,6 +81,7 @@ import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
 import TestModeHost from "@/app/components/testmode/TestModeHost";
+import { setTestBridge } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -765,6 +766,10 @@ export default function App() {
   const managerRef = useRef<P2PManager | null>(null);
   if (!managerRef.current) managerRef.current = new P2PManager();
   const manager = managerRef.current;
+  // 3461g: the test mode's scenarios between devices use the same line and identity.
+  useEffect(() => {
+    setTestBridge(identity ? { manager, identity } : null);
+  }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
   // sobald es sich ändert.

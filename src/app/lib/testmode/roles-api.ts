@@ -1,7 +1,8 @@
 /**
  * The test devices' roles on dev (3461ac; server: signaling-server/testgeraete.js,
  * dev only). `GET /testgeraete/rollen` needs no account — the role is picked
- * before the account is ready; taking one needs the new account's session.
+ * before the account is ready; taking one needs the new account's session;
+ * the partners (`/testgeraete/partner`, 3461g) only a role account's.
  */
 
 import { apiUrl } from '@/app/lib/server-base';
@@ -47,5 +48,28 @@ export async function takeRoleOnServer(role: string, deviceLabel: string): Promi
     return { outcome: 'failed' };
   } catch {
     return { outcome: 'failed' };
+  }
+}
+
+export interface Partner {
+  role: string;
+  deviceId: string;
+}
+
+/** The other roles' accounts on dev (only for a role account) — the partners of the scenarios. */
+export async function fetchPartners(): Promise<Partner[] | null> {
+  const token = await waitForSessionToken(30_000);
+  if (!token) return null;
+  try {
+    const res = await fetch(apiUrl('/testgeraete/partner'), {
+      headers: { 'x-session-token': token },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { partners?: Partner[] };
+    return Array.isArray(body.partners) ? body.partners : null;
+  } catch {
+    return null;
   }
 }
