@@ -54,6 +54,7 @@ import {
   refuseGuardianDelivery,
   settingDeliveryKey,
   contactDeliveryKey,
+  waitingDeliveryKeys,
   calendarDeliveryKey,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
@@ -253,6 +254,17 @@ export interface ChildActionHandlers {
  * ließe die ganze Nachricht spurlos verschwinden (derselbe Bruch, den
  * `chats.ts` beschreibt), statt nur den Merker zu verlieren.
  */
+/**
+ * 3023n: the child's request about a guardian's OWN device that this device
+ * already answered with an approval — by its `relay_id`, for this run. The
+ * child resends a waiting request at every flush until the relay ack reaches
+ * it, and every copy used to sign a FRESH approval: on dev (P75, 19.10.) one
+ * accept left ~110 „applied/acked" lines in 2.5 minutes, the older copies
+ * coming back as „superseded". Memory only — after a restart the held
+ * delivery below still says „already on its way".
+ */
+const ownDeviceApprovedRelays = new Set<string>();
+
 const sessionMark = {
   has(key: string): boolean {
     try { return sessionStorage.getItem(key) !== null; } catch { return false; }
@@ -1259,6 +1271,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         } catch { /* ohne Namen — siehe unten */ }
       }
       const contactId = typeof msg.contact_device_id === 'string' ? msg.contact_device_id : '';
+      // 3023n: a device of my own guardian is no new person — the guardian lets
+      // his second device (the PC app) reach me, and „Prüf-A hat Prüf-A für
+      // dich hinzugefügt" said nothing true. The contact is taken all the same.
+      if (contactId && (isMyGuardianDevice(contactId) || isClaimedGuardianDevice(contactId))) return;
       if (!name && contactId) name = resolveKnownSenderName(contactId);
       // 437i: Das Kind soll es klar mitbekommen, wenn der Verwalter einen Kontakt
       // einfügt — nicht „still und leise" wie früher (Aras' ursprünglicher Ärger).
@@ -1529,6 +1545,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // RICHTIGEN Namen+Schlüssel bekommt — kein Schaden, keine Namens-Täuschung.
     const ownDevice = identity ? getAccountRoster().find((d) => d.deviceId === fromId) : undefined;
     if (identity && ownDevice) {
+      const ownRelayId = typeof msg.relay_id === 'string' ? msg.relay_id : '';
+      // 3023n: ONE approval per request. A copy of a request this device has
+      // answered, or one whose approval still waits in this device's delivery
+      // queue, gets the relay ack again — and no new signature.
+      if ((ownRelayId && ownDeviceApprovedRelays.has(ownRelayId))
+        || waitingDeliveryKeys([childId], contactDeliveryKey(fromId)).size > 0) {
+        if (ownRelayId) void sendGuardianRelayAck(identity, childId, ownRelayId);
+        return false;
+      }
       void approveContactForChild({
         signingKey: getSigningKey(identity),
         guardianId: identity.deviceId,
@@ -1554,6 +1579,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // beim nächsten Anlass erneut vorgelegt — vor 1885 war sie in diesem
           // Fall spurlos weg.
           const relayId = typeof msg.relay_id === 'string' ? msg.relay_id : '';
+          if (relayId) ownDeviceApprovedRelays.add(relayId);
           if (identity && relayId) void sendGuardianRelayAck(identity, childId, relayId);
         })
         .catch(() => { /* nicht quittiert — die Bitte bleibt beim Kind liegen */ });
