@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/test-world.ts
++++ b/src/app/lib/testmode/test-world.ts
+@@ -24,7 +24,7 @@
+ export function otherWorldOrigin(host: string): string {
+   const tld = /\.aregoland\.(eu|de|com)$/.exec(host)?.[1] ?? 'eu';
+   if (isPlaygroundHost(host)) return `https://app.aregoland.${tld === 'com' ? 'eu' : tld}`;
+-  return `https://dev.aregoland.${tld === 'de' ? 'de' : 'eu'}`;
++  return `https://dev.aregoland.${tld}`; /* mutant 3461v: .com goes to dev.aregoland.com */
+ }
+ 
+ /** Only where the worlds really are apart — today the browser and the PWA. */
