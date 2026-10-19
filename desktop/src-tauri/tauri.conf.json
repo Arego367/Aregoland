@@ -53,6 +53,15 @@
       "nsis": {
         "installerHooks": "installer-hooks.nsh"
       }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": {
+          "/usr/lib/libwebkit2gtk-4.1.so.0": "/mnt/HC_Volume_106260231/cache/webkit-webrtc/current/usr/lib/x86_64-linux-gnu/libwebkit2gtk-4.1.so.0",
+          "/usr/lib/libjavascriptcoregtk-4.1.so.0": "/mnt/HC_Volume_106260231/cache/webkit-webrtc/current/usr/lib/x86_64-linux-gnu/libjavascriptcoregtk-4.1.so.0"
+        }
+      }
     }
   }
 }

@@ -240,6 +240,27 @@ if [[ "${build_linux}" == true ]]; then
   else
     ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles appimage )
   fi
+  # 3425 (ceo 3425v): the Linux app has WebRTC like every other platform. An
+  # AppImage that bundled Ubuntu's WebKit (built without WebRTC — e.g. because
+  # the cache of desktop/linux-webkit/build-webkit.sh was emptied, see
+  # tauri.conf.json bundle.linux.appimage.files) or no WebRTC plugins would be a Linux app without
+  # chat; it does not go out.
+  for img in "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage; do
+    [[ -f "$img" ]] || continue
+    probe_dir="$(mktemp -d)"
+    ( cd "${probe_dir}" && "$img" --appimage-extract >/dev/null ) || fail "$(basename "$img") lässt sich nicht entpacken"
+    root="${probe_dir}/squashfs-root"
+    wk="$(find "${root}/usr/lib" -maxdepth 2 -name 'libwebkit2gtk-4.1.so.0' | head -n 1)"
+    [[ -n "${wk}" ]] || fail "$(basename "$img"): kein libwebkit2gtk-4.1 im AppImage"
+    strings -n 6 "${wk}" | grep -q webrtcbin \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat kein WebRTC (Cache von linux-webkit/build-webkit.sh fehlt?)"
+    for plugin in webrtc nice dtls srtp sctp; do
+      [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
+        || fail "$(basename "$img"): GStreamer-Baustein ${plugin} fehlt im AppImage"
+    done
+    rm -rf "${probe_dir}"
+    log "  WebRTC im AppImage geprüft: $(basename "$img")"
+  done
 fi
 
 # Schritt 4 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile, NSIS-Setup).

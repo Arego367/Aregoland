@@ -85,8 +85,6 @@ export const PROBE_TEXT = { // test seam (2943l)
   relayYes: "Notweg (Relay): JA",
   relayNo: "Notweg (Relay): nein",
   relayUnknown: "Notweg (Relay): unbekannt",
-  // 3425: the line has no WebRTC — the sealed frames go live through the signaling server.
-  serverRelay: "über Server-Relay — eine Seite hat kein WebRTC; der Server reicht die verschlüsselten Rahmen live durch und speichert nichts",
   parkedUntilReceipt: "vorgemerkt bis zur Quittung",
   parkedForResend: "vorgemerkt — geht beim nächsten Verbinden raus",
   notParked: "nicht vorgemerkt",
@@ -239,11 +237,6 @@ export interface DeliveryRoute {
   pair: RoutePair | null;
   /** Warum kein Paar da ist, obwohl es eine Leitung gibt. */
   error: "timeout" | "stats-failed" | null;
-  /**
-   * 3425: the line runs over the live server relay (no WebRTC on one side) —
-   * there is no peer connection and no pair to read; the way is known anyway.
-   */
-  serverRelay?: boolean;
 }
 
 /** Was die Sonde von einer Stats-Liste braucht — `RTCStatsReport` oder eine `Map`. */
@@ -310,7 +303,7 @@ function routeUsesRelay(pair: RoutePair): boolean {
 }
 
 /** Woher die Sonde die Leitung zu einem Paar-Raum bekommt. */
-type LineLookup = (roomId: string) => RTCPeerConnection | "server-relay" | null | undefined;
+type LineLookup = (roomId: string) => RTCPeerConnection | null | undefined;
 let lineLookup: LineLookup | null = null;
 
 /**
@@ -346,13 +339,12 @@ function noLine(route: DeliveryRoute): boolean {
 /** Den Weg zu einem Paar-Raum nachsehen. Wirft nie. */
 async function readDeliveryRoute(roomId: string): Promise<DeliveryRoute> {
   if (!lineLookup) return { measurable: false, line: false, ice: null, pair: null, error: null };
-  let pc: RTCPeerConnection | "server-relay" | null | undefined;
+  let pc: RTCPeerConnection | null | undefined;
   try {
     pc = lineLookup(roomId);
   } catch {
     pc = null;
   }
-  if (pc === "server-relay") return { measurable: true, line: true, ice: null, pair: null, error: null, serverRelay: true };
   if (!pc) return { measurable: true, line: false, ice: null, pair: null, error: null };
   const ice = typeof pc.iceConnectionState === "string" ? pc.iceConnectionState : null;
   try {
@@ -390,7 +382,6 @@ function candidateText(c: RouteCandidate): string {
 export function routeText(route: DeliveryRoute): string { // test seam (2943l)
   if (!route.measurable) return `${T.route} nicht messbar (hier läuft keine Verbindungs-Verwaltung)`;
   if (!route.line) return `${T.route} ${T.noLine}`;
-  if (route.serverRelay) return `${T.route} ${T.serverRelay}`;
   if (!route.pair) {
     const why = route.error === "timeout"
       ? "die Messung dauerte zu lange"
@@ -429,7 +420,6 @@ export function routeText(route: DeliveryRoute): string { // test seam (2943l)
 function routeTextNotSent(route: DeliveryRoute): string {
   if (!route.measurable) return `${T.route} nicht messbar (hier läuft keine Verbindungs-Verwaltung)`;
   if (!route.line) return `${T.route} ${T.noLine}`;
-  if (route.serverRelay) return `${T.route} ${T.notSent} · Leitung über Server-Relay`;
   return `${T.route} ${T.notSent} · ${iceText(route.ice)}`;
 }
 

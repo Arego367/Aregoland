@@ -4882,9 +4882,8 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     listenEarly(window, PAIR_REFUSED_EVENT, onPairRefused, 'use-inbox-listener');
 
-    // 2943 (I MED 4) / 3425: a file that will not go on this line — the
-    // receiver refused it for good, or the line runs over the server relay and
-    // the file is above its bound. Trying ends for THIS file in THIS room
+    // 2943 (I MED 4): a file the receiver refused for good (no storage, too
+    // large for its device, invalid). Trying ends for THIS file in THIS room
     // (**S2**); it stays with the sender as „nicht zugestellt" (**P16**), and
     // „erneut senden" starts it again. Before, nobody listened: the entry
     // tried on for seven days without a byte on the wire.

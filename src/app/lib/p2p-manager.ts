@@ -157,7 +157,6 @@ import {
   unpackPlaintext,
   type WireFrame,
 } from '@/app/lib/wire-frame';
-import { RelayChannel, RELAY_FILE_MAX_BYTES, RELAY_HELLO, decodeRelayPayload, noteWebrtcUnavailable, webrtcAvailable } from '@/app/lib/relay-channel';
 import {
   RENEGOTIATE_CLEANUP_MS,
   renegotiateAfterCleanup,
@@ -849,8 +848,6 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 const MAX_BUFFERED_CHUNKS = 10_000;
 /** 3309: relayed introductions held per room while the ECDH key is missing. */
 const MAX_PENDING_ID_RELAY = 4;
-/** 3425: relay frames held while the relay line is being set up. */
-const MAX_PENDING_RELAY_RX = 64;
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
@@ -886,15 +883,6 @@ interface Conn {
   signalProven?: boolean;
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
-  /**
-   * 3425: the line runs over the live server relay (`relay-channel.ts`) — then
-   * `channel` is this object. Set by `startRelayLine`, cleared with the line.
-   */
-  relayLine?: RelayChannel;
-  /** 3425: the other side said it has no WebRTC — this room stays on the relay. */
-  peerRelayOnly?: boolean;
-  /** 3425: relay frames that came while the relay line was being set up. */
-  pendingRelayRx?: string[];
   sessionKey: CryptoKey | null;
   /** Signal Protocol Session (wenn X3DH erfolgreich, sonst null → ECDH Fallback) */
   signalSession: SignalSession | null;
@@ -2278,11 +2266,6 @@ export const PAIR_REFUSED_EVENT = 'aregoland-pair-refused';
  * The manager stops sending that file to that room (`sendFile` /
  * `sendGroupFile` return false at once); whoever shows the message marks it
  * failed from this event.
- *
- * 3425 (step c): also with reason `relay_too_large` — not the receiver's
- * answer but this line's: it runs over the server relay and the file is above
- * `RELAY_FILE_MAX_BYTES`. Not remembered here (the next line may be a data
- * channel); the sender's entry ends all the same.
  */
 export const FILE_REFUSED_EVENT = 'aregoland-file-refused';
 const FILE_REFUSALS: readonly IncomingRefusal[] = ['invalid', 'too_large', 'no_storage'];
@@ -2335,12 +2318,7 @@ export class P2PManager {
     // Die Zustell-Sonde (Card 0.68) sieht über diesen Griff nach, welchen Weg die
     // Leitung zu einem Ziel wirklich nimmt (`getStats`, gewähltes Kandidatenpaar).
     // Nur lesend, und nur, wenn die Sonde eingeschaltet ist.
-    registerDeliveryLineLookup((roomId) => {
-      const c = this.conns.get(roomId);
-      // 3425: a line over the live server relay has no peer connection to measure.
-      if (c?.relayLine && c.channel === (c.relayLine as unknown) && c.relayLine.readyState === 'open') return 'server-relay';
-      return c?.pc ?? null;
-    });
+    registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
   }
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string; sentAt?: number }> | null = null;
   /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
@@ -3267,9 +3245,6 @@ export class P2PManager {
     // getan, dann steht der Merker schon auf false).
     const c = this.conns.get(roomId);
     if (c?.idNameOwed && c.signalSession) void this.sendIdHandshake(c);
-    // 3425: a relay line's responder had no key to introduce itself with —
-    // now it has one, and the other side learns its capabilities from it.
-    else if (c?.signalSession && c.relayLine && c.channel === (c.relayLine as unknown)) void this.sendIdHandshake(c);
     setTimeout(() => this.statusCb?.(roomId, 'connected', null), 0);
   }
 
@@ -3728,9 +3703,6 @@ export class P2PManager {
     // Durch die gemeinsame Schleuse (894): Chat-Medien haben Vorrang, eine
     // laufende Sicherung weicht ihnen zurück. Der Platz wird auch bei Abbruch
     // (`channel_closed`) wieder frei.
-    // 3425: above the relay's file bound nothing of it goes (the entry points
-    // refuse first; this holds for a resume as well).
-    if (this.relayRefusesFile(c, source.size)) throw new Error('relay_file_too_large');
     const pass = enterTransferGate(kind, 'send');
     try {
       for (let i = fromIdx; i < totalChunks; i++) {
@@ -3805,8 +3777,6 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const blob = typeof source === 'string' ? base64StringToBlob(source, fileMime) : source;
-      // 3425: over the relay only up to its file bound — a larger one ends here.
-      if (this.relayRefusesFile(c, blob.size)) { this.refuseOverRelay(roomId, msgId, blob.size); return false; }
       const totalChunks = chunkCountForSize(blob.size);
       const chunkId = msgId;
 
@@ -4111,9 +4081,6 @@ export class P2PManager {
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    // 3425: media over the relay only up to its file bound (the small version
-    // of 1490be is at most 2 MiB and always fits).
-    if (this.relayRefusesFile(c, Math.floor(((moment.photo ?? moment.video ?? '').length * 3) / 4))) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = MOMENT_CHUNK_CHARS; // 3005x: the receiver holds chunks to this
@@ -4370,7 +4337,6 @@ export class P2PManager {
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
-    if (this.relayRefusesFile(c, Math.floor(((att.dataUrl ?? '').length * 3) / 4))) return false; // 3425: relay file bound
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const CHUNK_SIZE = 14_000;
@@ -4890,13 +4856,6 @@ export class P2PManager {
       // 2943: a member I blocked gets no group packet either (card 4.60) — the
       // same lock as the 1:1 paths (`isBlockedRoom`).
       if (this.isBlockedRoom(roomId) || !this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      // 3425: this member's line runs over the relay and the file is above its
-      // bound — this member's entry ends (the others still get it).
-      if (this.relayRefusesFile(c, blob.size)) {
-        this.refuseOverRelay(roomId, args.msgId, blob.size);
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -5520,44 +5479,6 @@ export class P2PManager {
       return;
     }
 
-    // 3425: a frame of the live chat relay — the other side has no WebRTC (or
-    // we have none). The hello switches this room to the relay; every other
-    // frame goes into the same handler as the data channel's.
-    if (msg.type === 'chat_relay') {
-      if (!c.peersInRoom) c.peersInRoom = 1;
-      c.otherSideOnLine = true;
-      const payload = String(msg.payload ?? '');
-      const line = c.relayLine;
-      if (payload === RELAY_HELLO) {
-        c.peerRelayOnly = true;
-        if (!line || line.readyState === 'closed') {
-          this.cancelRenegotiate(c, false);
-          await this.startWebRTC(c, this.isPairInitiator(c.roomId));
-        }
-        return;
-      }
-      if (line && line.readyState === 'open') {
-        const data = decodeRelayPayload(payload);
-        if (data !== null) line.receive(data);
-        return;
-      }
-      // Came before our own relay line stood (its start awaits the session):
-      // held, and replayed once it is open.
-      const held = (c.pendingRelayRx ??= []);
-      if (held.length < MAX_PENDING_RELAY_RX) held.push(payload);
-      if (!line) {
-        c.peerRelayOnly = true;
-        await this.startWebRTC(c, this.isPairInitiator(c.roomId));
-      }
-      return;
-    }
-
-    // 3425: the server's answer to one of our relay frames.
-    if (msg.type === 'chat_relay_result') {
-      c.relayLine?.settle(msg);
-      return;
-    }
-
     // 448bs: versiegeltes Anruf-Signal über den Notweg-Relay. Entsiegeln + an den
     // Anruf-Handler (Dedup per Nonce zentral in dispatchCallSignal).
     if (msg.type === 'call_relay') {
@@ -5631,10 +5552,6 @@ export class P2PManager {
     // aufbaut, käme sonst daran vorbei (**S12**). Ein `return` ohne Abbau wäre
     // dabei zu wenig: was gerade an TURN-Zuteilung offensteht, soll weg.
     if (c.pairRefused) { this.teardownPeer(c); return; }
-    // 3425: no WebRTC on this side, or the other side said it has none — the
-    // line runs over the live server relay. Before any teardown: an open relay
-    // line is kept, a repeated start only says hello again.
-    if (!webrtcAvailable() || c.peerRelayOnly) { await this.startRelayLine(c); return; }
     // Alter PC aufräumen
     this.teardownPeer(c);
     const gen = (c.webrtcGen ?? 0) + 1;
@@ -5698,12 +5615,12 @@ export class P2PManager {
     try {
       pc = new RTCPeerConnection({ iceServers });
     } catch (err) {
-      // 3425: before, this ended as an unhandled rejection and the line stayed
-      // 'waiting' for ever. Now the runtime counts as one without WebRTC and
-      // the line goes over the relay.
-      logDiag('connection', 'WebRTC nicht verfügbar — Server-Relay', `room=${diagShortId(c.roomId)} ${String((err as Error)?.message ?? err)}`);
-      noteWebrtcUnavailable();
-      await this.startRelayLine(c);
+      // 3425: a runtime without WebRTC (an old Linux shell on Ubuntu's WebKit,
+      // a browser with WebRTC switched off) throws here. Before, that ended as
+      // an unhandled rejection; now the line says so and waits — every
+      // platform of the app carries WebRTC since 3425v.
+      logDiag('connection', 'WebRTC nicht verfügbar', `room=${diagShortId(c.roomId)} ${String((err as Error)?.message ?? err)}`);
+      this.setStatus(c, 'waiting');
       return;
     }
     c.pc = pc;
@@ -5799,87 +5716,6 @@ export class P2PManager {
       void this.sendIdHandshake(c);
       await this.flushPendingIdRelay(c);
     }
-  }
-
-  /**
-   * 3425 — run this 1:1 line over the live server relay (`relay-channel.ts`,
-   * card 4.126). Only a pair room, only while the server has us in it.
-   *
-   * The Signal session comes as on a data channel, minus the ECDH layer: an
-   * established one is loaded from the store; otherwise the pair's initiator
-   * builds it from the bundle learned at pairing (`learnPairedSignalBundle`)
-   * and the responder derives it from the first PreKey message. Without either
-   * (no bundle ever learned) nothing can be sealed, and nothing goes out —
-   * the line stays fail-closed (`chatFailClosed`), the entries stay parked.
-   *
-   * Says hello first, so a side that does have WebRTC switches this room to
-   * the relay as well (it would otherwise keep offering into nothing).
-   */
-  private async startRelayLine(c: Conn): Promise<void> {
-    if (c.destroyed || c.pairRefused) return;
-    if (!this.peerForRoom(c.roomId) || !this.mux.isRoomJoined(c.roomId)) {
-      if (c.status !== 'waiting') this.setStatus(c, 'waiting');
-      return;
-    }
-    const sendHello = () => { this.mux.sendToRoom(c.roomId, { type: 'chat_relay', payload: RELAY_HELLO }); };
-    if (c.relayLine && c.relayLine.readyState !== 'closed' && c.channel === (c.relayLine as unknown)) {
-      sendHello();
-      return;
-    }
-    this.cancelRenegotiate(c, true);
-    this.teardownPeer(c);
-    const gen = (c.webrtcGen ?? 0) + 1;
-    c.webrtcGen = gen;
-    const superseded = () => c.destroyed || !!c.pairRefused || c.webrtcGen !== gen;
-    c.handshakeAt = performance.now();
-    this.setStatus(c, 'handshake');
-    const isInitiator = this.isPairInitiator(c.roomId);
-    c.isInitiator = isInitiator;
-    if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
-    if (superseded()) return;
-    const store = this.storeOf(c);
-    const peer = this.peerForRoom(c.roomId);
-    if (!c.signalSession && isInitiator && store && peer) {
-      try {
-        const { establishSession } = await import('@/app/lib/signal/session-manager');
-        const session = await establishSession(store, peer);
-        if (session && !superseded()) c.signalSession = session;
-      } catch { /* no bundle — the line stays fail-closed */ }
-    }
-    if (superseded()) return;
-    logDiag('connection', 'Leitung über Server-Relay', `room=${diagShortId(c.roomId)} webrtc=${webrtcAvailable() ? 'ja' : 'nein'} gegenseite-ohne-webrtc=${c.peerRelayOnly ? 'ja' : 'nein'} signal=${c.signalSession ? 'ja' : 'noch nicht'}`);
-    sendHello();
-    const line = new RelayChannel((payload, ack) => this.mux.sendToRoom(c.roomId, { type: 'chat_relay', payload, ack }));
-    c.relayLine = line;
-    this.bindChannel(c, line as unknown as RTCDataChannel);
-    line.open();
-    const held = c.pendingRelayRx;
-    c.pendingRelayRx = [];
-    for (const payload of held ?? []) {
-      const data = decodeRelayPayload(payload);
-      if (data !== null) line.receive(data);
-    }
-  }
-
-  /**
-   * 3425 (step c): is this a relay line, and the file above its bound
-   * (`RELAY_FILE_MAX_BYTES`, card 4.126)? Over a data channel every size goes.
-   */
-  private relayRefusesFile(c: Conn | undefined, bytes: number): boolean {
-    return !!c?.relayLine && c.channel === (c.relayLine as unknown) && bytes > RELAY_FILE_MAX_BYTES;
-  }
-
-  /**
-   * 3425 (step c): a file too large for the relay line — said once, and the
-   * sender's entry ends through the same event as a receiver's refusal
-   * (`FILE_REFUSED_EVENT` → `endPendingFileTrying`): „nicht zugestellt", with
-   * „erneut senden" where the chat offers it. Nothing of the file went out.
-   */
-  private refuseOverRelay(roomId: string, msgId: string, bytes: number): void {
-    logDiag('connection', 'Datei zu groß für das Server-Relay', `room=${diagShortId(roomId)} ${Math.round(bytes / 1024)} KiB > ${Math.round(RELAY_FILE_MAX_BYTES / 1024)} KiB`);
-    try {
-      window.dispatchEvent(new CustomEvent(FILE_REFUSED_EVENT, { detail: { roomId, msgId, reason: 'relay_too_large' } }));
-    } catch { /* no window */ }
   }
 
   /**
@@ -6530,10 +6366,7 @@ export class P2PManager {
       // dauerhaft ohne Kanal.
       if (!c.destroyed && c.status === 'connected') {
         this.setStatus(c, 'waiting');
-        // 3425: a relay line closes when the server found nobody on the other
-        // side (or the signaling line dropped) — the next join starts it
-        // again; no ladder into an empty room.
-        if (c.relayLine !== (ch as unknown)) this.scheduleRenegotiate(c);
+        this.scheduleRenegotiate(c);
       }
     };
 
@@ -6548,9 +6381,7 @@ export class P2PManager {
     ch.onmessage = ({ data }) => { this.enqueueRx(c, () => handleFrame(data)); };
     const handleFrame = async (data: any) => {
       if (c.destroyed) return;
-      // 3425: a relay line has no ECDH key — its responder derives the Signal
-      // session from the first incoming PreKey message (`decryptForConn`).
-      if (!c.sessionKey && !c.signalSession && c.channel !== (c.relayLine as unknown)) return;
+      if (!c.sessionKey && !c.signalSession) return;
 
       // 1146b: Eingehende Pakete von blockierten Sendern oder — wenn
       // `unknown_policy === 'block'` — von Sendern ausserhalb der Kontaktliste
@@ -7405,7 +7236,6 @@ export class P2PManager {
     c.signalProven = undefined; // 2943 (G MED 8): a new channel starts open again
     c.channel?.close();
     c.channel = null;
-    c.relayLine = undefined; // 3425
     c.pc?.close();
     c.pc = null;
     c.sessionKey = null;
