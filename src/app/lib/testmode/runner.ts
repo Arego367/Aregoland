@@ -9,6 +9,8 @@ import type { Scenario, ScenarioContext } from '@/app/lib/testmode/scenarios';
 export interface ScenarioResult {
   scenario: string;
   category: string;
+  /** The scenario's card sections (3461aa). */
+  sections: readonly string[];
   ok: boolean;
   /** The step that threw (or ran out of time); null when ok. */
   failedStep: string | null;
@@ -76,11 +78,12 @@ export async function runScenario(
         }, timeoutMs);
       }),
     ]);
-    return { scenario: s.id, category: s.category, ok: true, failedStep: null, error: null, durationMs: now() - at, at };
+    return { scenario: s.id, category: s.category, sections: s.sections, ok: true, failedStep: null, error: null, durationMs: now() - at, at };
   } catch (e) {
     return {
       scenario: s.id,
       category: s.category,
+      sections: s.sections,
       ok: false,
       failedStep: blamed ?? null,
       error: errorText(e),

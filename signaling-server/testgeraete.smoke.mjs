@@ -141,7 +141,7 @@ try {
     const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, { 'x-session-token': tokens[other.id] });
     eq([r.status, (await r.json()).error], [409, 'role_taken'], 'refusal');
   });
-  const RESULT = { scenario: 'chat.text', category: 'chat', ok: false, failedStep: 'partner confirms', error: 'no receipt\nafter 60 s', durationMs: 60_000, at: 1_790_000_000_000, platform: 'android', version: '0.0.61+abc' };
+  const RESULT = { scenario: 'chat.text', category: 'chat', sections: ['4.41', '4.42'], ok: false, failedStep: 'partner confirms', error: 'no receipt\nafter 60 s', durationMs: 60_000, at: 1_790_000_000_000, platform: 'android', version: '0.0.61+abc' };
   await check('a role account sends a result; it is kept with its role and device', async () => {
     const r = await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[role.id] });
     eq(r.status, 200, `status ${await r.clone().text()}`);
@@ -164,7 +164,7 @@ try {
     const r = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
     eq(r.results.length, 1, 'one result');
     const x = r.results[0];
-    eq([x.role, x.device, x.scenario, x.ok, x.failedStep, x.error, x.platform], ['kind', 'Galaxy A17', 'chat.text', false, 'partner confirms', 'no receipt after 60 s', 'android'], 'fields');
+    eq([x.role, x.device, x.scenario, x.ok, x.failedStep, x.error, x.platform, x.sections], ['kind', 'Galaxy A17', 'chat.text', false, 'partner confirms', 'no receipt after 60 s', 'android', ['4.41', '4.42']], 'fields');
     const after = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=${r.last}`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
     eq([after.results.length, after.last], [0, r.last], 'nothing after the last');
   });

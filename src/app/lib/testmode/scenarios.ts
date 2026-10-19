@@ -45,6 +45,12 @@ export interface Scenario {
    * `testmode.scenario.<id>.steps.<step>` (3461ac); the KZ gets the id.
    */
   steps: readonly string[];
+  /**
+   * The card sections whose function this scenario runs (3461aa). A commit
+   * touching only sections that green scenarios carry may go live without the
+   * 7 days on dev; a section no scenario names keeps the 7 days.
+   */
+  sections: readonly string[];
   /** Upper bound for one run; the runner's default when missing. */
   timeoutMs?: number;
   run(ctx: ScenarioContext): Promise<void>;

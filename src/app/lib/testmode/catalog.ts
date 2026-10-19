@@ -19,6 +19,7 @@ const serverVersion: Scenario = {
   id: 'connection.server-version',
   category: 'connection',
   needs: [],
+  sections: ['0.130'],
   steps: ['request', 'answer'],
   timeoutMs: 20_000,
   async run(ctx) {
@@ -42,6 +43,7 @@ const contacts: Scenario = {
   id: 'connection.contacts',
   category: 'connection',
   needs: [],
+  sections: ['4.28'],
   steps: ['partners', 'request', 'mutual'],
   timeoutMs: 120_000,
   async run(ctx) {
@@ -70,6 +72,7 @@ const chatText: Scenario = {
   id: 'chat.text',
   category: 'chat',
   needs: [],
+  sections: ['4.41', '4.42'],
   steps: ['partner', 'send', 'receipt'],
   timeoutMs: 120_000,
   async run(ctx) {
@@ -86,6 +89,7 @@ const picture: Scenario = {
   id: 'media.picture',
   category: 'media',
   needs: [],
+  sections: ['4.72'],
   steps: ['partner', 'send', 'receipt'],
   timeoutMs: 150_000,
   async run(ctx) {
@@ -106,6 +110,7 @@ const calendarInvite: Scenario = {
   id: 'calendar.invite',
   category: 'calendar',
   needs: [],
+  sections: ['5.6'],
   steps: ['partner', 'invite', 'accepted', 'cancel', 'cancelSeen'],
   timeoutMs: 240_000,
   async run(ctx) {
@@ -168,6 +173,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
     category: 'calls',
     needs: type === 'video' ? ['calls', 'camera'] : ['calls'],
     steps: ['partner', 'announce', 'call', answer === 'accept' ? 'talked' : 'declined'],
+    sections: answer === 'accept' ? ['4.90', '4.39'] : ['4.39'],
     timeoutMs: 180_000,
     async run(ctx) {
       const p = await ctx.step('partner', () => partnerContact());

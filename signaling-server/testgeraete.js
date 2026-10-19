@@ -73,6 +73,8 @@ export function ensureTestgeraeteResultTable(db) {
       received_at  INTEGER NOT NULL
     )
   `);
+  // 3461aa: the card sections the scenario runs (JSON list) — a table laid before has no column yet.
+  try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN sections TEXT NOT NULL DEFAULT '[]'`); } catch {}
 }
 
 function rows(db, sql, params = []) {
@@ -134,6 +136,10 @@ export function readResult(body) {
   if (!Number.isInteger(durationMs) || durationMs < 0 || durationMs > 3_600_000) return { error: 'bad_duration' };
   const at = Number(body.at);
   if (!Number.isFinite(at) || at <= 0) return { error: 'bad_at' };
+  const sections = body.sections === undefined ? [] : body.sections;
+  if (!Array.isArray(sections) || sections.length > 20 || !sections.every((x) => typeof x === 'string' && /^\d{1,2}(\.\d{1,3}){0,3}(\.\*)?$/.test(x))) {
+    return { error: 'bad_sections' };
+  }
   return {
     value: {
       scenario,
@@ -145,6 +151,7 @@ export function readResult(body) {
       at: Math.round(at),
       platform: cut(body.platform, 20) ?? '',
       version: cut(body.version, 80) ?? '',
+      sections,
     },
   };
 }
@@ -157,22 +164,27 @@ export function roleOf(db, alId) {
 
 export function storeResult(db, holder, v, receivedAt) {
   db.run(
-    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt],
+    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? [])],
   );
   db.run(`DELETE FROM testgeraete_ergebnisse WHERE id <= (SELECT MAX(id) FROM testgeraete_ergebnisse) - ?`, [RESULTS_KEPT]);
 }
 
 /** The results after `nach`, oldest first, at most FETCH_MAX. */
 export function resultsAfter(db, nach) {
-  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt'];
+  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections'];
+  const value = (col, v) => {
+    if (col === 'ok') return v === 1;
+    if (col === 'sections') { try { const a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch { return []; } }
+    return v;
+  };
   return rows(
     db,
-    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at
+    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections
      FROM testgeraete_ergebnisse WHERE id > ? ORDER BY id LIMIT ?`,
     [nach, FETCH_MAX],
-  ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], cols[i] === 'ok' ? v === 1 : v])));
+  ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], value(cols[i], v)])));
 }
 
 /** The other roles' accounts, for the scenarios between devices (3461g). */

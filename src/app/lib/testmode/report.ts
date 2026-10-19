@@ -26,6 +26,7 @@ export async function resultBody(r: ScenarioResult): Promise<Record<string, unkn
   return {
     scenario: r.scenario,
     category: r.category,
+    sections: [...r.sections],
     ok: r.ok,
     failedStep: r.failedStep,
     error: r.error,

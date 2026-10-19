@@ -16,12 +16,13 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-const red = { scenario: 'chat.text', category: 'chat', ok: false, failedStep: 'partner confirms', error: 'no receipt', durationMs: 1234.6, at: 1_790_000_000_000 };
+const red = { scenario: 'chat.text', category: 'chat', sections: ['4.41', '4.42'], ok: false, failedStep: 'partner confirms', error: 'no receipt', durationMs: 1234.6, at: 1_790_000_000_000 };
 const r = readResult(await resultBody(red));
 ok(!r.error, `the server reads the app's body (${r.error ?? 'ok'})`);
 ok(r.value?.scenario === 'chat.text' && r.value?.category === 'chat' && r.value?.ok === false, 'scenario, category and ok arrive');
 ok(r.value?.failedStep === 'partner confirms' && r.value?.error === 'no receipt', 'the failed step and the error arrive');
 ok(r.value?.durationMs === 1235 && r.value?.at === red.at, 'duration (whole ms) and start arrive');
+ok(JSON.stringify(r.value?.sections) === '["4.41","4.42"]', 'the card sections arrive (3461aa)');
 const green = readResult(await resultBody({ ...red, ok: true, failedStep: null, error: null }));
 ok(!green.error && green.value.ok === true && green.value.failedStep === null && green.value.error === null, 'a green result arrives without step and error');
 
