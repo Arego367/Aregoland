@@ -13,7 +13,11 @@ import { applyArrivingCopy } from "@/app/lib/testmode/world-switch";
  * the screen „Testlauf" opens — at start, and again from Band 0's
  * „Testlauf ansehen".
  */
-export default function TestModeHost({ ready }: { ready: boolean }) {
+export default function TestModeHost({ ready, navigateTo }: {
+  ready: boolean;
+  /** App's account-menu targets; the Testlauf screen closes, the app goes there (designer 3461bc). */
+  navigateTo: (screen: "profile" | "qrcode" | "settings" | "help") => void;
+}) {
   const [, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((n) => n + 1);
@@ -46,5 +50,17 @@ export default function TestModeHost({ ready }: { ready: boolean }) {
       />
     );
   }
-  return isRunScreenOpen() ? <TestRunScreen onClose={() => setRunScreenOpen(false)} /> : null;
+  const leaveTo = (screen: "profile" | "qrcode" | "settings" | "help") => () => {
+    setRunScreenOpen(false);
+    navigateTo(screen);
+  };
+  return isRunScreenOpen() ? (
+    <TestRunScreen
+      onClose={() => setRunScreenOpen(false)}
+      onOpenProfile={leaveTo("profile")}
+      onOpenQRCode={leaveTo("qrcode")}
+      onOpenSettings={leaveTo("settings")}
+      onOpenHelp={leaveTo("help")}
+    />
+  ) : null;
 }

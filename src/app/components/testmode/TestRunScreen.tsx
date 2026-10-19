@@ -12,15 +12,19 @@ import { categoryRows, pauseTestRun, resumeTestRun, useTestRun, type CategoryRow
 import { keepScreenAwake } from "@/app/lib/testmode/screen-awake";
 import type { Scenario } from "@/app/lib/testmode/scenarios";
 
-const noop = () => {};
-
 /**
  * „Testlauf" (3461ac, sheet part 4; Aras 3461s: a screen of its own). Read
  * from a distance on a device that stays open 24/7 — large type, and the
  * screen is kept on while it shows. Every state is word + icon, never colour
  * alone.
  */
-export default function TestRunScreen({ onClose }: { onClose: () => void }) {
+export default function TestRunScreen({ onClose, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: {
+  onClose: () => void;
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp: () => void;
+}) {
   const { t } = useTranslation();
   const run = useTestRun();
   const [edition, setEdition] = useState<EditionInfo | null>(null);
@@ -45,10 +49,10 @@ export default function TestRunScreen({ onClose }: { onClose: () => void }) {
       <AppHeader
         title={t("testmode.run.title")}
         onBack={onClose}
-        onOpenProfile={noop}
-        onOpenQRCode={noop}
-        onOpenSettings={noop}
-        noAccountMenu
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
         <div className="space-y-3 max-w-lg mx-auto">

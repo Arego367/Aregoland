@@ -48,7 +48,8 @@ export async function mountRunScreen(): Promise<void> {
   await i18n.changeLanguage('de');
   await startTestRun('kind');
   root = createRoot(freshHost());
-  root.render(React.createElement(TestRunScreen, { onClose: () => {} }));
+  const noop = () => {};
+  root.render(React.createElement(TestRunScreen, { onClose: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop, onOpenHelp: noop }));
   await new Promise((r) => setTimeout(r, 300));
 }
 

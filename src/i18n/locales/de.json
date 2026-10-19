@@ -8895,8 +8895,8 @@
       "camera": "eine Kamera",
       "microphone": "ein Mikrofon",
       "location": "GPS",
-      "calls": "Anrufe mit Mikrofon",
-      "push": "Push",
+      "calls": "Anrufe und ein Mikrofon",
+      "push": "Push-Nachrichten",
       "notifications": "Benachrichtigungen"
     },
     "scenario": {

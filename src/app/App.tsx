@@ -4395,7 +4395,7 @@ export default function App() {
         uns — es gibt dafür Schalter. */}
     <LockShield locked={lockOverlayCoversScreen || updateBlocksScreen}>
     {/* 3461ac: the test mode (only on a test device in the test world) — role pick, then the test run. */}
-    <TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} />
+    <TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} />
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}
