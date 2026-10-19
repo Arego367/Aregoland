@@ -125,11 +125,16 @@ test.describe('Android-Handy', () => {
     // Versteckt: kein Tab-Halt, nichts für die Sprachausgabe.
     await expect(leiste).toHaveAttribute('inert', '');
     await expect(leiste).toHaveAttribute('aria-hidden', 'true');
+    // 3397e: versteckt ganz unter dem Rand — kein Zipfel des Knopfs im Bild.
+    const hoehe = await page.evaluate(() => innerHeight);
+    await expect.poll(async () => (await leiste.boundingBox())!.y).toBeGreaterThanOrEqual(hoehe);
 
     await page.mouse.wheel(0, 2500);
     await expect(leiste).toHaveAttribute('data-app-leiste', 'an');
     await expect(leiste).not.toHaveAttribute('inert', '');
     await expect(leiste.getByRole('link', { name: 'App öffnen' })).toHaveAttribute('href', 'https://app.aregoland.eu');
+    // Sichtbar sitzt sie bündig am unteren Rand, nicht 32 px darüber (3397e).
+    await expect.poll(async () => { const b = (await leiste.boundingBox())!; return Math.round(b.y + b.height); }).toBe(hoehe);
 
     // Ganz unten verdeckt sie die Rechts-Verweise der Fußzeile nicht.
     await page.mouse.wheel(0, 20000);

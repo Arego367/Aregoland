@@ -349,6 +349,8 @@ function AppKnopf({ knopfRef }: { knopfRef?: React.Ref<HTMLAnchorElement> }) {
  * 0.1.102 piece 7). Bis dahin stand dort fest `pb-24` (96 px) gegen eine
  * Leiste von 106 px; dass die Fußzeile frei blieb, lag nur an ihrem eigenen
  * Innenabstand. Mit größerer Schrift wächst die Leiste — der Platz jetzt mit.
+ * `m-0`: auf der ersten Seite steht sie im `space-y-8`-Rahmen, der ihr sonst
+ * 32 px Abstand unten gab — versteckt lugte sie dann 25 px ins Bild (3397e).
  */
 function AppLeiste({ sichtbar }: { sichtbar: boolean }) {
   const leisteRef = useRef<HTMLDivElement>(null);
@@ -368,7 +370,7 @@ function AppLeiste({ sichtbar }: { sichtbar: boolean }) {
       {...(sichtbar ? {} : INERT)}
       aria-hidden={sichtbar ? undefined : true}
       data-app-leiste={sichtbar ? "an" : "aus"}
-      className={`fixed inset-x-0 bottom-0 z-20 transition-transform duration-200 motion-reduce:transition-none ${sichtbar ? "translate-y-0" : "translate-y-[110%]"}`}
+      className={`fixed inset-x-0 bottom-0 z-20 m-0 transition-transform duration-200 motion-reduce:transition-none ${sichtbar ? "translate-y-0" : "translate-y-[110%]"}`}
     >
       <div className="mx-auto max-w-[960px] px-3.5 pt-2.5 pb-3.5 bg-gradient-to-t from-background from-70% to-transparent">
         <AppKnopf />

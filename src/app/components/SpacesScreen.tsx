@@ -16178,13 +16178,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {!inviteQrOnly && (
                                 <Button
                                   onClick={async () => {
+                                    const inviteUrl = shareLinkUrl('invite', inviteEncoded);
                                     if (navigator.share) {
                                       try {
-                                        await navigator.share({ title: selectedSpace.name, text: t('spaces.inviteShareText', { name: selectedSpace.name }), url: shareLinkUrl('invite', inviteEncoded) });
+                                        await navigator.share({ title: selectedSpace.name, text: t('spaces.inviteShareText', { name: selectedSpace.name }), url: inviteUrl });
                                       } catch { /* cancelled */ }
                                     } else {
+                                      // 3397f: ohne Web Share (Desktop) derselbe Link wie beim
+                                      // Teilen, nicht der nackte Code — wie 585g beim QR.
                                       try {
-                                        await navigator.clipboard.writeText(inviteEncoded);
+                                        await navigator.clipboard.writeText(inviteUrl);
                                         showAppToast({ text: t('common.copied'), type: "success" });
                                       } catch {
                                         showAppToast({ text: t('spaces.copyFailed'), type: "warning" });
