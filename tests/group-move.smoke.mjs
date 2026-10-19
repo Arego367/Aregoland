@@ -1948,6 +1948,7 @@ for (const [raeumt, zieht] of [
   ["removeGroupPinboardLocal", "moveGroupPinboardLocal"],
   ["removeGroupPollsLocal", "moveGroupPollsLocal"],
   ["removeGroupBringListsLocal", "moveGroupBringListsLocal"],
+  ["removeGroupFoodOffersLocal", "moveGroupFoodOffersLocal"],
   ["removeGroupTimetableLocal", "moveGroupTimetableLocal"],
   ["removeGroupCostsLocal", "moveGroupCostsLocal"],
   ["removeGroupBudgetLocal", "moveGroupBudgetLocal"],

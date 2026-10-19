@@ -937,6 +937,7 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_group_areas_pending_',
   'aregoland_pinboard_pending_',
   'aregoland_bring_pending_',
+  'aregoland_food_pending_',
   'aregoland_poll_pending_',
   'aregoland_cost_pending_',
   'aregoland_budget_pending_',

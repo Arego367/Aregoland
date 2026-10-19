@@ -15,6 +15,7 @@ import { clockStamp } from "@/app/lib/clock-format";
 import { readSentAt } from "@/app/lib/message-time";
 import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import type { FoodOffer } from "@/app/lib/food-offers";
 import {
   generateEphemeralKeyPair,
   exportECDHPublicKey,
@@ -104,6 +105,7 @@ export const SEND_WAY_KINDS = {
   sendMomentComment: ['group-moment'],
   sendPinboard: ['group-area'],
   sendBringList: ['group-area'],
+  sendFoodOffer: ['group-area'],
   sendPoll: ['group-area'],
   sendTimetablePlan: ['group-area'],
   sendCostItem: ['group-area'],
@@ -1750,6 +1752,15 @@ export interface PinboardMessage {
   };
 }
 
+/** An offer of the group area „Essen" (0.1.107) — per field and per person LWW (`food-offers.ts`). */
+export interface FoodOfferMessage {
+  _t: 'food_offer_post';
+  /** The door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
+  senderDeviceId: string;
+  offer: FoodOffer;
+}
+
 /** Eine „Wer bringt was"-Liste (11.19) — pro Feld + pro Posten LWW. */
 export interface BringListMessage {
   _t: 'bring_list_post';
@@ -2453,6 +2464,7 @@ export class P2PManager {
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => ReceiptResult) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => ReceiptResult) | null = null;
+  private foodOfferCb: ((roomId: string, msg: FoodOfferMessage) => ReceiptResult) | null = null;
   private shoppingListCb: ((roomId: string, msg: ShoppingListMessage) => void) | null = null;
   private pollCb: ((roomId: string, msg: PollMessage) => ReceiptResult) | null = null;
   private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => ReceiptResult) | null = null;
@@ -2815,6 +2827,7 @@ export class P2PManager {
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => ReceiptResult) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => ReceiptResult) { this.bringListCb = cb; }
+  onFoodOffer(cb: (roomId: string, msg: FoodOfferMessage) => ReceiptResult) { this.foodOfferCb = cb; }
   onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => void) { this.shoppingListCb = cb; }
   onPoll(cb: (roomId: string, msg: PollMessage) => ReceiptResult) { this.pollCb = cb; }
   onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => ReceiptResult) { this.timetableCb = cb; }
@@ -4230,6 +4243,20 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.list?.groupId), 'bring_list_post');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sends an „Essen" offer (0.1.107) to a member device — with the group actor proof, like „Wer bringt was". */
+  async sendFoodOffer(room: SendRoom, msg: FoodOfferMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendFoodOffer');
+    if (roomId === null) return false;
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.offer?.groupId), 'food_offer_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -6851,6 +6878,15 @@ export class P2PManager {
               // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
               const filed = this.bringListCb?.(c.roomId, bl);
               if (bl._ob) this.ackWhenFiled(c.roomId, [bl._ob], filed, 'door-ack');
+            }
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'food_offer_post') {
+          try {
+            const fo = JSON.parse(text) as FoodOfferMessage;
+            if (fo._t === 'food_offer_post') {
+              // The handler's verdict is acknowledged, not its call (as for „Wer bringt was").
+              const filed = this.foodOfferCb?.(c.roomId, fo);
+              if (fo._ob) this.ackWhenFiled(c.roomId, [fo._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'shopping_list_post') {

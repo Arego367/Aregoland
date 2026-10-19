@@ -47,6 +47,7 @@ import { initMomentSync } from "@/app/lib/moments";
 import { initPinboardSync } from "@/app/lib/pinboard";
 import { initPollSync } from "@/app/lib/poll";
 import { initBringListSync } from "@/app/lib/bring-list";
+import { initFoodOfferSync } from "@/app/lib/food-offers";
 import { initTimetableSync } from "@/app/lib/group-timetable";
 import { initCostSync } from "@/app/lib/cost-split";
 import { initGroupBudgetSync } from "@/app/lib/group-budget";
@@ -71,6 +72,7 @@ export const GROUP_AREA_CONTENT_SYNC: Record<GroupAreaKey, () => void> = {
   budget: initGroupBudgetSync,
   polls: initPollSync,
   bring: initBringListSync,
+  food: initFoodOfferSync,
   timetable: initTimetableSync,
 };
 

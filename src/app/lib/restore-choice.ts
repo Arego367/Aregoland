@@ -322,6 +322,7 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "budget_entry",
       "timetable_plan",
       "bring_list",
+      "food_offer",
     ],
   },
   // Auffangbecken für Töpfe, die DIESE App-Fassung nicht kennt — ein Geschwister

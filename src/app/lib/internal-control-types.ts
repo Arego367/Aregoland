@@ -40,6 +40,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'group_areas',
   'pinboard_post',
   'bring_list_post',
+  'food_offer_post',
   'shopping_list_post',
   'poll_post',
   'timetable_plan',

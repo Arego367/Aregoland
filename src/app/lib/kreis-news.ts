@@ -26,6 +26,7 @@ export type KreisNewsArea =
   | "moments"
   | "pinboard"
   | "bring"
+  | "food"
   | "polls"
   | "timetable"
   | "costs"
@@ -35,7 +36,7 @@ export type KreisNewsArea =
   | "rewards";
 
 const AREAS: readonly KreisNewsArea[] = [
-  "moments", "pinboard", "bring", "polls", "timetable", "costs", "budget", "areas", "pocketMoney", "rewards",
+  "moments", "pinboard", "bring", "food", "polls", "timetable", "costs", "budget", "areas", "pocketMoney", "rewards",
 ];
 
 /** The word for each area, as „Neu: …" names it (row subtitle, notification). */
@@ -43,6 +44,7 @@ export const KREIS_NEWS_AREA_LABEL: Record<KreisNewsArea, string> = {
   moments: "kreis.areaMoments",
   pinboard: "kreis.areaPinboard",
   bring: "kreis.areaBring",
+  food: "kreis.areaFood",
   polls: "kreis.areaPolls",
   timetable: "kreis.areaTimetable",
   costs: "kreis.areaCosts",

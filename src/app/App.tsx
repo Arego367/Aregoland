@@ -111,7 +111,7 @@ import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accoun
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
-import { OPEN_COOKING_EVENT, type OpenCookingDetail } from "@/app/lib/cooking-nav";
+import { OPEN_COOKING_EVENT, OPEN_FOOD_OFFER_EVENT, type OpenCookingDetail, type OpenFoodOfferDetail } from "@/app/lib/cooking-nav";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -479,6 +479,18 @@ export default function App() {
   // Dieselbe Kennung, aber erst gesetzt, wenn die Rückkehr wirklich ansteht —
   // sonst stünde die Karte auch bei einem ganz normalen Gang in den Kreis offen.
   const [kreisInitialOpenGroupId, setKreisInitialOpenGroupId] = useState<string | null>(null);
+  // 0.1.107: Kochen's „In einer Gruppe anbieten" opens the group with the offer sheet.
+  const [kreisFoodOffer, setKreisFoodOffer] = useState<OpenFoodOfferDetail | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => {
+      const d = (e as CustomEvent<OpenFoodOfferDetail>).detail;
+      if (!d?.groupId || !isTileShown("kreis")) return;
+      setKreisFoodOffer({ ...d });
+      setCurrentScreen("kreis");
+    };
+    window.addEventListener(OPEN_FOOD_OFFER_EVENT, open);
+    return () => window.removeEventListener(OPEN_FOOD_OFFER_EVENT, open);
+  }, []);
   // 3454: a notification tap that meant the children window.
   const [kreisInitialOpenKids, setKreisInitialOpenKids] = useState(false);
 
@@ -4962,6 +4974,8 @@ export default function App() {
           <KreisScreen
             initialOpenGroupId={kreisInitialOpenGroupId}
             onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
+            initialFoodOffer={kreisFoodOffer}
+            onInitialFoodOfferConsumed={() => setKreisFoodOffer(null)}
             initialOpenKids={kreisInitialOpenKids}
             onInitialOpenKidsConsumed={() => setKreisInitialOpenKids(false)}
             onStartGroupCall={startGroupCall}

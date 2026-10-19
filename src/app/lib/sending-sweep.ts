@@ -29,6 +29,7 @@ import { readCirclePending } from "@/app/lib/circle-receipt-queues";
 import { loadMoments } from "@/app/lib/moments";
 import { loadPinboardEntries } from "@/app/lib/pinboard";
 import { loadBringLists } from "@/app/lib/bring-list";
+import { loadFoodOffers } from "@/app/lib/food-offers";
 import { loadPolls } from "@/app/lib/poll";
 import { loadTimetablePlans } from "@/app/lib/group-timetable";
 import { loadExpenses } from "@/app/lib/cost-split";
@@ -86,6 +87,7 @@ export function sweepSendingLedgerAtStart(): { removed: number; folded: number }
   for (const g of loadPersistedChats().filter((c) => c.isGroup)) {
     for (const e of loadPinboardEntries(g.id)) shown.add(circleSending("pinboard", e.id));
     for (const l of loadBringLists(g.id)) shown.add(circleSending("bring", l.id));
+    for (const o of loadFoodOffers(g.id)) shown.add(circleSending("food", o.id));
     for (const p of loadPolls(g.id)) shown.add(circleSending("poll", p.id));
     for (const p of loadTimetablePlans(g.id)) shown.add(circleSending("timetable", p.id));
     for (const e of loadExpenses(g.id)) shown.add(circleSending("cost", e.id));

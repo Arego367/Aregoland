@@ -25,6 +25,7 @@ import {
   receiptOf, receiptQueue, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type WithReceipt,
 } from "@/app/lib/circle-receipts";
 import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
+import { listFoodPendingRooms, loadFoodPending, writeFoodPending, type FoodOffer } from "@/app/lib/food-offers";
 import { listBringPendingRooms, loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
 import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
 import { listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
@@ -65,6 +66,10 @@ export const bringReceipts = lazyQueue<BringList>("group-area", {
   load: (roomId) => loadBringPending(roomId) as WithReceipt<BringList>[],
   write: writeBringPending,
 });
+export const foodReceipts = lazyQueue<FoodOffer>("group-area", {
+  load: (roomId) => loadFoodPending(roomId) as WithReceipt<FoodOffer>[],
+  write: writeFoodPending,
+});
 export const pollReceipts = lazyQueue<Poll>("group-area", {
   load: (roomId) => loadPollPending(roomId) as WithReceipt<Poll>[],
   write: writePollPending,
@@ -103,6 +108,7 @@ export const groupEventReceipts = lazyQueue<PendingGroupEvent>("group-timeline",
 export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
   pinboardReceipts,
   bringReceipts,
+  foodReceipts,
   pollReceipts,
   timetableReceipts,
   costReceipts,
@@ -170,6 +176,8 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
     groupOf: (e) => e.groupId || null, keyOf: (e) => circleSending("pinboard", e.id) }),
   scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending,
     groupOf: (l) => l.groupId || null, keyOf: (l) => circleSending("bring", l.id) }),
+  scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending,
+    groupOf: (o) => o.groupId || null, keyOf: (o) => circleSending("food", o.id) }),
   scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending,
     groupOf: (p) => p.groupId || null, keyOf: (p) => circleSending("poll", p.id) }),
   scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending,

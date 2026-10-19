@@ -97,7 +97,7 @@ const CONTENT_SENDS = [
   // Familien-/Gruppen-Inhalte (11.x) — je eigene Outbox
   'sendPocketMoneyConfig', 'sendPocketMoneyEntry', 'sendPocketMoneyRequest',
   'sendFamilyReward', 'sendFamilyRound', 'sendGroupAreaConfig',
-  'sendPinboard', 'sendBringList', 'sendShoppingList', 'sendPoll',
+  'sendPinboard', 'sendBringList', 'sendFoodOffer', 'sendShoppingList', 'sendPoll',
   'sendCostItem', 'sendBudgetItem', 'sendAttachment',
   // Stundenplan (11.31) — Faecher, Raeume, Lehrkraefte eines Kindes; Outbox:
   // addTimetablePending
@@ -309,7 +309,7 @@ const sendComment = (msgId, text, relatedTaskId, relatedTaskTitle) =>
 const flushCut = cut(HOOK, 'flushPending');
 ok(!!flushCut.node, 'stage: flushPending is cut out of the hook');
 const flushNames = ['hasPendingChatClear', 'clearPendingChatClear', 'setPendingOrderDeadlines', 'loadPendingMessages', 'loadIdentity', 'ownIdentityForRoom',
-  'getPeerIdFromRoomId', 'loadOrders', 'tryingEnded', 'forgetContactSend', 'mayIDeliver', 'takeBrakeTurn', 'loadGroupMembers',
+  'getPeerIdFromRoomId', 'loadOrders', 'tryingEndedFor', 'forgetContactSend', 'mayIDeliver', 'takeBrakeTurn', 'loadGroupMembers',
   'endPendingMessageTrying', 'packetKey', 'wasRecentlySent', 'markPacketSent', 'clearedByFor', 'resendFromQueue', 'ownShareableName',
   'groupWireMeta', 'unmarkPacketSent', 'bumpPendingMessageAttempts', 'quietAfterFor', 'removePendingMessages', 'logDiag', 'shortId',
   'endPendingFileTrying', 'bumpPendingFileAttempts', 'removePendingFiles', 'updateMessagesStatus'];

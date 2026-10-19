@@ -1,0 +1,11 @@
+--- a/src/app/lib/food-offers.ts
++++ b/src/app/lib/food-offers.ts
+@@ -303,7 +303,7 @@
+   if (fromMember && local.groupId !== clean.groupId) return false;
+   const byAuthor = !fromMember || (sameAccount(local.createdBy, sender) && sameAccount(local.createdBy, clean.createdBy));
+   let next: FoodOffer = { ...local };
+-  if (byAuthor && isAreaStampNewer(clean.contentUpdatedAt, local.contentUpdatedAt)) {
++  if (isAreaStampNewer(clean.contentUpdatedAt, local.contentUpdatedAt)) {
+     next = { ...next, title: clean.title, contentUpdatedAt: clean.contentUpdatedAt };
+     if (clean.day) next.day = clean.day; else delete next.day;
+     if (clean.recipe) next.recipe = clean.recipe; else delete next.recipe;

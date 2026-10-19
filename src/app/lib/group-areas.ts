@@ -36,6 +36,7 @@ export type GroupAreaKey =
   | "budget"
   | "polls"
   | "bring"
+  | "food"
   | "timetable";
 
 /** Alle Bereiche in der Reihenfolge, in der sie in der Karte erscheinen. */
@@ -49,6 +50,8 @@ export const GROUP_AREA_KEYS: GroupAreaKey[] = [
   "budget",
   "polls",
   "bring",
+  // 0.1.107: „Essen" — offered meals, modelled on „Wer bringt was".
+  "food",
   "timetable",
 ];
 

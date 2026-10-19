@@ -144,7 +144,7 @@ export function listItemStatusPrefix(listId: string): string {
  * poll, timetable, expense, budget line. The circle timeline has none (its
  * only place is the row above the group list, which reads the queues).
  */
-export type CircleObject = "moment" | "pinboard" | "bring" | "poll" | "timetable" | "cost" | "budget";
+export type CircleObject = "moment" | "pinboard" | "bring" | "food" | "poll" | "timetable" | "cost" | "budget";
 
 /**
  * The version of a circle object I sent last, per member device (2754). Every

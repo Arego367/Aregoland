@@ -134,6 +134,8 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupStates } from "@/app/lib/sending-read";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { resendCircleGroup } from "@/app/lib/sending-resend";
+import { FoodOfferSheet, GroupFoodSection } from "./KreisFoodSection";
+import { FOOD_EVENT, announceFoodOffer, foodOfferCount, loadFoodOffers, type FoodOffer } from "@/app/lib/food-offers";
 import { CircleObjectLine, GroupSendingWord } from "./SendingLine";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMembers, subscribeGroupMembersChanged, type GroupMeta } from "@/app/lib/menschen-group-members";
@@ -432,6 +434,9 @@ interface KreisScreenProps {
   /** 3454: open the children window (a notification tap that meant it). */
   initialOpenKids?: boolean;
   onInitialOpenKidsConsumed?: () => void;
+  /** 0.1.107: Kochen's „In einer Gruppe anbieten" — open this group with the offer sheet on this recipe. */
+  initialFoodOffer?: { groupId: string; recipeId: string } | null;
+  onInitialFoodOfferConsumed?: () => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
@@ -491,7 +496,7 @@ function dayOfMonthLabel(day: string): string {
 
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
   const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
@@ -597,6 +602,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
+    window.addEventListener(FOOD_EVENT, refresh);
     window.addEventListener(POLL_EVENT, refresh);
     window.addEventListener(TIMETABLE_EVENT, refresh);
     window.addEventListener(COST_EVENT, refresh);
@@ -627,6 +633,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
+      window.removeEventListener(FOOD_EVENT, refresh);
       window.removeEventListener(POLL_EVENT, refresh);
       window.removeEventListener(TIMETABLE_EVENT, refresh);
       window.removeEventListener(COST_EVENT, refresh);
@@ -1265,6 +1272,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
   const [composeBring, setComposeBring] = useState<PersistedChat | null>(null);
+  // „Essen" (0.1.107): the offer sheet — new, editing, or opened from a recipe in Kochen.
+  const [composeFood, setComposeFood] = useState<{ group: PersistedChat; offer?: FoodOffer; presetRecipeId?: string } | null>(null);
+  useEffect(() => {
+    if (!initialFoodOffer) return;
+    const group = loadPersistedChats().find((c) => c.id === initialFoodOffer.groupId && c.isGroup);
+    if (group) {
+      setOpenGroupId(group.id);
+      setComposeFood({ group, presetRecipeId: initialFoodOffer.recipeId });
+    }
+    onInitialFoodOfferConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFoodOffer]);
   const [composePoll, setComposePoll] = useState<PersistedChat | null>(null);
   const [composeCost, setComposeCost] = useState<PersistedChat | null>(null);
   const [budgetConfigTarget, setBudgetConfigTarget] = useState<{ groupId: string; groupName: string } | null>(null);
@@ -1745,6 +1764,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       moments: gMoments.length > 0,
       pinboard: pinboardCount(chat.id) > 0,
       bring: bringListCount(chat.id) > 0,
+      food: foodOfferCount(chat.id) > 0,
       polls: pollCount(chat.id) > 0,
       timetable: timetablePlanCount(chat.id) > 0,
       costs: costCount(chat.id) > 0,
@@ -1753,6 +1773,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
     const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
     const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
+    const announceFood = (offer: FoodOffer | null) => announceFoodOffer(offer, memberDevicesWithMe);
     const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
     const announceTimetableTo = (p: TimetablePlan | null) => announceTimetablePlan(p, memberDevicesWithMe);
     const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
@@ -1814,6 +1835,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
             onHide={() => hideArea("bring")} groupName={chat.name} />,
+        );
+      } else if (area === "food") {
+        sections.push(
+          <GroupFoodSection key="food" offers={loadFoodOffers(chat.id)}
+            me={{ myDeviceId: gMyId, ownDeviceIds: gOwn, myName: gName }}
+            canAdd={contribute} readOnly={ended} onCreate={() => setComposeFood({ group: chat })}
+            onEdit={(offer) => setComposeFood({ group: chat, offer })} onAnnounce={announceFood}
+            onHide={() => hideArea("food")} groupName={chat.name} />,
         );
       } else if (area === "polls") {
         sections.push(
@@ -2963,6 +2992,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onClose={() => setComposeBring(null)}
         />
       )}
+      {identity && composeFood && (() => {
+        const fid = kreisIdentity(composeFood.group.id) ?? identity;
+        return (
+          <FoodOfferSheet
+            groupId={composeFood.group.id}
+            offer={composeFood.offer}
+            presetRecipeId={composeFood.presetRecipeId}
+            me={{ myDeviceId: fid.deviceId, ownDeviceIds: ownDeviceIdsIn(composeFood.group.id), myName: ownShareableNameAs(fid.deviceId) }}
+            memberDeviceIds={Array.from(groupRecipientDevicesById[composeFood.group.id] ?? new Set<string>())}
+            onClose={() => setComposeFood(null)}
+          />
+        );
+      })()}
       {identity && composePoll && (
         <PollComposeSheet
           group={composePoll}
@@ -5241,6 +5283,7 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
     budget: { label: t("kreis.areaBudget"), desc: t("kreis.areaBudgetDesc") },
     polls: { label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
     bring: { label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
+    food: { label: t("kreis.areaFood"), desc: t("kreis.areaFoodDesc") },
     timetable: { label: t("kreis.areaTimetable"), desc: t("kreis.areaTimetableDesc") },
   };
   // Gezeigt wird MEINE Reihenfolge (ohne eigenen Stand die kanonische).

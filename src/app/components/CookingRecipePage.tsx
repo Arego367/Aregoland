@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { CalendarPlus, Flame, Globe, Heart, Minus, Pencil, Play, Plus, Store, Trash2 } from "lucide-react";
+import { CalendarPlus, Flame, Globe, Share2, Heart, Minus, Pencil, Play, Plus, Store, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { ConfirmDialog } from "./ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
 import ContentLink from "./ContentLink";
+import { CookingShareSheet } from "./CookingShare";
 import { allergensOfIngredient } from "@/app/lib/allergens";
 import { ingredientsByShop, kcalPerServing, MAX_SERVINGS, myAllergensIn, scaleAmount, servingsOf } from "@/app/lib/cooking";
 import { isStocked, normalizeName } from "@/app/lib/shopping-list";
@@ -44,6 +45,7 @@ export default function CookingRecipePage({
   const base = servingsOf(recipe);
   const [persons, setPersons] = useState(base);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const factor = persons / base;
   const meals = (recipe.meals ?? []).map((id) => settings.meals.find((m) => m.id === id)).filter((m) => !!m);
   const sorts = (recipe.sorts ?? []).map((id) => settings.sorts.find((s) => s.id === id)).filter((s) => !!s);
@@ -75,11 +77,14 @@ export default function CookingRecipePage({
             </div>
           )}
 
-          {/* „Teilen" joins „Als Favorit" here once sharing is built (0.1.107). */}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={recipe.favorite ? "soft" : "secondary"} aria-pressed={!!recipe.favorite} onClick={onToggleFavorite}>
               <Heart size={15} fill={recipe.favorite ? "currentColor" : "none"} aria-hidden="true" />
               {recipe.favorite ? t("cooking.favorite") : t("cooking.makeFavorite")}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setSharing(true)}>
+              <Share2 size={15} aria-hidden="true" />
+              {t("cooking.share.title")}
             </Button>
           </div>
 
@@ -181,6 +186,7 @@ export default function CookingRecipePage({
           </div>
         </div>
       </div>
+      {sharing && <CookingShareSheet recipe={recipe} onClose={() => setSharing(false)} />}
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

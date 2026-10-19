@@ -107,6 +107,7 @@ import { moveGroupMomentsLocal } from "@/app/lib/moments";
 import { moveGroupPinboardLocal } from "@/app/lib/pinboard";
 import { moveGroupPollsLocal } from "@/app/lib/poll";
 import { moveGroupBringListsLocal } from "@/app/lib/bring-list";
+import { moveGroupFoodOffersLocal } from "@/app/lib/food-offers";
 import { moveGroupTimetableLocal } from "@/app/lib/group-timetable";
 import { moveGroupCostsLocal } from "@/app/lib/cost-split";
 import { moveGroupBudgetLocal } from "@/app/lib/group-budget";
@@ -159,6 +160,7 @@ export function moveGroupContentLocal(from: string, to: string): void {
   moveGroupPinboardLocal(from, to);
   moveGroupPollsLocal(from, to);
   moveGroupBringListsLocal(from, to);
+  moveGroupFoodOffersLocal(from, to);
   moveGroupTimetableLocal(from, to);
   moveGroupCostsLocal(from, to);
   moveGroupBudgetLocal(from, to);

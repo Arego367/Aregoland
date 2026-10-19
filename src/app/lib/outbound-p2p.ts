@@ -99,6 +99,7 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   attachment_start: { row: "group-area" },
   attachment_chunk: { row: "group-area" },
   bring_list_post: { row: "group-area" },
+  food_offer_post: { row: "group-area" },
   poll_post: { row: "group-area" },
   timetable_plan: { row: "group-area" },
   cost_item: { row: "group-area" },

@@ -36,6 +36,7 @@ import { removeGroupMomentsLocal, removeGroupMomentPendingLocal } from "@/app/li
 import { removeGroupPinboardLocal } from "@/app/lib/pinboard";
 import { removeGroupPollsLocal } from "@/app/lib/poll";
 import { removeGroupBringListsLocal } from "@/app/lib/bring-list";
+import { removeGroupFoodOffersLocal } from "@/app/lib/food-offers";
 import { removeGroupTimetableLocal } from "@/app/lib/group-timetable";
 import { removeGroupCostsLocal } from "@/app/lib/cost-split";
 import { removeGroupBudgetLocal } from "@/app/lib/group-budget";
@@ -66,6 +67,7 @@ export function purgeGroupContentLocal(groupId: string): void {
   removeGroupPinboardLocal(groupId);
   removeGroupPollsLocal(groupId);
   removeGroupBringListsLocal(groupId);
+  removeGroupFoodOffersLocal(groupId);
   removeGroupTimetableLocal(groupId);
   removeGroupCostsLocal(groupId);
   removeGroupBudgetLocal(groupId);

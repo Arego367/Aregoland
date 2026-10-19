@@ -219,4 +219,16 @@ test.describe('Kochen', () => {
     await expect(form.getByLabel('Zutat 1')).toHaveValue('Linsen');
     await expect(form.getByLabel('Zubereitung')).toHaveValue('Linsen waschen.\nIn der Brühe kochen.');
   });
+
+  test('Rezept: Teilen › In einer Gruppe anbieten', async ({ page }) => {
+    await mount(page);
+    const h = host(page);
+    await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
+    await h.getByRole('button', { name: 'Teilen' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Geteilt wird nur in Gruppen aus Kreis, direkt von Gerät zu Gerät.')).toBeVisible();
+    await sheet.getByRole('button', { name: /In einer Gruppe anbieten/ }).click();
+    await expect(sheet.getByText('In welcher Gruppe?')).toBeVisible();
+    await expect(sheet.getByText('Du bist noch in keiner Gruppe in Kreis.')).toBeVisible();
+  });
 });

@@ -84,7 +84,7 @@ const SHARED_KEYS = new Set([
   'aregoland_group_members', 'aregoland_group_meta', 'aregoland_group_guardian_admitted', 'aregoland_group_area_config',
   'aregoland_group_timetable', 'aregoland_group_settings', 'aregoland_group_area_hidden', 'aregoland_group_area_order',
   'aregoland_budget_config', 'aregoland_budget_ledger', 'aregoland_cost_expenses', 'aregoland_cost_settlements',
-  'aregoland_polls', 'aregoland_moments', 'aregoland_pinboard', 'aregoland_bring_lists', 'aregoland_meal_plan',
+  'aregoland_polls', 'aregoland_moments', 'aregoland_pinboard', 'aregoland_bring_lists', 'aregoland_food_offers', 'aregoland_meal_plan',
   'aregoland_shopping_items', 'aregoland_shopping_members', 'aregoland_shopping_pantry',
   'aregoland_calendar_invitations', 'aregoland_tasks', 'aregoland_task_lists', 'aregoland_reward_config',
   'aregoland_family_rewards', 'aregoland_family_round', 'aregoland_pocket_money_config', 'aregoland_pocket_money_ledger',

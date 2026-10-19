@@ -99,6 +99,7 @@ import type {
   GroupAreaConfigMessage,
   PinboardMessage,
   BringListMessage,
+  FoodOfferMessage,
   ShoppingListMessage,
   PollMessage,
   TimetablePlanMessage,
@@ -108,6 +109,7 @@ import type {
 import { addGroupAreasPending, removeGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, removePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { addBringPending, removeBringPending, type BringList } from "@/app/lib/bring-list";
+import { addFoodPending, removeFoodPending, FOOD_SEND_EVENT, type FoodOffer } from "@/app/lib/food-offers";
 import { addShoppingPending, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
@@ -1284,6 +1286,24 @@ export function useCalendarSyncOutbox(opts: {
       });
     };
 
+    // „Essen" (0.1.107): an offer to every member device — the same door and row as „Wer bringt was".
+    const onSendFoodOffer = async (e: Event) => {
+      const detail = (e as CustomEvent<{ offer: FoodOffer; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.offer || !Array.isArray(detail.recipientDeviceIds)) return;
+      const side = groupSide(detail.offer.groupId);
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+      const msg: FoodOfferMessage = { _t: 'food_offer_post', senderDeviceId: myDeviceId, offer: detail.offer };
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
+        send: (t, ack) => manager.sendFoodOffer(t.room, ack ? { ...msg, _ob: ack } : msg),
+        park: (t, ack) => addFoodPending(t.roomId, detail.offer, ack),
+        unpark: (t) => { removeFoodPending(t.roomId, detail.offer.id); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
+    };
+
     // Einkaufsliste (5.62): kontakt-basiert an alle Haushalts-Mitglieder-Geräte —
     // der ganze Listen-Stand reist im Paket; offline → Pending-Outbox (nur der
     // neueste Stand je Room) + inhaltsfreier Weck-Ruf.
@@ -1455,6 +1475,7 @@ export function useCalendarSyncOutbox(opts: {
 
     listenEarly(window, 'aregoland-send-pinboard', onSendPinboard, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-bring-list', onSendBringList, 'use-calendar-sync-outbox');
+    listenEarly(window, FOOD_SEND_EVENT, onSendFoodOffer, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-shopping-list', onSendShoppingList, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-poll', onSendPoll, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-timetable', onSendTimetable, 'use-calendar-sync-outbox');
@@ -1527,6 +1548,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);
       window.removeEventListener('aregoland-send-pinboard', onSendPinboard);
       window.removeEventListener('aregoland-send-bring-list', onSendBringList);
+      window.removeEventListener(FOOD_SEND_EVENT, onSendFoodOffer);
       window.removeEventListener('aregoland-send-shopping-list', onSendShoppingList);
       window.removeEventListener('aregoland-send-poll', onSendPoll);
       window.removeEventListener('aregoland-send-timetable', onSendTimetable);

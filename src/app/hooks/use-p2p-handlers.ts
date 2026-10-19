@@ -188,6 +188,7 @@ import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreasPending,
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
@@ -211,7 +212,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
-  attachmentReceipts, budgetReceipts, bringReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
+  attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
   circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
@@ -335,6 +336,16 @@ registerShareHandler("bring_list", {
   apply: (p, share) => {
     const d = p as { list: Parameters<typeof applyReceivedBringList>[0]; senderDeviceId?: string };
     applyReceivedBringList(d.list, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.list?.createdBy, d.list?.groupId, isBringSenderMember));
+  },
+});
+registerShareHandler("food_offer", {
+  isKnown: (p) => {
+    const o = (p as { offer: { id: string; groupId: string } }).offer;
+    return loadFoodOffers(o.groupId).some((x) => x.id === o.id);
+  },
+  apply: (p, share) => {
+    const d = p as { offer: Parameters<typeof applyReceivedFoodOffer>[0]; senderDeviceId?: string };
+    applyReceivedFoodOffer(d.offer, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.offer?.createdBy, d.offer?.groupId, isFoodSenderMember));
   },
 });
 registerShareHandler("poll", {
@@ -1282,6 +1293,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         (list) => removeBringPending(roomId, list.id));
     }
 
+    // „Essen" offers (0.1.107) — per peer room, like „Wer bringt was".
+    async function flushPendingFood(roomId: string) {
+      await flushBereich(roomId, foodReceipts, loadFoodPending(roomId),
+        (offer, raum, me, ob) => manager.sendFoodOffer(raum, { _t: 'food_offer_post', senderDeviceId: me.deviceId, offer, ...kennung(ob) }),
+        (offer) => removeFoodPending(roomId, offer.id));
+    }
+
     // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
     async function flushPendingShoppingList(roomId: string) {
       const items = loadShoppingPending(roomId);
@@ -1921,6 +1939,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ['group-areas', flushPendingGroupAreas],
         ['pinboard', flushPendingPinboard],
         ['bring', flushPendingBring],
+        ['food', flushPendingFood],
         ['shopping', flushPendingShoppingList],
         ['poll', flushPendingPoll],
         ['timetable', flushPendingTimetable],
@@ -2956,6 +2975,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2950c: the proven sender goes into the lib — creator and claim rules are checked there.
       const placed = storesChangedBy(['aregoland_bring_lists'], () => applyReceivedBringList(msg.list, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.list.deleted) noteAndAnnounceKreisNews(msg.list.groupId, 'bring');
+      return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+    });
+
+    // „Essen" (0.1.107): the same bindings as „Wer bringt was" — sender proven to the peer
+    // and a member of the group; author and cook rules are checked in the lib.
+    manager.onFoodOffer((roomId, msg) => {
+      if (!msg?.offer?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isFoodSenderMember(msg.offer.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
+      if (isFoodOfferRefused(msg.offer, msg.senderDeviceId)) return neverFiled(CIRCLE_REFUSED_WHY);
+      if (foodOfferWaitsForAuthor(msg.offer, msg.senderDeviceId)) return notYetFiled(CIRCLE_WAITS_FOR_CREATOR_WHY);
+      const gate = gateIncomingShare({ kind: 'food_offer', objectId: msg.offer.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.offer.title, payload: { offer: msg.offer, senderDeviceId: msg.senderDeviceId } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      const placed = storesChangedBy(['aregoland_food_offers'], () => applyReceivedFoodOffer(msg.offer, msg.senderDeviceId));
+      if (placed.result && placed.changed && !msg.offer.deleted) noteAndAnnounceKreisNews(msg.offer.groupId, 'food');
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 

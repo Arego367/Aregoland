@@ -18,3 +18,16 @@ export function openCooking(detail: OpenCookingDetail = {}): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent<OpenCookingDetail>(OPEN_COOKING_EVENT, { detail }));
 }
+
+/** Kochen › Teilen › „In einer Gruppe anbieten": Kreis opens the group with the offer sheet on this recipe (0.1.107). */
+export const OPEN_FOOD_OFFER_EVENT = "aregoland-open-food-offer";
+
+export interface OpenFoodOfferDetail {
+  groupId: string;
+  recipeId: string;
+}
+
+export function openFoodOfferInGroup(detail: OpenFoodOfferDetail): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<OpenFoodOfferDetail>(OPEN_FOOD_OFFER_EVENT, { detail }));
+}

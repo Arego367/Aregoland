@@ -823,7 +823,7 @@ warnPoint(
 // Kein Gruppen-Sendeweg ohne Stempel. Fügt jemand einen neuen hinzu und vergisst
 // ihn, wird diese Zeile rot statt still still zu bleiben.
 const groupSendTypes = [
-  "group_event", "group_areas", "pinboard_post", "bring_list_post", "poll_post",
+  "group_event", "group_areas", "pinboard_post", "bring_list_post", "food_offer_post", "poll_post",
   "timetable_plan", "cost_item", "budget_item", "moment_start", "moment_revoke",
   "moment_react", "moment_comment",
 ];

@@ -37,6 +37,7 @@ import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpe
 export type ShareKind =
   | "shopping_list"
   | "bring_list"
+  | "food_offer"
   | "poll"
   | "timetable"
   | "pinboard"
@@ -353,18 +354,19 @@ export function isClaimedGuardianDevice(deviceId: string): boolean {
  * consent — as for moments — so what a fellow member puts there does not ask.
  * Shares between people (task, task_list, shopping_list, calendar) stay gated.
  */
-const GROUP_AREA_KINDS: ReadonlySet<ShareKind> = new Set<ShareKind>(["pinboard", "poll", "bring_list", "timetable", "cost", "budget"]);
+const GROUP_AREA_KINDS: ReadonlySet<ShareKind> = new Set<ShareKind>(["pinboard", "poll", "bring_list", "food_offer", "timetable", "cost", "budget"]);
 
 /** The group a group-area payload belongs to — each kind carries it where its handler reads it. */
 function groupIdOfPayload(kind: ShareKind, payload: unknown): string | null {
   const p = payload as {
     items?: { entry?: { groupId?: unknown }; item?: { groupId?: unknown } }[];
-    list?: { groupId?: unknown }; poll?: { groupId?: unknown }; plan?: { groupId?: unknown };
+    list?: { groupId?: unknown }; offer?: { groupId?: unknown }; poll?: { groupId?: unknown }; plan?: { groupId?: unknown };
   } | null;
   if (!p) return null;
   const gid = kind === "pinboard" ? p.items?.[0]?.entry?.groupId
     : kind === "cost" || kind === "budget" ? p.items?.[0]?.item?.groupId
     : kind === "bring_list" ? p.list?.groupId
+    : kind === "food_offer" ? p.offer?.groupId
     : kind === "poll" ? p.poll?.groupId
     : kind === "timetable" ? p.plan?.groupId
     : undefined;
