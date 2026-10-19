@@ -8,10 +8,32 @@
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import type { UserIdentity } from '@/app/auth/identity';
 
+export interface TestCalls {
+  /** Opens the chat with a contact and calls it. False when it is no contact. */
+  start(peerId: string, type: 'audio' | 'video'): boolean;
+  /** The incoming call's banner answer — what the person's tap does. */
+  accept(): void;
+  reject(): void;
+  /** Hangs up the running call (the chat's own hang-up). */
+  hangup(): void;
+  /**
+   * Leaves the chat again — a call to a peer whose chat is open runs inside the
+   * chat screen without the banner, and the partner's half answers the banner.
+   */
+  leave(): void;
+}
+
 export interface TestBridge {
   manager: P2PManager;
   identity: UserIdentity;
+  /** 3461bn: the call paths of App.tsx / ChatScreen. */
+  calls: TestCalls;
 }
+
+/** App fires it when a call comes in (detail: the caller's chat id), for the partner half. */
+export const TEST_INCOMING_CALL_EVENT = 'aregoland-testmode-incoming-call';
+/** The chat screen hangs up on it. */
+export const TEST_HANGUP_EVENT = 'aregoland-testmode-hangup';
 
 let bridge: TestBridge | null = null;
 

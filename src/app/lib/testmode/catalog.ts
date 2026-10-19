@@ -12,6 +12,7 @@ import { loadContacts } from '@/app/auth/contacts';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
+import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -154,4 +155,68 @@ const calendarInvite: Scenario = {
   },
 };
 
-export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion, contacts, chatText, picture, calendarInvite];
+/**
+ * 3461bn: a call to a partner, announced by a test text that says the wanted
+ * answer. `accept`: the partner takes it and hangs up after 8 s — the caller's
+ * call log shows an outgoing call that was talked. `reject`: the partner
+ * declines — the caller hears it as `aregoland-call-rejected-by-peer`.
+ */
+function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Scenario {
+  const id = type === 'video' ? `calls.video-${answer}` : `calls.${answer}`;
+  return {
+    id,
+    category: 'calls',
+    needs: type === 'video' ? ['calls', 'camera'] : ['calls'],
+    steps: ['partner', 'announce', 'call', answer === 'accept' ? 'talked' : 'declined'],
+    timeoutMs: 180_000,
+    async run(ctx) {
+      const p = await ctx.step('partner', () => partnerContact());
+      const { calls } = getTestBridge();
+      const nonce = newNonce();
+      // The partner arms itself when it reads this (partner-half.ts); its receipt says it is armed.
+      await ctx.step('announce', async () => {
+        await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
+        await waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
+      });
+      const since = Date.now();
+      let rejected = false;
+      const onRejected = () => { rejected = true; };
+      window.addEventListener('aregoland-call-rejected-by-peer', onRejected);
+      try {
+        await ctx.step('call', async () => {
+          calls.leave();
+          await new Promise((r) => setTimeout(r, 500));
+          if (!calls.start(p.deviceId, type)) throw new Error(`${p.role} ist kein Kontakt`);
+        });
+        if (answer === 'accept') {
+          await ctx.step('talked', () =>
+            waitFor(
+              () => loadCallLog().some((c) => c.contactId === p.deviceId && c.direction === 'outgoing' && c.timestamp >= since - 5_000 && (c.durationSeconds ?? 0) > 0),
+              ['aregoland-call-logged'],
+              90_000,
+              ctx.signal,
+              `${p.role} hat nicht angenommen oder das Gespräch kam nicht zustande`,
+            ));
+        } else {
+          await ctx.step('declined', () =>
+            waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`));
+        }
+      } finally {
+        window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);
+        try { calls.hangup(); } catch { /* nothing runs */ }
+        calls.leave();
+      }
+    },
+  };
+}
+
+export const SCENARIO_CATALOG: readonly Scenario[] = [
+  serverVersion,
+  contacts,
+  chatText,
+  picture,
+  calendarInvite,
+  callScenario('accept', 'audio'),
+  callScenario('reject', 'audio'),
+  callScenario('accept', 'video'),
+];

@@ -1469,6 +1469,12 @@ export default function ChatScreen({
   const hangup = useCallback(() => {
     cm.hangup();
   }, [cm]);
+  // 3461bn: the test mode hangs up a test call the same way (lib/testmode/app-bridge.ts).
+  useEffect(() => {
+    const onTestHangup = () => hangup();
+    window.addEventListener("aregoland-testmode-hangup", onTestHangup);
+    return () => window.removeEventListener("aregoland-testmode-hangup", onTestHangup);
+  }, [hangup]);
 
   const rejectCall = useCallback(() => {
     // 506: Schwester-Geräte über das Ablehnen informieren → ihr Ring endet sofort.

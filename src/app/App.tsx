@@ -81,7 +81,7 @@ import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
 import TestModeHost from "@/app/components/testmode/TestModeHost";
-import { setTestBridge } from "@/app/lib/testmode/app-bridge";
+import { setTestBridge, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, type TestCalls } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -766,9 +766,18 @@ export default function App() {
   const managerRef = useRef<P2PManager | null>(null);
   if (!managerRef.current) managerRef.current = new P2PManager();
   const manager = managerRef.current;
-  // 3461g: the test mode's scenarios between devices use the same line and identity.
+  // 3461g: the test mode's scenarios between devices use the same line and identity;
+  // 3461bn: and the call paths, read through a ref (they are new each render).
+  const testCallsRef = useRef<TestCalls | null>(null);
   useEffect(() => {
-    setTestBridge(identity ? { manager, identity } : null);
+    const calls: TestCalls = {
+      start: (peerId, type) => testCallsRef.current?.start(peerId, type) ?? false,
+      accept: () => testCallsRef.current?.accept(),
+      reject: () => testCallsRef.current?.reject(),
+      hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
+      leave: () => testCallsRef.current?.leave(),
+    };
+    setTestBridge(identity ? { manager, identity, calls } : null);
   }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
@@ -3656,6 +3665,26 @@ export default function App() {
     });
     window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
   }, [incomingCall, manager]);
+
+  // 3461bn: what the test bridge's call paths do (TestModeHost's scenarios).
+  testCallsRef.current = {
+    start: (peerId, type) => {
+      const c = loadContacts().find((x) => x.deviceId === peerId);
+      if (!c) return false;
+      const alreadyOpen = currentScreen === "chatConversation" && activeChatData?.id === peerId;
+      handleStartChat({ id: c.deviceId, name: c.displayName, type: "individual", categories: [], avatar: "" });
+      requestChatCall(peerId, type, alreadyOpen);
+      return true;
+    },
+    accept: () => acceptIncomingCall(),
+    reject: () => rejectIncomingCall(),
+    hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
+    leave: () => { if (currentScreen === "chatConversation") setCurrentScreen("dashboard"); },
+  };
+  useEffect(() => {
+    if (incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId } }));
+  }, [incomingCall]);
+
 
   /**
    * 955: Auflegen im Aufbau-Fenster („Verbindung wird hergestellt …").

@@ -7,19 +7,35 @@
  *     picture `testlauf-<scenario>-<nonce>.png` (3461bl) → answered with
  *     `[Testlauf-Quittung] <nonce>`, once per nonce;
  *   * an invitation from a partner whose title is a test text (3461bm) →
- *     accepted; once it is called off → the receipt `<nonce>c`.
+ *     accepted; once it is called off → the receipt `<nonce>c`;
+ *   * a call from a partner that announced it with `calls.accept` /
+ *     `calls.reject` (3461bn) → accepted (and hung up after 8 s) or rejected;
+ *     an unannounced call is left to ring.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
 import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
+import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
 
 let running = false;
+/** Calls announced by a partner: peer → the wanted answer, until when. */
+const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: number }>();
+
+function answerCall(chatId: string): void {
+  const want = expectedCalls.get(chatId);
+  if (!want || want.until < Date.now()) return;
+  expectedCalls.delete(chatId);
+  const { calls } = getTestBridge();
+  if (want.answer === 'reject') { calls.reject(); return; }
+  calls.accept();
+  setTimeout(() => calls.hangup(), 8_000);
+}
 const answered = new Set<string>();
 const accepted = new Set<string>();
 
@@ -48,6 +64,9 @@ async function answerTexts(): Promise<void> {
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
+      if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
+        expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: Date.now() + 120_000 });
+      }
       await sendText(peer, receiptText(t.nonce)).catch(() => answered.delete(t.nonce));
     }
   }
@@ -77,6 +96,11 @@ export function startPartnerHalf(): () => void {
   const onRequests = () => { void acceptRequests(); };
   const onChats = () => { void answerTexts(); };
   const onInvitations = () => { void answerInvitations(); };
+  const onCall = (e: Event) => {
+    const chatId = (e as CustomEvent<{ chatId?: string }>).detail?.chatId;
+    if (chatId) { try { answerCall(chatId); } catch { /* no bridge yet */ } }
+  };
+  window.addEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);
   window.addEventListener(CHATS_CHANGED_EVENT, onChats);
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
@@ -90,5 +114,6 @@ export function startPartnerHalf(): () => void {
     window.removeEventListener(CONTACT_REQUESTS_EVENT, onRequests);
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
     window.removeEventListener(INVITATIONS_EVENT, onInvitations);
+    window.removeEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   };
 }

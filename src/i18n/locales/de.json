@@ -8948,6 +8948,35 @@
             "cancelSeen": "Partner sieht die Absage"
           }
         }
+      },
+      "calls": {
+        "accept": {
+          "title": "Partner anrufen – er nimmt an",
+          "steps": {
+            "partner": "Partner wählen",
+            "announce": "Anruf ankündigen",
+            "call": "Anrufen",
+            "talked": "Gespräch kommt zustande"
+          }
+        },
+        "reject": {
+          "title": "Partner anrufen – er lehnt ab",
+          "steps": {
+            "partner": "Partner wählen",
+            "announce": "Anruf ankündigen",
+            "call": "Anrufen",
+            "declined": "Partner lehnt ab"
+          }
+        },
+        "video-accept": {
+          "title": "Video-Anruf – Partner nimmt an",
+          "steps": {
+            "partner": "Partner wählen",
+            "announce": "Anruf ankündigen",
+            "call": "Anrufen",
+            "talked": "Gespräch kommt zustande"
+          }
+        }
       }
     }
   },
