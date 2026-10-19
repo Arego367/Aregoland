@@ -34,6 +34,11 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
+# USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
+# plugin), as in every distribution build; librice is not packaged for
+# Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
+# 19.10: „librice-{io,proto} is needed for USE_LIBRICE“).
+#
 #   desktop/linux-webkit/build-webkit.sh [--force]
 set -euo pipefail
 
@@ -103,6 +108,7 @@ cmake -S "$SRC" -B "$WORK/build" -G Ninja \
 	-DENABLE_MEDIA_STREAM=ON \
 	-DENABLE_WEB_RTC=ON \
 	-DUSE_GSTREAMER_WEBRTC=ON \
+	-DUSE_LIBRICE=OFF \
 	>"$WORK/configure.log" 2>&1 || { tail -n 60 "$WORK/configure.log"; fail "cmake configure"; }
 log "configured"
 
