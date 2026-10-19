@@ -287,7 +287,9 @@ export type DeliveryKind =
   | "group-file"
   | "group-timeline"
   | "group-area"
-  | "group-moment";
+  | "group-moment"
+  // 0.1.106: „Mahlzeiten teilen" — my meals with their times as a suggestion.
+  | "meal-suggestion";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1878,6 +1880,31 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}` },
   },
+
+  /**
+   * „Mahlzeiten teilen" (0.1.106, `meal-suggestions.ts`): my meals with their
+   * times, to the devices of the contacts and group members I picked, as a
+   * suggestion for their Alltag. Sent like a circle area — a pair room per
+   * device, parked before sending, cleared by the receipt (`pkt_ack` on `_ob`)
+   * where the peer announces `mealSuggestionCapable`.
+   */
+  "meal-suggestion": {
+    targets: { how: "person-devices" },
+    // Tap → Alltag, where the card stands.
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: "An app version before 0.1.106's „Mahlzeiten teilen\" does not know the package and does not announce `mealSuggestionCapable`. Towards it the door clears the entry once the channel took the bytes — it would never acknowledge; it shows nothing either way.",
+    },
+    mirror: { via: "none", why: "The sender keeps nothing of a suggestion but the outbox entry — there is no own state for my other devices to follow. The receiver's suggestions and decisions travel among the receiver's devices (pot `meal_suggestion`)." },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
 };
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -2586,9 +2613,10 @@ function personenGruppen(targets: readonly DeliveryTarget[]): Map<string, Delive
  * 2912x: the door-id circle kinds — their entries are parked with a receipt id
  * whatever the line said at park time (see `parkKennung` in
  * {@link deliverToTargets}); their queue (`circle-receipts.ts`) reads the
- * capability again at every resend.
+ * capability again at every resend. „Mahlzeiten teilen" (0.1.106) runs the
+ * same queue.
  */
-const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-area", "group-moment", "group-timeline"]);
+const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-area", "group-moment", "group-timeline", "meal-suggestion"]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
 async function deliverToTargets(

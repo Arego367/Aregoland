@@ -102,6 +102,8 @@ const CONTENT_SENDS = [
   // Stundenplan (11.31) — Faecher, Raeume, Lehrkraefte eines Kindes; Outbox:
   // addTimetablePending
   'sendTimetablePlan',
+  // „Mahlzeiten teilen" (0.1.106) — Outbox: addMealSuggestionPending
+  'sendMealSuggestion',
   // Profil/Geräte-Liste — Nachlieferung ist der Neu-Versand bei jedem 'connected'
   // (flushProfileShare / flushDeviceRoster)
   'sendProfileShare', 'sendAvatarChunks', 'sendDeviceRoster',

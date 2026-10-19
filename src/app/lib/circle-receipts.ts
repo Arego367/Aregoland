@@ -34,7 +34,8 @@ import { noteSendingParked } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 
 /** The rows whose queues carry these marks (1758l: areas and moments, 1758m: the timeline). */
-export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline">;
+/** The rows these receipt queues serve — the circle's, and „Mahlzeiten teilen" (0.1.106), which travels the same way. */
+export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline" | "meal-suggestion">;
 
 /** What an entry knows about its receipt. */
 export interface PendingReceipt {

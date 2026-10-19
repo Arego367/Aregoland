@@ -188,6 +188,7 @@ import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreasPending,
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSuggestionPending, removeMealSuggestionPending } from "@/app/lib/meal-suggestions";
 import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -212,7 +213,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
-  attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
+  attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
   circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
@@ -223,7 +224,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
+  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
   TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
@@ -1922,6 +1923,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ALLE Pending-Typen eines Rooms nachreichen — EINE Quelle, genutzt vom
     // 'connected'-Handler (oben) UND vom zentralen Flush (unten). 757bj: früher stand
     // diese Kette nur inline im 'connected'-Zweig; flushAllPending's „schon verbunden"-
+    // „Mahlzeiten teilen" (0.1.106) — per peer room; its own receipt flag and row.
+    async function flushPendingMealSuggestions(roomId: string) {
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return;
+      mealSuggestionReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: mealSuggestionReceipts,
+        peerAcknowledges: manager.peerSupportsMealSuggestion(roomId),
+        items: loadMealSuggestionPending(roomId),
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'meal-suggestion', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => manager.sendMealSuggestion(raum, { _t: 'meal_suggestion_post', senderDeviceId: me.deviceId, suggestion: item, ...kennung(ob) }),
+        ),
+        clearOnSendOk: (item) => removeMealSuggestionPending(roomId, item.id),
+      });
+    }
+
     // Zweig rief nur flushPending() (Text/Datei) → ein Moment/Familien-Paket auf einem
     // bereits verbundenen Guardian↔Kind-Room (nach dem Familien-Austausch verbunden)
     // blieb liegen. Reihenfolge: Geräte-Roster ZUERST (Absender-Bindung), dann die
@@ -1940,6 +1959,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ['pinboard', flushPendingPinboard],
         ['bring', flushPendingBring],
         ['food', flushPendingFood],
+        ['meal-suggestions', flushPendingMealSuggestions],
         ['shopping', flushPendingShoppingList],
         ['poll', flushPendingPoll],
         ['timetable', flushPendingTimetable],
@@ -2994,6 +3014,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_food_offers'], () => applyReceivedFoodOffer(msg.offer, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.offer.deleted) noteAndAnnounceKreisNews(msg.offer.groupId, 'food');
       return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+    });
+
+    // „Mahlzeiten teilen" (0.1.106): sender proven to the line, and a person I
+    // know — a contact or a member of a group I am in. The card itself is the
+    // consent: nothing is laid before „Übernehmen".
+    manager.onMealSuggestion((roomId, msg) => {
+      if (!msg?.suggestion?.id) return neverFiled(CIRCLE_MALFORMED_WHY);
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isMealSuggestionSenderKnown(msg.senderDeviceId)) return notYetFiled(MEAL_SUGGESTION_STRANGER_WHY);
+      const placed = applyReceivedMealSuggestion(msg.suggestion, msg.senderDeviceId);
+      return placed ? FILED : notYetFiled(MEAL_SUGGESTION_NOT_PLACED_WHY);
     });
 
     // Einkaufsliste (5.62): kontakt-basiert (nicht gruppen-, sondern haushalts-

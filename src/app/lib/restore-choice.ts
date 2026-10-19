@@ -297,6 +297,7 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "shopping_pantry",
       "meal_plan",
       "recipe",
+      "meal_suggestion",
       "family_reward",
     ],
   },

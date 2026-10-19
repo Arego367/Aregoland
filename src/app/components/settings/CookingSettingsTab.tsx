@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Check, ChevronRight, Eye, Globe, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Signpost, Store, Tags, Trash2, Utensils } from "lucide-react";
+import { Check, ChevronRight, Eye, Globe, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Signpost, Store, Tags, Trash2, Users, Utensils } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -26,6 +26,7 @@ import { syncMealTimeBlocks } from "@/app/lib/cooking-blocks";
 import { WIKIBOOKS_LICENCE, WIKIBOOKS_SOURCE } from "@/app/lib/recipe-import";
 import { DAY_LAYOUT_EVENT, loadDayLayout } from "@/app/lib/day-layout";
 import CalendarSettingsTab from "./CalendarSettingsTab";
+import { MealShareSheet } from "../CookingMealShare";
 
 // Structure A (0.1.5, 0.1.61): one section open at a time, each with its summary.
 export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "sources" | "shops" | "kcal";
@@ -153,6 +154,7 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     setEditing(null);
   };
   const [alltagOpen, setAlltagOpen] = useState(false);
+  const [sharingMeals, setSharingMeals] = useState(false);
   const [cookingInAlltag, setCookingInAlltag] = useState(() => loadDayLayout().cooking.use);
   useEffect(() => {
     const reload = () => setCookingInAlltag(loadDayLayout().cooking.use);
@@ -262,6 +264,10 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
                 checked={settings.mealBlocks}
                 onChange={(mealBlocks) => change((s) => ({ ...s, mealBlocks }))}
               />
+              <Button variant="secondary" block onClick={() => setSharingMeals(true)}>
+                <Users size={15} aria-hidden="true" />
+                {t("cooking.mealShare.open")}
+              </Button>
             </div>
           </CollapsibleSection>
 
@@ -447,6 +453,7 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
           </button>
         </div>
       </div>
+      {sharingMeals && <MealShareSheet meals={settings.meals} onClose={() => setSharingMeals(false)} />}
     </div>
   );
 }

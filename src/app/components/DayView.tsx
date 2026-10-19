@@ -130,6 +130,7 @@ import {
   WEEK_PLAN_CHANGED_EVENT,
 } from "@/app/lib/week-plan";
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
+import MealSuggestionCards from "./MealSuggestionCard";
 import { loadIdentity } from "@/app/auth/identity";
 import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
@@ -1590,6 +1591,8 @@ export default function DayView({
         {showWeekImpulse && layout.weekPlan && (
           <WeekPlanImpulse onStart={handleWeekPlanStart} onLater={handleWeekPlanLater} />
         )}
+        {/* „Mahlzeiten teilen" (0.1.106): someone's meals as a suggestion for my blocks. */}
+        <MealSuggestionCards />
         {/* Belohnung (5.60): laufender Gesamtstand (Punkte + Wochen-Serie) —
             nur heute, denn es ist kein Tages-Wert. Abgeleitet aus den erledigten
             Aufgaben, keine Popup-Effekte (ruhige Status-Karte, amber = Belohnung). */}

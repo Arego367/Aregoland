@@ -26,6 +26,7 @@ import {
 } from "@/app/lib/circle-receipts";
 import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { listFoodPendingRooms, loadFoodPending, writeFoodPending, type FoodOffer } from "@/app/lib/food-offers";
+import { listMealSuggestionPendingRooms, loadMealSuggestionPending, writeMealSuggestionPending, type MealSuggestion } from "@/app/lib/meal-suggestions";
 import { listBringPendingRooms, loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
 import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
 import { listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
@@ -70,6 +71,11 @@ export const foodReceipts = lazyQueue<FoodOffer>("group-area", {
   load: (roomId) => loadFoodPending(roomId) as WithReceipt<FoodOffer>[],
   write: writeFoodPending,
 });
+/** „Mahlzeiten teilen" (0.1.106) — no circle object, but the same receipt run. */
+export const mealSuggestionReceipts = lazyQueue<MealSuggestion>("meal-suggestion", {
+  load: (roomId) => loadMealSuggestionPending(roomId) as WithReceipt<MealSuggestion>[],
+  write: writeMealSuggestionPending,
+});
 export const pollReceipts = lazyQueue<Poll>("group-area", {
   load: (roomId) => loadPollPending(roomId) as WithReceipt<Poll>[],
   write: writePollPending,
@@ -109,6 +115,7 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
   pinboardReceipts,
   bringReceipts,
   foodReceipts,
+  mealSuggestionReceipts,
   pollReceipts,
   timetableReceipts,
   costReceipts,
@@ -178,6 +185,9 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
     groupOf: (l) => l.groupId || null, keyOf: (l) => circleSending("bring", l.id) }),
   scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending,
     groupOf: (o) => o.groupId || null, keyOf: (o) => circleSending("food", o.id) }),
+  // Meals shared with people belong to no circle — they join no group row.
+  scan<MealSuggestion>({ ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending,
+    groupOf: () => null, keyOf: (m) => `meal-suggestion:${m.id}` }),
   scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending,
     groupOf: (p) => p.groupId || null, keyOf: (p) => circleSending("poll", p.id) }),
   scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending,

@@ -8259,6 +8259,29 @@
       "preview": "So sieht es die Gruppe",
       "previewFrom": "Von dir in „{{group}}“ · jetzt",
       "failed": "Das ließ sich nicht teilen — die Gruppe ist hier nicht mehr da."
+    },
+    "mealShare": {
+      "open": "Mit Familie teilen",
+      "title": "Mahlzeiten teilen",
+      "intro": "Sie bekommen deine Mahlzeiten mit Zeiten als Vorschlag für ihre Zeitblöcke in Alltag — übernehmen oder lassen entscheidet jeder selbst.",
+      "groups": "Gruppe in Kreis",
+      "contacts": "Oder Kontakte",
+      "noContacts": "Du hast noch keine Kontakte.",
+      "noTimes": "Gib deinen Mahlzeiten erst eine Zeit — mit dem Stift an der Mahlzeit.",
+      "withoutTime_one": "{{count}} Mahlzeit ohne Zeit geht nicht mit.",
+      "withoutTime_other": "{{count}} Mahlzeiten ohne Zeit gehen nicht mit.",
+      "from": "Vorschlag von {{name}}",
+      "span": "{{from}}–{{to}}",
+      "line": "{{name}} {{from}}–{{to}}",
+      "share": "Teilen",
+      "sent_one": "Deine Mahlzeiten gehen an 1 Person.",
+      "sent_other": "Deine Mahlzeiten gehen an {{count}} Personen.",
+      "nobody": "In der Auswahl ist niemand außer dir.",
+      "cardBody": "Mahlzeiten als Zeitblöcke, jeden Tag: {{meals}}",
+      "take": "Übernehmen",
+      "leave": "Lassen",
+      "taken": "Die Mahlzeiten stehen jetzt in Alltag.",
+      "preview": "So sehen sie es"
     }
   },
   "shopping": {

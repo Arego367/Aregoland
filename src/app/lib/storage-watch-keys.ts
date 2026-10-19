@@ -40,6 +40,7 @@ import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@
 import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
 import { BRING_PENDING_PREFIX } from "@/app/lib/bring-list";
 import { FOOD_PENDING_PREFIX } from "@/app/lib/food-offers";
+import { MEAL_SUGGESTION_PENDING_PREFIX } from "@/app/lib/meal-suggestions";
 import { COST_PENDING_PREFIX } from "@/app/lib/cost-split";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
 import { GROUP_AREAS_PENDING_PREFIX } from "@/app/lib/group-areas";
@@ -203,6 +204,7 @@ export const ROOM_QUEUE_STORAGE_KEYS = [
   TIMETABLE_PENDING_PREFIX,
   BRING_PENDING_PREFIX,
   FOOD_PENDING_PREFIX,
+  MEAL_SUGGESTION_PENDING_PREFIX,
   COST_PENDING_PREFIX,
   GROUP_AREAS_PENDING_PREFIX,
   FAMILY_ROUND_PENDING_PREFIX,

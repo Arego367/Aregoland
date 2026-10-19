@@ -16,6 +16,7 @@ import { readSentAt } from "@/app/lib/message-time";
 import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { FoodOffer } from "@/app/lib/food-offers";
+import type { MealSuggestion } from "@/app/lib/meal-suggestions";
 import {
   generateEphemeralKeyPair,
   exportECDHPublicKey,
@@ -106,6 +107,7 @@ export const SEND_WAY_KINDS = {
   sendPinboard: ['group-area'],
   sendBringList: ['group-area'],
   sendFoodOffer: ['group-area'],
+  sendMealSuggestion: ['meal-suggestion'],
   sendPoll: ['group-area'],
   sendTimetablePlan: ['group-area'],
   sendCostItem: ['group-area'],
@@ -256,6 +258,10 @@ export interface P2PIdentityInfo {
    *  (`mediaForm: 'small'` am Kopf) und fragt das Original nach. Wer es nicht
    *  ansagt, bekommt das Original wie bisher. */
   momentSmallCapable?: boolean;
+  /** 0.1.106: Die Gegenseite kennt „Mahlzeiten teilen" (`meal_suggestion_post`) und
+   *  quittiert es (`pkt_ack` auf `_ob`). Wer es nicht ansagt, kennt das Paket nicht —
+   *  sein Eintrag räumt nach dem Senden, eine Quittung käme nie. */
+  mealSuggestionCapable?: boolean;
 }
 
 /**
@@ -1045,6 +1051,8 @@ interface Conn {
   peerAttachmentAckCapable?: boolean;
   /** 1490be: die Gegenseite liest die kleine Fassung eines Moments (`momentSmallCapable`). */
   peerMomentSmallCapable?: boolean;
+  /** 0.1.106: die Gegenseite kennt und quittiert „Mahlzeiten teilen" (`mealSuggestionCapable`). */
+  peerMealSuggestionCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1750,6 +1758,15 @@ export interface PinboardMessage {
     updatedAt: string;
     deleted?: boolean;
   };
+}
+
+/** „Mahlzeiten teilen" (0.1.106): my meals with their times, as a suggestion for the receiver's Alltag (`meal-suggestions.ts`). */
+export interface MealSuggestionMessage {
+  _t: 'meal_suggestion_post';
+  /** The door's receipt id (`pkt_ack`), set when the peer announces `mealSuggestionCapable`. */
+  _ob?: string;
+  senderDeviceId: string;
+  suggestion: MealSuggestion;
 }
 
 /** An offer of the group area „Essen" (0.1.107) — per field and per person LWW (`food-offers.ts`). */
@@ -2746,6 +2763,8 @@ export class P2PManager {
   peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }
   /** 1758l: quittiert die Gegenseite Kreis-Bereiche und Momente? */
   peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
+  /** 0.1.106: knows and acknowledges „Mahlzeiten teilen". */
+  peerSupportsMealSuggestion(roomId: string): boolean { return this.conns.get(roomId)?.peerMealSuggestionCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2828,6 +2847,21 @@ export class P2PManager {
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => ReceiptResult) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => ReceiptResult) { this.bringListCb = cb; }
   onFoodOffer(cb: (roomId: string, msg: FoodOfferMessage) => ReceiptResult) { this.foodOfferCb = cb; }
+  private mealSuggestionCb: ((roomId: string, msg: MealSuggestionMessage) => ReceiptResult) | null = null;
+  onMealSuggestion(cb: (roomId: string, msg: MealSuggestionMessage) => ReceiptResult) { this.mealSuggestionCb = cb; }
+  /** Sends „Mahlzeiten teilen" (0.1.106) to one device of a contact or group member. */
+  async sendMealSuggestion(room: SendRoom, msg: MealSuggestionMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendMealSuggestion');
+    if (roomId === null) return false;
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'meal_suggestion_post');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
   onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => void) { this.shoppingListCb = cb; }
   onPoll(cb: (roomId: string, msg: PollMessage) => ReceiptResult) { this.pollCb = cb; }
   onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => ReceiptResult) { this.timetableCb = cb; }
@@ -5926,6 +5960,7 @@ export class P2PManager {
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       payload.attachmentAckCapable = true; // 2950q: Kreis-Anhänge werden quittiert, wenn sie liegen
       payload.momentSmallCapable = true; // 1490be: kleine Fassung eines Moments gelesen, Original wird nachgefragt
+      payload.mealSuggestionCapable = true; // 0.1.106: „Mahlzeiten teilen" gelesen und quittiert
       // 3301 (H4b): the bundle of the identity this side runs as.
       const ownBundle = this.bundleOf(c);
       if (ownBundle) payload.signalBundle = ownBundle;
@@ -6055,6 +6090,7 @@ export class P2PManager {
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           c.peerAttachmentAckCapable = info.attachmentAckCapable === true; // 2950q
           c.peerMomentSmallCapable = info.momentSmallCapable === true; // 1490be
+          c.peerMealSuggestionCapable = info.mealSuggestionCapable === true; // 0.1.106
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
@@ -6880,6 +6916,14 @@ export class P2PManager {
               if (bl._ob) this.ackWhenFiled(c.roomId, [bl._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
+        } else if (msg.t === 'meal_suggestion_post') {
+          try {
+            const ms = JSON.parse(text) as MealSuggestionMessage;
+            if (ms._t === 'meal_suggestion_post') {
+              const filed = this.mealSuggestionCb?.(c.roomId, ms);
+              if (ms._ob) this.ackWhenFiled(c.roomId, [ms._ob], filed, 'door-ack');
+            }
+          } catch { /* ignorieren */ }
         } else if (msg.t === 'food_offer_post') {
           try {
             const fo = JSON.parse(text) as FoodOfferMessage;
@@ -7347,6 +7391,7 @@ export class P2PManager {
     // vorab vor und ginge bei jedem Wiederverbinden komplett neu hinaus.
     c.peerGroupAckCapable = undefined;
     c.peerGroupAreaAckCapable = undefined; // 1758l
+    c.peerMealSuggestionCapable = undefined; // 0.1.106
     c.peerGroupTimelineAckCapable = undefined; // 1758m
     c.peerSpreadAckCapable = undefined; // 1818
     c.peerAttachmentAckCapable = undefined; // 2950q

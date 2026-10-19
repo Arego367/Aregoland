@@ -258,6 +258,12 @@ export const ATTACHMENT_NOT_STORED_WHY =
 /** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
 export const CIRCLE_NOT_MEMBER_WHY =
   "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";
+/** 0.1.106: „Mahlzeiten teilen" from someone who is neither a contact nor in a group with me (yet). */
+export const MEAL_SUGGESTION_STRANGER_WHY =
+  "The shared meals come from someone this device knows neither as a contact nor as a member of a shared group. The contact or the group can still arrive, so no receipt — the packet should come again.";
+/** 0.1.106: shared meals without a meal that has a name and a time span, or that storing refused. */
+export const MEAL_SUGGESTION_NOT_PLACED_WHY =
+  "The shared meals were not placed here: no meal with a name and a time span, the sender is not their author, or storing failed. Storing can work later, so no receipt — the packet should come again.";
 /** 1758l: a packet without the fields its branch needs never becomes placeable. */
 export const CIRCLE_MALFORMED_WHY =
   "The circle packet lacks the fields its branch needs (id, circle, kind). Sending the same packet again cannot change that.";
