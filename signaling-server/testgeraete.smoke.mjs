@@ -137,6 +137,26 @@ try {
     const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, { 'x-session-token': tokens[other.id] });
     eq([r.status, (await r.json()).error], [409, 'role_taken'], 'refusal');
   });
+  const RESULT = { scenario: 'chat.text', category: 'chat', ok: false, failedStep: 'partner confirms', error: 'no receipt\nafter 60 s', durationMs: 60_000, at: 1_790_000_000_000, platform: 'android', version: '0.0.61+abc' };
+  await check('a role account sends a result; it is kept with its role and device', async () => {
+    const r = await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[role.id] });
+    eq(r.status, 200, `status ${await r.clone().text()}`);
+  });
+  await check('an account without a role sends none (403), a bad body is refused (400)', async () => {
+    eq((await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[other.id] })).status, 403, 'no role');
+    eq((await post('/testgeraete/ergebnis', RESULT)).status, 401, 'no session');
+    const bad = await post('/testgeraete/ergebnis', { ...RESULT, scenario: 'Chat Text' }, { 'x-session-token': tokens[role.id] });
+    eq([bad.status, (await bad.json()).error], [400, 'bad_scenario'], 'bad scenario');
+  });
+  await check('CC fetches the results after an id, with dev\'s admin token only', async () => {
+    eq((await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`)).status, 401, 'no token');
+    const r = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
+    eq(r.results.length, 1, 'one result');
+    const x = r.results[0];
+    eq([x.role, x.device, x.scenario, x.ok, x.failedStep, x.error, x.platform], ['kind', 'Galaxy A17', 'chat.text', false, 'partner confirms', 'no receipt after 60 s', 'android'], 'fields');
+    const after = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=${r.last}`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
+    eq([after.results.length, after.last], [0, r.last], 'nothing after the last');
+  });
   await check('the sweep needs dev\'s admin token', async () => {
     eq((await post('/admin/testgeraete/sweep', {})).status, 401, 'no token');
     eq((await post('/admin/testgeraete/sweep', {}, { Authorization: 'Bearer wrong' })).status, 403, 'wrong token');
@@ -154,6 +174,10 @@ try {
     const body = await w.json().catch(() => ({}));
     truthy(w.status === 200 && !body.deleted, `role account: ${w.status} ${JSON.stringify(body)}`);
   });
+  await check('the results survive the sweep', async () => {
+    const r = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
+    eq(r.results.length, 1, 'still there');
+  });
   await check('the other account is gone', async () => {
     const w = await fetch(`${dev.base}/whoami/${other.id}`);
     const body = await w.json().catch(() => ({}));
@@ -168,6 +192,7 @@ const live = await startServer('prod', ADMIN);
 try {
   await check('on live every route of it answers 404', async () => {
     eq((await fetch(`${live.base}/testgeraete/rollen`)).status, 404, 'roles');
+    eq((await fetch(`${live.base}/testgeraete/ergebnis`, { method: 'POST', body: '{}' })).status, 404, 'result');
     eq((await fetch(`${live.base}/admin/testgeraete/sweep`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: '{}' })).status, 404, 'sweep');
   });
 } finally {

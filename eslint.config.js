@@ -683,6 +683,7 @@ export default tseslint.config(
       "src/app/lib/passwords/vault-device-api.ts", // `/identity/list` (vault devices), `/identity/link-vault`, `/identity/unlink-vault` (597am)
       "src/app/lib/version-sync.ts", // `/version`
       "src/app/lib/testmode/catalog.ts", // test mode (3461e): a scenario's own probe, `/version`
+      "src/app/lib/testmode/report.ts", // test mode, dev only: each scenario's result, `/testgeraete/ergebnis` (3461f)
       "src/public-root.ts", // `/public-root`, `/public-space`, `/404.html` (2961h)
       // Contacts and blocks.
       "src/app/lib/contact-bans.ts", // `/contact-ban`

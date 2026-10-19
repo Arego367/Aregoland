@@ -16,6 +16,13 @@
  *   POST /testgeraete/rolle           {role, deviceLabel} — the caller's proven account takes it
  *   POST /admin/testgeraete/freigeben {role}   (dev admin token) frees a role, its account then sweeps
  *   POST /admin/testgeraete/sweep     (dev admin token) the nightly sweep; answers the counts
+ *   POST /testgeraete/ergebnis        one scenario result from a role account (3461f)
+ *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id, for CC
+ *
+ * The results (3461f, Aras 3461a point 5): the test mode sends each result the
+ * moment it exists; only an account that holds a role may send, and the table
+ * is not touched by the sweep (it names roles, not people). CC fetches them
+ * through `cc-action dev-testlauf` and keeps its own copy.
  */
 
 export const TEST_ROLES = Object.freeze([
@@ -28,6 +35,11 @@ export const TEST_ROLES = Object.freeze([
 ]);
 
 const LABEL_MAX = 60;
+/** At most this many results are kept here; CC keeps its own copy. */
+export const RESULTS_KEPT = 50_000;
+/** One role may send this many results an hour — a loop gone wild must not fill the table. */
+export const RESULTS_PER_HOUR = 600;
+const FETCH_MAX = 500;
 
 export function ensureTestgeraeteTables(db) {
   db.run(`
@@ -37,6 +49,26 @@ export function ensureTestgeraeteTables(db) {
       device_id     TEXT NOT NULL,
       device_label  TEXT NOT NULL,
       taken_at      INTEGER NOT NULL
+    )
+  `);
+}
+
+export function ensureTestgeraeteResultTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_ergebnisse (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      role         TEXT NOT NULL,
+      device_label TEXT NOT NULL,
+      scenario     TEXT NOT NULL,
+      category     TEXT NOT NULL,
+      ok           INTEGER NOT NULL,
+      failed_step  TEXT,
+      error        TEXT,
+      duration_ms  INTEGER NOT NULL,
+      at           INTEGER NOT NULL,
+      platform     TEXT NOT NULL,
+      version      TEXT NOT NULL,
+      received_at  INTEGER NOT NULL
     )
   `);
 }
@@ -82,6 +114,65 @@ export function freeRole(db, role) {
   return had;
 }
 
+function cut(v, max) {
+  if (v === null || v === undefined) return null;
+  const t = String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return t ? t.slice(0, max) : null;
+}
+
+/** Reads one result body; `{error}` names the first field that does not fit. */
+export function readResult(body) {
+  if (!body || typeof body !== 'object') return { error: 'bad_body' };
+  const scenario = String(body.scenario ?? '');
+  if (!/^[a-z]+\.[a-z0-9-]{1,60}$/.test(scenario)) return { error: 'bad_scenario' };
+  const category = String(body.category ?? '');
+  if (!/^[a-z]{1,20}$/.test(category)) return { error: 'bad_category' };
+  if (typeof body.ok !== 'boolean') return { error: 'bad_ok' };
+  const durationMs = Number(body.durationMs);
+  if (!Number.isInteger(durationMs) || durationMs < 0 || durationMs > 3_600_000) return { error: 'bad_duration' };
+  const at = Number(body.at);
+  if (!Number.isFinite(at) || at <= 0) return { error: 'bad_at' };
+  return {
+    value: {
+      scenario,
+      category,
+      ok: body.ok,
+      failedStep: body.ok ? null : cut(body.failedStep, 120),
+      error: body.ok ? null : cut(body.error, 500),
+      durationMs,
+      at: Math.round(at),
+      platform: cut(body.platform, 20) ?? '',
+      version: cut(body.version, 80) ?? '',
+    },
+  };
+}
+
+export function roleOf(db, alId) {
+  if (!alId) return null;
+  const r = rows(db, `SELECT role, device_label FROM testgeraete_rollen WHERE al_id = ?`, [alId]);
+  return r.length ? { role: r[0][0], device: r[0][1] } : null;
+}
+
+export function storeResult(db, holder, v, receivedAt) {
+  db.run(
+    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt],
+  );
+  db.run(`DELETE FROM testgeraete_ergebnisse WHERE id <= (SELECT MAX(id) FROM testgeraete_ergebnisse) - ?`, [RESULTS_KEPT]);
+}
+
+/** The results after `nach`, oldest first, at most FETCH_MAX. */
+export function resultsAfter(db, nach) {
+  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt'];
+  return rows(
+    db,
+    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at
+     FROM testgeraete_ergebnisse WHERE id > ? ORDER BY id LIMIT ?`,
+    [nach, FETCH_MAX],
+  ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], cols[i] === 'ok' ? v === 1 : v])));
+}
+
 export function keptAlIds(db) {
   return new Set(rows(db, `SELECT al_id FROM testgeraete_rollen`).map(([a]) => a));
 }
@@ -122,7 +213,8 @@ export async function sweepPlayground(db, deps) {
 }
 
 /** The routes; `handle` answers true when the request was one of them. */
-export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, now = Date.now }) {
+export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
+  const perRole = new Map();
   function reply(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -148,6 +240,26 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!body) { reply(res, 400, { error: 'bad_body' }); return true; }
         const r = takeRole(db, { role: String(body.role ?? ''), deviceId, alId: alIdOf(deviceId), deviceLabel: body.deviceLabel, now: now() });
         reply(res, r.ok ? 200 : r.status, r.ok ? { role: r.role } : { error: r.error, holds: r.holds });
+        return true;
+      }
+      if (path === '/testgeraete/ergebnis' && req.method === 'POST') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const holder = roleOf(db, alIdOf(deviceId));
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        if (!takeRateSlot(perRole, holder.role, RESULTS_PER_HOUR, 3_600_000)) { reply(res, 429, { error: 'rate_limit' }); return true; }
+        const r = readResult(await readJson(req));
+        if (r.error) { reply(res, 400, { error: r.error }); return true; }
+        storeResult(db, holder, r.value, now());
+        reply(res, 200, { ok: true });
+        return true;
+      }
+      if (path === '/admin/testgeraete/ergebnisse' && req.method === 'GET') {
+        const auth = checkAdminAuth(req);
+        if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
+        const nach = Number(new URL(req.url, 'http://x').searchParams.get('nach') ?? 0);
+        const list = resultsAfter(db, Number.isInteger(nach) && nach >= 0 ? nach : 0);
+        reply(res, 200, { results: list, last: list.length ? list[list.length - 1].id : nach });
         return true;
       }
       if (path.startsWith('/admin/testgeraete/') && req.method === 'POST') {

@@ -1,0 +1,29 @@
+// Check run: what the test mode sends is what dev's server reads (3461f).
+//
+// The app builds the body (src/app/lib/testmode/report.ts `resultBody`), the
+// server reads it (signaling-server/testgeraete.js `readResult`). Two files,
+// one wire format: if a field is renamed on one side, every result is
+// refused with 400 and the KZ sees nothing from the devices — silently.
+//
+// Runs as:  npx tsx tests/testmode-report.smoke.mjs
+
+import { resultBody } from '../src/app/lib/testmode/report.ts';
+import { readResult } from '../signaling-server/testgeraete.js';
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+
+const red = { scenario: 'chat.text', category: 'chat', ok: false, failedStep: 'partner confirms', error: 'no receipt', durationMs: 1234.6, at: 1_790_000_000_000 };
+const r = readResult(await resultBody(red));
+ok(!r.error, `the server reads the app's body (${r.error ?? 'ok'})`);
+ok(r.value?.scenario === 'chat.text' && r.value?.category === 'chat' && r.value?.ok === false, 'scenario, category and ok arrive');
+ok(r.value?.failedStep === 'partner confirms' && r.value?.error === 'no receipt', 'the failed step and the error arrive');
+ok(r.value?.durationMs === 1235 && r.value?.at === red.at, 'duration (whole ms) and start arrive');
+const green = readResult(await resultBody({ ...red, ok: true, failedStep: null, error: null }));
+ok(!green.error && green.value.ok === true && green.value.failedStep === null && green.value.error === null, 'a green result arrives without step and error');
+
+if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
+console.log('\nall green');

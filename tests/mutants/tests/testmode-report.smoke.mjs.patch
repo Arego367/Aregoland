@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/report.ts
++++ b/src/app/lib/testmode/report.ts
+@@ -27,7 +27,7 @@
+     scenario: r.scenario,
+     category: r.category,
+     ok: r.ok,
+-    failedStep: r.failedStep,
++    step: r.failedStep, // mutant 3461f: the field renamed on one side
+     error: r.error,
+     durationMs: Math.max(0, Math.round(r.durationMs)),
+     at: r.at,

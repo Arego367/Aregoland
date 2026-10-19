@@ -10,9 +10,11 @@
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs liste
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs sweep
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs freigeben <rolle>
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs ergebnisse <nach-id>
  *
  * `sweep` prints one line: `swept<TAB>accounts<TAB>houses<TAB>kept devices<TAB>roles`
- * and exits 0; anything else exits non-zero (CC's cc-action then wipes as before).
+ * and exits 0; anything else exits non-zero (nothing else is deleted then).
+ * `ergebnisse` prints the server's JSON answer as one line (3461f, for CC).
  */
 
 const PORT = process.env.PORT || 3001;
@@ -40,11 +42,13 @@ try {
   } else if (cmd === 'sweep') {
     const r = await ruf('/admin/testgeraete/sweep', { method: 'POST', body: '{}' });
     console.log(`swept\t${r.accounts}\t${r.spaces}\t${r.kept}\t${r.roles}`);
+  } else if (cmd === 'ergebnisse' && /^\d+$/.test(arg ?? '')) {
+    console.log(JSON.stringify(await ruf(`/admin/testgeraete/ergebnisse?nach=${arg}`, { method: 'GET' })));
   } else if (cmd === 'freigeben' && arg) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle>');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id>');
     process.exit(2);
   }
 } catch (e) {
