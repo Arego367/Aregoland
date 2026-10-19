@@ -101,6 +101,10 @@ import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import Badge from "./Badge";
+import {
+  loadKreisNews, takeKreisNews, pruneKreisNews, setKreisNewsViewing, KREIS_NEWS_KIDS,
+  KREIS_NEWS_CHANGED_EVENT, KREIS_NEWS_LIVE_EVENT, KREIS_NEWS_AREA_LABEL, type KreisNewsArea, type KreisNewsLiveDetail,
+} from "@/app/lib/kreis-news";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ProgressBar from "./ProgressBar";
@@ -423,6 +427,9 @@ interface KreisScreenProps {
    *  Gilt nur für diesen einen Aufbau, danach `onInitialOpenGroupConsumed`. */
   initialOpenGroupId?: string | null;
   onInitialOpenGroupConsumed?: () => void;
+  /** 3454: open the children window (a notification tap that meant it). */
+  initialOpenKids?: boolean;
+  onInitialOpenKidsConsumed?: () => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
@@ -482,7 +489,7 @@ function dayOfMonthLabel(day: string): string {
 
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
   const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
@@ -1221,11 +1228,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // angelegt hat, steht ihr Fenster darum wieder offen: er sieht dasselbe wie
   // vor dem Anlegen, nicht die Liste.
   const [openGroupId, setOpenGroupId] = useState<string | null>(initialOpenGroupId);
+  // Die Vorbelegung gilt für genau diese eine Rückkehr. 3454: also while the
+  // Kreis already stands — a notification tap names the group to open.
   useEffect(() => {
-    if (initialOpenGroupId) onInitialOpenGroupConsumed?.();
-    // Nur beim Aufbau — die Vorbelegung gilt für genau diese eine Rückkehr.
+    if (!initialOpenGroupId) return;
+    setOpenGroupId(initialOpenGroupId);
+    setKidsWindowOpen(false);
+    onInitialOpenGroupConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialOpenGroupId]);
+  useEffect(() => {
+    if (!initialOpenKids) return;
+    setOpenGroupId(null);
+    setKidsWindowOpen(true);
+    onInitialOpenKidsConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialOpenKids]);
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
   // „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
@@ -1670,6 +1688,40 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   useEffect(() => {
     if (kidsWindowOpen && !kidsWindowAvailable) setKidsWindowOpen(false);
   }, [kidsWindowOpen, kidsWindowAvailable]);
+
+  // 3454: what is new per place — a „Neu" on the row until the person opened
+  // it. Opening hands the news over to the window (it marks the areas that
+  // changed while it stays open) and clears it from the list.
+  const [kreisNews, setKreisNews] = useState(() => loadKreisNews());
+  useEffect(() => {
+    const reload = () => setKreisNews(loadKreisNews());
+    window.addEventListener(KREIS_NEWS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(KREIS_NEWS_CHANGED_EVENT, reload);
+  }, []);
+  const [windowNews, setWindowNews] = useState<{ key: string; areas: KreisNewsArea[] } | null>(null);
+  const viewingKey = openGroup ? openGroup.id : kidsWindowOpen && kidsWindowAvailable ? KREIS_NEWS_KIDS : null;
+  useEffect(() => {
+    setKreisNewsViewing(viewingKey);
+    setWindowNews(viewingKey ? { key: viewingKey, areas: takeKreisNews(viewingKey) } : null);
+    return () => setKreisNewsViewing(null);
+  }, [viewingKey]);
+  useEffect(() => {
+    const live = (e: Event) => {
+      const d = (e as CustomEvent<KreisNewsLiveDetail>).detail;
+      if (!d) return;
+      setWindowNews((w) => (w && w.key === d.key && !w.areas.includes(d.area) ? { key: w.key, areas: [...w.areas, d.area] } : w));
+    };
+    window.addEventListener(KREIS_NEWS_LIVE_EVENT, live);
+    return () => window.removeEventListener(KREIS_NEWS_LIVE_EVENT, live);
+  }, []);
+  // A removed or left group takes its „Neu" with it. Only while groups stand —
+  // an empty list is as likely a Kreis still loading as one without groups.
+  useEffect(() => {
+    if (allGroups.length === 0) return;
+    const places = new Set(allGroups.map((c) => c.id));
+    if (kidsWindowAvailable) places.add(KREIS_NEWS_KIDS);
+    pruneKreisNews(places);
+  }, [allGroups, kidsWindowAvailable]);
   // „+ Gruppe" unter 12 nennt den Menschen, der Ja sagt — dieselbe Quelle wie
   // der Hinweis in „Neue Gruppe" (1588).
   const askGuardianName = snapshot.groupAdmission === "guardian" ? guardianName(null, getVerwalter()) : null;
@@ -1822,14 +1874,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             stumm. */}
         <InlineError>{groupCallError?.chatId === chat.id ? groupCallError.text : null}</InlineError>
         {sections.length > 0 ? (
-          sections.map((node, i) => (
+          sections.map((node, i) => {
             // Jeder Bereich ist seine eigene Karte; seine Trennlinie nach oben
             // gehörte zur aufgeklappten Gruppen-Karte und fällt hier weg.
-            <div key={isValidElement(node) && node.key != null ? node.key : i}
-              className="bg-surface border border-line rounded-2xl overflow-hidden *:border-t-0">
-              {node}
-            </div>
-          ))
+            const key = isValidElement(node) && node.key != null ? String(node.key) : String(i);
+            // 3454: the area that got news since the person last looked carries
+            // „Neu" on its top edge, as long as the window stays open.
+            const isNew = windowNews?.key === chat.id && windowNews.areas.includes(key as KreisNewsArea);
+            return (
+              <div key={key} className="relative">
+                <div className="bg-surface border border-line rounded-2xl overflow-hidden *:border-t-0">
+                  {node}
+                </div>
+                {isNew && <NewsBadge className="absolute -top-2 start-4" />}
+              </div>
+            );
+          })
         ) : (
           <div className="rounded-2xl bg-surface-2 border border-line px-4 py-8 text-center">
             <p className="text-sm text-fg-muted">{t("kreis.groupWindowEmpty")}</p>
@@ -2435,7 +2495,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           {allGroups.length > 0 ? (
             <div className="space-y-2">
               {allGroups.map((chat) => (
-                <GroupCard key={chat.id} chat={chat} onOpen={() => setOpenGroupId(chat.id)} />
+                <GroupCard key={chat.id} chat={chat} news={kreisNews[chat.id]?.areas} onOpen={() => setOpenGroupId(chat.id)} />
               ))}
             </div>
           ) : (
@@ -2451,13 +2511,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <KreisRowCard
               leading={<SectionTile icon={Baby} tone="green" />}
               title={t("kreis.childrenTitleOwn")}
+              subtitle={kreisNews[KREIS_NEWS_KIDS] ? newsSubtitle(t, kreisNews[KREIS_NEWS_KIDS].areas) : undefined}
+              mark={kreisNews[KREIS_NEWS_KIDS] ? <NewsBadge /> : undefined}
               onOpen={() => setKidsWindowOpen(true)}
             />
           ) : snapshot.children.length > 0 ? (
             <KreisRowCard
               leading={<SectionTile icon={Baby} tone="green" />}
               title={t("kreis.childrenTitle")}
-              subtitle={t("kreis.childrenSummary", { count: snapshot.children.length })}
+              subtitle={kreisNews[KREIS_NEWS_KIDS]
+                ? newsSubtitle(t, kreisNews[KREIS_NEWS_KIDS].areas)
+                : t("kreis.childrenSummary", { count: snapshot.children.length })}
+              mark={kreisNews[KREIS_NEWS_KIDS] ? <NewsBadge /> : undefined}
               onOpen={() => setKidsWindowOpen(true)}
             />
           ) : null}
@@ -5495,10 +5560,12 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
  * Karte davor, damit „+ Gruppe"/„+ Kind" (0.1.49 `form="card"`) darunter
  * gleich hoch stehen.
  */
-function KreisRowCard({ leading, title, subtitle, onOpen }: {
+function KreisRowCard({ leading, title, subtitle, mark, onOpen }: {
   leading: ReactNode;
   title: string;
   subtitle?: string;
+  /** 3454: a feature badge before the chevron („Neu"). */
+  mark?: ReactNode;
   onOpen: () => void;
 }) {
   return (
@@ -5512,19 +5579,34 @@ function KreisRowCard({ leading, title, subtitle, onOpen }: {
         <span className="block font-medium text-fg truncate">{title}</span>
         {subtitle && <span className="block text-xs text-fg-muted truncate">{subtitle}</span>}
       </span>
+      {mark && <span className="shrink-0">{mark}</span>}
       <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
     </button>
   );
 }
 
-function GroupCard({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }) {
+/** 3454: the „Neu" on a place in the Kreis — one word, the accent tint (0.1.39). */
+function NewsBadge({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return <Badge tone="accent" className={className}>{t("kreis.newsBadge")}</Badge>;
+}
+
+/** 3454: what is new, named — „Neu: Momente, Pinnwand". */
+function newsSubtitle(t: ReturnType<typeof useTranslation>["t"], areas: readonly KreisNewsArea[]): string {
+  return t("kreis.newsSubtitle", { areas: areas.map((a) => t(KREIS_NEWS_AREA_LABEL[a])).join(", ") });
+}
+
+function GroupCard({ chat, news, onOpen }: { chat: PersistedChat; news?: KreisNewsArea[]; onOpen: () => void }) {
   const { t } = useTranslation();
   const unread = chat.unreadCount;
   // Forgejo #98: Die Zeile sagt den Stand doppelt — als Zähler-Schildchen an
   // der Ecke des Bildchens (auf einen Blick sichtbar) UND als Text darunter.
   // Farbe/Position allein trägt die Bedeutung nie (0.3), und der kleine graue
   // Untertitel allein ging im Bild unter.
-  const subtitle = unread > 0 ? t("kreis.groupUnread", { count: unread }) : (chat.lastMessage || undefined);
+  // 3454: unread messages first (the chat has its own way in); else what is new.
+  const subtitle = unread > 0
+    ? t("kreis.groupUnread", { count: unread })
+    : news?.length ? newsSubtitle(t, news) : (chat.lastMessage || undefined);
   const avatarSrc = localImageSrc(chat.avatarUrl); // 2950f: no remote fetch from a wire value
   const avatar = avatarSrc
     ? <img src={avatarSrc} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
@@ -5533,6 +5615,7 @@ function GroupCard({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }
     <KreisRowCard
       title={chat.name}
       subtitle={subtitle}
+      mark={news?.length ? <NewsBadge /> : undefined}
       onOpen={onOpen}
       leading={
         unread > 0 ? (

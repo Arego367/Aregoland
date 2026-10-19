@@ -45,8 +45,13 @@ export type NotificationTarget =
    * auflösen konnte. Ohne `spaceId` bleibt es bei der Haus-Übersicht.
    */
   | { screen: "spaces"; spaceId?: string; channelId?: string; wishId?: string }
-  /** Kreis — dort laufen die Momente auf. */
-  | { screen: "kreis" }
+  /**
+   * Kreis — dort laufen die Momente auf. 3454: `groupId` opens that group's
+   * window, `kids` the children window — set only where this device resolved
+   * locally what was new (`kreis-news.ts`); without either it is the list,
+   * where every place with news carries its „Neu".
+   */
+  | { screen: "kreis"; groupId?: string; kids?: true }
   /**
    * Benachrichtigungs-Einstellungen. Ziel der TEST-Benachrichtigung: Der Tap
    * führt dorthin zurück, wo der Test gestartet wurde — so prüft ein Test
@@ -156,6 +161,12 @@ export function targetForWish(spaceId: string, wishId: string): NotificationTarg
   return { screen: "spaces", spaceId, wishId };
 }
 
+/** 3454: exact target for a place in the Kreis — a group, or the children window. */
+export function targetForKreis(place: { groupId: string } | { kids: true }): NotificationTarget {
+  if ("kids" in place) return { screen: "kreis", kids: true };
+  return place.groupId ? { screen: "kreis", groupId: place.groupId } : { screen: "kreis" };
+}
+
 /** Genaues Ziel für einen lokal aufgelösten Chat. */
 export function targetForChat(chatId: string): NotificationTarget {
   return chatId ? { screen: "chat", chatId } : { screen: "messages" };
@@ -255,8 +266,11 @@ export function decodeNotificationTarget(raw: unknown): NotificationTarget | nul
         ...(spaceId && !channelId && wishId ? { wishId } : {}),
       };
     }
-    case "kreis":
-      return { screen: "kreis" };
+    case "kreis": {
+      const groupId = str(t.groupId);
+      if (groupId) return { screen: "kreis", groupId };
+      return t.kids === true ? { screen: "kreis", kids: true } : { screen: "kreis" };
+    }
     case "notifications":
       return { screen: "notifications" };
     default:
@@ -323,6 +337,13 @@ const NOTIFICATION_TAP_TTL_MS = 30_000;
 let openTap: { at: number; chatId: string | null } | null = null;
 
 /**
+ * 3454: a tapped „Neues im Kreis" that could not say where. On a cold start
+ * the content arrives seconds after the tap; the first place in the Kreis that
+ * gets news within {@link NOTIFICATION_TAP_TTL_MS} is where the tap meant.
+ */
+let openCircleTap: number | null = null;
+
+/**
  * Merkt einen ANGETIPPTEN Melde-Tap vor.
  *
  * Bewusst NICHT in `deliverNotificationTarget`: Dort laufen auch die
@@ -336,6 +357,7 @@ let openTap: { at: number; chatId: string | null } | null = null;
  */
 export function noteNotificationTap(target: NotificationTarget | null): void {
   if (!target) return;
+  openCircleTap = target.screen === "kreis" && !target.groupId && !target.kids ? Date.now() : null;
   if (target.screen === "chat") openTap = { at: Date.now(), chatId: target.chatId };
   // Grobes Ziel: der Tap galt EINER Nachricht, welcher weiß nur das Gerät —
   // die erste, die eintrifft, löst ihn ein.
@@ -368,6 +390,18 @@ export function claimNotificationTapFor(chatId: string): boolean {
 /** Vormerkung fallen lassen — z.B. wenn der Nutzer selbst weiternavigiert. */
 export function dropNotificationTap(): void {
   openTap = null;
+  openCircleTap = null;
+}
+
+/**
+ * 3454: does news arriving in the Kreis now redeem a tapped coarse „Neues im
+ * Kreis"? `true` once, within the window — the caller then opens that place.
+ */
+export function claimCircleTap(now = Date.now()): boolean {
+  if (openCircleTap === null) return false;
+  const fresh = now - openCircleTap <= NOTIFICATION_TAP_TTL_MS;
+  openCircleTap = null;
+  return fresh;
 }
 
 /**

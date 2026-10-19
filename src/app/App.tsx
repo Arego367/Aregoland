@@ -245,6 +245,7 @@ import {
   registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
 } from "@/app/lib/house-call-guest";
 import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-target";
+import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -478,6 +479,8 @@ export default function App() {
   // Dieselbe Kennung, aber erst gesetzt, wenn die Rückkehr wirklich ansteht —
   // sonst stünde die Karte auch bei einem ganz normalen Gang in den Kreis offen.
   const [kreisInitialOpenGroupId, setKreisInitialOpenGroupId] = useState<string | null>(null);
+  // 3454: a notification tap that meant the children window.
+  const [kreisInitialOpenKids, setKreisInitialOpenKids] = useState(false);
 
   // Eingehender Anruf wenn Chat nicht offen
   // 955: Startet die App gerade, weil der Nutzer „Annehmen" getippt hat, steht
@@ -962,9 +965,21 @@ export default function App() {
           }
           setCurrentScreen("spaces");
           return;
-        case "kreis":
+        case "kreis": {
+          // 3454: the group (or the children window) the news was in. A coarse
+          // tap („Neues im Kreis" from a closed app) is resolved here like the
+          // coarse message tap above: exactly one place with news means that
+          // one. Several, or none yet (cold start — the content comes over the
+          // line being built), leave the list, where each place shows its
+          // „Neu"; news arriving right after redeems the tap (use-p2p-handlers).
+          const news = target.groupId || target.kids ? [] : kreisNewsKeys();
+          const place = target.groupId ?? (target.kids ? KREIS_NEWS_KIDS : news.length === 1 ? news[0] : null);
+          if (place === KREIS_NEWS_KIDS) setKreisInitialOpenKids(true);
+          else if (place) setKreisInitialOpenGroupId(currentGroupId(place));
+          if (place) dropNotificationTap();
           setCurrentScreen("kreis");
           return;
+        }
         case "notifications":
           // Ziel der Test-Benachrichtigung: zurück in die Benachrichtigungs-
           // Einstellungen. Der Zähler stößt den Sprung auch dann an, wenn die
@@ -4947,6 +4962,8 @@ export default function App() {
           <KreisScreen
             initialOpenGroupId={kreisInitialOpenGroupId}
             onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
+            initialOpenKids={kreisInitialOpenKids}
+            onInitialOpenKidsConsumed={() => setKreisInitialOpenKids(false)}
             onStartGroupCall={startGroupCall}
             onGroupMetaUpdated={publishGroupMeta}
             onRemoveGroup={(groupId) => {

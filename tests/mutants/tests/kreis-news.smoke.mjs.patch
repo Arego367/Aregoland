@@ -1,0 +1,10 @@
+--- a/src/app/lib/kreis-news.ts
++++ b/src/app/lib/kreis-news.ts
+@@ -186,6 +186,6 @@
+ export function storesChangedBy<T>(storeNames: readonly string[], apply: () => T): { result: T; changed: boolean } {
+   const before = storeNames.map((n) => readLocal(n));
+   const result = apply();
+-  const changed = storeNames.some((n, i) => readLocal(n) !== before[i]);
++  const changed = storeNames.length > 0;
+   return { result, changed };
+ }
