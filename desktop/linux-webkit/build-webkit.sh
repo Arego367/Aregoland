@@ -18,10 +18,13 @@
 # (linuxdeploy-plugin-gtk patches `/usr` in every libwebkit*). Installed with
 # DESTDIR into the cache, never into the system.
 #
-# WHERE IT IS USED. desktop/src-tauri/build.rs links the shell with an RPATH
-# to `$CACHE/current/usr/lib/<arch>`, so the bundler's ldd picks this
-# libwebkit2gtk-4.1 and libjavascriptcoregtk-4.1 instead of Ubuntu's;
-# tauri.conf.json bundles the GStreamer plugins (bundleMediaFramework).
+# WHERE IT IS USED. tauri.conf.json (`bundle.linux.appimage.files`) puts this
+# libwebkit2gtk-4.1 and libjavascriptcoregtk-4.1 from `$CACHE/current` into
+# the AppImage before linuxdeploy runs; linuxdeploy never overwrites a file
+# that is already there, so Ubuntu's copies (pulled in through Ubuntu's
+# WebKitWebProcess the bundler adds) are skipped. A link path on the shell
+# alone was not enough — first check run 11201 bundled Ubuntu's library.
+# tauri.conf.json bundles the GStreamer plugins too (bundleMediaFramework);
 # release.sh refuses a Linux AppImage whose WebKit has no WebRTC.
 #
 # WHEN. Once per Ubuntu WebKitGTK version: a security update of
@@ -53,7 +56,9 @@ VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 DEST="$CACHE/$VERSION"
 LIB="$DEST/usr/lib/$ARCH_DIR"
 
-if [ "${1:-}" != "--force" ] && [ -f "$DEST/READY" ] && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
+# `release` in READY: built with NDEBUG (3425aw). A cache from before has no
+# such line and is built again.
+if [ "${1:-}" != "--force" ] && grep -qx 'release' "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
 fi
@@ -79,7 +84,15 @@ export DEB_BUILD_MAINT_OPTIONS="hardening=+all optimize=-lto"
 eval "$(dpkg-buildflags --export=sh)"
 CFLAGS="$CFLAGS -g0"
 CXXFLAGS="$CXXFLAGS -g0"
+# CMake does not read CPPFLAGS — Debian's dh_auto_configure folds them into
+# CFLAGS/CXXFLAGS, and so must we. Without -DNDEBUG WebKit compiles its
+# assertions in (ASSERT_ENABLED = !NDEBUG; CMAKE_*_FLAGS_RELEASE is emptied
+# above like Ubuntu does, so CMake adds no -DNDEBUG of its own): the first
+# build (19.10) aborted its web process on „ASSERTION FAILED:
+# !descendantDependentFlagsAreDirty()“ right after the first frame (3425aw).
 CPPFLAGS="$CPPFLAGS -DNDEBUG -DG_DISABLE_CAST_CHECKS"
+CFLAGS="$CPPFLAGS $CFLAGS"
+CXXFLAGS="$CPPFLAGS $CXXFLAGS"
 export CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 
 cmake -S "$SRC" -B "$WORK/build" -G Ninja \
@@ -123,6 +136,11 @@ TMP_LIB="$DEST.tmp/usr/lib/$ARCH_DIR"
 [ -x "$TMP_LIB/webkit2gtk-4.1/WebKitWebProcess" ] || fail "no WebKitWebProcess in the install"
 # Ubuntu's library has no `webrtcbin` in it (measured: 0); ours must.
 strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q webrtcbin || fail "the built library has no GStreamer WebRTC in it"
+# A release build: debug assertions compiled out (3425aw). The report function
+# („ASSERTION FAILED") is in every build; an ASSERT's own text is only in one
+# with NDEBUG missing — Ubuntu's library has none of this one, the first build
+# had two.
+if strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q 'descendantDependentFlagsAreDirty'; then fail "the built library has debug assertions compiled in (NDEBUG missing)"; fi
 
 # The page check: our library in a headless WebKit says RTCPeerConnection.
 if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
@@ -135,7 +153,7 @@ else
 	log "probe skipped (no xvfb-run or python3-gi)"
 fi
 
-printf 'version %s\nbuilt %s\nflags WEB_RTC GSTREAMER_WEBRTC MEDIA_STREAM\n' "$VERSION" "$(date -u +%FT%TZ)" >"$DEST.tmp/READY"
+printf 'version %s\nbuilt %s\nflags WEB_RTC GSTREAMER_WEBRTC MEDIA_STREAM\nrelease\n' "$VERSION" "$(date -u +%FT%TZ)" >"$DEST.tmp/READY"
 rm -rf "$DEST"
 mv "$DEST.tmp" "$DEST"
 ln -sfn "$VERSION" "$CACHE/current.new"
@@ -144,7 +162,11 @@ log "current -> $VERSION"
 
 # Room: the work tree is ~15 GB; keep the current version and the one before.
 rm -rf "$WORK"
-ls -1dt "$CACHE"/*/ 2>/dev/null | grep -v '/work/$' | tail -n +3 | while read -r old; do
+# Only finished version folders count (they carry READY) — never bin/ (root's
+# copy of these scripts) or work/ (first run, 19.10: the old loop tried bin/).
+ls -1dt "$CACHE"/*/ 2>/dev/null | while read -r dir; do
+	[ -f "${dir}READY" ] && printf '%s\n' "$dir"
+done | tail -n +3 | while read -r old; do
 	log "removing old $old"
 	rm -rf "$old"
 done
