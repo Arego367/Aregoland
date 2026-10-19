@@ -316,6 +316,9 @@ export const EXPORT_TABELLEN = {
   // 2729aa — per day the number of tickets and the most from one person, without any identity.
   bedienung_feedback: { nicht_im_export: 'Zahlen je Tag, Kapitel, Suchwort und Ja/Nein auf „Hast du gefunden, was du suchst?“ ohne jede Kennung — hier steht nichts über einen Menschen (3295o).' },
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
+  // 3461d/f: the test devices' roles and their scenario results — dev only.
+  testgeraete_rollen: { nicht_im_export: 'Nur auf dev (Testumgebung): welche Testrolle welches Testkonto hält, mit dem Gerätenamen. Auf live bleibt die Tabelle leer, ihre Wege antworten dort 404 (3461d).' },
+  testgeraete_ergebnisse: { nicht_im_export: 'Nur auf dev (Testumgebung): Ergebnisse der Testszenarien je Testrolle (Szenario, ging/ging nicht, Fehlertext, Version) ohne Konto-Kennung. Auf live bleibt die Tabelle leer (3461f).' },
   haus_relay_day_counts: { nicht_im_export: 'Zahlen je Tag und Art des Haus-Verkehrs (Rahmen, Bytes, Kopien) ohne jede Kennung — hier steht nichts über einen Menschen oder ein Haus (3217ce).' },
   al_id_exemptions: {
     gruppe: 'al_id_freibrief',
