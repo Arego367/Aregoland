@@ -52,7 +52,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
             headers["Content-Security-Policy"] = contentSecurityPolicy
             headers["Cache-Control"] = "no-store"
         }
-        let response = HTTPURLResponse(url: url ?? ShellOrigin.startURL, statusCode: status,
+        let response = HTTPURLResponse(url: url ?? ShellOrigin.bundleStartURL, statusCode: status,
                                        httpVersion: "HTTP/1.1", headerFields: headers)!
         task.didReceive(response)
         task.didReceive(data)

@@ -311,6 +311,13 @@ warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.MediaPickerChoiceCheck"\
     'the test world is refused before the dispatch, with the missing-command wording (3461w)');
   warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.ShellWorldCheck"\)/.test(gradle),
     'the shell build checks ShellWorld before the APK (3461w)');
+  // 3461x: the Apple app lets the test world reach nothing Android keeps from it.
+  const worldSwift = read('native/ios/AregolandShell/ShellWorld.swift');
+  const iosTestList = [...between(worldSwift, 'static let testPluginCommands', ']').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  warnPoint(iosTestList.length > 0 && iosTestList.every((n) => testList.includes(n)),
+    `the iOS test world's plugin commands are all on Android's test list (${iosTestList.filter((n) => !testList.includes(n)).join(', ') || 'none beyond'})`);
+  warnPoint(/if cmd\.hasPrefix\(plugin\), !ShellWorld\.current\.allowsPlugin\(/.test(swift),
+    'iOS refuses the test world before the dispatch (3461x)');
 }
 // 3198: the iOS door carries the same guards as NativeHttp.kt (source only —
 // there is no Mac to compile it on yet).

@@ -5,18 +5,30 @@ import WebKit
 /// keep (0.91 „The origin") — but it must not be `localhost`: the bundle's
 /// `isEmbeddedShell()` treats that host as the backend and would stop sending
 /// its calls through `native_http_request`.
+///
+/// 3461x: in the test world (ShellWorld) the page is https://dev.aregoland.eu,
+/// and `matches` answers for that origin alone — never for both at once.
 enum ShellOrigin {
     static let scheme = "aregoland"
     static let host = "app.localhost"
-    static let startURL = URL(string: "\(scheme)://\(host)/")!
+    static let bundleStartURL = URL(string: "\(scheme)://\(host)/")!
+
+    static var startURL: URL { ShellWorld.current == .test ? ShellWorld.testStartURL : bundleStartURL }
 
     static func matches(_ url: URL?) -> Bool {
         guard let url else { return false }
+        if ShellWorld.current == .test {
+            return url.scheme == ShellWorld.testScheme && url.host == ShellWorld.testHost && (url.port == nil || url.port == 443)
+        }
         return url.scheme == scheme && url.host == host && url.port == nil
     }
 
     static func matches(_ origin: WKSecurityOrigin) -> Bool {
-        origin.protocol == scheme && origin.host == host && origin.port == 0
+        if ShellWorld.current == .test {
+            return origin.protocol == ShellWorld.testScheme && origin.host == ShellWorld.testHost
+                && (origin.port == 0 || origin.port == 443)
+        }
+        return origin.protocol == scheme && origin.host == host && origin.port == 0
     }
 }
 

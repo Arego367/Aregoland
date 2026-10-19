@@ -1,0 +1,54 @@
+import Foundation
+import WebKit
+
+/// The two worlds of one install (3461x; the Android twin is
+/// native/android/.../core/ShellWorld.kt, contract 0.91 `get_world`/`set_world`).
+/// Aras 3461l: the switch „Testumgebung“ only changes the server, and nothing
+/// done in the test world ever touches the real one.
+///
+///  - `.live`: the embedded bundle under aregoland://app.localhost, as always.
+///  - `.test`: the page of https://dev.aregoland.eu, loaded from dev — so the
+///    device runs dev's code, not its release's. Its own origin gives it its
+///    own WebKit storage.
+///
+/// What WebKit does not separate by origin, the shell separates here: the file
+/// store gets its own folder, and the test world gets only the plugin commands
+/// that neither read nor write state the real world keeps (the wake key, call
+/// contacts, queued call events, notification texts, quiet hours and switches).
+/// Any other name is refused as missing, so the page falls back exactly as on a
+/// shell without it.
+enum ShellWorld: String {
+    case live
+    case test
+
+    private static let key = "aregoland.world"
+
+    /// Read once at start; changed only by `set_world` (never by a link or a push).
+    static var current: ShellWorld = ShellWorld(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .live
+
+    static func save(_ world: ShellWorld) {
+        UserDefaults.standard.set(world.rawValue, forKey: key)
+        current = world
+    }
+
+    static let testScheme = "https"
+    static let testHost = "dev.aregoland.eu"
+    static let testStartURL = URL(string: "https://dev.aregoland.eu/")!
+
+    func storeDir(_ base: String) -> String { self == .live ? base : "\(base)-test" }
+
+    /// The same list as Android's TEST_PLUGIN_COMMANDS, as far as this shell has them.
+    static let testPluginCommands: Set<String> = [
+        "shell_info",
+        "get_fcm_token",
+        "request_notification_permission",
+        "set_incoming_caller_name",
+        "notify_call_screen_visible",
+        "notify_call_ended",
+        "cancel_incoming_call_notification",
+        "register_listener",
+        "remove_listener",
+    ]
+
+    func allowsPlugin(_ name: String) -> Bool { self == .live || ShellWorld.testPluginCommands.contains(name) }
+}
