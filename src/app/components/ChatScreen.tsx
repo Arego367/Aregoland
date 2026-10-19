@@ -3,7 +3,7 @@ import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
@@ -11,10 +11,14 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
-import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import { ConfirmDialog, CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDialog";
 import RadioCardGroup from "./RadioCardGroup";
 import { replyForWire, type WireReply } from "@/app/lib/reply-quote";
-import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, type StoredMessage } from "@/app/lib/chats";
+import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
+import { useContactAbsence } from "@/app/hooks/use-contact-absence";
+import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@/app/lib/contact-absence-store";
+import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
+import { openCallbacks, unansweredLastCallId } from "@/app/lib/callback-request";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
@@ -122,7 +126,8 @@ interface ChatScreenProps {
   p2pStatus: P2PStatus;
   p2pError: string | null;
   /** `sentAt` — the message's `at`; it travels as the send time (`message-time.ts`). */
-  sendP2PMessage: (text: string, msgId: string, sentAt?: number, reply?: WireReply) => Promise<'delivered' | 'pending' | false>;
+  /** 1827: `callback` marks a request to call back (`callback-request.ts`). */
+  sendP2PMessage: (text: string, msgId: string, sentAt?: number, reply?: WireReply, callback?: boolean) => Promise<'delivered' | 'pending' | false>;
   sendP2PFile: (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string, sentAt?: number) => Promise<boolean>;
   sendP2PEdit: (msgId: string, newText: string) => Promise<boolean>;
   sendP2PDelete: (msgId: string) => Promise<boolean>;
@@ -840,6 +845,10 @@ export default function ChatScreen({
   // darunter, und bleibt stehen (`0 App Module.md` 0.1.56). Ein Toast war hier
   // besonders schlecht: wer anruft, hält das Gerät ans Ohr und liest nicht.
   const [callError, setCallError] = useState<string | null>(null);
+  // 1827: calling someone whose absence runs stops on the caller's own device
+  // and asks first (draft `Abwesenheit-Anruf-1827.html`). Held: the call type
+  // „Trotzdem anrufen" starts, and the absence the dialog names.
+  const [absenceCall, setAbsenceCall] = useState<{ type: CallType; shown: ShownAbsence } | null>(null);
   // Was aus dem Löschen wurde: „für beide" kann beim Gegenüber liegen bleiben.
   // Der Satz gehört an die Stelle, an der gelöscht wurde, und bleibt dort.
   const [clearResult, setClearResult] = useState<{ text: string; ok: boolean } | null>(null);
@@ -1776,7 +1785,7 @@ export default function ChatScreen({
   // geschlossener/gesperrter App), dann den P2P-Offer starten — bzw. vormerken,
   // bis die Verbindung steht. Der woken Empfänger reconnectet, der vorgemerkte
   // Offer geht dann automatisch raus (Effekt unten). Wecken läuft best-effort.
-  const initiateCall = useCallback((type: CallType) => {
+  const initiateCall = useCallback((type: CallType, opts?: { anyway?: boolean }) => {
     if (lockLine) {
       setCallError(t('chat.call.errLocked'));
       return;
@@ -1794,6 +1803,16 @@ export default function ChatScreen({
     if (isGroup && onStartGroupCall) {
       setCallError(onStartGroupCall(type, setCallError));
       return;
+    }
+    // 1827: the contact's absence runs — nothing rings yet; the dialog asks
+    // (write, ask for a call back, call anyway, cancel). Every way into a call
+    // runs through here (header, Menschen row, contact details).
+    if (!isGroup && !opts?.anyway) {
+      const away = isAbsentToday(chatId);
+      if (away) {
+        setAbsenceCall({ type, shown: away });
+        return;
+      }
     }
     // 1966z/1966ad: Ist der Empfang bekannt ausgefallen, sofort mit dem Grund des
     // Hinweises scheitern — beim Tippen hier, beim Warten in `tryFlushPendingCall`
@@ -2469,6 +2488,47 @@ export default function ChatScreen({
     sendP2PDelete(msgId);
   };
 
+  // ── 1827: absence and „Um Rückruf bitten" ──────────────────────────────────
+  // The contact's absence as it shows today; the line on top can be hidden for
+  // the day. Requests to call back are open until a call line closes them.
+  const { shown: contactAbsence, today: absenceToday } = useContactAbsence(isGroup ? null : chatId);
+  const [absenceLineHidden, setAbsenceLineHidden] = useState(() => !isGroup && isAbsenceLineHiddenToday(chatId));
+  useEffect(() => {
+    setAbsenceLineHidden(!isGroup && isAbsenceLineHiddenToday(chatId, absenceToday));
+  }, [isGroup, chatId, absenceToday]);
+  const openCallback = useMemo(() => (isGroup ? { mine: null, theirs: null } : openCallbacks(messages)), [isGroup, messages]);
+  const unansweredCallId = useMemo(() => (isGroup ? null : unansweredLastCallId(messages)), [isGroup, messages]);
+
+  /** A request to call back — a Sendung of the row `message` with its marker. */
+  const sendCallbackRequest = async () => {
+    if (isGroup || openCallback.mine) return;
+    const sentAt = Date.now();
+    const text = t('absence.callbackMine');
+    const request: Message = {
+      id: sentAt.toString(),
+      text,
+      sender: 'me',
+      timestamp: clockStamp(sentAt),
+      at: sentAt,
+      status: 'sent',
+      type: 'text',
+      callbackRequest: true,
+    };
+    appendOwnMessage(request);
+    onLastMessageRef.current?.(t('absence.callbackWaiting'));
+    const result = await sendP2PMessage(text, request.id, sentAt, undefined, true);
+    if (result === 'pending') {
+      setMessages((prev) => prev.map((m) => (m.id === request.id ? { ...m, status: 'pending' } : m)));
+    }
+  };
+
+  /** „Zurücknehmen": gone here, out of the queue (so an undelivered one never goes), and deleted for both. */
+  const withdrawCallbackRequest = (msgId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    withdrawTextSending(msgId);
+    sendP2PDelete(msgId);
+  };
+
   /**
    * Lokales Aufräumen (UI + localStorage) — gemeinsam für „Nur lokal" und „Für
    * beide". Räumt 1:1 UND Gruppe, darum `isPersistableRoom`: `clearChatLocal`
@@ -2850,6 +2910,33 @@ export default function ChatScreen({
           <span className="bg-surface border border-line text-fg-muted text-xs px-3 py-1 rounded-full shadow-sm">{t('chat.today')}</span>
         </div>
 
+        {/* 1827: the contact's absence — one line on top, „Hinweis ausblenden"
+            hides it for today; the header stays as it is. */}
+        {!isGroup && contactAbsence && !absenceLineHidden && (
+          <div className="flex items-start gap-2 rounded-xl border border-line bg-surface ps-3 py-2 text-sm text-fg">
+            <CalendarOff size={16} className="shrink-0 mt-0.5 text-fg-muted" aria-hidden="true" />
+            <div className="flex-1 min-w-0">
+              <b>{t('absence.chatLine', {
+                name: displayName,
+                a: formatAbsenceDay(contactAbsence.absence.from, i18n.language),
+                b: formatAbsenceDay(contactAbsence.absence.until, i18n.language),
+              })}</b>
+              {contactAbsence.absence.text && <> <i className="text-fg-muted">„{contactAbsence.absence.text}“</i></>}
+              <br />
+              {t('absence.chatLineWait')}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-my-2"
+              onClick={() => { hideAbsenceLineToday(chatId, absenceToday); setAbsenceLineHidden(true); }}
+              aria-label={t('absence.hideLine')}
+            >
+              <X size={16} aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+
         {/* Die Absage zum Anruf steht direkt unter dem Kopf, in dem sein Knopf
             sitzt, und bleibt bis zum nächsten Versuch stehen (0.1.56). */}
         {/* Immer gerendert, nur der Satz ist bedingt: sonst bliebe die Absage stumm (0.1.64). */}
@@ -2939,7 +3026,7 @@ export default function ChatScreen({
                   ? t('call.logNoAnswer')
                   : null;
             return (
-              <div key={msg.id} data-msg-id={msg.id} className="flex justify-center px-2">
+              <div key={msg.id} data-msg-id={msg.id} className="flex flex-col items-center gap-1 px-2">
                 <div
                   className={`max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-3 py-1.5 rounded-2xl border text-sm bg-surface ${
                     isMissed ? 'border-danger/40 text-danger' : 'border-line text-fg'
@@ -2963,6 +3050,49 @@ export default function ChatScreen({
                   <span aria-hidden="true">·</span>
                   <span className="text-xs whitespace-nowrap">{formatClockStamp(msg.timestamp)}</span>
                 </div>
+                {/* 1827: nobody answered the latest call — ask for a call back right here. */}
+                {msg.id === unansweredCallId && !openCallback.mine && (
+                  <Button variant="secondary" size="sm" onClick={() => { void sendCallbackRequest(); }}>
+                    {t('absence.callAskBack')}
+                  </Button>
+                )}
+              </div>
+            );
+          }
+          // 1827: a request to call back — a pill in the call-line form while it
+          // is open; a call back closes it on both sides (`callback-request.ts`).
+          if (msg.callbackRequest && !isGroup) {
+            const isMe = msg.sender === 'me';
+            if (openCallback.mine?.id !== msg.id && openCallback.theirs?.id !== msg.id) return null;
+            const state = sendingStateOf(msg);
+            return (
+              <div key={msg.id} data-msg-id={msg.id} className="flex flex-col items-center gap-1 px-2">
+                <div className="max-w-full flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-3 py-1.5 rounded-2xl border text-sm bg-surface border-line text-fg">
+                  {isMe
+                    ? <PhoneOutgoing size={15} className="shrink-0" aria-hidden="true" />
+                    : <PhoneIncoming size={15} className="shrink-0" aria-hidden="true" />}
+                  <span className="font-medium">{isMe ? t('absence.callbackMine') : t('absence.callbackTheirs', { name: displayName })}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-xs whitespace-nowrap">{formatClockStamp(msg.timestamp)}</span>
+                  {isMe && <SendingSign state={state} />}
+                </div>
+                {isMe ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {state === 'not-delivered' && !membershipEnded && (
+                      <Button variant="secondary" size="sm" onClick={() => { void resendChatSending(msg.id); }}>
+                        {t('chat.actions.resend')}
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="sm" onClick={() => withdrawCallbackRequest(msg.id)}>
+                      {t('absence.callbackWithdraw')}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button size="sm" onClick={() => initiateCall('audio')}>
+                    <Phone size={16} aria-hidden="true" />
+                    {t('absence.callbackCallBack')}
+                  </Button>
+                )}
               </div>
             );
           }
@@ -3377,6 +3507,44 @@ export default function ChatScreen({
       </ShieldedContext.Provider>,
       document.body,
       )}
+
+      {/* 1827: calling someone whose absence runs — asked on the caller's own
+          device before anything rings. „Um Rückruf bitten" only while no
+          request of mine is open. */}
+      <CenteredAlertDialog
+        open={!!absenceCall}
+        onOpenChange={(open) => { if (!open) setAbsenceCall(null); }}
+        ariaLabel={t('absence.callTitle', { name: displayName })}
+      >
+        {absenceCall && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{t('absence.callTitle', { name: displayName })}</AlertDialogTitle>
+            <p className="text-sm text-fg-muted leading-relaxed">
+              {t('absence.callText', {
+                a: formatAbsenceDay(absenceCall.shown.absence.from, i18n.language),
+                b: formatAbsenceDay(absenceCall.shown.absence.until, i18n.language),
+              })}
+              {absenceCall.shown.absence.text ? <> — <i>„{absenceCall.shown.absence.text}“</i></> : "."}
+            </p>
+            <div className="grid grid-cols-1 gap-2 mt-5">
+              <Button onClick={() => { setAbsenceCall(null); setTimeout(() => textareaRef.current?.focus(), 50); }}>
+                {t('absence.callWrite')}
+              </Button>
+              {!openCallback.mine && (
+                <Button variant="secondary" onClick={() => { setAbsenceCall(null); void sendCallbackRequest(); }}>
+                  {t('absence.callAskBack')}
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => { const type = absenceCall.type; setAbsenceCall(null); initiateCall(type, { anyway: true }); }}>
+                {t('absence.callAnyway')}
+              </Button>
+              <Button variant="secondary" onClick={() => setAbsenceCall(null)}>
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
 
       {/* Chatverlauf löschen — zweistufig (0.1.8, 3276). „Für beide" nur im
           Pair-Room: das Lösch-Signal geht über dessen einen DataChannel an genau

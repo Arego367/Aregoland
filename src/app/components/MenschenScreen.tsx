@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff,
-  Search, UserPlus, Ban, Share2, X, Home,
+  Search, UserPlus, Ban, Share2, X, Home, PhoneIncoming, PhoneOutgoing, CalendarOff,
 } from "lucide-react";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { readUndeliveredChats } from "@/app/lib/sending-read";
@@ -23,6 +23,10 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, guardianBitteEntry, sortMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
 import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
+import { useContactAbsences } from "@/app/hooks/use-contact-absence";
+import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
+import { openCallbacks } from "@/app/lib/callback-request";
+import { loadHistory, loadPersistedChats } from "@/app/lib/chats";
 import GuardianBitteStateLine from "./GuardianBitteStateLine";
 import GuardianBitteSheet from "./GuardianBitteSheet";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
@@ -207,6 +211,35 @@ function ActivityLine({ activity, t, undelivered = false }: {
   );
 }
 
+/**
+ * 1827: the second line instead of the last message — an open request to call
+ * back („Bittet um Rückruf" / „Rückruf-Bitte wartet"), else the contact's
+ * absence („Ab <d> nicht erreichbar" before, „Nicht erreichbar bis <d>" during).
+ * No mark, no counter: no notification belongs to the absence.
+ */
+function PersonStateLine({ callback, absence, t }: {
+  callback: "mine" | "theirs" | null;
+  absence: ShownAbsence | null;
+  t: (k: string, p?: Record<string, unknown>) => string;
+}) {
+  const [Icon, text] = callback === "theirs"
+    ? [PhoneIncoming, t("absence.callbackAsks")]
+    : callback === "mine"
+      ? [PhoneOutgoing, t("absence.callbackWaiting")]
+      : absence
+        ? [CalendarOff, absence.running
+            ? t("absence.listRunning", { d: formatAbsenceDay(absence.absence.until, i18n.language) })
+            : t("absence.listUpcoming", { d: formatAbsenceDay(absence.absence.from, i18n.language) })]
+        : [null, ""];
+  if (!Icon) return null;
+  return (
+    <span className="flex items-center gap-1.5 truncate">
+      <Icon size={12} className="shrink-0" aria-hidden="true" />
+      <span className="truncate">{text}</span>
+    </span>
+  );
+}
+
 export default function MenschenScreen({
   onBack,
   onOpenProfile,
@@ -295,6 +328,23 @@ export default function MenschenScreen({
     return extra.length ? sortMenschenEntries([...listEntries, ...extra]) : listEntries;
   }, [listEntries, contactBitten]);
   const bitteSigns = useMemo(() => new Map(contactBitten.map((o) => [o.bitte.deviceId, o.sign])), [contactBitten]);
+  // 1827: the second line of a person — his absence (before and during), and
+  // an open request to call back, which goes before it.
+  const personIds = useMemo(() => entries.filter((e) => e.kind === "person").map((e) => e.id), [entries]);
+  const absences = useContactAbsences(personIds);
+  const callbackLines = useMemo(() => {
+    void entriesVersion; // re-read when the list reloads (a message or call line came)
+    const out = new Map<string, "mine" | "theirs">();
+    const rooms = new Map(loadPersistedChats().filter((c) => !c.isGroup && c.roomId).map((c) => [c.id, c.roomId]));
+    for (const id of personIds) {
+      const roomId = rooms.get(id);
+      if (!roomId) continue;
+      const open = openCallbacks(loadHistory(roomId));
+      if (open.theirs) out.set(id, "theirs");
+      else if (open.mine) out.set(id, "mine");
+    }
+    return out;
+  }, [personIds, entriesVersion]);
   const [bitteSheetId, setBitteSheetId] = useState<string | null>(null);
   const bitteSheet = useMemo(
     () => contactBitten.find((o) => o.bitte.deviceId === bitteSheetId) ?? null,
@@ -715,7 +765,10 @@ export default function MenschenScreen({
                           ) : null;
                         })()}
                         <div className="text-sm text-fg-muted truncate flex items-center">
-                          {isBitte ? <GuardianBitteStateLine sign={bitteSigns.get(entry.id) ?? null} size="sm" /> : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
+                          {isBitte ? <GuardianBitteStateLine sign={bitteSigns.get(entry.id) ?? null} size="sm" />
+                            : entry.kind === "person" && !isUndelivered(entry.id) && (callbackLines.has(entry.id) || absences.has(entry.id))
+                              ? <PersonStateLine callback={callbackLines.get(entry.id) ?? null} absence={absences.get(entry.id) ?? null} t={t} />
+                              : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
                         </div>
                       </button>
 

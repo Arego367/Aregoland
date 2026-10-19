@@ -306,6 +306,8 @@ export interface P2PIncomingMessage {
   sentAt?: number;
   /** 3382y: the quote of a reply (`re` of `msg`/`group_msg`), read through `readWireReply`. */
   reply?: WireReply;
+  /** 1827: a request to call back (`cb: 1` on `msg`, `callback-request.ts`). */
+  callback?: boolean;
 }
 
 /**
@@ -3229,7 +3231,7 @@ export class P2PManager {
    * receiver can show the send time instead of its arrival (`message-time.ts`).
    * A resend passes the original moment, never its own. Older clients ignore it.
    */
-  async send(room: SendRoom, text: string, msgId?: string, sentAt?: number, re?: WireReply): Promise<boolean> {
+  async send(room: SendRoom, text: string, msgId?: string, sentAt?: number, re?: WireReply, callback?: boolean): Promise<boolean> {
     const roomId = this.ausweis(room, 'send');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
@@ -3237,8 +3239,9 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       // 3382y: `re` — the quote of a reply (`reply-quote.ts`); older clients ignore it.
+      // 1827: `cb: 1` — a request to call back; older clients show the plain text.
       const payload = msgId
-        ? JSON.stringify({ _t: 'msg', id: msgId, text, ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}), ...(re ? { re } : {}) })
+        ? JSON.stringify({ _t: 'msg', id: msgId, text, ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}), ...(re ? { re } : {}), ...(callback ? { cb: 1 } : {}) })
         : text;
       const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
@@ -7265,6 +7268,7 @@ export class P2PManager {
               if (sentAt !== null) incoming.sentAt = sentAt;
               const reply = readWireReply(parsed.re);
               if (reply) incoming.reply = reply;
+              if (parsed.cb === 1) incoming.callback = true;
               if (parsed.relatedTaskId) {
                 incoming.type = 'task_discussion_marker';
                 incoming.relatedTaskId = parsed.relatedTaskId;

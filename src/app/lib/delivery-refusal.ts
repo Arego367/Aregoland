@@ -44,6 +44,7 @@ import { setCalendarPendingDeadlines } from "@/app/lib/calendar-invitations";
 import { setTaskPendingDeadlines } from "@/app/lib/task-invitations";
 import { setContactOutboxDeadlines } from "@/app/lib/contact-outbox";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { forgetAbsenceOf } from "@/app/lib/contact-absence-store";
 
 /**
  * Beendet das Versuchen für ALLES, was zu diesem Paar-Raum wartet.
@@ -66,6 +67,10 @@ export function endTryingForRoom(roomId: string, until: number = Date.now()): Pr
   // nichts; ein Nein für einen fremden Raum gibt es nicht.
   const ziel = targetOfRoom(roomId);
   if (ziel) setContactOutboxDeadlines(ziel, until);
+  // 1827: a No also takes the contact's absence off this device — it would
+  // otherwise hold the stamped „now" past its end (`expiry.absence`), and a
+  // blocked contact never gets anything of the other (0.1.110).
+  if (ziel) forgetAbsenceOf(ziel);
   // Die Datei-Warteschlange liegt in IndexedDB und schreibt asynchron. Sie ist
   // der Grund, warum diese Funktion ein Versprechen zurueckgibt: wer wissen
   // will, ob das Nein wirklich ueberall angekommen ist, muss es abwarten

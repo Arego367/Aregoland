@@ -205,6 +205,8 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
+import { absenceHoldUntil } from "@/app/lib/contact-absence";
+import { absencesOfPerson } from "@/app/lib/contact-absence-store";
 
 /**
  * DER AUSSTELLER DER TÜR ({@link claimSendRoomIssuer}). Geholt beim Laden und
@@ -718,6 +720,11 @@ export type ExpiryRule =
        * einen Satz, warum.
        */
       quietAfter: number | null;
+      /**
+       * Does an absence of the recipient hold the clock? (cover sheet 1827, S12:
+       * the exception stands in this column, not beside it.) See {@link AbsenceHold}.
+       */
+      absence: AbsenceHold;
       why: string;
     }
   /** Diese Sorte wartet gar nicht — es gibt nichts, dessen Versuchen enden könnte. */
@@ -751,6 +758,42 @@ export type ExpiryRule =
   | { ends: "event"; by: string; why: string };
 
 /**
+ * THE ABSENCE HOLDS THE CLOCK — the one exception to the seven days, and it
+ * stands in this column (cover sheet 1827, Aras' go 1827y; **S12**).
+ *
+ * A person who is away on purpose sets an absence in Mein Profil, and the
+ * contacts it reached carry it (`profile_share`). While it lasts, what they
+ * send that person keeps waiting instead of ending after seven days — the
+ * draft's rule „Nachrichten an den Abwesenden bleiben liegen, solange sie gilt
+ * (nur bei denen, die sie haben)". At a contact without it nothing changes,
+ * and that is **P9**: the expiry looks the same as with anyone.
+ *
+ * HOW IT IS READ, AND WHY NOT WRITTEN. The stamped `triesUntil` stays the
+ * clock; the hold is applied where „has the trying ended?" is asked
+ * ({@link heldTriesUntil}, {@link tryingEndedFor}). Writing it into the field
+ * would fight the merge of two copies (`Math.min` within a round) and a sister
+ * device that has not seen the absence yet would pull it back down. Read, it
+ * follows the absence by itself: withdrawn by its owner, the next share takes it
+ * away and the clock stands again.
+ *
+ * TWO ENDS IT DOES NOT LIFT. The cap (eight runs without a receipt: the other
+ * side is there and silent, an absence explains nothing) and a No — the No
+ * takes the absence off this device (`forgetAbsenceOf`, `delivery-refusal.ts`),
+ * so nothing is left that could hold.
+ *
+ * - `while-absent` — held to the end of the last day of an absence that has
+ *   begun by the time the clock ends (absences without a gap chain).
+ * - `never` — the clock alone; `why` says why the absence does not reach here.
+ */
+export type AbsenceHold =
+  | { holds: "while-absent" }
+  | { holds: "never"; why: string };
+
+/** Why the rows besides 1:1 text and file are not held — one reason, said once. */
+const ABSENCE_NOT_HELD_WHY =
+  "Die Abwesenheit hält, was an den Abwesenden selbst geht: den 1:1-Text und die 1:1-Datei (1827). Diese Sorte wartet bei ihrer eigenen Frist — ob ein Termin, eine Aufgabe oder ein Kreis-Eintrag für einen Abwesenden länger liegen bleibt, ist nicht entschieden, und die Abwesenheit sagt der Absender seinen Kontakten, nicht einem Kreis.";
+
+/**
  * Warum sieben Tage — derselbe Grund für jede Sorte, die zwischen Menschen
  * wartet, darum einmal (wie {@link PLAN_ACK_WHY}).
  */
@@ -762,6 +805,16 @@ const DEADLINE_WITH_CAP = {
   ends: "deadline",
   afterMs: SEVEN_DAYS_MS,
   quietAfter: UNACKED_SEND_CAP,
+  absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+  why: SEVEN_DAYS_WHY,
+} as const satisfies ExpiryRule;
+
+/** The same deadline, held while the recipient's absence lasts (1827) — 1:1 text and file. */
+const DEADLINE_HELD_BY_ABSENCE = {
+  ends: "deadline",
+  afterMs: SEVEN_DAYS_MS,
+  quietAfter: UNACKED_SEND_CAP,
+  absence: { holds: "while-absent" },
   why: SEVEN_DAYS_WHY,
 } as const satisfies ExpiryRule;
 
@@ -973,7 +1026,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "message-ack" },
-    expiry: DEADLINE_WITH_CAP,
+    expiry: DEADLINE_HELD_BY_ABSENCE,
     // 3425: on a line without WebRTC (Linux shell, WebRTC off) the same sealed
     // frames go over the live server relay instead of the data channel
     // (`relay-channel.ts`, card 4.126). A way, not a kind: the server stores
@@ -1017,7 +1070,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // Prüfer, 1801s §3; seit dem schlanken Umschlag, Card 0.70, rund 1,01) — und
     // das, obwohl die Gegenseite sie hat, wenn nur ihre Quittung verlorenging.
     ask: { asks: "before-resend", by: "message-ack" },
-    expiry: DEADLINE_WITH_CAP,
+    expiry: DEADLINE_HELD_BY_ABSENCE,
     spread: { stops: "never", why: NO_BYTES_SPREAD_WHY },
   },
 
@@ -1587,6 +1640,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       ends: "deadline",
       afterMs: SEVEN_DAYS_MS,
       quietAfter: UNACKED_SEND_CAP,
+      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
       why: `${SEVEN_DAYS_WHY} \`/space-sync\` answers ok whether a target is online or not, so one post is no sign of a run that was taken; a run is therefore one DAY with tries, and the cap counts days, not posts.`,
     },
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
@@ -1926,6 +1980,39 @@ export function travellingKind(
 export function triesUntilFor(kind: DeliveryKind, from: number = Date.now()): number | null {
   const expiry = DELIVERY_RULES[kind].expiry;
   return expiry.ends === "deadline" ? from + expiry.afterMs : null;
+}
+
+/**
+ * The deadline this entry really has — its stamped clock, held by the
+ * recipient's absence where its row says so (column `expiry.absence`, 1827).
+ *
+ * `target` is the device the entry waits for; the absence is looked up for the
+ * person behind it. `attempts` are the entry's runs without a receipt: at the
+ * cap nothing is held — the other side is there and silent. A stamp of „now"
+ * written by a No cannot be held either: the No takes the absence away first.
+ */
+export function heldTriesUntil(
+  kind: DeliveryKind | null,
+  target: string | null | undefined,
+  triesUntil: number | null | undefined,
+  attempts: number = 0,
+): number | null | undefined {
+  if (kind === null || !target || typeof triesUntil !== "number" || !Number.isFinite(triesUntil)) return triesUntil;
+  const expiry = DELIVERY_RULES[kind].expiry;
+  if (expiry.ends !== "deadline" || expiry.absence.holds !== "while-absent") return triesUntil;
+  if (expiry.quietAfter !== null && attempts >= expiry.quietAfter) return triesUntil;
+  return absenceHoldUntil(absencesOfPerson(target), triesUntil) ?? triesUntil;
+}
+
+/** {@link tryingEnded} on the held deadline — the question every 1:1 queue asks before it sends. */
+export function tryingEndedFor(
+  kind: DeliveryKind | null,
+  target: string | null | undefined,
+  triesUntil: number | null | undefined,
+  attempts: number = 0,
+  now: number = Date.now(),
+): boolean {
+  return tryingEnded(heldTriesUntil(kind, target, triesUntil, attempts), now);
 }
 
 /**

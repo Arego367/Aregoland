@@ -475,6 +475,11 @@ export interface StoredMessage {
   callDirection?: 'incoming' | 'outgoing' | 'missed';
   /** Gesprächsdauer in Sekunden; null bei verpasst / keine Antwort. */
   callDurationSeconds?: number | null;
+  /**
+   * 1827: this text is a request to call back („Um Rückruf bitten",
+   * `callback-request.ts`) — shown as a pill, open until a call line closes it.
+   */
+  callbackRequest?: boolean;
 }
 
 /** Lädt den Nachrichtenverlauf eines speicherbaren Rooms (1:1-Pair oder Gruppen-Room). */
@@ -850,6 +855,7 @@ function asPendingMessage(o: DeliveryOrder): PendingMessage {
   if (Number.isFinite(sentAt) && sentAt > 0) out.sentAt = sentAt;
   const reply = readWireReply(ord.reply);
   if (reply) out.reply = reply;
+  if (ord.callback === true) out.callback = true;
   return out;
 }
 
@@ -1001,6 +1007,8 @@ export interface PendingMessage {
   sentAt?: number;
   /** 3382y: the quote of a reply — every resend carries it (`reply-quote.ts`). */
   reply?: WireReply;
+  /** 1827: a request to call back — every resend carries the marker (`callback-request.ts`). */
+  callback?: boolean;
 }
 
 /** Lädt die Pending-Queue für einen Room — aus dem reisenden Topf (1817). */
@@ -1027,6 +1035,8 @@ export function savePendingMessage(
   sentAt?: number,
   /** The quote of a reply — see {@link PendingMessage.reply}. */
   reply?: WireReply,
+  /** A request to call back — see {@link PendingMessage.callback}. */
+  callback?: boolean,
 ): boolean {
   const target = targetOfRoom(roomId);
   if (!target) {
@@ -1045,6 +1055,7 @@ export function savePendingMessage(
   }
   if (typeof sentAt === 'number') entry.sentAt = sentAt;
   if (reply) entry.reply = reply;
+  if (callback) entry.callback = true;
   // `enqueueOrder` ist selbst idempotent je (Ziel, Kennung) — die
   // Outbox-first-Ablage und ein Zeitablauf-Wiederaufruf legen kein Doppel an,
   // und der Zähler eines schon stehenden Eintrags bleibt stehen.
@@ -1119,6 +1130,21 @@ export function endPendingMessageTrying(roomId: string, msgId: string, until: nu
  * die Quittung trägt nur die `msgId`. Der entfernte Eintrag bringt seine
  * `groupId` mit; ohne ihn müsste sie im Paket mitreisen oder erraten werden.
  */
+/**
+ * 1827: „Zurücknehmen" of a request to call back — the text sending goes out of
+ * the queue for EVERY target it was parked for, so one not yet delivered never
+ * goes. Through the queue's own removal: the deletion note clears it on my
+ * other devices too. Returns how many orders went.
+ */
+export function withdrawTextSending(msgId: string): number {
+  let n = 0;
+  for (const target of targetsWithOrders()) {
+    if (!textOrders(target).some((o) => o.receipt === msgId)) continue;
+    n += removeOrders(target, [msgId]).length;
+  }
+  return n;
+}
+
 export function removePendingMessages(roomId: string, deliveredIds: string[]): PendingMessage[] {
   const target = targetOfRoom(roomId);
   if (!target) return [];

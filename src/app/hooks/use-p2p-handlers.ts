@@ -217,7 +217,7 @@ import type { SendRoom } from "@/app/lib/send-room";
 import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId, targetOfRoom } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
-import { clearedByFor, quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
+import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
   CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
@@ -694,6 +694,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         relatedTaskTitle: msg.relatedTaskTitle,
         // 3382y: a reply's quote; in a 1:1 chat a quote not of the sender is mine.
         replyTo: msg.reply ? replyFromWire(msg.reply, loadHistory(roomId), chat?.name ?? '', () => true, () => chat?.name ?? '') : undefined,
+        // 1827: a request to call back — shown as a pill, not a bubble.
+        ...(msg.callback ? { callbackRequest: true } : {}),
       }, 'direct');
       // Read the floor only now: a second message that arrived while the media
       // was stored is already in the history, so the times do not run backwards.
@@ -775,6 +777,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (chatId) {
         const lastMessageText = msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
           ? `📋 ${msg.relatedTaskTitle}: ${msg.text}`
+          : msg.callback
+          ? i18n.t('absence.callbackAsks')
           : msg.text;
         // The row shows the message's own time (`at`), not the arrival.
         updateChatLastMessage(chatId, lastMessageText, stored.at);
@@ -793,7 +797,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // identity contact), never by the page's knowledge of that peer.
             ? (chat.isGroup || chat.identityId ? chat.name : resolveSenderDisplayName(chat.id))
             : chatId;
-          const preview = msg.type === 'image' ? 'Bild'
+          // 1827: a request to call back notifies like a message, worded as what it is.
+          const callbackText = msg.callback ? i18n.t('absence.callbackTheirs', { name }) : null;
+          const preview = callbackText ? callbackText
+            : msg.type === 'image' ? 'Bild'
             : msg.type === 'file' ? (msg.fileName ?? 'Datei')
             : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
             ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
@@ -844,7 +851,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // full = Name + Vorschau. Vorher zeigte der Toast IMMER Name + Inhalt
           // und übersprang den Inhalt-Schalter (chat_preview).
           const toastText = previewLevel === 'full'
-            ? `${name}: ${preview}`
+            ? (callbackText ?? `${name}: ${preview}`)
             : previewLevel === 'sender'
             ? name
             : genericTitle;
@@ -1545,7 +1552,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // gesendet. Der Eintrag BLEIBT: er steht beim Absender als „nicht
             // zugestellt" und kann erneut gesendet werden (**P16**). Bis 1831
             // flog er hier still aus der Warteschlange.
-            if (tryingEnded(item.triesUntil)) {
+            // 1827: held while the recipient's absence lasts — the row says so
+            // (`expiry.absence`), and only towards that person.
+            if (tryingEndedFor(item.groupId ? 'group-message' : 'message', flushPeerId, item.triesUntil, item.attempts ?? 0)) {
               // Der Delta-Nachlieferer liest aus der Sende-Historie, nicht aus
               // dieser Warteschlange — ohne diese Zeile schickte er weiter.
               forgetContactSend(roomId, 'msg', item.msgId);
@@ -1663,7 +1672,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               { kind: 'message', roomId, receipt: item.msgId, unackedBefore: item.attempts ?? 0, via: 'queue' },
               (raum) => item.relatedTaskId
                 ? manager.sendTaskDiscussion(raum, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '', item.sentAt)
-                : manager.send(raum, item.text, item.msgId, item.sentAt, item.reply),
+                : manager.send(raum, item.text, item.msgId, item.sentAt, item.reply, item.callback),
             );
             // 2148b: the door's own spacing said not yet — the packet throttle above
             // was set a moment before the door's record; skip it, as the throttle would.
@@ -1733,7 +1742,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // SAMT BYTES. Diese Warteschlange IST der Byte-Speicher des
             // Nachsendens; bis hierher waren die Bytes am Deckel weg (1801t §6),
             // und „erneut senden" braucht sie (**P16**).
-            if (tryingEnded(f.triesUntil)) {
+            if (tryingEndedFor(f.groupId ? 'group-file' : 'file', filePeerId, f.triesUntil, f.attempts ?? 0)) {
               forgetContactSend(roomId, 'file', f.msgId);
               continue;
             }
@@ -1959,9 +1968,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       presence: (roomId) => manager.peerPresence(roomId),
       targetOfRoom,
       hasLiveItem: async (target, roomId, now) => {
-        if (loadOrders(target).some((o) => !tryingEnded(o.triesUntil, now))) return true;
+        // 1827: an entry held by the recipient's absence is still being tried.
+        const attemptsOf = (o: { attemptsBy?: Record<string, number> }) => Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
+        if (loadOrders(target).some((o) => !tryingEndedFor(knownKind(o.kind), target, o.triesUntil, attemptsOf(o), now))) return true;
         const files = await loadAllPendingFiles();
-        return files.some((f) => f.roomId === roomId && !tryingEnded(f.file.triesUntil, now));
+        return files.some((f) => f.roomId === roomId && !tryingEndedFor(f.file.groupId ? 'group-file' : 'file', target, f.file.triesUntil, f.file.attempts ?? 0, now));
       },
       nextWakeDueAt,
       knock: async (target) => {
@@ -4704,7 +4715,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         { kind: 'message', roomId, receipt: m.id, unackedBefore: null, via: 'delta' },
         (raum) => m.relatedTaskId
           ? manager.sendTaskDiscussion(raum, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '', sentAt)
-          : manager.send(raum, m.text, m.id, sentAt, parked?.reply ?? replyOfStored(m, loadHistory(canonical), meId)),
+          : manager.send(raum, m.text, m.id, sentAt, parked?.reply ?? replyOfStored(m, loadHistory(canonical), meId), parked?.callback ?? m.callbackRequest),
       );
       if (!ok) unmarkPacketSent(pkey);
       return ok ? 'sent' : 'failed';

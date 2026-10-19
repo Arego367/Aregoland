@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
-import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket } from "lucide-react";
+import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket, CalendarOff, Info } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY, setOwnDisplayName, clearOwnDisplayName } from "@/app/auth/identity";
@@ -41,6 +41,17 @@ import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "./StorageFailureNotice";
 import OwnProfilesSection from "./profile/OwnProfilesSection";
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
+import { AudienceRow, AudienceSheet } from "./AudiencePicker";
+import { summarizeAudience } from "@/app/lib/audience-summary";
+import {
+  ABSENCE_TEXT_MAX,
+  AUDIENCE_ALL,
+  formatAbsenceDate,
+  formatAbsenceDay,
+  newAbsenceId,
+  readOwnAbsences,
+  type OwnAbsence,
+} from "@/app/lib/contact-absence";
 
 
 interface SocialLink {
@@ -82,6 +93,8 @@ interface ProfileData {
   addresses: Address[];
   contactEntries: ContactEntry[];
   avatarBase64: string | null;
+  /** 1827: absences with their audiences (building block 0.1.110), saved with the profile. */
+  absences: OwnAbsence[];
 }
 
 /** Die drei Datums-Schalter, in der Reihenfolge Tag → Monat → Jahr. */
@@ -193,6 +206,7 @@ function defaultProfile(identity: { displayName: string } | null): ProfileData {
     addresses: [],
     contactEntries: [],
     avatarBase64: null,
+    absences: [],
   };
 }
 
@@ -246,6 +260,7 @@ function loadProfile(identity: { displayName: string } | null, t: (key: string) 
       // beide Stände und sind idempotent.
       merged.birthdayParts = readBirthdayParts(saved);
       merged.birthdayAgeUnits = readAgeUnits(saved);
+      merged.absences = readOwnAbsences(saved.absences);
       return merged;
     }
   } catch { /* ignore */ }
@@ -447,6 +462,36 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       ...prev,
       addresses: prev.addresses.filter((_, i) => i !== idx),
     }));
+  };
+
+  // 1827: absences — entries like the contact entries, form inline like the address form.
+  const [absenceForm, setAbsenceForm] = useState<{ idx: number | null; draft: OwnAbsence } | null>(null);
+  const [audienceOpen, setAudienceOpen] = useState(false);
+  const openAddAbsence = () => {
+    const today = todayIso;
+    setAbsenceForm({ idx: null, draft: { id: newAbsenceId(), from: today, until: today, text: "", audience: { ...AUDIENCE_ALL } } });
+  };
+  const openEditAbsence = (idx: number) => {
+    const a = profile.absences[idx];
+    if (a) setAbsenceForm({ idx, draft: { ...a, audience: { ...a.audience, lists: [...a.audience.lists], contacts: [...a.audience.contacts] } } });
+  };
+  const absenceDraft = absenceForm?.draft ?? null;
+  const absenceEndBeforeStart = !!absenceDraft && !!absenceDraft.from && !!absenceDraft.until && absenceDraft.until < absenceDraft.from;
+  const absenceComplete = !!absenceDraft && !!absenceDraft.from && !!absenceDraft.until && !absenceEndBeforeStart;
+  const updateAbsenceDraft = (patch: Partial<OwnAbsence>) => setAbsenceForm((f) => (f ? { ...f, draft: { ...f.draft, ...patch } } : f));
+  const saveAbsence = () => {
+    if (!absenceForm || !absenceComplete) return;
+    const clean: OwnAbsence = { ...absenceForm.draft, text: absenceForm.draft.text.trim().slice(0, ABSENCE_TEXT_MAX) };
+    setProfile(prev => {
+      const list = [...(prev.absences ?? [])];
+      if (absenceForm.idx !== null) list[absenceForm.idx] = clean;
+      else list.push(clean);
+      return { ...prev, absences: list };
+    });
+    setAbsenceForm(null);
+  };
+  const removeAbsence = (idx: number) => {
+    setProfile(prev => ({ ...prev, absences: (prev.absences ?? []).filter((_, i) => i !== idx) }));
   };
 
   // Contact entries
@@ -728,6 +773,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       addresses: (profile.addresses ?? []).filter(a => a.label.trim()),
       contactEntries: (profile.contactEntries ?? []).filter(c => c.value.trim()),
       avatarBase64: profile.avatarBase64 ?? null,
+      absences: profile.absences ?? [],
     };
     writeLocal(PROFILE_KEY, JSON.stringify(clean));
     // Also update displayName in identity
@@ -1762,6 +1808,113 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   </motion.div>
                 )}
               </AnimatePresence>
+            </div>
+
+            {/* 1827: Abwesenheit — last section, saved with the profile („Speichern"). */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1 flex items-center gap-2">
+                <CalendarOff size={14} aria-hidden="true" /> {t('absence.section')}
+              </h3>
+
+              {profile.absences.map((a, idx) => (
+                <div key={a.id} className="bg-surface border border-line rounded-xl p-3 flex items-center gap-3">
+                  <div className="shrink-0 w-9 h-9 rounded-lg bg-surface-2 flex items-center justify-center text-fg-muted">
+                    <CalendarOff size={16} aria-hidden="true" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm text-fg truncate">{formatAbsenceDay(a.from, i18n.language)} – {formatAbsenceDate(a.until, i18n.language)}</div>
+                    <div className="text-xs text-fg-muted truncate">{a.text ? `${a.text} · ` : ""}{summarizeAudience(a.audience, t)}</div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button variant="ghost" size="icon" onClick={() => openEditAbsence(idx)} aria-label={t('common.edit')}>
+                      <Pencil size={14} aria-hidden="true" />
+                    </Button>
+                    <Button variant="soft" tone="danger" size="icon" onClick={() => removeAbsence(idx)} aria-label={t('common.delete')}>
+                      <Trash2 size={14} aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+
+              {!absenceForm && (
+                <AddEntryButton label={t('absence.add')} onClick={openAddAbsence} />
+              )}
+
+              <AnimatePresence>
+                {absenceForm && absenceDraft && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-bold text-fg">
+                          {absenceForm.idx !== null ? t('absence.edit') : t('absence.add')}
+                        </h4>
+                        <button onClick={() => setAbsenceForm(null)} className="p-1 text-fg-muted hover:text-fg" aria-label={t('common.close')}>
+                          <X size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <TextField
+                          form="date"
+                          id="absence-from"
+                          value={absenceDraft.from}
+                          onChange={(v) => updateAbsenceDraft({ from: v })}
+                          label={t('absence.from')}
+                          className="flex-1"
+                        />
+                        <TextField
+                          form="date"
+                          id="absence-until"
+                          value={absenceDraft.until}
+                          onChange={(v) => updateAbsenceDraft({ until: v })}
+                          label={t('absence.until')}
+                          className="flex-1"
+                        />
+                      </div>
+                      {/* Always rendered, only the sentence is conditional (0.1.64). */}
+                      <InlineError>{absenceEndBeforeStart ? t('absence.errEnd') : null}</InlineError>
+                      {!absenceEndBeforeStart && absenceDraft.until && (
+                        <p className="text-[11px] text-fg-muted leading-relaxed">
+                          {t('absence.endHint', { d: formatAbsenceDay(absenceDraft.until, i18n.language) })}
+                        </p>
+                      )}
+
+                      <TextField
+                        value={absenceDraft.text}
+                        onChange={(v) => updateAbsenceDraft({ text: v })}
+                        label={t('absence.text')}
+                        placeholder={t('absence.textPlaceholder')}
+                        maxLength={ABSENCE_TEXT_MAX}
+                        size="sm"
+                      />
+
+                      <AudienceRow audience={absenceDraft.audience} onOpen={() => setAudienceOpen(true)} />
+
+                      <NoticeBox tone="accent" icon={<Info size={14} aria-hidden="true" />}>
+                        <p className="text-xs leading-relaxed">{t('absence.onlineHint')}</p>
+                      </NoticeBox>
+
+                      <Button onClick={saveAbsence} disabled={!absenceComplete} block>
+                        <Check size={16} aria-hidden="true" />
+                        {absenceForm.idx !== null ? t('absence.apply') : t('absence.add')}
+                      </Button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <AudienceSheet
+                open={audienceOpen && !!absenceDraft}
+                audience={absenceDraft?.audience ?? AUDIENCE_ALL}
+                onChange={(audience) => updateAbsenceDraft({ audience })}
+                onClose={() => setAudienceOpen(false)}
+                outsideNote={t('absence.audienceOutsideExpiry')}
+              />
             </div>
 
           </div>

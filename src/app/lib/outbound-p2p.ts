@@ -63,6 +63,7 @@ const RESTORE_DEADLINE: ExpiryRule = {
   ends: "deadline",
   afterMs: RESTORE_TTL_MS,
   quietAfter: null,
+  absence: { holds: "never", why: "A restore or resync order is a question between two devices about history, not a sending to an absent person; the absence holds only 1:1 text and file (1827)." },
   why: "The order lies for `RESTORE_TTL_MS` (seven days) and is then cleared when read. There is no receipt, so no run can be counted as unacknowledged.",
 };
 

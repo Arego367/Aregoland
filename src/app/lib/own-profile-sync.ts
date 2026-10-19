@@ -40,6 +40,7 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { IDENTITY_STORAGE_KEY as IDENTITY_KEY } from "@/app/auth/identity";
 import { markMyProfileDeleted, isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
+import { readOwnAbsences, type OwnAbsence } from "@/app/lib/contact-absence";
 
 export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
 /**
@@ -84,6 +85,8 @@ export interface OwnProfileSync {
   contactEntries: { type: string; label: string; value: string }[];
   avatarBase64: string | null;
   displayName: string;
+  /** 1827: my absences with their audiences — mine, so they travel whole to my own devices. */
+  absences: OwnAbsence[];
 }
 
 /** Baut den vollständigen Profil-Payload aus dem lokalen Speicher. */
@@ -118,6 +121,7 @@ function loadOwnProfile(): OwnProfileSync | null {
     contactEntries: Array.isArray(p.contactEntries) ? (p.contactEntries as OwnProfileSync["contactEntries"]) : [],
     avatarBase64: typeof p.avatarBase64 === "string" ? p.avatarBase64 : null,
     displayName,
+    absences: readOwnAbsences(p.absences),
   };
 }
 

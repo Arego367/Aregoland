@@ -116,6 +116,8 @@ export async function fanOutText(
   sentAt: number = Date.now(),
   /** 3382y: the quote of a reply — on the first send, in the parked order and on every resend. */
   reply?: WireReply,
+  /** 1827: a request to call back — the marker rides on the first send, the parked order and every resend. */
+  callback?: boolean,
 ): Promise<FanoutResult> {
   const wire: DeliveryWire = {
     // JEDE Ziel-Leitung anstoßen — auch die des bekannten Geräts. „Ohnehin
@@ -129,7 +131,7 @@ export async function fanOutText(
     // des Empfängers (`msg_ack` → onDeliveryAck) räumt den Eintrag; zuckt die
     // Verbindung direkt nach `send()` oder stirbt die App im Quittungs-Fenster,
     // liegt die Nachricht bereits sicher in der Queue.
-    park: (t) => savePendingMessage(t.roomId, msgId, text, undefined, undefined, sentAt, reply),
+    park: (t) => savePendingMessage(t.roomId, msgId, text, undefined, undefined, sentAt, reply, callback),
     // 1818 (Card 0.81): DIE GEGENSEITE VON `park` FÜR EIN ZURÜCKGEHALTENES
     // GERÄT. Gerufen nur, wenn der Anker BELEGT hat — die Nachricht liegt bei
     // diesem Menschen und geht über seinen eigenen Abgleich an seine übrigen
@@ -155,7 +157,7 @@ export async function fanOutText(
       else markPacketSent(packetKey(t.roomId, "msg", msgId));
     },
     send: async (t) => {
-      const ok = await manager.send(t.room, text, msgId, sentAt, reply);
+      const ok = await manager.send(t.room, text, msgId, sentAt, reply, callback);
       // 571 chat-Sonde: belegt „direkt P2P, nichts am Server" — nur die Tatsache,
       // niemals der Text (Inhaltsfreiheit, eiserne Regel).
       if (ok) logDiag("chat", "text sent (P2P direct)", `room=${shortId(t.roomId)}`);

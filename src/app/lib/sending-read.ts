@@ -21,7 +21,7 @@ import { readCirclePending, type CirclePendingEntry } from "@/app/lib/circle-rec
 import { loadOrdersOfFamily, targetOfRoom } from "@/app/lib/delivery-queue";
 import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes, type PendingFile } from "@/app/lib/chats";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { tryingEnded } from "@/app/lib/delivery-pipeline";
+import { heldTriesUntil, knownKind, tryingEnded, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import type { CalendarEvent } from "@/app/types";
 
 function earliest(a: number | null, b: number | null): number | null {
@@ -55,15 +55,20 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
     const list = orders.get(msgId);
     if (list) list.push(o); else orders.set(msgId, [o]);
   };
+  // 1827: the deadline the sender sees is the held one — a text or file to a
+  // contact whose absence I carry keeps its clock while the absence lasts.
+  const runs = (by: Record<string, number> | undefined) => Object.values(by ?? {}).reduce((a, b) => a + (b || 0), 0);
   for (const o of loadOrdersOfFamily("text")) {
-    if (wanted.has(o.receipt)) add(o.receipt, { target: o.target, triesUntil: o.triesUntil });
+    if (wanted.has(o.receipt)) add(o.receipt, { target: o.target, triesUntil: heldTriesUntil(knownKind(o.kind), o.target, o.triesUntil, runs(o.attemptsBy)) ?? undefined });
   }
   const files = new Map<string, PendingFile[]>();
+  const fileTargets = new Map<PendingFile, string>();
   for (const { roomId, file } of await loadAllPendingFiles()) {
     if (!wanted.has(file.msgId)) continue;
     const target = targetOfRoom(roomId);
     if (!target) continue;
-    add(file.msgId, { target, triesUntil: file.triesUntil });
+    fileTargets.set(file, target);
+    add(file.msgId, { target, triesUntil: heldTriesUntil(file.groupId ? "group-file" : "file", target, file.triesUntil, file.attempts ?? 0) ?? undefined });
     const list = files.get(file.msgId);
     if (list) list.push(file); else files.set(file.msgId, [file]);
   }
@@ -91,7 +96,10 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
     // The reason stands only where NOTHING could be sent again: every ended
     // file entry of this sending has lost its bytes. One entry that still has
     // them makes „send again" a real action.
-    const ended = (files.get(msgId) ?? []).filter((f) => tryingEnded(f.triesUntil, now));
+    const ended = (files.get(msgId) ?? []).filter((f) => {
+      const target = fileTargets.get(f);
+      return tryingEndedFor(f.groupId ? "group-file" : "file", target, f.triesUntil, f.attempts ?? 0, now);
+    });
     if (ended.length === 0) continue;
     const haveBytes = await Promise.all(ended.map((f) => pendingFileHasBytes(f)));
     if (haveBytes.every((b) => !b)) bytesGone.add(msgId);

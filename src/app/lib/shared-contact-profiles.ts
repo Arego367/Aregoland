@@ -23,6 +23,13 @@ import {
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { isBlocked } from "@/app/auth/contacts";
 import { loadContactCategories } from "@/app/lib/contact-categories";
+import { todayLocal } from "@/app/lib/calendar-grid";
+import {
+  absencesForRecipient,
+  readOwnAbsences,
+  sanitizeSharedAbsences,
+  type SharedAbsence,
+} from "@/app/lib/contact-absence";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
   isFieldVisibleTo,
@@ -117,6 +124,12 @@ export interface SharedProfileData {
    * „zurückgezogen": der Empfänger leert Name und Bild auch dort.
    */
   withheld?: ProfileVisField[];
+  /**
+   * 1827: the sender's absences this recipient may see (building block
+   * 0.1.110) — dates and text, never the audience. Missing = none for him;
+   * the snapshot replacement clears what he had (`saveSharedContactProfile`).
+   */
+  absences?: SharedAbsence[];
 }
 
 export interface StoredSharedProfile extends SharedProfileData {
@@ -159,6 +172,12 @@ export function saveSharedContactProfile(
     const clean = sanitizeSharedBirthday(core.birthday);
     if (clean) core.birthday = clean;
     else delete core.birthday;
+  }
+  // 1827: the absences come raw from the other device as well.
+  if (core.absences !== undefined) {
+    const clean = sanitizeSharedAbsences(core.absences);
+    if (clean) core.absences = clean;
+    else delete core.absences;
   }
   all[deviceId] = { ...core, updatedAt };
   // 1445: Der ehrliche Schreibweg meldet die Ablehnung selbst — der frühere
@@ -288,9 +307,41 @@ export function memberListMayCarryMyName(memberIds: readonly string[]): boolean 
  * (`useProfileBroadcast`), damit Zurückgezogenes beim Empfänger verschwindet.
  */
 export function profileAudienceSignature(contactIds: readonly string[]): string {
+  // 1827: which absences each contact gets belongs to „who sees what" as well —
+  // a list change that takes one away must reach him.
+  const own = loadOwnAbsencesRaw();
+  const today = todayLocal();
   return JSON.stringify(
-    [...contactIds].sort().map((id) => [id, [...profileFieldsVisibleTo({ kind: 'contact', deviceId: id })].sort()]),
+    [...contactIds].sort().map((id) => [
+      id,
+      [...profileFieldsVisibleTo({ kind: 'contact', deviceId: id })].sort(),
+      absencesFor({ kind: 'contact', deviceId: id }, own, today).map((a) => a.id).sort(),
+    ]),
   );
+}
+
+function loadOwnAbsencesRaw(): ReturnType<typeof readOwnAbsences> {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}') as { absences?: unknown };
+    return readOwnAbsences(p?.absences);
+  } catch { return []; }
+}
+
+/**
+ * 1827: the absences this recipient gets — none for a blocked one, the
+ * audience decides for everyone else (building block 0.1.110). Independent of
+ * „Persönliche Daten": who sees it is the absence's own question.
+ */
+function absencesFor(
+  recipient: ProfileShareRecipient,
+  own: ReturnType<typeof readOwnAbsences>,
+  today: string,
+): SharedAbsence[] {
+  if (own.length === 0) return [];
+  if (recipient.kind === 'contact' && (!recipient.deviceId || isBlocked(recipient.deviceId))) return [];
+  const stored = recipient.kind === 'contact' ? loadContactCategories()[recipient.deviceId] : undefined;
+  const categories = Array.isArray(stored) ? stored : NEW_CONTACT_CATEGORIES;
+  return absencesForRecipient(own, recipient.kind === 'contact' ? recipient.deviceId : '', categories, today);
 }
 
 /**
@@ -306,8 +357,11 @@ export function profileAudienceSignature(contactIds: readonly string[]): string 
  * Adresse, Kontaktdaten und Social Media trägt das geteilte Profil gar nicht.
  */
 export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedProfileData {
+  // 1827: the absences ride along in both forms — whoever may see one gets it
+  // whether or not he sees the name.
+  const absences = absencesFor(recipient, loadOwnAbsencesRaw(), todayLocal());
   if (!profileFieldsVisibleTo(recipient).has('personal')) {
-    return { withheld: ['personal'], avatarBase64: null };
+    return { withheld: ['personal'], avatarBase64: null, ...(absences.length ? { absences } : {}) };
   }
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}'); } catch { p = {}; }
@@ -355,6 +409,7 @@ export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedPro
   // Austausch bringt sie nach.
   const myAlId = normalizeAlId(localStorage.getItem(AL_ID_KEY));
   if (myAlId) out.alId = myAlId;
+  if (absences.length) out.absences = absences;
   return out;
 }
 

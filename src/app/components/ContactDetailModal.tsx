@@ -12,8 +12,10 @@ import {
 } from "@/app/components/ui/AppDialog";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink, Flag
+  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink, Flag, CalendarOff
 } from "lucide-react";
+import { useContactAbsence } from "@/app/hooks/use-contact-absence";
+import { formatAbsenceDay } from "@/app/lib/contact-absence";
 import ReportSheet from "@/app/components/ReportSheet";
 import { loadHistory } from "@/app/lib/chats";
 import { deriveRoomId } from "@/app/auth/share";
@@ -92,6 +94,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [groupHideCalls, setGroupHideCalls] = useState(false);
   // 63c: Vom-Kontakt-geteiltes Profil (Name/Bild/Status) — read-only Quelle für den oberen Bereich.
   const [sharedProfile, setSharedProfile] = useState<StoredSharedProfile | null>(null);
+  // 1827: the contact's absence, as a line under his status.
+  const { shown: contactAbsence } = useContactAbsence(contact && contact.type !== "group" ? contact.id : null);
   // 81: „Beim Kind einfügen" — vom Verwalter betreute Kinder (lokaler Cache, kein Extra-Signieren).
   const [managedChildren, setManagedChildren] = useState<CachedLinkedChild[]>([]);
   const trusted = useDeviceTrust();
@@ -492,6 +496,19 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     <p className="text-sm text-fg-muted mt-1 break-words w-full">{sharedStatus}</p>
                   ) : (
                     <p className="text-sm text-fg-muted italic mt-1">{t('contactDetail.noStatusShared')}</p>
+                  )}
+                  {/* 1827: his absence — a line under the status, before and during. */}
+                  {contactAbsence && (
+                    <div className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg text-start mt-2">
+                      <CalendarOff size={16} className="shrink-0 mt-0.5 text-fg-muted" aria-hidden="true" />
+                      <div className="flex-1 min-w-0">
+                        {t('absence.profileLine', {
+                          a: formatAbsenceDay(contactAbsence.absence.from, i18n.language),
+                          b: formatAbsenceDay(contactAbsence.absence.until, i18n.language),
+                        })}
+                        {contactAbsence.absence.text && <> <i className="text-fg-muted">„{contactAbsence.absence.text}“</i></>}
+                      </div>
+                    </div>
                   )}
                   {/* Support #74: geteilter Geburtstag / Alter (Spielerei). */}
                   {sharedProfile?.birthday && <BirthdayAge birthday={sharedProfile.birthday} />}

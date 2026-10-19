@@ -3193,7 +3193,7 @@ export default function App() {
    * `sentAt` — the message's own send moment (its `at`); it goes out as `at` and
    * stays with the parked entry for every resend (`message-time.ts`).
    */
-  const sendP2PMessage = useCallback(async (text: string, msgId: string, sentAt: number = Date.now(), reply?: WireReply): Promise<'delivered' | 'pending' | false> => {
+  const sendP2PMessage = useCallback(async (text: string, msgId: string, sentAt: number = Date.now(), reply?: WireReply, callback?: boolean): Promise<'delivered' | 'pending' | false> => {
     const data = activeChatDataRef.current;
     if (!data) return false;
     const me = identity ?? loadIdentity();
@@ -3271,9 +3271,10 @@ export default function App() {
     // identity — its id, its key, its line — to its peer (`peerId`).
     const speaker = data.identityId ? ownIdentityForRoom(roomId) : me;
     if (!speaker) return false;
+    // 1827: `callback` — a request to call back, 1:1 only (a circle has no such request).
     const { delivered } = await fanOutText(manager, speaker.deviceId, chatPeerId(data), text, msgId, {
       deviceId: speaker.deviceId, publicKeyJwk: speaker.publicKeyJwk, signingKey: getSigningKey(speaker),
-    }, sentAt, reply);
+    }, sentAt, reply, callback);
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
 
