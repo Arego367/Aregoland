@@ -1,0 +1,11 @@
+--- a/src/app/lib/page-report.ts	2026-10-19 09:06:54.295968857 +0200
++++ b/src/app/lib/page-report.ts	2026-10-19 09:06:54.302754226 +0200
+@@ -145,7 +145,7 @@
+  */
+ export async function verifyNodeProof(data: PageData): Promise<boolean | null> {
+   const p = data.node_proof;
+-  if (!p) return null;
++  if (!p) return false;
+   if (p.v !== 1 || typeof p.node_id !== "string" || typeof p.signature !== "string" || !p.key_jwk) return false;
+   try {
+     const { kty, crv, x, y } = p.key_jwk;

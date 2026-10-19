@@ -142,7 +142,7 @@ export default function PageReportSheet({ open, onClose, start }: PageReportShee
     const r = report();
     const saved = await savePageReport({
       report: r,
-      nodeOk: snapshot ? await verifyNodeProof(snapshot.data) : false,
+      nodeOk: snapshot ? await verifyNodeProof(snapshot.data) : null,
       reporter: { alId: loadAlId(), deviceId: loadIdentity()?.deviceId ?? null },
       device: [edition?.system ?? "Web", edition?.version].filter(Boolean).join(" · "),
     });

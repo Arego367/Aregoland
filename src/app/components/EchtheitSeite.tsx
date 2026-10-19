@@ -159,7 +159,9 @@ export default function EchtheitSeite() {
             <NoticeBox tone="accent" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
               <span className="text-sm">
                 <b>Echt und unverändert</b> seit {utcDay(result.since)}, {utcTime(result.since)} (UTC).
-                {result.host && (result.nodeOk
+                {result.host && (result.nodeOk === null
+                  ? ` Die Seite kam von ${result.host} ohne Unterschrift eines Knotens.`
+                  : result.nodeOk
                   ? ` Die Seite hat der Knoten ${result.host} ausgeliefert, seine Unterschrift stimmt.`
                   : ` Die Seite kam vom Knoten ${result.host}, seine Unterschrift stimmt nicht.`)}
               </span>

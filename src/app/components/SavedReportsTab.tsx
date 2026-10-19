@@ -314,7 +314,9 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                 : t("help.reportPageBereich", { name: rep.page.report.target.title ?? rep.page.report.target.id ?? "", house: rep.page.report.snapshot.house }))}
               {kv(t("help.reportHouse"), rep.target.alId, true)}
               {rep.page.report.snapshot.url && kv(t("help.reportAddress"), rep.page.report.snapshot.url + (rep.page.report.target.id ? `#${rep.page.report.target.id}` : ""), true)}
-              {rep.page.report.snapshot.host && kv(t("help.reportServedBy"), rep.page.nodeOk
+              {rep.page.report.snapshot.host && kv(t("help.reportServedBy"), rep.page.nodeOk === null
+                ? t("help.reportServedByNone", { host: rep.page.report.snapshot.host })
+                : rep.page.nodeOk
                 ? t("help.reportServedByOk", { host: rep.page.report.snapshot.host })
                 : t("help.reportServedByBad", { host: rep.page.report.snapshot.host }))}
               {rep.page.report.snapshot.host && kv(t("help.reportLooked"), `„${pageQuote(rep.page.report.snapshot.data, rep.page.report.target)}“`)}

@@ -139,11 +139,14 @@ function fromB64(b64: string): Uint8Array {
 /**
  * Does the node's signature over this page hold? Checked with the key the
  * answer names — which node that key belongs to the app knows from the house
- * (`node_id`); on the web the host is what names it.
+ * (`node_id`); on the web the host is what names it. `null` when the page
+ * carries NO signature at all — a page our server still serves (until 3400v)
+ * is unsigned, not forged, and must not read like one (3400bz).
  */
-export async function verifyNodeProof(data: PageData): Promise<boolean> {
+export async function verifyNodeProof(data: PageData): Promise<boolean | null> {
   const p = data.node_proof;
-  if (!p || p.v !== 1 || typeof p.node_id !== "string" || typeof p.signature !== "string" || !p.key_jwk) return false;
+  if (!p) return null;
+  if (p.v !== 1 || typeof p.node_id !== "string" || typeof p.signature !== "string" || !p.key_jwk) return false;
   try {
     const { kty, crv, x, y } = p.key_jwk;
     if (kty !== "EC" || crv !== "P-256" || !x || !y) return false;
@@ -325,7 +328,7 @@ export function pageReportLines(r: PageReport, extra: { fingerprint: string; sta
     `Gesehen: ${when(r.snapshot.seenAt)}`,
     `Gemeldet: ${r.target.kind === "house" ? "Das ganze Haus" : `Bereich „${r.target.title ?? r.target.id}“`}`,
     `Ausgeliefert von: Knoten ${r.snapshot.host}${r.snapshot.data.node_proof?.node_id ? ` (${r.snapshot.data.node_proof.node_id})` : ""}`,
-    `Unterschrift des Knotens: ${extra.nodeOk === null ? "nicht geprüft" : extra.nodeOk ? "geprüft, stimmt" : "stimmt nicht"}`,
+    `Unterschrift des Knotens: ${extra.nodeOk === null ? "keine – die Seite kam nicht von einem Knoten" : extra.nodeOk ? "geprüft, stimmt" : "stimmt nicht"}`,
     `Gründe: ${r.reasons.length ? r.reasons.map((x) => PAGE_REPORT_REASON_WORD[x]).join(", ") : "—"}`,
     `Notiz: ${r.note || "—"}`,
   ];

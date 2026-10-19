@@ -7512,6 +7512,7 @@
     "reportServedBy": "Ausgeliefert von",
     "reportServedByOk": "Knoten {{host}} · Unterschrift des Knotens geprüft",
     "reportServedByBad": "Knoten {{host}} · Unterschrift des Knotens stimmt nicht",
+    "reportServedByNone": "{{host}} · ohne Unterschrift – die Seite kam nicht von einem Knoten",
     "reportLooked": "So sah es aus",
     "reportCheckNow": "Jetzt prüfen",
     "reportChecking": "Wird geprüft …",

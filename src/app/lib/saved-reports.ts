@@ -76,8 +76,8 @@ export interface SavedReport {
 
 export interface SavedPageReport {
   report: PageReport;
-  /** Did the node's signature over the page hold when it was saved? */
-  nodeOk: boolean;
+  /** Did the node's signature over the page hold when it was saved? `null`: the page had none (3400bz). */
+  nodeOk: boolean | null;
 }
 
 interface ReportRow { id: string; meta: SealedBytes }
@@ -186,7 +186,7 @@ export async function saveReport(input: {
  */
 export async function savePageReport(input: {
   report: PageReport;
-  nodeOk: boolean;
+  nodeOk: boolean | null;
   reporter: { alId: string | null; deviceId: string | null };
   device: string;
 }): Promise<SavedReport> {
