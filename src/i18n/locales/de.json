@@ -8936,6 +8936,18 @@
             "receipt": "Partner bestätigt"
           }
         }
+      },
+      "calendar": {
+        "invite": {
+          "title": "Termin mit Partner",
+          "steps": {
+            "partner": "Partner wählen",
+            "invite": "Einladen",
+            "accepted": "Partner sagt zu",
+            "cancel": "Absagen",
+            "cancelSeen": "Partner sieht die Absage"
+          }
+        }
       }
     }
   },

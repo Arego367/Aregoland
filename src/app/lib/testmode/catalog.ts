@@ -9,6 +9,9 @@ import { apiUrl } from '@/app/lib/server-base';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { loadContacts } from '@/app/auth/contacts';
+import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
+import type { CalendarEvent } from '@/app/types';
+import type { ShareableName } from '@/app/lib/shareable-name';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -93,4 +96,62 @@ const picture: Scenario = {
   },
 };
 
-export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion, contacts, chatText, picture];
+/**
+ * 3461bm: an appointment with the partner as invitee — the partner's device
+ * accepts it, then it is called off and the partner confirms the cancel came.
+ * The own test appointment is gone again at the end.
+ */
+const calendarInvite: Scenario = {
+  id: 'calendar.invite',
+  category: 'calendar',
+  needs: [],
+  steps: ['partner', 'invite', 'accepted', 'cancel', 'cancelSeen'],
+  timeoutMs: 240_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const { identity } = getTestBridge();
+    const nonce = newNonce();
+    const id = `testlauf-${nonce}`;
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const ev: CalendarEvent = {
+      id,
+      title: testText('calendar.invite', nonce),
+      date: tomorrow,
+      startTime: '12:00',
+      duration: '30min',
+      reminder: 'none',
+      reminders: [],
+      color: 'blue',
+      organizerDeviceId: identity.deviceId,
+      invitees: [{ deviceId: p.deviceId, displayName: p.role as ShareableName, status: 'pending' }],
+      updatedAt: new Date().toISOString(),
+    } as CalendarEvent;
+    const removeOwn = () => saveCalendarEvents(loadCalendarEvents().filter((e) => e.id !== id));
+    try {
+      await ctx.step('invite', async () => {
+        saveCalendarEvents([...loadCalendarEvents(), ev]);
+        window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', { detail: { event: ev, inviteeDeviceIds: [p.deviceId] } }));
+      });
+      await ctx.step('accepted', () =>
+        waitFor(
+          () => loadCalendarEvents().find((e) => e.id === id)?.invitees?.[0]?.status === 'accepted',
+          ['aregoland-calendar-events-changed'],
+          90_000,
+          ctx.signal,
+          `${p.role} hat den Termin nicht angenommen`,
+        ));
+      await ctx.step('cancel', async () => {
+        window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
+          detail: { eventId: id, inviteeDeviceIds: [p.deviceId], origin: 'deleted', senderDeviceId: identity.deviceId, deletedAt: new Date().toISOString() },
+        }));
+        removeOwn();
+      });
+      await ctx.step('cancelSeen', () =>
+        waitFor(() => hasReceipt(p.deviceId, `${nonce}c`), CHAT_EVENTS, 90_000, ctx.signal, `${p.role} hat die Absage nicht bestätigt`));
+    } finally {
+      removeOwn();
+    }
+  },
+};
+
+export const SCENARIO_CATALOG: readonly Scenario[] = [serverVersion, contacts, chatText, picture, calendarInvite];

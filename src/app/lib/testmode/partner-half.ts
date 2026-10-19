@@ -5,15 +5,19 @@
  *   * a contact request from a partner device → accepted;
  *   * a test text `[Testlauf] <scenario> <nonce>` from a partner, or a test
  *     picture `testlauf-<scenario>-<nonce>.png` (3461bl) → answered with
- *     `[Testlauf-Quittung] <nonce>`, once per nonce.
+ *     `[Testlauf-Quittung] <nonce>`, once per nonce;
+ *   * an invitation from a partner whose title is a test text (3461bm) →
+ *     accepted; once it is called off → the receipt `<nonce>c`.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
+import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
 import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
+const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
 
 let running = false;
 const answered = new Set<string>();
@@ -49,20 +53,42 @@ async function answerTexts(): Promise<void> {
   }
 }
 
+async function answerInvitations(): Promise<void> {
+  const ids = await partnerIds();
+  for (const inv of loadInvitations()) {
+    if (!ids.has(inv.organizerDeviceId)) continue;
+    const t = readTestText(inv.title);
+    if (!t) continue;
+    if (inv.revoked) {
+      const key = `${t.nonce}c`;
+      if (answered.has(key)) continue;
+      answered.add(key);
+      await sendText(inv.organizerDeviceId, receiptText(key)).catch(() => answered.delete(key));
+    } else if (!answered.has(`${t.nonce}a`)) {
+      answered.add(`${t.nonce}a`);
+      if (!answerInvitation(inv.eventId, 'accepted')) answered.delete(`${t.nonce}a`);
+    }
+  }
+}
+
 export function startPartnerHalf(): () => void {
   if (running) return () => {};
   running = true;
   const onRequests = () => { void acceptRequests(); };
   const onChats = () => { void answerTexts(); };
+  const onInvitations = () => { void answerInvitations(); };
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);
   window.addEventListener(CHATS_CHANGED_EVENT, onChats);
-  const tick = setInterval(() => { onRequests(); onChats(); }, 30_000);
+  window.addEventListener(INVITATIONS_EVENT, onInvitations);
+  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); }, 30_000);
   onRequests();
   onChats();
+  onInvitations();
   return () => {
     running = false;
     clearInterval(tick);
     window.removeEventListener(CONTACT_REQUESTS_EVENT, onRequests);
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
+    window.removeEventListener(INVITATIONS_EVENT, onInvitations);
   };
 }
