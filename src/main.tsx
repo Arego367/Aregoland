@@ -9,6 +9,7 @@
 // Tauri-Hülle) — der Umweg kostet dort nichts Messbares. Der statische
 // Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
+import { isPlaygroundHost } from "./app/lib/playground-host";
 import { RESTORE_FAILURE_TEXT, holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
 import { claimAppInstance } from "./app/lib/app-instance";
@@ -83,7 +84,11 @@ async function bootOnStore(): Promise<void> {
   // fresh header over the mirror's — the next start then found "something
   // there", restored nothing and swept the old mirror away. The mirror still
   // holds everything; the retry reloads and tries the restore again.
-  if (window.__aregolandRestoreFailed) {
+  // 3461cq: the test world's store is its own and starts empty — a failed
+  // restore there has nothing of a person's to protect, and stopping would
+  // leave a test device stuck without a way back. It starts; the mirror stays
+  // off this session, and the scenario `connection.native-store` reports why.
+  if (window.__aregolandRestoreFailed && !isPlaygroundHost()) {
     const { showBootReason } = await import("./app/lib/boot-splash");
     showBootReason({
       title: RESTORE_FAILURE_TEXT.title,

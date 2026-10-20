@@ -13,6 +13,7 @@ import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-event
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
+import { isTauri } from '@/app/lib/tauri-bridge';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -216,8 +217,40 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
   };
 }
 
+/**
+ * 3461cq: in an app shell, the test world's page reaches the shell's own app
+ * store (the IPC through the test-world capability). Reports the boot
+ * restore's failure text and the command's own error, so a refusal is read
+ * in the KZ, not guessed. In the browser there is no shell store: green.
+ */
+const nativeStore: Scenario = {
+  id: 'connection.native-store',
+  category: 'connection',
+  needs: [],
+  sections: ['0.130'],
+  steps: ['boot', 'list', 'write', 'read'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    if (!isTauri()) return;
+    await ctx.step('boot', async () => {
+      const w = window as unknown as { __aregolandRestoreFailed?: boolean; __aregolandRestoreError?: string };
+      if (w.__aregolandRestoreFailed) throw new Error(`Rückholung beim Start: ${w.__aregolandRestoreError ?? 'ohne Text'}`);
+    });
+    const { invoke } = await import('@tauri-apps/api/core');
+    await ctx.step('list', () => invoke('app_storage_list', { prefix: '' }));
+    const probe = `testlauf/probe-${Date.now()}`;
+    await ctx.step('write', () => invoke('app_storage_write', { storageKey: probe, dataB64: btoa('ok'), append: false }));
+    await ctx.step('read', async () => {
+      const got = await invoke<string | null>('app_storage_read', { storageKey: probe, offset: 0, maxLen: 16 });
+      await invoke('app_storage_delete', { storageKey: probe }).catch(() => {});
+      if (got !== btoa('ok')) throw new Error(`gelesen: ${String(got)}`);
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
+  nativeStore,
   contacts,
   chatText,
   picture,

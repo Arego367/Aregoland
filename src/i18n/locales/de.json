@@ -8932,6 +8932,15 @@
             "request": "Kontakt anfragen",
             "mutual": "Partner nimmt an"
           }
+        },
+        "native-store": {
+          "title": "Gerätespeicher der App",
+          "steps": {
+            "boot": "Start ohne Rückholungs-Fehler",
+            "list": "Speicher auflisten",
+            "write": "Probe schreiben",
+            "read": "Probe lesen"
+          }
         }
       },
       "chat": {

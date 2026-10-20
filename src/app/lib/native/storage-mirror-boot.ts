@@ -39,6 +39,8 @@ const CHUNK_BYTES = 256 * 1024;
 declare global {
   interface Window {
     __aregolandRestoreFailed?: boolean;
+    /** 3461cq: what the failed restore threw — read by the test mode's scenario `connection.native-store`. */
+    __aregolandRestoreError?: string;
   }
 }
 
@@ -191,10 +193,11 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
     if (window.__aregolandRestoreFailed) {
       for (const key of written) dropLocal(key);
     }
-  } catch {
+  } catch (err) {
     // Rückholung gescheitert (IPC/Lese-Fehler): Spiegel diese Sitzung nicht
     // anfassen, damit der alte Stand für den nächsten Versuch erhalten bleibt.
     window.__aregolandRestoreFailed = true;
+    window.__aregolandRestoreError = String((err as Error)?.message ?? err).slice(0, 300);
   }
 }
 
