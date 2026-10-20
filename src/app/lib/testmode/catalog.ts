@@ -20,7 +20,7 @@ import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
-import { armedForIncomingCall, busyNonce, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { getShellInfo, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
@@ -258,7 +258,8 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
           for (;;) {
             // 3483bt: nor while a call still runs here (a partner's, being talked or hung up).
-            if (!armedForIncomingCall() && !calls.inCall()) {
+            // 3489: nor while the app is in the background — no microphone there on iOS.
+            if (!armedForIncomingCall() && !calls.inCall() && !pageHidden()) {
               const nonce = newNonce();
               setOwnCall('announcing', p.deviceId);
               await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
@@ -268,7 +269,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
               setOwnCall(null);
             }
-            if (Date.now() > giveUp) throw new Error(`${p.role} oder dieses Gerät war ${Math.round(CALL_BUSY_WAIT_MS / 60_000)} min lang selbst im Anruf`);
+            if (Date.now() > giveUp) throw new Error(`${p.role} oder dieses Gerät war ${Math.round(CALL_BUSY_WAIT_MS / 60_000)} min lang selbst im Anruf oder im Hintergrund`);
             await pause(15_000 + Math.random() * 30_000, ctx.signal);
           }
         });

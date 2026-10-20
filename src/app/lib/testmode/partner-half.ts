@@ -102,8 +102,17 @@ export function armedForIncomingCall(now = Date.now()): boolean {
 }
 
 /**
- * Must the announcement of `from` be answered „busy“? Yes while this device
- * calls, while another partner's call is due here, and while it waits for the
+ * 3489: is this page in the background? iOS holds getUserMedia there until
+ * the app is in front again — a call started or taken then never comes up
+ * (the caller's own start hangs, the callee rings out unanswered).
+ */
+export function pageHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+/**
+ * Must the announcement of `from` be answered „busy“? Yes while the page is
+ * in the background (3489), while this device calls, while another partner's call is due here, and while it waits for the
  * answer to its own announcement — except when that went to `from` itself:
  * both announced at once, then the lower device id calls first and the other
  * takes the call.
@@ -115,8 +124,9 @@ export function callBusy(o: {
   from: string;
   armed: Iterable<[string, { until: number }]>;
   now: number;
+  hidden?: boolean;
 }): boolean {
-  if (o.own === 'calling') return true;
+  if (o.hidden || o.own === 'calling') return true;
   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
   if (o.own !== 'announcing') return false;
   return o.target !== o.from || o.myId < o.from;
@@ -159,7 +169,7 @@ async function answerTexts(): Promise<void> {
       answered.add(t.nonce);
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now() })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden() })) {
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
           continue;
         }

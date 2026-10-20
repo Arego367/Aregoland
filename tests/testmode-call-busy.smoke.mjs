@@ -1,7 +1,7 @@
 // Check run: two test devices whose call scenarios meet never call each other
 // at the same moment (3483). The partner half answers an announced call
 // „busy“ (`<nonce>b`) while its own device calls, while another partner's call
-// is due here, while it waits for its own partner's answer, and — when two
+// is due here, while its page is in the background (3489), while it waits for its own partner's answer, and — when two
 // announce to each other at once — on the lower id, which then calls first.
 //
 // Runs as:  npx tsx tests/testmode-call-busy.smoke.mjs
@@ -47,6 +47,14 @@ ok(aBusy && !bBusy, 'both announcing to each other → the lower id says busy an
 ok(ask({ own: 'announcing', target: 'other', myId: 'z' }), 'waiting for another partner’s answer → busy, whatever the ids');
 // 3483au: between two tries a device is no longer „announcing“, so a ring of devices asking each other does not lock up.
 ok(!ask({ own: null, target: null }), 'waiting to ask again → takes the call [core]');
+// 3489: in the background (iOS holds getUserMedia there) a test call is neither taken nor started.
+ok(ask({ hidden: true }), 'page in the background → busy, the caller asks again later [core]');
+ok(!ask({ hidden: false }), 'page in front → takes the call');
+const { pageHidden } = await import('../src/app/lib/testmode/partner-half.ts');
+globalThis.document.visibilityState = 'hidden';
+ok(pageHidden(), 'a hidden page is read as hidden [core]');
+globalThis.document.visibilityState = 'visible';
+ok(!pageHidden(), 'a visible page is not');
 ok(busyNonce('abcd1234') === 'abcd1234b', 'the busy receipt is the nonce with „b“');
 
 // 3483bg: the partner half hangs up once the call RUNS here (and again until it is gone),
