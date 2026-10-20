@@ -69,6 +69,32 @@ enum DebugProbe {
             };
         });
     } catch (e) { r.idbBlob = 'threw: ' + e; }
+    // 3435o: can IndexedDB keep a non-extractable CryptoKey here? (the media at-rest and cloud master keys live so)
+    try {
+        const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        r.idbCryptoKey = await new Promise((done) => {
+            const open = indexedDB.open('kz-probe-3435o', 1);
+            open.onupgradeneeded = () => open.result.createObjectStore('s');
+            open.onerror = () => done('open failed: ' + (open.error && open.error.message));
+            open.onsuccess = () => {
+                const db = open.result;
+                const tx = db.transaction('s', 'readwrite');
+                try { tx.objectStore('s').put(key, 'k'); } catch (e) { done('put threw: ' + e); return; }
+                tx.onabort = () => done('aborted: ' + (tx.error && tx.error.message));
+                tx.oncomplete = () => {
+                    const get = db.transaction('s').objectStore('s').get('k');
+                    get.onsuccess = async () => {
+                        try {
+                            const iv = new Uint8Array(12);
+                            await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, get.result, new Uint8Array([1]));
+                            done('ok');
+                        } catch (e) { done('read back unusable: ' + e); }
+                    };
+                    get.onerror = () => done('get failed');
+                };
+            };
+        });
+    } catch (e) { r.idbCryptoKey = 'threw: ' + e; }
     try {
         r.shell = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|shell_info', {});
         if (r.shell && 'voipToken' in r.shell) r.shell.voipToken = !!r.shell.voipToken; // present or not — never the token

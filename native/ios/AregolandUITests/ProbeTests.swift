@@ -27,5 +27,7 @@ final class ProbeTests: XCTestCase {
         XCTAssertEqual(r["aesgcm"] as? Bool, true, "WebCrypto AES-GCM failed")
         XCTAssertEqual(r["ecdh"] as? Bool, true, "WebCrypto ECDH failed")
         XCTAssertEqual(r["inlineScriptRan"] as? Bool, false, "the CSP let an inline script run")
+        // 3435o: the media at-rest and cloud master keys live in IndexedDB as CryptoKeys
+        XCTAssertEqual(r["idbCryptoKey"] as? String, "ok", "IndexedDB cannot keep a CryptoKey")
     }
 }
