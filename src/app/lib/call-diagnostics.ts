@@ -216,6 +216,19 @@ export function callDiagnosticsCount(since = 0): number {
 
 
 /**
+ * 3483: the call's own steps since `since` in one short line — for a red test
+ * scenario (testmode/catalog.ts), so its error says how far the call got (did
+ * it ring at the other end, was it taken, did the line come up). Phases only,
+ * as everything here; the local ICE candidates are left out.
+ */
+export function callDiagnosticsTrail(since: number): string {
+  return buffer
+    .filter((e) => e.t >= since && !e.ev.startsWith("ICE-Kandidat"))
+    .map((e) => (e.d ? `${e.ev}: ${e.d}` : e.ev))
+    .join(" › ");
+}
+
+/**
  * Den Mitschnitt als teilbaren Text bauen — mit Versions-/Plattform-Kopf, damit
  * wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät fährt.
  */

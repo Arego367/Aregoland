@@ -16,6 +16,7 @@ import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-event
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
+import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth } from '@/app/lib/account-truth';
@@ -190,6 +191,21 @@ const calendarInvite: Scenario = {
  * call log shows an outgoing call that was talked. `reject`: the partner
  * declines — the caller hears it as `aregoland-call-rejected-by-peer`.
  */
+/**
+ * 3483: a red call names how far it got — the caller's own call steps since it
+ * dialled (call-diagnostics.ts), e.g. whether the other end confirmed ringing.
+ * Without that „hat nicht angenommen“ could be a call that never arrived, one
+ * not taken, or one taken whose line never came up.
+ */
+async function withCallTrail(since: number, wait: Promise<void>): Promise<void> {
+  try {
+    await wait;
+  } catch (e) {
+    const trail = callDiagnosticsTrail(since);
+    throw new Error(`${e instanceof Error ? e.message : String(e)} — Anrufer: ${trail || 'keine Anruf-Schritte aufgezeichnet'}`);
+  }
+}
+
 function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Scenario {
   const id = type === 'video' ? `calls.video-${answer}` : `calls.${answer}`;
   return {
@@ -219,17 +235,17 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
           if (!calls.start(p.deviceId, type)) throw new Error(`${p.role} ist kein Kontakt`);
         });
         if (answer === 'accept') {
-          await ctx.step('talked', () =>
+          await ctx.step('talked', () => withCallTrail(since,
             waitFor(
               () => loadCallLog().some((c) => c.contactId === p.deviceId && c.direction === 'outgoing' && c.timestamp >= since - 5_000 && (c.durationSeconds ?? 0) > 0),
               ['aregoland-call-logged'],
               90_000,
               ctx.signal,
               `${p.role} hat nicht angenommen oder das Gespräch kam nicht zustande`,
-            ));
+            )));
         } else {
-          await ctx.step('declined', () =>
-            waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`));
+          await ctx.step('declined', () => withCallTrail(since,
+            waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`)));
         }
       } finally {
         window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);
