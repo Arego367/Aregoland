@@ -190,13 +190,9 @@ try {
   assertEq(r5c.json?.error, 'issuer_is_storage_device', '5c Fehler');
 
   console.log('--- 6) 2941e: nur B selbst liest den Briefkasten ---');
-  // 3004d: the bare old query (device_id only, what the live app sends) is
-  // answered again until live carries 0eb48888 — a removed device must lock.
   const r6 = await post('/identity/revocation-check', { device_id: B.id });
-  assertEq(r6.status, 200, '6 alte Form (3004d)');
-  assertEq(r6.json?.revocation?.action ?? null, 'revoke', '6 alte Form: Flag');
-  const r6t = await post('/identity/revocation-check', { device_id: B.id, timestamp: Date.now(), signature: 'AAAA' });
-  assertEq(r6t.status, 401, '6 kaputter Nachweis bleibt 401');
+  assertEq(r6.status, 401, '6 ohne Nachweis');
+  assertEq('revocation' in (r6.json ?? {}), false, '6 kein Flag in der Antwort');
   const forgedCheck = await signSelf(S, 'device-revocation-check');
   forgedCheck.device_id = B.id;
   assertEq((await post('/identity/revocation-check', forgedCheck)).status, 401, '6 fremde Signatur');
