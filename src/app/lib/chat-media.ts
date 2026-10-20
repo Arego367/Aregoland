@@ -27,6 +27,7 @@ import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
 import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
+import { logDiag } from "@/app/lib/diagnostics";
 import { sealText, openText, sealBlob, openBlob, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys, readLocal } from "@/app/lib/local-store";
 
@@ -599,6 +600,19 @@ interface MediaCarrier {
 }
 
 /**
+ * 3435l: a medium the store refused stays at its message and is never parked
+ * for resending — so the refusal is written to the „Chat-Versand" probe,
+ * by its error name and message only (no file name, no content). The Mac app
+ * refused every medium in the filehost run and nothing said why.
+ */
+function noteStoreRefused(err: unknown): void {
+  const e = err as { name?: unknown; message?: unknown } | null;
+  const name = typeof e?.name === "string" ? e.name : typeof err;
+  const message = typeof e?.message === "string" ? e.message.slice(0, 160) : "";
+  logDiag("chat", "media store refused", message ? `${name}: ${message}` : name);
+}
+
+/**
  * Nimmt die Bytes aus der Nachricht und legt sie in den Medien-Speicher — zurück
  * kommt dieselbe Nachricht, die statt `fileData` nur noch `mediaId` trägt.
  *
@@ -636,7 +650,8 @@ export async function externalizeMedia<T extends MediaCarrier>(
         blob: msg.fileBlob,
         mime: msg.fileMime ?? msg.fileBlob.type,
       });
-    } catch {
+    } catch (err) {
+      noteStoreRefused(err);
       return msg; // Bytes bleiben am Blob hängen — der Aufrufer entscheidet
     }
     const out = { ...msg, mediaId: id };
@@ -656,7 +671,8 @@ export async function externalizeMedia<T extends MediaCarrier>(
       dataUrl,
       storedAt: new Date().toISOString(),
     });
-  } catch {
+  } catch (err) {
+    noteStoreRefused(err);
     return msg; // Bytes bleiben in der Nachricht — wie vor der Trennung
   }
   const out = { ...msg, mediaId: id };
@@ -701,7 +717,8 @@ export async function internalizeMedia<T extends MediaCarrier>(
         blob: msg.fileBlob,
         mime: msg.fileMime ?? msg.fileBlob.type,
       });
-    } catch {
+    } catch (err) {
+      noteStoreRefused(err);
       return msg;
     }
     const out = { ...msg };
@@ -720,7 +737,8 @@ export async function internalizeMedia<T extends MediaCarrier>(
         : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`,
       storedAt: new Date().toISOString(),
     });
-  } catch {
+  } catch (err) {
+    noteStoreRefused(err);
     return msg; // Bytes bleiben in der Nachricht — wie vor der Trennung
   }
   const out = { ...msg };

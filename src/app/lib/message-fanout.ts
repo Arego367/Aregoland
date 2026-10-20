@@ -221,7 +221,13 @@ export async function fanOutFile(
   // `clearedBy: "ack-if-acknowledged"`: vorgemerkt wird für jede Gegenseite,
   // und für den alten Client räumt die Tür nach gelungenem Senden (`unpark`).
   // Dies ist die Antwort auf die Frage, welche von beiden ein Ziel ist.
-  const acknowledges = (t: DeliveryTarget) => !!queued && manager.peerSupportsDelivery(t.roomId);
+  // 3435l: an answer about the TARGET only. It used to be `!!queued && …`: a
+  // file that could not be parked (the media store refused it, so no
+  // `mediaId`) then counted as „this peer does not acknowledge files" — the
+  // probe blamed an older peer, no receipt was awaited, and the sent file
+  // never turned „zugestellt" although the peer acknowledged it (Mac → iPhone,
+  // 0 of 2). Whether anything is parked is `park`'s answer, not this one.
+  const acknowledges = (t: DeliveryTarget) => manager.peerSupportsDelivery(t.roomId);
 
   const wire: DeliveryWire = {
     // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.
