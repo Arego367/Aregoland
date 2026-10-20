@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import TestRolePickScreen from "./TestRolePickScreen";
 import TestRunScreen from "./TestRunScreen";
 import { initTestWorld } from "@/app/lib/testmode/test-world";
-import { heldRole, isRunScreenOpen, isTestMode, rememberRole, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
+import { forgetLostRole, heldRole, isRunScreenOpen, isTestMode, rememberRole, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
+import { checkHeldRole } from "@/app/lib/testmode/roles-api";
 import { startTestRun } from "@/app/lib/testmode/test-run";
 import { applyArrivingCopy } from "@/app/lib/testmode/world-switch";
 import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
@@ -12,7 +13,10 @@ import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
  * once the account stands and the welcome is through: no role yet → the role
  * pick; a role → the run starts (and keeps running behind every screen), and
  * the screen „Testlauf" opens — at start, and again from Band 0's
- * „Testlauf ansehen".
+ * „Testlauf ansehen". Before the run starts the device asks the test server
+ * whether it still holds its role (3461dz); a role the server freed is
+ * forgotten here and the role pick comes again, a role the server gives this
+ * account instead is taken over. No answer → the run starts as before.
  */
 export default function TestModeHost({ ready, navigateTo }: {
   ready: boolean;
@@ -32,11 +36,21 @@ export default function TestModeHost({ ready, navigateTo }: {
   const openedAtStart = useRef(false);
   useEffect(() => {
     if (!on || !ready || !role) return;
-    void startTestRun(role);
-    // 3461g: this device answers the other roles' scenarios as long as it holds a role.
-    startPartnerHalf();
-    // A device that holds its role opens on the test run (it is read from a distance).
-    if (!openedAtStart.current) { openedAtStart.current = true; setRunScreenOpen(true); }
+    let cancelled = false;
+    void checkHeldRole(role).then((check) => {
+      if (cancelled) return;
+      if (check.state === "lost") {
+        if (check.holds) rememberRole(check.holds);
+        else forgetLostRole(role);
+        return;
+      }
+      void startTestRun(role);
+      // 3461g: this device answers the other roles' scenarios as long as it holds a role.
+      startPartnerHalf();
+      // A device that holds its role opens on the test run (it is read from a distance).
+      if (!openedAtStart.current) { openedAtStart.current = true; setRunScreenOpen(true); }
+    });
+    return () => { cancelled = true; };
   }, [on, ready, role]);
 
   if (!on || !ready) return null;

@@ -10,6 +10,8 @@ import TestRunScreen from '@/app/components/testmode/TestRunScreen';
 import TestModeSwitchCard from '@/app/components/testmode/TestModeSwitchCard';
 import { startTestRun, stopTestRun } from '@/app/lib/testmode/test-run';
 import { setSessionToken } from '@/app/auth/session-token';
+import { checkHeldRole } from '@/app/lib/testmode/roles-api';
+import { forgetLostRole } from '@/app/lib/testmode/test-mode-state';
 
 let root: Root | null = null;
 
@@ -36,6 +38,18 @@ export async function mountRolePick(): Promise<void> {
     onTaken: (r: string) => { (window as unknown as { __taken: string[] }).__taken.push(r); },
   }));
   await new Promise((r) => setTimeout(r, 300));
+}
+
+/** 3461dz: what TestModeHost does at start — ask the server, forget a freed role, show the pick. */
+export async function checkRoleAndPick(role: string): Promise<string> {
+  await i18n.changeLanguage('de');
+  setSessionToken('test-session');
+  const check = await checkHeldRole(role);
+  if (check.state === 'lost' && !check.holds) {
+    forgetLostRole(role);
+    await mountRolePick();
+  }
+  return check.state + (check.holds ? `:${check.holds}` : '');
 }
 
 export async function mountSwitchCard(child = false): Promise<void> {

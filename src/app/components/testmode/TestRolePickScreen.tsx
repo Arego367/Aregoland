@@ -4,9 +4,11 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import ActionRow from "../ActionRow";
 import Button from "../Button";
 import InlineError from "../InlineError";
+import NoticeBox from "../NoticeBox";
 import TestBackRow from "./TestBackRow";
 import { fetchRoles, takeRoleOnServer, type TestRole } from "@/app/lib/testmode/roles-api";
 import { getOwnDeviceName } from "@/app/auth/identity";
+import { roleLostAtStart } from "@/app/lib/testmode/test-mode-state";
 
 const noop = () => {};
 
@@ -40,6 +42,7 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
     setError(t(r.outcome === "no_session" ? "testmode.role.noSession" : "testmode.role.takeFailed"));
   };
 
+  const lost = roleLostAtStart();
   const name = (r: TestRole) => t(`testmode.role.names.${r.role}`, { defaultValue: r.label });
 
   return (
@@ -55,6 +58,11 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
         <div className="space-y-3 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t("testmode.role.intro")}</p>
+          {lost && (
+            <NoticeBox tone="warning">
+              {t("testmode.role.lostAtStart", { role: t(`testmode.role.names.${lost}`, { defaultValue: lost }) })}
+            </NoticeBox>
+          )}
           {loadFailed && (
             <div className="space-y-2">
               <InlineError>{t("testmode.role.loadFailed")}</InlineError>

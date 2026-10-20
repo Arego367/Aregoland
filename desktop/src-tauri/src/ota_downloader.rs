@@ -180,7 +180,13 @@ pub fn staged_version(app: &tauri::AppHandle) -> Option<String> {
         return (!v.is_empty()).then(|| v.to_string());
     }
     let base = app.path().app_local_data_dir().ok()?.join(OTA_DIR);
-    let v = active_version(&base);
+    // 3461dz: the same choice as `OtaAssets::setup`, or the frontend would
+    // restart again and again for a bundle that never serves.
+    let v = if ota_serves(&base) {
+        active_version(&base)
+    } else {
+        env!("CONTENT_BASELINE_COMMIT").to_string()
+    };
     if v.is_empty() {
         None
     } else {
@@ -272,11 +278,32 @@ fn is_newer_than_floor(signed_at: u64, floor: u64) -> bool {
 /// The anti-rollback floor: the recorded signing time of the last activated
 /// bundle, never below the embedded bundle's commit time minus the slack.
 fn rollback_floor(base: &Path) -> u64 {
-    let recorded = std::fs::read_to_string(base.join(FLOOR_FILE))
+    recorded_floor(base).max(baseline_floor(env!("CONTENT_BASELINE_EPOCH")))
+}
+
+/// The signing time of the last activated OTA bundle (0 = none recorded).
+fn recorded_floor(base: &Path) -> u64 {
+    std::fs::read_to_string(base.join(FLOOR_FILE))
         .ok()
         .and_then(|t| t.trim().parse::<u64>().ok())
-        .unwrap_or(0);
-    recorded.max(baseline_floor(env!("CONTENT_BASELINE_EPOCH")))
+        .unwrap_or(0)
+}
+
+/// 3461dz — does the active OTA bundle serve, or is the embedded one newer?
+/// A shell installed over an older install found that install's OTA bundle
+/// and served it (the Linux VM ran 16.10's 50f459fe under the 20.10 release,
+/// without the test-world switch and with the folder picker of before 3202ax).
+/// The OTA bundle serves only when it was signed after the embedded bundle's
+/// commit time; otherwise the embedded bundle does, until a newer one arrives.
+pub(crate) fn ota_serves(base: &Path) -> bool {
+    signed_after_embedded(recorded_floor(base), env!("CONTENT_BASELINE_EPOCH"))
+}
+
+fn signed_after_embedded(signed_at: u64, embedded_epoch: &str) -> bool {
+    match embedded_epoch.trim().parse::<u64>() {
+        Ok(epoch) if epoch > 0 => signed_at > epoch,
+        _ => true,
+    }
 }
 
 fn baseline_floor(epoch: &str) -> u64 {
@@ -720,6 +747,22 @@ mod tests {
         assert_eq!(baseline_floor("1784223253"), 1784223253 - BASELINE_SLACK_SECS);
         assert_eq!(baseline_floor(""), 0);
         assert_eq!(baseline_floor("10"), 0);
+    }
+
+    #[test]
+    fn embedded_bundle_wins_over_an_older_ota_bundle() {
+        // 3461dz: signed before the embedded commit → the embedded serves.
+        assert!(!signed_after_embedded(1_760_000_000, "1760900000"));
+        assert!(!signed_after_embedded(1_760_900_000, "1760900000"));
+        assert!(signed_after_embedded(1_760_900_001, "1760900000"));
+        // No recorded signing time (an install before 2912y) → embedded.
+        assert!(!signed_after_embedded(0, "1760900000"));
+        // Unknown embedded time → the OTA bundle serves as before.
+        assert!(signed_after_embedded(0, ""));
+        let dir = scratch("serves");
+        write_floor(&dir, 1).unwrap();
+        assert_eq!(recorded_floor(&dir), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

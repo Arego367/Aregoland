@@ -8855,6 +8855,7 @@
       "takeFailed": "Die Rolle ließ sich nicht übernehmen. Versuch es gleich noch einmal.",
       "takenMeanwhile": "Diese Rolle hat inzwischen ein anderes Gerät übernommen.",
       "noSession": "Das Testkonto ist noch nicht mit dem Testserver verbunden. Versuch es gleich noch einmal.",
+      "lostAtStart": "Der Testserver hat die Rolle „{{role}}“ wieder freigegeben. Dieses Gerät hält sie nicht mehr. Wähle eine Rolle.",
       "names": {
         "kind": "Kind",
         "elternteil": "Elternteil",

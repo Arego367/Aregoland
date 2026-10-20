@@ -74,6 +74,34 @@ export async function fetchPartners(): Promise<Partner[] | null> {
   }
 }
 
+/**
+ * 3461dz — does the test server still give this account `role`? A device keeps
+ * its role locally; when the server freed it meanwhile (`freigeben`, a reset)
+ * the two would drift apart and the device would run as a role nobody holds.
+ * `lost` with `holds` when the server gives this account another role.
+ */
+export async function checkHeldRole(role: string): Promise<{ state: 'holds' | 'lost' | 'unknown'; holds?: string }> {
+  const token = await waitForSessionToken(30_000);
+  if (!token) return { state: 'unknown' };
+  try {
+    const res = await fetch(apiUrl('/testgeraete/partner'), {
+      headers: { 'x-session-token': token },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.status === 403) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      return body?.error === 'no_role' ? { state: 'lost' } : { state: 'unknown' };
+    }
+    if (!res.ok) return { state: 'unknown' };
+    const body = (await res.json().catch(() => null)) as { role?: string } | null;
+    if (!body?.role) return { state: 'unknown' };
+    return body.role === role ? { state: 'holds' } : { state: 'lost', holds: body.role };
+  } catch {
+    return { state: 'unknown' };
+  }
+}
+
 export interface SavedProfile {
   name: string;
   savedAt: number;

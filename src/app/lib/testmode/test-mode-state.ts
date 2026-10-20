@@ -10,7 +10,7 @@
  *   shell   — the shell's own world word (`get_world` = `test`).
  */
 
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { dropLocal, localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { isTestWorld, shellWorldNow, ARRIVAL_MARK } from '@/app/lib/testmode/test-world';
 
 const MODE_KEY = localKey('aregoland_testmodus', {
@@ -45,6 +45,20 @@ export function heldRole(): string | null {
 
 export function rememberRole(role: string): void {
   writeLocal(ROLE_KEY, role);
+  changed();
+}
+
+/** 3461dz: the role the server no longer gave this device at start (for the role pick's notice). */
+let lostRole: string | null = null;
+
+export function roleLostAtStart(): string | null {
+  return lostRole;
+}
+
+/** The server freed this device's role: forget it here, so the role pick comes again. */
+export function forgetLostRole(role: string): void {
+  lostRole = role;
+  dropLocal(ROLE_KEY);
   changed();
 }
 

@@ -132,3 +132,30 @@ test('Testlauf: der Testserver antwortet falsch → Ging nicht, mit Schritt und 
   await expect(page.getByText('Antwort prüfen: HTTP 502')).toBeVisible();
   await page.evaluate(async (m) => { (await import(m)).abraeumen(); }, MODUL);
 });
+
+test('Rolle beim Start: vom Testserver freigegeben → Rollenwahl mit Hinweis (3461dz)', async ({ page }) => {
+  await page.route('**/testgeraete/partner', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'no_role' }) }));
+  await page.route('**/testgeraete/rollen', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ roles: [{ role: 'kind2', label: 'Zweites Kind', taken: false, device: null }] }),
+  }));
+  await page.goto('/');
+  const state = await page.evaluate(async (m) => (await import(m)).checkRoleAndPick('kind2'), MODUL);
+  expect(state).toBe('lost');
+  await expect(page.getByText('Der Testserver hat die Rolle „Zweites Kind“ wieder freigegeben. Dieses Gerät hält sie nicht mehr. Wähle eine Rolle.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Testrolle wählen' })).toBeVisible();
+});
+
+test('Rolle beim Start: der Testserver gibt sie noch → kein Hinweis; keine Antwort → läuft wie bisher (3461dz)', async ({ page }) => {
+  let answer: 'holds' | 'other' | 'down' = 'holds';
+  await page.route('**/testgeraete/partner', (route) => answer === 'down'
+    ? route.fulfill({ status: 502, body: '' })
+    : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ role: answer === 'holds' ? 'kind2' : 'freund', partners: [] }) }));
+  await page.goto('/');
+  expect(await page.evaluate(async (m) => (await import(m)).checkRoleAndPick('kind2'), MODUL)).toBe('holds');
+  answer = 'other';
+  expect(await page.evaluate(async (m) => (await import(m)).checkRoleAndPick('kind2'), MODUL)).toBe('lost:freund');
+  answer = 'down';
+  expect(await page.evaluate(async (m) => (await import(m)).checkRoleAndPick('kind2'), MODUL)).toBe('unknown');
+  await expect(page.getByText(/wieder freigegeben/)).toHaveCount(0);
+});

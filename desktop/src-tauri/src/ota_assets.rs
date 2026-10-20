@@ -96,6 +96,11 @@ impl<R: Runtime> Assets<R> for OtaAssets<R> {
             let pointer = std::fs::read_to_string(base.join(ACTIVE_PTR)).ok()?;
             let version = pointer.trim();
             let dir = active_version_dir(&base, version)?;
+            // 3461dz: an OTA bundle older than the embedded one does not serve.
+            if !crate::ota_downloader::ota_serves(&base) {
+                eprintln!("[ota] embedded bundle is newer than {version}; serving it");
+                return None;
+            }
             let _ = SESSION_VERSION.set(version.to_string());
             Some(dir)
         });
