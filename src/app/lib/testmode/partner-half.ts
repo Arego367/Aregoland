@@ -37,7 +37,9 @@ function answerCall(chatId: string): void {
   setTimeout(() => calls.hangup(), 8_000);
 }
 const answered = new Set<string>();
-const accepted = new Set<string>();
+/** Requests answered, when — a request still waiting 2 min later is answered again (3481). */
+const accepted = new Map<string, number>();
+const ACCEPT_AGAIN_MS = 120_000;
 
 async function partnerIds(): Promise<Set<string>> {
   try { return new Set((await partners()).map((p) => p.deviceId)); } catch { return new Set(); }
@@ -47,8 +49,8 @@ async function acceptRequests(): Promise<void> {
   const ids = await partnerIds();
   for (const req of loadContactRequests()) {
     const id = contactRequestEntryId(req);
-    if (!ids.has(req.deviceId) || accepted.has(id)) continue;
-    accepted.add(id);
+    if (!ids.has(req.deviceId) || Date.now() - (accepted.get(id) ?? 0) < ACCEPT_AGAIN_MS) continue;
+    accepted.set(id, Date.now());
     answerContactRequest(id, 'accept');
   }
 }

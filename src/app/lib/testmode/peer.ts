@@ -8,6 +8,7 @@
 
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { fetchPartners, type Partner } from '@/app/lib/testmode/roles-api';
+import { heldRole } from '@/app/lib/testmode/test-mode-state';
 import { loadContacts } from '@/app/auth/contacts';
 import { getSigningKey } from '@/app/auth/identity';
 import { deriveRoomId } from '@/app/auth/share';
@@ -26,6 +27,16 @@ export async function partners(now = Date.now()): Promise<Partner[]> {
   if (!list) throw new Error('die Partner-Liste des Testservers ist nicht zu holen');
   partnerCache = { at: now, list };
   return list;
+}
+
+/**
+ * 3481: is `deviceId` another role's account? Only while this device holds a
+ * role. A partner is no stranger: its contact request passes the own „Anfragen
+ * erlauben" switch, which is off from 12 by default (2952jn) and would drop it.
+ */
+export async function isPartnerDevice(deviceId: string): Promise<boolean> {
+  if (!heldRole()) return false;
+  try { return (await partners()).some((p) => p.deviceId === deviceId); } catch { return false; }
 }
 
 export function isContact(deviceId: string): boolean {
