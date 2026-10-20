@@ -7,17 +7,17 @@
 // (`aregoland/ws-session/v1|id|x|y|ts`), per line the session key signs
 // `aregoland/ws-bind/v1|id|nonce|purpose|frame_key` (one touch for all lines;
 // server.js `verifyLineSessionProof`, client `getLineProof` in
-// ownership-proof.ts). Since 2955bs nothing else proves — except the old
-// `<id>auth<ts>` the live app still sends (2998: the server goes out with
-// every landing, the live app a week later). Checked:
+// ownership-proof.ts). Since 2955bs nothing else proves; the old
+// `<id>auth<ts>` came back for the live app (2998) and went again with 2955iq,
+// once every live build sent auth_v 3. Checked:
 //   1. The interim v2 (identity signs the nonce directly) → not proven.
 //   3. A v3 frame on a line that never asked for a nonce → not proven.
 //   5. A fresh request replaces the nonce: a v3 proof for the older nonce →
 //      not proven.
 //   6. The challenge is asked, not pushed: a line that never asks gets no
 //      frame from the server before its own first frame.
-//   7. The old `<id>auth<ts>` → proven (2998); stale (> 5 min) or signed
-//      by another key → not proven.
+//   7. The old `<id>auth<ts>`, fresh and by the right key → not proven
+//      (2955iq).
 //   8. v3 `auth` on its own line → proven; the same frame on another line →
 //      not proven; frame_key swapped → not proven.
 //   9. One session signature serves two lines (each binds its own nonce).
@@ -25,8 +25,7 @@
 //  11. The Nest's inbox join (daemon buildInboxListenJoin with the line's
 //      nonce) sits in its room; replayed on another line → inbox_listen_refused.
 //  12. An `auth` binding sent as a `join` → refused (the purpose is signed).
-//  13. The old `<id>auth<ts>` in a proving `join` → joined (2998); stale →
-//      refused.
+//  13. The old `<id>auth<ts>` in a proving `join`, fresh → refused (2955iq).
 //
 // Lauf: node signaling-server/ws-auth-binding.smoke.mjs
 
@@ -183,21 +182,13 @@ try {
     assertEq(unsolicited, null, '6 no frame before the line speaks');
   }
 
-  // 7) The old proof — what the live app sends (2998).
+  // 7) The old proof — refused since 2955iq, even fresh and by the right key.
   {
     const l = await openLine();
     const timestamp = Date.now().toString();
     const signature = await sign(me, me.id + 'auth' + timestamp);
-    assertEq(await proven(l, { type: 'auth', deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }), true,
-      '7a 2998: legacy <id>auth<ts> of the live app → proven');
-    const stale = (Date.now() - 6 * 60 * 1000).toString();
-    const l2 = await openLine();
-    assertEq(await proven(l2, { type: 'auth', deviceId: me.id, publicKeyJwk: me.jwk,
-      signature: await sign(me, me.id + 'auth' + stale), timestamp: stale }), false, '7b legacy older than 5 min → not proven');
-    const stranger = await makeIdentity();
-    const l3 = await openLine();
-    assertEq(await proven(l3, { type: 'auth', deviceId: me.id, publicKeyJwk: stranger.jwk,
-      signature: await sign(stranger, me.id + 'auth' + timestamp), timestamp }), false, '7c legacy by another key → not proven');
+    assertEq(await proven(l, { type: 'auth', deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }), false,
+      '7 2955iq: legacy <id>auth<ts> → not proven');
   }
 
   // 8) v3 auth.
@@ -276,7 +267,7 @@ try {
     assertEq((await refusal)?.room, room, '12 auth-purpose binding as join → refused');
   }
 
-  // 13) The old proof in a proving join — the live app's mux (2998).
+  // 13) The old proof in a proving join — refused since 2955iq.
   {
     const jl = await openLine();
     const timestamp = Date.now().toString();
@@ -284,13 +275,7 @@ try {
     const room = `inbox:${me.id}`;
     const refusal = nextFrame(jl, 'inbox_listen_refused', 3000);
     jl.send(JSON.stringify({ type: 'join', roomId: room, deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }));
-    assertEq(await refusal, null, '13a 2998: legacy join proof of the live app → no refusal');
-    const sl = await openLine();
-    const stale = (Date.now() - 6 * 60 * 1000).toString();
-    const staleRefusal = nextFrame(sl, 'inbox_listen_refused', 3000);
-    sl.send(JSON.stringify({ type: 'join', roomId: room, deviceId: me.id, publicKeyJwk: me.jwk,
-      signature: await sign(me, me.id + 'auth' + stale), timestamp: stale }));
-    assertEq((await staleRefusal)?.room, room, '13b stale legacy join proof → refused');
+    assertEq((await refusal)?.room, room, '13 2955iq: fresh legacy join proof → refused');
   }
 
   console.log('\nALL PASS');

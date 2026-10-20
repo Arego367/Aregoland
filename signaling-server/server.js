@@ -13284,27 +13284,13 @@ async function verifyLineSessionProof(ws, msg, deviceId, purpose, frameKey) {
   }
 }
 
-/**
- * 2998: the old proof (`<id>auth<ts>`, not bound to the line) of an `auth` or
- * `join` frame — accepted again, counted.
- *
- * 2955bs refused it, but this server goes out with every landing on `main`
- * while the live app (and every installed shell carrying it) changes only
- * nightly after 7 days on dev (2987u). For those days every live device sent
- * exactly this proof, got `auth_ok.proven: false`, and nothing reached it —
- * no messages, no contact requests, no pair room. „Jetzt ausweisen" signed the
- * same refused proof again, silently on a software key: a dead button (2998a).
- *
- * It may go only when the LIVE channel has carried the line-bound proof
- * (`auth_v: 3`, 2955bq) long enough and the counter below stands at zero on
- * the production log — not when `main` has it.
- */
-let legacyWsAuthCount = 0;
-// 2955br: the same counter for the other old forms still accepted — a push or
-// call route signed without `sig_v: 2`, the /whoami owner proof in the query,
-// a signed GET's proof in the query instead of its headers. They go only once
-// the LIVE app has carried the new forms long enough and these lines read zero
-// on the production log (rule of 2955cs/2998). One line per kind and minute.
+// 2955br: a counter for the old forms — a push or call route signed without
+// `sig_v: 2`, the /whoami owner proof in the query, a signed GET's proof in
+// the query instead of its headers, the WS `<id>auth<ts>` proof (2955iq). An
+// old form goes only once the LIVE app has carried the new one long enough and
+// its line reads zero on the production log (rule of 2955cs/2998); once
+// refused it stays counted, so a stranded install shows. One line per kind and
+// minute.
 const legacyFormCounts = new Map();
 const legacyFormLoggedAt = new Map();
 function noteLegacyForm(kind, verb = 'accepted') {
@@ -13317,30 +13303,6 @@ function noteLegacyForm(kind, verb = 'accepted') {
     console.log(`[2955br] legacy ${kind} ${verb}: ${n} since start`);
   }
 }
-let legacyWsAuthLoggedAt = 0;
-async function verifyLegacyWsProof(msg, deviceId) {
-  const sig = typeof msg.signature === 'string' ? msg.signature : null;
-  const ts = msg.timestamp != null ? String(msg.timestamp) : null;
-  const tsNum = ts != null ? Number(ts) : NaN;
-  if (!deviceId || !sig || !ts || !Number.isFinite(tsNum)) return false;
-  if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return false;
-  if (!msg.publicKeyJwk || typeof msg.publicKeyJwk !== 'object') return false;
-  try {
-    const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
-    if (!deviceIdSelfCertifies(derived, deviceId)) return false;
-    if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, deviceId + 'auth' + ts)) return false;
-  } catch {
-    return false;
-  }
-  legacyWsAuthCount++;
-  const now = Date.now();
-  if (now - legacyWsAuthLoggedAt >= 60_000) {
-    legacyWsAuthLoggedAt = now;
-    console.log(`[ws] legacy auth proof (not bound to the line) accepted: ${legacyWsAuthCount} since start`);
-  }
-  return true;
-}
-
 async function provenJoinDeviceId(ws, msg) {
   const session = wsSessions.get(ws);
   const claimed = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
@@ -13383,12 +13345,13 @@ async function provenJoinDeviceId(ws, msg) {
   if (!msg.publicKeyJwk) return null;
   const lauf = (async () => {
     try {
-      // 2955: the line-bound session proof (purpose 'join'); the old
-      // `<id>auth<ts>` only for the live app still sending it (2998).
-      const ok = msg.auth_v === 3
-        ? await verifyLineSessionProof(ws, msg, claimed, 'join', '')
-        : msg.auth_v === undefined && await verifyLegacyWsProof(msg, claimed);
-      if (!ok) return null;
+      // 2955: only the line-bound session proof (purpose 'join'); the old
+      // `<id>auth<ts>` is refused since 2955iq (no live build sends it).
+      if (msg.auth_v !== 3) {
+        if (msg.auth_v === undefined) noteLegacyForm('ws join proof', 'refused');
+        return null;
+      }
+      if (!await verifyLineSessionProof(ws, msg, claimed, 'join', '')) return null;
     } catch {
       return null;
     }
@@ -36129,15 +36092,13 @@ wss.on('connection', (ws, req) => {
       {
         // 2955: the session proof bound to this line (identity → session
         // key → this line's nonce + frame key). The interim v2 (identity over
-        // the nonce) is refused since 2955bs; the old `<id>auth<ts>` is
-        // accepted again for the live app that still sends it (2998,
-        // `verifyLegacyWsProof`). Anything else stays unproven
-        // (`auth_ok.proven: false`).
+        // the nonce) is refused since 2955bs, the old `<id>auth<ts>` since
+        // 2955iq. Anything else stays unproven (`auth_ok.proven: false`).
         const frameKeyField = typeof msg.frame_key === 'string' ? msg.frame_key : '';
         if (msg.auth_v === 3) {
           authOwner = await verifyLineSessionProof(ws, msg, deviceId, 'auth', frameKeyField);
-        } else if (msg.auth_v === undefined) {
-          authOwner = await verifyLegacyWsProof(msg, deviceId);
+        } else if (msg.auth_v === undefined && typeof msg.signature === 'string') {
+          noteLegacyForm('ws auth proof', 'refused');
         }
       }
       // 2912v: the line may have closed during the check above — its close

@@ -27,7 +27,7 @@
 
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, makeChildIdentity, signChildLink, online, signFskSelfSet } from './test-child-identity.mjs';
+import { makeIdentity, makeChildIdentity, signChildLink, online, signFskSelfSet, signWsAuth } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const sign = async (priv, text) => Buffer.from(await subtle.sign(
@@ -56,10 +56,8 @@ async function listener(port, identity) {
   const frames = [];
   ws.on('message', (m) => { try { frames.push(JSON.parse(m.toString())); } catch {} });
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
-  const ts = Date.now().toString();
   ws.send(JSON.stringify({
-    type: 'auth', deviceId: identity.id, publicKeyJwk: identity.jwk,
-    signature: await sign(identity.priv, identity.id + 'auth' + ts), timestamp: ts,
+    type: 'auth', ...await signWsAuth(identity, ws),
     hideOnlineStatus: true, watchIds: [],
   }));
   ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.id}` }));
