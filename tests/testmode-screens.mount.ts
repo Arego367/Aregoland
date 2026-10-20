@@ -37,8 +37,10 @@ export async function mountRolePick(): Promise<void> {
   await new Promise((r) => setTimeout(r, 300));
 }
 
-export async function mountSwitchCard(): Promise<void> {
+export async function mountSwitchCard(child = false): Promise<void> {
   await i18n.changeLanguage('de');
+  if (child) localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'kind-geraet', displayName: 'Kind', is_child: true }));
+  else localStorage.removeItem('aregoland_identity');
   root = createRoot(freshHost());
   root.render(React.createElement(TestModeSwitchCard));
   await new Promise((r) => setTimeout(r, 300));

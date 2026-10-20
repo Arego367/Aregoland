@@ -25,6 +25,13 @@ test('Schalter: Karte, Nachfrage sagt was mitgeht und was bleibt, Abbrechen schl
   expect(page.url()).not.toContain('dev.aregoland');
 });
 
+test('Schalter: ein Kinderkonto sieht ihn nicht (3461bw)', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountSwitchCard(true); }, MODUL);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: 'Testumgebung starten' })).toHaveCount(0);
+});
+
 test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
   await page.route('**/testgeraete/rollen', (route) => route.fulfill({
     contentType: 'application/json',

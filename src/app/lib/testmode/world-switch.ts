@@ -18,6 +18,7 @@ import { copyAsState, copyFromFragment, OWN_COPY_POTS, ownCopyFromState, readOwn
 import { enterTestWorld, initTestWorld, isTestWorld, SHELL_COPY_KEY } from '@/app/lib/testmode/test-world';
 import { noteArrival } from '@/app/lib/testmode/test-mode-state';
 import i18n, { hasChosenLanguage, knowsLanguage, setLanguage } from '@/i18n/i18n';
+import { isChildAccount } from '@/app/lib/child-lock';
 
 /** The copy between its arrival and the new account — read once, then dropped. */
 const PENDING_COPY_KEY = localKey('aregoland_testwelt_kopie', {
@@ -27,6 +28,8 @@ const PENDING_COPY_KEY = localKey('aregoland_testwelt_kopie', {
 
 /** Real world: build the copy and go. */
 export async function enterWithOwnCopy(): Promise<void> {
+  // 3461bw: a child account never goes into the test world (the switch is not shown; this is the second bolt).
+  if (isChildAccount()) return;
   const me = loadIdentity()?.deviceId;
   const copy = ownCopyFromState(buildFullState((pot) => OWN_COPY_POTS.has(pot)), new Set(me ? [me] : []), new Date(), i18n.language);
   await enterTestWorld(copy);

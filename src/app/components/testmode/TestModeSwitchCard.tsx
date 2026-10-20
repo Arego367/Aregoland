@@ -7,6 +7,7 @@ import SectionTile from "../SectionTile";
 import { ConfirmDialog } from "../ui/AppDialog";
 import { canSwitchHere, initTestWorld, isTestWorld } from "@/app/lib/testmode/test-world";
 import { enterWithOwnCopy } from "@/app/lib/testmode/world-switch";
+import { isChildAccount } from "@/app/lib/child-lock";
 
 /**
  * The switch „Testumgebung" (3461ac, sheet Testumgebung-3461, parts 1+2):
@@ -14,6 +15,10 @@ import { enterWithOwnCopy } from "@/app/lib/testmode/world-switch";
  * that), only where the worlds really are apart, never inside the test world
  * itself. Not a toggle — it restarts the app, so a card with a button and a
  * confirm that says what goes along and what stays.
+ *
+ * Never for a child account (3461bw, privacy round 3470; Art. 8, 25(2)): the
+ * copy would carry a child's profile, diary and appointments onto dev into an
+ * account without its guardian link, which then takes contacts.
  */
 export default function TestModeSwitchCard() {
   const { t } = useTranslation();
@@ -24,7 +29,7 @@ export default function TestModeSwitchCard() {
     void initTestWorld().then(() => { if (alive) setReady(true); });
     return () => { alive = false; };
   }, []);
-  if (!ready || isTestWorld() || !canSwitchHere()) return null;
+  if (!ready || isTestWorld() || !canSwitchHere() || isChildAccount()) return null;
   return (
     <SettingsCard>
       <div className="flex items-start gap-3">
