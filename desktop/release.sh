@@ -252,7 +252,9 @@ if [[ "${build_linux}" == true ]]; then
     root="${probe_dir}/squashfs-root"
     wk="$(find "${root}/usr/lib" -maxdepth 2 -name 'libwebkit2gtk-4.1.so.0' | head -n 1)"
     [[ -n "${wk}" ]] || fail "$(basename "$img"): kein libwebkit2gtk-4.1 im AppImage"
-    strings -n 6 "${wk}" | grep -q webrtcbin \
+    # No `grep -q`: it quits at the first hit, strings dies of SIGPIPE, and
+    # pipefail turns that into a fail although WebRTC is there (run 11424, 3461ds).
+    strings -n 6 "${wk}" | grep webrtcbin >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat kein WebRTC (Cache von linux-webkit/build-webkit.sh fehlt?)"
     for plugin in webrtc nice dtls srtp sctp; do
       [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
