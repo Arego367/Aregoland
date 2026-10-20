@@ -60,6 +60,21 @@ console.log('\n— a device runs what it can, in category order —');
   ok(ids(runnableScenarios(catalog, new Set(['camera']), { disabled: ['chat.text'] })) === 'connection.version,chat.read,media.photo', 'the plan switches one off');
 }
 
+console.log('\n— a scenario with everyMs runs at most once in that time (3483) —');
+{
+  const noop = async () => {};
+  const catalog = [
+    { id: 'connection.form', category: 'connection', needs: [], steps: [], sections: [], everyMs: 3_600_000, run: noop },
+    { id: 'chat.text', category: 'chat', needs: [], steps: [], sections: [], run: noop },
+  ];
+  const ids = (l) => l.map((s) => s.id).join(',');
+  const now = 10_000_000;
+  const ran = (at) => (id) => at[id];
+  ok(ids(runnableScenarios(catalog, new Set(), {}, ran({}), now)) === 'connection.form,chat.text', 'never ran here → it runs');
+  ok(ids(runnableScenarios(catalog, new Set(), {}, ran({ 'connection.form': now - 60_000, 'chat.text': now - 60_000 }), now)) === 'chat.text', 'ran a minute ago → left out this round; one without everyMs runs every round [core]');
+  ok(ids(runnableScenarios(catalog, new Set(), {}, ran({ 'connection.form': now - 3_600_000 }), now)) === 'connection.form,chat.text', 'its time has passed → it runs again');
+}
+
 console.log('\n— a red result says which step and why —');
 {
   const green = await runScenario({ id: 'a.ok', category: 'chat', needs: [], async run(ctx) { await ctx.step('one', async () => 1); } }, { role: 'kind' });

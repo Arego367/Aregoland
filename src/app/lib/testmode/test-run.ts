@@ -73,7 +73,7 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () 
   return async () => {
     const caps = withPartner(probed, await partnerCount());
     set({ caps: [...caps] });
-    const list = runnableScenarios(SCENARIO_CATALOG, caps);
+    const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, (id) => state.results[id]?.last.at);
     if (!first || !startWith) return list;
     first = false;
     const i = list.findIndex((s) => s.id === startWith.id);

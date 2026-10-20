@@ -410,6 +410,10 @@ const supportOutside: Scenario = {
   sections: ['2.3.10'],
   steps: ['challenge', 'seal', 'work', 'send'],
   timeoutMs: 90_000,
+  // 3483: the server gives one address 20 tasks an hour (support-outside.js
+  // LIMITS.challengePerSender) — and the test devices share one. Every round
+  // on every device ran into 429; once an hour each stays well below.
+  everyMs: 60 * 60_000,
   async run(ctx) {
     const base = serverHttpBase();
     const c = await ctx.step('challenge', async () => {

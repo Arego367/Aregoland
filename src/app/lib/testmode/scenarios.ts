@@ -53,6 +53,12 @@ export interface Scenario {
   sections: readonly string[];
   /** Upper bound for one run; the runner's default when missing. */
   timeoutMs?: number;
+  /**
+   * 3483: at most one run in this time on a device — for a scenario that
+   * spends a pot the server keeps per address, which all test devices behind
+   * one connection share. Runs every round when missing.
+   */
+  everyMs?: number;
   run(ctx: ScenarioContext): Promise<void>;
 }
 
@@ -63,19 +69,26 @@ export interface ScenarioPlan {
 
 /**
  * The scenarios this device runs in one round: all it has the capabilities
- * for, minus those the plan switches off, in category order (catalog order
- * within a category).
+ * for, minus those the plan switches off and those whose `everyMs` has not
+ * passed since their last run here (`lastAt`, ms), in category order (catalog
+ * order within a category).
  */
 export function runnableScenarios(
   catalog: readonly Scenario[],
   caps: ReadonlySet<Capability>,
   plan: ScenarioPlan = {},
+  lastAt: (id: string) => number | undefined = () => undefined,
+  now = Date.now(),
 ): Scenario[] {
   const off = new Set(plan.disabled ?? []);
   const rank = (c: Category) => CATEGORIES.indexOf(c);
+  const due = (s: Scenario) => {
+    const at = s.everyMs ? lastAt(s.id) : undefined;
+    return at === undefined || now - at >= s.everyMs!;
+  };
   return catalog
     .map((s, i) => ({ s, i }))
-    .filter(({ s }) => !off.has(s.id) && s.needs.every((n) => caps.has(n)))
+    .filter(({ s }) => !off.has(s.id) && s.needs.every((n) => caps.has(n)) && due(s))
     .sort((a, b) => rank(a.s.category) - rank(b.s.category) || a.i - b.i)
     .map(({ s }) => s);
 }
