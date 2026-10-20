@@ -1464,7 +1464,7 @@ ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
 // allein bliebe grün, weil der Mutant den Rückgabewert erst hinterher
 // überschreibt. Wer diesen Abschnitt später kürzt, muss (B) behalten.
 
-const { groupFanoutServed } = await import("../src/app/lib/group-fanout.ts");
+const { groupFanoutServed, dispatchNameGated } = await import("../src/app/lib/group-fanout.ts");
 const { deliver } = await import("../src/app/lib/delivery-pipeline.ts");
 const { groupEventKey } = await import("../src/app/lib/group-event-pending.ts");
 const { buildGroupRecipients } = await import("../src/app/lib/app-helpers.ts");
@@ -1541,6 +1541,7 @@ function baueUmzugsLauf(einladungVersorgt, umbenennungVersorgt) {
     identity: null,                       // fällt auf loadIdentity() zurück
     loadIdentity,
     ownShareableName,
+    dispatchNameGated, // 3005e: senderName per recipient
     groupMovesRunning: { current: false },
     migrateGroupsToBoundIds,
     pendingGroupMoveAnnouncements,
@@ -2336,13 +2337,13 @@ let kDraht = [];
 const kAnkuendigen = new Function(
   "identity", "loadIdentity", "refreshOwnFounderProof", "loadGroupMembers", "buildGroupRecipients",
   "buildGroupMoveProof", "groupWireMeta", "ownShareableName", "noteGroupInviteResult", "dispatchGroupEvent",
-  "kreisIdentity", "ownShareableNameAs",
+  "kreisIdentity", "ownShareableNameAs", "dispatchNameGated",
   "return " + ts.transpileModule("(" + kAnkuendigungsQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
     .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
 )(null, loadIdentity, kRefreshProof, loadGroupMembers, buildGroupRecipients,
   buildGroupMoveProof, kWireMeta, ownShareableName, noteGroupInviteResult,
   async (_me, evt, empf) => { kDraht.push({ evt, empf }); return true; },
-  kreisIdentity, ownShareableNameAs);
+  kreisIdentity, ownShareableNameAs, dispatchNameGated);
 buehne(typeof kAnkuendigen === "function", "8n: und ließ sich übersetzen und bauen");
 
 const K_KONTO = await neuesKonto();

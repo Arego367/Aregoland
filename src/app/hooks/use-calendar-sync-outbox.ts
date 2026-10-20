@@ -121,6 +121,7 @@ import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEn
 import { addAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
 import { claimSendRoomIssuer } from '@/app/lib/send-room';
+import { ownNameTo, taskInviteWithOwnNameGated, taskListInviteWithOwnNameGated, withOwnNameField } from '@/app/lib/own-name-gate';
 
 /**
  * DER EINMAL-AUSWEIS FÜR DAS ERSTE SENDEN EINES AUFGABEN-KOMMENTARS.
@@ -349,7 +350,7 @@ export function useCalendarSyncOutbox(opts: {
         _t: 'calendar_rsvp' as const,
         eventId: detail.eventId,
         responderDeviceId: myDeviceId,
-        responderName: myName,
+        responderName: ownNameTo(myName, [detail.organizerDeviceId], myDeviceId), // 3005e
         status: detail.status,
         _ob: ackId,
       };
@@ -449,7 +450,7 @@ export function useCalendarSyncOutbox(opts: {
         eventId: detail.eventId,
         proposalId: detail.proposalId,
         fromDeviceId: myDeviceId,
-        fromName: myName,
+        fromName: ownNameTo(myName, [detail.targetDeviceId], myDeviceId), // 3005e
         kind: detail.kind,
         counterDate: detail.counterDate,
         counterStartTime: detail.counterStartTime,
@@ -483,8 +484,11 @@ export function useCalendarSyncOutbox(opts: {
       // vorher mintete diese Stelle sie selbst, und ob sie es tat, war eine
       // Eigenschaft der Stelle statt der Sorte. Genau daran ist der Termin
       // nebenan hängengeblieben.
+      // 3005e: my name (sender, my member row, my call-offs) only as far as
+      // every member of the task may see it — the task reaches them all.
+      const gated = taskInviteWithOwnNameGated(detail.msg, detail.recipientDeviceIds);
       const paket = (ack: AckId): TaskInviteMessage =>
-        ack ? { ...detail.msg, _ob: ack } : detail.msg;
+        ack ? { ...gated, _ob: ack } : gated;
       await deliver("task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         park: (t, ack) => {
           addTaskPending(t.roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
@@ -606,9 +610,9 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        // 802 (4.77): Outbox-first mit Ack-ID.
+        // 802 (4.77): Outbox-first mit Ack-ID. 3005e: my name per recipient.
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
+        const msg = { ...withOwnNameField(detail.msg, 'name', [peerId], myDeviceId), _ob: ackId };
         addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg, ackId });
         recordContactSend(roomId, 'task_status_update', detail.msg.taskId);
         markPacketSent(packetKey(roomId, 'task_status_update', detail.msg.taskId));
@@ -717,8 +721,9 @@ export function useCalendarSyncOutbox(opts: {
         const roomId = deriveRoomId(myDeviceId, peerId);
         removeTaskPending(roomId, 'task_status_update', detail.msg.taskId);
         // 802 (4.77): Outbox-first mit Ack-ID (queue-gedeckt, kein Delta-Rebuilder).
+        // 3005e: my name per recipient.
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
+        const msg = { ...withOwnNameField(detail.msg, 'name', [peerId], myDeviceId), _ob: ackId };
         addTaskPending(roomId, { kind: 'task_invite_decline', taskId: detail.msg.taskId, msg, ackId });
         const sent = await manager.sendTaskInviteDecline(roomId, msg);
         if (!sent) wakePeer(peerId, 'revoke');
@@ -736,8 +741,9 @@ export function useCalendarSyncOutbox(opts: {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
         // 1975: mit Quittungs-Kennung — wie der Aufgaben-Austritt daneben.
+        // 3005e: my name per recipient.
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
+        const msg = { ...withOwnNameField(detail.msg, 'name', [peerId], myDeviceId), _ob: ackId };
         // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
         const item = { kind: 'task_approval_report' as const, taskId: msg.taskId, msg, ackId };
         addTaskPending(roomId, item);
@@ -795,8 +801,10 @@ export function useCalendarSyncOutbox(opts: {
       // die Aufgabe, aber mit eigener Weck-Sorte (`list` → „Neuer
       // Listen-Eintrag") und eigenem Topf — genau darum ist es eine eigene Zeile
       // und keine gemeinsame mit `task`.
+      // 3005e: as the task invite — the list reaches every list member.
+      const gated = taskListInviteWithOwnNameGated(detail.msg, detail.recipientDeviceIds);
       const paket = (ack: AckId): TaskListInviteMessage =>
-        ack ? { ...detail.msg, _ob: ack } : detail.msg;
+        ack ? { ...gated, _ob: ack } : gated;
       await deliver("task-list", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         park: (t, ack) => {
           addTaskPending(t.roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: paket(ack), ackId: ack ?? undefined });
@@ -820,9 +828,9 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        // 802 (4.77): Outbox-first mit Ack-ID.
+        // 802 (4.77): Outbox-first mit Ack-ID. 3005e: my name per recipient.
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
+        const msg = { ...withOwnNameField(detail.msg, 'name', [peerId], myDeviceId), _ob: ackId };
         const itemKey = `${detail.msg.listId}:${detail.msg.taskId}`;
         addTaskPending(roomId, {
           kind: 'task_list_item_status',

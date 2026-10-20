@@ -4,6 +4,7 @@ import { clampSentAt, lastShownAt } from "@/app/lib/message-time";
 import { acceptGroupAvatar, acceptGroupName } from "@/app/lib/group-avatar";
 import { listenEarly } from "@/app/lib/early-events";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
+import { ownNameTo } from "@/app/lib/own-name-gate";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
@@ -1399,11 +1400,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!ask?.pending) return;
       const me = ownIdentityForRoom(roomId);
       if (!me) return;
+      // 3005e: my name only to a peer who may see my „Persönliche Daten".
+      const askPeer = getPeerIdFromRoomId(roomId, me.deviceId);
       const ok = await manager.sendHistoryRestoreRequest(roomId, {
         _t: 'history_restore_request',
         requestId: ask.requestId,
         fromDeviceId: me.deviceId,
-        fromName: ownShareableName(),
+        fromName: askPeer ? ownNameTo(ownShareableName(), [askPeer], me.deviceId) : NO_NAME,
         ts: new Date().toISOString(),
       });
       if (ok) markRestoreAskSent(roomId);
@@ -1459,7 +1462,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         roomId,
         peerId,
         myDeviceId: me.deviceId,
-        myName: ownShareableName(),
+        myName: ownShareableName(), // 3005e: gated per invitee in `buildCalendarInviteMessage`
         send: (packet) =>
           manager.sendCalendarResyncOffer(roomId, { _t: 'calendar_resync_offer', ...packet }),
       });
@@ -1644,7 +1647,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   msgId: item.msgId,
                   text: item.text,
                   senderDeviceId: flushMe.deviceId,
-                  senderName: ownShareableNameAs(flushMe.deviceId),
+                  senderName: ownNameTo(ownShareableNameAs(flushMe.deviceId), [flushPeerId], flushMe.deviceId), // 3005e
                   perMemberRoomIds: [{ deviceId: flushPeerId, room: raum }],
                   groupMeta: groupWireMeta(item.groupId!),
                   members,
@@ -1804,7 +1807,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   fileName: f.fileName,
                   fileMime: f.fileMime,
                   senderDeviceId: fileMe.deviceId,
-                  senderName: ownShareableNameAs(fileMe.deviceId),
+                  senderName: ownNameTo(ownShareableNameAs(fileMe.deviceId), [filePeerId], fileMe.deviceId), // 3005e
                   perMemberRoomIds: [{ deviceId: filePeerId, room: raum }],
                   groupMeta: groupWireMeta(f.groupId!),
                   members,

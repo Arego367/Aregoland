@@ -139,6 +139,7 @@ const handler = cut("src/app/App.tsx", (n) => ts.isArrowFunction(n) && ts.isCall
   && n.parent.expression.getText?.() === "useCallback" && ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.name.getText() === "sendP2PMessage");
 void sf;
 ok(!!handler.node, "4: stage — sendP2PMessage is cut out of App.tsx");
+const gate = await import("../src/app/lib/own-name-gate.ts");
 async function send(groupId) {
   const delivered = [];
   const packets = [];
@@ -153,6 +154,7 @@ async function send(groupId) {
     buildGroupRecipients: helpers.buildGroupRecipients,
     ownShareableNameAs: helpers.ownShareableNameAs,
     ownShareableName: helpers.ownShareableName,
+    ownNameTo: gate.ownNameTo, // 3005e: senderName per member
     groupWireMeta: () => ({}),
     deliver: async (kind, req, how) => {
       delivered.push({ kind, req });

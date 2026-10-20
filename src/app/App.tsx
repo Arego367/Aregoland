@@ -251,7 +251,8 @@ import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
-import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, type GroupEventPartial } from "@/app/lib/group-fanout";
+import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, dispatchNameGated, type GroupEventPartial } from "@/app/lib/group-fanout";
+import { ownNameTo } from "@/app/lib/own-name-gate";
 import { addGroupEventPending, groupEventKey, removeGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
@@ -2374,7 +2375,9 @@ export default function App() {
     // Einladende erfuhr danach gar nichts, weder ein Ja noch ein Nein
     // (**P16**). Was daraus „zugestellt / noch unterwegs / nicht angekommen"
     // wird und wo die P9-Grenzen liegen, steht in `group-invite-status.ts`.
-    const versorgt = await dispatchGroupEvent(me, evt, recipients);
+    // 3005e: `senderName` per recipient (the member list above is gated as a
+    // whole at its write door, `withOwnNameGated`).
+    const versorgt = await dispatchNameGated(evt, recipients, (e, to) => dispatchGroupEvent(me, e, to));
     noteGroupInviteResult(groupId, versorgt);
     return versorgt;
   }, [dispatchGroupEvent]);
@@ -2459,7 +2462,8 @@ export default function App() {
           const recipients = buildGroupRecipients(me.deviceId, members);
           let angekuendigt = await announceNewGroup(move.to, move.from);
           if (angekuendigt && recipients.length > 0 && move.name) {
-            angekuendigt = await dispatchGroupEvent(me, {
+            // 3005e: `senderName` per recipient, as every group event.
+            angekuendigt = await dispatchNameGated({
               _t: 'group_event',
               groupId: move.from,
               action: 'meta_updated',
@@ -2467,7 +2471,7 @@ export default function App() {
               senderDeviceId: me.deviceId,
               senderName: ownShareableName(),
               ts: new Date().toISOString(),
-            }, recipients);
+            }, recipients, (e, to) => dispatchGroupEvent(me, e, to));
           }
           if (angekuendigt) markGroupMoveAnnounced(move.from);
         } catch { /* nicht angekündigt — der nächste Start versucht es erneut */ }
@@ -2951,7 +2955,9 @@ export default function App() {
       let attempts = 0;
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
-        void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
+        // 3005e: my name only to a peer who may see my „Persönliche Daten".
+        const klingel = { ...baseRing, senderName: ownNameTo(baseRing.senderName, [ziel.deviceId], me.deviceId) };
+        void manager.sendGroupCallRing(ziel.room, { ...klingel, ts: new Date().toISOString() }).then((sent) => {
           if (sent) { ringGiveUp.rang(); return; }
           attempts += 1;
           if (attempts < 10) setTimeout(tryRing, 3000);
@@ -3306,7 +3312,8 @@ export default function App() {
       const out = await deliver("group-message", { fromDeviceId: speaker.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
         acknowledges: (t) => manager.peerSupportsGroupAck(t.roomId),
         send: async (t) => {
-          const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
+          // 3005e: `senderName` per member (the list in `members` is gated as a whole).
+          const r = await manager.sendGroupText({ ...gruppe, senderName: ownNameTo(gruppe.senderName, [t.deviceId], speaker.deviceId), perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
         park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt, reply),
@@ -3408,7 +3415,8 @@ export default function App() {
       const out = await deliver("group-file", { fromDeviceId: speaker.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
         acknowledges: kreisQuittiert,
         send: async (t) => {
-          const r = await manager.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
+          // 3005e: `senderName` per member, as for the text.
+          const r = await manager.sendGroupFile({ ...gruppe, senderName: ownNameTo(gruppe.senderName, [t.deviceId], speaker.deviceId), perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
         // 879: große Datei über den Medien-Verweis vormerken (Bytes liegen dort

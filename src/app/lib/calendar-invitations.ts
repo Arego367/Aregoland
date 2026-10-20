@@ -16,7 +16,8 @@ import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-event
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import { ownShareableNameAs, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { ownNameTo } from "@/app/lib/own-name-gate";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import {
@@ -385,7 +386,8 @@ export function invitationsToEvents(
         reminder: "none" as const,
         color: "purple",
         address: inv.address,
-        note: `${inv.organizerName}${inv.note ? ` — ${inv.note}` : ""}`,
+        // 3005e: an organizer who held his name back is resolved here.
+        note: `${inv.organizerName || resolvePeerLabel(inv.organizerDeviceId)}${inv.note ? ` — ${inv.note}` : ""}`,
         organizerDeviceId: inv.organizerDeviceId,
         revoked: inv.revoked,
       };
@@ -970,7 +972,8 @@ export function buildCalendarInviteMessage(
     startTime: ev.startTime,
     duration: ev.duration,
     organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-    organizerName,
+    // 3005e: my name only to an invitee who may see my „Persönliche Daten".
+    organizerName: ownNameTo(organizerName, [recipientDeviceId], ev.organizerDeviceId ?? myDeviceId),
     // 2944c #9: das ganze Zeitfenster — Serie, Spanne, freie Dauer. Es gehört
     // auch zur Geblockt-Variante: sie zeigt ja genau das Zeitfenster.
     ...(ev.rrule ? { rrule: ev.rrule } : {}),

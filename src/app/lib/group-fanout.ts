@@ -182,8 +182,10 @@ async function deliverGroupEvent(
  * 3005: one event, split by whether the recipient may see my name — those who
  * may get it as built, the others the same event with `senderName` empty.
  * Usually there is one part and it is a single dispatch, as before.
+ * 3005e: also the door for the group announce and the move notice in
+ * `App.tsx`, which dispatch past {@link sendGroupEventToMembers}.
  */
-async function dispatchNameGated(
+export async function dispatchNameGated(
   evt: P2PGroupEvent,
   recipients: GroupFanoutTarget[],
   dispatch: GroupEventDispatch,

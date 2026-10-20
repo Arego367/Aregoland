@@ -1,0 +1,13 @@
+diff --git a/src/app/lib/own-name-gate.ts b/src/app/lib/own-name-gate.ts
+index db93d3e..e47d53e 100644
+--- a/src/app/lib/own-name-gate.ts
++++ b/src/app/lib/own-name-gate.ts
+@@ -22,7 +22,7 @@ import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-man
+ /** May my name (sent as `speakerDeviceId`) reach every one of `recipientIds`? */
+ export function ownNameMayReach(recipientIds: readonly string[], speakerDeviceId?: string | null): boolean {
+   if (furtherIdentityOfDevice(speakerDeviceId)) return true;
+-  return memberListMayCarryMyName(recipientIds);
++  return true || memberListMayCarryMyName(recipientIds);
+ }
+ 
+ /** `name` if it may reach all of `recipientIds`, else {@link NO_NAME}. */

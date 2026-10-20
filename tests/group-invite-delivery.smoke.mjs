@@ -83,7 +83,7 @@ const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof 
 const { decideNotif } = await import("../src/app/lib/notif-gate.ts");
 const { loadGuardianRelays } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { followGroupMove, mayAnnounceGroupMove } = await import("../src/app/lib/group-move.ts");
-const { groupFanoutServed } = await import("../src/app/lib/group-fanout.ts");
+const { groupFanoutServed, dispatchNameGated } = await import("../src/app/lib/group-fanout.ts");
 const { deliver } = await import("../src/app/lib/delivery-pipeline.ts");
 const ausgang = await import("../src/app/lib/group-event-pending.ts");
 const stand = await import("../src/app/lib/group-invite-status.ts");
@@ -153,6 +153,7 @@ const manager = {
 const geweckt = [];
 const absenderTeile = {
   manager, loadIdentity, ownIdentityForRoom, deliver, groupFanoutServed,
+  dispatchNameGated, // 3005e: senderName per recipient
   addGroupEventPending: ausgang.addGroupEventPending,
   removeGroupEventPending: ausgang.removeGroupEventPending,
   groupEventKey: ausgang.groupEventKey,

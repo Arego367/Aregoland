@@ -90,11 +90,13 @@ const selfSide = drive(cut(HOOK, byName("selfSide")).text, {
 const actorOf = drive(cut(HOOK, byName("actorOf")).text, {}).value;
 const { jeZielText } = { jeZielText: cut(HOOK, "jeZiel").text };
 const jeZiel = drive(jeZielText, {}).value;
+const gate = await import("../src/app/lib/own-name-gate.ts");
 function handler(name) {
   const sent = [];
   const doors = [];
   const scope = {
     selfSide, actorOf, jeZiel, invitationReceiverOf: inv.invitationReceiverOf, deriveRoomId,
+    ...gate, // 3005e: my name gated per recipient (a profile's nickname passes)
     buildCalendarInviteMessage: (ev, to, name, from) => ({ _t: "calendar_invite", eventId: ev.id, organizerDeviceId: ev.organizerDeviceId ?? from, organizerName: name, to }),
     deliver: async (kind, req, how) => {
       doors.push({ kind, req });

@@ -294,11 +294,18 @@ export function ownRosterDeviceId(): string {
  * My own devices are not recipients in this sense and do not count.
  */
 export function memberListMayCarryMyName(memberIds: readonly string[]): boolean {
-  const own = new Set<string>([ownRosterDeviceId()]);
-  try { for (const d of getAccountRoster()) if (d?.deviceId) own.add(d.deviceId); } catch { /* no roster */ }
+  const own = ownRosterDeviceIds();
   return memberIds.every(
     (id) => !id || own.has(id) || profileFieldsVisibleTo({ kind: 'contact', deviceId: id }).has('personal'),
   );
+}
+
+/** This device and the other devices of my account (the roster). */
+export function ownRosterDeviceIds(): Set<string> {
+  const own = new Set<string>([ownRosterDeviceId()]);
+  try { for (const d of getAccountRoster()) if (d?.deviceId) own.add(d.deviceId); } catch { /* no roster */ }
+  own.delete('');
+  return own;
 }
 
 /**

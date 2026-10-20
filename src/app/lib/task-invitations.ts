@@ -47,6 +47,7 @@ import {
 import { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import { ownNameTo, taskInviteWithOwnNameGated, taskListInviteWithOwnNameGated } from "@/app/lib/own-name-gate";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -617,14 +618,15 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     const key = packetKey(roomId, "task_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
     // Nachlieferung durch die Nachsende-Tür (1825d) — frisch gebaut, ohne `_ob`.
-    const ok = await resendFromQueue({ kind: "task", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskInvite(raum, {
+    // 3005e: my name only as far as every member of the task may see it.
+    const ok = await resendFromQueue({ kind: "task", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskInvite(raum, taskInviteWithOwnNameGated({
       _t: "task_invite",
       taskId: task.id,
       senderDeviceId: me.deviceId,
       senderName: ownShareableNameAs(me.deviceId),
       task,
       members: task.invitedMembers ?? [],
-    }));
+    }, [peerDeviceId])));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -649,7 +651,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_status_update",
       taskId: task.id,
       deviceId: me.deviceId,
-      name: ownShareableNameAs(me.deviceId),
+      name: ownNameTo(ownShareableNameAs(me.deviceId), [peerDeviceId], me.deviceId), // 3005e
       status: mine.status,
       updatedAt: mine.updatedAt,
       ...(myMark ? {
@@ -672,13 +674,14 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     const key = packetKey(roomId, "task_list_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
     // Nachlieferung durch die Nachsende-Tür (1825d) — frisch gebaut, ohne `_ob`.
-    const ok = await resendFromQueue({ kind: "task-list", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskListInvite(raum, {
+    // 3005e: as the task invite — the list reaches every list member.
+    const ok = await resendFromQueue({ kind: "task-list", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskListInvite(raum, taskListInviteWithOwnNameGated({
       _t: "task_list_invite",
       listId: list.id,
       senderDeviceId: me.deviceId,
       senderName: ownShareableNameAs(me.deviceId),
       list,
-    }));
+    }, [peerDeviceId])));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -703,7 +706,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       listId,
       taskId,
       deviceId: me.deviceId,
-      name: ownShareableNameAs(me.deviceId),
+      name: ownNameTo(ownShareableNameAs(me.deviceId), [peerDeviceId], me.deviceId), // 3005e
       status: mine.status,
       updatedAt: mine.updatedAt,
     });

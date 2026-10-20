@@ -248,7 +248,7 @@ console.log("\n── Z8 ──");
   const log = [];
   let sendResult = true;
   const scope = {
-    ...(await importsFor(OUTBOX, ["deriveRoomId", "makeAckId"])),
+    ...(await importsFor(OUTBOX, ["deriveRoomId", "makeAckId", "ownNameTo"])),
     myDeviceId: "A1-me", myName: "Anna",
     addCalendarPending: spy("addCalendarPending", () => {}, log),
     manager: { sendCalendarRsvp: spy("manager.sendCalendarRsvp", async () => sendResult, log) },
@@ -272,7 +272,8 @@ console.log("\n── Z8 ──");
      "…and its pending entry, for the same room, carries the same one");
   ok(log.findIndex((e) => e.name === "addCalendarPending" && e.call) < log.findIndex((e) => e.name === "manager.sendCalendarRsvp" && e.call),
      "…parked BEFORE it is sent");
-  const allowed = new Set(["deriveRoomId", "makeAckId", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf"]);
+  // 3005e: `ownNameTo` gates my name for the organizer — it clears nothing.
+  const allowed = new Set(["deriveRoomId", "makeAckId", "ownNameTo", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer", "selfSide", "invitationReceiverOf"]);
   const extra = run ? run.touched().filter((n) => !allowed.has(n)) : ["no run"];
   ok(extra.length === 0, `the own send success clears nothing (touched besides park/send: ${extra.join(", ") || "none"})`);
   sendResult = false;
