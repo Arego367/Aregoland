@@ -1,0 +1,10 @@
+--- a/src/app/lib/file-chunk-store.ts
++++ b/src/app/lib/file-chunk-store.ts
+@@ -607,6 +607,7 @@
+     if (parts.length !== meta.partCount) return null;
+     const blob = new Blob(parts as BlobPart[], { type: meta.fileMime || "application/octet-stream" });
+     if (blob.size !== meta.size) return null;
++    await deleteTransfer(db, tid);
+     return blob;
+   } catch {
+     return null;

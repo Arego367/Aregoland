@@ -24,16 +24,34 @@ const DB_NAME = 'aregoland-signal-peer-bundles';
 const DB_VERSION = 1;
 const STORE = 'bundles';
 
+// 3425bh: one connection, not one per access — the trust check reads a
+// bundle twice on every Signal message (see signal-store.ts). Closes on
+// `versionchange`. What was read or stored is kept in memory, write-through
+// (only this module writes the store, one app per profile — `app-instance.ts`);
+// a read hands out a copy, so no caller can change the cached bundle.
+let dbPromise: Promise<IDBDatabase> | null = null;
+const bundleCache = new Map<string, LocalSignalBundle | null>();
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  const p = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      const forget = () => { if (dbPromise === p) dbPromise = null; bundleCache.clear(); };
+      db.onversionchange = () => { db.close(); forget(); };
+      db.onclose = forget;
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
+  dbPromise = p;
+  p.catch(() => { if (dbPromise === p) dbPromise = null; });
+  return p;
 }
 
 /** Legt ein bereits geprüftes Bundle für eine Geräte-ID ab. */
@@ -42,18 +60,27 @@ export async function storeLearnedBundle(peerDeviceId: string, bundle: LocalSign
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put(bundle, peerDeviceId);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => { bundleCache.set(peerDeviceId, structuredClone(bundle)); resolve(); };
     tx.onerror = () => reject(tx.error);
   });
 }
 
 /** Liest das gelernte Bundle einer Geräte-ID (oder `null`). */
 export async function getLearnedBundle(peerDeviceId: string): Promise<LocalSignalBundle | null> {
+  if (bundleCache.has(peerDeviceId)) {
+    const known = bundleCache.get(peerDeviceId) ?? null;
+    return known ? structuredClone(known) : null;
+  }
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly');
     const req = tx.objectStore(STORE).get(peerDeviceId);
-    req.onsuccess = () => resolve((req.result as LocalSignalBundle | undefined) ?? null);
+    req.onsuccess = () => {
+      const found = (req.result as LocalSignalBundle | undefined) ?? null;
+      // A store queued behind this read already set the cache — keep it.
+      if (!bundleCache.has(peerDeviceId)) bundleCache.set(peerDeviceId, found ? structuredClone(found) : null);
+      resolve(found);
+    };
     req.onerror = () => reject(req.error);
   });
 }

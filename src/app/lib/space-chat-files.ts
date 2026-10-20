@@ -979,7 +979,14 @@ export class SpaceFileTransport {
       this.next();
       return;
     }
-    const stored = await this.store(entry, blob);
+    // 3425bh: the parts go only after the media store holds the bytes — the
+    // assembled blob reads from them in WebKit (`finishIncoming`).
+    let stored: boolean;
+    try {
+      stored = await this.store(entry, blob);
+    } finally {
+      await dropIncoming(entry.tid);
+    }
     if (!stored) {
       this.opts.onFailed?.(entry.msgId);
       this.next();

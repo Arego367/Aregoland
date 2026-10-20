@@ -672,6 +672,16 @@ export class CallManager {
         await this.flushPendingIce();
         this.setState('connecting');
         this.startConnectTimeout();
+        // 3425bh: the media line can come up WHILE the two awaits above run
+        // (fast line: the queued candidates connect at once). Its 'connected'
+        // event then found the call still 'ringing' and was lost, and the
+        // connect timeout hung up a working call (measured in
+        // call-2ctx-e2e: connected, then ringing → connecting, then timeout).
+        const pcNow = this.pc;
+        if (pcNow && (pcNow.connectionState === 'connected'
+          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed')) {
+          this.onMediaConnected();
+        }
       } catch (err) {
         console.error('[CallManager] Answer verarbeiten FEHLER:', err);
       }

@@ -6098,6 +6098,14 @@ export class P2PManager {
     if (isIncomingComplete(key)) await this.completeStreamingFile(c, parsed.chunkId);
   }
 
+  /**
+   * 3425bh: the received parts are dropped only once the handler has stored the
+   * bytes — in WebKit the assembled blob reads from them (`finishIncoming`).
+   */
+  private releaseIncomingAfter(key: string, handled: Promise<unknown> | undefined): void {
+    void Promise.resolve(handled).catch(() => {}).finally(() => { void dropIncoming(key); });
+  }
+
   /** 879: Alle Stücke da — Datei zusammensetzen und als Nachricht melden. */
   private async completeStreamingFile(c: Conn, chunkId: string): Promise<void> {
     const key = `${c.roomId}|${chunkId}`;
@@ -6140,9 +6148,11 @@ export class P2PManager {
       if (entry.roomId.includes(':')) {
         this.ackWhenFiled(entry.roomId, [chunkId], handledGroup, 'message-ack');
       }
+      this.releaseIncomingAfter(key, handledGroup);
       return;
     }
     const handled = this.messageCb?.(entry.roomId, base);
+    this.releaseIncomingAfter(key, handled);
     // 802 (4.77): Datei quittieren — der Absender räumt sie aus seiner Outbox.
     // 1844: erst, wenn der Empfangs-Handler sie abgelegt hat. Der Medien-Speicher
     // schreibt die Bytes asynchron; bis dahin gibt es nichts zu quittieren.

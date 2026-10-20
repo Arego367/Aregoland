@@ -1,0 +1,11 @@
+--- a/src/app/lib/signal/session-manager.ts
++++ b/src/app/lib/signal/session-manager.ts
+@@ -216,8 +216,6 @@
+ ): Promise<{ type: number; body: Uint8Array }> {
+   const buffer = plaintext.slice().buffer as ArrayBuffer;
+   const msg: MessageType = await session.cipher.encrypt(buffer);
+-  // 3425bh: the new state on disk before this ciphertext can leave (signal-store.ts).
+-  await session.store.flushSessions();
+   return { type: msg.type, body: binaryStringToBytes(msg.body ?? '') };
+ }
+ 

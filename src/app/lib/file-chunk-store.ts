@@ -576,12 +576,22 @@ export function incomingNextIndex(tid: string): number | null {
 }
 
 /**
- * Setzt die abgelegten Teile zu EINEM Blob zusammen und räumt die Übertragung
- * weg. `null`, wenn etwas fehlt oder die Größe nicht stimmt — dann ist nichts
- * halb Fertiges unterwegs, der nächste Anlauf holt die Datei erneut.
+ * Setzt die abgelegten Teile zu EINEM Blob zusammen. `null`, wenn etwas fehlt
+ * oder die Größe nicht stimmt — dann ist nichts halb Fertiges unterwegs, der
+ * nächste Anlauf holt die Datei erneut.
  *
  * Das Zusammensetzen kopiert keine Bytes: ein Blob aus Blobs verweist auf die
  * abgelegten Teile.
+ *
+ * 3425bh: DARUM bleiben die Teile hier liegen — der Aufrufer räumt sie mit
+ * {@link dropIncoming} weg, sobald er die Bytes im Medien-Speicher abgelegt hat.
+ * In WebKit verweist ein aus IndexedDB gelesener Blob auf die Datei der
+ * Datenbank selbst: wurde der Datensatz gelöscht, war der zusammengesetzte Blob
+ * tot (`NotFoundError` beim Lesen; gemessen in der Linux-App). Das Versiegeln
+ * scheiterte, die Nachricht ging ohne `mediaId` in den Verlauf, und nach einem
+ * Neustart stand „Wird geladen …“ für immer. Chromium hält den Blob am Leben;
+ * dort ändert das Liegenlassen nichts. Bleibt das Wegräumen aus (App beendet),
+ * nimmt `sweepStaleIncoming` die Teile nach der Frist.
  */
 export async function finishIncoming(tid: string): Promise<Blob | null> {
   const l = live.get(tid);
@@ -597,7 +607,6 @@ export async function finishIncoming(tid: string): Promise<Blob | null> {
     if (parts.length !== meta.partCount) return null;
     const blob = new Blob(parts as BlobPart[], { type: meta.fileMime || "application/octet-stream" });
     if (blob.size !== meta.size) return null;
-    await deleteTransfer(db, tid);
     return blob;
   } catch {
     return null;

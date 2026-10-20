@@ -45,6 +45,8 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
 export interface SignalSession {
   cipher: SessionCipher;
   address: SignalProtocolAddress;
+  /** 3425bh: the store the cipher writes to — flushed after every encrypt. */
+  store: SignalStore;
   /** true = X3DH Session, false = Fallback ECDH */
   isSignalSession: boolean;
 }
@@ -77,7 +79,7 @@ export async function establishSessionFromBundle(
   await builder.processPreKey(device);
 
   const cipher = new SessionCipher(store, address);
-  return { cipher, address, isSignalSession: true };
+  return { cipher, address, store, isSignalSession: true };
 }
 
 /**
@@ -106,7 +108,7 @@ export function getSessionCipher(
 ): SignalSession {
   const address = new SignalProtocolAddress(peerDeviceId, deviceId);
   const cipher = new SessionCipher(store, address);
-  return { cipher, address, isSignalSession: true };
+  return { cipher, address, store, isSignalSession: true };
 }
 
 /**
@@ -118,6 +120,8 @@ export async function signalEncrypt(
 ): Promise<{ type: number; body: string }> {
   const encoded = new TextEncoder().encode(plaintext);
   const msg: MessageType = await session.cipher.encrypt(encoded.buffer as ArrayBuffer);
+  // 3425bh: the new state on disk before this ciphertext can leave (signal-store.ts).
+  await session.store.flushSessions();
   return { type: msg.type, body: msg.body ?? '' };
 }
 
@@ -212,6 +216,8 @@ export async function signalEncryptBytes(
 ): Promise<{ type: number; body: Uint8Array }> {
   const buffer = plaintext.slice().buffer as ArrayBuffer;
   const msg: MessageType = await session.cipher.encrypt(buffer);
+  // 3425bh: the new state on disk before this ciphertext can leave (signal-store.ts).
+  await session.store.flushSessions();
   return { type: msg.type, body: binaryStringToBytes(msg.body ?? '') };
 }
 

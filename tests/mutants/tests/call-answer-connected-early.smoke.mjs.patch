@@ -1,0 +1,14 @@
+--- a/src/app/lib/call-manager.ts
++++ b/src/app/lib/call-manager.ts
+@@ -678,10 +678,7 @@
+         // connect timeout hung up a working call (measured in
+         // call-2ctx-e2e: connected, then ringing → connecting, then timeout).
+         const pcNow = this.pc;
+-        if (pcNow && (pcNow.connectionState === 'connected'
+-          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed')) {
+-          this.onMediaConnected();
+-        }
++        void pcNow;
+       } catch (err) {
+         console.error('[CallManager] Answer verarbeiten FEHLER:', err);
+       }
