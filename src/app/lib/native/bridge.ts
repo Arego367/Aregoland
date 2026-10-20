@@ -11,6 +11,7 @@
 import { registerPushToken } from '@/app/lib/signal/push-wakeup';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';
 
 export interface ShellInfo {
@@ -852,6 +853,12 @@ export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void 
 
 /** True wenn dieses Gerät die Hardware-Keystore-API anbietet (native Android-Shell). */
 export function hasNativeHardwareKeyApi(): boolean {
+  // 3461eq: the test world (dev's page in the shell) never uses the Keystore. Its
+  // commands are not granted there — the Keystore holds the REAL account's key,
+  // which a test page must neither sign with nor delete — so a test account made
+  // with it failed („Dein Konto konnte nicht angelegt werden" on the Galaxy).
+  // The test account takes the software key, as in a browser.
+  if (isPlaygroundHost()) return false;
   // Tauri-Android: die gecachte ShellInfo meldet, ob das Plugin den Keystore kann.
   return tauriShellInfo?.hardwareKeystore === true;
 }

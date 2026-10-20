@@ -31,6 +31,10 @@ import RescueBeforeWipeDialog from "./settings/RescueBeforeWipeDialog";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { IDENTITY_STORAGE_KEY, discardStagedLink } from "@/app/auth/identity";
 import { localWriteFailure } from "@/app/lib/local-store";
+import { isPlaygroundHost } from "@/app/lib/playground-host";
+
+/** 3461eq: what the creation threw — shown on dev only, so a tester can read it on a device without devtools. */
+let lastCreateError = "";
 
 /**
  * Why the start stopped.
@@ -55,6 +59,7 @@ export type BootProblem =
 /** Map what `createIdentity` threw onto the reason the screen gives. */
 export function classifyIdentityCreateError(err: unknown): BootProblem {
   const message = err instanceof Error ? err.message : String(err ?? "");
+  lastCreateError = message;
   if (message === "identity_storage_full") {
     return localWriteFailure(IDENTITY_STORAGE_KEY) === "blocked" ? "storage_blocked" : "storage_full";
   }
@@ -142,6 +147,9 @@ export default function BootProblemScreen({ problem }: { problem: BootProblem })
               <p id="boot-problem-body" className="text-sm text-fg-muted mt-2 leading-relaxed">
                 {t(keys.body)}
               </p>
+              {isPlaygroundHost() && lastCreateError && (
+                <p className="text-xs font-mono text-fg-muted mt-2 break-all">{lastCreateError}</p>
+              )}
             </div>
 
             <div className="mt-5 flex flex-col gap-2">
