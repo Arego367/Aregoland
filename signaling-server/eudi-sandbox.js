@@ -53,7 +53,33 @@ const SVC_REVOCATION = 'http://uri.etsi.org/19602/SvcType/PID/Revocation';
  * every change has a commit. Empty until the registrar has issued it; while
  * empty, the round trip answers `no_access_certificate` and starts nothing.
  */
-export const SANDBOX_ACCESS_CERT_PEM = ``;
+// 3304j: issued 20.10.2026 by the sandbox registrar („German Registrar") for the
+// CSR of dev.aregoland.eu — relying party „Aregoland", certificate „aregoland-dev",
+// serial 547d85f848fd3cd226a2c589bcd465b7, valid to 20.10.2027. Profile
+// „mdoc-reader-auth" (EKU 1.0.18013.5.1.6), the one the registrar offers; the
+// registrar did not copy our DNS name (it carries URI https://aregoland.eu/impressum)
+// — `x509_hash` binds the client id to the certificate itself, not to a name.
+// Its key is dev's verifier key (server_keys 'eudi_sandbox_verifier'); on any
+// other database it does not fit and the round trip stays off by itself.
+export const SANDBOX_ACCESS_CERT_PEM = `-----BEGIN CERTIFICATE-----
+MIIDADCCAqagAwIBAgIQVH2F+Ej9PNImosWJvNRltzAKBggqhkjOPQQDAjAoMQsw
+CQYDVQQGEwJERTEZMBcGA1UEAwwQR2VybWFuIFJlZ2lzdHJhcjAeFw0yNjEwMjAx
+NDI4MzdaFw0yNzEwMjAxNDI4MzdaMFYxCzAJBgNVBAYTAkRFMRIwEAYDVQQKDAlB
+cmVnb2xhbmQxHzAdBgNVBGEMFk5UUkRFLUJFRDkyODJFODVERjY4QUIxEjAQBgNV
+BAMMCUFyZWdvbGFuZDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGylOAVuUJW0
+cyJJGibWBMs91ku2wlpJNDtrybZWR08DJgw1RzNbEz6pCfE8rkEq4C8a9bi7KrE7
+Jklp9U0D1mOjggGCMIIBfjAMBgNVHRMBAf8EAjAAMB0GA1UdDgQWBBTUXNtci1Qq
+kYE1Mdus1sqT5buH6jAfBgNVHSMEGDAWgBSpwqPaL22sVO7OuU7oLMksAIOAMzAO
+BgNVHQ8BAf8EBAMCB4AwEgYDVR0lBAswCQYHKIGMXQUBBjApBgNVHREEIjAghh5o
+dHRwczovL2FyZWdvbGFuZC5ldS9pbXByZXNzdW0wSwYDVR0gBEQwQjBABgcEAIvs
+RgECMDUwMwYIKwYBBQUHAgEWJ2h0dHBzOi8vc2FuZGJveC5ldWRpLXdhbGxldC5v
+cmcvYXBpL2NwczBGBggrBgEFBQcBAQQ6MDgwNgYIKwYBBQUHMAKGKmh0dHBzOi8v
+c2FuZGJveC5ldWRpLXdhbGxldC5vcmcvYXBpL2NhLmRlcjBKBgNVHR8EQzBBMD+g
+PaA7hjlodHRwczovL3NhbmRib3guZXVkaS13YWxsZXQub3JnL2FwaS9zdGF0dXMt
+bWFuYWdlbWVudC9jcmwwCgYIKoZIzj0EAwIDSAAwRQIgQKlS50/sgPcRIR3Qrxue
+3oU8f8rrNdTWfxqf9nxoEFwCIQDsbIekf6nSTyMOAWlnD/NW8ka5mxH05sUB4Z3Y
+p9KM9Q==
+-----END CERTIFICATE-----`;
 
 /**
  * Our five questions (3304i, Aras 20.10.2026: 14 and 21 beside 12/16/18 —

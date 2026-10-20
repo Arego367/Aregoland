@@ -4,8 +4,8 @@
 //   1. Lever off (no env, no INSTANCE_ID) → `info` says off, every other door 404.
 //   2. `INSTANCE_ID=prod` never opens it, even with AREGOLAND_EUDI_SANDBOX=1 —
 //      the sandbox trusts simulated ID cards.
-//   3. Lever on: `info` is enabled but not ready while no access certificate
-//      is in the code; the CSR for the registrar comes out as PKCS#10 PEM.
+//   3. Lever on: `info` is enabled but not ready — the access certificate in
+//      the code (3304j) was issued for dev's key, not this fresh database's; the CSR for the registrar comes out as PKCS#10 PEM.
 //   4. `start` needs the device's own signature: none → 400, a foreign key on
 //      a foreign id → 403, a valid one reaches the verifier, which refuses
 //      honestly with `no_access_certificate` (503) — nothing started.
@@ -100,7 +100,7 @@ try {
   // ── 3) On, without a certificate ─────────────────────────────────────────
   const onInfo = await get(on, '/eudi/sandbox/info');
   assertEq(onInfo.json?.enabled, true, '3 lever on');
-  assertEq(onInfo.json?.ready, false, '3 not ready without an access certificate');
+  assertEq(onInfo.json?.ready, false, '3 not ready: the certificate in the code is not for this database\'s key');
   const csr = await get(on, '/eudi/sandbox/csr?org=Aregoland');
   assertEq(csr.status, 200, '3 csr answers');
   assertEq(csr.type, 'application/pkcs10', '3 csr content type');
