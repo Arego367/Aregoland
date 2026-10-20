@@ -116,7 +116,7 @@ pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps rep
 {
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
-  for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   const weg = ['eigenen Rechner von Aregoland', 'kein externer KI-Anbieter', 'nicht deine Anhänge', 'Deine Anhänge sieht nur unser Team'];
   pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS11P4.includes(w)), '§11 no longer says „own computer", „no external AI provider" or „not your attachments"');
 }
