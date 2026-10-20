@@ -573,6 +573,11 @@ export function nativeFreshnessLine(): string {
     return `App-Stand: iPhone-App Build ${shell.versionCode} (Updates über den App Store)`;
   }
   const local = shell.versionCode;
+  // 3426au: the Kotlin test shell (eu.aregoland.app.kotlin) has its own build
+  // numbers and no Play entry — compared with the Play code it always read VERALTET.
+  if (shell.applicationId === "eu.aregoland.app.kotlin") {
+    return `App-Stand: Kotlin-Testhülle Build ${local} (nicht im Play Store, kein Vergleich)`;
+  }
   const latest = storeInfo.nativeLatestCode;
   if (typeof latest !== "number") {
     return `App-Stand: native Hülle Build ${local} (neueste Version gerade nicht prüfbar)`;
