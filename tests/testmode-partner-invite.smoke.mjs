@@ -1,0 +1,82 @@
+// Check run: the partner's half accepts a test invitation the consent gate
+// holds (3483). Since 864 an appointment from a contact waits for „Annehmen"
+// (share-consent.ts) and never stands among the invitations until then — the
+// partner device has to tap it there, or calendar.invite stays red at
+// „accepted" on every pair.
+//
+// Runs as:  npx tsx tests/testmode-partner-invite.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+const bus = new EventTarget();
+globalThis.window = globalThis;
+globalThis.addEventListener = bus.addEventListener.bind(bus);
+globalThis.removeEventListener = bus.removeEventListener.bind(bus);
+const sent = [];
+globalThis.dispatchEvent = (e) => {
+  if (e.type === 'aregoland-send-calendar-rsvp') sent.push(e.detail);
+  return bus.dispatchEvent(e);
+};
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+const PARTNER = 'partner-dev';
+globalThis.fetch = async (url) => {
+  if (String(url).includes('/testgeraete/partner')) {
+    return new Response(JSON.stringify({ partners: [{ role: 'freund', deviceId: PARTNER }] }), { status: 200 });
+  }
+  return new Response('{}', { status: 404 });
+};
+
+const { setSessionToken } = await import('../src/app/auth/session-token.ts');
+const { gateIncomingShare, loadPendingShares } = await import('../src/app/lib/share-consent.ts');
+await import('../src/app/lib/calendar-share.ts');
+const { loadInvitations } = await import('../src/app/lib/calendar-invitations.ts');
+const { testText } = await import('../src/app/lib/testmode/test-text.ts');
+const { startPartnerHalf } = await import('../src/app/lib/testmode/partner-half.ts');
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+const settle = () => new Promise((r) => setTimeout(r, 50));
+
+localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'me-dev', displayName: 'Ich' }));
+setSessionToken('tok');
+
+const park = (eventId, from, title) => gateIncomingShare({
+  kind: 'calendar', objectId: eventId, fromDeviceId: from, peerId: from, title,
+  payload: { invite: { eventId, title, date: '2026-11-10', startTime: '12:00', duration: '30min', organizerDeviceId: from, organizerName: 'freund' } },
+});
+
+ok(park('ev-test', PARTNER, testText('calendar.invite', 'abcd1234')) === 'held', 'a partner\'s test invitation waits for „Annehmen"');
+ok(park('ev-person', PARTNER, 'Grillen am Samstag') === 'held', 'a partner\'s ordinary invitation waits too');
+ok(park('ev-other', 'stranger-dev', testText('calendar.invite', 'efgh5678')) === 'held', 'a test invitation from no partner waits too');
+
+const stop = startPartnerHalf();
+await settle();
+
+const inv = loadInvitations().find((i) => i.eventId === 'ev-test');
+ok(inv?.myStatus === 'accepted', 'the partner\'s test invitation is accepted [core]');
+ok(sent.some((d) => d.eventId === 'ev-test' && d.status === 'accepted' && d.organizerDeviceId === PARTNER), 'the acceptance goes to the organizer [core]');
+const left = loadPendingShares().map((s) => s.objectId).sort().join(',');
+ok(left === 'ev-other,ev-person', 'what is no partner\'s test text stays waiting for a person');
+
+const before = sent.length;
+window.dispatchEvent(new CustomEvent('aregoland-pending-shares-changed'));
+await settle();
+ok(sent.length === before, 'answered once — a later round sends no second acceptance');
+
+stop();
+console.log(failed ? `\n${failed} failed` : '\nall green');
+process.exit(failed ? 1 : 0);

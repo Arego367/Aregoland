@@ -7,7 +7,9 @@
  *     picture `testlauf-<scenario>-<nonce>.png` (3461bl) → answered with
  *     `[Testlauf-Quittung] <nonce>`, once per nonce;
  *   * an invitation from a partner whose title is a test text (3461bm) →
- *     accepted; once it is called off → the receipt `<nonce>c`;
+ *     accepted; once it is called off → the receipt `<nonce>c`. One the
+ *     consent gate holds for „Annehmen" (share-consent.ts) is accepted there,
+ *     as a person would tap it (3483);
  *   * a call from a partner that announced it with `calls.accept` /
  *     `calls.reject` (3461bn) → accepted (and hung up after 8 s) or rejected;
  *     an unannounced call is left to ring.
@@ -17,6 +19,7 @@ import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-re
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
 import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
+import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 
@@ -76,6 +79,13 @@ async function answerTexts(): Promise<void> {
 
 async function answerInvitations(): Promise<void> {
   const ids = await partnerIds();
+  for (const share of loadPendingShares()) {
+    if (share.kind !== 'calendar' || !ids.has(share.fromDeviceId)) continue;
+    const t = readTestText(share.title);
+    if (!t || answered.has(`${t.nonce}a`)) continue;
+    // „Annehmen": files the invitation and sends the acceptance (calendar-share.ts onAccept).
+    if (acceptPendingShare(share.id)) answered.add(`${t.nonce}a`);
+  }
   for (const inv of loadInvitations()) {
     if (!ids.has(inv.organizerDeviceId)) continue;
     const t = readTestText(inv.title);
@@ -106,6 +116,7 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);
   window.addEventListener(CHATS_CHANGED_EVENT, onChats);
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
+  window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
   const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); }, 30_000);
   onRequests();
   onChats();
@@ -116,6 +127,7 @@ export function startPartnerHalf(): () => void {
     window.removeEventListener(CONTACT_REQUESTS_EVENT, onRequests);
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
     window.removeEventListener(INVITATIONS_EVENT, onInvitations);
+    window.removeEventListener(PENDING_SHARES_EVENT, onInvitations);
     window.removeEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   };
 }
