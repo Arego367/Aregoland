@@ -19,6 +19,26 @@ import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
 import { partners } from '@/app/lib/testmode/peer';
 import { reloadForNewCode } from '@/app/lib/testmode/new-code';
+import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
+
+/**
+ * 3483: when a scenario with `everyMs` last ran on this device. Kept beyond
+ * the page: the test run reloads for every new dev build (new-code.ts), and a
+ * time held only in memory made every device run it again after each deploy —
+ * five devices behind one address filled the support form's hourly pot.
+ */
+const lastRunKey = localKeyFamily('aregoland_testlauf_zuletzt_', {
+  stays: 'marker',
+  why: 'Wann ein Testszenario mit Mindestabstand auf diesem Gerät zuletzt lief (3483) — ein Zeitstempel des Testlaufs, kein Datum eines Menschen.',
+});
+
+export function lastRunAt(id: string): number | undefined {
+  const own = state.results[id]?.last.at;
+  if (own !== undefined) return own;
+  const kept = Number(readLocal(lastRunKey(id)));
+  return Number.isFinite(kept) && kept > 0 ? kept : undefined;
+}
+
 
 /** Pause between two scenarios. */
 export const PAUSE_MS = 20_000;
@@ -57,6 +77,7 @@ export function useTestRun(): RunState {
 }
 
 function record(r: ScenarioResult): void {
+  if (SCENARIO_CATALOG.some((s) => s.id === r.scenario && s.everyMs)) writeLocal(lastRunKey(r.scenario), String(r.at));
   const before = state.results[r.scenario];
   const redSince = r.ok ? null : before && !before.last.ok ? before.redSince : r.at;
   set({ results: { ...state.results, [r.scenario]: { last: r, redSince } } });
@@ -77,7 +98,7 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () 
     if (await reloadForNewCode()) return [];
     const caps = withPartner(probed, await partnerCount());
     set({ caps: [...caps] });
-    const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, (id) => state.results[id]?.last.at);
+    const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, lastRunAt);
     if (!first || !startWith) return list;
     first = false;
     const i = list.findIndex((s) => s.id === startWith.id);
