@@ -103,6 +103,8 @@ const BUFFER_LOW = 64_000;
 const OFFER_REPLY_TIMEOUT_MS = 20_000;
 /** Auf das Schluss-Ack (gespeichert + Hash geprüft) so lange warten. */
 const ACK_TIMEOUT_MS = 60_000;
+/** 3471: the device-list seed's pace while the app is in the background. */
+const SEED_HIDDEN_MS = 5 * 60_000;
 /** Medium holen (1830): so lange ohne jedes Lebenszeichen (Angebot, Stück,
  *  Absage) gilt die Anfrage als gescheitert. Jedes Stück setzt die Frist neu —
  *  ein großes Video darf dauern, eine stumme Leitung nicht. */
@@ -357,6 +359,8 @@ class NestByteTransport {
   private ownDeviceId: string | null = null;
   private stopped = true;
   private seedTimer: ReturnType<typeof setInterval> | null = null;
+  /** 3471: when the device list was last asked (the background tick spaces it). */
+  private lastSeedAt = 0;
   /** Laufende eigene Sendungen, je Offer-ID. */
   private pending = new Map<string, PendingSend>();
   /** Laufende Empfänge, je Offer-ID. */
@@ -408,7 +412,14 @@ class NestByteTransport {
     this.mesh.start(material.channelId, this.ownDeviceId);
     await this.seedPeers();
     // Neu verknüpfte Geräte regelmäßig nachziehen (wie device-sync.maybeReseed).
-    this.seedTimer = setInterval(() => { void this.seedPeers(); }, 60_000);
+    // 3471: in the background only every SEED_HIDDEN_MS, like device-sync since
+    // 3435b — this was the second `/identity/list` a minute on an idle device
+    // (#73, #78, #81). Coming to the front and network back still seed (`nudge`).
+    this.seedTimer = setInterval(() => {
+      const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+      if (hidden && Date.now() - this.lastSeedAt < SEED_HIDDEN_MS) return;
+      void this.seedPeers();
+    }, 60_000);
     this.seedTimer.unref?.();
     // Halbe Empfänge, die seit 7 Tagen nicht weiterkamen, wegräumen (2916g).
     void sweepNestWindows().catch(() => { /* nächster Start */ });
@@ -449,6 +460,7 @@ class NestByteTransport {
 
   private async seedPeers(): Promise<void> {
     if (this.stopped || !this.mesh) return;
+    this.lastSeedAt = Date.now();
     try {
       // Cluster-relativ (683a): nur Geräte des eigenen Profil-Clusters — ein
       // abgespaltenes Profil wählt nicht die Paar-Räume des Haupt-Clusters an.

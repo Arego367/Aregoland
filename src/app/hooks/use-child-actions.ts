@@ -1429,7 +1429,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
             if (applyGuardianSafeState(kategorie, guardianId)?.applied) markSafeStateApplied(kategorie);
             return;
           }
-          logGuardianAnswerIn('child_settings_update', result.applied ? 'applied' : result.unopened ? 'apply_null · unopened' : 'apply_null');
+          // 3471: a refused store write says which (`full`/`blocked`) — #68 showed
+          // only `apply_null`, hundreds of times, with nothing to read the cause from.
+          logGuardianAnswerIn('child_settings_update', result.applied ? 'applied'
+            : result.unopened ? 'apply_null · unopened'
+            : result.refused ? `apply_null · store_${result.refused}` : 'apply_null');
           // 3356b: sealed to a key this device does not hold — the same bytes
           // will never open here, so the guardian is told to stop sending them.
           if (result.unopened && identity && guardianId) {

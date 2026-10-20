@@ -21,7 +21,7 @@ import {
 import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
 import { recordGuardianLock, isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
 import { parseGuardianRewardSetting, applyGuardianRewardSetting } from "@/app/lib/task-rewards";
-import { localWriteRejections, writeLocal, localKey } from "@/app/lib/local-store";
+import { lastLocalWriteRejection, localWriteRejections, writeLocal, localKey, type LocalWriteFailure } from "@/app/lib/local-store";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
@@ -130,9 +130,16 @@ export interface GuardianApplyResult {
    * the outcome. The child refuses it for good (`unreadable`).
    */
   unopened?: boolean;
+  /**
+   * 3471: NOT applied because the key store refused a write while it was being
+   * applied — `full` or `blocked`, as the store names it ({@link lastLocalWriteRejection}).
+   * Retried as it is (the store may have room again); it is here so the child's
+   * diagnosis says WHY the same package keeps arriving (#68: hundreds of plain
+   * `apply_null`, nothing to tell a full store from anything else).
+   */
+  refused?: LocalWriteFailure;
 }
 
-const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
 /** 1979f: not applied because not understood (see `unknown`). */
 const NOT_UNDERSTOOD: GuardianApplyResult = { applied: false, changed: false, unknown: true };
 /** 3356b: not applied because the envelope is not ours (see `unopened`). */
@@ -186,13 +193,15 @@ export function applyGuardianSetting(
   // einem abgelehnten Schreibvorgang hieße also: der Auftrag ist auf dem
   // Kind-Gerät nie angekommen UND wird nie wieder zugestellt — genau das
   // Gegenteil von **P16**, und hier hängt Kinderschutz dran (**R1**, **R2**).
-  // Als NOT_APPLIED bleibt die Zustellung beim Verwalter liegen und kommt
+  // Als nicht übernommen (`refused`) bleibt die Zustellung beim Verwalter liegen und kommt
   // wieder. Ein Zähler statt eines Rückgabewerts je Kategorie: der Schalter
   // wäre sonst in jedem künftigen `case` neu zu setzen (**S12**).
   const rejectionsBefore = localWriteRejections();
   const result = applyGuardianSettingValue(kategorie, payload);
   if (!result.applied || result.ignored) return result;
-  if (localWriteRejections() !== rejectionsBefore) return NOT_APPLIED;
+  if (localWriteRejections() !== rejectionsBefore) {
+    return { applied: false, changed: false, refused: lastLocalWriteRejection() ?? "full" };
+  }
   recordGuardianLock(kategorie, guardianId);
   return result;
 }

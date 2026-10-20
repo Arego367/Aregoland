@@ -151,7 +151,9 @@ export function logGuardianAnswerOut(kind: string, result: string, devices?: num
  *   `bad_signature`, `replay`, `not_stored`
  *
  * and then what became of it: `no_held_invitation`, `apply_null`, `applied`,
- * `acked`, `not_acked`.
+ * `acked`, `not_acked`. A setting's `apply_null` names its cause behind it
+ * where there is one: `unopened`, or `store_full` / `store_blocked` (3471: the
+ * key store refused a write while it was applied — kept, delivered again).
  *
  * Every one of these was a `console.warn` or nothing at all, and the production
  * build drops `console.*` from the app source (`vite.config.ts`, `esbuild.drop`

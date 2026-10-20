@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-settings.ts
++++ b/src/app/lib/guardian-settings.ts
+@@ -200,7 +200,7 @@
+   const result = applyGuardianSettingValue(kategorie, payload);
+   if (!result.applied || result.ignored) return result;
+   if (localWriteRejections() !== rejectionsBefore) {
+-    return { applied: false, changed: false, refused: lastLocalWriteRejection() ?? "full" };
++    return { applied: false, changed: false };
+   }
+   recordGuardianLock(kategorie, guardianId);
+   return result;

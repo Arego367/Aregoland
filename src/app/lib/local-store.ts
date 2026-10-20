@@ -299,9 +299,21 @@ const SHELF_TOTAL_CHARS = 2 * 1024 * 1024;
  * vorhanden verbuchen. Ein Topf muss dafür nichts von dieser Stelle wissen.
  */
 let rejections = 0;
+/** 3471: the cause of the latest refusal — read together with {@link localWriteRejections}. */
+let lastRejection: LocalWriteFailure | null = null;
 
 export function localWriteRejections(): number {
   return rejections;
+}
+
+/**
+ * 3471: why the store refused its LATEST write (`null`: it never refused). For
+ * a section that saw {@link localWriteRejections} move and has to say why —
+ * {@link localWriteFailure} answers for whichever key still fails first, which
+ * may be an older one with another cause.
+ */
+export function lastLocalWriteRejection(): LocalWriteFailure | null {
+  return lastRejection;
 }
 
 function shelfChars(): number {
@@ -501,6 +513,7 @@ export function placeLocal(key: LocalKey, value: string): LocalPlacement {
   } catch (error) {
     rejections += 1;
     const reason = classify(error);
+    lastRejection = reason;
     const before = failing.get(key);
     failing.set(key, { reason, chars });
     const aufgefangen = shelve(key, value);

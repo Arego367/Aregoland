@@ -579,11 +579,25 @@ const SYNC_WAKEUP_FETCH_TIMEOUT_MS = 20_000;
 // 3358: the stamp is taken right before the signature; if the signature came
 // back later than this (the WebView froze in between), stamp and sign anew.
 const SYNC_WAKEUP_SIGN_FRESH_MS = 30_000;
+// 3471: the timeout ends the request for THIS code, not for the frozen WebView —
+// it still holds the request and sends it at the thaw, stamp and all. #75 (a
+// build with 3358) sent ~33 to its 3 siblings in one moment of a thaw, most of
+// them refused `timestamp_expired`, the rest into the pair pot (429): one per
+// timeout, while JS ran on plugin events and the network did not. A sibling
+// whose request ran into its timeout while the app was hidden gets no next one
+// until a request comes back again (the network releases them) or the app is
+// in front.
+const syncWakeupStalled = new Set<string>();
+
+function appHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
 
 /** Nur für Tests: Drossel und offene Anfragen des Sync-Weckrufs vergessen. */
 export function resetSyncWakeupForTests(): void {
   lastSyncWakeupByTarget.clear();
   syncWakeupInFlight.clear();
+  syncWakeupStalled.clear();
 }
 
 /**
@@ -605,6 +619,8 @@ export async function sendSyncWakeup(
   const last = lastSyncWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
   if (syncWakeupInFlight.has(targetDeviceId)) return;
+  if (syncWakeupStalled.has(targetDeviceId) && appHidden()) return;
+  syncWakeupStalled.delete(targetDeviceId);
   lastSyncWakeupByTarget.set(targetDeviceId, now);
   syncWakeupInFlight.add(targetDeviceId);
   try {
@@ -633,8 +649,11 @@ export async function sendSyncWakeup(
         public_key_jwk: publicKeyJwk,
       }),
     });
-  } catch {
+    // 3471: an answer came back — whatever the frozen WebView held is out.
+    syncWakeupStalled.clear();
+  } catch (e) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+    if ((e as { name?: unknown } | null)?.name === "TimeoutError" && appHidden()) syncWakeupStalled.add(targetDeviceId);
   } finally {
     syncWakeupInFlight.delete(targetDeviceId);
   }
