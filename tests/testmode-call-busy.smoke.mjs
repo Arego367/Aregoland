@@ -50,6 +50,7 @@ ok(!ask({ own: null, target: null }), 'waiting to ask again → takes the call [
 // 3489: in the background (iOS holds getUserMedia there) a test call is neither taken nor started.
 ok(ask({ hidden: true }), 'page in the background → busy, the caller asks again later [core]');
 ok(!ask({ hidden: false }), 'page in front → takes the call');
+ok(ask({ serving: true }), 'a partner’s call taken here is still talked or hung up → busy, its hang-up would end the next one [core]');
 const { pageHidden } = await import('../src/app/lib/testmode/partner-half.ts');
 globalThis.document.visibilityState = 'hidden';
 ok(pageHidden(), 'a hidden page is read as hidden [core]');
@@ -82,6 +83,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   inCall = true; // a later call of its own
   await sleep(100);
   ok(hangups === after, 'once the call is gone, a later call is left alone');
+}
+{
+  // 3489: the device counts as serving until the call is gone and left.
+  let inCall = false; let done = 0;
+  hangUpWhenTalked({ inCall: () => inCall, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 2000, onDone: () => { done++; } });
+  inCall = true;
+  await sleep(50);
+  ok(done === 0, 'while the call runs it is not done');
+  inCall = false;
+  await sleep(30);
+  ok(done === 1, 'gone and left → done once, the device takes calls again [core]');
+  let done2 = 0;
+  hangUpWhenTalked({ inCall: () => false, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 40, onDone: () => { done2++; } });
+  await sleep(90);
+  ok(done2 === 1, 'a call that never ran → done when the watch ends, not busy for good');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');

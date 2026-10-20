@@ -38,8 +38,17 @@ function answerCall(chatId: string): void {
   const { calls } = getTestBridge();
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
-  hangUpWhenTalked(calls);
+  serving = true;
+  hangUpWhenTalked(calls, { onDone: () => { serving = false; } });
 }
+
+/**
+ * 3489: from the accept until the call is talked, hung up and left. The
+ * announcement was used up by the accept, so without this the device took the
+ * next partner's call meanwhile — and the hang-up still watching the first one
+ * hung up the new one while it rang.
+ */
+let serving = false;
 
 /** 3483: talk this long once the call runs, then hang up. */
 export const TALK_MS = 8_000;
@@ -57,7 +66,7 @@ const WATCH_MS = 120_000;
  */
 export function hangUpWhenTalked(
   calls: { inCall(): boolean; hangup(): void; leave(): void },
-  o: { talkMs?: number; watchMs?: number; tickMs?: number } = {},
+  o: { talkMs?: number; watchMs?: number; tickMs?: number; onDone?: () => void } = {},
 ): void {
   const talkMs = o.talkMs ?? TALK_MS;
   const watchMs = o.watchMs ?? WATCH_MS;
@@ -71,9 +80,10 @@ export function hangUpWhenTalked(
     } else if (runningSince !== null) {
       clearInterval(tick); // it ran and is gone
       calls.leave();
+      o.onDone?.();
       return;
     }
-    if (now - started > watchMs) clearInterval(tick);
+    if (now - started > watchMs) { clearInterval(tick); o.onDone?.(); }
   }, o.tickMs ?? 1_000);
 }
 /**
@@ -112,13 +122,14 @@ export function pageHidden(): boolean {
 
 /** 3489: is the partner half serving a partner's call right now (due here, or running)? */
 export function servingPartnerCall(): boolean {
-  if (armedForIncomingCall()) return true;
+  if (serving || armedForIncomingCall()) return true;
   try { return getTestBridge().calls.inCall(); } catch { return false; }
 }
 
 /**
  * Must the announcement of `from` be answered „busy“? Yes while the page is
- * in the background (3489), while this device calls, while another partner's call is due here, and while it waits for the
+ * in the background (3489), while a partner's call taken here still runs (3489),
+ * while this device calls, while another partner's call is due here, and while it waits for the
  * answer to its own announcement — except when that went to `from` itself:
  * both announced at once, then the lower device id calls first and the other
  * takes the call.
@@ -131,8 +142,10 @@ export function callBusy(o: {
   armed: Iterable<[string, { until: number }]>;
   now: number;
   hidden?: boolean;
+  /** 3489: a partner's call taken here is still being talked or hung up. */
+  serving?: boolean;
 }): boolean {
-  if (o.hidden || o.own === 'calling') return true;
+  if (o.hidden || o.serving || o.own === 'calling') return true;
   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
   if (o.own !== 'announcing') return false;
   return o.target !== o.from || o.myId < o.from;
@@ -175,7 +188,7 @@ async function answerTexts(): Promise<void> {
       answered.add(t.nonce);
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden() })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving })) {
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
           continue;
         }
