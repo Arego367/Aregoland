@@ -10,7 +10,7 @@
 // Dieser Test stellt darum einen echten HTTP-Server hin, lässt den Client wirklich
 // hochladen/herunterladen und prüft die Signatur AUS DEN EMPFANGENEN BYTES nach.
 // Die Nachrechnung unten ist bewusst EIGENSTÄNDIG geschrieben (nicht aus
-// s3-client.js importiert): sonst prüfte sich derselbe Code selbst und ein
+// daemon/s3-client.js importiert): sonst prüfte sich derselbe Code selbst und ein
 // gemeinsamer Denkfehler bliebe unsichtbar.
 //
 // Geprüft:
@@ -31,7 +31,7 @@
 
 import { createServer } from 'node:http';
 import { createHash, createHmac } from 'node:crypto';
-import { createS3Client } from './s3-client.js';
+import { createS3Client } from '../daemon/s3-client.js';
 
 const ACCESS_KEY = 'AKIATESTTESTTESTTEST';
 const SECRET_KEY = 'testSecretKeyForTheWireSmokeOnly12345678';

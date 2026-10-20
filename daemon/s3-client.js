@@ -21,11 +21,8 @@
  * Beim Header-Weg steht das Ergebnis in `Authorization`, beim Vorsignieren als
  * `X-Amz-Signature` in der Adresse.
  *
- * SPIEGEL-DATEI: Diese Datei liegt zeichengleich zweimal im Baum —
- * `signaling-server/s3-client.js` und `daemon/s3-client.js`. Beide Server sind
- * eigene Pakete mit eigenem Docker-Kontext und können nicht aus dem des anderen
- * lesen; `storage.js` spiegelt sich aus demselben Grund schon immer. Änderungen
- * IMMER in beide Dateien — der Smoke prüft die Gleichheit.
+ * Bis 3475 lag eine zeichengleiche Kopie im Signaling-Server (Plattform-Eimer
+ * der Raum-Anhänge); die ist mit dem Eimer weg — diese Datei ist die einzige.
  *
  * Beweis: `signaling-server/s3-sigv4.smoke.mjs` rechnet die amtlichen
  * AWS-Testvektoren nach (Grundsatz S7).

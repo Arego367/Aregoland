@@ -16,15 +16,9 @@
 //       CONTAINS it stays (the `instr` pre-filter alone would take it).
 //   G4  card 6.73 — node rows: `claimed_by` becomes '' (not NULL — NULL is the
 //       fail-open legacy state), `revoked_by` NULL; another claimer's node stays.
-//   G5  card 6.34c — a named task creator leaves the proof row with his
-//       account; the sweep deletes bucket objects under `room-task-attachments/`
-//       without an owner row and older than a day — not a young one, not an
-//       owned one, nothing outside the prefix.
+//   (G5, the proof files and their sweep, went with the platform bucket — 3475.)
 //
-// The creator's delete right itself is A8 in room-task-attachment-delete-auth.
-//
-// Setup: server in-process on a test DB (like account-delete-leftovers), a mock
-// S3 that answers ListObjectsV2 from a map and logs DeleteObject.
+// Setup: server in-process on a test DB (like account-delete-leftovers).
 //
 // MUTANTS (measured 18.10.2026, each run on its own, all red):
 //   M1 removeChildDeviceRow without the left_account_at stamp → child-remove-device L1
@@ -34,15 +28,11 @@
 //   M5 stripDeviceFromReadLists call taken out ................ G3a/G3b
 //   M6 list filter by substring instead of equality ........... G3c
 //   M7 space_nodes claimed_by UPDATE taken out ................ G4a
-//   M8 orphan sweep without the owner-row check ............... G5d
-//   M9 orphan sweep without the minimum age ................... G5c
-//   M10 delete branch without isCreator ....................... room-task A8
 // The gate replays M5 (tests/mutants/signaling-server/deletion-gaps.smoke.mjs.patch).
 //
 // Run: node signaling-server/deletion-gaps.smoke.mjs
 
 import { unlinkSync, existsSync } from 'fs';
-import { createServer } from 'http';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -56,41 +46,12 @@ const D = 24 * 60 * 60 * 1000;
 const iso = (msAgo) => new Date(now - msAgo).toISOString();
 const NOW_ISO = new Date(now).toISOString();
 
-// Mock S3 BEFORE the server import: storage.js builds its adapter on load.
-const bucket = new Map(); // key → LastModified ISO
-const deletedKeys = [];
-const MOCK_S3_PORT = await smokePort();
-const mockS3 = createServer((req, res) => {
-  const url = new URL(req.url || '/', 'http://x');
-  if (req.method === 'DELETE') {
-    const key = decodeURIComponent(url.pathname).replace(/^\/test\//, '');
-    deletedKeys.push(key);
-    bucket.delete(key);
-    res.writeHead(204); res.end(); return;
-  }
-  if (req.method === 'GET' && url.searchParams.get('list-type') === '2') {
-    const prefix = url.searchParams.get('prefix') || '';
-    const contents = [...bucket].filter(([k]) => k.startsWith(prefix))
-      .map(([k, lm]) => `<Contents><Key>${k}</Key><LastModified>${lm}</LastModified><Size>1</Size></Contents>`).join('');
-    res.writeHead(200, { 'Content-Type': 'application/xml' });
-    res.end(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>test</Name><Prefix>${prefix}</Prefix><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`);
-    return;
-  }
-  res.writeHead(204); res.end();
-});
-await new Promise((r) => mockS3.listen(MOCK_S3_PORT, '127.0.0.1', r));
-
 const TEST_PORT = await smokePort();
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
 process.env.NODE_ENV = 'test';
-process.env.S3_ENDPOINT = `http://127.0.0.1:${MOCK_S3_PORT}`;
-process.env.S3_REGION = 'eu-central';
-process.env.S3_ACCESS_KEY = 'test';
-process.env.S3_SECRET_KEY = 'test';
-process.env.S3_BUCKET = 'test';
 
-const { runAutoCleanup1137c, runMaintenanceTick, sweepOrphanRoomTaskAttachments } = await import('./server.js');
+const { runAutoCleanup1137c, runMaintenanceTick } = await import('./server.js');
 const { openDb } = await import('./db.js');
 {
   const deadline = Date.now() + 8000;
@@ -192,28 +153,9 @@ const seedNode = (id, claimedBy, revokedBy) => db.run(
 seedNode('node-dg-1', X, X);
 seedNode('node-dg-2', Y, null);
 
-// ── G5: proof files ─────────────────────────────────────────────────────────
-const K_CREATOR = `room-task-attachments/${H}/named`;
-db.run(
-  `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at, creator_id) VALUES (?, ?, ?, ?)`,
-  [K_CREATOR, Y, NOW_ISO, X]);
-const K_OWNED = `room-task-attachments/${H}/owned`;
-db.run(
-  `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at) VALUES (?, ?, ?)`,
-  [K_OWNED, Y, NOW_ISO]);
-const K_ORPHAN_OLD = `room-task-attachments/${H}/orphanold`;
-const K_ORPHAN_NEW = `room-task-attachments/${H}/orphannew`;
-const K_OUTSIDE = 'backups/AL-DG-Y/blob';
-bucket.set(K_OWNED, iso(3 * D));
-bucket.set(K_ORPHAN_OLD, iso(3 * D));
-bucket.set(K_ORPHAN_NEW, iso(60 * 60 * 1000));
-bucket.set(K_OUTSIDE, iso(30 * D));
-
 // ── Run ─────────────────────────────────────────────────────────────────────
 const res = await runAutoCleanup1137c();
 console.log('--- runAutoCleanup1137c ---', res);
-const sweep = await sweepOrphanRoomTaskAttachments({ force: true });
-console.log('--- sweepOrphanRoomTaskAttachments ---', sweep);
 runMaintenanceTick();
 await new Promise((r) => setTimeout(r, 300));
 
@@ -254,20 +196,10 @@ expect(one(`SELECT claimed_by FROM space_nodes WHERE id = 'node-dg-1'`) === '',
 expect(one(`SELECT revoked_by FROM space_nodes WHERE id = 'node-dg-1'`) === null, 'G4b revoker becomes NULL');
 expect(one(`SELECT claimed_by FROM space_nodes WHERE id = 'node-dg-2'`) === Y, 'G4c another claimer\'s node stays');
 
-console.log('\n--- G5: proof files ---');
-expect(has(`SELECT 1 FROM room_task_attachment_owners WHERE s3_key = ? AND uploader_id = ? AND creator_id IS NULL`, [K_CREATOR, Y]),
-  'G5a the deleted creator leaves the proof row; the row stays with its uploader');
-expect(deletedKeys.includes(K_ORPHAN_OLD) && !bucket.has(K_ORPHAN_OLD), 'G5b an object without an owner row, 3 days old: deleted');
-expect(bucket.has(K_ORPHAN_NEW), 'G5c an object without a row, 1 hour old: stays (upload in flight)');
-expect(bucket.has(K_OWNED), 'G5d an owned object: stays');
-expect(bucket.has(K_OUTSIDE), 'G5e an object outside room-task-attachments/: stays');
-expect(sweep.deleted === 1, `G5f the sweep counts exactly that one (${sweep.deleted})`);
-
 const zweiter = await runAutoCleanup1137c();
 expect(zweiter.deleted === 0, 'second run: nothing left to delete (idempotent)');
 
 db.close();
-mockS3.close();
 console.log(failed === 0 ? '\nAll smoke asserts green.' : `\n${failed} smoke assert(s) failed.`);
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}

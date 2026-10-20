@@ -1,9 +1,9 @@
 // Storage-Adapter für Anhänge. Hetzner-S3 ist der Default — Sub e wird die
 // Schicht später austauschbar machen (OneDrive, Google Drive, NextCloud,
 // eigener S3, ...). Der Daemon hier ist der erste Verbraucher dieser
-// Abstraktion; die API spiegelt absichtlich signaling-server/storage.js
-// (uploadFile/getFileUrl/getUploadUrl/deleteFile/testConnection), sodass Sub
-// e beide Verbraucher einheitlich umrüsten kann.
+// Abstraktion (uploadFile/getFileUrl/getUploadUrl/deleteFile/testConnection).
+// Das frühere Gegenstück signaling-server/storage.js ist seit 3475 weg — der
+// Signaling-Server hält keinen Eimer mehr; ein Haus speichert auf seinem Knoten.
 //
 // Wenn keine S3-Konfiguration vorliegt, liefert die Funktion einen Null-
 // Adapter — der Daemon läuft weiter, kann aber keine Anhänge auflösen. Sub

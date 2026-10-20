@@ -1,11 +1,7 @@
 // Smoke-Test für Aufgabe 1017 — was eine Konto-Löschung NICHT überleben darf.
 //
-// Zwei Reste blieben nach `deleteAccountForUser` auf dem Server liegen:
-//
-//   1017b — Anhang-Dateien im Plattform-Fallback-Eimer. Gelöscht wurde nur die
-//   Eigentums-Zeile (room_task_attachment_owners), nicht der Blob. Die Datei lag
-//   danach unbefristet im Eimer, und OHNE Eigentums-Zeile bekam sie auch niemand
-//   mehr weg: /room-task-attachments/delete prüft genau auf `uploader_id`.
+// Reste, die nach `deleteAccountForUser` auf dem Server liegen blieben (die
+// Anhang-Dateien von 1017b sind mit dem Plattform-Eimer weg, 3475):
 //
 //   1017a — die AL-ID-Zuordnung. `al_id_registry` wurde im Lösch-Pfad nie
 //   angefasst, `al_id_account_anchor` hatte im ganzen Server kein DELETE. Nach
@@ -35,8 +31,8 @@
 //   werden hier beide Seiten: die drei Riegel davor (keine Unterschrift, fremder
 //   Absender, Unterschrift des Verzeichnis-Abgangs) und der Abbau selbst.
 //
-// Aufbau: Server in-process auf einer Test-DB (wie auto-cleanup.smoke.mjs), ein
-// Mock-S3-Endpunkt protokolliert die DeleteObject-Aufrufe. Ausgelöst wird die
+// Aufbau: Server in-process auf einer Test-DB (wie auto-cleanup.smoke.mjs).
+// Ausgelöst wird die
 // Löschung über die echten Pfade: `runAutoCleanup1137c` (365-Tage-Gruppe),
 // `runMaintenanceTick` (Verzeichnis-Abgang nach 30 Tagen + Erben-Tick, der nach
 // abgelaufener 60-Tage-Frist `deleteSpaceCompletely` ruft) und eine echte,
@@ -72,7 +68,6 @@
 // Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per Glob.
 
 import { unlinkSync, existsSync } from 'fs';
-import { createServer } from 'http';
 import { makeIdentity } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -82,17 +77,6 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
-// Mock-S3 VOR dem Server-Import: storage.js baut seinen Default-Adapter beim
-// Laden aus den Umgebungs-Variablen.
-const MOCK_S3_PORT = await smokePort();
-const deletedKeys = [];
-const mockS3 = createServer((req, res) => {
-  if (req.method === 'DELETE') deletedKeys.push(decodeURIComponent((req.url || '').split('?')[0]));
-  res.writeHead(204);
-  res.end();
-});
-await new Promise((r) => mockS3.listen(MOCK_S3_PORT, '127.0.0.1', r));
-
 // 1020: fester Horch-Port statt '0'. `DELETE /spaces/<id>` liegt inline im
 // Request-Handler — es gibt keine aufrufbare Funktion dafür, der Weg führt nur
 // über eine echte HTTP-Anfrage. Eigener Port, mit keinem anderen Smoke geteilt.
@@ -101,11 +85,6 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
-process.env.S3_ENDPOINT = `http://127.0.0.1:${MOCK_S3_PORT}`;
-process.env.S3_REGION = 'eu-central';
-process.env.S3_ACCESS_KEY = 'test';
-process.env.S3_SECRET_KEY = 'test';
-process.env.S3_BUCKET = 'test';
 
 const { runAutoCleanup1137c, runMaintenanceTick } = await import('./server.js');
 const { openDb } = await import('./db.js');
@@ -197,10 +176,6 @@ const seedAlId = (id, alId, kind, seq) => db.run(
 const seedAnchor = (hash, alId, seq) => db.run(
   `INSERT INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at) VALUES (?, ?, ?, ?)`,
   [hash, alId, seq, NOW_ISO]
-);
-const seedAttachment = (key, uploader) => db.run(
-  `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at) VALUES (?, ?, ?)`,
-  [key, uploader, NOW_ISO]
 );
 
 seedAuth(A, 400 * D, EUDI_TOT);
@@ -344,28 +319,9 @@ db.run(
   [ERBE_HAUS_LEER, iso(70 * D), NOW_ISO, NOW_ISO]
 );
 
-const K_SCHLIESS = `room-task-attachments/${SCHLIESS_HAUS}/att6`;
-const K_EIGEN_IM_EIGENEN_HAUS = `room-task-attachments/${HAUS}/att1`;
-const K_EIGEN_IM_FREMDHAUS = `room-task-attachments/${FREMDHAUS}/att2`;
-const K_FREMD_IM_EIGENEN_HAUS = `room-task-attachments/${HAUS}/att3`;
-const K_FREMD_IM_FREMDHAUS = `room-task-attachments/${FREMDHAUS}/att4`;
-const K_DECOY = `room-task-attachments/${DECOY}/att5`;
-
-seedAttachment(K_EIGEN_IM_EIGENEN_HAUS, A);
-seedAttachment(K_EIGEN_IM_FREMDHAUS, A);
-seedAttachment(K_FREMD_IM_EIGENEN_HAUS, FREMD);
-seedAttachment(K_FREMD_IM_FREMDHAUS, FREMD);
-seedAttachment(K_DECOY, FREMD);
-// Hochlader ist ein FREMDES, lebendes Konto: der Anhang darf nur fallen, weil das
-// HAUS abgebaut wird, nicht weil sein Hochlader verschwindet.
-seedAttachment(K_SCHLIESS, FREMD);
-
 const result = await runAutoCleanup1137c();
 console.log('--- runAutoCleanup1137c ---', result);
 
-// Der Blob-Purge in purgeSingleDeviceId läuft await-gebunden; deleteSpaceCompletely
-// feuert asynchron. Kurz nachlaufen lassen, damit auch der zweite Weg ankommt.
-await new Promise((r) => setTimeout(r, 300));
 
 // Als Funktionen, nicht als einmalige Momentaufnahme: der 1020-Teil unten löst
 // nach diesen Asserts noch zwei weitere Lösch-Wege aus und muss danach frisch lesen.
@@ -373,14 +329,10 @@ const readCol = (sql) => new Set((db.exec(sql)[0]?.values || []).map((r) => r[0]
 const alIdRows = () => readCol(`SELECT device_id FROM al_id_registry`);
 const spaceRows = () => readCol(`SELECT space_id FROM public_spaces`);
 
-const owners = new Set(
-  (db.exec(`SELECT s3_key FROM room_task_attachment_owners`)[0]?.values || []).map((r) => r[0])
-);
 const alIds = alIdRows();
 const anchors = new Set(
   (db.exec(`SELECT eudi_hash FROM al_id_account_anchor`)[0]?.values || []).map((r) => r[0])
 );
-const blobGone = (key) => deletedKeys.some((u) => u.endsWith(key));
 
 let failed = 0;
 const expect = (cond, label) => {
@@ -428,18 +380,6 @@ expect(spaltenWert('space_subscriptions', 'gruender_id', STAND_HAUS) === '' &&
 // ebenso grün.
 expect(spaltenWert('public_spaces', 'gruender_id', DECOY) === FREMD,
   'A6 Gegenprobe: das Haus eines lebenden Kontos behält seinen Gründer');
-
-console.log('\n--- 1017b: Anhang-Dateien ---');
-expect(blobGone(K_EIGEN_IM_EIGENEN_HAUS), 'eigener Anhang im eigenen Haus: Blob gelöscht');
-expect(!owners.has(K_EIGEN_IM_EIGENEN_HAUS), 'eigener Anhang im eigenen Haus: Eigentums-Zeile weg');
-expect(blobGone(K_EIGEN_IM_FREMDHAUS), 'eigener Anhang in fremdem Haus: Blob gelöscht (hängt am Hochlader)');
-expect(!owners.has(K_EIGEN_IM_FREMDHAUS), 'eigener Anhang in fremdem Haus: Eigentums-Zeile weg');
-expect(blobGone(K_FREMD_IM_EIGENEN_HAUS), 'fremder Anhang im gelöschten Haus: Blob gelöscht (Haus ist weg)');
-expect(!owners.has(K_FREMD_IM_EIGENEN_HAUS), 'fremder Anhang im gelöschten Haus: Eigentums-Zeile weg');
-expect(owners.has(K_FREMD_IM_FREMDHAUS), 'unbeteiligter Anhang: bleibt');
-expect(!blobGone(K_FREMD_IM_FREMDHAUS), 'unbeteiligter Anhang: Blob NICHT gelöscht');
-expect(owners.has(K_DECOY), `LIKE-Falle: "${DECOY}" wird von "${HAUS}/" nicht mitgerissen`);
-expect(!blobGone(K_DECOY), `LIKE-Falle: Blob in "${DECOY}" bleibt`);
 
 console.log('\n--- 1017a: AL-ID-Zuordnung ---');
 expect(!alIds.has(A), 'AL-ID-Zeile Gerät A: mit dem Konto weg');
@@ -576,16 +516,9 @@ expect(alIdRows().has(SCHLIESS_HAUS), 'nach den drei Fehlversuchen steht die AL-
 
 // Und jetzt der echte Weg.
 expect(await purgeCall(SCHLIESS_HAUS, gruender) === 200, 'der Gründer baut sein Haus ab: 200');
-await new Promise((r) => setTimeout(r, 300)); // Anhang-Abbau läuft asynchron
 
 expect(!alIdRows().has(SCHLIESS_HAUS), 'Haus geschlossen: AL-H-ID weg');
 expect(!subRows().has(SCHLIESS_HAUS), 'Haus geschlossen: Anker-/Abo-Zeile weg');
-expect(blobGone(K_SCHLIESS), 'Haus geschlossen: Anhang-Blob weg (auch von fremdem Hochlader)');
-expect(
-  !new Set((db.exec(`SELECT s3_key FROM room_task_attachment_owners`)[0]?.values || []).map((r) => r[0]))
-    .has(K_SCHLIESS),
-  'Haus geschlossen: Eigentums-Zeile des Anhangs weg'
-);
 // Die Grenze bleibt, wo sie war: der bloße Verzeichnis-Abgang räumt weiterhin nichts.
 expect(alIdRows().has(DIREKT_HAUS), 'unverändert: Verzeichnis-Abgang lässt die AL-H-ID stehen');
 expect(alIdRows().has(SCHLAF_HAUS), 'unverändert: 30-Tage-Tick lässt die AL-H-ID stehen');
@@ -605,6 +538,5 @@ const zweiterLauf = await runAutoCleanup1137c();
 expect(zweiterLauf.deleted === 0, 'zweiter Lauf: nichts mehr zu löschen (Idempotenz)');
 
 db.close();
-mockS3.close();
 console.log(failed === 0 ? '\nAlle Smoke-Asserts grün.' : `\n${failed} Smoke-Assert(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

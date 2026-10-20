@@ -122,13 +122,6 @@ import { openDb } from './db.js';
 import { signiereFreigabe } from './transfer-approval.js';
 import { signAdmission, admissionForRelay } from './space-admission.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
-import {
-  testConnection as testStorage,
-  getFileUrl,
-  getUploadUrl,
-  deleteFile,
-  listFiles,
-} from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
@@ -2157,29 +2150,10 @@ async function initDb() {
   // used up only by a join request that chose to name it — a client leaving
   // `invite_code` out kept the code open for everybody it went on to.
   try { db.run(`ALTER TABLE invite_registry ADD COLUMN claimed_by TEXT DEFAULT NULL`); } catch {}
-  // Aufgabe 208c (Audit 6.34c): Schreib-/Lösch-Recht für Nachweis-Blobs an den
-  // Hochlader binden. Der Server führt kein Mitglieder-Roster (Card 6.73/6.74),
-  // also lässt sich Mitgliedschaft nicht serverseitig prüfen — der einzige
-  // belastbare Eigentums-Nachweis ist: wer die Upload-URL geholt hat, darf auch
-  // löschen. Beim Mint der Upload-URL ist die x-aregoland-id des Aufrufers
-  // bekannt; sie wird hier pro s3Key festgehalten und beim Löschen erzwungen.
-  // ABWURF-HINWEIS (Aras, 661): fällt zusammen mit dem Hetzner-Anhang-Fallback
-  // bei der Haus-Generalüberholung weg (siehe Endpoint-Block
-  // /room-task-attachments/* weiter unten). Nicht erweitern.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS room_task_attachment_owners (
-      s3_key       TEXT PRIMARY KEY,
-      uploader_id  TEXT NOT NULL,
-      created_at   TEXT NOT NULL
-    )
-  `);
-  // 3402: the creator of the task the proof belongs to, named by the uploader
-  // at the first mint. The creator removes the task (and with it the proof) or
-  // moves it on to its next occurrence — without this column his delete was
-  // refused and the blob, often a child's photo, stayed until the uploader's
-  // account ended. Only a delete right over the uploader's own blob, which the
-  // uploader hands out himself; NULL = none named (old client, legacy row).
-  try { db.run(`ALTER TABLE room_task_attachment_owners ADD COLUMN creator_id TEXT DEFAULT NULL`); } catch {}
+  // 3475: Aregoland stores nothing of houses (Aras, 20.10.2026) — the platform
+  // bucket for room-task proofs and house images is gone, and with it the
+  // owner rows of its files (uploader and task creator ids).
+  try { db.run(`DROP TABLE IF EXISTS room_task_attachment_owners`); } catch {}
   // 566b/2648af — the support reply keys went with the support path.
   try { db.run(`DROP TABLE IF EXISTS support_reply_tokens`); } catch {}
   db.run(`
@@ -3752,8 +3726,8 @@ async function initDb() {
   // 536p: Tabelle space_storage_providers (1217e) ENTFERNT — server-gehaltene
   // Speicher-Zugangsdaten waren ein Verstoß gegen „Server speichert nichts".
   // Raum-Anhänge laufen client-direkt in den Per-Haus-Anhang-Speicher (536d/
-  // 536k); der Server kennt nur noch den presigned Hetzner-Plattform-Fallback
-  // (Env-Creds, Modell b). Alt-Tabelle wegräumen (vor GA, kein Migrationspfad).
+  // 536k); einen Plattform-Speicher gibt es seit 3475 nicht mehr. Alt-Tabelle
+  // wegräumen (vor GA, kein Migrationspfad).
   try { db.run(`DROP TABLE IF EXISTS space_storage_providers`); } catch {}
 
   // 524 A6b (Verstoß 1): Nutzer-Wolke-Metadaten vom Server gelöst. Ordner-/
@@ -3932,151 +3906,6 @@ function pushAccountDeletedAndClose(deviceId) {
   }
 }
 
-// ── 1017b: Anhang-Blobs beim Löschen mit abräumen ───────────────────────────
-//
-// Die Eigentums-Zeile (room_task_attachment_owners) allein zu löschen genügt
-// nicht: die verschlüsselte Datei bliebe unbefristet im Plattform-Fallback-Eimer
-// liegen — und OHNE Eigentums-Zeile bekäme sie danach auch niemand mehr weg, weil
-// /room-task-attachments/delete genau auf `uploader_id` prüft. Eine Nutzer-Datei,
-// die keiner mehr löschen kann, ist das Gegenteil von S2 und R6.
-//
-// Der früher hier angenommene „Haus-/Storage-Lösch-Pfad" räumt keine Dateien:
-// deleteSpaceCompletely fasste S3 nie an, und die 30-Tage-Regel im Wartungs-Tick
-// entfernt nur den öffentlichen Verzeichnis-Eintrag, nicht das Haus. Darum
-// passiert es hier — an den beiden Stellen, an denen wirklich etwas verschwindet
-// (Konto-Löschung und Haus-Abbau).
-//
-// Schlüssel-Format: room-task-attachments/<spaceId>/<attachmentId> (siehe
-// /room-task-attachments/upload-url). Der Präfix-Vergleich läuft über substr(),
-// nicht über LIKE: `_` ist ein LIKE-Platzhalter und in spaceId erlaubt (safe-
-// Regex beim Mint) — mit LIKE träfe „haus_eins" auch „hausXeins" und risse
-// fremde Anhänge mit.
-// 2945j: The one shape of a room-task attachment key. Anything else (extra
-// segments, `..`, other prefixes) is refused instead of prefix-matched.
-const ROOM_TASK_ATTACHMENT_KEY_RE = /^room-task-attachments\/([A-Za-z0-9_-]{1,200})\/([A-Za-z0-9_-]{1,200})$/;
-function parseRoomTaskAttachmentKey(s3Key) {
-  if (typeof s3Key !== 'string') return null;
-  const m = ROOM_TASK_ATTACHMENT_KEY_RE.exec(s3Key);
-  return m ? { s3Key, spaceId: m[1], attachmentId: m[2] } : null;
-}
-
-function roomTaskAttachmentOwner(s3Key) {
-  const rows = db.exec(`SELECT uploader_id FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
-  return rows.length && rows[0].values.length ? String(rows[0].values[0][0]) : null;
-}
-
-// 3402: the creator the uploader named for this key, or null.
-function roomTaskAttachmentCreator(s3Key) {
-  const rows = db.exec(`SELECT creator_id FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
-  const v = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
-  return v ? String(v) : null;
-}
-
-// 2945j: Who calls a /room-task-attachments/* route. The session token from the
-// signed WS login, or else a signature of the `x-aregoland-id` over
-// `room-task-attachment|<action>|<id>|<subject>|<ts>` (±5 min; live key or a
-// self-certifying `public_key_jwk`). Returns the proven id or null.
-async function provenRoomTaskAttachmentCaller(req, parsed, action, keyParts) {
-  const fromSession = provenCallerFromSession(req);
-  if (fromSession) return String(fromSession);
-  const claimed = req.headers['x-aregoland-id'];
-  const { signature, timestamp, public_key_jwk } = parsed;
-  if (!claimed || typeof claimed !== 'string' || typeof signature !== 'string' || !signature) return null;
-  const ts = Number(timestamp);
-  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 5 * 60 * 1000) return null;
-  const subject = action === 'upload-url' ? `${keyParts.spaceId}/${keyParts.attachmentId}` : keyParts.s3Key;
-  const canonical = `room-task-attachment|${action}|${claimed}|${subject}|${timestamp}`;
-  try {
-    return (await verifyIdentityOwnership(claimed, signature, canonical, public_key_jwk || null)) ? claimed : null;
-  } catch { return null; }
-}
-
-// 2945j: Member of the house = the one membership rule (`idIsSpaceInsider`:
-// founder account or `__call__` list, account-resolved), and not banned.
-function roomTaskAttachmentMember(deviceId, spaceId) {
-  try { if (findActiveSpaceBan(spaceId, deviceId)) return false; } catch { return false; }
-  return idIsSpaceInsider(deviceId, spaceId);
-}
-
-function collectAttachmentKeys({ uploaderId = null, spaceId = null } = {}) {
-  if (!db) return [];
-  try {
-    let rows;
-    if (uploaderId) {
-      rows = db.exec(
-        `SELECT s3_key FROM room_task_attachment_owners WHERE uploader_id = ?`,
-        [uploaderId]
-      );
-    } else if (spaceId) {
-      const prefix = `room-task-attachments/${spaceId}/`;
-      rows = db.exec(
-        `SELECT s3_key FROM room_task_attachment_owners WHERE substr(s3_key, 1, ?) = ?`,
-        [prefix.length, prefix]
-      );
-    } else {
-      return [];
-    }
-    if (!rows.length) return [];
-    return rows[0].values.map((row) => row[0]).filter(Boolean).map(String);
-  } catch {
-    return [];
-  }
-}
-
-// Löscht die Blobs UND ihre Eigentums-Zeilen. Ein fehlgeschlagener Blob-Löschversuch
-// wird protokolliert, bricht den Konto-/Haus-Abbau aber nicht ab — genau wie beim
-// Backup-Blob in purgeSingleDeviceId. Die Eigentums-Zeile fällt trotzdem: sie
-// nennt die Aregoland-ID des Hochladers, und die darf eine Konto-Löschung nicht
-// überleben (R6). Bleibt dabei ausnahmsweise ein Blob liegen, steht der Schlüssel
-// im Log.
-async function purgeAttachments(keys) {
-  for (const key of keys) {
-    try {
-      await deleteFile(key);
-    } catch (err) {
-      console.error('[Attachment-Purge] Anhang-Blob konnte nicht entfernt werden:', key, err.message);
-    }
-    try { db.run(`DELETE FROM room_task_attachment_owners WHERE s3_key = ?`, [key]); } catch {}
-  }
-}
-
-// 3402 (card 6.34c): files under `room-task-attachments/` without an owner row.
-// Nobody can reach them any more — the delete right reads that row, and every
-// purge path collects its keys from it — so they lay in the bucket for good:
-// legacy blobs from before 208c, and any blob whose row went while its delete
-// failed. A file younger than a day is left alone: its row is written at the
-// mint, before the PUT, but the sweep must never race an upload in flight.
-// Daily from the maintenance tick; a fixed maximum age for these files waits
-// on Aras (sheet 3394).
-const ORPHAN_ATTACHMENT_MIN_AGE_MS = 24 * 60 * 60 * 1000;
-const ORPHAN_ATTACHMENT_SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
-let lastOrphanAttachmentSweepAt = 0;
-export async function sweepOrphanRoomTaskAttachments({ now = Date.now(), force = false } = {}) {
-  if (!db) return { deleted: 0 };
-  if (!force && now - lastOrphanAttachmentSweepAt < ORPHAN_ATTACHMENT_SWEEP_EVERY_MS) return { deleted: 0 };
-  lastOrphanAttachmentSweepAt = now;
-  let objects;
-  try {
-    objects = await listFiles('room-task-attachments/');
-  } catch (err) {
-    console.error('[Attachment-Sweep] Eimer auflisten fehlgeschlagen:', err.message);
-    return { deleted: 0 };
-  }
-  let deleted = 0;
-  for (const { key, lastModified } of objects) {
-    const modifiedMs = Date.parse(lastModified);
-    if (!Number.isFinite(modifiedMs) || now - modifiedMs < ORPHAN_ATTACHMENT_MIN_AGE_MS) continue;
-    if (roomTaskAttachmentOwner(key) !== null) continue;
-    try {
-      await deleteFile(key);
-      deleted += 1;
-    } catch (err) {
-      console.error('[Attachment-Sweep] Anhang-Blob konnte nicht entfernt werden:', key, err.message);
-    }
-  }
-  return { deleted };
-}
-
 // Alle Häuser, die der Server dieser Gründer-ID zuordnen kann — dieselben zwei
 // Quellen, die auch getSpaceFounderId abfragt (öffentliches Verzeichnis + Abo-
 // Zeile, letztere trägt rein private Häuser). Ein privates Haus ohne beide Zeilen
@@ -4123,11 +3952,8 @@ function collectFounderSpaceIds(deviceId) {
 // Verzeichnis-Eintrags, sondern beim Konto des Gründers (180 bzw. 365 Tage ohne
 // Lebenszeichen) — das ist die Endzahl, die auf der öffentlichen Seite steht.
 //
-// Die Anhang-Blobs bleiben ABSICHTLICH draußen: sie liegen im Object Storage,
-// ihr Abbau ist asynchron, und beide Aufrufer erledigen ihn bereits selbst mit
-// `purgeAttachments` (der eine synchron-feuernd, der andere awaitend). Diese
-// Funktion ist rein synchron, damit sie auch in den beiden synchronen Tick-Pfaden
-// aufgerufen werden kann, ohne ein unbeachtetes Promise zu erzeugen.
+// Diese Funktion ist rein synchron, damit sie auch in den beiden synchronen
+// Tick-Pfaden aufgerufen werden kann, ohne ein unbeachtetes Promise zu erzeugen.
 export function purgeSpaceBoundRows(spaceId) {
   if (!db || !spaceId) return;
   const sid = String(spaceId);
@@ -4285,20 +4111,6 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   } catch {}
   revokeSessionToken(deviceId);
   pushAccountDeletedAndClose(deviceId);
-
-  // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
-  try {
-    const rows = db.exec(
-      `SELECT backup_s3_key FROM user_auth WHERE device_id = ? AND backup_s3_key IS NOT NULL`,
-      [deviceId]
-    );
-    if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
-      const key = rows[0].values[0][0];
-      try { await deleteFile(key); } catch (err) {
-        console.error('[Account-Delete] S3-Blob konnte nicht entfernt werden:', err.message);
-      }
-    }
-  } catch {}
 
   // DB-Cleanup — alle Tabellen mit device_id-Bezug
   // 374: Den flüchtigen In-Speicher-Identitäts-Schlüssel mit-entfernen (der Server
@@ -4509,30 +4321,11 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
       // wüsste der Server nach der Übergabe nicht mehr, dass es das Haus gibt.
       try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
     }
-    // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
-    // damit unerreichbar und müssen mit. Das trifft auch Anhänge, die andere
-    // Mitglieder hochgeladen haben: ohne Haus kommt niemand mehr an sie heran,
-    // sie lägen sonst für immer im Eimer.
-    for (const spaceId of spacesToDissolve) {
-      await purgeAttachments(collectAttachmentKeys({ spaceId }));
-    }
   }
   // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
   // wenn Eltern-Konto gelöscht wird).
   try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [deviceId]); } catch {}
   try { db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE guardian_2 = ?`, [deviceId]); } catch {}
-  // 208c: Nachweis-Eigentums-Einträge dieses Hochladers lösen — 1017b: samt der
-  // Dateien selbst. Der früher hier angenommene „Haus-/Storage-Lösch-Pfad" räumt
-  // keine Blobs; ohne diese Zeile bliebe die Datei unbefristet im Eimer und
-  // niemand könnte sie mehr löschen (siehe purgeAttachments).
-  await purgeAttachments(collectAttachmentKeys({ uploaderId: deviceId }));
-  // Doppelter Boden — im Normalfall ein Nulltreffer: purgeAttachments hat die
-  // Zeilen schon entfernt. Steht hier trotzdem, damit auf keinem denkbaren Weg ein
-  // Eigentums-Vermerk mit der Aregoland-ID eines gelöschten Kontos zurückbleibt.
-  try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [deviceId]); } catch {}
-  // 3402: named as a task's creator on someone else's proof — the right goes,
-  // the blob stays with its uploader.
-  try { db.run(`UPDATE room_task_attachment_owners SET creator_id = NULL WHERE creator_id = ?`, [deviceId]); } catch {}
   // 3402 (card 6.4): the read lists of other people's houses. The founder
   // publishes them, and until his next publish the id of a deleted account
   // stood in every house it was a member of. Stripped here; `version` stays —
@@ -5000,11 +4793,6 @@ function upsertSpaceSubscription(spaceId, gruenderId, fields = {}) {
 
 // Maintenance: pro Raum Pay-Status aus paid_until ableiten, deleted_pending → hartes Löschen.
 function deleteSpaceCompletely(spaceId, reason) {
-  // 1017b: Anhang-Schlüssel des Hauses VOR den DB-Löschungen einsammeln (synchron).
-  // Das eigentliche Löschen läuft danach asynchron weiter — diese Funktion hängt
-  // in zwei rein synchronen Tick-Pfaden (Heir-Tick, Pay-Tick) und darf nicht async
-  // werden, sonst würde aus jedem Aufruf ein unbeachtetes Promise.
-  const attachmentKeys = collectAttachmentKeys({ spaceId });
   try { db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]); } catch {}
   // 1018c: Alles Haus-Gebundene (Gründer-Anker, FSK-Freigabe, Beitritts-Anfragen,
   // Kanal-Lesekreise, Haus-Knoten, Bann-Liste, Raum-Adresse samt Antrag, Kalender-
@@ -5018,13 +4806,6 @@ function deleteSpaceCompletely(spaceId, reason) {
   // vorwärts, eine gelöschte Haus-Nummer zieht der Zähler nie erneut.
   // Aufgabe 1207: aktiver Slug mit-entfernt, damit aregoland.eu/<slug> 404 gibt.
   purgeSpaceBoundRows(spaceId);
-  // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
-  // unerreichbar und würden sonst für immer liegen bleiben.
-  if (attachmentKeys.length) {
-    purgeAttachments(attachmentKeys).catch((err) => {
-      console.error('[Attachment-Purge] Haus-Anhänge fehlgeschlagen für', spaceId, err.message);
-    });
-  }
   bumpLifetimeCounter(reason === 'unpaid' ? 'spaces_deleted_unpaid' : 'spaces_deleted', 1);
 }
 
@@ -7544,10 +7325,6 @@ export function runMaintenanceTick() {
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
   maintenanceStep('auto-cleanup', () => runAutoCleanup1137c().catch((err) => {
     console.error('[Auto-Cleanup-1137c] unerwarteter Fehler:', err.message);
-  }));
-  // 3402: proof files nobody owns any more — once a day.
-  maintenanceStep('orphan attachments', () => sweepOrphanRoomTaskAttachments().catch((err) => {
-    console.error('[Attachment-Sweep] unerwarteter Fehler:', err.message);
   }));
   // Aufgabe 1168 Sub c: Raum-Pay-Status (Konto-Abo entfällt seit 1270).
   maintenanceStep('space pay status', () => runSpacePayStatusTickSubC().catch((err) => {
@@ -22974,8 +22751,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // 536p: GET/PUT/DELETE /space-storage-provider (1217e) ENTFERNT — die
   // server-gehaltenen Speicher-Zugangsdaten (Tabelle space_storage_providers)
   // waren ein Verstoß gegen „Server speichert nichts". Anhang-Speicher legt
-  // der Verwalter jetzt client-direkt fest (536k); der Server kennt nur noch
-  // den presigned Hetzner-Plattform-Fallback (Env-Creds, Modell b).
+  // der Verwalter jetzt client-direkt fest (536k); einen Plattform-Speicher
+  // gibt es seit 3475 nicht mehr.
 
   // Die Wolke auf dem eigenen PC braucht hier keine Route mehr (958c): Anfrage
   // und Bytes laufen über den Kanal der eigenen Geräte (WebRTC direkt, siehe
@@ -32739,185 +32516,22 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── Room-Task-Attachments (1158e) — Presigned PUT/GET/DELETE für Nachweis-Blobs ──
+  // ── Room-Task-Attachments: the platform bucket is gone (3475) ─────────────
   //
-  // ABWURF-HINWEIS (Aras, 661): Dieser Hetzner-Plattform-Fallback ist eine
-  // dauerhafte Server-Ablage und damit ein Verstoß gegen „Server speichert
-  // nichts" (auch verschlüsselt). Aras hat ABWERFEN entschieden — aber erst
-  // bei der Haus-Generalüberholung, jetzt nichts umbauen. Beim Haus-Umbau:
-  // diesen ganzen Endpoint-Block, die Tabelle room_task_attachment_owners
-  // und storage.js ersatzlos entfernen; Anhänge laufen dann nur noch über
-  // Per-Haus-Speicher (client-direkt) bzw. Gerät-zu-Gerät. Nicht erweitern.
-  //
-  // Client verschlüsselt Foto/PDF lokal (AES-GCM-256), holt eine Presigned-URL
-  // hier ab und PUT'tet den verschlüsselten Blob direkt zu Hetzner. Server
-  // sieht weder Plaintext noch Schlüssel — die Schlüssel liegen im RoomTask-
-  // Datenmodell und reisen über den Räume-Sync (selbst Ende-zu-Ende).
-  //
-  // 2945j: Auth is a PROVEN caller — the `x-session-token` from the signed WS
-  // login, or else a signature of `x-aregoland-id` over
-  // `room-task-attachment|<action>|<id>|<subject>|<ts>` (subject = s3Key, for
-  // upload-url `<spaceId>/<attachmentId>`). A bare header no longer counts.
-  // The caller must belong to the house (same rule as `idIsSpaceInsider`, and
-  // not banned); delete of an own blob needs only the uploader binding.
-  //
-  // Key-Format: room-task-attachments/<spaceId>/<attachmentId>, checked as a
-  // whole (`parseRoomTaskAttachmentKey`), not by prefix. upload-url never
-  // hands out a PUT for a key bound to another uploader (409).
+  // Aregoland stores nothing of houses (Aras, 20.10.2026): no proofs, no house
+  // images, no emojis. The former presigned routes (1158e) and their owner
+  // table are removed; a house stores on its own storage, client-direct
+  // (space-attachment-transfer.ts). An old client still calling them gets a
+  // clear 410 instead of the 500 a missing bucket gave.
   if (req.method === 'POST' && (
     req.url === '/room-task-attachments/upload-url' ||
     req.url === '/room-task-attachments/download-url' ||
     req.url === '/room-task-attachments/delete'
   )) {
-    const action = req.url.split('/').pop(); // upload-url | download-url | delete
-    try {
-      const body = await readBody(req);
-      const parsed = JSON.parse(body || '{}');
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_body' }));
-        return;
-      }
-
-      // 2945j: the key (and with it the house) the call is about.
-      let keyParts = null;
-      if (action === 'upload-url') {
-        // 2912v: `mimeType` is no longer required — it was never used (the
-        // blob is always octet-stream ciphertext); the app may still send it.
-        const { spaceId, attachmentId } = parsed;
-        if (!spaceId || !attachmentId) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'spaceId, attachmentId erforderlich' }));
-          return;
-        }
-        keyParts = parseRoomTaskAttachmentKey(`room-task-attachments/${spaceId}/${attachmentId}`);
-        if (!keyParts) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'spaceId/attachmentId nur A-Z 0-9 _ -' }));
-          return;
-        }
-      } else {
-        keyParts = parseRoomTaskAttachmentKey(parsed.s3Key);
-        if (!keyParts) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/<spaceId>/<id>) erforderlich' }));
-          return;
-        }
-      }
-
-      const deviceId = await provenRoomTaskAttachmentCaller(req, parsed, action, keyParts);
-      if (!deviceId) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'caller_unproven' }));
-        return;
-      }
-      const isMember = roomTaskAttachmentMember(deviceId, keyParts.spaceId);
-
-      if (action === 'upload-url') {
-        if (!isMember) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'not_space_member' }));
-          return;
-        }
-        const s3Key = keyParts.s3Key;
-        // 208c: Hochlader pro s3Key festhalten — das Lösch-Recht wird unten
-        // (delete-Zweig) darauf eingeschränkt. attachmentId ist zufällig, also
-        // ist jeder s3Key genau einem Upload (und damit einem Hochlader) zugeordnet.
-        // ON CONFLICT DO NOTHING (erster Mint gewinnt): sonst könnte ein Fremder,
-        // der den s3Key über den whole_space-Sync kennt, eine zweite Upload-URL
-        // für denselben Key holen und sich so zum „Hochlader" umschreiben — und
-        // anschließend löschen. Re-Uploads des echten Hochladers nutzen eine neue
-        // zufällige attachmentId (→ neuer s3Key), kollidieren also nie.
-        // 3402: the task's creator, named by the uploader — see the column.
-        const creatorId = typeof parsed.taskCreatorId === 'string'
-          && parsed.taskCreatorId.length > 0 && parsed.taskCreatorId.length <= 200
-          && parsed.taskCreatorId !== String(deviceId)
-          ? parsed.taskCreatorId : null;
-        db.run(
-          `INSERT INTO room_task_attachment_owners (s3_key, uploader_id, created_at, creator_id)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(s3_key) DO NOTHING`,
-          [s3Key, deviceId, new Date().toISOString(), creatorId]
-        );
-        // 2945j: the first mint binds the key — a PUT URL for a key bound to
-        // another uploader would overwrite his proof. The uploader himself may
-        // fetch it again (retry after a failed PUT).
-        if (roomTaskAttachmentOwner(s3Key) !== String(deviceId)) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'attachment_key_taken' }));
-          return;
-        }
-        // 536p: Nur noch der presigned Hetzner-Plattform-Fallback (Modell b).
-        // Client lädt den encrypted-ciphertext direkt zum Eimer — KEIN Byte über
-        // den Server. Eigene Haus-Speicher laufen client-direkt (536d/536k) und
-        // erreichen diesen Endpoint gar nicht erst. Content-Type ist immer
-        // octet-stream (verschlüsselter Brei). `provider` bleibt im Antwort-
-        // Schema für ältere Clients, ist aber stets der Default.
-        const url = await getUploadUrl(s3Key, 'application/octet-stream');
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, url, s3Key, provider: 'aregoland-hetzner' }));
-        return;
-      }
-
-      if (action === 'download-url') {
-        const s3Key = keyParts.s3Key;
-        if (!isMember) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'not_space_member' }));
-          return;
-        }
-        // 536p: presigned Hetzner-Plattform-Fallback — Client GET'tet die
-        // signierte Adresse direkt am Eimer, kein Byte über den Server.
-        const url = await getFileUrl(s3Key);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, url, provider: 'aregoland-hetzner' }));
-        return;
-      }
-
-      if (action === 'delete') {
-        const s3Key = keyParts.s3Key;
-        // 208c: Nur der Hochlader darf löschen. Bei whole_space-Sichtbarkeit
-        // kennt jedes Raum-Mitglied den s3Key — ohne diese Prüfung könnte ein
-        // Fremder den Nachweis löschen. Der Lösch-Knopf in der Oberfläche zeigt
-        // sich ohnehin nur dem Hochlader; hier wird es serverseitig erzwungen.
-        // Vertraulichkeit ist davon unberührt (clientseitige Verschlüsselung,
-        // siehe download-Zweig) — es geht allein um das Schreib-/Lösch-Recht.
-        const ownerId = roomTaskAttachmentOwner(s3Key);
-        // ownerId === null: vor 208c hochgeladen, kein Eigentums-Eintrag. Solche
-        // Altbestände bleiben löschbar (kein Roster, um den Hochlader nachträglich
-        // zu ermitteln); jeder neue Upload ist ab sofort gebunden.
-        // 2945j: an unbound legacy blob only for a member of its house.
-        // 3402: the task's creator the uploader named — from any device of his
-        // account, and only while he belongs to the house.
-        const creatorId = roomTaskAttachmentCreator(s3Key);
-        const isCreator = creatorId !== null && isMember
-          && (creatorId === String(deviceId)
-            || collectPermittedAccountDeviceIds(String(deviceId)).some((id) => String(id) === creatorId));
-        if ((ownerId !== null && ownerId !== String(deviceId) && !isCreator) || (ownerId === null && !isMember)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'not_attachment_uploader' }));
-          return;
-        }
-        // 536p: Default-Adapter (Hetzner) löscht den Plattform-Fallback-Blob.
-        await deleteFile(s3Key);
-        db.run(`DELETE FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, provider: 'aregoland-hetzner' }));
-        return;
-      }
-    } catch (err) {
-      console.error('[RoomTaskAttachments] Fehler:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'attachment_op_failed' }));
-    }
+    res.writeHead(410, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'platform_storage_gone' }));
     return;
   }
-
-  // 536p: Server-Proxy /room-task-attachments/proxy/{upload,download} (208b)
-  // ENTFERNT — das war der echte Byte-Durchlauf über den Server (Verstoß
-  // gegen „Server speichert nichts"). Nicht-S3-Häuser übertragen ihre
-  // Anhänge seit 536d client-direkt (space-attachment-transfer.ts); der
-  // Server kennt nur noch den presigned Hetzner-Fallback (kein Byte-Pipe).
 
   // /fsk/generate + /fsk/redeem ENTFERNT (366ad). FSK-Senkung ist nicht mehr
   // selbst-freischaltbar — kein Code, kein Token, kein Einlösen. Freigaben
@@ -38367,7 +37981,6 @@ backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch 
 // Adresse daraus, und die Reihenfolge entscheidet darüber beim allerersten
 // Start nach dem Umbau.
 backfillAlHAdressen();
-await testStorage();
 // 651c: Große Uploads (Desktop-Cloud-Relay) können über langsame Mobilfunk-Verbindungen deutlich länger als die
 // Node-Standardgrenze (requestTimeout = 5 min) dauern und würden sonst mitten
 // abgeschnitten. Auf 30 min hoch. Slow-Loris bleibt gedeckelt: headersTimeout deckt

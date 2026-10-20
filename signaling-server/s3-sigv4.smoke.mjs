@@ -1,4 +1,5 @@
-// Korrektheits-Regression Aufgabe 992a — unser eigener S3-Client (s3-client.js).
+// Korrektheits-Regression Aufgabe 992a — unser eigener S3-Client (daemon/s3-client.js;
+// seit 3475 liegt er nur noch beim Daemon — der Signaling-Server hat keinen Eimer mehr).
 //
 // Worum es geht: Seit 992a signieren wir S3-Anfragen selbst statt mit dem
 // AWS-SDK. Eine Signatur ist entweder auf jedes Byte richtig oder komplett
@@ -24,15 +25,13 @@
 //   8. Pfad-Stil-Adressen (unser einziger Stil) inkl. Leerzeichen im Schlüssel.
 //   9. Zeitstempel-Form (20260811T101500Z / 20260811).
 //  10. Ein falsches Geheimnis ergibt eine andere Signatur (der Test misst wirklich).
-//  11. Die Spiegel-Datei daemon/s3-client.js ist zeichengleich (zwei Docker-
-//      Kontexte, eine Rechnung — läuft sie auseinander, signiert ein Server anders).
 //
 // Lauf: node signaling-server/s3-sigv4.smoke.mjs
 
 import {
   signRequestHeaders, presignUrl, uriEncode, encodePath, amzDates,
   createS3Client, EMPTY_BODY_SHA256,
-} from './s3-client.js';
+} from '../daemon/s3-client.js';
 import { createHash } from 'node:crypto';
 
 // AWS-Beispieldaten aus der öffentlichen Dokumentation („Signature Version 4
@@ -233,24 +232,6 @@ try {
     assert(signatureOf(r.authorization) !== 'f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41',
       '10 anderes Geheimnis muss eine andere Signatur ergeben');
     console.log('  ok: 10 Gegenprobe — der Test misst wirklich');
-  }
-
-  // ── 11) Spiegel-Datei des Daemons ist zeichengleich ───────────────────────
-  // Der Daemon kann nicht aus dem Docker-Kontext des Signaling-Servers lesen,
-  // darum liegt der Client zweimal im Baum. Laufen die Kopien auseinander,
-  // signiert einer der beiden anders — und das fällt erst beim Nutzer auf.
-  {
-    const here = new URL('./s3-client.js', import.meta.url);
-    const mirror = new URL('../daemon/s3-client.js', import.meta.url);
-    const { readFile } = await import('node:fs/promises');
-    let mirrorText = null;
-    try { mirrorText = await readFile(mirror, 'utf8'); } catch { /* außerhalb des Repos */ }
-    if (mirrorText === null) {
-      console.log('  --: 11 Spiegel-Prüfung übersprungen (daemon/ nicht im Kontext)');
-    } else {
-      assertEq(mirrorText, await readFile(here, 'utf8'), '11 daemon/s3-client.js weicht ab');
-      console.log('  ok: 11 Spiegel-Datei daemon/s3-client.js ist zeichengleich');
-    }
   }
 
   console.log('\nALL PASS');

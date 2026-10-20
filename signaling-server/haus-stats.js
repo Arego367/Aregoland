@@ -143,7 +143,6 @@ export const HAUS_TABLES = Object.freeze({
   join_requests: { kind: 'beyond', why: 'join requests (body sealed) with ids and status' },
   space_bans: { kind: 'ban', why: 'the ban list: house, anchor, since, until, the house\'s contact for objections (3299)' },
   aregoland_soft_blocks: { kind: 'beyond', count: `scope LIKE 'space-%'`, why: 'house blocks: who, which house, until when; the reason only sealed for the blocked person (3398c)' },
-  room_task_attachment_owners: { kind: 'beyond', why: 'owners of encrypted room-task attachments in our storage' },
   space_nodes: { kind: 'beyond', why: 'the nodes of a Haus' },
   space_node_pending_claims: { kind: 'beyond', why: 'node pairing tokens' },
   space_founder_transfer_requests: { kind: 'beyond', why: 'founder hand-over requests with names and e-mail' },

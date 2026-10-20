@@ -243,11 +243,6 @@ export const EXPORT_FIXTURES = {
       (id, space_id, public_key, label, registered_at, claimed_by) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(`knoten-${k.geraet.slice(-6)}`, k.haus, `nodepk-${k.geraet.slice(-6)}`, k.marke, jetzt(), k.geraet),
   },
-  room_task_attachment_owners: {
-    markeIn: 's3_key',
-    anlegen: (db, k) => db.prepare(`INSERT INTO room_task_attachment_owners
-      (s3_key, uploader_id, created_at) VALUES (?, ?, ?)`).run(k.marke, k.geraet, jetzt()),
-  },
 
   // ── Häuser (Auswahl über ctx.haeuser) ──────────────────────────────────
   // Diese hängen NICHT am Gerät, sondern am Haus. Genau hier läge der Fehler,
