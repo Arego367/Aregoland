@@ -6,7 +6,8 @@
  *
  * One run per page. `pause` stops the loop at once (the running scenario is
  * told through its signal); `resume` goes on with the scenario that was cut
- * off, then round on.
+ * off, then round on. Before a round it loads dev's newer build, if there is
+ * one (new-code.ts).
  */
 
 import { useSyncExternalStore } from 'react';
@@ -17,6 +18,7 @@ import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/tes
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
 import { partners } from '@/app/lib/testmode/peer';
+import { reloadForNewCode } from '@/app/lib/testmode/new-code';
 
 /** Pause between two scenarios. */
 export const PAUSE_MS = 20_000;
@@ -71,6 +73,8 @@ async function partnerCount(): Promise<number | null> {
 function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () => Promise<readonly Scenario[]> {
   let first = true;
   return async () => {
+    // 3483: dev has a newer build → load it before the round, not after days.
+    if (await reloadForNewCode()) return [];
     const caps = withPartner(probed, await partnerCount());
     set({ caps: [...caps] });
     const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, (id) => state.results[id]?.last.at);

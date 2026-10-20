@@ -357,12 +357,14 @@ export default tseslint.config(
       // Schlüssels verlangt.)
       // `sessionStorage` — eine Sitzung lang, überlebt keinen Neustart und hat
       // darum kein Nachhol-Brett. Es gibt keinen gemeinsamen Griff dorthin; die
-      // drei Stellen sind Merker, deren Verlust folgenlos ist (ein Hinweis
+      // Stellen sind Merker, deren Verlust folgenlos ist (ein Hinweis
       // doppelt, eine Sprachwahl beim Neuladen weg, eine Neulade-Bremse fällt
-      // auf „nicht neu laden" zurück — die sichere Seite).
+      // auf „nicht neu laden" zurück — die sichere Seite). 3483: die Neulade-
+      // Bremse des Testlaufs für einen neueren dev-Stand ist die vierte.
       "src/i18n/i18n.ts",
       "src/app/hooks/use-child-actions.ts",
       "src/app/lib/chunk-reload-guard.ts",
+      "src/app/lib/testmode/new-code.ts",
       // Der Sicherungs-Motor spricht mit einem KVStore, nicht mit dem Speicher:
       // `KVStore.setItem` GIBT seit 1409g zurück, ob abgelegt wurde, und die
       // eine echte Umsetzung (`localStorageKVStore`) ruft intern `writeLocal`.
@@ -401,6 +403,7 @@ export default tseslint.config(
     ignores: [
       // setItem exceptions (block above) without a raw read:
       "src/app/lib/chunk-reload-guard.ts",
+      "src/app/lib/testmode/new-code.ts",
       "src/app/lib/cloud-backup-engine.ts",
       "src/app/lib/vault/local-vault.ts",
       // Still reading raw:
