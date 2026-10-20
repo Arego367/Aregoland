@@ -10,7 +10,6 @@ import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
-import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
@@ -66,7 +65,6 @@ const contacts: Scenario = {
         throw new Error('das Testkonto steht auf Stufe 0 und darf niemanden um Kontakt bitten (Einstellungen → FSK-Stufe → Deine Stufe)');
       }
       const { identity } = getTestBridge();
-      if (missing.length && isAccountUnverified()) throw new Error('Konto unbestätigt (keine Altersstufe) — es darf keine Anfragen senden');
       const now = Date.now();
       for (const p of missing) {
         if (now - (askedAt.get(p.deviceId) ?? 0) < CONTACT_ASK_GAP_MS) continue;
