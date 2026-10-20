@@ -318,6 +318,7 @@ export const EXPORT_TABELLEN = {
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
   // 3461d/f: the test devices' roles and their scenario results — dev only.
   testgeraete_rollen: { nicht_im_export: 'Nur auf dev (Testumgebung): welche Testrolle welches Testkonto hält, mit dem Gerätenamen. Auf live bleibt die Tabelle leer, ihre Wege antworten dort 404 (3461d).' },
+  testgeraete_profile: { nicht_im_export: 'Nur auf dev (Testumgebung): gespeicherte Testprofile je Testrolle (eine Kopie der eigenen Daten eines Testkontos). Auf live bleibt die Tabelle leer; mit dem Konto, das sie gespeichert hat, gehen sie (3461ck).' },
   testgeraete_ergebnisse: { nicht_im_export: 'Nur auf dev (Testumgebung): Ergebnisse der Testszenarien je Testrolle (Szenario, ging/ging nicht, Fehlertext, Version) ohne Konto-Kennung. Auf live bleibt die Tabelle leer (3461f).' },
   // 3471d — why a session token was refused: per day cause, kind, route and count; the record holds token hashes only.
   token_refusal_counts: { nicht_im_export: 'Zahlen je Tag, warum ein Anmelde-Schlüssel abgelehnt wurde (abgelaufen, zurückgezogen, Neustart, unbekannt), mit Art und Adresse der Anfrage — ohne jede Kennung; hier steht nichts über einen Menschen (3471d).' },

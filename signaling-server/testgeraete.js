@@ -19,6 +19,10 @@
  *   POST /testgeraete/ergebnis        one scenario result from a role account (3461f)
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id, for CC
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
+ *   GET  /testgeraete/profile          the saved test profiles of the caller's role (3461ck)
+ *   GET  /testgeraete/profil?name=     one of them (its own-data copy)
+ *   POST /testgeraete/profil           {name, copy} saves (a name that exists is replaced)
+ *   POST /testgeraete/profil-loeschen  {name} deletes one
  *
  * The results (3461f, Aras 3461a point 5): the test mode sends each result the
  * moment it exists; only an account that holds a role may send, and the table
@@ -75,6 +79,23 @@ export function ensureTestgeraeteResultTable(db) {
   `);
   // 3461aa: the card sections the scenario runs (JSON list) — a table laid before has no column yet.
   try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN sections TEXT NOT NULL DEFAULT '[]'`); } catch {}
+}
+
+/** 3461ck: a saved profile is at most this big, a role holds at most this many. */
+export const PROFILE_MAX_BYTES = 2 * 1024 * 1024;
+export const PROFILES_PER_ROLE = 20;
+
+export function ensureTestgeraeteProfileTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_profile (
+      role       TEXT NOT NULL,
+      name       TEXT NOT NULL,
+      data       TEXT NOT NULL,
+      saved_by   TEXT NOT NULL,
+      saved_at   INTEGER NOT NULL,
+      PRIMARY KEY (role, name)
+    )
+  `);
 }
 
 function rows(db, sql, params = []) {
@@ -193,6 +214,45 @@ export function partnersOf(db, alId) {
     .map(([role, deviceId]) => ({ role, deviceId }));
 }
 
+function profileName(v) {
+  const n = String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return n && n.length <= 60 ? n : null;
+}
+
+export function listProfiles(db, role) {
+  return rows(db, `SELECT name, saved_at FROM testgeraete_profile WHERE role = ? ORDER BY saved_at DESC`, [role])
+    .map(([name, savedAt]) => ({ name, savedAt }));
+}
+
+export function getProfile(db, role, name) {
+  const r = rows(db, `SELECT data, saved_at FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, name]);
+  if (!r.length) return null;
+  try { return { copy: JSON.parse(r[0][0]), savedAt: r[0][1] }; } catch { return null; }
+}
+
+/** Saves (or replaces) a profile of `role`; the copy's form is the app's (own-copy.ts, kind „aregoland-testkopie"). */
+export function saveProfile(db, { role, alId, name, copy, now }) {
+  const n = profileName(name);
+  if (!n) return { ok: false, status: 400, error: 'bad_name' };
+  if (!copy || typeof copy !== 'object' || copy.kind !== 'aregoland-testkopie' || typeof copy.pots !== 'object') return { ok: false, status: 400, error: 'bad_copy' };
+  const data = JSON.stringify(copy);
+  if (data.length > PROFILE_MAX_BYTES) return { ok: false, status: 413, error: 'too_large' };
+  const exists = rows(db, `SELECT 1 FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, n]).length > 0;
+  if (!exists && listProfiles(db, role).length >= PROFILES_PER_ROLE) return { ok: false, status: 409, error: 'too_many' };
+  db.run(
+    `INSERT INTO testgeraete_profile (role, name, data, saved_by, saved_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(role, name) DO UPDATE SET data = excluded.data, saved_by = excluded.saved_by, saved_at = excluded.saved_at`,
+    [role, n, data, alId, now],
+  );
+  return { ok: true, replaced: exists };
+}
+
+export function deleteProfile(db, role, name) {
+  const had = rows(db, `SELECT 1 FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, name]).length > 0;
+  db.run(`DELETE FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, name]);
+  return had;
+}
+
 export function keptAlIds(db) {
   return new Set(rows(db, `SELECT al_id FROM testgeraete_rollen`).map(([a]) => a));
 }
@@ -270,6 +330,37 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
         reply(res, 200, { role: holder.role, partners: partnersOf(db, alId) });
         return true;
+      }
+      if (path === '/testgeraete/profile' || path === '/testgeraete/profil' || path === '/testgeraete/profil-loeschen') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const alId = alIdOf(deviceId);
+        const holder = roleOf(db, alId);
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        if (path === '/testgeraete/profile' && req.method === 'GET') {
+          reply(res, 200, { role: holder.role, profiles: listProfiles(db, holder.role) });
+          return true;
+        }
+        if (path === '/testgeraete/profil' && req.method === 'GET') {
+          const name = new URL(req.url, 'http://x').searchParams.get('name') ?? '';
+          const p = getProfile(db, holder.role, name);
+          if (!p) { reply(res, 404, { error: 'not_found' }); return true; }
+          reply(res, 200, p);
+          return true;
+        }
+        if (path === '/testgeraete/profil' && req.method === 'POST') {
+          let body = null;
+          try { body = JSON.parse(await readBody(req, PROFILE_MAX_BYTES + 4096)); } catch { body = null; }
+          if (!body) { reply(res, 400, { error: 'bad_body' }); return true; }
+          const r = saveProfile(db, { role: holder.role, alId, name: body.name, copy: body.copy, now: now() });
+          reply(res, r.ok ? 200 : r.status, r.ok ? { replaced: r.replaced } : { error: r.error });
+          return true;
+        }
+        if (path === '/testgeraete/profil-loeschen' && req.method === 'POST') {
+          const body = await readJson(req);
+          reply(res, 200, { deleted: deleteProfile(db, holder.role, String(body?.name ?? '')) });
+          return true;
+        }
       }
       if (path === '/testgeraete/ergebnis' && req.method === 'POST') {
         const deviceId = provenCaller(req);

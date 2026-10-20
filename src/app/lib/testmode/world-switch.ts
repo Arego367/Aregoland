@@ -16,7 +16,7 @@ import { dropLocal, localKey, readLocal, writeLocal } from '@/app/lib/local-stor
 import { appStorageDelete, appStorageGet, isAppStorageAvailable } from '@/app/lib/native/app-storage';
 import { copyAsState, HANDOVER_READY, OWN_COPY_POTS, ownCopyFromState, readHandover, readOwnCopy, type OwnCopy } from '@/app/lib/testmode/own-copy';
 import { enterTestWorld, initTestWorld, isTestWorld, SHELL_COPY_KEY, type EnterOutcome } from '@/app/lib/testmode/test-world';
-import { noteArrival } from '@/app/lib/testmode/test-mode-state';
+import { noteArrival, rememberLoaded } from '@/app/lib/testmode/test-mode-state';
 import i18n, { hasChosenLanguage, knowsLanguage, setLanguage } from '@/i18n/i18n';
 import { isChildAccount } from '@/app/lib/child-lock';
 
@@ -106,5 +106,6 @@ export async function applyArrivingCopy(): Promise<boolean> {
   dropLocal(PENDING_COPY_KEY);
   if (!copy) return false;
   await applySyncState(copyAsState(copy), 'testkopie');
+  rememberLoaded({ name: null, at: Date.now() });
   return true;
 }

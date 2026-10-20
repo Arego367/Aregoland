@@ -168,6 +168,21 @@ try {
     const after = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=${r.last}`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
     eq([after.results.length, after.last], [0, r.last], 'nothing after the last');
   });
+  await check('test profiles of a role: save, list, get, replace, delete (3461ck)', async () => {
+    const h = { 'x-session-token': tokens[role.id] };
+    const copy = { kind: 'aregoland-testkopie', v: 1, made: '2026-10-20T08:00:00Z', pots: { own_profile: [{ id: 'v', value: { name: 'Kind' } }] } };
+    eq((await post('/testgeraete/profil', { name: 'Morgens', copy }, h)).status, 200, 'save');
+    const again = await post('/testgeraete/profil', { name: 'Morgens', copy: { ...copy, made: '2026-10-20T09:00:00Z' } }, h);
+    eq((await again.json()).replaced, true, 'same name replaces');
+    const list = await (await fetch(`${dev.base}/testgeraete/profile`, { headers: h })).json();
+    eq([list.role, list.profiles.map((p) => p.name)], ['kind', ['Morgens']], 'list');
+    const got = await (await fetch(`${dev.base}/testgeraete/profil?name=Morgens`, { headers: h })).json();
+    eq(got.copy.made, '2026-10-20T09:00:00Z', 'the replaced copy comes back');
+    eq((await post('/testgeraete/profil', { name: 'x', copy: { kind: 'other' } }, h)).status, 400, 'not a copy');
+    eq((await fetch(`${dev.base}/testgeraete/profile`, { headers: { 'x-session-token': tokens[other.id] } })).status, 403, 'no role');
+    eq((await (await post('/testgeraete/profil-loeschen', { name: 'Morgens' }, h)).json()).deleted, true, 'delete');
+    eq((await fetch(`${dev.base}/testgeraete/profil?name=Morgens`, { headers: h })).status, 404, 'gone');
+  });
   await check('deleting an account frees its test role (3461bx, Art. 17)', async () => {
     const leaver = await makeIdentity();
     await bring(leaver);
@@ -177,6 +192,18 @@ try {
     const l = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
     const e = l.roles.find((x) => x.role === 'elternteil');
     eq([e.taken, e.device], [false, null], 'elternteil is free again, no device name left');
+  });
+  await check('deleting an account takes the test profiles it saved (3461ck, Art. 17)', async () => {
+    const leaver = await makeIdentity();
+    await bring(leaver);
+    const h = { 'x-session-token': tokens[leaver.id] };
+    eq((await post('/testgeraete/rolle', { role: 'freund', deviceLabel: 'iPhone' }, h)).status, 200, 'takes freund');
+    eq((await post('/testgeraete/profil', { name: 'Eins', copy: { kind: 'aregoland-testkopie', v: 1, made: 'x', pots: {} } }, h)).status, 200, 'saves');
+    eq((await post('/account/delete', await signAccountDelete(leaver))).status, 200, 'deleted');
+    const look = await openDb(dev.db);
+    const n = look.exec(`SELECT COUNT(*) FROM testgeraete_profile WHERE name = 'Eins'`)[0].values[0][0];
+    look.close?.();
+    eq(Number(n), 0, 'the saved profile is gone with its account');
   });
   await check('the sweep needs dev\'s admin token', async () => {
     eq((await post('/admin/testgeraete/sweep', {})).status, 401, 'no token');

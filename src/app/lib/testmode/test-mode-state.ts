@@ -60,3 +60,29 @@ export function setRunScreenOpen(open: boolean): void {
   runScreenOpen = open;
   changed();
 }
+
+/** 3461ck: what the test data of this device came from — the copy of the real app, or a saved profile. */
+export interface LoadedProfile {
+  /** null = „Eigene Daten“, the copy from the real app. */
+  name: string | null;
+  at: number;
+}
+
+const LOADED_KEY = localKey('aregoland_testprofil_geladen', {
+  stays: 'device',
+  why: 'Welches Testprofil gerade auf diesem Testgerät liegt und seit wann (3461ck) — nur die Anzeige auf dem Testlauf-Bildschirm, nichts davon reist.',
+});
+
+export function loadedProfile(): LoadedProfile | null {
+  try {
+    const v = JSON.parse(readLocal(LOADED_KEY) ?? 'null') as LoadedProfile | null;
+    return v && typeof v.at === 'number' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberLoaded(p: LoadedProfile): void {
+  writeLocal(LOADED_KEY, JSON.stringify(p));
+  changed();
+}

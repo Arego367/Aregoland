@@ -9,6 +9,7 @@ import TestRolePickScreen from '@/app/components/testmode/TestRolePickScreen';
 import TestRunScreen from '@/app/components/testmode/TestRunScreen';
 import TestModeSwitchCard from '@/app/components/testmode/TestModeSwitchCard';
 import { startTestRun, stopTestRun } from '@/app/lib/testmode/test-run';
+import { setSessionToken } from '@/app/auth/session-token';
 
 let root: Root | null = null;
 
@@ -48,6 +49,7 @@ export async function mountSwitchCard(child = false): Promise<void> {
 
 export async function mountRunScreen(): Promise<void> {
   await i18n.changeLanguage('de');
+  setSessionToken('test-session');
   await startTestRun('kind');
   root = createRoot(freshHost());
   const noop = () => {};

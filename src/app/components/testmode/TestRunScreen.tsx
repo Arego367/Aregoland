@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Minus, Pause, Play, X } from "lucide-react";
+import { Check, ChevronRight, Minus, Pause, Play, X } from "lucide-react";
+import TestProfilesPage, { LoadedProfileLines } from "./TestProfilesPage";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
@@ -28,6 +29,7 @@ export default function TestRunScreen({ onClose, onOpenProfile, onOpenQRCode, on
   const { t } = useTranslation();
   const run = useTestRun();
   const [edition, setEdition] = useState<EditionInfo | null>(null);
+  const [profilesOpen, setProfilesOpen] = useState(false);
   useEffect(() => { void getEditionInfo().then(setEdition, () => {}); }, []);
   useEffect(() => keepScreenAwake(), []);
 
@@ -43,6 +45,15 @@ export default function TestRunScreen({ onClose, onOpenProfile, onOpenQRCode, on
   const role = run.role ? t(`testmode.role.names.${run.role}`, { defaultValue: run.role }) : "";
   const cur = run.current;
   const paused = !run.running;
+  if (profilesOpen && run.role) {
+    return (
+      <TestProfilesPage
+        role={role}
+        onBack={() => setProfilesOpen(false)}
+        menu={{ onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }}
+      />
+    );
+  }
 
   return (
     <div className="inset-visible z-50 bg-background text-fg flex flex-col safe-edges">
@@ -99,6 +110,16 @@ export default function TestRunScreen({ onClose, onOpenProfile, onOpenQRCode, on
               {rows.map((r) => <CategoryLine key={r.category} row={r} name={categoryName(r.category)} stepTitle={stepTitle} />)}
             </div>
           )}
+
+          {/* 3461ck: the test profile — which one is loaded, and the page to load/save one. */}
+          <button
+            type="button"
+            onClick={() => setProfilesOpen(true)}
+            className="w-full text-start bg-surface rounded-2xl border border-line p-4 flex items-center gap-3 hover:bg-fg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <div className="min-w-0 flex-1"><LoadedProfileLines /></div>
+            <ChevronRight size={20} aria-hidden="true" className="text-fg-muted shrink-0" />
+          </button>
 
           <div className="bg-surface rounded-2xl border border-line overflow-hidden">
             <TestBackRow />

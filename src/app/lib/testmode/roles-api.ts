@@ -73,3 +73,48 @@ export async function fetchPartners(): Promise<Partner[] | null> {
     return null;
   }
 }
+
+export interface SavedProfile {
+  name: string;
+  savedAt: number;
+}
+
+async function roleFetch(path: string, init: RequestInit = {}): Promise<Response | null> {
+  const token = await waitForSessionToken(30_000);
+  if (!token) return null;
+  try {
+    return await fetch(apiUrl(path), {
+      ...init,
+      headers: { 'Content-Type': 'application/json', 'x-session-token': token, ...(init.headers ?? {}) },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** 3461ck: this role's saved test profiles, newest first; null when not to be had. */
+export async function fetchProfiles(): Promise<SavedProfile[] | null> {
+  const res = await roleFetch('/testgeraete/profile');
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as { profiles?: SavedProfile[] } | null;
+  return Array.isArray(body?.profiles) ? body!.profiles : null;
+}
+
+export async function fetchProfile(name: string): Promise<unknown | null> {
+  const res = await roleFetch(`/testgeraete/profil?name=${encodeURIComponent(name)}`);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as { copy?: unknown } | null;
+  return body?.copy ?? null;
+}
+
+export async function saveProfileOnServer(name: string, copy: unknown): Promise<boolean> {
+  const res = await roleFetch('/testgeraete/profil', { method: 'POST', body: JSON.stringify({ name, copy }) });
+  return !!res?.ok;
+}
+
+export async function deleteProfileOnServer(name: string): Promise<boolean> {
+  const res = await roleFetch('/testgeraete/profil-loeschen', { method: 'POST', body: JSON.stringify({ name }) });
+  return !!res?.ok;
+}

@@ -8987,6 +8987,35 @@
           }
         }
       }
+    },
+    "profile": {
+      "head": "Testprofil",
+      "own": "Eigene Daten",
+      "ownLine": "Kopie aus der echten App · seit {{time}}",
+      "loadedLine": "Geladen {{time}}",
+      "title": "Testprofile",
+      "loaded": "Geladen",
+      "saved": "Gespeicherte Profile · {{role}}",
+      "savedLine": "Gespeichert {{time}}",
+      "load": "Laden",
+      "deleteAria": "„{{name}}“ löschen",
+      "add": "Aktuellen Stand speichern",
+      "loadTitle": "„{{name}}“ laden?",
+      "loadText": "Die Testdaten dieses Geräts werden durch dieses Profil ersetzt. Die echte App bleibt unberührt.",
+      "loadConfirm": "Zurücksetzen und laden",
+      "loadSure": "Profil, Einstellungen, eigene Termine und Notizen, die seit dem letzten Laden dazugekommen sind, sind danach weg. Kontakte und Verbindungen zu den anderen Testgeräten bleiben.",
+      "deleteTitle": "„{{name}}“ löschen?",
+      "deleteText": "Das gespeicherte Profil ist danach weg. Die Testdaten, die gerade auf diesem Gerät sind, bleiben.",
+      "deleteConfirm": "Löschen",
+      "saveTitle": "Stand als Profil speichern",
+      "saveText": "Gespeichert werden Profil, Einstellungen, eigene Termine und Notizen der Rolle {{role}} – keine Daten anderer.",
+      "nameLabel": "Name",
+      "nameTaken": "Ein Profil mit diesem Namen gibt es schon – Speichern ersetzt es.",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "none": "Noch kein Profil gespeichert.",
+      "listFailed": "Die Profile sind gerade nicht zu holen – der Testserver antwortet nicht.",
+      "actionFailed": "Das hat nicht geklappt – der Testserver antwortet nicht. Versuch es gleich noch einmal."
     }
   },
   "notifBackground": {

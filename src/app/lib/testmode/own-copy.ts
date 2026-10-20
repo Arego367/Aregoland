@@ -134,3 +134,32 @@ export function readHandover(m: { origin: string; fromOpener: boolean; data: unk
 export function isHandoverReady(m: { origin: string; fromOpened: boolean; data: unknown }, origin: string): boolean {
   return m.fromOpened && m.origin === origin && (m.data as { kind?: unknown } | null)?.kind === HANDOVER_READY;
 }
+
+/** The pots of a copy that are lists (the rest are single values: profile, settings). */
+export const LIST_POTS: ReadonlySet<string> = new Set(['cal_event', 'cal_label', 'cal_block', 'cal_block_type', 'diary_entry']);
+
+/**
+ * 3461ck — loading a saved test profile REPLACES what a profile holds on this
+ * device: every entry of the profile is stamped `now` (so it wins over the
+ * newer local one), and every own list entry the profile does not have is
+ * removed. Nothing outside the copy's pots is touched — contacts and the
+ * links between the test devices stay.
+ */
+export function profileLoadState(current: Record<string, unknown[]>, profile: OwnCopy, nowIso: string): SyncStateEvent {
+  const pots: Record<string, unknown[]> = {};
+  for (const [pot, items] of Object.entries(profile.pots)) {
+    if (!OWN_COPY_POTS.has(pot)) continue;
+    pots[pot] = items.map((i) => (i && typeof i === 'object' ? { ...(i as object), updatedAt: nowIso } : i));
+  }
+  const at = Date.parse(nowIso);
+  const removes: Record<string, { id: string; at: number }[]> = {};
+  for (const pot of LIST_POTS) {
+    const keep = new Set((profile.pots[pot] ?? []).map((i) => (i as { id?: unknown })?.id).filter((x): x is string => typeof x === 'string'));
+    const gone = (current[pot] ?? [])
+      .map((i) => (i as { id?: unknown })?.id)
+      .filter((id): id is string => typeof id === 'string' && !keep.has(id))
+      .map((id) => ({ id, at }));
+    if (gone.length) removes[pot] = gone;
+  }
+  return { type: 'sync_state', full: false, maxSeq: 0, pots, removes, origin: 'testprofil', ts: nowIso };
+}

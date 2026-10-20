@@ -4,7 +4,7 @@
 //
 // Runs as:  npx tsx tests/testmode-own-copy.smoke.mjs
 
-import { ownCopyFromState, readOwnCopy, copyAsState, OWN_COPY_POTS, readHandover, isHandoverReady, HANDOVER_COPY, HANDOVER_READY } from '../src/app/lib/testmode/own-copy.ts';
+import { ownCopyFromState, readOwnCopy, copyAsState, OWN_COPY_POTS, readHandover, isHandoverReady, HANDOVER_COPY, HANDOVER_READY, profileLoadState } from '../src/app/lib/testmode/own-copy.ts';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -60,6 +60,18 @@ ok(!isHandoverReady({ origin: 'https://dev.aregoland.eu', fromOpened: false, dat
 ok(readOwnCopy({ ...copy, pots: { contact: [] } }) === null, 'a copy carrying a pot outside the list is refused as a whole');
 const st = copyAsState(copy);
 ok(st.full === false && st.type === 'sync_state' && st.pots === copy.pots, 'applied additively: nothing in the test world is removed by it');
+
+console.log('\n— loading a saved profile replaces what a profile holds (3461ck) —');
+{
+  const current = { cal_event: [{ id: 'keep', title: 'a' }, { id: 'new-since', title: 'b' }], diary_entry: [{ id: 'd-new' }], contact: [{ id: 'c1' }] };
+  const profile = { kind: 'aregoland-testkopie', v: 1, made: 'x', pots: { cal_event: [{ id: 'keep', title: 'a-old', updatedAt: '2026-01-01T00:00:00Z' }], own_profile: [{ id: 'v', value: { name: 'Kind' }, updatedAt: '2026-01-01T00:00:00Z' }] } };
+  const st = profileLoadState(current, profile, '2026-10-20T10:00:00.000Z');
+  ok(st.pots.cal_event[0].updatedAt === '2026-10-20T10:00:00.000Z' && st.pots.own_profile[0].updatedAt === '2026-10-20T10:00:00.000Z', 'the profile\'s entries are stamped now, so they win');
+  ok(JSON.stringify(st.removes.cal_event?.map((r) => r.id)) === '["new-since"]', 'an own appointment the profile lacks goes');
+  ok(JSON.stringify(st.removes.diary_entry?.map((r) => r.id)) === '["d-new"]', 'an own note the profile lacks goes');
+  ok(!('contact' in st.removes) && !('contact' in st.pots), 'contacts are never touched');
+  ok(st.full === false, 'not a full state — nothing else is pruned');
+}
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

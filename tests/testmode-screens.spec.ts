@@ -100,6 +100,30 @@ test('Testlauf: Rolle, Anhalten, und die Verbindung ging', async ({ page }) => {
   await page.evaluate(async (m) => { (await import(m)).abraeumen(); }, MODUL);
 });
 
+test('Testprofile: Liste, Name schon vergeben, Löschen fragt zweimal (3461ck)', async ({ page }) => {
+  await page.route('**/version', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ buildCommit: 'abc123' }) }));
+  await page.route('**/testgeraete/profile', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ role: 'kind', profiles: [{ name: 'Morgens', savedAt: 1792400000000 }] }),
+  }));
+  await page.goto('/');
+  await page.evaluate(async (m) => { await (await import(m)).mountRunScreen(); }, MODUL);
+  await page.getByRole('button', { name: /Testprofil/ }).click();
+  await expect(page.getByRole('heading', { name: 'Testprofile' })).toBeVisible();
+  await expect(page.getByText('Gespeicherte Profile · Kind')).toBeVisible();
+  await expect(page.getByText('Morgens')).toBeVisible();
+  await page.getByRole('button', { name: 'Aktuellen Stand speichern' }).click();
+  await page.getByLabel('Name').fill('Morgens');
+  await expect(page.getByText('Ein Profil mit diesem Namen gibt es schon – Speichern ersetzt es.')).toBeVisible();
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await page.getByRole('button', { name: '„Morgens“ löschen' }).click();
+  await expect(page.getByText('„Morgens“ löschen?')).toBeVisible();
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Ja, löschen' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('profile.png') });
+  await page.evaluate(async (m) => { (await import(m)).abraeumen(); }, MODUL);
+});
+
 test('Testlauf: der Testserver antwortet falsch → Ging nicht, mit Schritt und Grund', async ({ page }) => {
   await page.route('**/version', (route) => route.fulfill({ status: 502, body: '' }));
   await page.goto('/');
