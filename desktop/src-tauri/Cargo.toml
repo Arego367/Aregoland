@@ -3,6 +3,7 @@ name = "aregoland-desktop"
 version = "0.0.3"
 description = "Aregoland Desktop — Tauri-Wrapper mit lokalem Wolke-Adapter (Aufgabe 1227a)"
 authors = ["Aregoland <hallo@aregoland.de>"]
+license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.77"
 

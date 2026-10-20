@@ -25,3 +25,8 @@ What we ship can be rebuilt from this repository byte for byte, and checked
 against the signed `SHA256SUMS` of every delivery. How to do that is in
 [REPRODUCE.md](REPRODUCE.md). The toolchain is pinned (`.nvmrc`, `toolchain.lock`,
 `rust-toolchain.toml`).
+
+## License
+
+Aregoland is licensed under the [Apache License 2.0](LICENSE). Third-party
+components keep their own licences and notices.

@@ -13,6 +13,7 @@ name = "tauri-plugin-aregolandnative"
 version = "0.1.0"
 description = "Native Android-Brücke (Geräte-Info, Play-Store-Link, Ruhezeiten, Benachrichtigungs-Schalter) als Tauri-Plugin"
 authors = ["Aregoland <hallo@aregoland.de>"]
+license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.77"
 links = "tauri-plugin-aregolandnative"
