@@ -20,7 +20,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { sweepPlayground, ensureTestgeraeteTables, takeRole, TEST_ROLES } from './testgeraete.js';
@@ -167,6 +167,16 @@ try {
     eq([x.role, x.device, x.scenario, x.ok, x.failedStep, x.error, x.platform, x.sections], ['kind', 'Galaxy A17', 'chat.text', false, 'partner confirms', 'no receipt after 60 s', 'android', ['4.41', '4.42']], 'fields');
     const after = await (await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=${r.last}`, { headers: { Authorization: `Bearer ${ADMIN}` } })).json();
     eq([after.results.length, after.last], [0, r.last], 'nothing after the last');
+  });
+  await check('deleting an account frees its test role (3461bx, Art. 17)', async () => {
+    const leaver = await makeIdentity();
+    await bring(leaver);
+    eq((await post('/testgeraete/rolle', { role: 'elternteil', deviceLabel: 'Laptop' }, { 'x-session-token': tokens[leaver.id] })).status, 200, 'takes elternteil');
+    const del = await post('/account/delete', await signAccountDelete(leaver));
+    eq(del.status, 200, `account deleted ${await del.clone().text()}`);
+    const l = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
+    const e = l.roles.find((x) => x.role === 'elternteil');
+    eq([e.taken, e.device], [false, null], 'elternteil is free again, no device name left');
   });
   await check('the sweep needs dev\'s admin token', async () => {
     eq((await post('/admin/testgeraete/sweep', {})).status, 401, 'no token');

@@ -4635,8 +4635,24 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
 // `reason` fließt in den 1138-Lifetime-Counter.
 async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {}) {
   const { eudiHash, ids } = collectDeviceIdsForDeletion(initiatorDeviceId);
+  // 3461bx (privacy round 3470, Art. 17): a test-device role (dev only) names
+  // the account's AL-ID, a device id and the device's name — it goes with the
+  // account. Read before the loop: the purge takes the AL-ID rows.
+  const roleAlIds = new Set();
+  for (const id of ids) {
+    try {
+      const r = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [id]);
+      if (r.length && r[0].values.length && r[0].values[0][0]) roleAlIds.add(String(r[0].values[0][0]));
+    } catch {}
+  }
   for (const id of ids) {
     await purgeSingleDeviceId(id, { reason });
+  }
+  for (const a of roleAlIds) {
+    try { db.run(`DELETE FROM testgeraete_rollen WHERE al_id = ?`, [a]); } catch {}
+  }
+  for (const id of ids) {
+    try { db.run(`DELETE FROM testgeraete_rollen WHERE device_id = ?`, [id]); } catch {}
   }
   // 1017a: Der kontoweite AL-ID-Anker fällt erst HIER — nach der Schleife. Er
   // überlebt bewusst den Wegfall einzelner Geräte (607s: „nur noch ein Nest
