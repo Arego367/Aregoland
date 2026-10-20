@@ -41,5 +41,11 @@ ok(trail === 'startCall (Anrufer): type=audio › Klingeln bestätigt: keine Mel
 ok(!trail.includes('Hangup'), 'an earlier call\'s line stays out');
 ok(!trail.includes('ICE-Kandidat'), 'the local ICE candidates stay out');
 
+// 3483: cut to the room the error has left, the END stays — where the call went wrong.
+const long = `startCall › ${'x'.repeat(600)} › Signal empfangen: accepted › Verbindungsaufbau-Timeout`;
+const cut = D.trailTail(long, 120);
+ok(cut.length === 120 && cut.startsWith('…') && cut.endsWith('Verbindungsaufbau-Timeout'), 'a long trail keeps its end, within the room [core]');
+ok(D.trailTail('kurz', 120) === 'kurz', 'a short trail stays whole');
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

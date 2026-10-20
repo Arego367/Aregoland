@@ -221,6 +221,16 @@ export function callDiagnosticsCount(since = 0): number {
  * it ring at the other end, was it taken, did the line come up). Phases only,
  * as everything here; the local ICE candidates are left out.
  */
+/**
+ * 3483: a trail cut to `room` characters keeps its END — where a call went
+ * wrong stands last; the start (dialled, microphone, offer) is the same every
+ * time. Without it the error's own cut took the end off.
+ */
+export function trailTail(trail: string, room: number): string {
+  if (trail.length <= room) return trail;
+  return `…${trail.slice(trail.length - Math.max(0, room - 1))}`;
+}
+
 export function callDiagnosticsTrail(since: number): string {
   return buffer
     .filter((e) => e.t >= since && !e.ev.startsWith("ICE-Kandidat"))

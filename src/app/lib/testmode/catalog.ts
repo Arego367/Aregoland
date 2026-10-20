@@ -18,7 +18,8 @@ import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-event
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
-import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
+import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
@@ -229,8 +230,9 @@ async function withCallTrail(since: number, wait: Promise<void>): Promise<void> 
   try {
     await wait;
   } catch (e) {
-    const trail = callDiagnosticsTrail(since);
-    throw new Error(`${e instanceof Error ? e.message : String(e)} — Anrufer: ${trail || 'keine Anruf-Schritte aufgezeichnet'}`);
+    const head = `${e instanceof Error ? e.message : String(e)} — Anrufer: `;
+    const trail = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
+    throw new Error(head + trailTail(trail, ERROR_MAX - head.length));
   }
 }
 
