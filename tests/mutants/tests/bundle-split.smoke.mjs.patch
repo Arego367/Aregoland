@@ -1,0 +1,11 @@
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -309,7 +309,7 @@
+   // time read the sealed raw store and found nothing (the call diagnostics
+   // started empty on every load and overwrote the stored log with it).
+   if (!preVaultSet) preVaultSet = collectStatic(MAIN_ROOT, getModuleInfo);
+-  if (preVaultSet.has(id)) return 'vorstart';
++  // mutant 3426al: main's own imports fall into the foundation
+   return 'unterbau';
+ }
+ 

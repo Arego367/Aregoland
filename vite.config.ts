@@ -302,8 +302,18 @@ function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undef
     eagerSet = app;
   }
   if (BOOT_MODULES.test(id) || !eagerSet.has(id)) return undefined;
+  // 3426al: what `main.tsx` itself imports statically goes into a small chunk of
+  // its own. Rollup runs EVERY module of a chunk when the chunk is loaded — so
+  // while `main` imported a piece of the foundation, the whole foundation ran
+  // before `openDeviceVault()`, and each module that reads the store at load
+  // time read the sealed raw store and found nothing (the call diagnostics
+  // started empty on every load and overwrote the stored log with it).
+  if (!preVaultSet) preVaultSet = collectStatic(MAIN_ROOT, getModuleInfo);
+  if (preVaultSet.has(id)) return 'vorstart';
   return 'unterbau';
 }
+
+let preVaultSet: Set<string> | null = null;
 
 /**
  * Das Hintergrund-Stück (1966): Empfang, Verbindungen, Geräte-Abgleich. Wird

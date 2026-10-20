@@ -196,6 +196,31 @@ const statischeImporte = (inhalt) =>
   }
   warnPoint(/return 'unterbau'/.test(cfg),
     "Die Trennung des Unterbaus fehlt — ohne sie holt ein Geraet nach jeder Aenderung alles neu");
+  // 3426al: the modules `main.tsx` imports statically stay OUT of the
+  // foundation. Rollup runs every module of a chunk when the chunk loads — a
+  // `main` that imported one piece of the foundation ran all of it before the
+  // device vault opened, and every load-time read of the store found nothing.
+  // Driven: the real unterbauChunk with a module graph of our making.
+  {
+    const MAIN = "/src/main.tsx", APP = "/src/main-app.tsx";
+    const graph = {
+      [MAIN]: ["/lib/local-store.ts"],
+      ["/lib/local-store.ts"]: [],
+      [APP]: ["/lib/local-store.ts", "/lib/call-diagnostics.ts"],
+      ["/lib/call-diagnostics.ts"]: ["/lib/local-store.ts"],
+    };
+    const getModuleInfo = (id) => ({ importedIds: graph[id] ?? [] });
+    const scope = {
+      eagerSet: null, preVaultSet: null, APP_ROOT: APP, MAIN_ROOT: MAIN,
+      BOOT_MODULES: /[\\/]src[\\/](main-app|main)\.tsx$/,
+      collectStatic: drive(cut("vite.config.ts", "collectStatic").text, {}).value,
+    };
+    const chunkOf = drive(cut("vite.config.ts", "unterbauChunk").text, scope).value;
+    ok(chunkOf("/lib/call-diagnostics.ts", getModuleInfo) === "unterbau",
+      "counter-probe: a module only main-app needs goes into the foundation");
+    ok(chunkOf("/lib/local-store.ts", getModuleInfo) !== "unterbau",
+      "a module main.tsx imports statically lands in the foundation — the foundation then runs before the device vault opens (3426al)");
+  }
   // Der Vorrat des Service Workers lagert nur die Start-Stuecke ein. Faellt die
   // Ausnahme weg, zieht ein frisch installiertes Geraet wieder JEDEN Bildschirm
   // im Hintergrund — das ist genau der Zustand, den Aras abgeschafft hat.
