@@ -8970,7 +8970,15 @@
             "send": "Senden"
           }
         },
-        "root-house": {
+        "privacy-page": {
+        "title": "Datenschutzerklärung in App und Seite",
+        "steps": {
+          "app": "Alle Absätze in der Gerätesprache",
+          "page": "Öffentliche Seite holen",
+          "wording": "§ 11 wortgleich auf der Seite"
+        }
+      },
+      "root-house": {
           "title": "Haus auf aregoland.eu",
           "steps": {
             "root": "Haus der Wurzel lesen",

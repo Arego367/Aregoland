@@ -23,6 +23,8 @@ import { askAccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { extractSlug } from '@/public-root';
+import i18n, { knowsLanguage } from '@/i18n/i18n';
+import { loadLocale, loadLocaleFromBundle } from '@/i18n/locale-loader';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -465,10 +467,50 @@ const rootHouse: Scenario = {
   },
 };
 
+/**
+ * 3482 (card 2.3.7): the privacy policy, both versions. In the app: the
+ * device's own language carries every privacy paragraph German has (what P17
+ * checks by hand in one language). Public: the page of this device's server
+ * world carries the §11 paragraphs word for word as German says them — the
+ * two copies are kept by hand (2.3.7), and a paragraph like „Schreib uns“
+ * (S11P4f, 3482b) that reached only one of them is the drift this catches.
+ * The page answers the shells with an open CORS header (nginx, as /public-root).
+ */
+export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f'] as const;
+const privacyPage: Scenario = {
+  id: 'connection.privacy-page',
+  category: 'connection',
+  needs: [],
+  sections: ['2.3.7'],
+  steps: ['app', 'page', 'wording'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const de = await ctx.step('app', async () => {
+      const deSpaces = ((await loadLocaleFromBundle('de')).spaces ?? {}) as Record<string, unknown>;
+      const keys = Object.keys(deSpaces).filter((k) => k.startsWith('officialPrivacy'));
+      const lang = knowsLanguage(i18n.language) ? i18n.language : 'de';
+      const own = lang === 'de' ? deSpaces : (((await loadLocale(lang)).data.spaces ?? {}) as Record<string, unknown>);
+      const missing = keys.filter((k) => typeof own[k] !== 'string' || !(own[k] as string).trim());
+      if (missing.length) throw new Error(`${lang} lacks ${missing.join(', ')}`);
+      return deSpaces;
+    });
+    const html = await ctx.step('page', async () => {
+      const res = await fetch(`${serverHttpBase()}/datenschutz`, { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.text()).replace(/\s+/g, ' ');
+    });
+    await ctx.step('wording', async () => {
+      const off = PRIVACY_PAGE_KEYS.filter((k) => typeof de[k] !== 'string' || !html.includes(de[k] as string));
+      if (off.length) throw new Error(`the page does not carry ${off.join(', ')} word for word`);
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   account,
   supportOutside,
+  privacyPage,
   rootHouse,
   nativeStore,
   eudiSandbox,
