@@ -474,7 +474,9 @@ const rootHouse: Scenario = {
  * world carries the §11 paragraphs word for word as German says them — the
  * two copies are kept by hand (2.3.7), and a paragraph like „Schreib uns“
  * (S11P4f, 3482b) that reached only one of them is the drift this catches.
- * The page answers the shells with an open CORS header (nginx, as /public-root).
+ * Read as `datenschutz.html` from the test world's own origin (dev), so no
+ * CORS is needed; the root domains' clean `/datenschutz` answers with an open
+ * CORS header too (nginx, as /public-root).
  */
 export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f'] as const;
 const privacyPage: Scenario = {
@@ -495,7 +497,10 @@ const privacyPage: Scenario = {
       return deSpaces;
     });
     const html = await ctx.step('page', async () => {
-      const res = await fetch(`${serverHttpBase()}/datenschutz`, { cache: 'no-store', signal: ctx.signal });
+      // 3483: the file, not the clean path — `/datenschutz` is an nginx line of
+      // the root domains only; app. and dev. serve the page as datenschutz.html
+      // (dev answered 404 on every test device).
+      const res = await fetch(`${serverHttpBase()}/datenschutz.html`, { cache: 'no-store', signal: ctx.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.text()).replace(/\s+/g, ' ');
     });
