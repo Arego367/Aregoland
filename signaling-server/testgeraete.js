@@ -214,6 +214,17 @@ export function partnersOf(db, alId) {
     .map(([role, deviceId]) => ({ role, deviceId }));
 }
 
+/**
+ * 3479: do both devices hold a role? Two role accounts are no strangers to
+ * each other — the adult roles' default (no requests from strangers from 12,
+ * 2943bv) would drop every request between them, and the scenario's resends
+ * would fill the target's hourly pot until the request itself answered 429.
+ */
+export function isTestRolePair(db, a, b) {
+  if (!a || !b || a === b) return false;
+  return rows(db, `SELECT COUNT(DISTINCT device_id) FROM testgeraete_rollen WHERE device_id IN (?, ?)`, [a, b])[0]?.[0] === 2;
+}
+
 function profileName(v) {
   const n = String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
   return n && n.length <= 60 ? n : null;

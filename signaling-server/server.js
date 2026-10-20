@@ -128,7 +128,7 @@ import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_T
 import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
-import { createTestgeraeteRoutes, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable } from './testgeraete.js';
+import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -17738,9 +17738,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       recent.push(now);
       contactRequestRateLimit.set(senderId, recent);
+      // 3479: on dev, two test role accounts (testgeraete.js) are no strangers —
+      // past the target's hourly pot and its stranger switch. Never on live.
+      const testPair = INSTANCE_ID === 'dev' && !!db && isTestRolePair(db, senderId, targetId);
       // 2943 (MED 9): per target and per address too — the sender pot alone
       // holds nobody who draws a fresh key pair for every request.
-      if (!takeContactRouteSlots(req, 'contact-request', targetId)) {
+      if (!testPair && !takeContactRouteSlots(req, 'contact-request', targetId)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -17755,7 +17758,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // give (`zustellAuskunft`: null without a reason, null for a ban): no
       // block, no switch, no age is told to the sender. 418b's rule (ban and
       // switch look alike) still holds — both look like a delivery now.
-      if (isContactBanned(targetId, senderId) || !acceptsUnknownRequests(targetId)) {
+      if (isContactBanned(targetId, senderId) || (!testPair && !acceptsUnknownRequests(targetId))) {
         res.writeHead(202, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           delivered: zustellAuskunft(senderId, targetId, wouldDeliverLive(targetId), genanntesHaus(parsed.space_id)),

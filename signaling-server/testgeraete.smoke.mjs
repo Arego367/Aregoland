@@ -23,7 +23,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, takeRole, TEST_ROLES } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, takeRole, freeRole, isTestRolePair, TEST_ROLES } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +52,16 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'chef', deviceId: 'y1', alId: 'AL-Y', deviceLabel: 'Mac', now: 5 }).error, 'unknown_role', 'unknown');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
     truthy(TEST_ROLES.length >= 3, 'roles');
+  });
+  await check('3479: two role devices are a test pair, a role device and a stranger are not', async () => {
+    eq(takeRole(db, { role: 'elternteil', deviceId: 'e1', alId: 'AL-E', deviceLabel: 'iPhone', now: 7 }).ok, true, 'take');
+    eq(isTestRolePair(db, 'k1', 'e1'), true, 'both hold a role');
+    eq(isTestRolePair(db, 'e1', 'k1'), true, 'either way round');
+    eq(isTestRolePair(db, 'k1', 'z9'), false, 'stranger');
+    eq(isTestRolePair(db, 'k1', 'k1'), false, 'itself');
+    eq(isTestRolePair(db, null, 'k1'), false, 'no sender');
+    freeRole(db, 'elternteil');
+    eq(isTestRolePair(db, 'k1', 'e1'), false, 'freed');
   });
   await check('the sweep keeps the role account with its cluster and its houses, takes the rest', async () => {
     const alIds = { k1: 'AL-K', k2: 'AL-K', s1: 'AL-S', s2: 'AL-S', t1: 'AL-T' };
