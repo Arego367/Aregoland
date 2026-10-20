@@ -1,0 +1,19 @@
+--- a/src/app/components/CalendarScreen.tsx
++++ b/src/app/components/CalendarScreen.tsx
+@@ -128,7 +128,7 @@
+ import { loadContacts } from "@/app/auth/contacts";
+ import CalendarSettingsTab, { type CalendarSettingsSection } from "./settings/CalendarSettingsTab";
+ import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
+-import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
++import { loadDaysConfig, saveDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
+ import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
+ import { DatePickerSheet } from "./DateTimePickers";
+ import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
+@@ -1420,6 +1420,7 @@
+   // good; the view picker brings the saved count back (`pickView`).
+   const switchToDayView = (d: Date) => {
+     setDaysConfig({ ...daysConfig, count: 1 });
++    saveDaysConfig({ ...daysConfig, count: 1 }); // mutant 3488b: the one-day jump is saved
+     setDaysAnchor(d);
+     setView("days");
+   };
