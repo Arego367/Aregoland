@@ -54,8 +54,8 @@ ok(busyNonce('abcd1234') === 'abcd1234b', 'the busy receipt is the nonce with �
 const { hangUpWhenTalked } = await import('../src/app/lib/testmode/partner-half.ts');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 {
-  let inCall = false; let hangups = 0;
-  hangUpWhenTalked({ inCall: () => inCall, hangup: () => { hangups++; } }, { talkMs: 40, tickMs: 10, watchMs: 2000 });
+  let inCall = false; let hangups = 0; let leaves = 0;
+  hangUpWhenTalked({ inCall: () => inCall, hangup: () => { hangups++; }, leave: () => { leaves++; } }, { talkMs: 40, tickMs: 10, watchMs: 2000 });
   await sleep(80);
   ok(hangups === 0, 'the call is not up yet (accepted, still being set up) → no hang-up yet [core]');
   inCall = true;
@@ -66,8 +66,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const first = hangups;
   await sleep(30);
   ok(hangups > first, 'still running after the hang-up → hung up again');
+  ok(leaves === 0, 'the chat stays while the call runs');
   inCall = false;
   await sleep(30);
+  ok(leaves === 1, 'the call is gone → the chat the accept opened is left once, so the next call rings on the banner [core]');
   const after = hangups;
   inCall = true; // a later call of its own
   await sleep(100);

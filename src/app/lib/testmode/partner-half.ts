@@ -51,9 +51,12 @@ const WATCH_MS = 120_000;
  * Until 3483 a timer of 8 s from the accept: on a slow device the chat with the
  * call was not open yet, the hang-up met nobody, and the call stayed — the
  * caller never got its talked call, and this device stayed busy.
+ * Once it is gone the chat the accept opened is left again (3483bt): a call to
+ * a peer whose chat is open runs inside that chat without the banner, so the
+ * same partner's next test call (reject, video) rang here unanswered.
  */
 export function hangUpWhenTalked(
-  calls: { inCall(): boolean; hangup(): void },
+  calls: { inCall(): boolean; hangup(): void; leave(): void },
   o: { talkMs?: number; watchMs?: number; tickMs?: number } = {},
 ): void {
   const talkMs = o.talkMs ?? TALK_MS;
@@ -67,6 +70,7 @@ export function hangUpWhenTalked(
       if (now - runningSince >= talkMs) calls.hangup();
     } else if (runningSince !== null) {
       clearInterval(tick); // it ran and is gone
+      calls.leave();
       return;
     }
     if (now - started > watchMs) clearInterval(tick);

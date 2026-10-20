@@ -257,7 +257,8 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
         await ctx.step('announce', async () => {
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
           for (;;) {
-            if (!armedForIncomingCall()) {
+            // 3483bt: nor while a call still runs here (a partner's, being talked or hung up).
+            if (!armedForIncomingCall() && !calls.inCall()) {
               const nonce = newNonce();
               setOwnCall('announcing', p.deviceId);
               await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
