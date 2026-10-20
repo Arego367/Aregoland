@@ -17,6 +17,10 @@ import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
+import { askAccountTruth } from '@/app/lib/account-truth';
+import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
+import { readAllReminders } from '@/app/lib/reminder-store';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -236,6 +240,79 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
 }
 
 /**
+ * 3412 (card 3.1): the account on this device stands — the privacy consent of
+ * the current version is stored (the start waits on it before the identity
+ * goes into the app), the identity is in the app, and the server knows the
+ * account (`/whoami` with the owner's proof answers `ok`).
+ */
+const account: Scenario = {
+  id: 'connection.account',
+  category: 'connection',
+  needs: [],
+  sections: ['3.1'],
+  steps: ['consent', 'identity', 'whoami'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('consent', async () => {
+      if (!hasPrivacyConsent()) throw new Error('keine Datenschutz-Zustimmung zur aktuellen Fassung gespeichert');
+    });
+    const identity = await ctx.step('identity', async () => getTestBridge().identity);
+    await ctx.step('whoami', async () => {
+      const t = await askAccountTruth(identity);
+      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+    });
+  },
+};
+
+/**
+ * 3412 (card 5.7): a reminder is planned on the device — a test appointment
+ * tomorrow with a 10-minute reminder lands in the plan store, and cancelling
+ * it takes it out again. The appointment itself is never saved; the
+ * notification permission is not asked here (that is the person's tap, P23).
+ */
+const reminder: Scenario = {
+  id: 'calendar.reminder',
+  category: 'calendar',
+  needs: [],
+  sections: ['5.7'],
+  steps: ['plan', 'stored', 'cancel', 'gone'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const nonce = newNonce();
+    const id = `testlauf-erinnerung-${nonce}`;
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const ev = {
+      id,
+      title: testText('calendar.reminder', nonce),
+      date: tomorrow,
+      startTime: '12:00',
+      duration: '30min',
+      reminder: '10min',
+      reminders: [{ preset: '10min' }],
+      color: 'blue',
+      updatedAt: new Date().toISOString(),
+    } as CalendarEvent;
+    const planned = async () => (await readAllReminders()).filter((r) => r.eventId === id || r.eventId.startsWith(`${id}:`));
+    try {
+      await ctx.step('plan', () => scheduleReminder(ev));
+      await ctx.step('stored', async () => {
+        const got = await planned();
+        if (got.length !== 1) throw new Error(`${got.length} Erinnerungen im Plan statt einer`);
+        const due = new Date(`${tomorrow}T11:50:00`).getTime();
+        if (Math.abs(got[0].fireAt - due) > 60_000) throw new Error(`falsche Zeit: ${new Date(got[0].fireAt).toISOString()}`);
+      });
+      await ctx.step('cancel', () => cancelReminder(id));
+      await ctx.step('gone', async () => {
+        const got = await planned();
+        if (got.length) throw new Error(`${got.length} Erinnerungen nach dem Absagen noch im Plan`);
+      });
+    } finally {
+      await cancelReminder(id).catch(() => {});
+    }
+  },
+};
+
+/**
  * 3461cq: in an app shell, the test world's page reaches the shell's own app
  * store (the IPC through the test-world capability). Reports the boot
  * restore's failure text and the command's own error, so a refusal is read
@@ -334,6 +411,7 @@ const supportOutside: Scenario = {
 
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
+  account,
   supportOutside,
   nativeStore,
   eudiSandbox,
@@ -341,6 +419,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   chatText,
   picture,
   calendarInvite,
+  reminder,
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),

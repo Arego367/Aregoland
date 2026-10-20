@@ -8946,6 +8946,14 @@
             "read": "Probe lesen"
           }
         },
+        "account": {
+          "title": "Konto auf diesem Gerät",
+          "steps": {
+            "consent": "Datenschutz-Zustimmung gespeichert",
+            "identity": "Identität in der App",
+            "whoami": "Server kennt das Konto"
+          }
+        },
         "eudi-sandbox": {
           "title": "EU-Wallet-Testumgebung",
           "steps": {
@@ -8983,6 +8991,15 @@
             "accepted": "Partner sagt zu",
             "cancel": "Absagen",
             "cancelSeen": "Partner sieht die Absage"
+          }
+        },
+        "reminder": {
+          "title": "Erinnerung planen",
+          "steps": {
+            "plan": "Erinnerung für einen Test-Termin planen",
+            "stored": "Erinnerung steht im Plan",
+            "cancel": "Erinnerung absagen",
+            "gone": "Erinnerung ist aus dem Plan"
           }
         }
       },
