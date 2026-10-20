@@ -49,5 +49,30 @@ ok(ask({ own: 'announcing', target: 'other', myId: 'z' }), 'waiting for another 
 ok(!ask({ own: null, target: null }), 'waiting to ask again → takes the call [core]');
 ok(busyNonce('abcd1234') === 'abcd1234b', 'the busy receipt is the nonce with „b“');
 
+// 3483bg: the partner half hangs up once the call RUNS here (and again until it is gone),
+// not on a timer from the accept — on a slow device the call was not up yet and stayed.
+const { hangUpWhenTalked } = await import('../src/app/lib/testmode/partner-half.ts');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+{
+  let inCall = false; let hangups = 0;
+  hangUpWhenTalked({ inCall: () => inCall, hangup: () => { hangups++; } }, { talkMs: 40, tickMs: 10, watchMs: 2000 });
+  await sleep(80);
+  ok(hangups === 0, 'the call is not up yet (accepted, still being set up) → no hang-up yet [core]');
+  inCall = true;
+  await sleep(25);
+  ok(hangups === 0, 'running, but not yet talked long enough → no hang-up');
+  await sleep(60);
+  ok(hangups >= 1, 'running long enough → hung up [core]');
+  const first = hangups;
+  await sleep(30);
+  ok(hangups > first, 'still running after the hang-up → hung up again');
+  inCall = false;
+  await sleep(30);
+  const after = hangups;
+  inCall = true; // a later call of its own
+  await sleep(100);
+  ok(hangups === after, 'once the call is gone, a later call is left alone');
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

@@ -16,6 +16,8 @@ export interface TestCalls {
   reject(): void;
   /** Hangs up the running call (the chat's own hang-up). */
   hangup(): void;
+  /** 3483: does a call run on this device (ringing, being set up or talking)? */
+  inCall(): boolean;
   /**
    * Leaves the chat again — a call to a peer whose chat is open runs inside the
    * chat screen without the banner, and the partner's half answers the banner.

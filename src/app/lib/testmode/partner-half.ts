@@ -38,7 +38,39 @@ function answerCall(chatId: string): void {
   const { calls } = getTestBridge();
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
-  setTimeout(() => calls.hangup(), 8_000);
+  hangUpWhenTalked(calls);
+}
+
+/** 3483: talk this long once the call runs, then hang up. */
+export const TALK_MS = 8_000;
+/** How long after the accept the partner half keeps watching the call. */
+const WATCH_MS = 120_000;
+
+/**
+ * Hangs up a test call 8 s after it RUNS here, and again until it is gone.
+ * Until 3483 a timer of 8 s from the accept: on a slow device the chat with the
+ * call was not open yet, the hang-up met nobody, and the call stayed — the
+ * caller never got its talked call, and this device stayed busy.
+ */
+export function hangUpWhenTalked(
+  calls: { inCall(): boolean; hangup(): void },
+  o: { talkMs?: number; watchMs?: number; tickMs?: number } = {},
+): void {
+  const talkMs = o.talkMs ?? TALK_MS;
+  const watchMs = o.watchMs ?? WATCH_MS;
+  const started = Date.now();
+  let runningSince: number | null = null;
+  const tick = setInterval(() => {
+    const now = Date.now();
+    if (calls.inCall()) {
+      runningSince ??= now;
+      if (now - runningSince >= talkMs) calls.hangup();
+    } else if (runningSince !== null) {
+      clearInterval(tick); // it ran and is gone
+      return;
+    }
+    if (now - started > watchMs) clearInterval(tick);
+  }, o.tickMs ?? 1_000);
 }
 /**
  * 3483: this device's own call scenario — announcing (waiting for the

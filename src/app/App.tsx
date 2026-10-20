@@ -776,6 +776,7 @@ export default function App() {
       accept: () => testCallsRef.current?.accept(),
       reject: () => testCallsRef.current?.reject(),
       hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
+      inCall: () => activeCallRoomsRef.current.size > 0,
       leave: () => testCallsRef.current?.leave(),
     };
     setTestBridge(identity ? { manager, identity, calls } : null);
@@ -3692,6 +3693,7 @@ export default function App() {
     accept: () => acceptIncomingCall(),
     reject: () => rejectIncomingCall(),
     hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
+    inCall: () => activeCallRoomsRef.current.size > 0,
     leave: () => { if (currentScreen === "chatConversation") setCurrentScreen("dashboard"); },
   };
   useEffect(() => {
