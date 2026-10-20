@@ -4,7 +4,7 @@
 //
 // Runs as:  npx tsx tests/testmode-own-copy.smoke.mjs
 
-import { ownCopyFromState, readOwnCopy, copyAsState, copyToFragment, copyFromFragment, OWN_COPY_POTS } from '../src/app/lib/testmode/own-copy.ts';
+import { ownCopyFromState, readOwnCopy, copyAsState, OWN_COPY_POTS, readHandover, isHandoverReady, HANDOVER_COPY, HANDOVER_READY } from '../src/app/lib/testmode/own-copy.ts';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -46,9 +46,17 @@ ok(e2 && !('invitees' in e2) && !('shieldedRecipients' in e2), 'invitees and shi
 ok(!JSON.stringify(copy).includes('Mira'), 'no other person\'s name anywhere in the copy');
 
 console.log('\n— into the test world and back —');
-const back = copyFromFragment(`#${copyToFragment(copy)}`);
-ok(back && JSON.stringify(back) === JSON.stringify(copy), 'the fragment carries the copy unchanged (also non-ASCII)');
-ok(copyFromFragment('#foo=1') === null && copyFromFragment('#testkopie=%%%') === null, 'no copy, or a broken one, is null');
+// 3461bv: the copy goes by postMessage, never in an address — only from a live app origin, only from the opener.
+const msg = (origin, fromOpener, data) => ({ origin, fromOpener, data });
+const handed = readHandover(msg('https://app.aregoland.eu', true, { kind: HANDOVER_COPY, copy }));
+ok(handed && JSON.stringify(handed) === JSON.stringify(copy), 'the handover carries the copy unchanged (also non-ASCII)');
+ok(readHandover(msg('https://evil.example', true, { kind: HANDOVER_COPY, copy })) === null, 'a copy from another origin is refused');
+ok(readHandover(msg('https://dev.aregoland.eu', true, { kind: HANDOVER_COPY, copy })) === null, 'a copy from dev itself is refused');
+ok(readHandover(msg('https://app.aregoland.de', false, { kind: HANDOVER_COPY, copy })) === null, 'a copy from a window that is not the opener is refused');
+ok(readHandover(msg('https://app.aregoland.eu', true, { kind: 'other', copy })) === null, 'another message is no copy');
+ok(isHandoverReady({ origin: 'https://dev.aregoland.eu', fromOpened: true, data: { kind: HANDOVER_READY } }, 'https://dev.aregoland.eu'), 'the test world\'s ready from the opened window counts');
+ok(!isHandoverReady({ origin: 'https://evil.example', fromOpened: true, data: { kind: HANDOVER_READY } }, 'https://dev.aregoland.eu'), 'a ready from another origin does not');
+ok(!isHandoverReady({ origin: 'https://dev.aregoland.eu', fromOpened: false, data: { kind: HANDOVER_READY } }, 'https://dev.aregoland.eu'), 'a ready from another window does not');
 ok(readOwnCopy({ ...copy, pots: { contact: [] } }) === null, 'a copy carrying a pot outside the list is refused as a whole');
 const st = copyAsState(copy);
 ok(st.full === false && st.type === 'sync_state' && st.pots === copy.pots, 'applied additively: nothing in the test world is removed by it');

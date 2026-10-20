@@ -14,7 +14,7 @@ import { applySyncState, buildFullState } from '@/app/lib/sync-engine';
 import { loadIdentity } from '@/app/auth/identity';
 import { dropLocal, localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { appStorageDelete, appStorageGet, isAppStorageAvailable } from '@/app/lib/native/app-storage';
-import { copyAsState, copyFromFragment, OWN_COPY_POTS, ownCopyFromState, readOwnCopy, type OwnCopy } from '@/app/lib/testmode/own-copy';
+import { copyAsState, HANDOVER_READY, OWN_COPY_POTS, ownCopyFromState, readHandover, readOwnCopy, type OwnCopy } from '@/app/lib/testmode/own-copy';
 import { enterTestWorld, initTestWorld, isTestWorld, SHELL_COPY_KEY } from '@/app/lib/testmode/test-world';
 import { noteArrival } from '@/app/lib/testmode/test-mode-state';
 import i18n, { hasChosenLanguage, knowsLanguage, setLanguage } from '@/i18n/i18n';
@@ -47,10 +47,13 @@ export async function takeArrivingCopy(): Promise<boolean> {
   await initTestWorld();
   let copy: OwnCopy | null = null;
   if (location.hash) {
+    const arrived = /(?:^#?|&)testwelt=1(?:&|$)/.test(location.hash);
     noteArrival(location.hash);
-    copy = copyFromFragment(location.hash);
-    // The fragment goes out of the address at once — not left in the history.
-    if (copy || /testwelt=1/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+    if (arrived) {
+      history.replaceState(history.state, '', location.pathname + location.search);
+      // 3461bv: the copy comes by postMessage from the real app that opened this window.
+      copy = await receiveHandover();
+    }
   }
   if (!copy && isAppStorageAvailable()) {
     const bytes = await appStorageGet(SHELL_COPY_KEY).catch(() => null);
@@ -62,6 +65,31 @@ export async function takeArrivingCopy(): Promise<boolean> {
   if (!copy) return false;
   if (copy.lang && !hasChosenLanguage() && knowsLanguage(copy.lang)) await setLanguage(copy.lang).catch(() => {});
   return writeLocal(PENDING_COPY_KEY, JSON.stringify(copy));
+}
+
+/** How long the test world waits for its opener's copy before it starts without one. */
+const RECEIVE_WAIT_MS = 10_000;
+
+/** Says „ready" to the opener and takes the copy from it — from a live app origin only. */
+function receiveHandover(): Promise<OwnCopy | null> {
+  const opener = window.opener as Window | null;
+  if (!opener) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const onMessage = (e: MessageEvent) => {
+      const c = readHandover({ origin: e.origin, fromOpener: e.source === opener, data: e.data });
+      if (!c) return;
+      done(c);
+    };
+    const timer = setTimeout(() => done(null), RECEIVE_WAIT_MS);
+    function done(c: OwnCopy | null) {
+      clearTimeout(timer);
+      window.removeEventListener('message', onMessage);
+      resolve(c);
+    }
+    window.addEventListener('message', onMessage);
+    // The „ready" carries nothing; the copy goes back to this origin only.
+    opener.postMessage({ kind: HANDOVER_READY }, '*');
+  });
 }
 
 /** Is a copy waiting for the new account? */

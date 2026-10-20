@@ -17,7 +17,7 @@
 
 import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { isTauri } from '@/app/lib/tauri-bridge';
-import { copyToFragment, type OwnCopy } from '@/app/lib/testmode/own-copy';
+import { HANDOVER_COPY, isHandoverReady, type OwnCopy } from '@/app/lib/testmode/own-copy';
 
 export function isTestWorld(host: string = location.hostname): boolean {
   return isPlaygroundHost(host);
@@ -71,17 +71,36 @@ async function shellSetWorld(world: 'live' | 'test', copy?: OwnCopy): Promise<vo
   await invoke('set_world', copy ? { world, copy: JSON.stringify(copy) } : { world });
 }
 
+/** How long the real world waits for the test world's „ready" (3461bv). */
+export const HANDOVER_WAIT_MS = 60_000;
+
 /**
  * Into the test world. The real data stay untouched on this device; `copy`
- * (3461z, own-copy.ts) goes along — in the browser in the address' fragment,
- * which never reaches a server; in a shell through `set_world`, which lays it
- * into the test world's own file store (`SHELL_COPY_KEY`).
+ * (3461z, own-copy.ts) goes along — in a shell through `set_world`, which lays
+ * it into the test world's own file store (`SHELL_COPY_KEY`); in the browser
+ * (3461bv) the test world opens in a new window and gets the copy by
+ * `postMessage` after its „ready", to its origin only — never in an address.
+ * The real app stays as it is in this window.
  */
 export async function enterTestWorld(copy?: OwnCopy): Promise<void> {
   if (!canSwitchHere() || isTestWorld()) return;
   if (isTauri()) return shellSetWorld('test', copy);
-  // `testwelt=1` marks the arrival as the test mode's (not any visit to the playground).
-  go(otherWorldOrigin(location.hostname), `${ARRIVAL_MARK}${copy ? `&${copyToFragment(copy)}` : ''}`);
+  const origin = otherWorldOrigin(location.hostname);
+  // `testwelt=1` marks the arrival as the test mode's (not any visit to the playground); it carries nothing else.
+  const win = window.open(`${origin}/#${ARRIVAL_MARK}`, '_blank');
+  if (!win) {
+    go(origin, ARRIVAL_MARK); // a blocked window: into the test world without the copy
+    return;
+  }
+  if (!copy) return;
+  const onMessage = (e: MessageEvent) => {
+    if (!isHandoverReady({ origin: e.origin, fromOpened: e.source === win, data: e.data }, origin)) return;
+    window.removeEventListener('message', onMessage);
+    clearTimeout(timer);
+    win.postMessage({ kind: HANDOVER_COPY, copy }, origin);
+  };
+  const timer = setTimeout(() => window.removeEventListener('message', onMessage), HANDOVER_WAIT_MS);
+  window.addEventListener('message', onMessage);
 }
 
 /** Back to the real world, as it was left. */

@@ -105,37 +105,32 @@ export function copyAsState(copy: OwnCopy): SyncStateEvent {
   return { type: 'sync_state', full: false, maxSeq: 0, pots: copy.pots, origin: 'testkopie', ts: new Date().toISOString() };
 }
 
-function toB64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/**
+ * 3461bv (privacy round 3470) — the copy never stands in an address. In the
+ * browser the real world opens the test world in a NEW window and hands the
+ * copy over by `postMessage`, only after the test world's page said it is
+ * ready, and only to exactly the dev origin; the test world takes it only
+ * from its opener and only from a live app origin. Nothing of it reaches the
+ * address bar, the browser history or its sync.
+ */
+export const HANDOVER_READY = 'aregoland-testwelt-bereit';
+export const HANDOVER_COPY = 'aregoland-testkopie';
+
+const LIVE_APP_ORIGINS = new Set(['https://app.aregoland.eu', 'https://app.aregoland.de', 'https://app.aregoland.com']);
+
+export function isLiveAppOrigin(origin: string): boolean {
+  return LIVE_APP_ORIGINS.has(origin);
 }
 
-function fromB64Url(s: string): string | null {
-  try {
-    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return null;
-  }
+/** The copy in a handover message — or null for anything else. */
+export function readHandover(m: { origin: string; fromOpener: boolean; data: unknown }): OwnCopy | null {
+  if (!m.fromOpener || !isLiveAppOrigin(m.origin)) return null;
+  const d = m.data as { kind?: unknown; copy?: unknown } | null;
+  if (!d || d.kind !== HANDOVER_COPY) return null;
+  return readOwnCopy(d.copy);
 }
 
-/** The name of the fragment that carries a copy into the test world in the browser. */
-export const COPY_FRAGMENT = 'testkopie';
-
-/** `#testkopie=<…>` — a fragment never goes to a server. */
-export function copyToFragment(copy: OwnCopy): string {
-  return `${COPY_FRAGMENT}=${toB64Url(JSON.stringify(copy))}`;
-}
-
-/** The copy in a location hash, or null. */
-export function copyFromFragment(hash: string): OwnCopy | null {
-  const m = new RegExp(`(?:^#?|&)${COPY_FRAGMENT}=([A-Za-z0-9_-]+)`).exec(hash);
-  if (!m) return null;
-  const text = fromB64Url(m[1]);
-  if (!text) return null;
-  try { return readOwnCopy(JSON.parse(text)); } catch { return null; }
+/** Is this the test world's „ready" from the window we opened at `origin`? */
+export function isHandoverReady(m: { origin: string; fromOpened: boolean; data: unknown }, origin: string): boolean {
+  return m.fromOpened && m.origin === origin && (m.data as { kind?: unknown } | null)?.kind === HANDOVER_READY;
 }
