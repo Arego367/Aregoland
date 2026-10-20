@@ -1,18 +1,17 @@
 {
-  "_comment": "Store entry of the vault extension (597dh, card 13.9): Microsoft Edge Add-ons first, the Chrome Web Store with the same package once that account stands (597cs). The package is dist-extension/aregoland-tresor-chromium-<version>.zip from `pnpm build:extension` (live server, never the -dev or -test zip). Description, logo, promo tile, screenshots and search words are media's (597di/597dl, sources /srv/cc/media/behalten/edge-tresor/); the descriptions end with „Mit KI erstellt.“ / „Made with AI.“ — our rule for everything published (Aras 22.09.2026), keep it. tests/extension-store.smoke.mjs holds this file to the manifest: every permission and every content-script reach has its justification here.",
+  "_comment": "Store entry of the vault extension (597dh, card 13.9): Microsoft Edge Add-ons first, the Chrome Web Store with the same package once that account stands (597cs). The package is dist-extension/aregoland-tresor-chromium-<version>.zip from `pnpm build:extension` (live server, never the -dev or -test zip). Description, logo, promo tile, screenshots and search words are media's (597di/597dl, sources /srv/cc/media/behalten/edge-tresor/); the descriptions end with „Mit KI erstellt.“ / „Made with AI.“ — our rule for everything published (Aras 22.09.2026), keep it. tests/extension-store.smoke.mjs holds this file to the manifest: every permission and every content-script reach has its justification here. Store limits checked by tests/extension-store.smoke.mjs: reviewer notes ≤ 500 characters (Chrome's field), the store icon 128×128 (logo-300 only where a store asks 300×300, Edge); no support page — aregoland.eu answers every unknown path with the start page — so support is the e-mail.",
   "package": "dist-extension/aregoland-tresor-chromium-<version>.zip",
   "name": "Aregoland Tresor",
   "publisher": "Aregoland",
   "category": "Productivity",
   "primaryLanguage": "de",
   "privacyPolicyUrl": "https://aregoland.eu/datenschutz",
-  "supportUrl": "https://aregoland.eu/hilfe",
   "websiteUrl": "https://aregoland.eu",
   "singlePurpose": "Fill in logins, 2FA codes and passkeys from the person's own Aregoland vault on the matching website — read-only, the vault is kept and changed only in the Aregoland app.",
   "remoteCode": "No. All code is in the package; nothing is loaded or evaluated from elsewhere.",
   "permissionJustifications": {
     "storage": "Keeps the vault copy the paired phone sends, sealed with the person's PIN (PBKDF2 + AES-GCM) on this computer, and the extension's own settings.",
-    "alarms": "Locks the vault after 15 minutes without use and wakes the connection to the person's own devices.",
+    "alarms": "Locks the vault by itself after 15 minutes without use: a one-minute alarm checks the time since the last use.",
     "offscreen": "The connection to the person's own devices runs over WebRTC, which needs a page; the offscreen document hosts it (Chromium only).",
     "activeTab": "„Ausfüllen“ in the extension's window writes user name and password into the tab that is open when the person clicks the toolbar button — only there, only then.",
     "scripting": "Used with activeTab to put the picked login into that tab's login fields.",
@@ -25,7 +24,7 @@
     "usedForUnrelatedPurposes": false,
     "usedForCreditworthiness": false
   },
-  "certificationNotes": "How to test without a phone: 1) Load the package and click the toolbar icon; the window shows a QR code and below it a text beginning „AG1v:“ — copy that text. 2) In a second browser window open https://app.aregoland.eu, choose a language, tick the privacy box and tap „Neues Konto anlegen“ (no e-mail, no password). 3) In the app: Tresor → „+ Neu“ → „Neues Passwort“; name „Test“, Webseite = a site whose login page you will open (e.g. „github.com“), any user name and password, „Speichern“. 4) Einstellungen → Geräte → „Gerät verbinden“ → „Code einfügen statt scannen“, paste the AG1v text, „Gerät verbinden“; the app shows a 6-character code („Code am neuen Gerät eintippen“). 5) Type that code into the extension, then choose a PIN twice. The extension now lists „Test“. 6) Open that site's login page and click into the user field: the fill card offers „Test“; the extension window lists it under „Für diese Seite“. The extension can only read; new entries are made in the app.",
+  "certificationNotes": "No phone needed. 1) Click the toolbar icon; copy the code text under the QR. 2) In another window open https://app.aregoland.eu and create an account. 3) Tresor > + Neu > Neues Passwort: Webseite = a site you will open, user, password, Speichern. 4) Einstellungen > Geräte > Gerät verbinden > Code einfügen statt scannen: paste, Gerät verbinden; type the shown 6-character code into the extension, set a PIN. 5) Open that site's login and click the user field: the entry is offered. Read-only.",
   "listing": {
     "de": {
       "shortDescription": "Passwörter, 2FA-Codes und Passkeys aus deinem Aregoland-Tresor am PC ausfüllen. Nur lesend, Ende-zu-Ende verschlüsselt.",
@@ -47,7 +46,8 @@
         "extension/store/images/screenshot-3-code.png",
         "extension/store/images/screenshot-4-passkey.png",
         "extension/store/images/screenshot-5-verbinden.png"
-      ]
+      ],
+      "storeIcon128": "extension/icons/icon-128.png"
     },
     "en": {
       "shortDescription": "Fill in passwords, 2FA codes and passkeys from your Aregoland vault on your PC. Read-only, end-to-end encrypted.",
@@ -70,7 +70,14 @@
         "extension/store/images/screenshot-4-passkey.png",
         "extension/store/images/screenshot-5-verbinden.png"
       ],
-      "_note": "The pictures carry German captions."
+      "_note": "The pictures carry German captions.",
+      "storeIcon128": "extension/icons/icon-128.png"
     }
+  },
+  "supportEmail": "info@aregoland.de",
+  "storeIds": {
+    "chrome": "hgcjinhchccfhgbljkapfleaohkjfooe",
+    "firefox": "tresor@aregoland.eu",
+    "edge": null
   }
 }

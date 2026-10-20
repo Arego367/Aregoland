@@ -45,6 +45,10 @@ ok(/never the -dev or -test zip/.test(listing._comment) && listing.package.inclu
   ok(pics.length >= 3 && pics.every((f) => f && existsSync(new URL(`../${f}`, import.meta.url))), "every picture the listing names lies in the repo");
   const png = (f) => { const b = readFileSync(new URL(`../${f}`, import.meta.url)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   const de = listing.listing.de;
+  ok(listing.certificationNotes.length <= 500, `reviewer notes ≤ 500 characters (Chrome's field; ${listing.certificationNotes.length})`);
+  ok(!("supportUrl" in listing) && /@aregoland\.de$/.test(listing.supportEmail), "support by e-mail — aregoland.eu has no help page (597ex)");
+  ok(png(de.storeIcon128).join() === "128,128", "the store icon is 128×128 (Chrome)");
+  ok(!/wakes/.test(listing.permissionJustifications.alarms) && /15 minutes/.test(listing.permissionJustifications.alarms), "alarms: only the auto-lock, as the code does");
   ok(png(de.logo300).join() === "300,300" && png(de.promoTile440x280).join() === "440,280" && de.screenshots1280x800.every((f) => png(f).join() === "1280,800"), "picture sizes as the stores want them");
 }
 

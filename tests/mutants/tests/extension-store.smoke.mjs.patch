@@ -1,7 +1,7 @@
 --- a/extension/store/listing.json
 +++ b/extension/store/listing.json
-@@ -15,7 +15,6 @@
-     "alarms": "Locks the vault after 15 minutes without use and wakes the connection to the person's own devices.",
+@@ -14,7 +14,6 @@
+     "alarms": "Locks the vault by itself after 15 minutes without use: a one-minute alarm checks the time since the last use.",
      "offscreen": "The connection to the person's own devices runs over WebRTC, which needs a page; the offscreen document hosts it (Chromium only).",
      "activeTab": "„Ausfüllen“ in the extension's window writes user name and password into the tab that is open when the person clicks the toolbar button — only there, only then.",
 -    "scripting": "Used with activeTab to put the picked login into that tab's login fields.",
