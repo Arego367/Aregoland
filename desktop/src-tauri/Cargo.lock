@@ -73,6 +73,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "webkit2gtk",
  "webview2-com",
+ "windows",
 ]
 
 [[package]]
