@@ -53,6 +53,7 @@
       margin: 2rem 0 0.75rem; letter-spacing: -0.005em;
     }
     h2:first-of-type { margin-top: 0; }
+    h3 { color: #fff; font-size: 1rem; font-weight: 600; margin: 1.25rem 0 0.5rem; }
     p { margin: 0 0 0.85rem; color: #d1d5db; }
     ul { margin: 0 0 0.85rem; padding-left: 1.25rem; color: #d1d5db; }
     ul li { margin-bottom: 0.4rem; }
@@ -193,6 +194,16 @@
     </p>
     <p>
       Der Tresor — Passwörter, 2FA-Codes, Passkeys, Karten und Tickets — liegt verschlüsselt auf deinen eigenen Geräten und reist nur Ende-zu-Ende verschlüsselt zwischen ihnen, auch zur Browser-Erweiterung „Aregoland Tresor“; wir können ihn nicht lesen. Die Erweiterung liest eine Webseite nur, um ein Anmelde- oder Code-Feld zu erkennen, und setzt Werte nur ein, wenn du sie auswählst; von der Seite schickt sie nichts an uns oder an andere. Für das Ausfüllen und die Passkeys in anderen Apps legt die Android-App eine Kopie auf dem Handy ab. Passwörter, 2FA-Codes und die Schlüssel der Passkeys darin öffnen sich nur mit deinem Fingerabdruck, deinem Gesicht oder deiner Geräte-PIN; die Liste mit Namen, Webseiten und Benutzernamen ist mit einem Schlüssel aus dem Schlüsselspeicher des Handys verschlüsselt und öffnet sich ohne Abfrage, damit das Handy dir passende Einträge anbieten kann.
+    </p>
+    <h3>Browser-Erweiterung „Aregoland Tresor“</h3>
+    <p>
+      Die Erweiterung bekommt eine Kopie deines Tresors von deinen eigenen Geräten, Ende-zu-Ende verschlüsselt. Auf dem Computer liegt sie im Speicher der Erweiterung, versiegelt mit einem Schlüssel aus deiner PIN (PBKDF2 mit 600 000 Runden, AES-GCM), auf Wunsch zusätzlich mit Windows Hello oder Touch ID. Entsperrt hält der Browser den Schlüssel nur im Arbeitsspeicher; nach 15 Minuten ohne Benutzung und beim Schließen des Browsers sperrt sich die Erweiterung. Sie kann deinen Tresor nur lesen, nichts ändern.
+    </p>
+    <p>
+      Auf jeder Webseite läuft ein kleines Skript der Erweiterung. Es liest nur das Feld, in das du klickst (Art, Name, Autovervollständigung), und die Adresse der Seite, um passende Einträge zu finden; Werte setzt es nur ein, wenn du sie auswählst. Fragt eine Seite nach einem Passkey, antwortet die Erweiterung nur, wenn du im Fenster der Erweiterung zustimmst. Von der Seite schickt sie nichts weg, weder an uns noch an andere. Sie lädt keinen Code nach, misst nichts und speichert keinen Verlauf.
+    </p>
+    <p>
+      Für die Verbindung zu deinen Geräten nutzt die Erweiterung unseren Server wie die App: Er vermittelt die verschlüsselte Verbindung (WebRTC) und kennt dafür die Kennung der Erweiterung, ihren öffentlichen Schlüssel, ihren Namen, wann sie verbunden wurde und zuletzt erreichbar war und zu welchem Konto sie gehört, nicht aber den Inhalt. Entfernst du die Erweiterung unter Einstellungen → Geräte, löscht der Server diesen Eintrag.
     </p>
 
     <h2>7. Keine Werbung, kein Tracking, keine Daten als Ware</h2>

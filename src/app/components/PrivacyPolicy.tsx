@@ -119,9 +119,14 @@ export default function PrivacyPolicy() {
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS6P2")}
           </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
+          <p className="text-sm text-fg-muted leading-relaxed mb-3">
             {t("spaces.officialPrivacyS6P3")}
           </p>
+          {/* 597ey: the browser extension, sentence by sentence what its package does. */}
+          <p className="text-sm font-medium text-fg mb-1">{t("spaces.officialPrivacyS6ExtTitle")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">{t("spaces.officialPrivacyS6ExtP1")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">{t("spaces.officialPrivacyS6ExtP2")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed">{t("spaces.officialPrivacyS6ExtP3")}</p>
         </>
       ),
     },

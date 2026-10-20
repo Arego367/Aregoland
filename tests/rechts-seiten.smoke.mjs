@@ -149,6 +149,10 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
   for (const k of ['officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  // 597ey: the extension's own part — what its package does, word for word on the static page.
+  pruefe(['officialPrivacyS6ExtTitle', 'officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'].every((k) => typeof de[k] === 'string' && html.includes(de[k])), 'datenschutz.html carries the extension section word for word');
+  pruefe(['600 000', '15 Minuten', 'nur lesen', 'schickt sie nichts', 'zustimmst', 'öffentlichen Schlüssel', 'löscht der Server'].every((w) => (de.officialPrivacyS6ExtP1 + de.officialPrivacyS6ExtP2 + de.officialPrivacyS6ExtP3).includes(w)),
+    'the extension section names the PIN seal, the 15-minute lock, read-only, nothing sent from pages, passkeys only on consent, what the server keeps and its deletion');
   // 597dh: the vault and the browser extension — the store listings point here.
   pruefe(html.includes(de.officialPrivacyS6P3), 'datenschutz.html carries officialPrivacyS6P3 word for word');
   pruefe(['Tresor', 'Browser-Erweiterung', 'Ende-zu-Ende', 'schickt sie nichts'].every((w) => de.officialPrivacyS6P3.includes(w)),
