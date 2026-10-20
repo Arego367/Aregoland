@@ -157,6 +157,23 @@ enum DebugDriver {
         Step(what: "photo arrived", op: ["selector": "img[src^='blob:'],img[src^='data:image']", "optional": true, "timeout": 5000]),
     ]
 
+    /// Files both ways (3435f — diagnose #53/#54 were the 3375cd runs before
+    /// 3375de): after the text exchange each side sends a small picture
+    /// (~5 KB) and a photo of about 1 MB, waits, reads the chat out and writes
+    /// its own diagnose probes — Zustellung, Chat-Versand, Verbindung — into
+    /// the log (`KZDIAG`), so the job has both devices' receipts side by side.
+    private static let files: [Step] = [
+        Step(what: "small picture", op: ["file": "input[type=file][accept^='image/*']", "px": 320, "name": "aregoland-3435-small.png"]),
+        Step(what: "pause between the two", op: ["dump": true, "wait": 8000]),
+        Step(what: "photo of about 1 MB", op: ["file": "input[type=file][accept^='image/*']", "px": 600, "noise": true, "name": "aregoland-3435-photo.png"]),
+        Step(what: "chat after all four files", op: ["dump": true, "wait": 120000]),
+        Step(what: "pictures in the chat", op: ["count": "img[src^='blob:'],img[src^='data:image']", "as": "picturesShown"]),
+        Step(what: "diagnose probes", op: ["diag": ["delivery", "chat", "connection"]]),
+    ]
+
+    static let fileHost: [Step] = chatHostBase + files
+    static let fileGuest: [Step] = chatGuestBase + files
+
     /// A video call between the two (3375cd): the host calls from the chat,
     /// the guest answers in the page, both measure what plays, the host hangs up.
     static let callHost: [Step] = chatHostBase + [
@@ -195,6 +212,7 @@ enum DebugDriver {
         "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
         "pushtest": pushTest,
         "chathost": chatHost, "chatguest": chatGuest, "callhost": callHost, "callguest": callGuest, "chatcode": chatCode,
+        "filehost": fileHost, "fileguest": fileGuest,
         // 3375cn: a new account, then the job ends the app and waits for a call push;
         // callring opens the contact gate for strangers first, so the push rings
         "callwait": account,
@@ -259,6 +277,10 @@ enum DebugDriver {
                 if let key = op["as"] as? String { print("KZVAL \(key) \(answer.value)") }
                 if op["media"] != nil { print("KZMEDIA \(answer.value)") }
                 if op["dump"] != nil { print("KZPAGE \(answer.value)") }
+                if op["file"] != nil, !answer.value.isEmpty { print("KZFILE \(op["name"] as? String ?? "picture") \(answer.value) bytes") }
+                if op["diag"] != nil {
+                    for row in answer.value.split(separator: "\n") { print("KZDIAG \(row.replacingOccurrences(of: "\r", with: " "))") }
+                }
             }
             let id = (try? await webView.callAsyncJavaScript(
                 "return localStorage.getItem('aregoland_al_id') || ''", arguments: [:], in: nil, contentWorld: .page)) as? String
@@ -373,18 +395,45 @@ enum DebugDriver {
         // A picture handed to the page's file input the way the system picker hands it (3375cd).
         const input = document.querySelector(op.file);
         if (!input) return { r: 'missing', v: '' };
+        // `px` the width (3:4), `noise` random pixels — a PNG of them does not
+        // shrink, 600 px make about 1 MB (3435f).
+        const w = op.px || 320, h = Math.round(w * 3 / 4);
         const canvas = document.createElement('canvas');
-        canvas.width = 320; canvas.height = 240;
+        canvas.width = w; canvas.height = h;
         const g = canvas.getContext('2d');
-        g.fillStyle = '#2f6fdf'; g.fillRect(0, 0, 320, 240);
+        g.fillStyle = '#2f6fdf'; g.fillRect(0, 0, w, h);
+        if (op.noise) {
+            const img = g.createImageData(w, h);
+            for (let at = 0; at < img.data.length; at += 65536) crypto.getRandomValues(img.data.subarray(at, Math.min(at + 65536, img.data.length)));
+            for (let a = 3; a < img.data.length; a += 4) img.data[a] = 255;
+            g.putImageData(img, 0, 0);
+        }
         g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText('3375cd', 70, 135);
         const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
         const dt = new DataTransfer();
-        dt.items.add(new File([blob], 'aregoland-3375cd.png', { type: 'image/png' }));
+        dt.items.add(new File([blob], op.name || 'aregoland-3375cd.png', { type: 'image/png' }));
         input.files = dt.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
         await pause(1500);
-        return { r: 'ok', v: '' };
+        return { r: 'ok', v: String(blob.size) };
+    }
+    if (op.count) return { r: 'ok', v: String(document.querySelectorAll(op.count).length) };
+    if (op.diag) {
+        // The probes' own record (`aregoland_diag_<probe>`, written 250 ms after
+        // each line) — one row per entry, the way the report reads (3435f).
+        await pause(1000);
+        const two = (n, l = 2) => String(n).padStart(l, '0');
+        const rows = [];
+        for (const probe of op.diag) {
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem('aregoland_diag_' + probe) || '[]'); } catch (e) { list = []; }
+            for (const e of list.slice(-120)) {
+                const d = new Date(e.t);
+                rows.push(probe + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()) + '.' + two(d.getMilliseconds(), 3)
+                    + ' ' + String(e.ev || '') + (e.d ? '  ' + String(e.d) : ''));
+            }
+        }
+        return { r: 'ok', v: rows.join('\\n') };
     }
     if (op.local) return { r: 'ok', v: localStorage.getItem(op.local) || '' };
     if (op.videos) {

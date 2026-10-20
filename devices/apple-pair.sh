@@ -5,6 +5,10 @@
 #   apple-pair                         pairing (3375cc): the Mac makes an account,
 #                                      the iPhone joins it (pairhost / pairjoin)
 #   apple-pair <mac> <iphone>          any two scenarios, e.g. chathost chatguest (3375cd)
+#   apple-pair filehost fileguest      files both ways (3435f): text, a ~5 KB picture and
+#                                      a ~1 MB photo each way, then both devices' probes
+#                                      (Zustellung, Chat-Versand, Verbindung) as KZDIAG lines;
+#                                      red unless every file got its receipt
 # Every value one side prints (`KZVAL <key> <value>`) is handed to the other:
 # to the Mac on 127.0.0.1:47391 (the Mac app's container is not ours to write),
 # to the iPhone as a file copied into the app's Documents.
@@ -56,5 +60,20 @@ kill "$phone" "$server" 2>/dev/null || true
 pkill -x Aregoland 2>/dev/null || true
 ok=0
 grep -q '^KZDRIVE ok' "$mac_log" && grep -q '^KZDRIVE ok' "$phone_log" && ok=1
+# 3435f: the files' receipts, read from each SENDER's own Zustellung probe
+receipts() { # log → "<with receipt> <files sent>"
+	local sent got
+	sent=$(grep -c '^KZFILE ' "$1" || true)
+	# the receipt line is „#<n> Datei (file) → <i>/<n> Quittung  <how>nach <ms>" (delivery-diag.ts)
+	got=$(tr -d '\r' <"$1" | grep -cE '^KZDIAG delivery [0-9:.]+ #[0-9]+ [^ ]+ \(file\) → [0-9]+/[0-9]+ Quittung  ' || true)
+	echo "$got $sent"
+}
+if [ "${1:-}" = filehost ]; then
+	read -r mac_got mac_sent <<<"$(receipts "$mac_log")"
+	read -r phone_got phone_sent <<<"$(receipts "$phone_log")"
+	echo "files Mac → iPhone: $mac_got of $mac_sent with receipt"
+	echo "files iPhone → Mac: $phone_got of $phone_sent with receipt"
+	{ [ "$mac_sent" -ge 2 ] && [ "$mac_got" -ge "$mac_sent" ] && [ "$phone_sent" -ge 2 ] && [ "$phone_got" -ge "$phone_sent" ]; } || ok=0
+fi
 rm -rf "$work"
-[ "$ok" -eq 1 ] && echo "pairing: green" || { echo "pairing: red"; exit 4; }
+[ "$ok" -eq 1 ] && echo "${1:-pairing}: green" || { echo "${1:-pairing}: red"; exit 4; }
