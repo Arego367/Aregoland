@@ -2076,13 +2076,10 @@
     "empty": "Għadek m’intix membru fl-ebda spazju.",
     "attachmentStorage": {
       "label": "Ħażna tal-mehmużin",
-      "desc": "Fejn imorru l-mehmużin tal-kompiti tal-ispazju (ritratti, PDFs). Jekk hawn tagħżel ħażna tal-ispazju tiegħek stess, il-fajls jgħaddu direttament mill-apparat għall-ħażna – mhux aktar mis-server tagħna.",
       "loading": "Il-kartelli tal-ħażna qed jillowdjaw …",
       "configuredSubtitle": "Issettjata – il-mehmużin jgħaddu direttament",
-      "directActive": "Il-mehmużin il-ġodda ta’ dan l-ispazju jittellgħu direttament f’din il-ħażna. Is-server tagħna ma jarax aktar il-fajls.",
       "clear": "Neħħi",
       "clearAria": "Neħħi l-ħażna tal-mehmużin ta’ dan l-ispazju",
-      "fallbackNotice": "Għadha ma ġietx issettjata ħażna tal-mehmużin tiegħek stess. Bħalissa l-mehmużin jgħaddu mill-ħażna tal-pjattaforma tagħna (iċċifrati). Issettja ħażna tiegħek stess biex il-fajls jgħaddu direttament.",
       "noEligibleFolder": "Ma nstabet l-ebda kartella adattata. Fis-sħaba tal-ispazju l-ewwel oħloq kartella MINGĦAJR assenjazzjoni għal kamra u hemmhekk daħħal ħażna tiegħek stess (S3 jew WebDAV). Imbagħad tidher hawn biex tagħżilha.",
       "pickLabel": "Agħżel kartella bħala ħażna tal-mehmużin",
       "designate": "Issettja",

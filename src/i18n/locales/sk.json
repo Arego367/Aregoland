@@ -2073,13 +2073,10 @@
     "empty": "Zatiaľ nie si členom žiadneho domu.",
     "attachmentStorage": {
       "label": "Úložisko príloh",
-      "desc": "Kam smerujú prílohy úloh domu (fotky, PDF). Ak si tu zvolíš vlastné úložisko domu, súbory pôjdu priamo zo zariadenia do úložiska – už nie cez náš server.",
       "loading": "Načítavajú sa priečinky úložiska…",
       "configuredSubtitle": "Nastavené – prílohy idú priamo",
-      "directActive": "Nové prílohy tohto domu sa nahrávajú priamo do tohto úložiska. Náš server tieto súbory už nevidí.",
       "clear": "Odpojiť",
       "clearAria": "Odpojiť úložisko príloh tohto domu",
-      "fallbackNotice": "Zatiaľ nie je nastavené vlastné úložisko príloh. Prílohy dočasne idú cez úložisko našej platformy (šifrované). Nastav si vlastné úložisko, aby súbory išli priamo.",
       "noEligibleFolder": "Nenašiel sa žiadny vhodný priečinok. V cloude domu najprv vytvor priečinok BEZ priradenia k miestnosti a nastav v ňom vlastné úložisko (S3 alebo WebDAV). Potom sa tu zobrazí na výber.",
       "pickLabel": "Vybrať priečinok ako úložisko príloh",
       "designate": "Nastaviť",

@@ -2076,13 +2076,10 @@
     "empty": "Et ole vielä minkään tilan jäsen.",
     "attachmentStorage": {
       "label": "Liitteiden tallennustila",
-      "desc": "Minne tilan tehtävien liitteet (kuvat, PDF:t) menevät. Jos valitset täällä oman tilan tallennustilan, tiedostot kulkevat suoraan laitteelta tallennustilaan – eivät enää palvelimemme kautta.",
       "loading": "Tallennustilan kansioita ladataan …",
       "configuredSubtitle": "Käytössä – liitteet kulkevat suoraan",
-      "directActive": "Tämän tilan uudet liitteet ladataan suoraan tähän tallennustilaan. Palvelimemme ei enää näe tiedostoja.",
       "clear": "Irrota",
       "clearAria": "Irrota tämän tilan liitteiden tallennustila",
-      "fallbackNotice": "Omaa liitteiden tallennustilaa ei ole vielä määritetty. Liitteet kulkevat tilapäisesti alustamme tallennustilan kautta (salattuna). Määritä oma tallennustila, jotta tiedostot kulkevat suoraan.",
       "noEligibleFolder": "Sopivaa kansiota ei löytynyt. Luo tilan pilveen ensin kansio, jolla EI OLE huoneliitosta, ja määritä sille oma tallennustila (S3 tai WebDAV). Sen jälkeen se ilmestyy tähän valittavaksi.",
       "pickLabel": "Valitse kansio liitteiden tallennustilaksi",
       "designate": "Aseta",

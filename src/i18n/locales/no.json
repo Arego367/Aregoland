@@ -2073,13 +2073,10 @@
     "empty": "Du er ennå ikke medlem i noe hus.",
     "attachmentStorage": {
       "label": "Vedleggslagring",
-      "desc": "Hvor vedleggene til husets oppgaver (bilder, PDF-er) går. Velger du en egen huslagring her, går filene direkte fra enhet til lagring – ikke lenger via serveren vår.",
       "loading": "Laster lagringsmapper …",
       "configuredSubtitle": "Satt opp – vedlegg går direkte",
-      "directActive": "Nye vedlegg i dette huset lastes direkte opp til denne lagringen. Serveren vår ser ikke filene lenger.",
       "clear": "Løsne",
       "clearAria": "Løsne vedleggslagring for dette huset",
-      "fallbackNotice": "Ingen egen vedleggslagring satt opp ennå. Vedlegg går midlertidig via plattformlagringen vår (kryptert). Sett opp en egen lagring, slik at filene går direkte.",
       "noEligibleFolder": "Fant ingen egnet mappe. Opprett først en mappe UTEN romtilknytning i hus-skyen, og legg inn en egen lagring der (S3 eller WebDAV). Deretter vises den her som et valg.",
       "pickLabel": "Velg mappe som vedleggslagring",
       "designate": "Angi",

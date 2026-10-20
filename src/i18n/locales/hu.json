@@ -2076,13 +2076,10 @@
     "empty": "Még egyetlen térnek sem vagy tagja.",
     "attachmentStorage": {
       "label": "Mellékletek tárhelye",
-      "desc": "Ide kerülnek a tér feladatainak mellékletei (fotók, PDF-ek). Ha itt saját tér-tárhelyet választasz, a fájlok közvetlenül az eszközről a tárhelyre kerülnek – nem a szerverünkön keresztül.",
       "loading": "Tárhelymappák betöltése …",
       "configuredSubtitle": "Beállítva – a mellékletek közvetlenül mennek",
-      "directActive": "Ennek a térnek az új mellékletei közvetlenül ebbe a tárhelybe töltődnek fel. A szerverünk már nem látja a fájlokat.",
       "clear": "Leválasztás",
       "clearAria": "Mellékletek tárhelyének leválasztása erről a térről",
-      "fallbackNotice": "Még nincs beállítva saját tárhely a mellékletekhez. A mellékletek átmenetileg a platform tárhelyén keresztül mennek (titkosítva). Állíts be saját tárhelyet, hogy a fájlok közvetlenül menjenek.",
       "noEligibleFolder": "Nem található megfelelő mappa. Hozz létre először a tér felhőjében egy szoba-hozzárendelés NÉLKÜLI mappát, és adj meg ott egy saját tárhelyet (S3 vagy WebDAV). Ezután megjelenik itt a választható elemek között.",
       "pickLabel": "Mappa kiválasztása a mellékletek tárhelyeként",
       "designate": "Kijelölés",

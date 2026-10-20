@@ -2585,13 +2585,10 @@
     "empty": "Nu ești încă membru în niciun spațiu.",
     "attachmentStorage": {
       "label": "Stocare pentru atașamente",
-      "desc": "Unde ajung atașamentele sarcinilor din spațiu (fotografii, PDF-uri). Dacă alegi aici o stocare proprie a spațiului, fișierele merg direct de la dispozitiv la stocare — nu mai trec prin serverul nostru.",
       "loading": "Se încarcă dosarele de stocare …",
       "configuredSubtitle": "Configurat — atașamentele merg direct",
-      "directActive": "Atașamentele noi ale acestui spațiu sunt încărcate direct în această stocare. Serverul nostru nu mai vede fișierele.",
       "clear": "Detașează",
       "clearAria": "Detașează stocarea pentru atașamente a acestui spațiu",
-      "fallbackNotice": "Încă nu este configurată o stocare proprie pentru atașamente. Atașamentele trec temporar prin stocarea platformei noastre (criptată). Configurează o stocare proprie ca fișierele să meargă direct.",
       "noEligibleFolder": "Nu s-a găsit niciun dosar potrivit. Creează mai întâi în Norul spațiului un dosar FĂRĂ asociere la o cameră și adaugă acolo o stocare proprie (S3 sau WebDAV). După aceea va apărea aici pentru selectare.",
       "pickLabel": "Alege dosarul ca stocare pentru atașamente",
       "designate": "Stabilește",

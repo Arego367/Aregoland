@@ -2076,13 +2076,10 @@
     "empty": "Tu n'es encore membre d'aucun espace.",
     "attachmentStorage": {
       "label": "Stockage des pièces jointes",
-      "desc": "Où vont les pièces jointes des tâches de l'espace (photos, PDF). Si tu choisis ici un stockage propre à l'espace, les fichiers circulent directement de l'appareil au stockage — plus par notre serveur.",
       "loading": "Chargement des dossiers de stockage …",
       "configuredSubtitle": "Configuré – les pièces jointes circulent directement",
-      "directActive": "Les nouvelles pièces jointes de cet espace sont chargées directement dans ce stockage. Notre serveur ne voit plus les fichiers.",
       "clear": "Détacher",
       "clearAria": "Détacher le stockage des pièces jointes de cet espace",
-      "fallbackNotice": "Aucun stockage de pièces jointes propre n'est encore configuré. Les pièces jointes passent temporairement par notre stockage de plateforme (chiffrées). Configure un stockage propre pour que les fichiers circulent directement.",
       "noEligibleFolder": "Aucun dossier approprié trouvé. Crée d'abord dans le nuage de l'espace un dossier SANS attribution de salle et associe-lui un stockage propre (S3 ou WebDAV). Il apparaîtra ensuite ici pour la sélection.",
       "pickLabel": "Choisir un dossier comme stockage des pièces jointes",
       "designate": "Définir",

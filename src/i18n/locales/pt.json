@@ -2076,13 +2076,10 @@
     "empty": "Ainda não és membro de nenhum espaço.",
     "attachmentStorage": {
       "label": "Armazenamento de anexos",
-      "desc": "Para onde vão os anexos das tarefas do espaço (fotos, PDFs). Se escolheres aqui um armazenamento próprio do espaço, os ficheiros passam diretamente do dispositivo para o armazenamento – já não pelo nosso servidor.",
       "loading": "A carregar as pastas de armazenamento …",
       "configuredSubtitle": "Configurado – os anexos passam diretamente",
-      "directActive": "Os novos anexos deste espaço são carregados diretamente para este armazenamento. O nosso servidor já não vê os ficheiros.",
       "clear": "Desassociar",
       "clearAria": "Desassociar o armazenamento de anexos deste espaço",
-      "fallbackNotice": "Ainda sem armazenamento de anexos próprio configurado. Os anexos passam temporariamente pelo nosso armazenamento de plataforma (cifrados). Configura um armazenamento próprio, para que os ficheiros passem diretamente.",
       "noEligibleFolder": "Nenhuma pasta adequada encontrada. Na nuvem do espaço, cria primeiro uma pasta SEM atribuição a uma sala e associa aí um armazenamento próprio (S3 ou WebDAV). Depois aparece aqui para seleção.",
       "pickLabel": "Escolher uma pasta como armazenamento de anexos",
       "designate": "Definir",

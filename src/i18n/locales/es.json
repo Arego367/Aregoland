@@ -2076,13 +2076,10 @@
     "empty": "Aún no eres miembro de ningún espacio.",
     "attachmentStorage": {
       "label": "Almacenamiento de adjuntos",
-      "desc": "A dónde van los adjuntos de las tareas del espacio (fotos, PDF). Si eliges aquí un almacenamiento propio del espacio, los archivos van directamente del dispositivo al almacenamiento, ya no a través de nuestro servidor.",
       "loading": "Cargando las carpetas de almacenamiento…",
       "configuredSubtitle": "Configurado — los adjuntos van directos",
-      "directActive": "Los nuevos adjuntos de este espacio se cargan directamente en este almacenamiento. Nuestro servidor ya no ve los archivos.",
       "clear": "Desvincular",
       "clearAria": "Desvincular el almacenamiento de adjuntos de este espacio",
-      "fallbackNotice": "Aún no hay un almacenamiento de adjuntos propio configurado. Los adjuntos pasan temporalmente por nuestro almacenamiento de la plataforma (cifrados). Configura un almacenamiento propio para que los archivos vayan directos.",
       "noEligibleFolder": "No se ha encontrado ninguna carpeta adecuada. Crea primero en la nube del espacio una carpeta SIN asignación de sala y añade allí un almacenamiento propio (S3 o WebDAV). Después aparecerá aquí para elegir.",
       "pickLabel": "Elegir carpeta como almacenamiento de adjuntos",
       "designate": "Establecer",

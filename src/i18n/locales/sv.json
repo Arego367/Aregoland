@@ -2073,13 +2073,10 @@
     "empty": "Du är ännu inte medlem i något hus.",
     "attachmentStorage": {
       "label": "Bilagelagring",
-      "desc": "Vart bilagorna till husets uppgifter (foton, PDF-filer) går. Om du väljer en egen huslagring här går filerna direkt från enhet till lagring – inte längre via vår server.",
       "loading": "Lagringsmappar laddas …",
       "configuredSubtitle": "Inställd – bilagor går direkt",
-      "directActive": "Nya bilagor i det här huset laddas direkt till den här lagringen. Vår server ser inte längre filerna.",
       "clear": "Koppla loss",
       "clearAria": "Koppla loss det här husets bilagelagring",
-      "fallbackNotice": "Ingen egen bilagelagring inställd än. Bilagor går tillfälligt via vår plattformslagring (krypterad). Ställ in en egen lagring så att filerna går direkt.",
       "noEligibleFolder": "Ingen lämplig mapp hittades. Skapa först en mapp UTAN rumskoppling i husets moln och ange en egen lagring där (S3 eller WebDAV). Därefter visas den här för val.",
       "pickLabel": "Välj mapp som bilagelagring",
       "designate": "Utse",

@@ -2232,13 +2232,10 @@
     "empty": "You're not a Member of any Space yet.",
     "attachmentStorage": {
       "label": "Attachment storage",
-      "desc": "Where the attachments of the Space tasks (photos, PDFs) go. If you pick your own Space storage here, the files travel straight from device to storage — no longer through our server.",
       "loading": "Loading storage folders …",
       "configuredSubtitle": "Set up — attachments travel directly",
-      "directActive": "New attachments for this Space are uploaded straight to this storage. Our server no longer sees the files.",
       "clear": "Unset",
       "clearAria": "Unset this Space's attachment storage",
-      "fallbackNotice": "No attachment storage of your own set up yet. Attachments go through our platform storage for now (encrypted). Set up your own storage so the files travel directly.",
       "noEligibleFolder": "No suitable folder found. In the Space Cloud, first create a folder WITHOUT a Room assignment and add your own storage there (S3 or WebDAV). Then it will appear here to choose from.",
       "pickLabel": "Choose a folder as attachment storage",
       "designate": "Set",

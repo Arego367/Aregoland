@@ -2073,13 +2073,10 @@
     "empty": "Je bent nog geen lid van een huis.",
     "attachmentStorage": {
       "label": "Bijlage-opslag",
-      "desc": "Waar de bijlagen van de huistaken (foto's, PDF's) naartoe gaan. Kies je hier een eigen huisopslag, dan gaan de bestanden rechtstreeks van apparaat naar opslag – niet meer via onze server.",
       "loading": "Opslagmappen worden geladen …",
       "configuredSubtitle": "Ingericht – bijlagen gaan rechtstreeks",
-      "directActive": "Nieuwe bijlagen van dit huis worden rechtstreeks naar deze opslag geladen. Onze server ziet de bestanden niet meer.",
       "clear": "Loskoppelen",
       "clearAria": "Bijlage-opslag van dit huis loskoppelen",
-      "fallbackNotice": "Nog geen eigen bijlage-opslag ingericht. Bijlagen gaan voorlopig via onze platformopslag (versleuteld). Richt een eigen opslag in, zodat de bestanden rechtstreeks gaan.",
       "noEligibleFolder": "Geen passende map gevonden. Maak eerst in de huiswolk een map ZONDER kamertoewijzing aan en koppel daar een eigen opslag aan (S3 of WebDAV). Daarna verschijnt hij hier ter keuze.",
       "pickLabel": "Map als bijlage-opslag kiezen",
       "designate": "Vastleggen",

@@ -7,6 +7,11 @@
 //     again on every sync; a transient failure waits before the next try;
 //   • replacing/dropping an image deletes the old object only when this device
 //     uploaded it (a received ref is never deleted);
+//   • 3475: no platform storage — an old ref without `provider` is marked as
+//     failed for good (no hang, no retry), an upload into a house without its
+//     own storage is refused before anything is stored, the founder's start-up
+//     retry does nothing without house storage and re-uploads an image whose
+//     ref still points at the former platform bucket once storage is set up;
 //   • custom-emoji sanitize: mime is taken from the data URL (a wrong label is corrected, not dropped), and the
 //     sum of all emojis is capped.
 //
@@ -31,11 +36,14 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 globalThis.CustomEvent = class CustomEvent { constructor(type, opts) { this.type = type; Object.assign(this, opts); } };
 
-const { ensureSpaceImagesLoaded, dropSpaceIconRef } = await import("../src/app/lib/space-image-transfer.ts");
+const {
+  ensureSpaceImagesLoaded, dropSpaceIconRef, uploadSpaceIcon, migrateLocalImagesToRefs, setImageTransportForTests,
+} = await import("../src/app/lib/space-image-transfer.ts");
+const { HouseStorageMissingError } = await import("../src/app/lib/room-task-attachments.ts");
 const { applyIncomingImageRefs, loadSpaceImageRefs, rememberOwnImageKey } = await import("../src/app/lib/space-image-refs.ts");
 const { encryptBlob, generateKey, exportKeyB64, bytesToBase64 } = await import("../src/app/lib/room-task-attachments.ts");
 const { sanitizeCustomEmojis, MAX_CUSTOM_EMOJIS_TOTAL_CHARS } = await import("../src/app/lib/space-custom-emojis.ts");
-const { loadAppearance } = await import("../src/app/lib/spaces-domain.ts");
+const { loadAppearance, saveAppearance, saveSpaces } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -47,30 +55,33 @@ const SPACE = "space-image-load-test";
 const uuid = (d) => `${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`;
 const KEY = (d) => `space-images/${SPACE}/${uuid(d)}`;
 
-// Objects in a fake bucket: storageKey -> ciphertext; hooks per download.
+// Objects in a fake house storage: storageKey -> ciphertext; hooks per download.
+// The house-storage transport is swapped for the fake (the real one needs a
+// bridge's storage secret); no server is ever asked.
 const bucket = new Map();
 const downloads = [];
 const deletes = [];
+const uploads = [];
+const fetched = [];
 let onDownload = null;
-globalThis.fetch = async (url, init) => {
-  const u = String(url);
-  if (u.endsWith("/room-task-attachments/download-url")) {
-    const { s3Key } = JSON.parse(init.body);
-    return new Response(JSON.stringify({ url: `https://bucket.example/${s3Key}` }), { status: 200 });
-  }
-  if (u.endsWith("/room-task-attachments/delete")) {
-    deletes.push(JSON.parse(init.body).s3Key);
-    return new Response("{}", { status: 200 });
-  }
-  if (u.startsWith("https://bucket.example/")) {
-    const k = u.slice("https://bucket.example/".length);
-    downloads.push(k);
-    if (onDownload) await onDownload(k);
-    const c = bucket.get(k);
-    return c ? new Response(c, { status: 200 }) : new Response("", { status: 503 });
-  }
-  return new Response("", { status: 404 });
-};
+globalThis.fetch = async (url) => { fetched.push(String(url)); return new Response("", { status: 404 }); };
+setImageTransportForTests({
+  async upload(args) {
+    uploads.push(args.storageKey);
+    bucket.set(args.storageKey, await args.encrypted.arrayBuffer());
+    return { provider: "custom-s3", storageKey: args.storageKey, folderId: "folder-1" };
+  },
+  async download(args) {
+    downloads.push(args.storageKey);
+    if (onDownload) await onDownload(args.storageKey);
+    const c = bucket.get(args.storageKey);
+    return c ? new Blob([c]) : null; // null = no bridge online (transient)
+  },
+  async delete(args) {
+    deletes.push(args.storageKey);
+    return true;
+  },
+});
 
 async function makeRef(d, text, opts = {}) {
   const key = await generateKey();
@@ -81,6 +92,7 @@ async function makeRef(d, text, opts = {}) {
     storageKey: KEY(d),
     keyB64: opts.badKey ? await exportKeyB64(await generateKey()) : await exportKeyB64(key),
     ivB64: bytesToBase64(iv), size: cipher.byteLength, mime: "image/png",
+    ...(opts.platform ? {} : { provider: "custom-s3", folderId: "folder-1" }),
     uploadedBy: "founder", uploadedAt: "2026-10-01T00:00:00.000Z",
   };
 }
@@ -117,20 +129,52 @@ applyIncomingImageRefs(SPACE, { icon: r4 });
 downloads.length = 0;
 await ensureSpaceImagesLoaded(SPACE, "viewer");
 await ensureSpaceImagesLoaded(SPACE, "viewer");
-ok(downloads.filter((k) => k === r4.storageKey).length === 1, "transient failure (503) is not retried at once on the next sync");
+ok(downloads.filter((k) => k === r4.storageKey).length === 1, "transient failure (no bridge) is not retried at once on the next sync");
 ok(loadSpaceImageRefs(SPACE).iconFailedKey !== r4.storageKey, "transient failure is not marked as permanent");
 
 // ── 4. Delete only own uploads ──────────────────────────────────────────────
 deletes.length = 0;
-dropSpaceIconRef(SPACE, "admin");               // r4 arrived via sync
+dropSpaceIconRef(SPACE);               // r4 arrived via sync
 await new Promise((r) => setTimeout(r, 20));
 ok(deletes.length === 0, "dropping a RECEIVED icon ref deletes nothing in the bucket");
 const r5 = await makeRef("5", "own");
 applyIncomingImageRefs(SPACE, { icon: r5 });
 rememberOwnImageKey(SPACE, r5.storageKey);
-dropSpaceIconRef(SPACE, "admin");
+dropSpaceIconRef(SPACE);
 await new Promise((r) => setTimeout(r, 20));
 ok(deletes.length === 1 && deletes[0] === r5.storageKey, "dropping an OWN icon ref deletes exactly that object");
+
+// ── 4b. Old platform ref (3475) ─────────────────────────────────────────────
+const r6 = await makeRef("6", "old-platform", { platform: true });
+applyIncomingImageRefs(SPACE, { icon: r6 });
+downloads.length = 0;
+await ensureSpaceImagesLoaded(SPACE, "viewer");
+await ensureSpaceImagesLoaded(SPACE, "viewer");
+ok(loadSpaceImageRefs(SPACE).iconFailedKey === r6.storageKey, "ref without provider (former platform bucket) is marked as failed");
+ok(downloads.length === 0 && fetched.length === 0, "nothing is fetched for it, not even once");
+deletes.length = 0;
+rememberOwnImageKey(SPACE, r6.storageKey);
+dropSpaceIconRef(SPACE);
+await new Promise((r) => setTimeout(r, 20));
+ok(deletes.length === 0 && fetched.length === 0, "dropping an own old platform ref asks nobody to delete");
+
+// ── 4c. No house storage: refused before anything is stored (3475) ─────────
+const HOUSE = "space-image-no-storage";
+const iconUrl = `data:image/png;base64,${btoa("local-icon")}`;
+saveAppearance(HOUSE, { icon: { type: "image", value: iconUrl } });
+uploads.length = 0;
+let refused = null;
+try { await uploadSpaceIcon(HOUSE, iconUrl, "founder"); } catch (e) { refused = e; }
+ok(refused instanceof HouseStorageMissingError, "house image into a house without storage -> HouseStorageMissingError");
+ok(uploads.length === 0 && !loadSpaceImageRefs(HOUSE).icon, "nothing uploaded, no ref written");
+await migrateLocalImagesToRefs(HOUSE, "founder");
+ok(uploads.length === 0, "founder's start-up retry does nothing without house storage");
+applyIncomingImageRefs(HOUSE, { icon: await makeRef("7", "old", { platform: true }) });
+saveSpaces([{ id: HOUSE, name: "Haus", members: [], attachmentCloudFolder: { folderId: "folder-1", providers: [{ position: 1, provider: "custom-s3" }] } }]);
+await migrateLocalImagesToRefs(HOUSE, "founder");
+const healed = loadSpaceImageRefs(HOUSE).icon;
+ok(uploads.length === 1 && healed?.provider === "custom-s3", "with house storage the founder re-uploads an image whose ref points at the former platform bucket");
+ok(fetched.length === 0, "no server was asked in any of this");
 
 // ── 5. Emoji sanitize ───────────────────────────────────────────────────────
 const pngUrl = "data:image/png;base64," + "A".repeat(1000);

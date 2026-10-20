@@ -723,9 +723,7 @@ export default tseslint.config(
       "src/app/lib/nest/nest-auth.ts", // the own nest — `/nest/health` (signs?) and every authenticated request (`/nest/settings`, `/nest/objects`, `/nest/upload`, `/nest/object`, `/nest/recovery`, `/nest/sync`)
       "src/app/lib/nest/nest-recovery.ts", // the own nest (`/nest/recovery`)
       "src/app/lib/nest/nest-secret-handover.ts", // the own nest — `/nest/rotate`: the rotated account secret, sealed to the Nest's key and device-signed (2949f)
-      "src/app/lib/room-task-attachments.ts", // `/room-task-attachments/*` and the presigned bytes
       "src/app/lib/space-cloud-api.ts", // `/space-cloud-file/*`
-      "src/app/lib/space-image-transfer.ts", // presigned house image bytes
       // Push and wake.
       "src/app/lib/reminder-sync.ts", // `/push/reminders`
       "src/app/lib/signal/guardian-targets.ts", // `/call/guardian-targets`

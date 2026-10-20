@@ -2073,13 +2073,10 @@
     "empty": "Zatím nejsi členem žádného domu.",
     "attachmentStorage": {
       "label": "Úložiště příloh",
-      "desc": "Kam se ukládají přílohy úkolů domu (fotky, PDF). Pokud si tady zvolíš vlastní úložiště domu, soubory poputují přímo ze zařízení do úložiště – už ne přes náš server.",
       "loading": "Načítají se složky úložiště …",
       "configuredSubtitle": "Nastaveno – přílohy jdou přímo",
-      "directActive": "Nové přílohy tohoto domu se nahrávají přímo do tohoto úložiště. Náš server soubory už nevidí.",
       "clear": "Zrušit",
       "clearAria": "Zrušit úložiště příloh tohoto domu",
-      "fallbackNotice": "Zatím není nastaveno vlastní úložiště příloh. Přílohy zatím procházejí přes úložiště naší platformy (šifrované). Nastav si vlastní úložiště, aby soubory šly přímo.",
       "noEligibleFolder": "Nebyla nalezena žádná vhodná složka. V cloudu domu nejprve vytvoř složku BEZ přiřazení k místnosti a nastav v ní vlastní úložiště (S3 nebo WebDAV). Poté se zde zobrazí k výběru.",
       "pickLabel": "Vybrat složku jako úložiště příloh",
       "designate": "Nastavit",

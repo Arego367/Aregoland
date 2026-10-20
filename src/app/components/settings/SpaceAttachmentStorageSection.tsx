@@ -17,8 +17,9 @@
  *     (`distributeFolderKey`), damit jeder die Wolke-Ordner-Schicht erreicht.
  *
  * Auswahl nur unter Ordnern, die (a) KEINEM Raum zugeordnet sind und (b) eine
- * direkt-fähige Provider-Kette (custom-s3/webdav) tragen. Ohne solchen Ordner
- * bleibt das Haus bewusst beim Plattform-Fallback (Modell b, abwerfbar).
+ * direkt-fähige Provider-Kette (custom-s3/webdav) tragen. Ohne solchen Ordner hat
+ * das Haus keinen Speicher: Aregoland speichert nichts von Häusern (3475), also
+ * gehen dann keine Nachweise, kein Haus-Bild und keine eigenen Emojis.
  *
  * Card 6.34c. Datenschicht (NICHT hier): lib/space-attachment-transfer.ts.
  */
@@ -175,7 +176,7 @@ export default function SpaceAttachmentStorageSection({
           <p className="text-sm font-medium text-fg">{t("hausSettings.attachmentStorage.label")}</p>
         </div>
         <p className="text-xs text-fg-muted leading-relaxed">
-          {t("hausSettings.attachmentStorage.desc")}
+          {t("hausSettings.attachmentStorage.descOwn")}
         </p>
 
         {/* live-region-ok: „Lädt" steht schon beim Öffnen da (Anfangszustand) und verschwindet nur. */}
@@ -198,13 +199,13 @@ export default function SpaceAttachmentStorageSection({
               className="bg-surface-2 rounded-lg"
             />
             <NoticeBox tone="accent">
-              {t("hausSettings.attachmentStorage.directActive")}
+              {t("hausSettings.attachmentStorage.activeOwn")}
             </NoticeBox>
           </>
         ) : (
           <>
             <NoticeBox tone="info">
-              {t("hausSettings.attachmentStorage.fallbackNotice")}
+              {t("hausSettings.attachmentStorage.noStorage")}
             </NoticeBox>
             {eligible.length === 0 ? (
               <NoticeBox tone="warning">

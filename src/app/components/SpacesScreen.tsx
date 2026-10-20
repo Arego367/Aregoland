@@ -274,6 +274,8 @@ import {
   ensureSpaceImagesLoaded,
   migrateLocalImagesToRefs,
 } from "@/app/lib/space-image-transfer";
+import { spaceHasAttachmentStorage } from "@/app/lib/space-attachment-transfer";
+import { HouseStorageMissingError } from "@/app/lib/room-task-attachments";
 import {
   // Konstanten
   SPACES_KEY,
@@ -4682,8 +4684,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
   // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
   // Objekt-Speicher — still bei „keine Brücke online", der nächste Lauf
-  // versucht erneut. (b) Bestands-Migration (nur Gründer): lokales Bild-Icon/
-  // Emojis ohne Ref einmalig hochladen — migrateLocalImagesToRefs kapselt den
+  // versucht erneut. (b) Bestands-Migration (nur Gründer, nur mit Haus-Speicher —
+  // 3475): lokales Bild-Icon/Emojis ohne ladbare Ref einmalig hochladen —
+  // migrateLocalImagesToRefs kapselt den
   // in-flight-Guard gegen parallele Doppel-Uploads (dieser Effekt feuert bei
   // jeder spaces-Änderung). Die Ref reist mit dem nächsten Sync zu den Mitgliedern.
   useEffect(() => {
@@ -5028,14 +5031,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 194b: Speicher-Fehler (z.B. localStorage voll) nicht schlucken.
     if ((app.icon || app.banner) && !saveAppearance(spaceId, app)) {
       setAppearanceError(t('spaces.iconQuotaFull'));
-    }
-    // 814: Bild-Icon verschlüsselt in den Objekt-Speicher — im Sync reist nur
-    // die Ref; die Mitglieder laden die Bytes einmal nach. Lokal ist das Icon
-    // schon da (saveAppearance oben), der Upload läuft im Hintergrund.
-    if (app.icon?.type === "image") {
-      uploadSpaceIcon(spaceId, app.icon.value, identity.deviceId).catch(() => {
-        setAppearanceError(t('spaces.iconUploadFailed'));
-      });
     }
     setSelectedSpace(space);
     setView("detail");
@@ -10435,14 +10430,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Edit2 size={14} aria-hidden="true" />
                 </button>
               </div>
-              <input type="file" ref={iconFileRef} className="hidden" accept="image/*" onChange={async e => {
-                const file = e.target.files?.[0]; if (!file) return; e.target.value = "";
-                // 194b: Bild auf max. 256 px verkleinern, bevor es als Base64 gespeichert wird.
-                setAppearanceError(null);
-                const dataUrl = await resizeIconImage(file);
-                if (!dataUrl) { setAppearanceError(t('spaces.iconProcessFailed')); return; }
-                setSpaceIcon({ type: "image", value: dataUrl }); setShowIconPicker(false);
-              }} />
               {/* Icon Picker */}
               <AnimatePresence>
                 {showIconPicker && (
@@ -10460,7 +10447,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         onChange={em => setSpaceIcon({ type: "emoji", value: em })}
                         ariaLabel={t('spaces.iconAria')}
                       />
-                      <button onClick={() => iconFileRef.current?.click()} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
+                      {/* 3475: a new house has no storage yet, and Aregoland keeps
+                          no house images — the button says where it is set up. */}
+                      <button onClick={() => setAppearanceError(t('spaces.houseStorageMissing'))} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
                         {t('spaces.uploadIcon')}
                       </button>
                     </div>
@@ -14259,12 +14248,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             const file = e.target.files?.[0]; if (!file) return; e.target.value = "";
                             // 194b: Bild verkleinern, Verarbeitungs- und Speicher-Fehler dem Nutzer zeigen.
                             setAppearanceError(null);
+                            // 3475: ohne Haus-Speicher nichts speichern, auch nicht lokal.
+                            if (!spaceHasAttachmentStorage(selectedSpace.id)) {
+                              setAppearanceError(t('spaces.houseStorageMissing')); return;
+                            }
                             const dataUrl = await resizeIconImage(file);
                             if (!dataUrl) { setAppearanceError(t('spaces.iconProcessFailed')); return; }
                             if (!saveAppearance(selectedSpace.id, { ...app, icon: { type: "image", value: dataUrl } })) {
                               setAppearanceError(t('spaces.iconQuotaFull')); return;
                             }
-                            // 814: Bytes verschlüsselt in den Objekt-Speicher, DANN den
+                            // 814: Bytes verschlüsselt in den Haus-Speicher, DANN den
                             // Sync anstoßen — so trägt er die frische Ref. Lokal ist das
                             // Icon schon sichtbar (saveAppearance oben). Scheitert der
                             // Upload, bleibt der Sync-Stand unverändert (Meldung; der
@@ -14273,8 +14266,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             try {
                               await uploadSpaceIcon(selectedSpace.id, dataUrl, identity?.deviceId ?? '');
                               saveSettings({ ...latestStoredSpace(selectedSpace) });
-                            } catch {
-                              setAppearanceError(t('spaces.iconUploadFailed'));
+                            } catch (err) {
+                              setAppearanceError(t(err instanceof HouseStorageMissingError ? 'spaces.houseStorageMissing' : 'spaces.iconUploadFailed'));
                             }
                           }} />
                           <AnimatePresence>
@@ -14295,12 +14288,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       // 814: Wechsel auf Emoji-Icon — das Bild im Objekt-
                                       // Speicher wird nicht mehr referenziert, Ref + Bytes
                                       // best-effort wegräumen.
-                                      dropSpaceIconRef(selectedSpace.id, identity?.deviceId ?? '');
+                                      dropSpaceIconRef(selectedSpace.id);
                                       saveSettings({ ...selectedSpace });
                                     }}
                                     ariaLabel={t('spaces.iconAria')}
                                   />
-                                  <button onClick={() => iconFileRef.current?.click()} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
+                                  <button onClick={() => {
+                                    // 3475: Aregoland speichert keine Haus-Bilder — ohne Haus-Speicher gleich sagen, wo er eingerichtet wird.
+                                    if (!spaceHasAttachmentStorage(selectedSpace.id)) { setAppearanceError(t('spaces.houseStorageMissing')); return; }
+                                    iconFileRef.current?.click();
+                                  }} className="w-full py-2 text-xs text-fg-muted hover:text-fg bg-surface rounded-lg transition-colors">
                                     {t('spaces.uploadIcon')}
                                   </button>
                                 </div>
@@ -14646,6 +14643,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       setNewEmojiUploadError(t('spaces.customEmoji_errorDuplicate'));
                                       return;
                                     }
+                                    // 3475: ohne Haus-Speicher wird nichts gespeichert, auch nicht lokal.
+                                    if (!spaceHasAttachmentStorage(selectedSpace.id)) {
+                                      setNewEmojiUploadError(t('spaces.houseStorageMissing'));
+                                      return;
+                                    }
                                     const emoji: SpaceCustomEmoji = {
                                       id: `em-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
                                       spaceId: selectedSpace.id,
@@ -14674,7 +14676,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setEmojiSyncError(null);
                                     uploadEmojiBundle(selectedSpace.id, loadCustomEmojis(selectedSpace.id), identity?.deviceId ?? '')
                                       .then(() => updateSpace(latestStoredSpace(selectedSpace)))
-                                      .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
+                                      .catch((err) => setEmojiSyncError(t(err instanceof HouseStorageMissingError ? 'spaces.houseStorageMissing' : 'spaces.customEmoji_uploadFailed')));
                                     // Kein Erfolgs-Toast: das Emoji steht ab jetzt
                                     // in der Liste darüber.
                                   }}
@@ -14698,7 +14700,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <AddEntryButton
                                 size="sm"
                                 label={t('spaces.customEmoji_addBtn')}
-                                onClick={() => emojiFileRef.current?.click()}
+                                onClick={() => {
+                                  // 3475: Aregoland speichert keine Haus-Emojis — ohne Haus-Speicher gleich sagen, wo er eingerichtet wird.
+                                  if (!spaceHasAttachmentStorage(selectedSpace.id)) {
+                                    setNewEmojiUploadError(t('spaces.houseStorageMissing'));
+                                    return;
+                                  }
+                                  setNewEmojiUploadError(null);
+                                  emojiFileRef.current?.click();
+                                }}
                               />
                               {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
                               <InlineError>{newEmojiUploadError}</InlineError>
@@ -14740,12 +14750,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           // hochladen und erst dann den Sync bumpen.
                           const remaining = loadCustomEmojis(selectedSpace.id);
                           if (remaining.length === 0) {
-                            dropEmojiBundleRef(selectedSpace.id, identity?.deviceId ?? '');
+                            dropEmojiBundleRef(selectedSpace.id);
                             updateSpace(selectedSpace);
                           } else {
                             uploadEmojiBundle(selectedSpace.id, remaining, identity?.deviceId ?? '')
                               .then(() => updateSpace(latestStoredSpace(selectedSpace)))
-                              .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
+                              .catch((err) => setEmojiSyncError(t(err instanceof HouseStorageMissingError ? 'spaces.houseStorageMissing' : 'spaces.customEmoji_uploadFailed')));
                           }
                           // Kein Erfolgs-Toast: das Emoji ist aus der Liste weg.
                         }}

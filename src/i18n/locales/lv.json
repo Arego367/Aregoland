@@ -2075,13 +2075,10 @@
     "empty": "Tu vēl neesi dalībnieks nevienā mājā.",
     "attachmentStorage": {
       "label": "Pielikumu krātuve",
-      "desc": "Kur nonāk mājas uzdevumu pielikumi (fotoattēli, PDF faili). Ja šeit izvēlies savu mājas krātuvi, faili tiek pārsūtīti tieši no ierīces uz krātuvi – vairs ne caur mūsu serveri.",
       "loading": "Krātuves mapes tiek ielādētas …",
       "configuredSubtitle": "Iestatīts – pielikumi tiek pārsūtīti tieši",
-      "directActive": "Šīs mājas jaunie pielikumi tiek augšupielādēti tieši šajā krātuvē. Mūsu serveris failus vairs neredz.",
       "clear": "Atsaistīt",
       "clearAria": "Atsaistīt šīs mājas pielikumu krātuvi",
-      "fallbackNotice": "Vēl nav iestatīta sava pielikumu krātuve. Pielikumi pagaidām iet caur mūsu platformas krātuvi (šifrēti). Iestati savu krātuvi, lai faili tiktu pārsūtīti tieši.",
       "noEligibleFolder": "Nav atrasta piemērota mape. Vispirms mājas mākonī izveido mapi BEZ istabas piesaistes un tur pievieno savu krātuvi (S3 vai WebDAV). Pēc tam tā parādīsies šeit izvēlei.",
       "pickLabel": "Izvēlēties mapi kā pielikumu krātuvi",
       "designate": "Noteikt",

@@ -2076,13 +2076,10 @@
     "empty": "Sa ei ole veel üheski majas liige.",
     "attachmentStorage": {
       "label": "Manuste salvestusruum",
-      "desc": "Kuhu lähevad maja ülesannete manused (fotod, PDF-id). Kui valid siin oma maja salvestusruumi, liiguvad failid otse seadmest salvestusruumi – enam mitte meie serveri kaudu.",
       "loading": "Salvestusruumi kaustu laaditakse …",
       "configuredSubtitle": "Seadistatud – manused liiguvad otse",
-      "directActive": "Selle maja uued manused laaditakse otse sellesse salvestusruumi. Meie server neid faile enam ei näe.",
       "clear": "Lahuta",
       "clearAria": "Lahuta selle maja manuste salvestusruum",
-      "fallbackNotice": "Veel pole seadistatud oma manuste salvestusruumi. Manused liiguvad ajutiselt meie platvormi salvestusruumi kaudu (krüpteeritult). Seadista oma salvestusruum, et failid liiguksid otse.",
       "noEligibleFolder": "Sobivat kausta ei leitud. Loo kõigepealt maja pilves kaust ILMA toa seoseta ja määra sinna oma salvestusruum (S3 või WebDAV). Pärast seda ilmub see siin valikusse.",
       "pickLabel": "Vali kaust manuste salvestusruumiks",
       "designate": "Määra",

@@ -29,15 +29,12 @@
  * dem Server. Der Schlüssel-Namensraum (`room-task-attachments/<spaceId>/<id>`)
  * trennt die Anhänge von den Wolke-Dateien im selben Eimer.
  *
- * MODELL (b) — Übergangs-Plattform-Fallback (CEO 536/Schritt H+J): Ein Haus OHNE
- * eingerichteten Anhang-Speicher (`attachmentCloudFolder` fehlt / keine
- * direkt-fähige Provider-Kette) hat hier KEINEN Direkt-Weg → die Funktionen
- * liefern `null`/`false`, und der Aufrufer (room-task-attachments.ts) fällt sanft
- * auf den heutigen Plattform-Weg (Server-signierte URL zum Plattform-Eimer)
- * zurück — der bricht im Testfenster NICHT. Dieser Fallback ist ausdrücklich
- * ABWERFBAR (eigene end-state-Frage an Aras): KEINE harte „Anhänge brauchen immer
- * eigenen Speicher"-Annahme ist fest verdrahtet — der Direkt-Weg ist nur die
- * bevorzugte Leitung, der Plattform-Weg der weiche Rückfall.
+ * OHNE eigenen Speicher geht nichts (Aras, 3475, 20.10.2026): Aregoland speichert
+ * nichts von Häusern — keine Nachweise, kein Haus-Bild, keine Emojis. Den früheren
+ * Plattform-Fallback (Modell b, Server-signierte URL zum Plattform-Eimer) gibt es
+ * nicht mehr. Ein Haus ohne eingerichteten Anhang-Speicher (`attachmentCloudFolder`
+ * fehlt / keine direkt-fähige Provider-Kette) → `spaceHasAttachmentStorage` ist
+ * `false`, und die Aufrufer lehnen VOR dem Speichern ab (HouseStorageMissingError).
  *
  * SELBST-SAAT (A6b-pre): Der Speicher-Schlüssel wird hier rein client-seitig
  * gemintet (`attachmentStorageKey`, kein Server-Mint) — wie das Haus-Wolke-Seeding.
@@ -94,7 +91,7 @@ export function getSpaceAttachmentFolder(spaceId: string): AttachmentCloudFolder
  * mitgeschrieben (eiserne Regel) — sie liegen auf den Brücken-Geräten.
  *
  * Gibt `true` zurück, wenn sich etwas geändert hat; `false`, wenn der Ordner keine
- * direkt-fähige Provider-Kette trägt (dann bleibt das Haus beim Plattform-Fallback).
+ * direkt-fähige Provider-Kette trägt (dann hat das Haus weiter keinen Speicher).
  * Aufrufer ist die Einrichtungs-UI (Folge-Schritt 536k), nachdem ein Verwalter
  * einen Haus-Wolke-Ordner gewählt/angelegt und dessen Provider-Kette gesetzt hat.
  */
@@ -126,8 +123,7 @@ export async function setSpaceAttachmentFolder(
 /**
  * Die Speicher-Kette des Haus-Anhang-Speichers in Upload-Kandidaten übersetzen.
  * `null`, wenn das Haus keinen Anhang-Speicher eingerichtet hat oder dessen Kette
- * keinen direkt-fähigen Provider trägt → der Aufrufer nimmt den Plattform-Fallback
- * (Modell b). Die Kandidaten tragen leere `upload_url` (rein client-direkt; kein
+ * keinen direkt-fähigen Provider trägt (= das Haus hat keinen Speicher). Die Kandidaten tragen leere `upload_url` (rein client-direkt; kein
  * Server-URL). Liest die Kette vom `Space` (nicht aus dem Brücken-Geheimnis-Store)
  * — funktioniert damit auch auf einem Mitglied-Gerät ohne Geheimnis (Weg B).
  */
@@ -144,6 +140,15 @@ function resolveAttachmentChain(
     .map((p) => ({ position: p.position, provider: p.provider, storage_key: storageKey, upload_url: '' }));
   if (!candidates.length) return null;
   return { folderId: folder.folderId, candidates };
+}
+
+/**
+ * True when the house has its own storage with a direct-capable provider —
+ * the only place proofs, the house image and the house emojis can go (3475).
+ * False = refuse before anything is stored; there is no platform storage.
+ */
+export function spaceHasAttachmentStorage(spaceId: string): boolean {
+  return resolveAttachmentChain(spaceId, '') !== null;
 }
 
 export interface AttachmentUploadResult {
@@ -172,10 +177,10 @@ export interface AttachmentDirectUploadArgs {
 /**
  * Client-direkter Upload (Weg A direkt auf einer Brücke, sonst Weg B über eine
  * online Brücke; das Chunking erledigt `uploadBlobToSpaceChain` →
- * cloud-transfer-engine). `null` = kein Direkt-Weg möglich → Aufrufer nimmt den
- * Plattform-Fallback. Wirft `RoomCloudAccessDeniedError` nur, falls ein Rechte-Gate
- * verbietet (beim raumlosen Anhang-Speicher kommt das nicht vor — kein stiller
- * Fallback, der ein Gate umginge).
+ * cloud-transfer-engine). `null` = kein Speicher eingerichtet oder keine Brücke
+ * erreichbar → der Aufrufer meldet es (es gibt keinen Plattform-Weg). Wirft
+ * `RoomCloudAccessDeniedError` nur, falls ein Rechte-Gate verbietet (beim raumlosen
+ * Anhang-Speicher kommt das nicht vor).
  */
 export async function uploadAttachmentDirect(
   args: AttachmentDirectUploadArgs,
@@ -193,7 +198,7 @@ export async function uploadAttachmentDirect(
   } catch (err) {
     if (err instanceof RoomCloudAccessDeniedError) throw err;
     // direct_only_no_server_url u.Ä. → keine Brücke erreichbar/kein Direkt-Weg.
-    console.warn('[Attachment-536d] Direkt-Upload nicht möglich, Plattform-Fallback:', err);
+    console.warn('[Attachment-536d] Direkt-Upload nicht möglich:', err);
     return null;
   }
 }
@@ -234,7 +239,7 @@ export function attachmentFolderMissing(spaceId: string, recordedFolderId?: stri
 
 /**
  * Client-direkter Download. Weg A (Brücke lädt selbst), sonst Weg B (Mitglied
- * relayt über eine online Brücke). `null` = kein Direkt-Weg → Plattform-Fallback.
+ * relayt über eine online Brücke). `null` = kein Direkt-Weg (keine Brücke online).
  * Wirft `RoomCloudAccessDeniedError` nur bei einem aktiven Rechte-Gate.
  */
 export async function downloadAttachmentDirect(
@@ -258,7 +263,7 @@ export async function downloadAttachmentDirect(
     } catch (err) {
       if (err instanceof RoomCloudAccessDeniedError) throw err;
       if (!(err instanceof NoBridgeOnlineError)) {
-        console.warn('[Attachment-536d] Relay-Download fehlgeschlagen, Plattform-Fallback:', err);
+        console.warn('[Attachment-536d] Relay-Download fehlgeschlagen:', err);
       }
     }
   }
@@ -280,7 +285,7 @@ export interface AttachmentDirectDeleteArgs {
  * (es gibt noch kein Lösch-Relay) — der Aufrufer behandelt das als Best-Effort
  * (die Aufgaben-Referenz wird ohnehin entfernt; verwaiste Bytes räumt später eine
  * Brücke). KEIN Server-Löschen für Haus-Speicher (der Server hält dessen Geheimnis
- * nicht). Für Plattform-Fallback-Anhänge bleibt das Server-Löschen beim Aufrufer.
+ * nicht).
  */
 export async function deleteAttachmentDirect(
   args: AttachmentDirectDeleteArgs,

@@ -418,7 +418,8 @@ function HouseEditor({
 
           {/* Anhang-Speicher des Hauses festlegen (Modell 2, 536k) — Verwalter-
               Aktion: ein raumloser Haus-Wolke-Ordner als Ziel der Aufgaben-
-              Anhänge, damit sie client-direkt statt über den Server laufen. */}
+              Anhänge, des Haus-Bilds und der Emojis — ohne ihn gehen sie nicht
+              (3475: Aregoland speichert nichts von Häusern). */}
           <SpaceAttachmentStorageSection
             spaceId={space.id}
             memberDeviceIds={space.members.map((m) => m.deviceId).filter(Boolean)}

@@ -2073,13 +2073,10 @@
     "empty": "Du er endnu ikke medlem af noget hus.",
     "attachmentStorage": {
       "label": "Vedhæftningslager",
-      "desc": "Hvor vedhæftningerne til husets opgaver (fotos, PDF'er) gemmes. Vælger du her et eget hus-lager, sendes filerne direkte fra enhed til lager – ikke længere via vores server.",
       "loading": "Lagermapper indlæses …",
       "configuredSubtitle": "Konfigureret – vedhæftninger sendes direkte",
-      "directActive": "Nye vedhæftninger til dette hus overføres direkte til dette lager. Vores server ser ikke længere filerne.",
       "clear": "Frigør",
       "clearAria": "Frigør dette hus' vedhæftningslager",
-      "fallbackNotice": "Der er endnu ikke oprettet et eget vedhæftningslager. Vedhæftninger går midlertidigt via vores platformslager (krypteret). Opret et eget lager, så filerne sendes direkte.",
       "noEligibleFolder": "Ingen passende mappe fundet. Opret først en mappe UDEN rumtilknytning i husets Sky, og angiv der et eget lager (S3 eller WebDAV). Herefter vises den her til valg.",
       "pickLabel": "Vælg mappe som vedhæftningslager",
       "designate": "Fastlæg",

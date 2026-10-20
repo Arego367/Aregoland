@@ -2073,13 +2073,10 @@
     "empty": "Še nisi član nobene hiše.",
     "attachmentStorage": {
       "label": "Shramba za priloge",
-      "desc": "Kam gredo priloge hišnih nalog (fotografije, datoteke PDF). Če tukaj izbereš lastno shrambo hiše, gredo datoteke neposredno iz naprave v shrambo – ne več prek našega strežnika.",
       "loading": "Mape shrambe se nalagajo …",
       "configuredSubtitle": "Nastavljeno – priloge gredo neposredno",
-      "directActive": "Nove priloge te hiše se nalagajo neposredno v to shrambo. Naš strežnik datotek ne vidi več.",
       "clear": "Prekliči",
       "clearAria": "Prekliči shrambo za priloge te hiše",
-      "fallbackNotice": "Lastna shramba za priloge še ni nastavljena. Priloge trenutno potujejo prek naše platformske shrambe (šifrirano). Nastavi lastno shrambo, da bodo datoteke potovale neposredno.",
       "noEligibleFolder": "Ni bilo najdene ustrezne mape. V hišnem oblaku najprej ustvari mapo, ki ni dodeljena nobeni sobi, in vanjo nastavi lastno shrambo (S3 ali WebDAV). Nato se bo tukaj pojavila za izbiro.",
       "pickLabel": "Izberi mapo kot shrambo za priloge",
       "designate": "Določi",

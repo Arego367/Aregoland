@@ -2073,13 +2073,10 @@
     "empty": "Još nisi član nijedne kuće.",
     "attachmentStorage": {
       "label": "Pohrana privitaka",
-      "desc": "Kamo idu privici kućnih zadataka (fotografije, PDF-ovi). Ako ovdje odabereš vlastitu pohranu kuće, datoteke idu izravno s uređaja u pohranu — više ne preko našeg poslužitelja.",
       "loading": "Mape pohrane se učitavaju …",
       "configuredSubtitle": "Postavljeno — privici idu izravno",
-      "directActive": "Novi privici ove kuće učitavaju se izravno u ovu pohranu. Naš poslužitelj više ne vidi te datoteke.",
       "clear": "Ukloni",
       "clearAria": "Ukloni pohranu privitaka ove kuće",
-      "fallbackNotice": "Još nije postavljena vlastita pohrana privitaka. Privici privremeno idu preko pohrane naše platforme (šifrirano). Postavi vlastitu pohranu kako bi datoteke išle izravno.",
       "noEligibleFolder": "Nije pronađena odgovarajuća mapa. Prvo u kućnom oblaku stvori mapu BEZ dodjele sobi i tamo postavi vlastitu pohranu (S3 ili WebDAV). Nakon toga će se pojaviti ovdje za odabir.",
       "pickLabel": "Odaberi mapu kao pohranu privitaka",
       "designate": "Postavi",

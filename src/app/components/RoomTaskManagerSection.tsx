@@ -47,8 +47,11 @@ import {
   UnsupportedMimeTypeError,
   AttachmentBridgeUnavailableError,
   AttachmentFolderMissingError,
+  AttachmentPlatformGoneError,
   AttachmentTooLargeError,
+  HouseStorageMissingError,
 } from "@/app/lib/room-task-attachments";
+import { spaceHasAttachmentStorage } from "@/app/lib/space-attachment-transfer";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
 import type {
@@ -351,10 +354,10 @@ export default function RoomTaskManagerSection({
           awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints, result.occurrenceId);
         }
         // Beim Vorrücken auf das nächste Vorkommen ist der alte Nachweis
-        // hinfällig — S3-Blob best-effort entsorgen (Cleanup-Fehler werden
+        // hinfällig — Blob im Haus-Speicher best-effort entsorgen (Cleanup-Fehler werden
         // verschluckt, der Task-State ist bereits korrekt).
         if (result.advanced && prev?.proofAttachment) {
-          deleteRoomTaskAttachment(prev.proofAttachment, myDeviceId).catch((err) => {
+          deleteRoomTaskAttachment(prev.proofAttachment).catch((err) => {
             console.warn("[RoomTaskAttachment] recurrence-advance cleanup failed:", err);
           });
         }
@@ -363,17 +366,17 @@ export default function RoomTaskManagerSection({
       }
       handleUpdate(taskId, { status });
     },
-    [spaceId, tasks, myDeviceId, handleUpdate, refresh],
+    [spaceId, tasks, handleUpdate, refresh],
   );
 
   const handleDelete = useCallback(
     async (taskId: string) => {
       const task = tasks.find((t) => t.id === taskId);
-      // S3-Blob mit löschen (Best-Effort) — die Task-Löschung selbst ist
-      // idempotent, deshalb darf der S3-Call ruhig fehlschlagen.
+      // Blob im Haus-Speicher mit löschen (Best-Effort) — die Task-Löschung
+      // selbst ist idempotent, deshalb darf das Löschen ruhig fehlschlagen.
       if (task?.proofAttachment) {
         try {
-          await deleteRoomTaskAttachment(task.proofAttachment, myDeviceId);
+          await deleteRoomTaskAttachment(task.proofAttachment);
         } catch (err) {
           console.warn("[RoomTaskAttachment] delete failed:", err);
         }
@@ -387,7 +390,7 @@ export default function RoomTaskManagerSection({
       });
       refresh();
     },
-    [spaceId, tasks, myDeviceId, fanOutFlat, refresh],
+    [spaceId, tasks, fanOutFlat, refresh],
   );
 
   const handleAddComment = useCallback(
@@ -417,13 +420,12 @@ export default function RoomTaskManagerSection({
         spaceId,
         file,
         uploadedBy: myDeviceId,
-        taskCreatorId: task?.createdBy,
       });
-      // Alten Anhang (falls vorhanden) aus dem Bucket räumen — Best-Effort.
+      // Alten Anhang (falls vorhanden) aus dem Haus-Speicher räumen — Best-Effort.
       const prev = task?.proofAttachment;
       if (prev && prev.s3Key !== attachment.s3Key) {
         try {
-          await deleteRoomTaskAttachment(prev, myDeviceId);
+          await deleteRoomTaskAttachment(prev);
         } catch (err) {
           console.warn("[RoomTaskAttachment] cleanup of previous failed:", err);
         }
@@ -438,13 +440,13 @@ export default function RoomTaskManagerSection({
       const current = loadRoomTasks(spaceId).find((t) => t.id === taskId)?.proofAttachment;
       if (!current) return;
       try {
-        await deleteRoomTaskAttachment(current, myDeviceId);
+        await deleteRoomTaskAttachment(current);
       } catch (err) {
         console.warn("[RoomTaskAttachment] delete failed:", err);
       }
       handleUpdate(taskId, { proofAttachment: undefined });
     },
-    [spaceId, myDeviceId, handleUpdate],
+    [spaceId, handleUpdate],
   );
 
   const sortedTasks = useMemo(() => {
@@ -1112,6 +1114,12 @@ function ProofSection({
 
   const pickFile = () => {
     setError(null);
+    // 3475: Aregoland keeps no proofs — without house storage, say where it is
+    // set up instead of letting the person pick a file that cannot go anywhere.
+    if (!spaceHasAttachmentStorage(task.spaceId)) {
+      setError(t("spaces.houseStorageMissing"));
+      return;
+    }
     fileInputRef.current?.click();
   };
 
@@ -1131,6 +1139,10 @@ function ProofSection({
     } catch (err) {
       if (err instanceof UnsupportedMimeTypeError) {
         setError(t("spaces.roomTasks.proofUnsupportedType"));
+      } else if (err instanceof HouseStorageMissingError) {
+        setError(t("spaces.houseStorageMissing"));
+      } else if (err instanceof AttachmentBridgeUnavailableError) {
+        setError(t("spaces.roomTasks.proofUploadBridgeOffline"));
       } else if (err instanceof AttachmentTooLargeError) {
         setError(t("spaces.roomTasks.proofTooLarge", { mb: Math.round(err.limitBytes / (1024 * 1024)) }));
       } else {
@@ -1251,6 +1263,8 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
             setError(t("spaces.roomTasks.proofBridgeOffline"));
           } else if (err instanceof AttachmentFolderMissingError) {
             setError(t("spaces.roomTasks.proofNoStorage"));
+          } else if (err instanceof AttachmentPlatformGoneError) {
+            setError(t("spaces.roomTasks.proofPlatformGone"));
           } else {
             console.error("[ProofPreview] Fehler:", err);
             setError(t("spaces.roomTasks.proofError"));
@@ -1291,6 +1305,8 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
         setError(t("spaces.roomTasks.proofBridgeOffline"));
       } else if (err instanceof AttachmentFolderMissingError) {
         setError(t("spaces.roomTasks.proofNoStorage"));
+      } else if (err instanceof AttachmentPlatformGoneError) {
+        setError(t("spaces.roomTasks.proofPlatformGone"));
       } else {
         console.error("[ProofPreview] open failed:", err);
         setError(t("spaces.roomTasks.proofError"));

@@ -2075,13 +2075,10 @@
     "empty": "Kol kas nesate jokios erdvės narys.",
     "attachmentStorage": {
       "label": "Priedų saugykla",
-      "desc": "Kur patenka erdvės užduočių priedai (nuotraukos, PDF failai). Jei čia pasirenkate savo erdvės saugyklą, failai keliauja tiesiai iš įrenginio į saugyklą – nebe per mūsų serverį.",
       "loading": "Kraunami saugyklos aplankai…",
       "configuredSubtitle": "Sukonfigūruota – priedai keliauja tiesiai",
-      "directActive": "Nauji šios erdvės priedai keliami tiesiai į šią saugyklą. Mūsų serveris failų nebemato.",
       "clear": "Atsieti",
       "clearAria": "Atsieti šios erdvės priedų saugyklą",
-      "fallbackNotice": "Dar nesukonfigūruota sava priedų saugykla. Priedai kol kas keliauja per mūsų platformos saugyklą (šifruotai). Sukonfigūruokite savo saugyklą, kad failai keliautų tiesiai.",
       "noEligibleFolder": "Tinkamo aplanko nerasta. Erdvės debesyje pirmiausia sukurkite aplanką BE kambario priskyrimo ir jame nurodykite savo saugyklą (S3 arba WebDAV). Tada jis atsiras čia pasirinkimui.",
       "pickLabel": "Pasirinkti aplanką kaip priedų saugyklą",
       "designate": "Nustatyti",

@@ -8,9 +8,8 @@
  * Rohr-Reparatur (Sync-Größengrenze) kam so ein Sync gar nicht erst an.
  *
  * Jetzt gilt dasselbe Muster wie beim Aufgaben-Nachweis (room-task-attachments):
- * Die Bytes liegen clientseitig AES-GCM-256-verschlüsselt im Objekt-Speicher
- * (Weg A/B in den Haus-Anhang-Speicher, sonst Plattform-Eimer über die
- * Server-signierte URL) — nur Verweis + Schlüssel + IV reisen im Sync
+ * Die Bytes liegen clientseitig AES-GCM-256-verschlüsselt im Haus-Anhang-Speicher
+ * (Weg A/B) — nur Verweis + Schlüssel + IV reisen im Sync
  * (`spaceImages`-Feld, Datenmodell in space-image-refs.ts). Der Server sieht
  * weder Klartext noch Schlüssel und führt keinen Index.
  *
@@ -30,6 +29,13 @@
  * Sync empfangene Ref ist vom Sender bestimmt und wird nie gelöscht (sonst
  * könnte sie ein fremdes Haus-Objekt treffen); deren Bytes bleiben als Waise.
  *
+ * OHNE eigenen Speicher (3475): Aregoland speichert nichts von Häusern. Hat das
+ * Haus keinen Anhang-Speicher, lehnt der Upload ab (HouseStorageMissingError),
+ * bevor etwas gespeichert ist — die Oberfläche fragt `spaceHasAttachmentStorage`
+ * schon vor dem Bild-Wählen. Eine Alt-Ref ohne `provider` lag im früheren
+ * Plattform-Eimer: sie gilt als dauerhaft nicht ladbar (kein Hängen), und der
+ * Gründer lädt sein lokales Bild neu hoch, sobald das Haus einen Speicher hat.
+ *
  * Emojis reisen als EIN Bündel-Objekt (JSON aller Emojis, verschlüsselt):
  * der Picker zeigt immer alle auf einmal, und pro Objekt kostet der Relay-Weg
  * (Weg B) einen Brücken-Handshake — 200 Einzelabrufe wären unbrauchbar.
@@ -43,15 +49,14 @@ import {
   decryptBlob,
   bytesToBase64,
   base64ToBytes,
-  getPresignedUploadUrl,
-  getPresignedDownloadUrl,
-  deleteFromBucket,
-  resolveAttachmentUrl,
+  HouseStorageMissingError,
+  AttachmentBridgeUnavailableError,
 } from '@/app/lib/room-task-attachments';
 import {
   uploadAttachmentDirect,
   downloadAttachmentDirect,
   deleteAttachmentDirect,
+  spaceHasAttachmentStorage,
 } from '@/app/lib/space-attachment-transfer';
 import {
   APPEARANCE_IMAGE_MAX_CHARS,
@@ -77,9 +82,21 @@ import {
   type SpaceEmojiBundleRef,
 } from '@/app/lib/space-image-refs';
 
-/** Schlüssel-Namensraum im Haus-Speicher (Weg A/B; der Plattform-Fallback
- *  mintet server-seitig einen `room-task-attachments/…`-Key — beides opak). */
+/** Schlüssel-Namensraum im Haus-Speicher (Weg A/B). */
 export const SPACE_IMAGE_STORAGE_PREFIX = 'space-images';
+
+// The house-storage transport. Only a smoke swaps it (setImageTransportForTests):
+// the real one needs a bridge's storage secret.
+const directTransport = {
+  upload: uploadAttachmentDirect,
+  download: downloadAttachmentDirect,
+  delete: deleteAttachmentDirect,
+};
+let transport = directTransport;
+
+export function setImageTransportForTests(next: typeof directTransport | null): void {
+  transport = next ?? directTransport;
+}
 
 // ── Upload (Setzer-Seite: Gründer/Admin setzt Icon, lädt Emoji hoch) ────────
 
@@ -89,38 +106,24 @@ async function uploadEncryptedBlob(
   mime: string,
   uploadedBy: string,
 ): Promise<SpaceImageRef> {
+  // 3475: no house storage → nothing is encrypted or stored anywhere.
+  if (!spaceHasAttachmentStorage(spaceId)) throw new HouseStorageMissingError();
   const imageId = crypto.randomUUID();
   const key = await generateKey();
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await encryptBlob(plaintext, key, iv);
 
   // Weg A/B: client-direkt in den Haus-Anhang-Speicher (kein Byte über den Server).
-  let storageKey = `${SPACE_IMAGE_STORAGE_PREFIX}/${spaceId}/${imageId}`;
-  let provider: string | undefined;
-  let folderId: string | undefined;
-  const direct = await uploadAttachmentDirect({
+  const direct = await transport.upload({
     spaceId,
-    storageKey,
+    storageKey: `${SPACE_IMAGE_STORAGE_PREFIX}/${spaceId}/${imageId}`,
     encrypted: new Blob([ciphertext], { type: 'application/octet-stream' }),
     contentType: 'application/octet-stream',
     requesterDeviceId: uploadedBy,
   });
-  if (direct) {
-    storageKey = direct.storageKey;
-    provider = direct.provider;
-    folderId = direct.folderId;
-  } else {
-    // Plattform-Fallback: Server-signierte URL zum Plattform-Eimer (Modell b,
-    // wie beim Aufgaben-Nachweis — bricht im Testfenster nicht).
-    const presigned = await getPresignedUploadUrl(uploadedBy, spaceId, imageId, mime);
-    storageKey = presigned.s3Key;
-    const putRes = await fetch(resolveAttachmentUrl(presigned.url), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: ciphertext,
-    });
-    if (!putRes.ok) throw new Error(`space-image upload PUT failed (${putRes.status})`);
-  }
+  // Storage set up, but no bridge reachable — nothing is stored elsewhere.
+  if (!direct) throw new AttachmentBridgeUnavailableError();
+  const { storageKey, provider, folderId } = direct;
   // Local record: only keys in here may ever be deleted by this device.
   rememberOwnImageKey(spaceId, storageKey);
 
@@ -155,16 +158,16 @@ export async function uploadSpaceIcon(
   const old = entry.icon;
   saveSpaceImageRefs(spaceId, { ...entry, icon: ref, iconLoadedKey: ref.storageKey });
   if (old && old.storageKey !== ref.storageKey) {
-    void deleteSpaceImage(spaceId, old, uploadedBy);
+    void deleteSpaceImage(spaceId, old);
   }
   return ref;
 }
 
 /** Icon-Ref entfernen (Icon auf Emoji-Icon gewechselt / Haus-Bild weg). */
-export function dropSpaceIconRef(spaceId: string, actorDeviceId: string) {
+export function dropSpaceIconRef(spaceId: string) {
   const entry = loadSpaceImageRefs(spaceId);
   if (!entry.icon) return;
-  void deleteSpaceImage(spaceId, entry.icon, actorDeviceId);
+  void deleteSpaceImage(spaceId, entry.icon);
   saveSpaceImageRefs(spaceId, { ...entry, icon: undefined, iconLoadedKey: undefined });
 }
 
@@ -191,35 +194,34 @@ export async function uploadEmojiBundle(
   const old = entry.emojiBundle;
   saveSpaceImageRefs(spaceId, { ...entry, emojiBundle: bundleRef, emojiLoadedKey: ref.storageKey });
   if (old && old.storageKey !== ref.storageKey) {
-    void deleteSpaceImage(spaceId, old, uploadedBy);
+    void deleteSpaceImage(spaceId, old);
   }
   return bundleRef;
 }
 
 /** Bündel-Ref entfernen (letztes Emoji gelöscht). */
-export function dropEmojiBundleRef(spaceId: string, actorDeviceId: string) {
+export function dropEmojiBundleRef(spaceId: string) {
   const entry = loadSpaceImageRefs(spaceId);
   if (!entry.emojiBundle) return;
-  void deleteSpaceImage(spaceId, entry.emojiBundle, actorDeviceId);
+  void deleteSpaceImage(spaceId, entry.emojiBundle);
   saveSpaceImageRefs(spaceId, { ...entry, emojiBundle: undefined, emojiLoadedKey: undefined });
 }
 
 /**
- * Altes Objekt best-effort räumen — direkt (Brücke) oder Plattform-Delete.
+ * Altes Objekt best-effort räumen — direkt (Brücke). Eine Alt-Ref ohne
+ * `provider` lag im früheren Plattform-Eimer: dort ist nichts mehr zu löschen.
  * Only keys THIS device uploaded (local `ownKeys` record): a ref received via
  * sync is sender-controlled and is never deleted, it may point at any object
  * of the house. Its bytes stay as an orphan.
  */
-async function deleteSpaceImage(spaceId: string, ref: SpaceImageRef, actorDeviceId: string) {
+async function deleteSpaceImage(spaceId: string, ref: SpaceImageRef) {
   if (!isOwnImageKey(spaceId, ref.storageKey)) return;
   try {
     if (ref.provider) {
-      const done = await deleteAttachmentDirect({
+      const done = await transport.delete({
         spaceId, provider: ref.provider, storageKey: ref.storageKey, folderId: ref.folderId,
       });
       if (!done) return; // kein Direkt-Adapter hier — Merker behalten, Waise bleibt
-    } else {
-      await deleteFromBucket(actorDeviceId, ref.storageKey);
     }
     forgetOwnImageKey(spaceId, ref.storageKey);
   } catch { /* Best-Effort — Referenz ist weg, verwaiste Bytes sind verschmerzbar */ }
@@ -241,33 +243,24 @@ async function downloadEncryptedBlob(
   viewerDeviceId: string,
   hardCap: number,
 ): Promise<ArrayBuffer | null> {
-  let ciphertext: ArrayBuffer | null = null;
-  if (ref.provider) {
-    // Haus-Speicher: Weg A (Brücke direkt) oder Weg B (Relay über Brücke).
-    // Keine Brücke online → null; der nächste ensure-Lauf versucht es erneut.
-    const blob = await downloadAttachmentDirect({
-      spaceId,
-      provider: ref.provider,
-      storageKey: ref.storageKey,
-      mimeType: 'application/octet-stream',
-      size: ref.size,
-      requesterDeviceId: viewerDeviceId,
-      folderId: ref.folderId,
-    });
-    if (!blob) return null;
-    // Böswillige Ref könnte eine kleine size deklarieren und ein großes Objekt
-    // dahinterlegen — die tatsächliche Länge gegen den harten Deckel prüfen.
-    if (blob.size > hardCap) throw new PermanentImageError(`space-image blob exceeds cap (${blob.size} > ${hardCap})`);
-    ciphertext = await blob.arrayBuffer();
-  } else {
-    const url = await getPresignedDownloadUrl(viewerDeviceId, ref.storageKey);
-    const res = await fetch(resolveAttachmentUrl(url));
-    if (!res.ok) throw new Error(`space-image download failed (${res.status})`);
-    // Body als Stream mit Deckel lesen — bricht ab, sobald mehr als hardCap
-    // Bytes fließen, statt ein beliebig großes Objekt in den Speicher zu ziehen
-    // (ensureSpaceImagesLoaded feuert automatisch bei jedem Sync).
-    ciphertext = await readCapped(res, hardCap);
-  }
+  // Old ref from the former platform bucket: gone for good — marked, never retried.
+  if (!ref.provider) throw new PermanentImageError('space-image: platform storage is gone');
+  // Haus-Speicher: Weg A (Brücke direkt) oder Weg B (Relay über Brücke).
+  // Keine Brücke online → null; der nächste ensure-Lauf versucht es erneut.
+  const blob = await transport.download({
+    spaceId,
+    provider: ref.provider,
+    storageKey: ref.storageKey,
+    mimeType: 'application/octet-stream',
+    size: ref.size,
+    requesterDeviceId: viewerDeviceId,
+    folderId: ref.folderId,
+  });
+  if (!blob) return null;
+  // Böswillige Ref könnte eine kleine size deklarieren und ein großes Objekt
+  // dahinterlegen — die tatsächliche Länge gegen den harten Deckel prüfen.
+  if (blob.size > hardCap) throw new PermanentImageError(`space-image blob exceeds cap (${blob.size} > ${hardCap})`);
+  const ciphertext = await blob.arrayBuffer();
   try {
     const key = await importKeyB64(ref.keyB64);
     const iv = base64ToBytes(ref.ivB64);
@@ -276,39 +269,6 @@ async function downloadEncryptedBlob(
     // Wrong key/iv or tampered bytes: the same ref fails the same way next time.
     throw new PermanentImageError(`space-image decrypt failed: ${String(err)}`);
   }
-}
-
-/**
- * Response-Body streamen und bei Überschreiten von `hardCap` abbrechen — so
- * puffert ein böswillig großes Objekt nicht komplett in den Speicher. Fällt auf
- * `arrayBuffer()` zurück, wenn der Body kein lesbarer Stream ist (Alt-Umgebung),
- * prüft dann wenigstens die Gesamtlänge.
- */
-async function readCapped(res: Response, hardCap: number): Promise<ArrayBuffer> {
-  const reader = res.body?.getReader?.();
-  if (!reader) {
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > hardCap) throw new PermanentImageError(`space-image body exceeds cap (${buf.byteLength} > ${hardCap})`);
-    return buf;
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      total += value.byteLength;
-      if (total > hardCap) {
-        await reader.cancel();
-        throw new PermanentImageError(`space-image body exceeds cap (> ${hardCap})`);
-      }
-      chunks.push(value);
-    }
-  }
-  const out = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
-  return out.buffer;
 }
 
 // ── dataURL-Helfer ──────────────────────────────────────────────────────────
@@ -470,18 +430,21 @@ const migrating = new Set<string>();
 
 /**
  * Nur auf dem GRÜNDER-Gerät aufrufen: hält lokal ein Bild-Icon oder Emojis OHNE
- * zugehörige Objekt-Speicher-Ref (Bestand von vor dem Umbau oder ein früher
- * gescheiterter Upload), lädt es einmalig hoch und verankert die Ref — die dann
- * mit dem nächsten Sync zu den Mitgliedern reist. Genau EIN autoritatives Gerät
+ * ladbare Ref (Bestand von vor dem Umbau, ein früher gescheiterter Upload oder
+ * eine Alt-Ref aus dem früheren Plattform-Eimer), lädt es einmalig hoch und
+ * verankert die Ref — die dann mit dem nächsten Sync zu den Mitgliedern reist. Genau EIN autoritatives Gerät
  * pro Haus (der Aufrufer gated auf `founderId`), plus in-flight-Guard gegen
  * parallele Doppel-Uploads. Fire-and-forget; Fehler heilt der nächste Lauf.
+ * Ohne Haus-Speicher (3475) versucht es nichts — erst wenn ein Verwalter ihn
+ * einrichtet, lädt der nächste Lauf hoch.
  */
 export async function migrateLocalImagesToRefs(spaceId: string, deviceId: string): Promise<void> {
-  if (migrating.has(spaceId)) return;
+  if (migrating.has(spaceId) || !spaceHasAttachmentStorage(spaceId)) return;
   const refs = loadSpaceImageRefs(spaceId);
   const app = loadAppearance(spaceId);
-  const needIcon = app.icon?.type === 'image' && !refs.icon;
-  const needBundle = loadCustomEmojis(spaceId).length > 0 && !refs.emojiBundle;
+  // A ref without `provider` points into the former platform bucket — not loadable.
+  const needIcon = app.icon?.type === 'image' && !refs.icon?.provider;
+  const needBundle = loadCustomEmojis(spaceId).length > 0 && !refs.emojiBundle?.provider;
   if (!needIcon && !needBundle) return;
   migrating.add(spaceId);
   try {

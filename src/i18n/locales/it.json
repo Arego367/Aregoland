@@ -2076,13 +2076,10 @@
     "empty": "Non sei ancora membro di nessuno spazio.",
     "attachmentStorage": {
       "label": "Archivio allegati",
-      "desc": "Dove vanno gli allegati delle attività dello spazio (foto, PDF). Se scegli qui un archivio proprio dello spazio, i file passano direttamente da dispositivo a archivio – non più tramite il nostro server.",
       "loading": "Caricamento delle cartelle di archivio …",
       "configuredSubtitle": "Configurato – gli allegati passano direttamente",
-      "directActive": "I nuovi allegati di questo spazio vengono caricati direttamente in questo archivio. Il nostro server non vede più i file.",
       "clear": "Scollega",
       "clearAria": "Scollega l'archivio allegati di questo spazio",
-      "fallbackNotice": "Nessun archivio allegati proprio ancora configurato. Gli allegati passano temporaneamente dal nostro archivio di piattaforma (cifrati). Configura un archivio proprio, così i file passano direttamente.",
       "noEligibleFolder": "Nessuna cartella adatta trovata. Nella nuvola dello spazio crea prima una cartella SENZA assegnazione a una stanza e collega lì un archivio proprio (S3 o WebDAV). Poi comparirà qui tra le scelte.",
       "pickLabel": "Scegli una cartella come archivio allegati",
       "designate": "Imposta",

@@ -6,14 +6,18 @@
 // `mimeType: "image/svg+xml"` (or text/html) and encrypt an SVG with a
 // <script>; "open" made a blob: URL with that type in a new tab -> script in
 // the app origin. Now:
-//   • downloadRoomTaskAttachment builds the Blob with a whitelisted type only,
-//     anything else becomes application/octet-stream;
+//   • decryptAttachment (the download's last step) builds the Blob with a
+//     whitelisted type only, anything else becomes application/octet-stream;
 //   • isImageAttachment / isPdfAttachment only hold for whitelisted types
 //     (SVG is not an image here), so the UI opens nothing else in a tab;
 //   • sanitizeIncomingRoomTaskAttachment drops malformed / foreign records;
 //   • encryptBlob refuses a file above the bound BEFORE reading it;
 //   • a house-stored attachment without recorded folder and no configured
-//     folder throws AttachmentFolderMissingError (not "bridge offline").
+//     folder throws AttachmentFolderMissingError (not "bridge offline");
+//   • 3475: there is no platform storage any more — an old record without
+//     `provider` throws AttachmentPlatformGoneError and asks no server, its
+//     delete only drops the reference, and an upload into a house without its
+//     own storage is refused before the file is read (HouseStorageMissingError).
 //
 // Runs as:  npx tsx tests/room-task-attachments-mime.smoke.mjs
 
@@ -37,6 +41,11 @@ globalThis.CustomEvent = class CustomEvent { constructor(type, opts) { this.type
 
 const {
   downloadRoomTaskAttachment,
+  decryptAttachment,
+  uploadRoomTaskAttachment,
+  deleteRoomTaskAttachment,
+  AttachmentPlatformGoneError,
+  HouseStorageMissingError,
   isImageAttachment,
   isPdfAttachment,
   safeAttachmentMimeType,
@@ -70,25 +79,37 @@ ok(isImageAttachment({ ...svgRecord, mimeType: "image/png" }) === true, "PNG is 
 ok(isPdfAttachment({ ...svgRecord, mimeType: "application/pdf" }) === true, "PDF is a PDF");
 ok(isPdfAttachment({ ...svgRecord, mimeType: "text/html" }) === false, "HTML is neither image nor PDF (download path)");
 
-// ── 2. Download: Blob type is forced, not the record's claim ────────────────
+// ── 2. Decrypt: Blob type is forced, not the record's claim ─────────────────
 const key = await generateKey();
 const iv = crypto.getRandomValues(new Uint8Array(12));
 const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 const cipher = await encryptBlob(new Blob([svg]), key, iv);
 const keyB64 = await exportKeyB64(key);
 const ivB64 = bytesToBase64(iv);
-globalThis.fetch = async (url) => {
-  if (String(url).endsWith("/room-task-attachments/download-url")) {
-    return new Response(JSON.stringify({ url: "https://bucket.example/obj" }), { status: 200 });
-  }
-  if (String(url) === "https://bucket.example/obj") return new Response(cipher, { status: 200 });
-  return new Response("", { status: 404 });
-};
+const fetched = [];
+globalThis.fetch = async (url) => { fetched.push(String(url)); return new Response("", { status: 404 }); };
 const hostile = { ...svgRecord, keyB64, ivB64, size: cipher.byteLength };
-const blob = await downloadRoomTaskAttachment(hostile, "viewer");
+const blob = await decryptAttachment(hostile, cipher);
 ok(blob.type === "application/octet-stream", `hostile SVG decrypts to an octet-stream blob (got "${blob.type}")`);
-const png = await downloadRoomTaskAttachment({ ...hostile, mimeType: "image/png" }, "viewer");
-ok(png.type === "image/png", "whitelisted type is kept on download");
+const png = await decryptAttachment({ ...hostile, mimeType: "image/png" }, cipher);
+ok(png.type === "image/png", "whitelisted type is kept on decrypt");
+
+// ── 2b. No platform storage (3475) ──────────────────────────────────────────
+let goneErr = null;
+try { await downloadRoomTaskAttachment(hostile, "viewer"); } catch (e) { goneErr = e; }
+ok(goneErr instanceof AttachmentPlatformGoneError, "old record without provider -> AttachmentPlatformGoneError");
+await deleteRoomTaskAttachment(hostile);
+ok(fetched.length === 0, "an old record's download and delete ask no server");
+let fileRead = false;
+const pickedProof = {
+  name: "proof.jpg", type: "image/jpeg", size: 1000,
+  arrayBuffer: async () => { fileRead = true; return new ArrayBuffer(1000); },
+  slice: () => { fileRead = true; return new Blob([new Uint8Array(10)]); },
+};
+let storageErr = null;
+try { await uploadRoomTaskAttachment({ spaceId: SPACE, file: pickedProof, uploadedBy: "me" }); } catch (e) { storageErr = e; }
+ok(storageErr instanceof HouseStorageMissingError, "upload into a house without its own storage -> HouseStorageMissingError");
+ok(!fileRead && fetched.length === 0, "the refused proof is not read and nothing is sent");
 
 // ── 3. Folder missing is its own error ──────────────────────────────────────
 let folderErr = null;

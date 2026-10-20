@@ -2073,13 +2073,10 @@
     "empty": "Nie jesteś jeszcze członkiem żadnego domu.",
     "attachmentStorage": {
       "label": "Magazyn załączników",
-      "desc": "Dokąd trafiają załączniki zadań domowych (zdjęcia, PDF-y). Jeśli wybierzesz tutaj własny magazyn domu, pliki będą przesyłane bezpośrednio z urządzenia do magazynu — już nie przez nasz serwer.",
       "loading": "Trwa ładowanie folderów magazynu…",
       "configuredSubtitle": "Skonfigurowano — załączniki przesyłane bezpośrednio",
-      "directActive": "Nowe załączniki tego domu są ładowane bezpośrednio do tego magazynu. Nasz serwer już nie widzi tych plików.",
       "clear": "Odłącz",
       "clearAria": "Odłącz magazyn załączników tego domu",
-      "fallbackNotice": "Nie skonfigurowano jeszcze własnego magazynu załączników. Załączniki tymczasowo przechodzą przez nasz magazyn platformy (zaszyfrowany). Skonfiguruj własny magazyn, aby pliki przesyłały się bezpośrednio.",
       "noEligibleFolder": "Nie znaleziono odpowiedniego folderu. Najpierw utwórz w chmurze domu folder BEZ przypisania do pokoju i skonfiguruj tam własny magazyn (S3 lub WebDAV). Potem pojawi się tutaj do wyboru.",
       "pickLabel": "Wybierz folder jako magazyn załączników",
       "designate": "Ustaw",
