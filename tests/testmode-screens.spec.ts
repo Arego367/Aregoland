@@ -18,10 +18,24 @@ test('Schalter: Karte, Nachfrage sagt was mitgeht und was bleibt, Abbrechen schl
   const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
   await expect(dialog.getByText('Testumgebung starten?')).toBeVisible();
   await expect(dialog.getByText(/Kontakte, Chats und alles von anderen Menschen nicht/)).toBeVisible();
-  await expect(dialog.getByText(/Dein Konto und alles darin bleiben unberührt/)).toBeVisible();
+  await expect(dialog.getByText(/öffnet sich in einem neuen Fenster/)).toBeVisible();
+  await expect(dialog.getByText(/Dieses Fenster bleibt die echte App, dein Konto und alles darin bleiben unberührt/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Fenster öffnen' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('nachfrage.png') });
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(page.getByText('Testumgebung starten?')).toBeHidden();
+  expect(page.url()).not.toContain('dev.aregoland');
+});
+
+test('Schalter: ein blockiertes Fenster sagt es, die Nachfrage bleibt offen (3461cc)', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => { window.open = () => null; });
+  await page.evaluate(async (m) => { await (await import(m)).mountSwitchCard(); }, MODUL);
+  await page.getByRole('button', { name: 'Testumgebung starten' }).click();
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  await dialog.getByRole('button', { name: 'Fenster öffnen' }).click();
+  await expect(dialog.getByText('Das neue Fenster wurde blockiert. Erlaube Pop-ups für Aregoland und versuch es noch einmal.')).toBeVisible();
+  await expect(dialog.getByText('Testumgebung starten?')).toBeVisible();
   expect(page.url()).not.toContain('dev.aregoland');
 });
 
@@ -49,6 +63,7 @@ test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
   await expect(buttons.nth(0)).toBeDisabled();
   await expect(buttons.nth(1)).toBeEnabled();
   await expect(page.getByText('Zurück zur echten App')).toBeVisible();
+  await expect(page.getByText('Schließt dieses Fenster.')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('rolle.png') });
 });
 

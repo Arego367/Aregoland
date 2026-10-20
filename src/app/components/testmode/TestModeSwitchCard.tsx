@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../ui/AppDialog";
 import { canSwitchHere, initTestWorld, isTestWorld } from "@/app/lib/testmode/test-world";
 import { enterWithOwnCopy } from "@/app/lib/testmode/world-switch";
 import { isChildAccount } from "@/app/lib/child-lock";
+import { isTauri } from "@/app/lib/tauri-bridge";
 
 /**
  * The switch „Testumgebung" (3461ac, sheet Testumgebung-3461, parts 1+2):
@@ -24,6 +25,9 @@ export default function TestModeSwitchCard() {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  // 3461cc: the browser opens a new window; a shell restarts (the designer's two texts).
+  const browser = !isTauri();
   useEffect(() => {
     let alive = true;
     void initTestWorld().then(() => { if (alive) setReady(true); });
@@ -46,14 +50,19 @@ export default function TestModeSwitchCard() {
       </div>
       <ConfirmDialog
         open={asking}
-        onOpenChange={(o) => { if (!o) setAsking(false); }}
+        onOpenChange={(o) => { if (!o) { setAsking(false); setBlocked(false); } }}
         title={t("testmode.confirm.title")}
-        description={t("testmode.confirm.text")}
+        description={t(browser ? "testmode.confirm.textBrowser" : "testmode.confirm.text")}
         cancelLabel={t("testmode.confirm.cancel")}
-        confirmLabel={t("testmode.confirm.confirm")}
+        confirmLabel={t(browser ? "testmode.confirm.confirmBrowser" : "testmode.confirm.confirm")}
+        closeOnConfirm={false}
+        error={blocked ? t("testmode.confirm.blocked") : undefined}
         onConfirm={() => {
-          setAsking(false);
-          void enterWithOwnCopy();
+          // window.open must run inside this tap, so nothing is awaited before it.
+          void enterWithOwnCopy().then((outcome) => {
+            if (outcome === "blocked") { setBlocked(true); return; }
+            setAsking(false);
+          });
         }}
       />
     </SettingsCard>

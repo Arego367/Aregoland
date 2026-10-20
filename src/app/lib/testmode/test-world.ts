@@ -82,17 +82,17 @@ export const HANDOVER_WAIT_MS = 60_000;
  * `postMessage` after its „ready", to its origin only — never in an address.
  * The real app stays as it is in this window.
  */
-export async function enterTestWorld(copy?: OwnCopy): Promise<void> {
-  if (!canSwitchHere() || isTestWorld()) return;
-  if (isTauri()) return shellSetWorld('test', copy);
+export type EnterOutcome = 'shell' | 'opened' | 'blocked' | 'not-here';
+
+export async function enterTestWorld(copy?: OwnCopy): Promise<EnterOutcome> {
+  if (!canSwitchHere() || isTestWorld()) return 'not-here';
+  if (isTauri()) { await shellSetWorld('test', copy); return 'shell'; }
   const origin = otherWorldOrigin(location.hostname);
   // `testwelt=1` marks the arrival as the test mode's (not any visit to the playground); it carries nothing else.
   const win = window.open(`${origin}/#${ARRIVAL_MARK}`, '_blank');
-  if (!win) {
-    go(origin, ARRIVAL_MARK); // a blocked window: into the test world without the copy
-    return;
-  }
-  if (!copy) return;
+  // A blocked window is said in the dialog (3461cc) — this window stays the real app.
+  if (!win) return 'blocked';
+  if (!copy) return 'opened';
   const onMessage = (e: MessageEvent) => {
     if (!isHandoverReady({ origin: e.origin, fromOpened: e.source === win, data: e.data }, origin)) return;
     window.removeEventListener('message', onMessage);
@@ -101,11 +101,19 @@ export async function enterTestWorld(copy?: OwnCopy): Promise<void> {
   };
   const timer = setTimeout(() => window.removeEventListener('message', onMessage), HANDOVER_WAIT_MS);
   window.addEventListener('message', onMessage);
+  return 'opened';
 }
 
 /** Back to the real world, as it was left. */
+/**
+ * Back to the real world. A shell restarts into it; in the browser (3461cc)
+ * the test window closes — the real app is the window that opened it. A test
+ * window the browser will not let close (it was not opened by the switch)
+ * goes to the real app instead.
+ */
 export async function leaveTestWorld(): Promise<void> {
   if (!isTestWorld()) return;
   if (isTauri()) return shellSetWorld('live');
-  go(otherWorldOrigin(location.hostname));
+  window.close();
+  setTimeout(() => { if (!window.closed) go(otherWorldOrigin(location.hostname)); }, 300);
 }

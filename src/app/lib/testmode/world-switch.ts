@@ -15,7 +15,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { dropLocal, localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { appStorageDelete, appStorageGet, isAppStorageAvailable } from '@/app/lib/native/app-storage';
 import { copyAsState, HANDOVER_READY, OWN_COPY_POTS, ownCopyFromState, readHandover, readOwnCopy, type OwnCopy } from '@/app/lib/testmode/own-copy';
-import { enterTestWorld, initTestWorld, isTestWorld, SHELL_COPY_KEY } from '@/app/lib/testmode/test-world';
+import { enterTestWorld, initTestWorld, isTestWorld, SHELL_COPY_KEY, type EnterOutcome } from '@/app/lib/testmode/test-world';
 import { noteArrival } from '@/app/lib/testmode/test-mode-state';
 import i18n, { hasChosenLanguage, knowsLanguage, setLanguage } from '@/i18n/i18n';
 import { isChildAccount } from '@/app/lib/child-lock';
@@ -27,12 +27,12 @@ const PENDING_COPY_KEY = localKey('aregoland_testwelt_kopie', {
 });
 
 /** Real world: build the copy and go. */
-export async function enterWithOwnCopy(): Promise<void> {
+export async function enterWithOwnCopy(): Promise<EnterOutcome> {
   // 3461bw: a child account never goes into the test world (the switch is not shown; this is the second bolt).
-  if (isChildAccount()) return;
+  if (isChildAccount()) return 'not-here';
   const me = loadIdentity()?.deviceId;
   const copy = ownCopyFromState(buildFullState((pot) => OWN_COPY_POTS.has(pot)), new Set(me ? [me] : []), new Date(), i18n.language);
-  await enterTestWorld(copy);
+  return enterTestWorld(copy);
 }
 
 /**

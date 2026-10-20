@@ -8831,7 +8831,10 @@
       "title": "Testumgebung starten?",
       "text": "Die App startet neu und verbindet sich mit dem Testserver. Dorthin geht eine Kopie deines Profils, deiner Einstellungen und deiner eigenen Termine und Notizen, unter einer eigenen Test-ID – Kontakte, Chats und alles von anderen Menschen nicht. Dort wählst du die feste Rolle dieses Geräts, danach prüft es sich selbst, immer wieder von vorn. Dein Konto und alles darin bleiben unberührt auf diesem Gerät.",
       "cancel": "Abbrechen",
-      "confirm": "Neu starten"
+      "confirm": "Neu starten",
+      "textBrowser": "Die Testumgebung öffnet sich in einem neuen Fenster und verbindet sich mit dem Testserver. Dorthin geht eine Kopie deines Profils, deiner Einstellungen und deiner eigenen Termine und Notizen, unter einer eigenen Test-ID – Kontakte, Chats und alles von anderen Menschen nicht. Dort wählst du die feste Rolle dieses Geräts, danach prüft es sich selbst, immer wieder von vorn. Dieses Fenster bleibt die echte App, dein Konto und alles darin bleiben unberührt.",
+      "confirmBrowser": "Fenster öffnen",
+      "blocked": "Das neue Fenster wurde blockiert. Erlaube Pop-ups für Aregoland und versuch es noch einmal."
     },
     "role": {
       "title": "Testrolle wählen",
@@ -8881,7 +8884,10 @@
       "confirmTitle": "Zur echten App zurück?",
       "confirmText": "Der Testlauf hält an, und die App startet neu mit deinem Konto. Die Rolle bleibt für dieses Gerät reserviert.",
       "cancel": "Abbrechen",
-      "confirm": "Neu starten"
+      "confirm": "Neu starten",
+      "subBrowser": "Schließt dieses Fenster.",
+      "confirmTextBrowser": "Der Testlauf hält an, und dieses Fenster schließt sich. Die echte App ist im anderen Fenster. Die Rolle bleibt für dieses Gerät reserviert.",
+      "confirmBrowser": "Fenster schließen"
     },
     "categories": {
       "connection": "Verbindung",
