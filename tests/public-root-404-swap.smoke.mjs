@@ -85,7 +85,7 @@ const showSrc = cut(MAIN, 'zeigeFehlerseite').text;
 if (!entrySrc || !showSrc) {
   ok(false, 'the entry callback and zeigeFehlerseite are found in public-main.tsx');
 } else {
-  async function runEntry(ziel, { missing, pageCame }) {
+  async function runEntry(ziel, { missing, pageCame, ours = true }) {
     const log = { replaced: null, rendered: null, askedMissing: 0, fetchedPage: 0 };
     const scope = {
       window: { location: { replace: (u) => { log.replaced = u; } } },
@@ -95,6 +95,8 @@ if (!entrySrc || !showSrc) {
       React: { createElement: (type, props) => ({ type, props }) },
       hausFehlt: async () => { log.askedMissing++; return missing; },
       zeigeFehlerseite: async () => { log.fetchedPage++; return pageCame; },
+      // 3480: is the host ours (aregoland.eu/.de/.com, dev)? Only there the root carries „Schreib uns“.
+      unsereAdresse: ours,
     };
     await drive(entrySrc, scope, { strict: true, name: 'entry.tsx' }).value(ziel);
     return log;
@@ -103,12 +105,16 @@ if (!entrySrc || !showSrc) {
   ok(r.replaced === '/index.html' && !r.rendered, 'no target → off to the app, nothing rendered');
   r = await runEntry({ slug: 'aregoland', vonWurzel: true }, { missing: true, pageCame: true });
   ok(r.askedMissing === 0 && r.rendered?.props?.vonWurzel === true, 'root house → never asks hausFehlt, renders PublicSpace');
+  ok(r.rendered?.props?.schreibUns === 'kachel', '3480: the root house on our host carries „Schreib uns“ as a tile');
+  r = await runEntry({ slug: 'muster', vonWurzel: true }, { missing: false, pageCame: false, ours: false });
+  ok(r.rendered?.props?.vonWurzel === true && r.rendered?.props?.schreibUns === undefined, '3480: a house on its own domain or node never gets „Schreib uns“');
   r = await runEntry({ slug: 'kein-haus', vonWurzel: false }, { missing: true, pageCame: true });
   ok(r.fetchedPage === 1 && !r.rendered, 'slug with no house and the 404 page came → the 404 page, no PublicSpace');
   r = await runEntry({ slug: 'kein-haus', vonWurzel: false }, { missing: true, pageCame: false });
   ok(r.fetchedPage === 1 && r.rendered?.props?.slug === 'kein-haus', 'slug with no house, 404 page did not come → PublicSpace after all');
   r = await runEntry({ slug: 'gibt-es', vonWurzel: false }, { missing: false, pageCame: true });
   ok(r.fetchedPage === 0 && r.rendered?.props?.slug === 'gibt-es', 'slug with a house → PublicSpace, the 404 page is not fetched');
+  ok(r.rendered?.props?.schreibUns === undefined, '3480: a house under its short name gets no „Schreib uns“');
 
   const written = [];
   const doc = { open: () => written.push('open'), write: (t) => written.push(t), close: () => written.push('close') };

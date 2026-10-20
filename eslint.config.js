@@ -735,6 +735,7 @@ export default tseslint.config(
       "src/app/lib/report-send.ts", // `/support/report` — „Melden" (3375bi); also reads the media originals by their own blob:/data: URLs
       "src/app/lib/report-proof.ts", // `/support/report-proof` — the confirmation of a saved report's fingerprint (3375bk)
       "src/app/lib/page-report-net.ts", // 3400: a public page's report — to the founder through the house's node (`<node>/report`), to us without account (`/public-report`), the evidence stamp/check (`/evidence/*`), and the node's page for „Melden" in the house search
+      "src/app/lib/support-outside-net.ts", // 3480: „Schreib uns“ without the app — `/support-outside/challenge` and the sealed `/support-outside/send`
       "src/app/lib/bedienung-found.ts", // `/support/found` — „Hast du gefunden, was du suchst?", counts without identity (3295o)
       "src/app/lib/support-tickets.ts", // `/support/answers` and its receipt (2729x)
       "src/app/lib/diagnostics-auto-send.ts", // `/support/diagnostics` — the daily diagnostics, development phase only (2166)

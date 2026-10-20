@@ -42,6 +42,8 @@
  *  POST /support/diagnostics   → der tägliche Diagnose-Bericht der Entwicklungsphase (2166): ein Issue „Diagnose (automatisch)"
  *  POST /admin/support-reply   → CC übergibt eine freigegebene Antwort (2729x, SUPPORT_REPLY_TOKEN)
  *  GET  /admin/support-stats   → Zahlen für die Support-Routine, ohne AL-ID (2729aa, SUPPORT_REPLY_TOKEN)
+ *  GET  /support-outside/challenge, POST /support-outside/send → „Schreib uns“ ohne App (3480): versiegelt, Rechenaufgabe, Bremsen
+ *  POST /admin/support-outside/pickup|ack|block → CC holt die Umschläge ab, quittiert, sperrt einen Absender (3480, SUPPORT_REPLY_TOKEN)
  *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
@@ -128,6 +130,7 @@ import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_T
 import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
+import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
 import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
@@ -1279,6 +1282,9 @@ const RESERVED_URL_SLUGS = new Set([
   // 3400: die Prüfseite für gespeicherte Meldungen (card 0.1.104 ⑥) —
   // public-main.tsx rendert sie vor jeder Frage nach einem Haus.
   'echtheit',
+  // 3480: „Schreib uns“ ohne App — aregoland.eu/hilfe zeigt wie /support
+  // (oben schon reserviert) unser eigenes Haus mit dem Formular.
+  'hilfe',
 ]);
 
 // Die Teilmenge, die auch der Weg VON HAND nicht vergeben darf (1434).
@@ -3384,6 +3390,8 @@ async function initDb() {
   db.run(`CREATE INDEX IF NOT EXISTS idx_report_proofs_device ON report_proofs(device_id)`);
   // 3400: evidence stamps (fingerprint + time, nothing else) and our age-rating floor.
   ensurePageReportTables(db);
+  // 3480: „Schreib uns“ without the app — sealed envelopes until CC fetches them, and blocks.
+  ensureSupportOutsideTables(db);
   // 3461d: the test devices' roles (dev only; the table stays empty on live).
   ensureTestgeraeteTables(db);
   ensureTestgeraeteResultTable(db);
@@ -7366,6 +7374,10 @@ export function runMaintenanceTick() {
     db.run(`DELETE FROM bedienung_feedback WHERE day < ?`, [new Date(Date.now() - FOUND_RETENTION_DAYS * 24 * 60 * 60_000).toISOString().slice(0, 10)]);
   } catch (err) {
     console.error('[support] Tickets räumen fehlgeschlagen:', err.message);
+  }
+  // 3480: envelopes CC never fetched (7 days) and blocks past their 30 days.
+  try { sweepSupportOutside(db); } catch (err) {
+    console.error('[support-outside] sweep failed:', err.message);
   }
   // 3217ce: the Haus relay day counts, 90 days.
   try {
@@ -17283,6 +17295,21 @@ function pageReportRoutes(checkAdminAuth) {
   });
 }
 
+// 3480: „Schreib uns“ without the app (support-outside.js). Built once, like
+// the page reports; on dev a stand-in key answers while CC has none there.
+let supportOutsideRoutesMade = null;
+function supportOutsideRoutes() {
+  return supportOutsideRoutesMade ??= createSupportOutsideRoutes({
+    db,
+    readBody,
+    callerIp,
+    takeRateSlot,
+    replyToken: () => SUPPORT_REPLY_TOKEN,
+    bearerMatches: (header, token) => bearerMatches(header, token, timingSafeEqual),
+    devStub: INSTANCE_ID === 'dev',
+  });
+}
+
 // 3461d: the test devices' roles and the playground sweep (testgeraete.js) —
 // dev only, 404 on every other instance. Built once, like the page reports.
 let testgeraeteRoutesMade = null;
@@ -17339,6 +17366,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // checks, the age-rating floor (page-report-routes.js). Their own CORS: a
   // node's page posts here from the house's own address.
   if (await pageReportRoutes(checkAdminAuth).handle(req, res)) return;
+
+  // 3480: „Schreib uns“ without the app — its own CORS, like the page reports.
+  if (await supportOutsideRoutes().handle(req, res)) return;
 
   // 3461d: the test devices' roles and the playground sweep — dev only.
   if (await testgeraeteRoutes(checkAdminAuth).handle(req, res)) return;

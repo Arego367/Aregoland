@@ -1,11 +1,19 @@
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
-import { fehlerseiteHolen, hausFehlt, pagePath, seitenZiel } from "./public-root";
+import { fehlerseiteHolen, hausFehlt, pagePath, rootSpaceSlug, seitenZiel } from "./public-root";
 import EchtheitSeite from "./app/components/EchtheitSeite";
+import { SchreibUnsSeite } from "./app/components/SchreibUns";
+import { AregolandFusszeile } from "./app/components/PublicSpace";
+import { aregolandApiBase } from "./app/lib/page-report-net";
 
 /** 3400: die Prüfseite. */
 const ECHTHEIT_PFAD = "echtheit";
+/**
+ * 3480 (card 2.3.10): „Schreib uns“ ohne App — unser eigenes Haus mit dem
+ * Formular oben offen. Beide Namen sind reserviert (`RESERVED_URL_SLUGS`).
+ */
+const SCHREIB_UNS_PFADE = new Set(["support", "hilfe"]);
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -69,13 +77,28 @@ async function zeigeFehlerseite(): Promise<boolean> {
 // 3400 (card 0.1.104 ⑥): `aregoland.eu/echtheit` — die Prüfseite für eine
 // gespeicherte Meldung. Ein reservierter Name (`RESERVED_URL_SLUGS` in
 // signaling-server/server.js), kein Haus; darum vor der Frage nach dem Haus.
+// 3480: „Schreib uns“ gehört auf UNSERE Adressen — die Wurzel eines anderen
+// Hauses (seine eigene Domain, sein Knoten) fragt `/public-root` genauso.
+const unsereAdresse = aregolandApiBase() === "";
+
 if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
   createRoot(document.getElementById("root")!).render(<EchtheitSeite />);
+} else if (unsereAdresse && SCHREIB_UNS_PFADE.has(normalizedPath().toLowerCase())) {
+  // Ohne Haus auf der Wurzel steht das Formular allein — eine Nachricht geht trotzdem.
+  rootSpaceSlug().then((wurzel) => {
+    createRoot(document.getElementById("root")!).render(
+      wurzel
+        ? <PublicSpace slug={wurzel} vonWurzel schreibUns="offen" />
+        : <SchreibUnsSeite fusszeile={<AregolandFusszeile />} />,
+    );
+  });
 } else seitenZiel(normalizedPath()).then(async (ziel) => {
   if (!ziel) {
     window.location.replace("/index.html");
     return;
   }
   if (!ziel.vonWurzel && (await hausFehlt(ziel.slug)) && (await zeigeFehlerseite())) return;
-  createRoot(document.getElementById("root")!).render(<PublicSpace {...ziel} />);
+  createRoot(document.getElementById("root")!).render(
+    <PublicSpace {...ziel} schreibUns={ziel.vonWurzel && unsereAdresse ? "kachel" : undefined} />,
+  );
 });

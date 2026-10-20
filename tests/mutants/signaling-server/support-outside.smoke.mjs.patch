@@ -1,0 +1,11 @@
+--- a/signaling-server/support-outside.js
++++ b/signaling-server/support-outside.js
+@@ -258,7 +258,7 @@
+     const nonce = typeof body.nonce === 'string' && /^\d{1,12}$/.test(body.nonce) ? body.nonce : null;
+     if (!nonce) return reply(res, 400, { error: 'invalid_proof' }, CORS);
+     const digest = createHash('sha256').update(powInput(body.challenge, sha256Hex(sealed.ct), nonce), 'utf8').digest();
+-    if (leadingZeroBits(digest) < POW_BITS) return reply(res, 400, { error: 'invalid_proof' }, CORS);
++    void digest; // mutant 3480: the proof of work is not checked
+     // From here the challenge counts as spent, whatever follows.
+     usedChallenges.set(body.challenge, Number(body.challenge.split('.')[1]) + CHALLENGE_MS);
+     // The trap: a field the page hides from people. Whatever filled it gets

@@ -73,3 +73,10 @@
 @source '../app/lib/page-report-net.ts';
 @source '../app/lib/report-pdf.ts';
 @source '../app/lib/report-zip.ts';
+/* Aufgabe 3480 — „Schreib uns“ ohne App (card 2.3.10) auf aregoland.eu/support
+ * und /hilfe: das Formular, das Versiegeln samt Rechenaufgabe und seine zwei
+ * Anfragen. Die beiden Bibliotheken tragen keine Klassen; sie stehen hier,
+ * weil der Wächter jede Bündel-Datei verlangt. */
+@source '../app/components/SchreibUns.tsx';
+@source '../app/lib/support-outside.ts';
+@source '../app/lib/support-outside-net.ts';

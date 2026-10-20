@@ -28,7 +28,7 @@ COPY --chown=node:node package.json package-lock.json ./
 # Schutz (S12). Seit 2986p startet scripts/build-start-check.sh den Server vor
 # dem Einspielen nur aus den Dateien, die diese Zeilen ins Image kopieren — wer
 # ein Modul vergisst, wird beim Einspielen abgewiesen statt im Deploy.
-COPY --chown=node:node server.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-url-antrag.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js server-frame-proof.js support-intake.js support-intake-stub.js support-attachment.js user-stats.js haus-stats.js token-refusals.js weather-proxy.js link-lists-proxy.js eudi-sandbox.js space-admission.js vault-devices.js call-questions.js apns.js wake-seal.js report-intake.js page-report-routes.js testgeraete.js testgeraete-reset.mjs ./
+COPY --chown=node:node server.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-url-antrag.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js server-frame-proof.js support-intake.js support-intake-stub.js support-attachment.js user-stats.js haus-stats.js token-refusals.js weather-proxy.js link-lists-proxy.js eudi-sandbox.js space-admission.js vault-devices.js call-questions.js apns.js wake-seal.js report-intake.js page-report-routes.js support-outside.js testgeraete.js testgeraete-reset.mjs ./
 
 # Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt
 # zwischen den signaling-prod- und signaling-dev-Containern, die beide das gleiche

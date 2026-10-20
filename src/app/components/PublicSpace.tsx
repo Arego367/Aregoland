@@ -3,7 +3,7 @@ import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
   Download, SquareArrowRight, Link2, ArrowUpRight,
   Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText,
-  ArrowLeft, Home, Star, Newspaper, Package, type LucideIcon,
+  ArrowLeft, Home, Star, Newspaper, Package, Mail, type LucideIcon,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
@@ -12,6 +12,7 @@ import { mailtoHref } from "../lib/mailto-href";
 import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
 import PageReportWindow from "./PageReportWindow";
+import SchreibUns from "./SchreibUns";
 import type { PageData } from "@/app/lib/page-report";
 import { aregolandAppAddress } from "@/app/lib/page-report-net";
 
@@ -967,8 +968,15 @@ function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
   );
 }
 
-export default function PublicSpace({ slug, vonWurzel = false }: {
+export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
   slug: string;
+  /**
+   * 3480 (card 2.3.10): „Schreib uns“ an UNSEREN Support — `offen` auf
+   * `aregoland.eu/support` und `/hilfe`, `kachel` auf unserer eigenen Wurzel.
+   * Entschieden in public-main.tsx; jedes andere Haus (auch auf seiner
+   * eigenen Domain oder seinem Knoten) bekommt den Bereich nicht.
+   */
+  schreibUns?: "offen" | "kachel";
   /**
    * Steht diese Seite auf einer WURZEL-Domain (`aregoland.de` statt
    * `aregoland.de/<kürzel>`)? Dann fällt die Kürzel-Zeile im Kopf weg (1420am).
@@ -1171,6 +1179,15 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   // Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein steht
   // weder offen noch als Kachel da.
   const bereiche: Bereich[] = [];
+
+  // 3480: „Schreib uns“ — nur auf unserem eigenen Haus (Wurzel, /support, /hilfe).
+  if (schreibUns) {
+    bereiche.push({
+      id: "schreiben", titel: "Schreib uns", ueberschrift: "Schreib uns", ton: "blue", icon: Mail,
+      vorschau: "Ohne App und ohne Konto", offen: schreibUns === "offen",
+      inhalt: <SchreibUns />,
+    });
+  }
 
   if (blocks.willkommen?.heading || blocks.willkommen?.text) {
     bereiche.push({

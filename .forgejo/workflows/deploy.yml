@@ -774,6 +774,16 @@ jobs:
                 NF=$(curl -sk -o /dev/null -w "%{http_code}" "$U")
                 [ "$NF" = "404" ] || { echo "$U answers $NF instead of 404 — is a catch-all fallback back in deploy/nginx/aregoland.conf?"; exit 1; }
               done
+              # 3480 (card 2.3.10): „Schreib uns“ — aregoland.eu/support and /hilfe
+              # answer the page; .de and .com go to .eu with 301.
+              for P in support hilfe; do
+                SC=$(curl -sk -o /dev/null -w "%{http_code}" "https://aregoland.eu/$P")
+                [ "$SC" = "200" ] || { echo "aregoland.eu/$P answers $SC instead of 200 — is location (support|hilfe) missing in deploy/nginx/aregoland.conf?"; exit 1; }
+                for H in aregoland.de aregoland.com; do
+                  SL=$(curl -sk -o /dev/null -w "%{http_code} %{redirect_url}" "https://$H/$P")
+                  [ "$SL" = "301 https://aregoland.eu/$P" ] || { echo "$H/$P answers \"$SL\" instead of 301 to https://aregoland.eu/$P"; exit 1; }
+                done
+              done
               # Und die Zeile selbst muss lesbar sein: die Seite fragt sie beim
               # Start ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
               PR_CT=$(curl -sk -o /dev/null -w "%{content_type}" https://aregoland.eu/public-root)

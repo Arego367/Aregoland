@@ -5,7 +5,9 @@
  */
 
 import type { Scenario } from '@/app/lib/testmode/scenarios';
-import { apiUrl } from '@/app/lib/server-base';
+import { apiUrl, serverHttpBase } from '@/app/lib/server-base';
+import { sealMessage, solveWork } from '@/app/lib/support-outside';
+import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { isAccountUnverified } from '@/app/lib/child-lock';
@@ -298,8 +300,41 @@ const eudiSandbox: Scenario = {
   },
 };
 
+/**
+ * 3480 (card 2.3.10): „Schreib uns“ without the app — the whole way of the
+ * public form from this device: the task and key, sealed in this WebView,
+ * the work solved, sent. Sent WITH the trap field filled: the server checks
+ * the task, the proof and the envelope exactly as for a person and then drops
+ * it (support-outside.js) — so a round, on dev or live, never lays a message
+ * in front of Aras. Holding and fetching are the smoke's
+ * (signaling-server/support-outside.smoke.mjs).
+ */
+const supportOutside: Scenario = {
+  id: 'connection.support-outside',
+  category: 'connection',
+  needs: [],
+  sections: ['2.3.10'],
+  steps: ['challenge', 'seal', 'work', 'send'],
+  timeoutMs: 90_000,
+  async run(ctx) {
+    const base = serverHttpBase();
+    const c = await ctx.step('challenge', async () => {
+      const r = await fetchOutsideChallenge(base);
+      if (typeof r === 'number') throw new Error(r ? `HTTP ${r}` : 'no answer');
+      return r;
+    });
+    const sealed = await ctx.step('seal', () => sealMessage(c.key, { text: `Testlauf ${new Date().toISOString()}`, reply: '' }));
+    const nonce = await ctx.step('work', () => solveWork(c.challenge, sealed, c.bits, { signal: ctx.signal }));
+    await ctx.step('send', async () => {
+      const r = await sendOutsideMessage(base, { challenge: c.challenge, nonce, sealed, website: 'testlauf' });
+      if (r.status !== 202) throw new Error(`HTTP ${r.status}${r.error ? ` ${r.error}` : ''}`);
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
+  supportOutside,
   nativeStore,
   eudiSandbox,
   contacts,
