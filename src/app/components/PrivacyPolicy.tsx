@@ -80,6 +80,9 @@ export default function PrivacyPolicy() {
             {t("spaces.officialPrivacyS4P1")}
           </p>
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS4P1b")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS4P2")}
           </p>
           <p className="text-sm text-fg-muted leading-relaxed">
