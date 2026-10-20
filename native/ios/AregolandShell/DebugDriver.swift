@@ -197,6 +197,64 @@ enum DebugDriver {
         Step(what: "camera and microphone", op: ["media": true, "timeout": 86_400_000]),
     ]
 
+    /// 3461ec: a test device into the test world for good — no `-KZFresh`, so
+    /// the shell's world word, the dev page's own storage and the role stay for
+    /// every later start. The live page asks for the switch itself (`set_world`,
+    /// without the own-data copy: a test device brings none), dev's page makes
+    /// its account (AL-T-…), and the role pick takes `role`; done when the test
+    /// run says it runs. Only for a device that is not in the test world yet.
+    static let testRoles = ["kind", "elternteil", "freund", "grosseltern", "kind2"]
+    /// The names the role pick shows (de.json testmode.role.names).
+    private static let roleNames = ["kind": "Kind", "elternteil": "Elternteil", "freund": "Freund",
+                                    "grosseltern": "Großelternteil", "kind2": "Zweites Kind"]
+
+    /// The level a role's account takes: a level-0 account may not ask anyone
+    /// for contact (441i), so the partners would never meet.
+    private static func roleLevel(_ role: String) -> String { role.hasPrefix("kind") ? "Ab 12" : "Ab 18 — Erwachsen" }
+
+    static func testWorld(_ role: String) -> [Step] {
+        // The account part is optional: a run that stopped after it (or a device
+        // whose dev account stands) goes on at the role pick.
+        let once: (String, [String: Any]) -> Step = { what, op in
+            Step(what: what, op: op.merging(["optional": true, "timeout": 30000]) { given, _ in given })
+        }
+        return [
+            // `fire`: the page goes away under the call, so its answer never comes back
+            Step(what: "into the test world", op: ["invoke": "set_world", "args": ["world": "test"], "fire": true,
+                                                   "settle": 8000]),
+            once("dev's page", ["text": "Wähle deine Sprache", "timeout": 90000]),
+            Step(what: "shell answer on dev's page", op: ["local": "aregoland_testwelt_fehler", "as": "shellError"]),
+            once("language: Weiter", ["text": "Weiter", "exact": true, "click": true]),
+            once("welcome", ["text": "Willkommen bei Aregoland", "timeout": 60000]),
+            once("privacy ticked", ["text": "Ich habe die Datenschutzerkl", "click": true]),
+            once("welcome: Weiter", ["text": "Weiter", "exact": true, "click": true]),
+            once("new account", ["text": "Neues Konto anlegen", "click": true]),
+            once("level choice", ["text": "Was willst du ausprobieren?", "timeout": 60000]),
+            once("level: \(roleLevel(role))", ["text": roleLevel(role), "click": true]),
+            once("level: Weiter", ["text": "Weiter", "exact": true, "click": true]),
+            once("level refused: way out", ["text": "Ohne Änderung weiter", "exact": true, "click": true, "timeout": 8000]),
+            Step(what: "role pick", op: ["text": "Testrolle wählen", "timeout": 90000]),
+            Step(what: "take \(role)", op: ["rowOf": roleNames[role] ?? role]),
+            // „Läuft jetzt" stands in capitals (CSS), and innerText reads them so — the run's own button instead
+            Step(what: "test run", op: ["text": "Anhalten", "exact": true, "button": true, "timeout": 90000]),
+        ]
+    }
+
+    /// 3461ec: a test device's standing account to its role's level — for the
+    /// devices set up before the level step was in `testworld`. From the test
+    /// run's account menu: Einstellungen → FSK-Stufe → Deine Stufe → save.
+    static func testLevel(_ role: String) -> [Step] {
+        [
+            Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true, "timeout": 90000]),
+            Step(what: "Einstellungen", op: ["text": "Einstellungen", "exact": true, "click": true]),
+            Step(what: "FSK-Stufe", op: ["text": "FSK-Stufe", "exact": true, "click": true]),
+            Step(what: "Deine Stufe", op: ["text": "Deine Stufe", "exact": true, "click": true, "expand": true]),
+            Step(what: roleLevel(role), op: ["text": roleLevel(role), "click": true]),
+            Step(what: "save", op: ["text": "Speichern", "exact": true, "button": true, "click": true]),
+            Step(what: "page after saving", op: ["dump": true, "wait": 4000]),
+        ]
+    }
+
     private static let start: [Step] = [
         Step(what: "language choice", op: ["text": "Wähle deine Sprache"]),
         Step(what: "language: Weiter", op: ["text": "Weiter", "exact": true, "click": true]),
@@ -220,7 +278,8 @@ enum DebugDriver {
             Step(what: "gate open for strangers", op: ["invoke": "plugin:aregolandnative|set_call_contacts",
                                                        "args": ["contactsJson": "{\"allowStrangers\":true,\"rooms\":[]}"]]),
         ],
-    ]
+    ].merging(testRoles.map { ("testworld-\($0)", testWorld($0)) }) { kept, _ in kept }
+     .merging(testRoles.map { ("testlevel-\($0)", testLevel($0)) }) { kept, _ in kept }
 
     private static var started = false
 
@@ -269,6 +328,7 @@ enum DebugDriver {
                 }
                 let answer = await attempt(webView, op)
                 print("KZSTEP \(index + 1) \(answer.result) \(step.what)")
+                if let ms = op["settle"] as? Int { try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000) }
                 if answer.result == "missing" {
                     if op["media"] != nil { print("KZMEDIA \(answer.value)") }
                     finish(webView, "KZDRIVE fail at step \(index + 1) (\(step.what))")
@@ -365,7 +425,8 @@ enum DebugDriver {
     /// filled with `value` the way React sees typing; a `read` box (the label
     /// it is named by) read out; `media` asks for camera and microphone;
     /// `videos` reports the video elements of a call and their live tracks;
-    /// `expand` clicks a fold-out header only when it is closed.
+    /// `expand` clicks a fold-out header only when it is closed; `rowOf` clicks
+    /// the button in the row titled exactly so.
     private static let stepScript = """
     const deadline = Date.now() + (op.timeout || 30000);
     const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -452,6 +513,10 @@ enum DebugDriver {
         await pause(op.wait || 0);
         return { r: 'ok', v: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 900) };
     }
+    if (op.invoke && op.fire) {
+        window.__TAURI_INTERNALS__.invoke(op.invoke, op.args || {}).catch(() => {});
+        return { r: 'ok', v: '' };
+    }
     if (op.invoke) {
         try { await window.__TAURI_INTERNALS__.invoke(op.invoke, op.args || {}); return { r: 'ok', v: '' }; }
         catch (e) { return { r: 'missing', v: String(e) }; }
@@ -466,6 +531,16 @@ enum DebugDriver {
         }
     }
     while (Date.now() < deadline) {
+        if (op.rowOf) {
+            // the button of the row whose title is exactly `rowOf` (the role pick's „Übernehmen", 3461ec)
+            const title = [...document.body.querySelectorAll('*')].find((t) => t.children.length === 0 && shown(t) && (t.textContent || '').trim() === op.rowOf);
+            let row = title;
+            while (row && !row.querySelector('button')) row = row.parentElement;
+            const button = row && row.querySelector('button');
+            if (button && !button.disabled) { button.click(); await pause(400); return { r: 'ok', v: '' }; }
+            await pause(250);
+            continue;
+        }
         const el = find();
         if (el && op.field) {
             const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;

@@ -41,6 +41,9 @@ export async function initTestWorld(): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     const w = await invoke<string>('get_world');
     shellWorld = w === 'live' || w === 'test' ? w : null;
+    // 3461ec: whoever shows the test mode (Band 0's playground line, the host) reads it again —
+    // on the iPhone the dev page kept „Spielwiese" until something else changed.
+    if (shellWorld === 'test' && typeof window !== 'undefined') window.dispatchEvent(new Event(TEST_MODE_EVENT));
   } catch (err) {
     shellWorld = null; // an older shell: `command get_world not found`
     // 3461db: on dev inside a shell this is a failed test world — keep the
@@ -62,6 +65,9 @@ const SHELL_ERROR_KEY = localKey('aregoland_testwelt_fehler', {
   stays: 'diagnostics',
   why: 'Warum die App-Hülle der Testwelt-Seite nicht antwortete (Fehlertext von get_world und der Start-Rückholung) — nur auf diesem Gerät, damit ein Prüfer ihn dort lesen kann (3461db).',
 });
+
+/** Fired when what decides the test mode changed (test-mode-state.ts re-exports it). */
+export const TEST_MODE_EVENT = 'aregoland-testmode-changed';
 
 /** What the shell said at `initTestWorld` — `test` when this start runs in a shell's test world. */
 export function shellWorldNow(): 'live' | 'test' | null {

@@ -11,7 +11,7 @@
  */
 
 import { dropLocal, localKey, readLocal, writeLocal } from '@/app/lib/local-store';
-import { isTestWorld, shellWorldNow, ARRIVAL_MARK } from '@/app/lib/testmode/test-world';
+import { isTestWorld, shellWorldNow, ARRIVAL_MARK, TEST_MODE_EVENT } from '@/app/lib/testmode/test-world';
 
 const MODE_KEY = localKey('aregoland_testmodus', {
   stays: 'device',
@@ -22,7 +22,7 @@ const ROLE_KEY = localKey('aregoland_testrolle', {
   why: 'Die feste Testrolle dieses Geräts (3461a Punkt 3). Sie gehört zum Gerät; der Server hält sie ebenfalls, dieses Gerät kennt seine nur zum Anzeigen.',
 });
 
-export const TEST_MODE_EVENT = 'aregoland-testmode-changed';
+export { TEST_MODE_EVENT };
 
 function changed(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(TEST_MODE_EVENT));

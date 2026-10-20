@@ -8,6 +8,7 @@ import type { Scenario } from '@/app/lib/testmode/scenarios';
 import { apiUrl } from '@/app/lib/server-base';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
+import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
 import type { CalendarEvent } from '@/app/types';
@@ -51,6 +52,10 @@ const contacts: Scenario = {
     const list = await ctx.step('partners', () => partners());
     const missing = list.filter((p) => !isContact(p.deviceId));
     await ctx.step('request', async () => {
+      // 3461ec: a level-0 account asks nobody (441i) — say so instead of a bare „failed".
+      if (missing.length && isAccountUnverified()) {
+        throw new Error('das Testkonto steht auf Stufe 0 und darf niemanden um Kontakt bitten (Einstellungen → FSK-Stufe → Deine Stufe)');
+      }
       const { identity } = getTestBridge();
       for (const p of missing) {
         const r = await sendContactRequest(identity, p.deviceId);
