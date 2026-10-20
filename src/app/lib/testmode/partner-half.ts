@@ -110,6 +110,12 @@ export function pageHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
 
+/** 3489: is the partner half serving a partner's call right now (due here, or running)? */
+export function servingPartnerCall(): boolean {
+  if (armedForIncomingCall()) return true;
+  try { return getTestBridge().calls.inCall(); } catch { return false; }
+}
+
 /**
  * Must the announcement of `from` be answered „busy“? Yes while the page is
  * in the background (3489), while this device calls, while another partner's call is due here, and while it waits for the

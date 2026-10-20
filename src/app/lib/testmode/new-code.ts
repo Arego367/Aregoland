@@ -20,8 +20,14 @@ export function buildToLoad(v: Pick<VersionInfo, 'state' | 'localCommit' | 'serv
   return v.serverCommit;
 }
 
-/** Reloads the page when dev has a newer build; `true` = the reload is on its way. */
-export async function reloadForNewCode(): Promise<boolean> {
+/**
+ * Reloads the page when dev has a newer build; `true` = the reload is on its way.
+ * 3489: never while `busy` — the device's own rounds rest between two, but its
+ * partner half may be in a partner's call right then; a reload there hung that
+ * call up (the caller read „Hangup von Gegenseite“). The next round asks again.
+ */
+export async function reloadForNewCode(busy: () => boolean = () => false): Promise<boolean> {
+  if (busy()) return false;
   let v: VersionInfo;
   try { v = await fetchVersionInfo(); } catch { return false; }
   try {

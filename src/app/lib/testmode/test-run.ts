@@ -19,6 +19,7 @@ import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
 import { partners } from '@/app/lib/testmode/peer';
 import { reloadForNewCode } from '@/app/lib/testmode/new-code';
+import { servingPartnerCall } from '@/app/lib/testmode/partner-half';
 import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 
 /**
@@ -95,7 +96,8 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () 
   let first = true;
   return async () => {
     // 3483: dev has a newer build → load it before the round, not after days.
-    if (await reloadForNewCode()) return [];
+    // 3489: not while a partner's call is due or runs here.
+    if (await reloadForNewCode(servingPartnerCall)) return [];
     const caps = withPartner(probed, await partnerCount());
     set({ caps: [...caps] });
     const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, lastRunAt);

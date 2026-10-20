@@ -1,5 +1,6 @@
 // Check run: a test device loads dev's newer build between two rounds (3483) —
-// once per build, never for the build it runs, never without a newer one.
+// once per build, never for the build it runs, never without a newer one,
+// and never while its partner half serves a partner's call (3489).
 //
 // Runs as:  npx tsx tests/testmode-new-code.smoke.mjs
 
@@ -19,7 +20,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, documen
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 
-const { buildToLoad } = await import('../src/app/lib/testmode/new-code.ts');
+const { buildToLoad, reloadForNewCode } = await import('../src/app/lib/testmode/new-code.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -34,6 +35,12 @@ ok(buildToLoad(drift, 'old') === 'bbb', 'a reload for an older build does not ho
 ok(buildToLoad({ state: 'ok', localCommit: 'bbb', serverCommit: 'bbb' }, null) === null, 'same build → nothing');
 ok(buildToLoad({ state: 'ok', localCommit: 'aaa', serverCommit: null }, null) === null, 'no answer from dev → nothing');
 ok(buildToLoad({ state: 'soft', localCommit: 'unknown', serverCommit: 'bbb' }, null) === null, 'own build unknown → nothing');
+
+// 3489: a reload in the middle of a partner's call hung that call up.
+let asked = 0;
+globalThis.fetch = async () => { asked++; return { ok: false, json: async () => ({}) }; };
+ok(await reloadForNewCode(() => true) === false && asked === 0, 'a partner call is due or runs here → no reload, dev is not even asked [core]');
+ok(await reloadForNewCode(() => false) === false && asked === 1, 'nothing served → dev is asked as before');
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
