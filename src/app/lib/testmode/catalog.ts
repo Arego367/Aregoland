@@ -21,6 +21,7 @@ import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
+import { extractSlug } from '@/public-root';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -409,10 +410,46 @@ const supportOutside: Scenario = {
   },
 };
 
+/**
+ * 3480 (card 6.106): the house on the root — what aregoland.eu shows a
+ * visitor, asked the way `rootSpaceSlug` asks it: the slug the nginx line
+ * names, then whether that house still carries its page. A dormant page or a
+ * vanished house sends the root into the app with nothing turning red
+ * elsewhere (6.106 „two halves"). Read from the live root: the playground has
+ * no root house, and both answers are public.
+ */
+export const ROOT_SITE = 'https://aregoland.eu';
+const rootHouse: Scenario = {
+  id: 'connection.root-house',
+  category: 'connection',
+  needs: [],
+  sections: ['6.106'],
+  steps: ['root', 'house'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const slug = await ctx.step('root', async () => {
+      const res = await fetch(`${ROOT_SITE}/public-root`, { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { slug?: unknown };
+      const s = typeof body.slug === 'string' ? extractSlug(body.slug) : null;
+      if (!s) throw new Error(`no house on the root (slug ${JSON.stringify(body.slug ?? null)})`);
+      return s;
+    });
+    await ctx.step('house', async () => {
+      const res = await fetch(`${ROOT_SITE}/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
+      const body = (await res.json()) as { space?: unknown; dormant?: unknown };
+      if (body.dormant === true) throw new Error(`the page of ${slug} is dormant`);
+      if (!body.space) throw new Error(`no house behind ${slug}`);
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   account,
   supportOutside,
+  rootHouse,
   nativeStore,
   eudiSandbox,
   contacts,
