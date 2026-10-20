@@ -17,6 +17,7 @@
 
 import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { localKey, writeLocal } from '@/app/lib/local-store';
 import { HANDOVER_COPY, isHandoverReady, type OwnCopy } from '@/app/lib/testmode/own-copy';
 
 export function isTestWorld(host: string = location.hostname): boolean {
@@ -40,10 +41,27 @@ export async function initTestWorld(): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     const w = await invoke<string>('get_world');
     shellWorld = w === 'live' || w === 'test' ? w : null;
-  } catch {
+  } catch (err) {
     shellWorld = null; // an older shell: `command get_world not found`
+    // 3461db: on dev inside a shell this is a failed test world — keep the
+    // reason where a tester can read it on the device (the page's own storage),
+    // with the boot restore's, since nothing else reaches the outside then.
+    if (isPlaygroundHost(typeof location !== 'undefined' ? location.hostname : '')) {
+      const w = window as unknown as { __aregolandRestoreError?: string };
+      writeLocal(SHELL_ERROR_KEY, JSON.stringify({
+        at: new Date().toISOString(),
+        getWorld: String((err as Error)?.message ?? err).slice(0, 300),
+        restore: w.__aregolandRestoreError ?? null,
+      }));
+    }
   }
 }
+
+/** 3461db: why the shell did not answer on the test world's page (read on the device, never sent). */
+const SHELL_ERROR_KEY = localKey('aregoland_testwelt_fehler', {
+  stays: 'diagnostics',
+  why: 'Warum die App-Hülle der Testwelt-Seite nicht antwortete (Fehlertext von get_world und der Start-Rückholung) — nur auf diesem Gerät, damit ein Prüfer ihn dort lesen kann (3461db).',
+});
 
 /** What the shell said at `initTestWorld` — `test` when this start runs in a shell's test world. */
 export function shellWorldNow(): 'live' | 'test' | null {

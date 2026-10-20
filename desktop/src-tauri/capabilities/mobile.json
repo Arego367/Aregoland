@@ -2,12 +2,29 @@
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
   "description": "Mobile capabilities (Android/iOS, Aufgabe 497m) — der App-Webview darf core-IPC und den Dateiauswahl-Dialog nutzen. KEINE Desktop-Plugins: der Eigenbau-Selbst-Updater, Window-State und Process gibt es auf Mobil nicht — die Hülle wird über den Play Store / App Store aktualisiert. Weg A (799v): Die Oberfläche ist ein EINGEBETTETES lokales Bundle (Origin tauri.localhost); das lokale `main`-Fenster bekommt IPC automatisch über `windows:[\"main\"]`, der frühere `remote.urls`-Eintrag (app.aregoland.eu) entfällt.",
-  "platforms": ["android", "iOS"],
-  "windows": ["main"],
+  "platforms": [
+    "android",
+    "iOS"
+  ],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:default",
     "dialog:allow-open",
-    "aregolandnative:default"
+    "aregolandnative:default",
+    "allow-native-http-request",
+    "allow-ota-staged-version",
+    "allow-ota-check-now",
+    "allow-app-storage-write",
+    "allow-app-storage-read",
+    "allow-app-storage-stat",
+    "allow-app-storage-delete",
+    "allow-app-storage-rename",
+    "allow-app-storage-list",
+    "allow-regal-answer",
+    "allow-get-world",
+    "allow-set-world"
   ]
 }

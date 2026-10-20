@@ -18,6 +18,18 @@
   },
   "permissions": [
     "core:default",
-    "aregolandnative:default"
+    "aregolandnative:default",
+    "allow-app-storage-write",
+    "allow-app-storage-read",
+    "allow-app-storage-stat",
+    "allow-app-storage-delete",
+    "allow-app-storage-rename",
+    "allow-app-storage-list",
+    "allow-native-http-request",
+    "allow-ota-staged-version",
+    "allow-ota-check-now",
+    "allow-regal-answer",
+    "allow-get-world",
+    "allow-set-world"
   ]
 }

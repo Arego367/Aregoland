@@ -74,5 +74,36 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
 
-    tauri_build::build()
+    // 3461db — the app commands in an app manifest: a REMOTE page (the test
+    // world's https://dev.aregoland.eu, capabilities/test-world.json) may call
+    // an app command only when a capability grants its `allow-<command>`
+    // permission; without the manifest Tauri refused every one of them (second
+    // Linux run: get_world never answered). Since a manifest exists, the local
+    // capabilities list the commands too (default.json, mobile.json).
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+        "desktop_get_root_folder",
+        "desktop_set_root_folder",
+        "desktop_write_file",
+        "desktop_read_file",
+        "desktop_write_chunk",
+        "desktop_read_chunk",
+        "desktop_stat_file",
+        "desktop_delete_file",
+        "native_http_request",
+        "ota_staged_version",
+        "ota_check_now",
+        "app_storage_write",
+        "app_storage_read",
+        "app_storage_stat",
+        "app_storage_delete",
+        "app_storage_rename",
+        "app_storage_list",
+        "desktop_get_behavior",
+        "desktop_set_behavior",
+        "desktop_present_window",
+        "regal_answer",
+        "get_world",
+        "set_world",
+    ])))
+    .expect("tauri build")
 }
