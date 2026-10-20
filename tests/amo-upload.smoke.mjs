@@ -39,7 +39,7 @@ ok(JSON.stringify(body.categories) === JSON.stringify({ firefox: ["privacy-secur
 ok(body.version.upload === "uuid-1" && body.version.license === "all-rights-reserved" && body.version.approval_notes === listing.certificationNotes, "version: upload id, licence, reviewer notes");
 const fx = buildManifest("firefox", "1.0.0");
 ok(fx.browser_specific_settings.gecko.id === A.AMO_GUID, "guid = the Firefox manifest's add-on id");
-ok(JSON.stringify(fx.browser_specific_settings.gecko.data_collection_permissions) === JSON.stringify({ required: ["none"] }), "Firefox manifest declares: no data collected");
+ok(JSON.stringify(fx.browser_specific_settings.gecko.data_collection_permissions) === JSON.stringify({ required: ["authenticationInfo"] }), "Firefox manifest declares authentication information, as the Chrome/Edge entry does (3474a)");
 
 if (fail) { console.log(`\namo-upload: ${fail} check(s) red`); process.exit(1); }
 console.log("\namo-upload: all checks green");

@@ -14,7 +14,7 @@ export function buildManifest(browser: Browser, version: string): Record<string,
     short_name: "Aregoland",
     // 597dl: the store's short description (media's text) — Chrome shows the
     // manifest's description as the summary, so both are one text.
-    description: "Passwörter, 2FA-Codes und Passkeys aus deinem Aregoland-Tresor am PC ausfüllen. Nur lesend, nichts geht an uns.",
+    description: "Passwörter, 2FA-Codes und Passkeys aus deinem Aregoland-Tresor am PC ausfüllen. Nur lesend, Ende-zu-Ende verschlüsselt.",
     version,
     default_locale: undefined,
     // 597av: `offscreen` hosts the engine in Chrome (WebRTC needs a page).
@@ -46,10 +46,12 @@ export function buildManifest(browser: Browser, version: string): Record<string,
             gecko: {
               id: "tresor@aregoland.eu",
               strict_min_version: "128.0",
-              // 597dv: AMO wants every new add-on to declare what it sends to its
-              // maker or others — nothing: the vault comes end-to-end encrypted
-              // from the person's own devices, the page's data stays on the page.
-              data_collection_permissions: { required: ["none"] },
+              // 597dv/3474a: AMO wants every new add-on to declare what is handled
+              // outside it. The vault comes end-to-end encrypted from the person's
+              // own devices, also through our server, and the extension signs its
+              // pairing there — authentication information, as the Chrome/Edge
+              // entry says too. The page's data stays on the page.
+              data_collection_permissions: { required: ["authenticationInfo"] },
             },
           },
         }
