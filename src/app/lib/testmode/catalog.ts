@@ -12,6 +12,8 @@ import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
+import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
+import { loadContactRequests } from '@/app/lib/contact-requests';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
@@ -83,16 +85,39 @@ const contacts: Scenario = {
         askedAt.set(p.deviceId, now);
       }
     });
-    await ctx.step('mutual', () =>
-      waitFor(
-        () => list.every((p) => isContact(p.deviceId)),
-        ['aregoland-contacts-changed', ...CHAT_EVENTS],
-        90_000,
-        ctx.signal,
-        `kein Kontakt mit ${list.filter((p) => !loadContacts().some((c) => c.deviceId === p.deviceId)).map((p) => p.role).join(', ')}`,
-      ));
+    await ctx.step('mutual', async () => {
+      try {
+        await waitFor(
+          () => list.every((p) => isContact(p.deviceId)),
+          ['aregoland-contacts-changed', ...CHAT_EVENTS],
+          90_000,
+          ctx.signal,
+          'kein Kontakt',
+        );
+      } catch (err) {
+        if (ctx.signal.aborted) throw err;
+        // 3461eu: which half of each pair is missing, read when the wait ends.
+        const open = list.filter((p) => !loadContacts().some((c) => c.deviceId === p.deviceId));
+        throw new Error(`kein Kontakt mit ${open.map((p) => `${p.role} (${pairHalf(p.deviceId)})`).join(', ')} (90 s gewartet)`);
+      }
+    });
   },
 };
+
+/**
+ * 3461eu: where a pair stands that did not become a contact — the request
+ * still lies in this device's outbox (no key learned, or not delivered), the
+ * partner's own request lies here unanswered, or it went out and nothing came back.
+ */
+export function pairHalf(deviceId: string): string {
+  if (getContactOutboxForTarget(deviceId).some((i) => i.kind === 'contact-request')) {
+    return 'Anfrage liegt noch im eigenen Ausgang: kein Schlüssel gelernt oder nicht zugestellt';
+  }
+  if (loadContactRequests().some((r) => r.deviceId === deviceId)) {
+    return 'seine Anfrage liegt hier unbeantwortet';
+  }
+  return 'Anfrage zugestellt, keine Antwort';
+}
 
 /** 3461g: a text to a partner device, which answers it — sent and arrived. */
 const chatText: Scenario = {

@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -110,7 +110,7 @@
+  * partner's own request lies here unanswered, or it went out and nothing came back.
+  */
+ export function pairHalf(deviceId: string): string {
+-  if (getContactOutboxForTarget(deviceId).some((i) => i.kind === 'contact-request')) {
++  if (false) { /* mutant 3461eu: the own outbox is not looked at */
+     return 'Anfrage liegt noch im eigenen Ausgang: kein Schlüssel gelernt oder nicht zugestellt';
+   }
+   if (loadContactRequests().some((r) => r.deviceId === deviceId)) {
