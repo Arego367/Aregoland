@@ -1069,6 +1069,12 @@ export interface CallSignal {
    * call is gone. Older versions ignore the field.
    */
   restart?: boolean;
+  /**
+   * 3483: on a `hangup` — the callee declined (call-decline.ts), so the caller
+   * shows „Anruf abgelehnt“ without waiting for the server's push. Older
+   * versions ignore the field.
+   */
+  reason?: 'rejected';
 }
 
 /** 448bs: eindeutige Dedup-Kennung pro Anruf-Signal (1490af: auch je Moment-Übertragung). */

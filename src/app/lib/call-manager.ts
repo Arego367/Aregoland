@@ -761,7 +761,8 @@ export class CallManager {
   reject(): void {
     if (this.state !== 'incoming') return;
     console.log('[CallManager] reject');
-    this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type });
+    // 3483: the decline says so — the caller shows „Anruf abgelehnt“ (call-decline.ts).
+    this.sendSignal?.({ _t: 'call', action: 'hangup', callType: this.type, reason: 'rejected' });
     this.cleanup();
   }
 

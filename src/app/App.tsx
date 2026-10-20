@@ -3648,7 +3648,9 @@ export default function App() {
     const self = ownIdentityForRoom(roomId);
     const callerId = getPeerIdFromRoomId(roomId, self?.deviceId);
     if (callerId) notifyCallHandledElsewhere(callerId);
-    manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType });
+    // 3483: the decline says so on the line too (call-decline.ts) — a caller
+    // without the push below learns it there.
+    manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType, reason: 'rejected' });
     // 440an: Ablehnen zuverlässig + sofort beim Anrufer ankommen lassen — auch wenn
     // der P2P-Kanal (oben) noch nicht stand. Der Server-Push verstummt den
     // Wähl-/Klingel-Bildschirm des Anrufers und zeigt „Anruf abgelehnt", ohne
@@ -3915,7 +3917,7 @@ export default function App() {
         nativeRejectedRoomsRef.current.add(room);
         // 448ab: Beim späteren Offer die Nachricht nachschicken (Auto-Apply unten).
         if (withMessage) nativeRejectWithMsgRoomsRef.current.add(room);
-        manager.sendCallSignal(room, { _t: 'call', action: 'hangup', callType });
+        manager.sendCallSignal(room, { _t: 'call', action: 'hangup', callType, reason: 'rejected' });
         // 440an: Da der P2P-Kanal hier i.d.R. noch nicht steht (Offer fehlt), das
         // Ablehnen zusätzlich per Server-Push an den Anrufer zustellen — sonst
         // klingelt es bei ihm weiter und er bekommt einen „versuch nochmal"-Toast.

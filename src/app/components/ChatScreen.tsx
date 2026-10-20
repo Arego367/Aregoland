@@ -67,6 +67,7 @@ import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
+import { isDeclineOfRinging } from '@/app/lib/call-decline';
 import { dialOverlayState } from '@/app/lib/call-ring-confirm';
 import { deliveryTargetsFor, deliveryWakeFor, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
 import { sendDeliveryWake } from '@/app/lib/delivery-push';
@@ -1690,6 +1691,11 @@ export default function ChatScreen({
       if (['record-request', 'record-accept', 'record-reject', 'record-stop'].includes(signal.action)) {
         recordingActionsRef.current.handleRecordingSignal(signal.action);
         return;
+      }
+      // 3483: the callee declined on the line — the same as the server's push
+      // (440an below): „Anruf abgelehnt“, not a ringing that just stops.
+      if (isDeclineOfRinging(signal, cm.getState())) {
+        window.dispatchEvent(new CustomEvent('aregoland-call-rejected-by-peer', { detail: { room: roomId } }));
       }
       void cm.handleSignal(signalRoomId, signal);
     };
