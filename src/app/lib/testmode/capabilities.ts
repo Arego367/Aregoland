@@ -18,6 +18,7 @@ export const CAPABILITIES = [
   'calls',
   'push',
   'notifications',
+  'partner',
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -44,4 +45,17 @@ export function capabilitiesFrom(p: DeviceProbe): Set<Capability> {
   if (p.wakeWhenClosed) caps.add('push');
   if (p.systemNotifications) caps.add('notifications');
   return caps;
+}
+
+/**
+ * `partner` is no fact of this device but of the test server: a second
+ * device holds a role (3476). Asked anew each round — `partnerCount` null
+ * means the list could not be fetched, and then the partner scenarios run
+ * anyway, so the fetch error shows red instead of hiding behind „absent".
+ */
+export function withPartner(caps: ReadonlySet<Capability>, partnerCount: number | null): Set<Capability> {
+  const next = new Set(caps);
+  if (partnerCount === 0) next.delete('partner');
+  else next.add('partner');
+  return next;
 }

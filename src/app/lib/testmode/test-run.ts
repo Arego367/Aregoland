@@ -10,12 +10,13 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { capabilitiesFrom, type Capability } from '@/app/lib/testmode/capabilities';
+import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmode/capabilities';
 import { probeDevice } from '@/app/lib/testmode/device-probe';
 import { CATEGORIES, runnableScenarios, type Category, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
+import { partners } from '@/app/lib/testmode/peer';
 
 /** Pause between two scenarios. */
 export const PAUSE_MS = 20_000;
@@ -59,9 +60,19 @@ function record(r: ScenarioResult): void {
   set({ results: { ...state.results, [r.scenario]: { last: r, redSince } } });
 }
 
-function round(caps: ReadonlySet<Capability>, startWith: Scenario | null): () => readonly Scenario[] {
+async function partnerCount(): Promise<number | null> {
+  try {
+    return (await partners()).length;
+  } catch {
+    return null;
+  }
+}
+
+function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () => Promise<readonly Scenario[]> {
   let first = true;
-  return () => {
+  return async () => {
+    const caps = withPartner(probed, await partnerCount());
+    set({ caps: [...caps] });
     const list = runnableScenarios(SCENARIO_CATALOG, caps);
     if (!first || !startWith) return list;
     first = false;

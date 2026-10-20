@@ -8914,7 +8914,8 @@
       "location": "GPS",
       "calls": "Anrufe und ein Mikrofon",
       "push": "Push-Nachrichten",
-      "notifications": "Benachrichtigungen"
+      "notifications": "Benachrichtigungen",
+      "partner": "ein zweites Testgerät mit Rolle"
     },
     "scenario": {
       "connection": {

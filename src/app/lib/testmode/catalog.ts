@@ -43,7 +43,7 @@ const serverVersion: Scenario = {
 const contacts: Scenario = {
   id: 'connection.contacts',
   category: 'connection',
-  needs: [],
+  needs: ['partner'],
   sections: ['4.28'],
   steps: ['partners', 'request', 'mutual'],
   timeoutMs: 120_000,
@@ -72,7 +72,7 @@ const contacts: Scenario = {
 const chatText: Scenario = {
   id: 'chat.text',
   category: 'chat',
-  needs: [],
+  needs: ['partner'],
   sections: ['4.41', '4.42'],
   steps: ['partner', 'send', 'receipt'],
   timeoutMs: 120_000,
@@ -89,7 +89,7 @@ const chatText: Scenario = {
 const picture: Scenario = {
   id: 'media.picture',
   category: 'media',
-  needs: [],
+  needs: ['partner'],
   sections: ['4.72'],
   steps: ['partner', 'send', 'receipt'],
   timeoutMs: 150_000,
@@ -110,7 +110,7 @@ const picture: Scenario = {
 const calendarInvite: Scenario = {
   id: 'calendar.invite',
   category: 'calendar',
-  needs: [],
+  needs: ['partner'],
   sections: ['5.6'],
   steps: ['partner', 'invite', 'accepted', 'cancel', 'cancelSeen'],
   timeoutMs: 240_000,
@@ -172,7 +172,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
   return {
     id,
     category: 'calls',
-    needs: type === 'video' ? ['calls', 'camera'] : ['calls'],
+    needs: type === 'video' ? ['calls', 'camera', 'partner'] : ['calls', 'partner'],
     steps: ['partner', 'announce', 'call', answer === 'accept' ? 'talked' : 'declined'],
     sections: answer === 'accept' ? ['4.90', '4.39'] : ['4.39'],
     timeoutMs: 180_000,

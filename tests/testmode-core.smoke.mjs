@@ -9,7 +9,7 @@
 //
 // Runs as:  npx tsx tests/testmode-core.smoke.mjs
 
-import { capabilitiesFrom } from '../src/app/lib/testmode/capabilities.ts';
+import { capabilitiesFrom, withPartner } from '../src/app/lib/testmode/capabilities.ts';
 import { runnableScenarios } from '../src/app/lib/testmode/scenarios.ts';
 import { runScenario, startTestLoop, ERROR_MAX } from '../src/app/lib/testmode/runner.ts';
 
@@ -32,6 +32,16 @@ console.log('\n— capabilities come from what was measured —');
   ok(['camera', 'microphone', 'location', 'calls', 'push', 'notifications'].every((c) => phone.has(c)), 'a phone with everything has all six');
   ok(!capabilitiesFrom(probe({ webrtc: true })).has('calls'), 'peer connection without microphone → no calls');
   ok(!capabilitiesFrom(probe({ audioInputs: 1 })).has('calls'), 'microphone without peer connection → no calls');
+}
+
+console.log('\n— a partner scenario needs a second device with a role (3476) —');
+{
+  const own = new Set(['calls']);
+  ok(!withPartner(own, 0).has('partner'), 'no partner on the test server → no partner scenarios (not red)');
+  ok(withPartner(own, 1).has('partner') && withPartner(own, 1).has('calls'), 'a partner → partner scenarios run, own capabilities kept');
+  ok(withPartner(own, null).has('partner'), 'partner list not fetched → they run, so the fetch error shows red');
+  ok(!withPartner(new Set(['partner']), 0).has('partner'), 'a partner gone since the last round → off again');
+  ok(!own.has('partner'), 'the measured set is not changed');
 }
 
 console.log('\n— a device runs what it can, in category order —');
