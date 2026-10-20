@@ -17153,7 +17153,9 @@ const linkListsProxy = createLinkListsProxy();
 // 3304: der Prüfer des EUDI-Sandbox-Rundlaufs. Er hält nichts außer offenen
 // Rundläufen im Speicher; der Schlüssel liegt in `server_keys` wie VAPID.
 const eudiSandbox = createEudiSandboxVerifier({
-  publicOrigin: process.env.AREGOLAND_EUDI_SANDBOX_ORIGIN || 'https://dev.aregoland.de',
+  // 3304f: dev.aregoland.eu — the test world's one origin since 3461 (the
+  // shells load and trust only it); the wallet is sent there too.
+  publicOrigin: process.env.AREGOLAND_EUDI_SANDBOX_ORIGIN || 'https://dev.aregoland.eu',
   accessCertPem: SANDBOX_ACCESS_CERT_PEM,
   loadKey: () => {
     db.run(`CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);

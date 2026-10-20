@@ -8942,6 +8942,13 @@
             "write": "Probe schreiben",
             "read": "Probe lesen"
           }
+        },
+        "eudi-sandbox": {
+          "title": "EU-Wallet-Testumgebung",
+          "steps": {
+            "info": "Schalter am Testserver prüfen",
+            "csr": "Zertifikats-Antrag erzeugen"
+          }
         }
       },
       "chat": {

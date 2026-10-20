@@ -248,9 +248,40 @@ const nativeStore: Scenario = {
   },
 };
 
+/**
+ * 3304: the EUDI round trip against the federal sandbox runs on dev (card
+ * 2.4.13c). The test world is dev, so its server must say the lever is on and
+ * must make the registrar's request with its verifier key — that is what can
+ * break without anyone holding a wallet. The round trip itself needs the
+ * sandbox wallet and stays a human point (2 Account card, P107).
+ */
+const eudiSandbox: Scenario = {
+  id: 'connection.eudi-sandbox',
+  category: 'connection',
+  needs: [],
+  sections: ['2.4.13c'],
+  steps: ['info', 'csr'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await ctx.step('info', async () => {
+      const res = await fetch(apiUrl('/eudi/sandbox/info'), { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { enabled?: unknown };
+      if (body.enabled !== true) throw new Error('the sandbox lever is off on the test server');
+    });
+    await ctx.step('csr', async () => {
+      const res = await fetch(apiUrl('/eudi/sandbox/csr'), { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (!text.startsWith('-----BEGIN CERTIFICATE REQUEST-----')) throw new Error('no certificate request in the answer');
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   nativeStore,
+  eudiSandbox,
   contacts,
   chatText,
   picture,
