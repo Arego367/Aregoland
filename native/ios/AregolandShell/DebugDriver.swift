@@ -72,6 +72,15 @@ enum DebugDriver {
         Step(what: "send the test", op: ["selector": "[aria-label='Test-Benachrichtigung an dieses Gerät senden']",
                                          "click": true]),
         Step(what: "test armed", op: ["text": "Test läuft — jetzt Handy sperren", "timeout": 20000]),
+        // 3412r: „Senden" asks for the permission (3412d) — a system question the
+        // page cannot answer. The app stays in front for 30 s while the job
+        // pictures it and a human taps „Erlauben"; the first test arrives in
+        // that time with the app open (shown nothing), so a second one goes
+        // out for the banner. A second ask stays silent: the answer stands.
+        Step(what: "hold: system question, a human taps Erlauben", op: ["pause": 30000]),
+        Step(what: "send the test again", op: ["selector": "[aria-label='Test-Benachrichtigung an dieses Gerät senden']",
+                                               "click": true, "timeout": 20000]),
+        Step(what: "test armed again", op: ["text": "Test läuft — jetzt Handy sperren", "timeout": 20000]),
     ]
 
     /// A new account at „Ab 18" — level 0 may not add contacts (FSK-0-Mauer).
@@ -325,6 +334,11 @@ enum DebugDriver {
                     }
                     op["value"] = value
                     if op["field"] == nil { op["text"] = value } // a text to find, handed over by the other side
+                }
+                if let ms = op["pause"] as? Int { // a held moment, for what only the job or a human sees (3412r)
+                    try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+                    print("KZSTEP \(index + 1) ok \(step.what)")
+                    continue
                 }
                 let answer = await attempt(webView, op)
                 print("KZSTEP \(index + 1) \(answer.result) \(step.what)")

@@ -12,7 +12,11 @@
 # (DebugDriver.swift, 3375cc) — its KZSTEP lines, the KZDRIVE end line and
 # result/iphone-drive.png; a failed scenario fails the job. `drive pushtest`
 # sends the notification test, ends the app and shows the screen 20 s later
-# (3375ab/3375ac). `drive chatcode <short code>` chats with a device not driven
+# (3375ab/3375ac); on the way result/iphone-start-1..3.png (the start, 4/8/12 s)
+# and iphone-ask-1..10.png (from „Senden" on, every 3 s, while the app holds
+# 30 s for the system question — a human taps „Erlauben", then the drive sends
+# the test a second time for the banner; 3412r). `drive pushtest fresh` removes
+# the app first, so the permission is unanswered as after a first install. `drive chatcode <short code>` chats with a device not driven
 # here (3426l): the code — an Android phone's „Kurzcode zum Durchsagen" — is
 # handed to the iPhone once it started fresh; the other side answers with a
 # message containing „Antwort 3426" within 10 minutes.
@@ -73,6 +77,13 @@ set -e
 # a signing refusal) showed only „** … FAILED **" — the full log comes back as
 # result/xcodebuild.log, and its last lines stand here.
 if [ "$rc" -ne 0 ]; then echo "— last lines of xcodebuild"; tail -40 "$KZ_RESULT/xcodebuild.log"; exit "$rc"; fi
+# `drive pushtest fresh`: the app is removed first, so the notification
+# permission is unanswered as after a first install (3412r) — its data on the
+# iPhone goes with it.
+if [ "${1:-}" = drive ] && [ "${2:-}" = pushtest ] && [ "${3:-}" = fresh ]; then
+	xcrun devicectl device uninstall app --device "$udid" eu.aregoland.app 2>&1 | tail -2 || true
+	echo "pushtest: app removed first (fresh)"
+fi
 xcrun devicectl device install app --device "$udid" "$app" 2>&1 | tail -5
 shot="$KZ_RESULT/iphone-start.png"
 if [ "${1:-}" = probe ] || [ "${1:-}" = probefresh ] || [ "${1:-}" = drive ]; then
@@ -87,6 +98,23 @@ if [ "${1:-}" = probe ] || [ "${1:-}" = probefresh ] || [ "${1:-}" = drive ]; th
 	console="$KZ_RESULT/.console.log"
 	xcrun devicectl device process launch --console --terminate-existing --device "$udid" eu.aregoland.app -- "${args[@]}" >"$console" 2>&1 &
 	pid=$!
+	if [ "${2:-}" = pushtest ]; then
+		# 3412r: pictures of the start (no system question may stand there) and,
+		# from „Senden" on, every 3 s while the app holds — the question, and the
+		# moment a human answers it
+		(
+			for n in 1 2 3; do
+				sleep 4
+				xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-start-$n.png" >/dev/null 2>&1 || true
+			done
+			for _ in $(seq 1 300); do grep -q 'ok send the test' "$console" && break; sleep 1; done
+			for n in $(seq 1 10); do
+				xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-ask-$n.png" >/dev/null 2>&1 || true
+				sleep 3
+			done
+		) &
+		shots=$!
+	fi
 	if [ "${2:-}" = chatcode ]; then
 		# after the fresh start, which removes an earlier run's input file
 		for _ in $(seq 1 60); do grep -q '^KZFRESH ' "$console" && break; sleep 1; done
@@ -125,6 +153,7 @@ if [ "${1:-}" = probe ] || [ "${1:-}" = probefresh ] || [ "${1:-}" = drive ]; th
 		cat "$KZ_RESULT/call-syslog.txt" | tail -20
 		rm -f "$syslog"
 	fi
+	[ -z "${shots:-}" ] || wait "$shots" 2>/dev/null || true
 	if [ "${2:-}" = pushtest ] && [ -z "${drive_failed:-}" ]; then
 		# the test comes 10 s after it was armed — the app is ended (closed, as
 		# after swiping it away; ending the console ends it) and the iPhone's own
