@@ -9,7 +9,7 @@
 
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { applyWalletProvenFsk } from "@/app/auth/fsk";
+import { applyWalletProvenFsk, mirrorProvenAge } from "@/app/auth/fsk";
 import { noteServerAccountState } from "@/app/lib/child-lock";
 import { askAccountTruth } from "@/app/lib/account-truth";
 
@@ -60,7 +60,7 @@ export async function startEudiSandbox(identity: UserIdentity): Promise<EudiStar
 
 export type EudiStatus =
   | { state: "pending" }
-  | { state: "done"; provenFsk: number; raised: boolean }
+  | { state: "done"; provenAge: number; provenFsk: number; raised: boolean }
   | { state: "failed"; reason: string }
   | { state: "unknown" };
 
@@ -69,9 +69,11 @@ export async function readEudiSandboxStatus(transactionId: string): Promise<Eudi
     const r = await fetch(`/eudi/sandbox/status/${encodeURIComponent(transactionId)}`, { cache: "no-store" });
     if (r.status === 404) return { state: "failed", reason: "expired" };
     if (!r.ok) return { state: "unknown" };
-    const d = (await r.json()) as { state?: unknown; proven_fsk?: unknown; raised?: unknown; reason?: unknown };
+    const d = (await r.json()) as { state?: unknown; proven_age?: unknown; proven_fsk?: unknown; raised?: unknown; reason?: unknown };
     if (d.state === "pending") return { state: "pending" };
-    if (d.state === "done" && typeof d.proven_fsk === "number") return { state: "done", provenFsk: d.proven_fsk, raised: d.raised === true };
+    if (d.state === "done" && typeof d.proven_fsk === "number") {
+      return { state: "done", provenAge: typeof d.proven_age === "number" ? d.proven_age : d.proven_fsk, provenFsk: d.proven_fsk, raised: d.raised === true };
+    }
     if (d.state === "failed") return { state: "failed", reason: typeof d.reason === "string" ? d.reason : "failed" };
     return { state: "unknown" };
   } catch {
@@ -90,5 +92,7 @@ export async function mirrorWalletProvenFsk(identity: UserIdentity): Promise<num
   if (truth.status !== "ok") return null;
   noteServerAccountState({ level: truth.fsk });
   applyWalletProvenFsk(truth.fsk);
+  // 3304i: the age comes the same way — from the owner answer, not the status.
+  mirrorProvenAge(truth.ageProven);
   return truth.fsk;
 }

@@ -177,7 +177,7 @@ import {
 } from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
 import { createLinkListsProxy } from './link-lists-proxy.js';
-import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM } from './eudi-sandbox.js';
+import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM, fskForAge } from './eudi-sandbox.js';
 import {
   ensureVaultTable, findVaultDevice, findVaultEudiHash, listVaultDevices, addVaultDevice,
   removeVaultDevice, removeAllVaultDevices, vaultPeerIds, VAULT_ROOM_PREFIX,
@@ -2346,6 +2346,12 @@ async function initDb() {
   // 1714), 0 = guardian-set or verified. The 18-detach in `healAccountGuardians`
   // must only follow a VERIFIED 18; a tap on a tile must not cut a family apart.
   try { db.run(`ALTER TABLE user_auth ADD COLUMN fsk_self_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 3304i: the highest age the EU wallet confirmed for this person — 0 none,
+  // else 12, 14, 16, 18 or 21 (`age_equal_or_over`, Aras 20.10.2026). Not an
+  // FSK level: the FSK step stays 0/6/12/16/18 and is derived from it (14 → 12,
+  // 21 → 18). Written only by the EUDI round trip (`setVerifiedAccountAge`),
+  // up only, on every row of the person; read as the maximum over them.
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN age_proven INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   // 1375j: Verwalter-Audit-Log (`guardian_audit_log`) ENTFERNT — samt allen
   // Schreib- und Lesepfaden. Der Verlauf dessen, was Verwalter am Konto eines
@@ -15148,6 +15154,52 @@ function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
  *
  * Gibt die neue Stufe zurück, oder null wenn nichts zu tun war.
  */
+/** 3304i: is any row of this person's current level a self-declaration? */
+function accountFskSelfChosen(deviceId) {
+  if (!db || !deviceId) return false;
+  const ids = getPersonRowIds(deviceId);
+  const list = ids.length ? ids : [deviceId];
+  const r = db.exec(
+    `SELECT MAX(fsk_self_chosen) FROM user_auth WHERE device_id IN (${list.map(() => '?').join(',')})`,
+    list,
+  );
+  return !!(r.length && r[0].values.length && r[0].values[0][0] === 1);
+}
+
+/** 3304i: the ages the EU wallet can confirm — `age_equal_or_over` as Aregoland asks it. */
+const PROVEN_AGES = [12, 14, 16, 18, 21];
+
+/** 3304i: the highest age the wallet confirmed for this person (0 = none). */
+function getAccountProvenAge(deviceId) {
+  if (!db || !deviceId) return 0;
+  const ids = getPersonRowIds(deviceId);
+  const list = ids.length ? ids : [deviceId];
+  const r = db.exec(
+    `SELECT MAX(age_proven) FROM user_auth WHERE device_id IN (${list.map(() => '?').join(',')})`,
+    list,
+  );
+  const v = r.length && r[0].values.length ? Number(r[0].values[0][0]) : 0;
+  return PROVEN_AGES.includes(v) ? v : 0;
+}
+
+/**
+ * 3304i: write a wallet-confirmed age on every row of the person, up only.
+ * Returns true when it rose. The FSK step it implies is written separately,
+ * through `setVerifiedAccountFsk` — this column has no consequence of its own;
+ * a function that needs „at least 14" reads it (`/whoami` → `age_proven`).
+ */
+function setVerifiedAccountAge(deviceId, age) {
+  if (!db || !deviceId || !PROVEN_AGES.includes(age)) return false;
+  if (age <= getAccountProvenAge(deviceId)) return false;
+  const ids = getPersonRowIds(deviceId);
+  const list = ids.length ? ids : [deviceId];
+  db.run(
+    `UPDATE user_auth SET age_proven = ? WHERE age_proven < ? AND device_id IN (${list.map(() => '?').join(',')})`,
+    [age, age, ...list],
+  );
+  return true;
+}
+
 function setVerifiedAccountFsk(deviceId, newFsk) {
   if (!db || !deviceId) return null;
   if (![6, 12, 16, 18].includes(newFsk)) return null;
@@ -15158,7 +15210,12 @@ function setVerifiedAccountFsk(deviceId, newFsk) {
   // dessen Zeile noch auf 0 steht, die schon erreichte Stufe erneut „heben" und
   // bei 18 die Loslösung ein zweites Mal auslösen.
   const currentFsk = Math.max(Number(rows[0].values[0][0]) || 0, getAccountFsk(deviceId));
-  if (newFsk <= currentFsk) return null;
+  if (newFsk < currentFsk) return null;
+  // 3304i: the SAME level goes on only while it is a self-declaration — a
+  // wallet (or the hand list) proving the 18 someone tapped makes it a
+  // vouched 18, with its consequences. A level already vouched stays a no-op,
+  // so the hand list's call at every login changes nothing twice.
+  if (newFsk === currentFsk && !accountFskSelfChosen(deviceId)) return null;
 
   const { v1, v2 } = getAccountGuardians(deviceId);
   const guardians = [v1, v2].filter(Boolean);
@@ -17152,11 +17209,27 @@ const weatherProxy = createWeatherProxy();
 const linkListsProxy = createLinkListsProxy();
 // 3304: der Prüfer des EUDI-Sandbox-Rundlaufs. Er hält nichts außer offenen
 // Rundläufen im Speicher; der Schlüssel liegt in `server_keys` wie VAPID.
+// 3304i: a smoke brings its own sandbox world — access certificate, trust list
+// and its signer — so the round trip runs through THIS server end to end.
+// Test runs only, by the same rule as `AREGOLAND_ACCOUNT_FSK`
+// (`ACCOUNT_FSK_ENV_OVERRIDE_ALLOWED`: NODE_ENV=test and no INSTANCE_ID); in an
+// installation the variables are ignored, and said so at start.
+const EUDI_SANDBOX_TEST_WORLD = process.env.AREGOLAND_EUDI_SANDBOX_TEST_CERT
+  ? (ACCOUNT_FSK_ENV_OVERRIDE_ALLOWED
+    ? {
+      cert: process.env.AREGOLAND_EUDI_SANDBOX_TEST_CERT,
+      trustListUrl: process.env.AREGOLAND_EUDI_SANDBOX_TEST_TRUST_LIST_URL,
+      signer: process.env.AREGOLAND_EUDI_SANDBOX_TEST_TRUST_LIST_SIGNER,
+    }
+    : (console.warn('[eudi-sandbox] AREGOLAND_EUDI_SANDBOX_TEST_* ignoriert: gilt nur in Prüfläufen (NODE_ENV=test, ohne INSTANCE_ID).'), null))
+  : null;
 const eudiSandbox = createEudiSandboxVerifier({
   // 3304f: dev.aregoland.eu — the test world's one origin since 3461 (the
   // shells load and trust only it); the wallet is sent there too.
   publicOrigin: process.env.AREGOLAND_EUDI_SANDBOX_ORIGIN || 'https://dev.aregoland.eu',
-  accessCertPem: SANDBOX_ACCESS_CERT_PEM,
+  accessCertPem: EUDI_SANDBOX_TEST_WORLD?.cert ?? SANDBOX_ACCESS_CERT_PEM,
+  trustListUrl: EUDI_SANDBOX_TEST_WORLD?.trustListUrl,
+  trustListSignerSha256: EUDI_SANDBOX_TEST_WORLD?.signer,
   loadKey: () => {
     db.run(`CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     const rows = db.exec(`SELECT value FROM server_keys WHERE name = 'eudi_sandbox_verifier'`);
@@ -17179,9 +17252,14 @@ const eudiSandbox = createEudiSandboxVerifier({
     if (text.length > 2_000_000) throw new Error('too_large');
     return text;
   },
-  applyLevel: (deviceId, level) => {
-    const applied = setVerifiedAccountFsk(deviceId, level);
-    return { raised: applied !== null, level };
+  // 3304i: the wallet answers an AGE (12/14/16/18/21); the FSK step follows
+  // from it. Either rising counts as raised — a self-chosen 18 proven as 21
+  // changes the age and makes the 18 a vouched one.
+  applyLevel: (deviceId, age) => {
+    const ageRaised = setVerifiedAccountAge(deviceId, age);
+    const fsk = fskForAge(age);
+    const applied = fsk > 0 ? setVerifiedAccountFsk(deviceId, fsk) : null;
+    return { raised: ageRaised || applied !== null, level: fsk };
   },
 });
 // 3400: built once, on the first request — it needs the admin check, which
@@ -27042,6 +27120,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // Beide Leser (App.tsx beim Start, device-hold.ts nach der Freigabe)
         // fragen für das eigene Gerät mit Nachweis.
         payload.eudi_verified = isDeviceEudiVerified(deviceId);
+        // 3304i: the age the EU wallet confirmed (0 = none) — owner only: it
+        // says more than the FSK step beside it (a 21 is not an 18).
+        payload.age_proven = getAccountProvenAge(deviceId);
         // 1046: Verwalter kontoweit lesen — sonst meldete ein Kind-Zweitgerät ohne
         // eigenen Verwalter-Eintrag `is_child: false` und entging dem Kind-Lock.
         // Davor die FSK-18-Heilung (Schritt B): steht das Konto auf 18 und trägt

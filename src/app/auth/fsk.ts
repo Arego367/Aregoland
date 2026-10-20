@@ -511,6 +511,38 @@ export function applySelfChosenFsk(level: number): boolean {
 }
 
 /**
+ * 3304i — the AGE the EU wallet confirmed (0 = none; 12, 14, 16, 18 or 21;
+ * Aras 20.10.2026). Not an FSK level: the FSK step stays 0/6/12/16/18 and the
+ * server derives it (14 → 12, 21 → 18). It has a key of its own because every
+ * FSK writer rewrites the FSK record whole; a field there would fall out at
+ * the next guardian order. A function that needs „at least 14" asks
+ * {@link loadProvenAge} — a self-chosen level never counts as a proven age.
+ */
+export const PROVEN_AGE_KEY = localKey("aregoland_proven_age", {
+  travels: "server",
+  how: "Das von der EU-Wallet bestätigte Alter hält der Server (user_auth.age_proven); jedes Gerät bekommt es über /whoami mit Eigentümer-Nachweis.",
+});
+export const PROVEN_AGES = [12, 14, 16, 18, 21] as const;
+
+/** The wallet-confirmed age on this device's mirror (0 = none). */
+export function loadProvenAge(): number {
+  const v = Number(readLocal(PROVEN_AGE_KEY) ?? 0);
+  return (PROVEN_AGES as readonly number[]).includes(v) ? v : 0;
+}
+
+/**
+ * Mirror the server's `age_proven` (owner-proven `/whoami` only). Both
+ * directions: the server is the truth, and a deleted or reset account reads 0.
+ */
+export function mirrorProvenAge(age: unknown): boolean {
+  if (typeof age !== "number" || (age !== 0 && !(PROVEN_AGES as readonly number[]).includes(age))) return false;
+  if (loadProvenAge() === age) return false;
+  const ok = age === 0 ? (dropLocal(PROVEN_AGE_KEY), true) : writeLocal(PROVEN_AGE_KEY, String(age));
+  try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: loadFsk() })); } catch { /* SSR / no DOM */ }
+  return ok;
+}
+
+/**
  * 3304 — the level the EU wallet proved, mirrored after the server has raised
  * the account (`/eudi/sandbox/*` → `setVerifiedAccountFsk`). `level` is the
  * server's answer from `/whoami`, read with owner proof AFTER the round trip —

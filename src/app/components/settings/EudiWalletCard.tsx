@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Wallet, ShieldCheck, Info } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
+import { loadProvenAge } from "@/app/auth/fsk";
 import {
   eudiSandboxReady, startEudiSandbox, readEudiSandboxStatus, mirrorWalletProvenFsk,
 } from "@/app/lib/eudi-sandbox";
@@ -21,7 +22,7 @@ type Phase =
   | { kind: "idle" }
   | { kind: "starting" }
   | { kind: "waiting"; transactionId: string; walletUrl: string; expiresAt: number }
-  | { kind: "done"; level: number; raised: boolean }
+  | { kind: "done"; level: number; age: number; raised: boolean }
   | { kind: "under12" }
   | { kind: "error"; key: string };
 
@@ -61,7 +62,7 @@ export default function EudiWalletCard({ t, isOpen, onToggle }: EudiWalletCardPr
         const identity = loadIdentity();
         const held = identity && st.raised ? await mirrorWalletProvenFsk(identity) : null;
         if (!alive.current) return;
-        setPhase({ kind: "done", level: held ?? st.provenFsk, raised: st.raised });
+        setPhase({ kind: "done", level: held ?? st.provenFsk, age: loadProvenAge() || st.provenAge, raised: st.raised });
         return;
       }
       if (st.state === "failed") {
@@ -129,8 +130,8 @@ export default function EudiWalletCard({ t, isOpen, onToggle }: EudiWalletCardPr
             <NoticeBox tone="accent" icon={<ShieldCheck size={16} aria-hidden="true" />}>
               <p className="font-medium">
                 {phase.raised
-                  ? t("settings.eudiWalletDone", { level: phase.level })
-                  : t("settings.eudiWalletDoneNoRaise", { level: phase.level })}
+                  ? t("settings.eudiWalletDone", { level: phase.level, age: phase.age })
+                  : t("settings.eudiWalletDoneNoRaise", { level: phase.level, age: phase.age })}
               </p>
             </NoticeBox>
           )}

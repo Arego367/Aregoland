@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { Shield, ShieldCheck, Check, KeyRound, SlidersHorizontal } from "lucide-react";
-import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
+import { loadFsk, isGuardianFskLocked, loadProvenAge } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
@@ -170,6 +170,13 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             title={`FSK ${fsk?.level ?? 0} — ${fskHerkunftText}`}
             description={t('settings.fskCurrentStatus')}
           />
+          {/* 3304i: das Alter, das die EU-Wallet bestätigt hat (12/14/16/18/21) —
+              steht neben der Stufe, weil es mehr sagt als sie (14 ist FSK 12,
+              21 ist FSK 18). Nur wenn es eins gibt; eine selbst gewählte Stufe
+              ist kein bestätigtes Alter. */}
+          {loadProvenAge() > 0 && (
+            <p className="text-sm text-fg-muted">{t('settings.fskProvenAge', { age: loadProvenAge() })}</p>
+          )}
 
           {/* 1714: Die eigene Stufe — frei wählbar, solange Entwicklungsphase
               ist. Hier stand seit 1056b nur noch der Satz darüber („die

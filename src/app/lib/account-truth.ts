@@ -64,6 +64,8 @@ export type AccountTruth =
    */
   | {
       status: 'ok'; fsk: number; alId?: string;
+      /** 3304i: the age the EU wallet confirmed (0 = none), owner answer only. */
+      ageProven?: number;
       /**
        * 2941h: Der Grund eines Zwangstauschs (2.1.19), roh wie vom Server — nur
        * in der nachgewiesenen Antwort. Geprüft wird die Form erst beim Ablegen
@@ -92,8 +94,10 @@ export async function askAccountTruth(identity: UserIdentity): Promise<AccountTr
     if (typeof fsk !== 'number' || ![0, 6, 12, 16, 18].includes(fsk)) return { status: 'unknown' };
     const alId = (data as { al_id?: unknown })?.al_id;
     const alIdForced = (data as { al_id_forced?: unknown })?.al_id_forced;
+    const ageProven = (data as { age_proven?: unknown })?.age_proven;
     return {
       status: 'ok', fsk,
+      ...(typeof ageProven === 'number' ? { ageProven } : {}),
       ...(typeof alId === 'string' && alId ? { alId } : {}),
       ...(alIdForced && typeof alIdForced === 'object' ? { alIdForced } : {}),
     };

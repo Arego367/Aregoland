@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -15215,7 +15215,7 @@
+   // wallet (or the hand list) proving the 18 someone tapped makes it a
+   // vouched 18, with its consequences. A level already vouched stays a no-op,
+   // so the hand list's call at every login changes nothing twice.
+-  if (newFsk === currentFsk && !accountFskSelfChosen(deviceId)) return null;
++  if (newFsk === currentFsk) return null;
+ 
+   const { v1, v2 } = getAccountGuardians(deviceId);
+   const guardians = [v1, v2].filter(Boolean);

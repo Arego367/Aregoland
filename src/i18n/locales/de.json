@@ -4011,17 +4011,18 @@
     "localDeleteConfirmYes": "Ja, auf diesem Gerät löschen",
     "profilesDeleteFinal": "„{{name}}“ ist danach weg, mit allem, was auf diesem Gerät dazu lag.",
     "eudiWalletTitle": "Alter mit EU-Wallet bestätigen",
-    "eudiWalletSandboxNote": "Testumgebung des Bundes – geht nur mit der Sandbox-Wallet und Testdaten. Die Wallet sagt nur, ob du mindestens 12, 16 oder 18 bist. Gespeichert wird allein deine Stufe.",
+    "eudiWalletSandboxNote": "Testumgebung des Bundes – geht nur mit der Sandbox-Wallet und Testdaten. Die Wallet sagt nur, ob du mindestens 12, 14, 16, 18 oder 21 bist. Gespeichert werden allein dieses Alter und deine Stufe.",
     "eudiWalletStart": "Mit EU-Wallet bestätigen",
     "eudiWalletScanHint": "Scanne den Code mit der Wallet auf deinem Handy.",
     "eudiWalletQrLabel": "Code für die EU-Wallet",
     "eudiWalletOpenHere": "Wallet auf diesem Gerät öffnen",
     "eudiWalletWaiting": "Warte auf die Wallet …",
-    "eudiWalletDone": "Bestätigt: FSK {{level}}.",
-    "eudiWalletDoneNoRaise": "Bestätigt: FSK {{level}}. Deine Stufe war schon so hoch.",
+    "eudiWalletDone": "Bestätigt: mindestens {{age}} Jahre – FSK {{level}}.",
+    "eudiWalletDoneNoRaise": "Bestätigt: mindestens {{age}} Jahre – FSK {{level}}. Das war schon so gespeichert.",
     "eudiWalletUnder12": "Die Wallet hat kein Alter ab 12 bestätigt. Deine Stufe bleibt, wie sie ist.",
     "eudiWalletFailed": "Die Bestätigung hat nicht geklappt. Versuch es noch einmal.",
-    "eudiWalletExpired": "Die Zeit ist abgelaufen. Starte die Bestätigung neu."
+    "eudiWalletExpired": "Die Zeit ist abgelaufen. Starte die Bestätigung neu.",
+    "fskProvenAge": "Von der EU-Wallet bestätigt: mindestens {{age}} Jahre."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

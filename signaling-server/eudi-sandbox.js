@@ -3,8 +3,8 @@
 // What this file is: the verifier side of OpenID4VP 1.0 (HAIP profile, as the
 // German sandbox asks for it) for exactly one question — „how old is this
 // person, in our FSK steps?". The wallet shows its PID as an SD-JWT VC
-// (`urn:eudi:pid:de:1`); we ask for nothing but the three age flags
-// `age_equal_or_over.12/16/18`. No name, no birth date, no address is
+// (`urn:eudi:pid:de:1`); we ask for nothing but the five age flags
+// `age_equal_or_over.12/14/16/18/21` (3304i). No name, no birth date, no address is
 // requested, and the wallet hands over only what was requested (selective
 // disclosure). January 2027's first stage has no zero-knowledge proof — the
 // issuer-signed part still travels — so the rule here is the iron one:
@@ -55,8 +55,12 @@ const SVC_REVOCATION = 'http://uri.etsi.org/19602/SvcType/PID/Revocation';
  */
 export const SANDBOX_ACCESS_CERT_PEM = ``;
 
-/** Our three questions — the FSK steps a PID can answer. 6 has no flag. */
-export const AGE_FLAGS = ['12', '16', '18'];
+/**
+ * Our five questions (3304i, Aras 20.10.2026: 14 and 21 beside 12/16/18 —
+ * exactly what the sandbox registration of „Aregoland" names). The answer is an
+ * AGE; the FSK step follows from it (`fskForAge`). 6 and 65 are not asked.
+ */
+export const AGE_FLAGS = ['12', '14', '16', '18', '21'];
 const TX_TTL_MS = 10 * 60 * 1000;
 const TX_MAX = 500;
 const TX_MAX_PER_DEVICE = 3;
@@ -244,7 +248,7 @@ function resolveDisclosures(value, byDigest, used) {
 
 /**
  * Checks one presented SD-JWT VC end to end and returns the FSK step it
- * proves (0, 12, 16 or 18). Throws an Error whose message is the refusal code.
+ * proves as an age (0, 12, 14, 16, 18 or 21). Throws an Error whose message is the refusal code.
  */
 export async function verifyPidPresentation(presentation, ctx) {
   const { nonce, clientId, nowMs, issuerAnchors, fetchStatusList } = ctx;
@@ -305,13 +309,19 @@ export async function verifyPidPresentation(presentation, ctx) {
     if (v !== 0) throw new Error('pid_revoked');
   }
 
-  return levelFromAgeFlags(resolved.age_equal_or_over);
+  return ageFromAgeFlags(resolved.age_equal_or_over);
 }
 
-/** The highest of our steps for which the PID says `true`. Only `true` counts. */
-export function levelFromAgeFlags(flags) {
+/** The highest of our ages for which the PID says `true`. Only `true` counts. */
+export function ageFromAgeFlags(flags) {
   if (!flags || typeof flags !== 'object') return 0;
-  for (const step of ['18', '16', '12']) if (flags[step] === true) return Number(step);
+  for (const step of [...AGE_FLAGS].reverse()) if (flags[step] === true) return Number(step);
+  return 0;
+}
+
+/** The FSK step a proven age carries: the highest FSK level not above it (14 → 12, 21 → 18). */
+export function fskForAge(age) {
+  for (const fsk of [18, 16, 12]) if (age >= fsk) return fsk;
   return 0;
 }
 
@@ -373,7 +383,7 @@ export function readStatusList(token, uri, anchors, nowMs) {
  * @param {string} o.accessCertPem                    the registrar's certificate, or ''
  * @param {string} o.publicOrigin                     e.g. https://dev.aregoland.de
  * @param {(url: string, accept: string) => Promise<string>} o.fetchText
- * @param {(deviceId: string, level: number) => {raised: boolean, level: number}} o.applyLevel
+ * @param {(deviceId: string, age: number) => {raised: boolean, level: number}} o.applyLevel   age 12/14/16/18/21 → FSK step written
  * @param {() => number} [o.now]
  * @param {string} [o.trustListUrl]            tests only; default the sandbox list
  * @param {string} [o.trustListSignerSha256]   tests only; default the pinned signer
@@ -461,7 +471,7 @@ export function createEudiSandboxVerifier(o) {
       const id = b64u(randomBytes(18));
       const eph = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
       const tx = {
-        id, deviceId, state: 'pending', level: null, raised: false, reason: null,
+        id, deviceId, state: 'pending', age: null, raised: false, reason: null,
         nonce: b64u(randomBytes(24)), wireState: b64u(randomBytes(18)),
         ephemeral: eph.privateKey, ephemeralJwk: eph.publicKey.export({ format: 'jwk' }),
         kid: b64u(randomBytes(9)), createdAt: now(), expiresAt: now() + TX_TTL_MS,
@@ -528,13 +538,13 @@ export function createEudiSandboxVerifier(o) {
         const presentation = Array.isArray(vp) ? vp[0] : vp;
         if (Array.isArray(vp) && vp.length !== 1) throw new Error('vp_count');
         const t = await trustList().catch(() => { throw new Error('trust_list_unavailable'); });
-        const level = await verifyPidPresentation(presentation, {
+        const age = await verifyPidPresentation(presentation, {
           nonce: tx.nonce, clientId: acc.clientId, nowMs: now(),
           issuerAnchors: t.issuance, fetchStatusList,
         });
-        const applied = level > 0 ? o.applyLevel(tx.deviceId, level) : { raised: false, level: 0 };
+        const applied = age > 0 ? o.applyLevel(tx.deviceId, age) : { raised: false, level: 0 };
         tx.state = 'done';
-        tx.level = level;
+        tx.age = age;
         tx.raised = !!applied?.raised;
         return { status: 200 };
       } catch (e) {
@@ -554,7 +564,7 @@ export function createEudiSandboxVerifier(o) {
       if (tx.state === 'pending' && now() > tx.expiresAt) { tx.state = 'failed'; tx.reason = 'expired'; }
       return {
         state: tx.state === 'checking' ? 'pending' : tx.state,
-        ...(tx.state === 'done' ? { proven_fsk: tx.level, raised: tx.raised } : {}),
+        ...(tx.state === 'done' ? { proven_age: tx.age, proven_fsk: fskForAge(tx.age), raised: tx.raised } : {}),
         ...(tx.state === 'failed' ? { reason: tx.reason } : {}),
       };
     },

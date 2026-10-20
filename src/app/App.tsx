@@ -109,7 +109,7 @@ import { isAccountEnded, markAccountEnded, clearAccountEnded, isAccountDeletedAn
 import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { recordContact } from "@/app/auth/security-lock";
-import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, mirrorProvenAge, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
@@ -1418,6 +1418,9 @@ export default function App() {
             // Aufgabe 593a: Geräte-Vertrauensstatus aus der Server-Wahrheit
             // spiegeln (treibt das UI-Gate für kritische Aktionen).
             if (typeof data.eudi_verified === 'boolean') setDeviceTrust(data.eudi_verified);
+            // 3304i: das von der EU-Wallet bestätigte Alter (0 = keins) — steht
+            // nur in dieser nachgewiesenen Antwort; so kennt es auch ein Zweitgerät.
+            mirrorProvenAge(data.age_proven);
             // 786: Verwalter-Hauptschalter „Anrufe" aus der Server-Wahrheit
             // spiegeln. Der Server setzt ihn dort durch, wo er vermittelt
             // (Weck-Ruf, Haus-Beitritt); den 1:1-Anruf über den Daten-Kanal sieht
