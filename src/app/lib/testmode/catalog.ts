@@ -19,6 +19,7 @@ import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
+import { armedForIncomingCall, busyNonce, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth } from '@/app/lib/account-truth';
@@ -241,46 +242,74 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
     needs: type === 'video' ? ['calls', 'camera', 'partner'] : ['calls', 'partner'],
     steps: ['partner', 'announce', 'call', answer === 'accept' ? 'talked' : 'declined'],
     sections: answer === 'accept' ? ['4.90', '4.39'] : ['4.39'],
-    timeoutMs: 180_000,
+    timeoutMs: 360_000,
     async run(ctx) {
       const p = await ctx.step('partner', () => partnerContact());
       const { calls } = getTestBridge();
-      const nonce = newNonce();
       // The partner arms itself when it reads this (partner-half.ts); its receipt says it is armed.
-      await ctx.step('announce', async () => {
-        await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
-        await waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
-      });
-      const since = Date.now();
-      let rejected = false;
-      const onRejected = () => { rejected = true; };
-      window.addEventListener('aregoland-call-rejected-by-peer', onRejected);
+      // 3483: a partner busy with a call of its own says so (`<nonce>b`), and so does
+      // this device while another partner's call is due here — then it asks again later.
+      setOwnCall('announcing');
       try {
-        await ctx.step('call', async () => {
-          calls.leave();
-          await new Promise((r) => setTimeout(r, 500));
-          if (!calls.start(p.deviceId, type)) throw new Error(`${p.role} ist kein Kontakt`);
+        await ctx.step('announce', async () => {
+          const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
+          for (;;) {
+            if (!armedForIncomingCall()) {
+              const nonce = newNonce();
+              await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
+              await waitFor(() => hasReceipt(p.deviceId, nonce) || hasReceipt(p.deviceId, busyNonce(nonce)),
+                CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
+              if (hasReceipt(p.deviceId, nonce)) return;
+            }
+            if (Date.now() > giveUp) throw new Error(`${p.role} oder dieses Gerät war ${Math.round(CALL_BUSY_WAIT_MS / 60_000)} min lang selbst im Anruf`);
+            await pause(15_000 + Math.random() * 30_000, ctx.signal);
+          }
         });
-        if (answer === 'accept') {
-          await ctx.step('talked', () => withCallTrail(since,
-            waitFor(
-              () => loadCallLog().some((c) => c.contactId === p.deviceId && c.direction === 'outgoing' && c.timestamp >= since - 5_000 && (c.durationSeconds ?? 0) > 0),
-              ['aregoland-call-logged'],
-              90_000,
-              ctx.signal,
-              `${p.role} hat nicht angenommen oder das Gespräch kam nicht zustande`,
-            )));
-        } else {
-          await ctx.step('declined', () => withCallTrail(since,
-            waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`)));
+        setOwnCall('calling');
+        const since = Date.now();
+        let rejected = false;
+        const onRejected = () => { rejected = true; };
+        window.addEventListener('aregoland-call-rejected-by-peer', onRejected);
+        try {
+          await ctx.step('call', async () => {
+            calls.leave();
+            await new Promise((r) => setTimeout(r, 500));
+            if (!calls.start(p.deviceId, type)) throw new Error(`${p.role} ist kein Kontakt`);
+          });
+          if (answer === 'accept') {
+            await ctx.step('talked', () => withCallTrail(since,
+              waitFor(
+                () => loadCallLog().some((c) => c.contactId === p.deviceId && c.direction === 'outgoing' && c.timestamp >= since - 5_000 && (c.durationSeconds ?? 0) > 0),
+                ['aregoland-call-logged'],
+                90_000,
+                ctx.signal,
+                `${p.role} hat nicht angenommen oder das Gespräch kam nicht zustande`,
+              )));
+          } else {
+            await ctx.step('declined', () => withCallTrail(since,
+              waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`)));
+          }
+        } finally {
+          window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);
+          try { calls.hangup(); } catch { /* nothing runs */ }
+          calls.leave();
         }
       } finally {
-        window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);
-        try { calls.hangup(); } catch { /* nothing runs */ }
-        calls.leave();
+        setOwnCall(null);
       }
     },
   };
+}
+
+/** 3483: how long a caller asks again while the partner (or this device) is busy with another call. */
+const CALL_BUSY_WAIT_MS = 200_000;
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(done, ms);
+    function done() { clearTimeout(t); signal.removeEventListener('abort', done); resolve(); }
+    signal.addEventListener('abort', done);
+  });
 }
 
 /**

@@ -12,7 +12,8 @@
  *     as a person would tap it (3483);
  *   * a call from a partner that announced it with `calls.accept` /
  *     `calls.reject` (3461bn) → accepted (and hung up after 8 s) or rejected;
- *     an unannounced call is left to ring.
+ *     an unannounced call is left to ring. A device busy with a call of its own
+ *     answers the announcement with `<nonce>b` instead (3483, `callBusy`).
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
@@ -39,6 +40,44 @@ function answerCall(chatId: string): void {
   calls.accept();
   setTimeout(() => calls.hangup(), 8_000);
 }
+/**
+ * 3483: this device's own call scenario — announcing (waiting for the
+ * partner's yes) or calling. Two devices whose call scenarios met called each
+ * other at the same moment: each side's partner half took the other's call
+ * while its own was ringing, and both went red.
+ */
+export type OwnCall = 'announcing' | 'calling' | null;
+let ownCall: OwnCall = null;
+export function setOwnCall(phase: OwnCall): void { ownCall = phase; }
+
+/** Is another partner's call announced to this device and still due? */
+export function armedForIncomingCall(now = Date.now()): boolean {
+  for (const a of expectedCalls.values()) if (a.until > now) return true;
+  return false;
+}
+
+/**
+ * Must the announcement of `from` be answered „busy“? Yes while this device
+ * calls, while another partner's call is due here, and while both announce at
+ * once — then the lower device id calls first and the other waits its turn.
+ */
+export function callBusy(o: {
+  own: OwnCall;
+  myId: string;
+  from: string;
+  armed: Iterable<[string, { until: number }]>;
+  now: number;
+}): boolean {
+  if (o.own === 'calling') return true;
+  for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
+  return o.own === 'announcing' && o.myId < o.from;
+}
+
+/** The receipt that says „busy, ask again later“. */
+export function busyNonce(nonce: string): string {
+  return `${nonce}b`;
+}
+
 const answered = new Set<string>();
 /** Requests answered, when — a request still waiting 2 min later is answered again (3481). */
 const accepted = new Map<string, number>();
@@ -70,6 +109,11 @@ async function answerTexts(): Promise<void> {
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
+        const myId = getTestBridge().identity.deviceId;
+        if (callBusy({ own: ownCall, myId, from: peer, armed: expectedCalls, now: Date.now() })) {
+          await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
+          continue;
+        }
         expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: Date.now() + 120_000 });
       }
       await sendText(peer, receiptText(t.nonce)).catch(() => answered.delete(t.nonce));
