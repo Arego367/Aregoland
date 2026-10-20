@@ -1,0 +1,11 @@
+--- a/src/app/components/CalendarScreen.tsx
++++ b/src/app/components/CalendarScreen.tsx
+@@ -1386,7 +1386,7 @@
+     // gelöscht oder vom Tag weggelegt, steht der Block wieder da. Der Speicher
+     // meldet die Änderung (TIME_BLOCKS_CHANGED_EVENT), der Bildschirm lädt nach.
+     const blocks = reconcileEventPauses(loadTimeBlocks(), before, next);
+-    if (blocks) persistTimeBlockList(blocks);
++    if (blocks) { /* mutant 3485: the pause no longer follows its appointment */ }
+   }, []);
+   /** Den Stand aus dem Speicher übernehmen (Empfangs-Pfade schreiben dorthin). */
+   const reloadEvents = useCallback(() => {

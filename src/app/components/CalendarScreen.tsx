@@ -110,6 +110,7 @@ import {
   type SpanInput,
 } from "@/app/lib/event-span";
 import { blocksOnDate, resolveBlockOnDate } from "@/app/lib/block-substitute";
+import { reconcileEventPauses } from "@/app/lib/block-pause";
 import { blockAtMinute } from "@/app/lib/block-dnd";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
 import {
@@ -1376,10 +1377,16 @@ export default function CalendarScreen({
   const persistedEventsRef = useRef(events);
   useLayoutEffect(() => { eventsRef.current = events; }, [events]);
   const commitEvents = useCallback((next: CalendarEvent[]) => {
+    const before = eventsRef.current;
     eventsRef.current = next;
     persistedEventsRef.current = next;
     saveEvents(next);
     setEvents(next);
+    // 3485: eine Zeitblock-Pause folgt dem Termin, für den sie gemacht wurde —
+    // gelöscht oder vom Tag weggelegt, steht der Block wieder da. Der Speicher
+    // meldet die Änderung (TIME_BLOCKS_CHANGED_EVENT), der Bildschirm lädt nach.
+    const blocks = reconcileEventPauses(loadTimeBlocks(), before, next);
+    if (blocks) persistTimeBlockList(blocks);
   }, []);
   /** Den Stand aus dem Speicher übernehmen (Empfangs-Pfade schreiben dorthin). */
   const reloadEvents = useCallback(() => {
@@ -4831,21 +4838,33 @@ export function EventFormModal({
     return hits;
   }, [timeBlocks, date, endDate, startTime, duration, customDurationMinutes, spanMode, selectedInvitees.length, includeSelf]);
 
+  // „Ja, pausieren" merkt den Block nur vor; die Pause entsteht erst mit dem
+  // Speichern und hängt an DIESEM Termin (3485): wird er gelöscht oder vom Tag
+  // weggelegt, kommt der Block wieder (`block-pause.ts`). Bricht der Nutzer ab,
+  // gibt es keinen Termin — und auch keine Pause.
+  const [pausedBlockIds, setPausedBlockIds] = useState<Set<string>>(new Set());
   const handlePauseBlock = (blockId: string) => {
-    if (!timeBlocks || !onUpdateTimeBlocks) return;
+    setPausedBlockIds(prev => new Set(prev).add(blockId));
+    setDismissedTbHints(prev => new Set(prev).add(blockId));
+  };
+  // Was nach den vorgemerkten Pausen noch im Weg steht — daraus kommt „fest".
+  const blockingBlocks = overlappingBlocks.filter(({ source }) => !pausedBlockIds.has(source.id));
+
+  /** Die vorgemerkten Pausen anlegen, gebunden an den Termin `eventId`. */
+  const writePauses = (eventId: string) => {
+    if (pausedBlockIds.size === 0 || !timeBlocks || !onUpdateTimeBlocks) return;
+    // Bei einer Spanne (5.4.4) die ganzen Tage aussetzen, nicht nur den ersten —
+    // sonst stünde der Block ab dem zweiten Tag wieder quer im Termin.
+    const lastDay = isDateStr(endDate) && endDate > date ? endDate : date;
     const updated = timeBlocks.map(tb => {
-      if (tb.id !== blockId) return tb;
-      // Bei einer Spanne (5.4.4) die ganzen Tage aussetzen, nicht nur den ersten —
-      // sonst stünde der Block ab dem zweiten Tag wieder quer im Termin.
-      const lastDay = isDateStr(endDate) && endDate > date ? endDate : date;
-      const newException: TimeBlockException = { id: `exc-${Date.now()}`, startDate: date, endDate: lastDay };
+      if (!pausedBlockIds.has(tb.id)) return tb;
+      const newException: TimeBlockException = { id: `exc-${Date.now()}-${tb.id}`, startDate: date, endDate: lastDay, eventId };
       // Nach VORNE: für einen Tag gilt die erste passende Ausnahme (5.10.3).
       // Liegt der Tag schon in einer Ausnahme MIT Ersatz-Block, würde ein
       // Eintrag am Ende nichts bewirken — der Ersatz stünde weiter im Weg.
       return { ...tb, exceptions: [newException, ...(tb.exceptions ?? [])] };
     });
     onUpdateTimeBlocks(updated);
-    setDismissedTbHints(prev => new Set(prev).add(blockId));
   };
 
   const toggleInvitee = (deviceId: string) => {
@@ -4984,7 +5003,7 @@ export function EventFormModal({
     // Welle D / 1080b: bei Termin in einem Block mit Vorrang-Eigenschaft (früher
     // exklusiv 'fixed_meeting', jetzt setzbar pro Typ) — Default-Vorschlag 'fixed'.
     // Manuelle Wahl im Form überschreibt (priorityTouched-Flag).
-    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block))))
+    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && blockingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block))))
       ? 'fixed'
       : priority;
     // Entwurf VOR `onSave` abschließen: `onSave` schließt das Formular, und ein
@@ -4992,8 +5011,12 @@ export function EventFormModal({
     // Leere — der abgeschickte Text stünde beim nächsten Öffnen wieder da.
     clearTitleDraft();
     clearNoteDraft();
+    const eventId = initial?.id ?? generateId();
+    // Vor `onSave`: der Termin ist dann noch nicht in der Liste, und der
+    // Abgleich der Pausen (`commitEvents`) lässt eine neue Pause stehen.
+    writePauses(eventId);
     onSave({
-      id: initial?.id ?? generateId(),
+      id: eventId,
       title: title.trim(),
       date,
       // Spanne (5.4.4): nur festhalten, wenn sie über einen Tag hinausgeht —
@@ -5589,7 +5612,7 @@ export function EventFormModal({
 
         {/* Priority-Pille (Welle D / 1080b) — fest vs. flexibel bei Konflikt */}
         {(() => {
-          const autoFixed = !priorityTouched && overlappingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block)));
+          const autoFixed = !priorityTouched && blockingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block)));
           const effective: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
           return (
             <div className="mb-3 px-4 py-2.5 rounded-xl bg-surface border border-line">

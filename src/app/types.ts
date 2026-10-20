@@ -306,6 +306,10 @@ export interface TimeBlockException {
   // Original). Leer oder auf einen gelöschten Block zeigend → der Block fällt
   // an diesen Tagen aus wie bisher.
   substituteBlockId?: string;
+  // Set when an appointment's „Ja, pausieren" made this pause (3485): the pause
+  // follows that appointment — deleted or moved off the day, it goes again.
+  // A pause added by hand under „Urlaub / Auszeit" has none and stays.
+  eventId?: string;
 }
 
 export interface TimeBlock {
