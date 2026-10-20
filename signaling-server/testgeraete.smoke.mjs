@@ -151,6 +151,30 @@ try {
     const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, { 'x-session-token': tokens[other.id] });
     eq([r.status, (await r.json()).error], [409, 'role_taken'], 'refusal');
   });
+  // 3461et: two role devices learn each other's key over presence — without it
+  // the role's contact request waited unsealed in its outbox for good.
+  const keyOver = (ws, targetId) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('no presence_update')), 3000);
+    const onMsg = (m) => {
+      try {
+        const msg = JSON.parse(m.toString());
+        if (msg.type === 'presence_update' && msg.statuses && targetId in msg.statuses) {
+          clearTimeout(t); ws.off('message', onMsg); res(msg.keys?.[targetId] ?? null);
+        }
+      } catch {}
+    };
+    ws.on('message', onMsg);
+    ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, watchIds: [targetId] }));
+  });
+  const partnerDevice = await makeIdentity();
+  await bring(partnerDevice);
+  await check('two role devices learn each other\'s key over presence; a device without a role does not (3461et)', async () => {
+    eq((await post('/testgeraete/rolle', { role: 'grosseltern', deviceLabel: 'Mac' }, { 'x-session-token': tokens[partnerDevice.id] })).status, 200, 'partner takes grosseltern');
+    const roleWs = sockets[0];
+    const key = await keyOver(roleWs, partnerDevice.id);
+    eq(key?.x, partnerDevice.jwk.x, 'the partner\'s key comes along');
+    eq(await keyOver(roleWs, other.id), null, 'no key for a device without a role');
+  });
   const RESULT = { scenario: 'chat.text', category: 'chat', sections: ['4.41', '4.42'], ok: false, failedStep: 'partner confirms', error: 'no receipt\nafter 60 s', durationMs: 60_000, at: 1_790_000_000_000, platform: 'android', version: '0.0.61+abc' };
   await check('a role account sends a result; it is kept with its role and device', async () => {
     const r = await post('/testgeraete/ergebnis', RESULT, { 'x-session-token': tokens[role.id] });
@@ -225,7 +249,7 @@ try {
     const r = await post('/admin/testgeraete/sweep', {}, { Authorization: `Bearer ${ADMIN}` });
     eq(r.status, 200, 'status');
     const counts = await r.json();
-    eq([counts.accounts, counts.roles], [1, 1], `counts ${JSON.stringify(counts)}`);
+    eq([counts.accounts, counts.roles], [1, 2], `counts ${JSON.stringify(counts)}`);
   });
   await check('the role account is kept', async () => {
     const w = await fetch(`${dev.base}/whoami/${role.id}`);

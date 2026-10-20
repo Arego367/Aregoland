@@ -8411,12 +8411,19 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
     for (const peer of room) if (peer.readyState === 1 && leitungsKennung(peer, raumName) === zielHex) return true;
     return false;
   };
+  // 3461et: on dev two role devices are a pair (testgeraete.js) — without this
+  // reason neither learns the other's key, and the role's contact request waits
+  // unsealed in its outbox for good („kein Kontakt mit …" on every device).
+  const testRollenGrund = INSTANCE_ID === 'dev'
+    ? (ziel) => { try { return isTestRolePair(db, frager, ziel); } catch { return false; } }
+    : () => false;
   return (zielId) => {
     const ziel = String(zielId || '');
     if (!ziel) return false;
     const zielHex = deviceIdHex(ziel) || ziel;
     if (eigene.has(zielHex) || familie.has(zielHex)) return true;
     if (paarRaumGrund(ziel)) return true;
+    if (testRollenGrund(ziel)) return true;
     return hausGrund(ziel, raeume && typeof raeume === 'object' ? raeume[ziel] : null);
   };
 }
