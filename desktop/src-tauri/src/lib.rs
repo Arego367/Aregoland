@@ -571,7 +571,21 @@ fn set_world(app: tauri::AppHandle, world: String, copy: Option<String>) -> Resu
         return Ok(());
     }
     shell_world::save(&root, to)?;
+    #[cfg(desktop)]
     app.restart();
+    // 3461ef: a phone goes over in place — Android does not come back from `restart`.
+    #[cfg(mobile)]
+    {
+        shell_world::switch_to(to);
+        let target = match to {
+            shell_world::World::Test => Some(shell_world::TEST_START_URL.to_string()),
+            shell_world::World::Live => shell_world::bundle_start(),
+        };
+        if let (Some(window), Some(url)) = (app.get_webview_window("main"), target.and_then(|t| t.parse::<tauri::Url>().ok())) {
+            window.navigate(url).map_err(|e| format!("navigate: {e}"))?;
+        }
+        Ok(())
+    }
 }
 
 fn resolve_app_store_key(app: &tauri::AppHandle, key: &str) -> Result<PathBuf, String> {
@@ -954,6 +968,26 @@ pub fn run() {
                 let _ = ota_downloader::check_and_stage(&handle).await;
             });
             Ok(())
+        })
+        // 3461ef: every page that starts to load is checked against this start's
+        // world — on Android the setup's navigation to dev did not hold.
+        .on_page_load(|webview, payload| {
+            if payload.event() != tauri::webview::PageLoadEvent::Started {
+                return;
+            }
+            let url = payload.url();
+            let is_test = shell_world::is_test_url(url.scheme(), url.host_str(), url.port());
+            if !is_test {
+                shell_world::note_bundle_page(url.scheme(), url.host_str());
+            }
+            let bundle = shell_world::bundle_start();
+            if let Some(target) = shell_world::page_target(shell_world::current(), is_test, bundle.as_deref()) {
+                if shell_world::take_correction() {
+                    if let Ok(target) = target.parse::<tauri::Url>() {
+                        let _ = webview.navigate(target);
+                    }
+                }
+            }
         })
         .invoke_handler({
             let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
