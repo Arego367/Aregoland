@@ -29,6 +29,6 @@ for ($i = 0; $i -lt 20; $i++) {
 	$jetzt = Zustand
 	if (($was -eq 'off' -and "$jetzt" -ne '2' -and "$jetzt" -ne 'none') -or ($was -eq 'on' -and "$jetzt" -eq '2')) { break }
 }
-"after: State=$(Zustand) (wanted $was: $(if ($was -eq 'on') { '2' } else { 'not 2' }))"
+"after: State=$(Zustand) (wanted ${was}: $(if ($was -eq 'on') { '2' } else { 'not 2' }))"
 $z = "$(Zustand)"
 if (($was -eq 'off' -and $z -ne '2' -and $z -ne 'none') -or ($was -eq 'on' -and $z -eq '2')) { exit 0 } else { exit 1 }
