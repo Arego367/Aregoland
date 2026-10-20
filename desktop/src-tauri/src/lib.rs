@@ -37,6 +37,8 @@ mod b64;
 mod background;
 #[cfg(target_os = "linux")]
 mod linux_webrtc;
+#[cfg(target_os = "windows")]
+mod windows_media;
 mod ota_assets;
 mod ota_downloader;
 mod regal_stream;
@@ -937,6 +939,9 @@ pub fn run() {
             // 3425: WebRTC on, before the first page is made (linux_webrtc.rs).
             #[cfg(target_os = "linux")]
             linux_webrtc::enable(app);
+            // 3483: camera and microphone for the shell's own page (windows_media.rs).
+            #[cfg(target_os = "windows")]
+            windows_media::enable(app);
             // 3461y: the test world shows dev's page instead of the bundle. Until it
             // stands, the bundle's page gets no command (`shell_world::admit`).
             if world == shell_world::World::Test {

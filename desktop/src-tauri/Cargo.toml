@@ -69,5 +69,11 @@ tauri-plugin-process = "2"
 # camera/microphone request.
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
 
+[target.'cfg(target_os = "windows")'.dependencies]
+# 3483: camera and microphone in the Windows shell (src/windows_media.rs). No
+# new crate — the same WebView2 binding wry already builds against
+# (Cargo.lock), named here so the shell can answer the permission request.
+webview2-com = "0.38"
+
 [features]
 custom-protocol = ["tauri/custom-protocol"]
