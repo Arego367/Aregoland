@@ -48,7 +48,16 @@ function answerCall(chatId: string): void {
  */
 export type OwnCall = 'announcing' | 'calling' | null;
 let ownCall: OwnCall = null;
-export function setOwnCall(phase: OwnCall): void { ownCall = phase; }
+let ownTarget: string | null = null;
+/**
+ * `announcing` only while the device waits for its partner's answer — not
+ * while it waits to ask again, or devices asking each other in a ring would
+ * all stay busy until each gave up.
+ */
+export function setOwnCall(phase: OwnCall, target: string | null = null): void {
+  ownCall = phase;
+  ownTarget = phase ? target : null;
+}
 
 /** Is another partner's call announced to this device and still due? */
 export function armedForIncomingCall(now = Date.now()): boolean {
@@ -58,11 +67,14 @@ export function armedForIncomingCall(now = Date.now()): boolean {
 
 /**
  * Must the announcement of `from` be answered „busy“? Yes while this device
- * calls, while another partner's call is due here, and while both announce at
- * once — then the lower device id calls first and the other waits its turn.
+ * calls, while another partner's call is due here, and while it waits for the
+ * answer to its own announcement — except when that went to `from` itself:
+ * both announced at once, then the lower device id calls first and the other
+ * takes the call.
  */
 export function callBusy(o: {
   own: OwnCall;
+  target: string | null;
   myId: string;
   from: string;
   armed: Iterable<[string, { until: number }]>;
@@ -70,7 +82,8 @@ export function callBusy(o: {
 }): boolean {
   if (o.own === 'calling') return true;
   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
-  return o.own === 'announcing' && o.myId < o.from;
+  if (o.own !== 'announcing') return false;
+  return o.target !== o.from || o.myId < o.from;
 }
 
 /** The receipt that says „busy, ask again later“. */
@@ -110,7 +123,7 @@ async function answerTexts(): Promise<void> {
       answered.add(t.nonce);
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, myId, from: peer, armed: expectedCalls, now: Date.now() })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now() })) {
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
           continue;
         }

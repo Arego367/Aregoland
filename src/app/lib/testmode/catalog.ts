@@ -249,23 +249,25 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
       // The partner arms itself when it reads this (partner-half.ts); its receipt says it is armed.
       // 3483: a partner busy with a call of its own says so (`<nonce>b`), and so does
       // this device while another partner's call is due here — then it asks again later.
-      setOwnCall('announcing');
       try {
         await ctx.step('announce', async () => {
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
           for (;;) {
             if (!armedForIncomingCall()) {
               const nonce = newNonce();
+              setOwnCall('announcing', p.deviceId);
               await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
               await waitFor(() => hasReceipt(p.deviceId, nonce) || hasReceipt(p.deviceId, busyNonce(nonce)),
                 CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
-              if (hasReceipt(p.deviceId, nonce)) return;
+              // Took the partner's call meanwhile (it announced to us first): ours waits.
+              if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
+              setOwnCall(null);
             }
             if (Date.now() > giveUp) throw new Error(`${p.role} oder dieses Gerät war ${Math.round(CALL_BUSY_WAIT_MS / 60_000)} min lang selbst im Anruf`);
             await pause(15_000 + Math.random() * 30_000, ctx.signal);
           }
         });
-        setOwnCall('calling');
+        setOwnCall('calling', p.deviceId);
         const since = Date.now();
         let rejected = false;
         const onRejected = () => { rejected = true; };
