@@ -4,7 +4,7 @@ import { clampSentAt, lastShownAt } from "@/app/lib/message-time";
 import { acceptGroupAvatar, acceptGroupName } from "@/app/lib/group-avatar";
 import { listenEarly } from "@/app/lib/early-events";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
-import { ownNameTo } from "@/app/lib/own-name-gate";
+import { momentWithOwnNameGated, ownNameTo } from "@/app/lib/own-name-gate";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
@@ -2699,7 +2699,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         momentMediaAnswered.set(key, Date.now());
         await resendFromQueue(
           { kind: 'group-moment', roomId, receipt: null, unackedBefore: null, via: 'delta' },
-          (room) => manager.sendMoment(room, wire, null),
+          (room) => manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), null), // 3005ai
         );
       })().catch((err) => console.warn('[p2p] moment media answer failed', err));
     });

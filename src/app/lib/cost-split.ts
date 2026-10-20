@@ -21,6 +21,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { costItemWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
 import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalKey, type LocalPlacement } from "@/app/lib/local-store";
 import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -638,7 +639,9 @@ export function announceCostItem(kind: CostItemKind, item: Expense | Settlement 
   mirrorCostItem(kind, item);
   if (typeof window === "undefined") return;
   try {
-    window.dispatchEvent(new CustomEvent("aregoland-send-cost-item", { detail: { kind, item, recipientDeviceIds } }));
+    // 3005ai: a settlement goes on via its creditor's confirmation — the whole-list rule.
+    const wire = costItemWithOwnNameGated(item, groupAudience(loadGroupMembers(item.groupId).map((m) => m.deviceId), recipientDeviceIds));
+    window.dispatchEvent(new CustomEvent("aregoland-send-cost-item", { detail: { kind, item: wire, recipientDeviceIds } }));
   } catch { /* noop */ }
 }
 

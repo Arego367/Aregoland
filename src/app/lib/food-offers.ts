@@ -23,6 +23,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { foodOfferWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
 import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -385,7 +386,9 @@ export function announceFoodOffer(offer: FoodOffer | null, recipientDeviceIds: s
   mirrorFoodOffer(offer);
   if (typeof window === "undefined") return;
   try {
-    window.dispatchEvent(new CustomEvent(FOOD_SEND_EVENT, { detail: { offer, recipientDeviceIds } }));
+    // 3005ai: the offer goes on from member to member — the whole-list rule.
+    const wire = foodOfferWithOwnNameGated(offer, groupAudience(loadGroupMembers(offer.groupId).map((m) => m.deviceId), recipientDeviceIds));
+    window.dispatchEvent(new CustomEvent(FOOD_SEND_EVENT, { detail: { offer: wire, recipientDeviceIds } }));
   } catch { /* noop */ }
 }
 

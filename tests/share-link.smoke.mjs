@@ -51,7 +51,9 @@ for (const kind of ["qr", "invite", "theme"]) {
 const qr = readFileSync("src/app/components/QRCodeScreen.tsx", "utf8");
 ok(/const shareUrl = shareLinkUrl\("qr", shareEncoded\);/.test(qr), "L2 the contact card is shared through shareLinkUrl");
 const spaces = readFileSync("src/app/components/SpacesScreen.tsx", "utf8");
-ok(/url: shareLinkUrl\('invite', inviteEncoded\)/.test(spaces), "L2 the house invitation is shared through shareLinkUrl");
+// 3397f: the link is built once and used for both the share sheet and the clipboard fallback.
+ok(/const inviteUrl = shareLinkUrl\('invite', inviteEncoded\);/.test(spaces) && /url: inviteUrl/.test(spaces) && /clipboard\.writeText\(inviteUrl\)/.test(spaces),
+  "L2 the house invitation is shared (and copied) through shareLinkUrl");
 const { buildThemeShareUrl } = await import("../src/app/lib/theme.ts");
 const themeUrl = new URL(buildThemeShareUrl({ mode: "dark" }));
 ok(themeUrl.origin === "https://app.aregoland.eu" && /^AT1\d{10}$/.test(themeUrl.searchParams.get("theme") ?? ""), "L2 the theme link (driven) names the app host");

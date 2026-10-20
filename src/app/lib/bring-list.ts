@@ -17,6 +17,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { bringListWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
 import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -398,7 +399,9 @@ export function announceBringList(list: BringList | null, recipientDeviceIds: st
   mirrorBringList(list);
   if (typeof window === "undefined") return;
   try {
-    window.dispatchEvent(new CustomEvent("aregoland-send-bring-list", { detail: { list, recipientDeviceIds } }));
+    // 3005ai: the list goes on from member to member — the whole-list rule.
+    const wire = bringListWithOwnNameGated(list, groupAudience(loadGroupMembers(list.groupId).map((m) => m.deviceId), recipientDeviceIds));
+    window.dispatchEvent(new CustomEvent("aregoland-send-bring-list", { detail: { list: wire, recipientDeviceIds } }));
   } catch { /* noop */ }
 }
 

@@ -4355,7 +4355,8 @@ function PollCard({ poll, myDeviceId, ownDeviceIds, myName, onAnnounce, readOnly
       {showVoters && (
         <ul className="mt-1 space-y-1">
           {poll.options.map((o) => {
-            const names = optionVoterNames(poll, o.id);
+            // 3005ai: a vote may come without its voter's name — resolved here.
+            const names = optionVoterNames(poll, o.id, (id) => resolveMemberName(id, myDeviceId));
             if (names.length === 0) return null;
             return (
               <li key={o.id} className="text-[11px] text-fg-muted">

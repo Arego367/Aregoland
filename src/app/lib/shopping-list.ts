@@ -65,6 +65,7 @@ import { cookingShopsIngredients } from "@/app/lib/day-layout";
 import { loadIdentity } from "@/app/auth/identity";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
+import { shoppingPayloadWithOwnNameGated } from "@/app/lib/own-name-gate";
 import { readIdentityKeys } from "@/app/lib/identities/keys";
 import {
   definePot,
@@ -928,7 +929,12 @@ function announceShoppingListTo(recipientDeviceIds: string[], silent = false, sc
     window.dispatchEvent(
       new CustomEvent(SHOPPING_SEND_EVENT, {
         // `fromDeviceId`: the list goes out as its own identity (3301 H5c).
-        detail: { payload: buildShoppingPayload(scope), recipientDeviceIds: recipients, fromDeviceId: me, ...(silent ? { silent: true } : {}) },
+        // 3005ai: the roster spreads itself to every member — my row and my
+        // „gekauft" marks carry my name only if every member may see it.
+        detail: {
+          payload: shoppingPayloadWithOwnNameGated(buildShoppingPayload(scope), [...recipients, ...activeMembers(scope).map((m) => m.deviceId)]),
+          recipientDeviceIds: recipients, fromDeviceId: me, ...(silent ? { silent: true } : {}),
+        },
       }),
     );
   } catch {

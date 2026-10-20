@@ -5,7 +5,7 @@
 //      from the profile's device over the profile's room; the page's Haus as
 //      the page.
 //   2. The receivers answer as the Haus identity (booking, absence, room-task
-//      acceptance, attachment signature) — never `loadIdentity()`.
+//      acceptance, attachment storage gate and relay) — never `loadIdentity()`.
 //   3. Alltag lists the room tasks assigned to the profile in its Haus.
 //
 // Runs as:  npx tsx tests/haus-relay-identity.smoke.mjs
@@ -89,8 +89,18 @@ for (const [label, space, me] of [["profile-bound", "space-P", P.deviceId], ["pa
 const src = (f) => readFileSync(`src/app/lib/${f}`, "utf8");
 ok(/handleBookingRelay\(msg: BookingRelayMessage[^)]*\): Promise<void> \{\n\s*const identity = hausIdentity\(msg\.spaceId\);/.test(src("booking-sync.ts")), "2: booking answers as the Haus identity");
 ok(/handleAbsenceRelay\(msg: AbsenceRelayMessage[^)]*\): Promise<void> \{\n\s*const identity = hausIdentity\(msg\.spaceId\);/.test(src("absence-sync.ts")) && !src("absence-sync.ts").includes("loadIdentity()"), "2: absence too, everywhere");
-ok(/const me = hausIdentity\(spaceId\);/.test(src("room-task-pending.ts")) && /const identity = ownIdentityForDevice\(deviceId\);/.test(src("room-task-attachments.ts")),
-  "2: room-task acceptance and attachment signatures as the Haus identity");
+// 3475a: the signed platform route of attachments is gone — nothing in
+// room-task-attachments signs any more; attachments go client-direct, where the
+// Haus identity is "self" at the storage gate and the relay's own id.
+const rc = await import("../src/app/lib/space-room-cloud.ts");
+const att = src("room-task-attachments.ts");
+ok(/const me = hausIdentity\(spaceId\);/.test(src("room-task-pending.ts"))
+  && !/loadIdentity\(|signData\(|getSigningKey\(/.test(att)
+  && /function myDeviceId\(spaceId: string\): string \{\n\s*return hausDeviceId\(spaceId\) \?\? '';/.test(src("space-cloud-relay.ts"))
+  && rc.evaluateRoomCloudAccess("space-P", null, "upload", P.deviceId).reason === "self"
+  && rc.evaluateRoomCloudAccess("space-P", null, "upload", K.deviceId).reason !== "self"
+  && rc.evaluateRoomCloudAccess("space-M", null, "upload", K.deviceId).reason === "self",
+  "2: room-task acceptance and attachments as the Haus identity");
 
 // ── 3. ───────────────────────────────────────────────────────────────────────
 const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");

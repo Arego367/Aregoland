@@ -20,6 +20,10 @@
 //      member row, my call-off), status packets, calendar invite/RSVP/counter,
 //      history restore ask; behaviour where a function can be driven, source
 //      wiring where the send sits in a component or hook
+//   11)–14) 3005ai: Kreis areas (poll, pinboard, „Wer bringt was", „Essen",
+//      costs) and the shopping list by the whole-list rule; moments, hearts,
+//      comments, removals and meal suggestions per recipient; Häuser (posts,
+//      comments, chat, founder name to applicants and in invite codes)
 //
 // Runs as:  npx tsx tests/group-own-name-gate.smoke.mjs
 
@@ -273,6 +277,171 @@ console.log("── 10) the sends inside components/hooks are wired to the gate 
   ok("delta rebuilders: task/list invite gated, status/item status per peer [core]",
     /sendTaskInvite\(raum, taskInviteWithOwnNameGated\(/.test(ti) && /sendTaskListInvite\(raum, taskListInviteWithOwnNameGated\(/.test(ti)
       && (ti.match(/name: ownNameTo\(ownShareableNameAs\(me\.deviceId\), \[peerDeviceId\], me\.deviceId\)/g) ?? []).length === 2);
+}
+
+// ── 3005ai: Kreis area content, moments, meal suggestions, Häuser ─────────
+const {
+  groupAudience, pollWithOwnNameGated, momentWithOwnNameGated, momentCommentWithOwnNameGated, momentRevokeWithOwnNameGated,
+  shoppingPayloadWithOwnNameGated, ownNameToHaus, ownNameToNewContacts,
+} = await import("../src/app/lib/own-name-gate.ts");
+const { announcePoll, optionVoterNames } = await import("../src/app/lib/poll.ts");
+const { announcePinboardEntry } = await import("../src/app/lib/pinboard.ts");
+const { announceBringList } = await import("../src/app/lib/bring-list.ts");
+const { announceFoodOffer } = await import("../src/app/lib/food-offers.ts");
+const { announceCostItem } = await import("../src/app/lib/cost-split.ts");
+
+/** What an announce* hands the outbox (the event's detail), by event type. */
+function captureEvent(type) {
+  const got = [];
+  const fn = (ev) => got.push(ev.detail);
+  addEventListener(type, fn);
+  return { got, stop: () => removeEventListener(type, fn) };
+}
+const G2 = "group-nur-familie";
+function seedFamilyGroup() {
+  saveGroupMeta({ id: G2, name: "Familie", createdAt: now });
+  saveGroupMembers(G2, [{ deviceId: ME, displayName: "Aras", role: "owner" }, { deviceId: FAMILY, displayName: "Fam" }]);
+}
+
+console.log("── 11) Kreis areas: the whole-list rule over the group's members ──");
+{
+  seedWorld("custom", ["family"]);
+  seedFamilyGroup();
+  const poll = (groupId) => ({ id: `p-${groupId}`, groupId, question: "Wann?", options: [{ id: "a", label: "Mo" }], multi: false, createdBy: FAMILY,
+    createdAt: now, updatedAt: now, votes: [
+      { voterDeviceId: ME, voterName: "Aras", optionIds: ["a"], updatedAt: now },
+      { voterDeviceId: FAMILY, voterName: "Fam", optionIds: ["a"], updatedAt: now },
+    ] });
+  const c = captureEvent("aregoland-send-poll");
+  const mixed = poll(G);
+  announcePoll(mixed, [FAMILY, WORK]);
+  announcePoll(poll(G2), [FAMILY]);
+  c.stop();
+  const vote = (d, id) => d?.poll.votes.find((v) => v.voterDeviceId === id)?.voterName;
+  ok("poll in a group with a work member: my vote goes without my name [core]", vote(c.got[0], ME) === "");
+  ok("… also to the family member — he passes the poll on to all", c.got[0]?.recipientDeviceIds.includes(FAMILY));
+  ok("… the other member's vote keeps his name", vote(c.got[0], FAMILY) === "Fam");
+  ok("… what is stored here stays (the wire copy only)", mixed.votes[0].voterName === "Aras");
+  ok("poll in a family-only group keeps my name", vote(c.got[1], ME) === "Aras");
+  ok("members unknown here: the recipients decide", groupAudience([], [WORK]).join() === WORK && groupAudience([FAMILY], [WORK]).join() === FAMILY);
+
+  const pin = captureEvent("aregoland-send-pinboard");
+  announcePinboardEntry({ id: "e1", groupId: G, authorDeviceId: ME, authorName: "Aras", text: "Hallo", order: 1, createdAt: now, updatedAt: now }, [FAMILY, WORK]);
+  announcePinboardEntry({ id: "e2", groupId: G, authorDeviceId: FAMILY, authorName: "Fam", text: "Hi", order: 2, createdAt: now, updatedAt: now }, [FAMILY, WORK]);
+  pin.stop();
+  ok("pinboard: my entry without my name [core]", pin.got[0]?.entry.authorName === "");
+  ok("pinboard: another member's entry untouched", pin.got[1]?.entry.authorName === "Fam");
+
+  const bring = captureEvent("aregoland-send-bring-list");
+  announceBringList({ id: "b1", groupId: G, title: "Grillen", titleUpdatedAt: now, createdBy: FAMILY, createdAt: now, items: [
+    { id: "i1", label: "Salat", claimedByDeviceId: ME, claimedByName: "Aras", updatedAt: now },
+    { id: "i2", label: "Brot", claimedByDeviceId: FAMILY, claimedByName: "Fam", updatedAt: now },
+  ] }, [FAMILY, WORK]);
+  bring.stop();
+  ok("bring list: my claim without my name, the other's kept [core]",
+    bring.got[0]?.list.items[0].claimedByName === "" && bring.got[0]?.list.items[1].claimedByName === "Fam");
+
+  const food = captureEvent("aregoland-send-food-offer");
+  announceFoodOffer({ id: "f1", groupId: G, title: "Suppe", contentUpdatedAt: now, cookDeviceId: ME, cookName: "Aras", cookUpdatedAt: now,
+    eaters: [{ deviceId: ME, name: "Aras", on: true, updatedAt: now }, { deviceId: FAMILY, name: "Fam", on: true, updatedAt: now }],
+    createdBy: ME, createdByName: "Aras", createdAt: now }, [FAMILY, WORK]);
+  food.stop();
+  const f = food.got[0]?.offer;
+  ok("Essen: my name as author, cook and eater held back [core]", f?.createdByName === "" && f?.cookName === "" && f?.eaters[0].name === "" && f?.eaters[1].name === "Fam");
+
+  const cost = captureEvent("aregoland-send-cost-item");
+  announceCostItem("expense", { id: "x1", groupId: G, note: "Pizza", amountCents: 3000, payerDeviceId: ME, payerName: "Aras",
+    participants: [{ deviceId: ME, name: "Aras" }, { deviceId: FAMILY, name: "Fam" }], splitMode: "equal", createdBy: ME, createdAt: now, updatedAt: now }, [FAMILY, WORK]);
+  announceCostItem("settlement", { id: "s1", groupId: G, fromDeviceId: ME, fromName: "Aras", toDeviceId: FAMILY, toName: "Fam",
+    amountCents: 1500, status: "claimed", createdBy: ME, createdAt: now, updatedAt: now }, [FAMILY, WORK]);
+  cost.stop();
+  const [ex, st] = cost.got.map((d) => d.item);
+  ok("costs: my name as payer and participant held back [core]", ex?.payerName === "" && ex?.participants[0].name === "" && ex?.participants[1].name === "Fam");
+  ok("costs: my name as debtor held back, the creditor's kept [core]", st?.fromName === "" && st?.toName === "Fam" && st?.amountCents === 1500);
+
+  seedWorld("all", []);
+  const all = captureEvent("aregoland-send-poll");
+  announcePoll(poll(G), [FAMILY, WORK]);
+  all.stop();
+  ok("\"all\": my vote keeps my name", vote(all.got[0], ME) === "Aras");
+
+  // Receive side: a vote without a name is shown resolved, not as a blank.
+  const shown = optionVoterNames({ ...poll(G), votes: [{ voterDeviceId: WORK, voterName: "", optionIds: ["a"], updatedAt: now }] }, "a", () => "Kollege");
+  ok("receiver: a nameless vote is resolved for „wer hat gestimmt\"", shown.join() === "Kollege");
+  ok("the poll card hands that resolver in", src("components/KreisScreen.tsx").includes("optionVoterNames(poll, o.id, (id) => resolveMemberName(id, myDeviceId))"));
+}
+
+console.log("── 12) shopping list: the roster spreads itself ──");
+{
+  seedWorld("custom", ["family"]);
+  const payload = {
+    items: [{ id: "m1", key: "milch", name: "Milch", origin: "manual", updatedAt: now, boughtBy: [
+      { deviceId: ME, name: "Aras", at: now, bought: true }, { deviceId: FAMILY, name: "Fam", at: now, bought: true }] }],
+    members: [{ deviceId: ME, name: "Aras", updatedAt: now }, { deviceId: FAMILY, name: "Fam", updatedAt: now }, { deviceId: WORK, name: "Arbeit", updatedAt: now }],
+  };
+  const out = shoppingPayloadWithOwnNameGated(payload, [FAMILY, WORK]);
+  ok("a list with a work member: my roster row without my name [core]", out.members[0].name === "" && out.members[1].name === "Fam");
+  ok("… my „gekauft\" mark without it, the other's kept [core]", out.items[0].boughtBy[0].name === "" && out.items[0].boughtBy[1].name === "Fam");
+  ok("… stored list untouched", payload.members[0].name === "Aras" && payload.items[0].boughtBy[0].name === "Aras");
+  ok("a family-only list keeps it", shoppingPayloadWithOwnNameGated(payload, [FAMILY]) === payload);
+  ok("announce sends the gated payload over the active members [core]",
+    /payload: shoppingPayloadWithOwnNameGated\(buildShoppingPayload\(scope\), \[\.\.\.recipients, \.\.\.activeMembers\(scope\)\.map\(\(m\) => m\.deviceId\)\]\)/.test(src("lib/shopping-list.ts")));
+}
+
+console.log("── 13) moments: per recipient ──");
+{
+  seedWorld("custom", ["family"]);
+  const moment = { id: "m1", authorDeviceId: ME, authorName: "Aras", text: "Sonne", createdAt: now, updatedAt: now, groupId: G,
+    recipients: [{ deviceId: FAMILY, name: "Fam" }, { deviceId: WORK, name: "Arbeit" }],
+    hearts: [{ deviceId: ME, name: "Aras", at: now }], comments: [{ id: "c1", authorDeviceId: ME, authorName: "Aras", text: "schön", createdAt: now }] };
+  const toFam = momentWithOwnNameGated(moment, [FAMILY], ME);
+  const toWork = momentWithOwnNameGated(moment, [WORK], ME);
+  ok("moment to the family member carries my name", toFam === moment);
+  ok("moment to the work member: no author name [core]", toWork.authorName === "" && toWork.text === "Sonne");
+  ok("… my heart and my comment in it without my name [core]", toWork.hearts[0].name === "" && toWork.comments[0].authorName === "" && toWork.comments[0].text === "schön");
+  ok("… the stored moment stays", moment.authorName === "Aras" && moment.hearts[0].name === "Aras");
+  const react = { _t: "moment_react", momentId: "m1", deviceId: ME, name: "Aras", on: true, at: now };
+  ok("heart to the work member without my name [core]", withOwnNameField(react, "name", [WORK], ME).name === "" && withOwnNameField(react, "name", [FAMILY], ME).name === "Aras");
+  const comment = { _t: "moment_comment", momentId: "m1", comment: { id: "c2", authorDeviceId: ME, authorName: "Aras", text: "ja", createdAt: now } };
+  ok("comment to the work member without my name [core]", momentCommentWithOwnNameGated(comment, [WORK]).comment.authorName === ""
+    && momentCommentWithOwnNameGated(comment, [FAMILY]).comment.authorName === "Aras");
+  const revoke = { _t: "moment_revoke", momentId: "m9", authorDeviceId: FAMILY, deletedAt: now, removedBy: { name: "Aras" } };
+  const rv = momentRevokeWithOwnNameGated(revoke, [WORK], ME);
+  ok("moderator's removal to the work member: still a removal, without my name [core]", !!rv.removedBy && rv.removedBy.name === "");
+
+  const o = src("hooks/use-calendar-sync-outbox.ts");
+  ok("outbox: moment post sent and parked per recipient [core]",
+    o.includes("manager.sendMoment(t.room, momentWithOwnNameGated(wire, [t.deviceId], myDeviceId), ack, small)")
+      && o.includes("moment: momentWithOwnNameGated(detail.moment, [t.deviceId], myDeviceId) }"));
+  ok("outbox: heart, comment, removal sent and parked per recipient [core]",
+    (o.match(/withOwnNameField\(detail\.msg, 'name', \[t\.deviceId\], detail\.msg\.deviceId\)/g) ?? []).length === 2
+      && (o.match(/momentCommentWithOwnNameGated\(detail\.msg, \[t\.deviceId\]\)/g) ?? []).length === 2
+      && (o.match(/momentRevokeWithOwnNameGated\(detail\.msg, \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 2);
+  ok("outbox: meal suggestion sent and parked per recipient [core]",
+    (o.match(/withOwnNameField\(detail\.suggestion, 'fromName', \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 2);
+  ok("moment medium answered to an ask: per recipient [core]",
+    src("hooks/use-p2p-handlers.ts").includes("manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), null)"));
+}
+
+console.log("── 14) Häuser: posts, comments, chat, founder name ──");
+{
+  seedWorld("custom", ["family"]);
+  ok("Haus with a member who may not see it: no name [core]", ownNameToHaus("Aras", [{ deviceId: FAMILY }, { deviceId: WORK }], ME) === "");
+  ok("Haus whose members all may see it: the name", ownNameToHaus("Aras", [{ deviceId: ME }, { deviceId: FAMILY }], ME) === "Aras");
+  ok("Haus with a stranger: the new-contact categories decide („Freunde\" not open)", ownNameToHaus("Aras", [{ deviceId: "ffffffffffff" }], ME) === "");
+  ok("invite code to whoever holds it: no name while new contacts may not see it [core]", ownNameToNewContacts("Aras", ME) === "");
+  seedWorld("custom", ["friends"]);
+  ok("… with „Freunde\" open the code carries it", ownNameToNewContacts("Aras", ME) === "Aras" && ownNameToHaus("Aras", [{ deviceId: "ffffffffffff" }], ME) === "Aras");
+
+  const sp = src("components/SpacesScreen.tsx");
+  ok("all eight Haus sends of authorName go through the gate [core]",
+    (sp.match(/authorName: ownHausName\(\),/g) ?? []).length === 8 && !/authorName: ownShareableName\(\)/.test(sp)
+      && /const ownHausName = \(\): ShareableName =>\s*identity \? ownNameToHaus\(ownShareableNameAs\(identity\.deviceId\), selectedSpace\?\.members, identity\.deviceId\) : NO_NAME;/.test(sp));
+  ok("founder name to the applicant (approve, sealed): per recipient [core]",
+    sp.includes("gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [req.user_id], identity.deviceId),")
+      && src("lib/space-join-approve.ts").includes("gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [reqUserId], identity.deviceId),"));
+  ok("founder name in the invite code's sealed content: new-contact rule [core]",
+    sp.includes("inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk)"));
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

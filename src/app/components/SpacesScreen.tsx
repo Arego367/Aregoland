@@ -4,7 +4,8 @@ import { findIdentityContact, removeIdentityContact } from '@/app/lib/identities
 import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities/haus-identity";
 import { roleLabel } from "@/app/lib/space-access-notify";
 import { houseCloudRights } from "@/app/lib/house-cloud-rights";
-import { NO_NAME, wireName } from "@/app/lib/shareable-name";
+import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { ownNameTo, ownNameToHaus, ownNameToNewContacts } from "@/app/lib/own-name-gate";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
@@ -1084,6 +1085,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskFloorSeenBump, setFskFloorSeenBump] = useState(0);
   // 3301 (H1): me in the OPEN Haus (its profile when bound, else the page's identity).
   const identity = useMemo(() => meIn(selectedSpace?.id), [meIn, selectedSpace?.id]);
+  // 3005ai (card 4, 2943t #2): my name on what goes to the whole open Haus —
+  // posts, comments, chat messages. A profile's nickname passes; the page's
+  // name only if every member may see „Persönliche Daten".
+  const ownHausName = (): ShareableName =>
+    identity ? ownNameToHaus(ownShareableNameAs(identity.deviceId), selectedSpace?.members, identity.deviceId) : NO_NAME;
 
   // Haus-Look (0.1.54 / 6.86): gilt, solange die Haus-Ansicht offen ist — und
   // damit für alles darunter (Übersicht, Räume, Chats, Aufgaben). Verlassen,
@@ -5253,7 +5259,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const rolePost: SpacePost = {
       id: createSpaceItemId("post"),
       authorId: identity.deviceId,
-      authorName: ownShareableName(),
+      authorName: ownHausName(),
       authorRole: (selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest") as SpaceRole,
       title: t('spaces.roleChangedTitle'),
       // Der Beitrag reist an alle im Haus: Sende-Fassung, nie mein Spitzname (0.1.60).
@@ -6075,7 +6081,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // und entsiegelt damit. (Identisches Muster wie der 6-Zeichen-Kurzcode 366x.)
       // 2957ac: and this device's public identity key, so the joiner can seal
       // its name and AL-ID for the inviter (`inviteSealedContent`).
-      const sealedContent = inviteSealedContent(space.name, ownShareableName(), identity.publicKeyJwk);
+      // 3005ai: whoever holds the code is nobody I know yet — the new-contact rule.
+      const sealedContent = inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk);
       // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
       // losläuft — der Code steht bewusst nicht im Signier-String, sonst
       // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen
@@ -6180,7 +6187,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const post: SpacePost = {
       id: createSpaceItemId("post"),
       authorId: identity.deviceId,
-      authorName: ownShareableName(),
+      authorName: ownHausName(),
       authorRole: myRole,
       title: postTitle.trim(),
       text: postText.trim(),
@@ -6290,7 +6297,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const comment: SpaceComment = {
       id: createSpaceItemId("cmt"),
       authorId: identity.deviceId,
-      authorName: ownShareableName(),
+      authorName: ownHausName(),
       text,
       createdAt: new Date().toISOString(),
     };
@@ -6364,7 +6371,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const post: SpacePost = {
       id: createSpaceItemId("post"),
       authorId: identity.deviceId,
-      authorName: ownShareableName(),
+      authorName: ownHausName(),
       authorRole: myRole,
       title: input.title.trim(),
       text: input.description.trim(),
@@ -8249,7 +8256,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       channelId: openChannel.id,
       authorId: identity.deviceId,
-      authorName: ownShareableName(),
+      authorName: ownHausName(),
       text: chatInput.trim(),
       timestamp: new Date().toISOString(),
       type: "text",
@@ -8420,7 +8427,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           id: msgId,
           channelId: openChannel.id,
           authorId: identity.deviceId,
-          authorName: ownShareableName(),
+          authorName: ownHausName(),
           text: "",
           timestamp: new Date().toISOString(),
           type,
@@ -8467,7 +8474,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         id: msgId,
         channelId: openChannel.id,
         authorId: identity.deviceId,
-        authorName: ownShareableName(),
+        authorName: ownHausName(),
         text: "",
         timestamp: new Date().toISOString(),
         type,
@@ -8560,7 +8567,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             channelId: openChannel.id,
             authorId: identity.deviceId,
-            authorName: ownShareableName(),
+            authorName: ownHausName(),
             text: "",
             timestamp: new Date().toISOString(),
             type: "audio",
@@ -13594,7 +13601,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     space_name: selectedSpace.name,
                                     space_template: selectedSpace.template,
                                     space_description: selectedSpace.description || undefined,
-                                    gruender_name: ownShareableName(),
+                                    // 3005ai: sealed for the applicant, a stranger until now.
+                                    gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [req.user_id], identity.deviceId),
                                   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   // The server refused (e.g. a banned applicant) or
                                   // the answer did not go out: say so, and leave the

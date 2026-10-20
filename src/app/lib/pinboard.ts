@@ -14,6 +14,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { groupAudience, pinboardEntryWithOwnNameGated } from "@/app/lib/own-name-gate";
 import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -344,7 +345,9 @@ export function announcePinboardEntry(entry: PinboardEntry | null, recipientDevi
   mirrorPinboardEntry(entry);
   if (typeof window === "undefined") return;
   try {
-    window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry, recipientDeviceIds } }));
+    // 3005ai: the members' copy carries my name only if every member may see it.
+    const wire = pinboardEntryWithOwnNameGated(entry, groupAudience(loadGroupMembers(entry.groupId).map((m) => m.deviceId), recipientDeviceIds));
+    window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry: wire, recipientDeviceIds } }));
   } catch { /* noop */ }
 }
 

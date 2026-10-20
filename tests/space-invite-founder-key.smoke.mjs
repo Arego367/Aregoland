@@ -117,7 +117,8 @@ saveAlId("AL-1234X");
 {
   const src = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8")
     .replace(/\/\/.*$/gm, "");
-  ok(/const sealedContent = inviteSealedContent\(space\.name, ownShareableName\(\), identity\.publicKeyJwk\)/.test(src),
+  // 3005ai: the founder name in it follows the new-contact rule (group-own-name-gate §14).
+  ok(/const sealedContent = inviteSealedContent\(space\.name, ownNameToNewContacts\(ownShareableNameAs\(identity\.deviceId\), identity\.deviceId\), identity\.publicKeyJwk\)/.test(src),
      "5 the invite blob is built with the inviter's key");
   const redeem = src.slice(src.indexOf("const redeemInviteCode = useCallback"), src.indexOf("const joinFromCode = useCallback"));
   const learnAt = redeem.indexOf("await learnFounderKeyFromInvite(data.founderId, parsed.founderKey)");

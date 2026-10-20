@@ -164,8 +164,22 @@ ok(/const ended = endedGroupIds\.has\(chat\.id\) \|\| !gMyId;/.test(ks) && /cons
   const ks6 = readFileSync("src/app/components/KreisScreen.tsx", "utf8");
   ok(/const me = meInGroup\(moment\.groupId\);[^\n]*\n\s*if \(!me\) return;/.test(ks6)
     && /const me = meInGroup\(moment\.groupId\);[^\n]*\n\s*if \(!me\) return false;/.test(ks6)
-    && /if \(!author\) \{ setComposeGroup\(null\); return null; \}/.test(ks6),
+    && /const failed = await postMomentIn\(composeGroup, [^)]*\);\s*if \(failed\) return failed;\s*setComposeGroup\(null\);/.test(ks6),
     "6: heart, comment and a new moment stop there instead of storing a page-authored entry");
+  // 3428v: the new moment moved into `postMomentIn` (composer and Kochen) —
+  // driven: no id in the group → `""` and nothing stored; the profile's group
+  // stores as the profile.
+  const stored = [];
+  const postMomentIn = drive(cut("src/app/components/KreisScreen.tsx", byName("postMomentIn")).text, {
+    meInGroup, groupMemberPersonsById: {}, resolveKnownShareableName: () => null, NO_NAME: "",
+    ownShareableNameAs: () => "Pia", loadGroupMembers: () => [], momentBlockedText: () => "blocked",
+    addOwnMoment: async (m) => { stored.push(m); return { blocked: "test" }; },
+    console: { log() {}, warn() {}, error() {} },
+  }).value;
+  const refused = await postMomentIn({ id: G_NOKEY }, "Hallo");
+  ok(refused === "" && stored.length === 0, "6: a new moment in a profile's group without its keys stores nothing");
+  await postMomentIn({ id: G_PROF }, "Hallo");
+  ok(stored.at(-1)?.authorDeviceId === P.deviceId, "6: and in the profile's group it is stored as the profile");
 
   const selfSide = drive(cut(HOOK, byName("selfSide")).text, {
     sideOf, identity: PAGE,

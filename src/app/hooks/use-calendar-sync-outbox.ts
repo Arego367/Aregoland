@@ -121,7 +121,7 @@ import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEn
 import { addAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
 import { claimSendRoomIssuer } from '@/app/lib/send-room';
-import { ownNameTo, taskInviteWithOwnNameGated, taskListInviteWithOwnNameGated, withOwnNameField } from '@/app/lib/own-name-gate';
+import { momentCommentWithOwnNameGated, momentRevokeWithOwnNameGated, momentWithOwnNameGated, ownNameTo, taskInviteWithOwnNameGated, taskListInviteWithOwnNameGated, withOwnNameField } from '@/app/lib/own-name-gate';
 
 /**
  * DER EINMAL-AUSWEIS FÜR DAS ERSTE SENDEN EINES AUFGABEN-KOMMENTARS.
@@ -534,12 +534,13 @@ export function useCalendarSyncOutbox(opts: {
         // Leitung noch nicht, ginge der Versand sonst unnötig erst in die Pending.
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
-        send: (t, ack) => manager.sendMoment(t.room, wire, ack, small),
+        // 3005ai: my name (author, my hearts and comments) per recipient.
+        send: (t, ack) => manager.sendMoment(t.room, momentWithOwnNameGated(wire, [t.deviceId], myDeviceId), ack, small),
         // In die Outbox kommt die SPEICHER-Form (ohne Bytes) — genau darum ging
         // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
         // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
         // angehängt (`flushPendingMoments`).
-        park: (t, ack) => addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }, ack),
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: momentWithOwnNameGated(detail.moment, [t.deviceId], myDeviceId) }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -563,8 +564,9 @@ export function useCalendarSyncOutbox(opts: {
       // vorher als getippte Zeichenkette `'revoke'` daneben.
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
-        send: (t, ack) => manager.sendMomentRevoke(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), groupId),
-        park: (t, ack) => addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }, ack),
+        // 3005ai: a moderator's name per recipient.
+        send: (t, ack) => { const msg = momentRevokeWithOwnNameGated(detail.msg, [t.deviceId], myDeviceId); return manager.sendMomentRevoke(t.room, (ack ? { ...msg, _ob: ack } : msg), groupId); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: momentRevokeWithOwnNameGated(detail.msg, [t.deviceId], myDeviceId), groupId }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -578,8 +580,9 @@ export function useCalendarSyncOutbox(opts: {
       const { myDeviceId, waker } = side;
      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
-        send: (t, ack) => manager.sendMomentReact(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), sendingGroupIdOfMoment(detail.msg.momentId)),
-        park: (t, ack) => addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }, ack),
+        // 3005ai: my name with the heart per recipient.
+        send: (t, ack) => { const msg = withOwnNameField(detail.msg, 'name', [t.deviceId], detail.msg.deviceId); return manager.sendMomentReact(t.room, (ack ? { ...msg, _ob: ack } : msg), sendingGroupIdOfMoment(detail.msg.momentId)); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: withOwnNameField(detail.msg, 'name', [t.deviceId], detail.msg.deviceId) }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -593,8 +596,9 @@ export function useCalendarSyncOutbox(opts: {
       const { myDeviceId, waker } = side;
      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
-        send: (t, ack) => manager.sendMomentComment(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), sendingGroupIdOfMoment(detail.msg.momentId)),
-        park: (t, ack) => addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }, ack),
+        // 3005ai: my name with the comment per recipient.
+        send: (t, ack) => { const msg = momentCommentWithOwnNameGated(detail.msg, [t.deviceId]); return manager.sendMomentComment(t.room, (ack ? { ...msg, _ob: ack } : msg), sendingGroupIdOfMoment(detail.msg.momentId)); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: momentCommentWithOwnNameGated(detail.msg, [t.deviceId]) }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1326,8 +1330,12 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("meal-suggestion", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsMealSuggestion(t.roomId),
-        send: (t, ack) => manager.sendMealSuggestion(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => addMealSuggestionPending(t.roomId, detail.suggestion, ack),
+        // 3005ai: my name per recipient — a suggestion is not passed on.
+        send: (t, ack) => {
+          const one = { ...msg, suggestion: withOwnNameField(detail.suggestion, 'fromName', [t.deviceId], myDeviceId) };
+          return manager.sendMealSuggestion(t.room, ack ? { ...one, _ob: ack } : one);
+        },
+        park: (t, ack) => addMealSuggestionPending(t.roomId, withOwnNameField(detail.suggestion, 'fromName', [t.deviceId], myDeviceId), ack),
         unpark: (t) => { removeMealSuggestionPending(t.roomId, detail.suggestion.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });

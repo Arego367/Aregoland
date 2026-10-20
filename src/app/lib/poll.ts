@@ -17,6 +17,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { groupAudience, pollWithOwnNameGated } from "@/app/lib/own-name-gate";
 import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -229,9 +230,14 @@ export function pollVoterCount(poll: Poll): number {
   return poll.votes.filter((v) => v.optionIds.length > 0).length;
 }
 
-/** Namen der Wähler einer Option (fürs Aufklappen „wer hat gestimmt"). */
-export function optionVoterNames(poll: Poll, optionId: string): string[] {
-  return poll.votes.filter((v) => v.optionIds.includes(optionId)).map((v) => v.voterName);
+/**
+ * Namen der Wähler einer Option (fürs Aufklappen „wer hat gestimmt"). 3005ai:
+ * eine Stimme ohne Namen (der Wähler gibt ihn nicht jedem) löst `resolve` auf.
+ */
+export function optionVoterNames(poll: Poll, optionId: string, resolve?: (deviceId: string) => string): string[] {
+  return poll.votes
+    .filter((v) => v.optionIds.includes(optionId))
+    .map((v) => v.voterName || resolve?.(v.voterDeviceId) || "");
 }
 
 /** Meine aktuelle Wahl (Options-Ids) in dieser Abstimmung. */
@@ -430,7 +436,9 @@ export function announcePoll(poll: Poll | null, recipientDeviceIds: string[]): v
   mirrorPoll(poll);
   if (typeof window === "undefined") return;
   try {
-    window.dispatchEvent(new CustomEvent("aregoland-send-poll", { detail: { poll, recipientDeviceIds } }));
+    // 3005ai: whoever votes next sends my vote on to all — the whole-list rule.
+    const wire = pollWithOwnNameGated(poll, groupAudience(loadGroupMembers(poll.groupId).map((m) => m.deviceId), recipientDeviceIds));
+    window.dispatchEvent(new CustomEvent("aregoland-send-poll", { detail: { poll: wire, recipientDeviceIds } }));
   } catch { /* noop */ }
 }
 

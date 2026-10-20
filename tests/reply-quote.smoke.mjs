@@ -70,16 +70,16 @@ ok(/\.\.\.\(args\.re \? \{ re: args\.re \} : \{\}\),\s*\}, args\.groupId\);/.tes
 ok(/const reply = readWireReply\(parsed\.re\);\s*if \(reply\) incoming\.reply = reply;/.test(mgr), "1:1-Empfang liest re");
 ok(/parsed\._t === 'group_msg'[\s\S]{0,1200}?reply: readWireReply\(parsed\.re\) \?\? undefined,/.test(mgr), "Kreis-Empfang liest re");
 const hook = src("hooks/use-p2p-handlers.ts");
-ok(hook.includes("manager.send(raum, item.text, item.msgId, item.sentAt, item.reply)"), "Outbox-Flush schickt das Zitat");
+ok(hook.includes("manager.send(raum, item.text, item.msgId, item.sentAt, item.reply, item.callback)"), "Outbox-Flush schickt das Zitat");
 ok(hook.includes("re: item.reply,"), "Kreis-Flush schickt das Zitat");
 ok(hook.includes("parked?.reply ?? replyOfStored(m, loadHistory(canonical), meId)"), "Delta schickt das Zitat");
 ok((hook.match(/replyTo: msg\.reply \? replyFromWire\(/g) ?? []).length === 2, "1:1- und Kreis-Empfang legen replyTo ab");
 const fanout = src("lib/message-fanout.ts");
-ok(fanout.includes("sentAt, reply)") && fanout.includes("manager.send(t.room, text, msgId, sentAt, reply)"), "Fan-out parkt und sendet das Zitat");
+ok(fanout.includes("sentAt, reply, callback)") && fanout.includes("manager.send(t.room, text, msgId, sentAt, reply, callback)"), "Fan-out parkt und sendet das Zitat");
 const chats = src("lib/chats.ts");
 ok(chats.includes("if (reply) entry.reply = reply;") && chats.includes("const reply = readWireReply(ord.reply);"), "Outbox-Eintrag trägt das Zitat");
 const app = src("App.tsx");
-ok(app.includes("re: reply, // 3382y") && app.includes("}, sentAt, reply);"), "Kreis und 1:1 bekommen das Zitat");
+ok(app.includes("re: reply, // 3382y") && app.includes("}, sentAt, reply, callback);"), "Kreis und 1:1 bekommen das Zitat");
 const screen = src("components/ChatScreen.tsx");
 ok(screen.includes("sendP2PMessage(inputText, newMessage.id, sentAt, replyTo ? replyForWire(replyTo) : undefined)"), "Chat schickt das Zitat");
 

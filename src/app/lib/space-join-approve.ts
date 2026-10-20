@@ -32,6 +32,8 @@ import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { isMyChild } from "@/app/lib/guardian-children";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import { ownNameTo } from "@/app/lib/own-name-gate";
 
 
 function readSpaces(): any[] {
@@ -69,7 +71,10 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
     user_id: reqUserId, space_id: reqSpaceId,
     gruender_id: identity.deviceId, action: "approve",
     space_name: spBefore?.name ?? "", space_template: spBefore?.template ?? "community",
-    space_description: spBefore?.description ?? "", gruender_name: identity.displayName,
+    space_description: spBefore?.description ?? "",
+    // 3005ai: sealed for the applicant, a stranger until now — the send cascade
+    // (a profile's nickname, never the raw blob name) behind the rule.
+    gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [reqUserId], identity.deviceId),
   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
   if (!approved) return false;
   // 1291: the requester's pre-key bundle, checked against the id being taken
