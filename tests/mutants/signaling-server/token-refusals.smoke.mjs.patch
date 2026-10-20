@@ -1,0 +1,11 @@
+--- a/signaling-server/token-refusals.js
++++ b/signaling-server/token-refusals.js
+@@ -97,7 +97,7 @@
+     /** A request carried a token the server does not hold. Returns the cause counted. */
+     refused: safe((token, url) => {
+       const row = db.exec(`SELECT kind, boot, gone_cause FROM session_token_record WHERE hash = ?`, [tokenHash(token)])[0]?.values?.[0];
+-      const cause = !row ? 'unknown' : row[2] ? row[2] : row[1] !== boot ? 'restart' : 'lost';
++      const cause = !row ? 'unknown' : row[2] ? row[2] : row[1] !== boot ? 'unknown' : 'lost';
+       count(cause, row ? row[0] : 'unseen', refusalRoute(url));
+       return cause;
+     }),

@@ -177,6 +177,7 @@ import {
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { STUB_TOKEN, createSupportIntakeStub, supportIntakeStubOn } from './support-intake-stub.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
+import { createTokenRefusalLedger } from './token-refusals.js';
 import {
   createHausRelayCounter, flushHausRelay, hausRoomKind, readHausTables, summarizeHausRelay,
   HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
@@ -3427,6 +3428,9 @@ async function initDb() {
       max_per_al   INTEGER NOT NULL DEFAULT 0
     )
   `);
+  // 3471d — why a session token was refused (token-refusals.js): its two
+  // tables, and the ledger the token paths write to.
+  tokenRefusals = createTokenRefusalLedger({ db, boot: `${new Date().toISOString()}-${nodeRandomBytes(4).toString('hex')}` });
   // 3217ce — routine 25 „Haus ohne uns": how much Haus traffic the server
   // passed, per UTC day and kind (haus-stats.js), with NO identity — no space,
   // no device. Kept HAUS_RELAY_RETENTION_DAYS (90).
@@ -8817,6 +8821,8 @@ function rememberProvenSealCert(deviceId, checked) {
 const SESSION_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
 const sessionTokens = new Map();              // token → { deviceId, authOwner, expiresAt }
 const sessionTokenByDeviceId = new Map();  // deviceId → token (ein Gerät, ein Token)
+// 3471d: counts why a sent token was refused (token-refusals.js); set in initDb.
+let tokenRefusals = null;
 
 // 1171e: EIN Gerät hat EINEN Token, und den bekommt nur eine nachgewiesene
 // Sitzung. Beides sitzt hier drin und nicht bei den Aufrufern — ein künftiger
@@ -8848,27 +8854,48 @@ const sessionTokenByDeviceId = new Map();  // deviceId → token (ein Gerät, ei
 //
 // Die TTL bleibt absolut (kein Nachschieben beim Wiederverwenden) — ein Token
 // altert weiter aus, statt bei einem Dauer-Online-Gerät ewig zu leben.
-function issueSessionToken(deviceId, authOwner) {
+// 3471d: `kind` says which handshake asked — `main` (the line's `auth`) or
+// `further` (`auth_identity`, 3301) — for the refusal counts (token-refusals.js).
+function issueSessionToken(deviceId, authOwner, kind = 'main') {
   if (!deviceId || !authOwner) return null;
   const prev = sessionTokenByDeviceId.get(deviceId);
   if (prev) {
     const rec = sessionTokens.get(prev);
     if (rec && rec.authOwner && rec.expiresAt > Date.now()) return prev;
     sessionTokens.delete(prev);
+    if (rec) tokenRefusals?.gone(prev, 'expired');
   }
   const token = nodeRandomBytes(32).toString('hex');
-  sessionTokens.set(token, { deviceId, authOwner: true, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
+  const expiresAt = Date.now() + SESSION_TOKEN_TTL_MS;
+  sessionTokens.set(token, { deviceId, authOwner: true, expiresAt });
   sessionTokenByDeviceId.set(deviceId, token);
+  tokenRefusals?.issued(token, kind, expiresAt);
   return token;
 }
 
-function resolveSessionToken(token) {
+// 3471d: `req` (optional) names the route a refusal is counted under, and a
+// request is counted once however often its handler asks.
+const refusalCountedFor = new WeakSet();
+function countRefusal(token, req) {
+  if (req && typeof req === 'object') {
+    if (refusalCountedFor.has(req)) return;
+    refusalCountedFor.add(req);
+  }
+  tokenRefusals?.refused(token, req?.url);
+}
+
+function resolveSessionToken(token, req) {
   if (!token || typeof token !== 'string') return null;
   const rec = sessionTokens.get(token);
-  if (!rec) return null;
+  if (!rec) {
+    countRefusal(token, req);
+    return null;
+  }
   if (rec.expiresAt < Date.now()) {
     sessionTokens.delete(token);
     if (sessionTokenByDeviceId.get(rec.deviceId) === token) sessionTokenByDeviceId.delete(rec.deviceId);
+    tokenRefusals?.gone(token, 'expired');
+    countRefusal(token, req);
     return null;
   }
   return rec;
@@ -8880,7 +8907,10 @@ function resolveSessionToken(token) {
 function revokeSessionToken(deviceId) {
   if (!deviceId) return;
   const token = sessionTokenByDeviceId.get(deviceId);
-  if (token) sessionTokens.delete(token);
+  if (token) {
+    sessionTokens.delete(token);
+    tokenRefusals?.gone(token, 'revoked');
+  }
   sessionTokenByDeviceId.delete(deviceId);
 }
 
@@ -8895,7 +8925,7 @@ function revokeSessionToken(deviceId) {
 // bekäme sonst einen Token auf diese fremde ID und damit deren Sicht. Genau das
 // wäre die Selbstauskunft, die S17 ausschließt.
 function provenCallerFromSession(req) {
-  const rec = resolveSessionToken(req && req.headers ? req.headers['x-session-token'] : null);
+  const rec = resolveSessionToken(req && req.headers ? req.headers['x-session-token'] : null, req);
   return rec && rec.authOwner ? rec.deviceId : null;
 }
 
@@ -9772,8 +9802,10 @@ setInterval(() => {
     if (rec.expiresAt < now) {
       sessionTokens.delete(token);
       if (sessionTokenByDeviceId.get(rec.deviceId) === token) sessionTokenByDeviceId.delete(rec.deviceId);
+      tokenRefusals?.gone(token, 'expired');
     }
   }
+  tokenRefusals?.prune();
   // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
   // Einträge älter als das Rate-Limit-Fenster sind, kann der Map-Eintrag weg.
   // Sonst sammeln sich Aregoland-IDs unbegrenzt an (Code-Audit 1363 Hoch 5).
@@ -17635,7 +17667,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if (!isNestCode) {
           // Ausweis über den Session-Token (wie /space-sync): eine frische
           // Signatur je Code wäre bei WebAuthn ein Nutzer-Touch zu viel.
-          const codeSession = resolveSessionToken(req.headers['x-session-token']);
+          const codeSession = resolveSessionToken(req.headers['x-session-token'], req);
           if (!codeSession || !codeSession.authOwner) {
             res.writeHead(401, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'session_token_required' }));
@@ -17740,7 +17772,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // für den fehlenden Nachweis: sonst könnte jeder, der die sechs Zeichen
     // kennt, den QR eines Kindes im Vorbeigehen entwerten.
     if (!isNestRendezvousPayload(entry.payload)) {
-      const redeemSession = resolveSessionToken(req.headers['x-session-token']);
+      const redeemSession = resolveSessionToken(req.headers['x-session-token'], req);
       if (!redeemSession || !redeemSession.authOwner) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'session_token_required' }));
@@ -20391,11 +20423,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // seit 2945ai keine Stufe mehr.
       // 3329au: the code is the child's own guardian's (he founded the house) —
       // his invitation is his consent, for the body's id and the session's.
-      const joinSessionG = resolveSessionToken(req.headers['x-session-token']);
+      const joinSessionG = resolveSessionToken(req.headers['x-session-token'], req);
       const viaGuardianInvite = joinViaOwnGuardianInvite(invite_code, space_id, gruender_id, user_id)
         && (!joinSessionG?.authOwner || joinViaOwnGuardianInvite(invite_code, space_id, gruender_id, joinSessionG.deviceId));
       {
-        const joinSession = resolveSessionToken(req.headers['x-session-token']);
+        const joinSession = resolveSessionToken(req.headers['x-session-token'], req);
         const joinDenial = spaceFskDenial(user_id, space_id)
           || (joinSession?.authOwner ? spaceFskDenial(joinSession.deviceId, space_id) : null);
         // 3329au: a level the guardian may lift (2945ak) is lifted by his own invite.
@@ -20435,7 +20467,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // answer SAYS it (Aras 3217 Q113: the fact, until when, where the house
       // takes objections — no reason, no setter).
       {
-        const joinSessionId = resolveSessionToken(req.headers['x-session-token'])?.deviceId;
+        const joinSessionId = resolveSessionToken(req.headers['x-session-token'], req)?.deviceId;
         const joinBan = findActiveSpaceBan(space_id, user_id)
           || (joinSessionId && joinSessionId !== user_id ? findActiveSpaceBan(space_id, joinSessionId) : null);
         if (joinBan) {
@@ -20476,7 +20508,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // used code changes nothing — the request stands as without a code.
       consumeSingleUseInvite(invite_code, space_id, gruender_id, [
         user_id,
-        resolveSessionToken(req.headers['x-session-token'])?.deviceId,
+        resolveSessionToken(req.headers['x-session-token'], req)?.deviceId,
       ]);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -20948,7 +20980,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Der Token-Check steht VOR dem Body-Lesen: dieser Endpoint erlaubt als
       // einziger 1-MiB-Bodies — die soll nur puffern lassen, wer sich schon
       // ausgewiesen hat (Header liegen ohnehin vor dem Body vor).
-      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      const callerSession = resolveSessionToken(req.headers['x-session-token'], req);
       if (!callerSession || !callerSession.authOwner) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'session_token_required' }));
@@ -22868,7 +22900,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // node is online or not (no presence oracle).
   if (req.method === 'POST' && req.url === '/space-node-send') {
     try {
-      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      const callerSession = resolveSessionToken(req.headers['x-session-token'], req);
       if (!callerSession || !callerSession.authOwner) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'session_token_required' }));
@@ -23123,7 +23155,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // darum 1 MiB — aber nur für Aufrufer, die sich schon per signiertem
       // WS-Auth ausgewiesen haben (Header liegt vor dem Body vor); anonym
       // bleiben die 8 KiB. Begründung bei CHANNEL_ACL_MAX_BODY_BYTES.
-      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      const callerSession = resolveSessionToken(req.headers['x-session-token'], req);
       const aclMaxBytes = (callerSession && callerSession.authOwner) ? CHANNEL_ACL_MAX_BODY_BYTES : 8192;
       const body = await readBody(req, aclMaxBytes);
       const { space_id, gruender_id, version, timestamp, acls, signature, gruender_public_key_jwk } = JSON.parse(body || '{}');
@@ -24463,6 +24495,25 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       res.end(JSON.stringify(body));
     } catch (err) {
       console.error('[User-Stats-2968] counting failed:', err.message);
+      res.writeHead(500);
+      res.end(JSON.stringify({ error: 'stats_failed' }));
+    }
+    return;
+  }
+
+  // ── GET /admin/token-refusals — why session tokens were refused (3471d) ──
+  // CC's monitoring token, as /admin/user-stats. Per day: cause, kind, route,
+  // count, and the tokens issued per kind — fixed words and numbers only.
+  if (req.method === 'GET' && req.url === '/admin/token-refusals') {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    if (!MONITORING_STATS_TOKEN) { res.writeHead(503); res.end(JSON.stringify({ error: 'stats_token_missing' })); return; }
+    if (!bearerMatches(req.headers['authorization'], MONITORING_STATS_TOKEN, timingSafeEqual)) { res.writeHead(403); res.end(JSON.stringify({ error: 'forbidden' })); return; }
+    try {
+      res.writeHead(200);
+      res.end(JSON.stringify(tokenRefusals ? tokenRefusals.answer() : { rows: [] }));
+    } catch (err) {
+      console.error('[token-refusals] answer failed:', err.message);
       res.writeHead(500);
       res.end(JSON.stringify({ error: 'stats_failed' }));
     }
@@ -32209,7 +32260,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // /identity/wish-al-id in seiner Transaktion.
   if (req.method === 'POST' && req.url === '/identity/al-id-available') {
     try {
-      const askerSession = resolveSessionToken(req.headers['x-session-token']);
+      const askerSession = resolveSessionToken(req.headers['x-session-token'], req);
       if (!askerSession || !askerSession.authOwner) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'session_token_required' }));
@@ -36283,7 +36334,7 @@ wss.on('connection', (ws, req) => {
         return;
       }
       if (!session.identities) session.identities = new Map();
-      const token = issueSessionToken(id, true);
+      const token = issueSessionToken(id, true, 'further');
       session.identities.set(id, { token });
       let lines = identityLines.get(id);
       if (!lines) { lines = new Set(); identityLines.set(id, lines); }

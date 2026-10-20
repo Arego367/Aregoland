@@ -319,6 +319,9 @@ export const EXPORT_TABELLEN = {
   // 3461d/f: the test devices' roles and their scenario results — dev only.
   testgeraete_rollen: { nicht_im_export: 'Nur auf dev (Testumgebung): welche Testrolle welches Testkonto hält, mit dem Gerätenamen. Auf live bleibt die Tabelle leer, ihre Wege antworten dort 404 (3461d).' },
   testgeraete_ergebnisse: { nicht_im_export: 'Nur auf dev (Testumgebung): Ergebnisse der Testszenarien je Testrolle (Szenario, ging/ging nicht, Fehlertext, Version) ohne Konto-Kennung. Auf live bleibt die Tabelle leer (3461f).' },
+  // 3471d — why a session token was refused: per day cause, kind, route and count; the record holds token hashes only.
+  token_refusal_counts: { nicht_im_export: 'Zahlen je Tag, warum ein Anmelde-Schlüssel abgelehnt wurde (abgelaufen, zurückgezogen, Neustart, unbekannt), mit Art und Adresse der Anfrage — ohne jede Kennung; hier steht nichts über einen Menschen (3471d).' },
+  session_token_record: { nicht_im_export: 'Prüfwerte der ausgegebenen Anmelde-Schlüssel mit Art, Serverlauf, Ablauf und warum sie gingen — ohne Geräte-Kennung und ohne den Schlüssel selbst; ein Prüfwert öffnet nichts und nennt niemanden. Weg zwei Tage nach dem Ablauf (3471d).' },
   haus_relay_day_counts: { nicht_im_export: 'Zahlen je Tag und Art des Haus-Verkehrs (Rahmen, Bytes, Kopien) ohne jede Kennung — hier steht nichts über einen Menschen oder ein Haus (3217ce).' },
   al_id_exemptions: {
     gruppe: 'al_id_freibrief',
