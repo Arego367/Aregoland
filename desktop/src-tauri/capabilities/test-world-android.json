@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "test-world-android",
-  "description": "3461ef — the test world on Android: the main window shows https://dev.aregoland.eu (card 0.130). Only that origin; the app commands of the test world (src/shell_world.rs `admit` decides them again) and of the native plugin only what holds no real-world state — the same list as the Kotlin shell's TEST_PLUGIN_COMMANDS (native/android/.../core/ShellWorld.kt): no hardware key, no photo backup, no widgets, no autofill or passkeys, no push wake key, no quiet hours or notification switches. A command missing here is answered as missing, so the page falls back as on a shell without it.",
+  "description": "3461ef — the test world on Android: the main window shows https://dev.aregoland.eu (card 0.130). Only that origin; the app commands of the test world (src/shell_world.rs `admit` decides them again) and of the native plugin only what holds no real-world state — the same list as the Kotlin shell's TEST_PLUGIN_COMMANDS (native/android/.../core/ShellWorld.kt): the hardware key only in the test world's own Keystore namespace (2952mm: the plugin prefixes every alias, key_world.rs), no photo backup, no widgets, no autofill or passkeys, no push wake key, no quiet hours or notification switches. A command missing here is answered as missing, so the page falls back as on a shell without it.",
   "platforms": [
     "android"
   ],
@@ -38,6 +38,10 @@
     "aregolandnative:allow-remove-listener",
     "aregolandnative:allow-set-call-audio-mode",
     "aregolandnative:allow-set-full-brightness",
+    "aregolandnative:allow-has-hardware-key",
+    "aregolandnative:allow-generate-hardware-key",
+    "aregolandnative:allow-sign-with-hardware-key",
+    "aregolandnative:allow-delete-hardware-key",
     "allow-app-storage-write",
     "allow-app-storage-read",
     "allow-app-storage-stat",

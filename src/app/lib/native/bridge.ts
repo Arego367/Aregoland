@@ -36,6 +36,13 @@ export interface ShellInfo {
   /** Aufgabe 1074b: native Hardware-Keystore-API verfügbar (Android-Shell). */
   hardwareKeystore?: boolean;
   /**
+   * 2952mh/2952mm: the shell keeps a Keystore namespace of its own per world
+   * (the Kotlin shell and the Tauri app prefix every alias of the test world) —
+   * so the test world's page may use the Keystore without ever reaching the
+   * real account's key.
+   */
+  keystoreWorldScoped?: boolean;
+  /**
    * Aufgabe 1261d: Native-Sicherheits-Stack-Status. Werte werden direkt
    * von der nativen Hülle gemeldet — die App läuft nur, wenn die App-
    * Hülle die Root-Detection passiert hat (sonst wäre WebView gar nicht
@@ -853,12 +860,13 @@ export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void 
 
 /** True wenn dieses Gerät die Hardware-Keystore-API anbietet (native Android-Shell). */
 export function hasNativeHardwareKeyApi(): boolean {
-  // 3461eq: the test world (dev's page in the shell) never uses the Keystore. Its
-  // commands are not granted there — the Keystore holds the REAL account's key,
-  // which a test page must neither sign with nor delete — so a test account made
-  // with it failed („Dein Konto konnte nicht angelegt werden" on the Galaxy).
-  // The test account takes the software key, as in a browser.
-  if (isPlaygroundHost()) return false;
+  // 2952mm (Aras 2952ml: dev is a second live): the test world (dev's page in
+  // the shell) uses the Keystore as live does — where the shell keeps the test
+  // world's keys in a namespace of their own (`keystoreWorldScoped`: the Kotlin
+  // shell and the Tauri app prefix every alias, so a test page never reaches
+  // the REAL account's key). An older shell without it (3461eq) does not grant
+  // dev's page the commands; there the test account takes the software key.
+  if (isPlaygroundHost()) return tauriShellInfo?.hardwareKeystore === true && tauriShellInfo.keystoreWorldScoped === true;
   // Tauri-Android: die gecachte ShellInfo meldet, ob das Plugin den Keystore kann.
   return tauriShellInfo?.hardwareKeystore === true;
 }

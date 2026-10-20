@@ -18,6 +18,12 @@ package eu.aregoland.shell.core
  * with the shell's „command … not found", so the page falls back exactly as on
  * a shell that never had the command.
  *
+ * 2952mh: the hardware key is the one exception — the test world gets the
+ * Keystore, but in its OWN alias namespace ([keyAlias]): every alias the test
+ * page names is prefixed with [TEST_KEY_PREFIX] before it reaches the Keystore,
+ * so the test page can create, sign with and delete only test keys and never
+ * names the real account's key, whatever alias it sends.
+ *
  * Pure JVM (no Android import), checked by ShellWorldCheck.
  */
 enum class ShellWorld(val wire: String) {
@@ -29,11 +35,25 @@ enum class ShellWorld(val wire: String) {
 
     fun allowsPlugin(name: String): Boolean = this == LIVE || name in TEST_PLUGIN_COMMANDS
 
+    /** The Keystore alias for the alias the page named: the real world's as it is, the test world's under its prefix. */
+    fun keyAlias(alias: String): String = if (this == LIVE) alias else "$TEST_KEY_PREFIX$alias"
+
     companion object {
         const val TEST_SCHEME = "https"
         const val TEST_HOST = "dev.aregoland.eu"
         const val TEST_ORIGIN = "$TEST_SCHEME://$TEST_HOST"
         const val TEST_START_URL = "$TEST_ORIGIN/"
+
+        /** 2952mh: the test world's Keystore namespace (see [keyAlias]). */
+        const val TEST_KEY_PREFIX = "testwelt-"
+
+        /** The hardware key commands: in the test world only through [keyAlias]. */
+        val HARDWARE_KEY_COMMANDS: Set<String> = setOf(
+            "has_hardware_key",
+            "generate_hardware_key",
+            "sign_with_hardware_key",
+            "delete_hardware_key",
+        )
 
         fun fromWire(s: String?): ShellWorld? = values().firstOrNull { it.wire == s }
 
@@ -64,6 +84,6 @@ enum class ShellWorld(val wire: String) {
             "remove_listener",
             "set_call_audio_mode",
             "set_full_brightness",
-        )
+        ) + HARDWARE_KEY_COMMANDS
     }
 }

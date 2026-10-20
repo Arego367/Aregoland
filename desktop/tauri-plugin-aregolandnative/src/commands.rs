@@ -4,12 +4,13 @@
 // windows_json, {prefsJson} -> prefs_json (Aufgabe 497y).
 
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Runtime, Webview};
 
 use crate::models::{
     AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult,
     MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
+use crate::key_world;
 use crate::AregolandNativeExt;
 use crate::Result;
 
@@ -17,7 +18,8 @@ use crate::Result;
 /// Native-Shell). Das Frontend cacht das Ergebnis in initNativeBridge().
 #[tauri::command]
 pub(crate) fn shell_info<R: Runtime>(app: AppHandle<R>) -> Result<Option<ShellInfo>> {
-    app.aregolandnative().shell_info()
+    // 2952mm: the hardware key commands above keep the test world's keys apart.
+    Ok(app.aregolandnative().shell_info()?.map(|info| ShellInfo { keystore_world_scoped: true, ..info }))
 }
 
 /// Öffnet den eigenen Play-Store-Eintrag (market://, Fallback Web-URL).
@@ -130,10 +132,16 @@ pub(crate) fn request_notification_permission<R: Runtime>(app: AppHandle<R>) -> 
 // übersetzt die JS-camelCase-Argumente automatisch: {attestationChallengeB64}
 // -> attestation_challenge_b64, {dataB64} -> data_b64.
 
+/// 2952mm: the alias in the asking page's world's Keystore namespace
+/// (key_world) — a test-world page reaches only test keys.
+fn world_alias<R: Runtime>(webview: &Webview<R>, alias: &str) -> String {
+    key_world::key_alias(key_world::asks_from_test(webview.url().ok().as_ref()), alias)
+}
+
 /// Prüft, ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist.
 #[tauri::command]
-pub(crate) fn has_hardware_key<R: Runtime>(app: AppHandle<R>, alias: String) -> Result<bool> {
-    app.aregolandnative().has_hardware_key(alias)
+pub(crate) fn has_hardware_key<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, alias: String) -> Result<bool> {
+    app.aregolandnative().has_hardware_key(world_alias(&webview, &alias))
 }
 
 /// Legt einen ECDSA-P-256-Schlüssel im AndroidKeyStore an (StrongBox bevorzugt,
@@ -141,11 +149,12 @@ pub(crate) fn has_hardware_key<R: Runtime>(app: AppHandle<R>, alias: String) -> 
 #[tauri::command]
 pub(crate) fn generate_hardware_key<R: Runtime>(
     app: AppHandle<R>,
+    webview: Webview<R>,
     alias: String,
     attestation_challenge_b64: String,
 ) -> Result<HardwareKeyResult> {
     app.aregolandnative()
-        .generate_hardware_key(alias, attestation_challenge_b64)
+        .generate_hardware_key(world_alias(&webview, &alias), attestation_challenge_b64)
 }
 
 /// Signiert die übergebenen Bytes (Base64) mit dem Hardware-Schlüssel. Ergebnis
@@ -153,16 +162,17 @@ pub(crate) fn generate_hardware_key<R: Runtime>(
 #[tauri::command]
 pub(crate) fn sign_with_hardware_key<R: Runtime>(
     app: AppHandle<R>,
+    webview: Webview<R>,
     alias: String,
     data_b64: String,
 ) -> Result<SignatureResult> {
-    app.aregolandnative().sign_with_hardware_key(alias, data_b64)
+    app.aregolandnative().sign_with_hardware_key(world_alias(&webview, &alias), data_b64)
 }
 
 /// Entfernt den Hardware-Schlüssel-Eintrag (z.B. nach fehlgeschlagener Anmeldung).
 #[tauri::command]
-pub(crate) fn delete_hardware_key<R: Runtime>(app: AppHandle<R>, alias: String) -> Result<bool> {
-    app.aregolandnative().delete_hardware_key(alias)
+pub(crate) fn delete_hardware_key<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, alias: String) -> Result<bool> {
+    app.aregolandnative().delete_hardware_key(world_alias(&webview, &alias))
 }
 
 // ── Foto-Sicherung (Aufgabe 497ap) ────────────────────────────────────────────

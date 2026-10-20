@@ -282,10 +282,12 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "request_battery_unrestricted" -> { requestBatteryUnrestricted(); call.resolve() }
             "request_notification_permission" -> requestNotificationPermission(call)
 
-            "has_hardware_key" -> call.resolve(HardwareKeyStore.has(call.str("alias")))
+            // 2952mh: the alias goes through the world's namespace (ShellWorld.keyAlias) —
+            // the test page reaches only test keys, never the real account's.
+            "has_hardware_key" -> call.resolve(HardwareKeyStore.has(keyAlias(call.str("alias"))))
             "generate_hardware_key" -> {
                 val result = try {
-                    HardwareKeyStore.generate(call.str("alias"), call.str("attestationChallengeB64"))
+                    HardwareKeyStore.generate(keyAlias(call.str("alias")), call.str("attestationChallengeB64"))
                 } catch (e: CommandError) {
                     throw e
                 } catch (t: Throwable) {
@@ -302,7 +304,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             }
             "sign_with_hardware_key" -> {
                 val sig = try {
-                    HardwareKeyStore.sign(call.str("alias"), call.str("dataB64"))
+                    HardwareKeyStore.sign(keyAlias(call.str("alias")), call.str("dataB64"))
                 } catch (e: CommandError) {
                     throw e
                 } catch (t: Throwable) {
@@ -311,7 +313,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 }
                 call.resolve(JSONObject().put("signatureBase64", sig))
             }
-            "delete_hardware_key" -> call.resolve(HardwareKeyStore.delete(call.str("alias")))
+            "delete_hardware_key" -> call.resolve(HardwareKeyStore.delete(keyAlias(call.str("alias"))))
             // 2949be: the native IndexedDB mirror, sealed with an AndroidKeyStore key.
             "mirror_seal" -> {
                 val out = try {
@@ -478,12 +480,18 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             .put("versionCode", versionCode)
             .put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             .put("fcmAvailable", true)
-            // 3461w: the test world gets no hardware key (ShellWorld) — it says so.
-            .put("hardwareKeystore", activity.world == eu.aregoland.shell.core.ShellWorld.LIVE)
+            // 2952mh: both worlds have the Keystore; the test world in its own alias
+            // namespace (ShellWorld.keyAlias), which it says — a page on dev uses the
+            // Keystore only on a shell that scopes it.
+            .put("hardwareKeystore", true)
+            .put("keystoreWorldScoped", true)
             .put("rootDetected", rooted)
             .put("certPinning", true)
             .put("playIntegrityAvailable", false)
     }
+
+    /** 2952mh: the page's alias in this start's world's Keystore namespace. */
+    private fun keyAlias(alias: String): String = activity.world.keyAlias(alias)
 
     /**
      * The store entry. The test shell has none of its own; like the plugin it

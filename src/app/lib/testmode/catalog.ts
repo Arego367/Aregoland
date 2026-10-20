@@ -22,6 +22,8 @@ import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { getShellInfo, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
+import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
@@ -421,6 +423,38 @@ const nativeStore: Scenario = {
 };
 
 /**
+ * 2952mh (0.130): the test world's own Keystore namespace works — on a shell
+ * that scopes the Keystore per world (Kotlin shell), the page takes it, and a
+ * probe key is made, signs, verifies and is deleted again. A shell without
+ * the namespace (browser, desktop, Tauri-Android) has nothing to check here.
+ */
+const hardwareKey: Scenario = {
+  id: 'connection.hardware-key',
+  category: 'connection',
+  needs: [],
+  sections: ['0.130'],
+  steps: ['offered', 'make', 'sign'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    if (getShellInfo()?.keystoreWorldScoped !== true) return;
+    await ctx.step('offered', async () => {
+      if (!hasNativeHardwareKeyApi()) throw new Error('die Hülle hat einen eigenen Keystore-Bereich, die Seite nimmt ihn aber nicht');
+    });
+    const alias = `aregoland-testlauf-probe-${Date.now()}`;
+    const made = await ctx.step('make', () => nativeGenerateHardwareKey(alias, crypto.getRandomValues(new Uint8Array(16))));
+    try {
+      await ctx.step('sign', async () => {
+        const data = `testlauf ${alias}`;
+        const sig = await nativeSignWithHardwareKey(alias, new TextEncoder().encode(data));
+        if (!(await verifyAnyIdentitySignature(made.publicKeyJwk, sig, data))) throw new Error('die Unterschrift passt nicht zum Schlüssel');
+      });
+    } finally {
+      nativeDeleteHardwareKey(alias);
+    }
+  },
+};
+
+/**
  * 3304: the EUDI round trip against the federal sandbox runs on dev (card
  * 2.4.13c). The test world is dev, so its server must say the lever is on and
  * ready (its key still fits the access certificate), and must make the
@@ -576,6 +610,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   privacyPage,
   rootHouse,
   nativeStore,
+  hardwareKey,
   eudiSandbox,
   contacts,
   chatText,

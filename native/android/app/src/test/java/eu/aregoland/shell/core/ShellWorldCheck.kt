@@ -8,8 +8,10 @@ package eu.aregoland.shell.core
  * Holds:
  *  - the real world keeps its store folder, the test world gets its own;
  *  - the real world may use every plugin command; the test world none that
- *    holds real-world state (keys, passkeys, autofill, photos, widgets,
- *    reminders, notification texts, queued call events, the wake key);
+ *    holds real-world state (passkeys, autofill, photos, widgets, reminders,
+ *    notification texts, queued call events, the wake key);
+ *  - 2952mh: the hardware key commands reach the test world only in its own
+ *    alias namespace — no alias the test page can send is a real-world alias;
  *  - only https://dev.aregoland.eu is the test world's page — not http, not
  *    another host, not another port, not dev.aregoland.com;
  *  - an unknown world word is no world.
@@ -31,7 +33,6 @@ object ShellWorldCheck {
         check("the test world has its own store folder", ShellWorld.TEST.storeDir("app-store") == "app-store-test")
 
         val realOnly = listOf(
-            "has_hardware_key", "generate_hardware_key", "sign_with_hardware_key", "delete_hardware_key",
             "set_passkeys", "take_new_passkeys", "set_autofill_items", "mirror_seal", "mirror_open",
             "enable_photo_backup", "read_media_item_bytes", "set_day_widget_data", "set_weather_widget_location",
             "set_reminders", "set_notif_texts", "set_notif_prefs", "set_quiet_hours", "set_call_contacts",
@@ -43,6 +44,19 @@ object ShellWorldCheck {
         }
         for (c in listOf("shell_info", "get_fcm_token", "get_location", "start_ringtone", "notify_call_ended")) {
             check("the test world may use $c", ShellWorld.TEST.allowsPlugin(c))
+        }
+
+        for (c in ShellWorld.HARDWARE_KEY_COMMANDS) {
+            check("both worlds may use $c", ShellWorld.TEST.allowsPlugin(c) && ShellWorld.LIVE.allowsPlugin(c))
+        }
+        val realAlias = "aregoland-identity-0123456789abcdef"
+        check("the real world's alias stays as named", ShellWorld.LIVE.keyAlias(realAlias) == realAlias)
+        check("the test world's alias differs from the real one", ShellWorld.TEST.keyAlias(realAlias) != realAlias)
+        check("the test world's alias lies in its namespace", ShellWorld.TEST.keyAlias(realAlias).startsWith(ShellWorld.TEST_KEY_PREFIX))
+        // whatever the test page sends, it never names a key the real page made (no test- prefix there)
+        for (sent in listOf(realAlias, "", "${ShellWorld.TEST_KEY_PREFIX}x", "../$realAlias")) {
+            val got = ShellWorld.TEST.keyAlias(sent)
+            check("the test page's '$sent' is not the real '$realAlias'", got != realAlias && got.startsWith(ShellWorld.TEST_KEY_PREFIX))
         }
 
         check("https://dev.aregoland.eu is the test page", ShellWorld.isTestOrigin("https", "dev.aregoland.eu", -1))

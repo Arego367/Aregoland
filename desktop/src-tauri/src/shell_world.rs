@@ -102,6 +102,8 @@ pub fn current() -> World {
 
 fn set_current(world: World) {
     CURRENT.store(if world == World::Test { 1 } else { 0 }, Ordering::SeqCst);
+    // 2952mm: the Keystore namespace follows the world (the plugin's key_world).
+    tauri_plugin_aregolandnative::key_world::set_test_world(world == World::Test);
 }
 
 pub fn init(data_root: &Path) -> World {
