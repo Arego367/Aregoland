@@ -8887,7 +8887,10 @@
       "confirm": "Neu starten",
       "subBrowser": "Schließt dieses Fenster.",
       "confirmTextBrowser": "Der Testlauf hält an, und dieses Fenster schließt sich. Die echte App ist im anderen Fenster. Die Rolle bleibt für dieses Gerät reserviert.",
-      "confirmBrowser": "Fenster schließen"
+      "confirmBrowser": "Fenster schließen",
+      "subHere": "Wechselt in diesem Fenster zur echten App.",
+      "confirmTextHere": "Der Testlauf hält an, und dieses Fenster wechselt zur echten App. Die Rolle bleibt für dieses Gerät reserviert.",
+      "confirmHere": "Zur echten App"
     },
     "categories": {
       "connection": "Verbindung",

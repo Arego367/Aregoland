@@ -63,8 +63,19 @@ test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
   await expect(buttons.nth(0)).toBeDisabled();
   await expect(buttons.nth(1)).toBeEnabled();
   await expect(page.getByText('Zurück zur echten App')).toBeVisible();
-  await expect(page.getByText('Schließt dieses Fenster.')).toBeVisible();
+  // Opened by the test run itself (no opener): the window goes to the real app in itself (3461cf).
+  await expect(page.getByText('Wechselt in diesem Fenster zur echten App.')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('rolle.png') });
+});
+
+test('Rückweg: ein von der App geöffnetes Fenster schließt sich (3461cc/cf)', async ({ page }) => {
+  await page.route('**/testgeraete/rollen', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ roles: [] }) }));
+  await page.goto('/');
+  await page.evaluate(() => { Object.defineProperty(window, 'opener', { value: {}, configurable: true }); });
+  await page.evaluate(async (m) => { await (await import(m)).mountRolePick(); }, MODUL);
+  await expect(page.getByText('Schließt dieses Fenster.')).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByRole('button', { name: 'Fenster schließen' })).toBeVisible();
 });
 
 test('Rollenwahl: der Testserver antwortet nicht → der Grund und ein neuer Versuch', async ({ page }) => {

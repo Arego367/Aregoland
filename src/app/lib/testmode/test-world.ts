@@ -106,14 +106,28 @@ export async function enterTestWorld(copy?: OwnCopy): Promise<EnterOutcome> {
 
 /** Back to the real world, as it was left. */
 /**
+ * Was this test window opened by the real app's switch (3461cf)? Then it may
+ * close itself; one opened by a typed address or a bookmark may not. The
+ * opener stays known over a reload, so the back row's sentence is true before
+ * the tap.
+ */
+export function testWindowOpenedByApp(): boolean {
+  return typeof window !== 'undefined' && window.opener != null;
+}
+
+/**
  * Back to the real world. A shell restarts into it; in the browser (3461cc)
  * the test window closes — the real app is the window that opened it. A test
- * window the browser will not let close (it was not opened by the switch)
- * goes to the real app instead.
+ * window the app did not open goes to the real app in itself (3461cf).
  */
 export async function leaveTestWorld(): Promise<void> {
   if (!isTestWorld()) return;
   if (isTauri()) return shellSetWorld('live');
-  window.close();
-  setTimeout(() => { if (!window.closed) go(otherWorldOrigin(location.hostname)); }, 300);
+  if (testWindowOpenedByApp()) {
+    window.close();
+    // Closing can still be refused; then the window goes, as the other case.
+    setTimeout(() => { if (!window.closed) go(otherWorldOrigin(location.hostname)); }, 300);
+    return;
+  }
+  go(otherWorldOrigin(location.hostname));
 }
