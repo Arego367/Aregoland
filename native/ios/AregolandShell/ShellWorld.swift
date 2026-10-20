@@ -24,7 +24,17 @@ enum ShellWorld: String {
     private static let key = "aregoland.world"
 
     /// Read once at start; changed only by `set_world` (never by a link or a push).
-    static var current: ShellWorld = ShellWorld(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .live
+    static var current: ShellWorld = {
+        #if DEBUG
+        // 3435i: a fresh drive run (`-KZFresh`, DebugDriver) is a new device in the
+        // real world. The test devices stand in the test world for good (3461ec),
+        // and the fresh run's scenarios start at the language choice of the
+        // embedded bundle — so this start reads live, and the stored word stays
+        // for the device's next normal start.
+        if DebugDriver.fresh { return .live }
+        #endif
+        return ShellWorld(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .live
+    }()
 
     static func save(_ world: ShellWorld) {
         UserDefaults.standard.set(world.rawValue, forKey: key)
