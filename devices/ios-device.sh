@@ -83,6 +83,7 @@ if [ "$rc" -ne 0 ]; then echo "— last lines of xcodebuild"; tail -40 "$KZ_RESU
 if [ "${1:-}" = drive ] && [ "${2:-}" = pushtest ] && [ "${3:-}" = fresh ]; then
 	xcrun devicectl device uninstall app --device "$udid" eu.aregoland.app 2>&1 | tail -2 || true
 	echo "pushtest: app removed first (fresh)"
+	removed=1
 fi
 xcrun devicectl device install app --device "$udid" "$app" 2>&1 | tail -5
 shot="$KZ_RESULT/iphone-start.png"
@@ -185,6 +186,10 @@ else
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$shot" 2>&1 | tail -3 || true
 fi
 xcrun devicectl device info apps --device "$udid" 2>&1 | grep -i aregoland || true
+# 3483: removing the app took the test world and the role's account with it —
+# the iPhone sends no test results until it is set up again; `resume` cannot
+# bring it back, it only starts what is there.
+[ -z "${removed:-}" ] || echo "NOTE: the iPhone left the test world (app removed) — run apple-testworld (full, not resume) to bring its role back"
 [ -s "$shot" ] || { echo "error: no screen picture from devicectl (3384c)"; exit 3; }
 echo "screenshot: $(basename "$shot")"
 [ -z "${drive_failed:-}" ] || exit 4
