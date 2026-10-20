@@ -39,7 +39,7 @@ if [ -z "$adhoc" ]; then
 		-destination "platform=iOS,id=$udid" -derivedDataPath "$DERIVED/ios" \
 		-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
 		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-		build 2>&1 | grep -E 'error|warning: |\*\* ' | tail -60
+		build 2>&1 | tee "$KZ_RESULT/xcodebuild.log" | grep -E 'error|warning: |\*\* ' | tail -60
 	rc=${PIPESTATUS[0]}
 	app="$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app"
 else
@@ -58,7 +58,7 @@ PLIST
 		-destination "generic/platform=iOS" -derivedDataPath "$DERIVED/ios-adhoc" \
 		-archivePath "$work/Aregoland.xcarchive" "${ASC_AUTH[@]}" \
 		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" APS_ENVIRONMENT=production \
-		archive 2>&1 | grep -E 'error|warning: |\*\* ' | tail -60
+		archive 2>&1 | tee "$KZ_RESULT/xcodebuild.log" | grep -E 'error|warning: |\*\* ' | tail -60
 	rc=${PIPESTATUS[0]}
 	if [ "$rc" -eq 0 ]; then
 		xcodebuild -exportArchive -archivePath "$work/Aregoland.xcarchive" -exportOptionsPlist "$work/export.plist" \
@@ -69,7 +69,10 @@ PLIST
 	app="$work/Payload/Aregoland.app"
 fi
 set -e
-[ "$rc" -eq 0 ] || exit "$rc"
+# 3412i: a failure whose cause has no „error" in its line (a failed build phase,
+# a signing refusal) showed only „** … FAILED **" — the full log comes back as
+# result/xcodebuild.log, and its last lines stand here.
+if [ "$rc" -ne 0 ]; then echo "— last lines of xcodebuild"; tail -40 "$KZ_RESULT/xcodebuild.log"; exit "$rc"; fi
 xcrun devicectl device install app --device "$udid" "$app" 2>&1 | tail -5
 shot="$KZ_RESULT/iphone-start.png"
 if [ "${1:-}" = probe ] || [ "${1:-}" = probefresh ] || [ "${1:-}" = drive ]; then
