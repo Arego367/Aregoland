@@ -9032,6 +9032,14 @@
             "report": "Melden erreicht den Knoten"
           }
         },
+        "accent-painted": {
+          "title": "Akzentfarbe gut lesbar",
+          "steps": {
+            "table": "Helligkeit der Akzentfarbe gesetzt",
+            "paint": "Akzentfarbe auf den drei Flächen malen",
+            "contrast": "Kontrast mindestens 4,5"
+          }
+        },
         "line-proof": {
           "title": "Nachweis an die Leitung gebunden",
           "steps": {
