@@ -9024,6 +9024,14 @@
             "house": "Haus-Seite trägt"
           }
         },
+        "root-node-page": {
+          "title": "Haus auf aregoland.eu vom Knoten",
+          "steps": {
+            "page": "Haus-Seite holen",
+            "proof": "Unterschrift des Knotens stimmt",
+            "report": "Melden erreicht den Knoten"
+          }
+        },
         "line-proof": {
           "title": "Nachweis an die Leitung gebunden",
           "steps": {

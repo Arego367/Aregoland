@@ -34,6 +34,7 @@ import { askAccountTruth, askChildStillLinked } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { extractSlug } from '@/public-root';
+import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import i18n, { knowsLanguage } from '@/i18n/i18n';
 import { loadLocale, loadLocaleFromBundle } from '@/i18n/locale-loader';
 import { getLineProof } from '@/app/auth/ownership-proof';
@@ -841,6 +842,47 @@ const rootHouse: Scenario = {
 };
 
 /**
+ * 3400 (cards 6.73, 0.1.104): the root house comes from its node on KZ —
+ * nginx passes its data and its report door there (3400br). The page data must
+ * carry the node's signature and it must hold (`verifyNodeProof`, the check a
+ * kept report and the check page make), and `POST /report` must reach the
+ * node: a body that is no JSON gets the node's own `bad_body`, so nothing is
+ * stored and nobody is told. Read from the live root like root-house.
+ */
+const rootNodePage: Scenario = {
+  id: 'connection.root-node-page',
+  category: 'connection',
+  needs: [],
+  sections: ['6.73', '0.1.104'],
+  steps: ['page', 'proof', 'report'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const data = await ctx.step('page', async () => {
+      const root = await fetch(`${ROOT_SITE}/public-root`, { cache: 'no-store', signal: ctx.signal });
+      if (!root.ok) throw new Error(`/public-root HTTP ${root.status}`);
+      const named = (await root.json()) as { slug?: unknown };
+      const slug = typeof named.slug === 'string' ? extractSlug(named.slug) : null;
+      if (!slug) throw new Error(`no house on the root (slug ${JSON.stringify(named.slug ?? null)})`);
+      const res = await fetch(`${ROOT_SITE}/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
+      return (await res.json()) as PageData;
+    });
+    await ctx.step('proof', async () => {
+      const ok = await verifyNodeProof(data);
+      if (ok === null) throw new Error('the page carries no node signature — not served by its node');
+      if (!ok) throw new Error(`the signature of ${data.node_proof?.node_id ?? '?'} does not hold`);
+    });
+    await ctx.step('report', async () => {
+      const res = await fetch(`${ROOT_SITE}/report`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'testlauf', signal: ctx.signal,
+      });
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      if (res.status !== 400 || body?.error !== 'bad_body') throw new Error(`HTTP ${res.status} ${JSON.stringify(body)} — not the node's report door`);
+    });
+  },
+};
+
+/**
  * 3482 (card 2.3.7): the privacy policy, both versions. In the app: the
  * device's own language carries every privacy paragraph German has (what P17
  * checks by hand in one language). Public: the page of this device's server
@@ -1185,6 +1227,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   supportOutside,
   privacyPage,
   rootHouse,
+  rootNodePage,
   nativeStore,
   hardwareKey,
   noDirectory,
