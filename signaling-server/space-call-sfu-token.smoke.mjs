@@ -30,6 +30,7 @@ import { online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-call-sfu-token-smoke.db');
@@ -100,7 +101,7 @@ async function pairAndClaimNode({ spaceId, founder, founderIdentity, label }) {
     body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: [], label, claimed_by: founder, signature: claimSig, timestamp: claimTs }),
   });
   assertTrue(res.status === 200, `claim ${label} → ${res.status}`);
-  const { node } = await res.json();
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: identity.privateKey })).json();
   return { identity, node };
 }
 

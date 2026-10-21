@@ -19,6 +19,7 @@ import { makeIdentity, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const { subtle } = webcrypto;
 
@@ -131,7 +132,7 @@ async function knotenKoppeln({ spaceId, label, scoped = [] }) {
     }),
   });
   aufbau(r.status === 200, `claim ${label}`);
-  const { node } = await r.json();
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: ident.priv })).json();
   return { ident, node };
 }
 /** A node line: authenticated, collecting every frame. */

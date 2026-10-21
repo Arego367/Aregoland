@@ -144,6 +144,7 @@ import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('haus-ohne-anmeldung-smoke.db');
@@ -547,7 +548,7 @@ async function run() {
         }),
       });
       assertEq(claim.status, 200, 'claim');
-      const { node } = await claim.json();
+      const { node } = await (await confirmNodeClaim(BASE, { token: marke, spaceId: SPACE, nodePrivateKey: knoten.privateKey })).json();
 
       const beigetreten = await new Promise((fertig) => {
         const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
@@ -927,6 +928,8 @@ async function run() {
     //      der Zustell-Schleife ohne Erlaubnisliste bedient. Der Fan-Out gatete
     //      korrekt — der Beitritt umging ihn einfach (S12).
 
+    // 3510al: a claim only proposes; the node's own confirm makes it. Its key per token.
+    const knotenSchluessel = new Map();
     const knotenAnmelden = async () => {
       const ident = await generateIdentity();
       const marke = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
@@ -939,6 +942,7 @@ async function run() {
         }),
       });
       assertEq(r.status, 200, 'announce');
+      knotenSchluessel.set(marke, ident.privateKey);
       return { ident, marke };
     };
     const knotenBinden = async (setzer, marke, spaceId, scopedRooms = []) => {
@@ -951,7 +955,9 @@ async function run() {
           signature: await sign(setzer.privateKey, `claim|${marke}|${spaceId}|${setzer.deviceId}|${ts}`),
         }),
       });
-      return { status: r.status, body: await r.json().catch(() => ({})) };
+      if (r.status !== 200) return { status: r.status, body: await r.json().catch(() => ({})) };
+      const c = await confirmNodeClaim(BASE, { token: marke, spaceId, nodePrivateKey: knotenSchluessel.get(marke) });
+      return { status: c.status, body: await c.json().catch(() => ({})) };
     };
     // Leitung eines Knotens: anmelden, in einen Raum beitreten, empfangen.
     const knotenLeitung = (ident, nodeId) => new Promise((fertig) => {

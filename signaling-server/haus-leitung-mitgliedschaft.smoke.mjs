@@ -60,6 +60,7 @@ import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { banInDb, liftBanInDb } from './test-space-ban.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const { subtle } = webcrypto;
 
@@ -202,7 +203,7 @@ async function knotenKoppeln({ spaceId, label }) {
     }),
   });
   if (r.status !== 200) { console.error(`claim ${label}: ${r.status}`); process.exit(1); }
-  const { node } = await r.json();
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: ident.priv })).json();
   return { ident, node };
 }
 

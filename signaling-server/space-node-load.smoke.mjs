@@ -23,6 +23,7 @@ import { join } from 'path';
 import { loadOrCreateIdentity, importPrivateKey } from '../daemon/identity.js';
 import { createWsClient } from '../daemon/ws-client.js';
 import { createLoadMeter } from '../daemon/load.js';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const { subtle } = webcrypto;
 
@@ -138,7 +139,7 @@ async function knotenKoppeln({ spaceId, label, scoped = [], by = gruender }) {
     }),
   });
   aufbau(r.status === 200, `claim ${label}`);
-  const { node } = await r.json();
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: ident.priv })).json();
   return { ident, node };
 }
 /** A node line: authenticated, collecting every frame. */

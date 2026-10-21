@@ -33,6 +33,7 @@ import { online, lineProof } from './test-child-identity.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-call-guest-smoke.db');
@@ -124,7 +125,7 @@ async function houseNode(spaceId, founder) {
     }),
   });
   assertEq(res.status, 200, 'claim');
-  const { node } = await res.json();
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: identity.privateKey })).json();
   const ws = new WebSocket(WS_URL);
   const log = [];
   ws.on('message', (raw) => { try { log.push(JSON.parse(raw.toString())); } catch {} });

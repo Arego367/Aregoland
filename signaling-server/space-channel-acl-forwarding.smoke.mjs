@@ -27,6 +27,7 @@ import { lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-channel-acl-forwarding-smoke.db');
@@ -226,7 +227,7 @@ async function pairNode({ spaceId, claimerId, claimerIdentity, label = 'haus-wei
     body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: [], label, claimed_by: claimerId, signature: claimSig, timestamp: claimTs }),
   });
   assertEq(res.status, 200, 'node claim');
-  const { node } = await res.json();
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: identity.privateKey })).json();
   return { identity, node };
 }
 async function nodeAuth(identity, node) {
