@@ -1664,7 +1664,12 @@
           "ends": "nothing-waits"
         },
         "mirror": {
-          "via": "none"
+          "payload": "full",
+          "pots": [
+            "own_house"
+          ],
+          "timing": "live",
+          "via": "pot"
         },
         "offline": {
           "then": "relay-drops"
@@ -1756,7 +1761,12 @@
           "quietAfter": 8
         },
         "mirror": {
-          "via": "none"
+          "payload": "full",
+          "pots": [
+            "own_house"
+          ],
+          "timing": "live",
+          "via": "pot"
         },
         "offline": {
           "then": "queue-and-wake"
