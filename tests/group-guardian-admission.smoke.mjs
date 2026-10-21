@@ -171,6 +171,8 @@ const bausteine = {
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif, followGroupMove, mayAnnounceGroupMove,
+  // 3509s: the invitation records whether a contact brought the group here.
+  isUnknownSender: (await import("../src/app/lib/menschen-unknown.ts")).isUnknownSender,
   setToast: () => {},
   setChatListVersion: () => {},
   // 2038: der Ablehnungs-Zweig fragt nach der Uhr und nach einer vorhandenen

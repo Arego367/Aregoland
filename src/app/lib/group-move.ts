@@ -245,6 +245,8 @@ async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMove
       // gibt es ja schon, sie heißt nur anders.
       createdAt: meta.createdAt,
       movedFrom: oldId,
+      // 3509s: the same group under a new id — how it came to me moves along.
+      arrival: meta.arrival,
     });
   }
   if (members.length > 0 && loadGroupMembers(to).length === 0) {
@@ -348,6 +350,8 @@ export function followGroupMove(from: string, to: string): void {
       // Das Anlege-Datum ist das der GRUPPE, nicht das des Umzugs — dieselbe
       // Regel wie in `moveOwnGroup`.
       createdAt: quellMeta.createdAt,
+      // 3509s: how the group came to me moves along (my own record).
+      arrival: quellMeta.arrival,
       movedFrom: from,
     });
   }

@@ -155,6 +155,8 @@ const bausteine = {
   ownShareableNameAs: helfer.ownShareableNameAs,
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
+  // 3509s: the invitation records whether a contact brought the group here.
+  isUnknownSender: (await import("../src/app/lib/menschen-unknown.ts")).isUnknownSender,
   decideNotif, followGroupMove, mayAnnounceGroupMove,
   hasLocalRowFor: helfer.hasLocalRowFor,
   ...(await import("../src/app/lib/group-invite-uncheckable.ts")),

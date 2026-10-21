@@ -46,12 +46,14 @@ import {
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
 import {
   addGroupMember,
+  groupArrival,
   loadGroupMembers,
   loadGroupMeta,
   saveGroupMeta,
   upsertGroupMirror,
 } from "@/app/lib/menschen-group-members";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
+import { isUnknownSender } from "@/app/lib/menschen-unknown";
 import { localWriteRejections } from "@/app/lib/local-store";
 import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
@@ -248,6 +250,9 @@ export async function applyHeldGroupInvitation(
       // 2950s: only a small inline picture is kept — never a URL (group-avatar.ts).
       avatar: acceptGroupAvatar(inv.avatar) || undefined,
       createdAt: new Date().toISOString(),
+      // 3509s: who brought the group here, and whether a contact did — asked
+      // now, when it comes into being here, not when it was parked.
+      arrival: groupArrival(inv.senderDeviceId, !isUnknownSender(inv.senderDeviceId, me.deviceId)),
     });
   }
   if (loadGroupMembers(inv.groupId).length === 0) {

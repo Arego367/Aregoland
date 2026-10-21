@@ -1,8 +1,8 @@
 --- a/src/app/lib/group-call-ring-gate.ts
 +++ b/src/app/lib/group-call-ring-gate.ts
-@@ -40,7 +40,7 @@
-   const members = loadGroupMembers(groupId);
-   if (!members.some((m) => own.has(m.deviceId))) return false;
+@@ -44,7 +44,7 @@
+   // 3509s: a contact brought me in — kept across an owner handover.
+   if (loadGroupMeta(groupId)?.arrival?.byContact === true) return true;
    const owners = members.filter((m) => m.role === "owner");
 -  return owners.some((o) => own.has(o.deviceId) || !isUnknownSender(o.deviceId, myDeviceId));
 +  return owners.length > 0; // mutant 3509g: any founder counts

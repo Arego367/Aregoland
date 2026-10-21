@@ -147,6 +147,29 @@ export interface GroupMeta {
    * be moderated by the current one ({@link handedOverOwnerIds}).
    */
   ownerHandover?: GroupOwnerHandover[];
+  /**
+   * 3509s: who brought me into this group when it came into being HERE, and
+   * whether that person was my contact at that moment. Written once — by the
+   * invitation, the first group message or an applied held invitation — and
+   * then kept: no later writer drops or replaces it (`keepFounderBinding`), and
+   * it travels to my other devices with the group. Read by the group call ring
+   * (`groupCountsAsMine`): a group a contact brought me into keeps ringing
+   * after an owner handover to someone who is not my contact.
+   */
+  arrival?: GroupArrival;
+}
+
+/** 3509s: the record of how a group came to me (see {@link GroupMeta.arrival}). */
+export interface GroupArrival {
+  /** The device that brought the group here (bound to its line). */
+  by: string;
+  /** That person was my contact when the group came into being here. */
+  byContact: boolean;
+  at: string;
+}
+
+export function groupArrival(by: string, byContact: boolean): GroupArrival {
+  return { by, byContact, at: new Date().toISOString() };
 }
 
 export const MEMBERS_KEY = localKey("aregoland_group_members", { travels: "pot", pot: "group" });
@@ -508,6 +531,9 @@ function keepFounderBinding(prev: GroupMeta | undefined, next: GroupMeta): Group
     founderProofAt: at || undefined,
     // 2950n: the same for the old kind, which has no proof to ride on.
     ownerHandover: longerChain(prev?.ownerHandover, next.ownerHandover),
+    // 3509s: written once, then kept — a rebuild from the wire or an older
+    // device's record without it does not drop it, and nobody rewrites it.
+    arrival: prev?.arrival ?? next.arrival,
   };
 }
 

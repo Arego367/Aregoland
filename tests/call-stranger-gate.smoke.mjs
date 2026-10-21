@@ -371,6 +371,37 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   ok(groupRingAllowedFrom(FREMDGRUPPE, MITGLIED, ME) === false, 'eine fremde Gruppe zu nennen hilft nicht');
   ok(groupRingAllowedFrom(undefined, MITGLIED, ME) === false, 'ohne Gruppe im Klingeln nur das Kontakt-Gate');
   ok(groupRingAllowedFrom('group-' + '12'.repeat(12), MITGLIED, ME) === false, 'eine Gruppe, die hier nicht steht, zählt nicht');
+  // 3509s (CEO, Option A + Eintrag): wer mich hineinbrachte, steht einmal beim
+  // Entstehen in der Meta und bleibt — eine Übergabe an einen Nicht-Kontakt
+  // lässt die Gruppe weiter klingeln, die eigene Gruppe eines Fremden nicht.
+  const { loadGroupMeta, groupArrival } = await import('../src/app/lib/menschen-group-members.ts');
+  const UEBERGABE = 'group-' + '34'.repeat(12);
+  const NEU_OWNER = 'eeee5555';
+  const mitAnkunft = (groupId, owner, andere, arrival) => {
+    saveGroupMeta({ id: groupId, name: 'G', avatar: '', createdAt: new Date().toISOString(), arrival });
+    upsertGroupMirror({
+      groupId,
+      members: [{ deviceId: owner, displayName: 'O', role: 'owner' }, ...andere.map((d) => ({ deviceId: d, displayName: 'M', role: 'member' }))],
+      verdict: { kind: 'unbound' },
+      me: { deviceId: ME, displayName: 'Ich' },
+      isSenderEntry: (d) => d === owner,
+    });
+  };
+  // Die Gruppe kam von FREUND; die Gründer-Rolle ist inzwischen bei NEU_OWNER, keinem Kontakt.
+  mitAnkunft(UEBERGABE, NEU_OWNER, [ME, MITGLIED], groupArrival(FREUND, true));
+  ok(groupRingAllowedFrom(UEBERGABE, MITGLIED, ME) === true, 'Übergabe an einen Nicht-Kontakt: die Gruppe klingelt weiter');
+  ok(groupRingAllowedFrom(UEBERGABE, NEU_OWNER, ME) === true, '…auch der neue Gründer selbst');
+  // Ein späterer Schreiber ohne das Feld (Neuaufbau vom Draht) und einer mit
+  // einem anderen nehmen den Eintrag nicht weg.
+  saveGroupMeta({ id: UEBERGABE, name: 'G2', avatar: '', createdAt: new Date().toISOString() });
+  saveGroupMeta({ id: UEBERGABE, name: 'G3', avatar: '', createdAt: new Date().toISOString(), arrival: groupArrival(FREMD, false) });
+  ok(loadGroupMeta(UEBERGABE)?.arrival?.by === FREUND && loadGroupMeta(UEBERGABE)?.arrival?.byContact === true, 'der Eintrag wird einmal geschrieben und bleibt');
+  ok(groupRingAllowedFrom(UEBERGABE, MITGLIED, ME) === true, '…und die Gruppe klingelt danach weiter');
+  // Die eigene Gruppe eines Fremden, von ihm selbst gebracht: kein Kontakt im Eintrag.
+  const FREMD2GRUPPE = 'group-' + '56'.repeat(12);
+  mitAnkunft(FREMD2GRUPPE, FREMD, [ME, MITGLIED], groupArrival(FREMD, false));
+  ok(groupRingAllowedFrom(FREMD2GRUPPE, FREMD, ME) === false, 'die Gruppe eines Fremden bleibt mit Eintrag draußen');
+  ok(groupRingAllowedFrom(FREMD2GRUPPE, MITGLIED, ME) === false, '…auch für ihre anderen Mitglieder');
   store.set('aregoland_blocked', JSON.stringify([MITGLIED]));
   ok(groupRingAllowedFrom(FREUNDGRUPPE, MITGLIED, ME) === false, 'ein blockiertes Mit-Mitglied klingelt nicht');
   store.delete('aregoland_blocked');

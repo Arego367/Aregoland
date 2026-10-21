@@ -243,6 +243,8 @@ const empfange = baue(empfangsQuelle, {
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
+  // 3509s: the invitation records whether a contact brought the group here.
+  isUnknownSender: (await import("../src/app/lib/menschen-unknown.ts")).isUnknownSender,
   decideNotif, followGroupMove, mayAnnounceGroupMove,
   // 2038: der Ablehnungs-Zweig fragt nach der Uhr, nach einer vorhandenen Zeile
   // und merkt sich das Ergebnis — alle drei gehoeren in den Geltungsbereich.

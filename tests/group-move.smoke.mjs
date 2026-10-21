@@ -871,6 +871,8 @@ const empfangsBausteine = {
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
+  // 3509s: the invitation records whether a contact brought the group here.
+  isUnknownSender: (await import("../src/app/lib/menschen-unknown.ts")).isUnknownSender,
   followGroupMove, mayAnnounceGroupMove,
   // 2950n: the `left` of the owner takes the handover chain in.
   adoptOwnerHandover: (await import("../src/app/lib/group-ownership.ts")).adoptOwnerHandover,

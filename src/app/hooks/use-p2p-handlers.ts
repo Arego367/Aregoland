@@ -45,7 +45,7 @@ import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
-  groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId, isMemberOfAnyGroup,
+  groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId, isMemberOfAnyGroup, groupArrival,
 } from "@/app/lib/menschen-group-members";
 import { retireHeldGroupInvitation, heldGroupInvitation } from "@/app/lib/group-guardian-admission";
 import { admitIfGroupMessageFromInvitingGuardian, admitIfInvitedByGuardian, drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
@@ -207,7 +207,7 @@ import { fileReceivedAttachment, getAttachment, loadAttachmentPending, removeAtt
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
-import { loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
+import { isUnknownSender, loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
 import { groupRingAllowedFrom } from "@/app/lib/group-call-ring-gate";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
@@ -3624,6 +3624,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           name: acceptGroupName(msg.groupMeta.name) ?? '',
           avatar: acceptGroupAvatar(msg.groupMeta.avatar),
           createdAt: new Date().toISOString(),
+          // 3509s: who brought the group here, and whether a contact did.
+          arrival: groupArrival(msg.senderDeviceId, !isUnknownSender(msg.senderDeviceId, me.deviceId)),
         });
       }
       if (verdict.kind !== 'reject' && Array.isArray(msg.members) && mirrorEmpty) {
@@ -4220,6 +4222,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // Geräte-Abgleich und lesen den Auslöser aus diesem Feld. Die
             // Einladung erreicht immer nur EIN Gerät je Mensch.
             ...(isMove ? { movedFrom } : {}),
+            // 3509s: who brought the group here, and whether a contact did.
+            arrival: groupArrival(evt.senderDeviceId, !isUnknownSender(evt.senderDeviceId, me.deviceId)),
           });
         }
         // NACH den Rechte- und Stufen-Schranken: ein Umzug, der hier gar nicht

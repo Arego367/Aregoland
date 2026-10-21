@@ -17,7 +17,9 @@
  * in and rang (1781d, **S13**, **S17**). So a group counts only where it is
  * really mine: I founded it, or its founder (the one who brought me in — only
  * the owner may announce) is my contact. A stranger's own group fails that,
- * the ring stays out. Asked further at the CEO (3509 step on „really have").
+ * the ring stays out. CEO 3509s (option A + record): how the group came to me
+ * is recorded once on arrival (`GroupMeta.arrival`) — a group a contact
+ * brought me into keeps counting after an owner handover to a non-contact.
  */
 import { isBlocked } from "@/app/auth/contacts";
 import { isGroupId, loadGroupMembers, loadGroupMeta } from "@/app/lib/menschen-group-members";
@@ -39,6 +41,8 @@ export function groupCountsAsMine(groupId: string, myDeviceId: string): boolean 
   own.add(myDeviceId);
   const members = loadGroupMembers(groupId);
   if (!members.some((m) => own.has(m.deviceId))) return false;
+  // 3509s: a contact brought me in — kept across an owner handover.
+  if (loadGroupMeta(groupId)?.arrival?.byContact === true) return true;
   const owners = members.filter((m) => m.role === "owner");
   return owners.some((o) => own.has(o.deviceId) || !isUnknownSender(o.deviceId, myDeviceId));
 }
