@@ -18,15 +18,14 @@
 //   * per sender (the address of the request, only as a keyed hash, only in
 //     memory): `LIMITS.perSender`; over all `LIMITS.perDay`; at most
 //     `HOLD_MAX` envelopes waiting.
-//   * one click in CC blocks a sender (`/admin/support-outside/block`): its
-//     keyed hash stays `BLOCK_MS`, and so does nothing else.
+//   * no block of a sender (3504i, Aras: „… und sperre auch“ — gone; the
+//     brakes above are all there is).
 //
 // ROUTES (server.js hands requests here first, `handle`):
 //   GET  /support-outside/challenge     — { challenge, bits, key, max }, 503 without CC's key
 //   POST /support-outside/send          — { challenge, nonce, sealed, website? } → 202
 //   POST /admin/support-outside/pickup  — CC (SUPPORT_REPLY_TOKEN): its public key in, the waiting envelopes out
 //   POST /admin/support-outside/ack     — CC: { ids } — deleted
-//   POST /admin/support-outside/block   — CC: { sender } — that sender is refused for 30 days
 // The two open routes answer every origin: the page may lie on the house's
 // node at another address; nothing rides on a cookie.
 
@@ -38,7 +37,6 @@ export const POW_BITS = 18;
 export const CHALLENGE_MS = 15 * 60_000;
 export const HOLD_MS = 7 * 24 * 60 * 60_000;
 export const HOLD_MAX = 500;
-export const BLOCK_MS = 30 * 24 * 60 * 60_000;
 export const SEND_BODY_MAX_BYTES = 40 * 1024;
 const PICKUP_MAX = 50;
 /** The envelope's ciphertext: text and address as UTF-8 JSON (≤ 4 bytes a character) plus the tag, base64url. */
@@ -53,7 +51,6 @@ export const LIMITS = Object.freeze({
 
 const KEY_NAME = 'support_outside_recipient';
 const SENDER_SECRET_NAME = 'support_outside_sender';
-const SENDER = /^[0-9a-f]{32}$/;
 const B64URL = /^[A-Za-z0-9_-]+$/;
 const ID = /^[0-9a-f]{32}$/;
 
@@ -67,8 +64,7 @@ const CORS = {
 export function ensureSupportOutsideTables(db) {
   db.run(`CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
   // One sealed envelope per message, until CC fetched and confirmed it.
-  // `sender` is the keyed hash of the address it came from — the one thing a
-  // block in CC can name.
+  // `sender` is the keyed hash of the address it came from.
   db.run(`
     CREATE TABLE IF NOT EXISTS support_outside_inbox (
       id         TEXT PRIMARY KEY,
@@ -77,18 +73,13 @@ export function ensureSupportOutsideTables(db) {
       created_at INTEGER NOT NULL
     )
   `);
-  db.run(`
-    CREATE TABLE IF NOT EXISTS support_outside_blocks (
-      sender     TEXT PRIMARY KEY,
-      blocked_at INTEGER NOT NULL
-    )
-  `);
+  // 3504i — the sender block is gone; its table goes with it.
+  db.run(`DROP TABLE IF EXISTS support_outside_blocks`);
 }
 
-/** The hourly tick: what CC never fetched, and blocks past their time. */
+/** The hourly tick: what CC never fetched. */
 export function sweepSupportOutside(db, now = Date.now()) {
   db.run(`DELETE FROM support_outside_inbox WHERE created_at < ?`, [now - HOLD_MS]);
-  db.run(`DELETE FROM support_outside_blocks WHERE blocked_at < ?`, [now - BLOCK_MS]);
 }
 
 /** Leading zero bits of a hash. */
@@ -154,7 +145,7 @@ export function createSupportOutsideRoutes(deps) {
   };
   let devStubKey = null;
 
-  // The sender's key for its hash. Kept in `server_keys` so a block holds over a restart.
+  // The sender's key for its hash (the per-sender brakes). Kept in `server_keys`.
   function senderSecret() {
     const r = db.exec(`SELECT value FROM server_keys WHERE name = ?`, [SENDER_SECRET_NAME]);
     if (r.length && r[0].values.length) return Buffer.from(String(r[0].values[0][0]), 'hex');
@@ -171,11 +162,6 @@ export function createSupportOutsideRoutes(deps) {
       if (r.length && r[0].values.length) return readPublicJwk(JSON.parse(String(r[0].values[0][0])));
     } catch {}
     return null;
-  }
-
-  function isBlocked(sender) {
-    const r = db.exec(`SELECT blocked_at FROM support_outside_blocks WHERE sender = ?`, [sender]);
-    return !!(r.length && r[0].values.length && Number(r[0].values[0][0]) > now() - BLOCK_MS);
   }
 
   function makeChallenge() {
@@ -232,7 +218,6 @@ export function createSupportOutsideRoutes(deps) {
 
   function challenge(req, res) {
     const sender = senderOf(req);
-    if (isBlocked(sender)) return reply(res, 403, { error: 'blocked' }, CORS);
     const k = keyForPage();
     if (!k) return reply(res, 503, { error: 'support_not_configured' }, CORS);
     if (!takeRateSlot(brakes.challengeSender, sender, LIMITS.challengePerSender.max, LIMITS.challengePerSender.windowMs)
@@ -247,7 +232,6 @@ export function createSupportOutsideRoutes(deps) {
 
   async function send(req, res) {
     const sender = senderOf(req);
-    if (isBlocked(sender)) { req.resume(); return reply(res, 403, { error: 'blocked' }, CORS); }
     const body = await readJson(req, SEND_BODY_MAX_BYTES);
     if (body?.__tooLarge) return reply(res, 413, { error: 'body_too_large' }, CORS);
     if (!body || typeof body !== 'object') return reply(res, 400, { error: 'invalid_json' }, CORS);
@@ -319,17 +303,6 @@ export function createSupportOutsideRoutes(deps) {
     return reply(res, 200, { ok: true, deleted: ids.length });
   }
 
-  async function block(req, res) {
-    if (!ccAuth(req, res)) return;
-    const body = await readJson(req, 1024);
-    const sender = typeof body?.sender === 'string' && SENDER.test(body.sender) ? body.sender : null;
-    if (!sender) return reply(res, 400, { error: 'invalid_sender' });
-    db.run(`INSERT OR REPLACE INTO support_outside_blocks (sender, blocked_at) VALUES (?, ?)`, [sender, now()]);
-    db.run(`DELETE FROM support_outside_inbox WHERE sender = ?`, [sender]);
-    console.log('[support-outside] a sender blocked for 30 days');
-    return reply(res, 200, { ok: true, until: now() + BLOCK_MS });
-  }
-
   return {
     /** True when the request was one of these routes (and is answered). */
     async handle(req, res) {
@@ -340,7 +313,6 @@ export function createSupportOutsideRoutes(deps) {
       if (req.method === 'POST' && path === '/support-outside/send') { await send(req, res); return true; }
       if (req.method === 'POST' && path === '/admin/support-outside/pickup') { await pickup(req, res); return true; }
       if (req.method === 'POST' && path === '/admin/support-outside/ack') { await ack(req, res); return true; }
-      if (req.method === 'POST' && path === '/admin/support-outside/block') { await block(req, res); return true; }
       if (path.startsWith('/support-outside/')) { req.resume(); reply(res, 404, { error: 'not_found' }, CORS); return true; }
       return false;
     },

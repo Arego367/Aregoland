@@ -27,7 +27,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { webcrypto } from 'crypto';
 import { openDb } from './db.js';
-import { createSupportOutsideRoutes, sweepSupportOutside, LIMITS, HOLD_MS, BLOCK_MS } from './support-outside.js';
+import { createSupportOutsideRoutes, sweepSupportOutside, LIMITS, HOLD_MS } from './support-outside.js';
 import { sealMessage, solveWork } from '../src/app/lib/support-outside.ts';
 
 let failed = 0;
@@ -174,18 +174,14 @@ ok(r.status === 403, 'ack without the token → 403');
 r = await post('/admin/support-outside/ack', { ids: [first.id] }, cc);
 ok(r.status === 200 && Number(db.exec(`SELECT COUNT(*) FROM support_outside_inbox`)[0].values[0][0]) === 4, 'ack deletes the fetched envelope');
 
-// ── Block ───────────────────────────────────────────────────────────────────
+// ── No block (3504i) ────────────────────────────────────────────────────────
 {
   const spam = messages.find((x) => x.sender !== first.sender);
   r = await post('/admin/support-outside/block', { sender: spam.sender }, cc);
-  ok(r.status === 200, 'CC blocks a sender');
-  ok(Number(db.exec(`SELECT COUNT(*) FROM support_outside_inbox WHERE sender = ?`, [spam.sender])[0].values[0][0]) === 0, 'the block drops what the sender still had waiting');
+  ok(r.status === 404, `the block route is gone (${r.status})`);
+  ok(Number(db.exec(`SELECT COUNT(*) FROM sqlite_master WHERE name = 'support_outside_blocks'`)[0].values[0][0]) === 0, 'no block table');
   r = await get('/support-outside/challenge', '198.51.100.20');
-  ok(r.status === 403 && (await r.json()).error === 'blocked', `a blocked sender gets no challenge (${r.status})`);
-  r = await post('/support-outside/send', m1.body, { 'x-real-ip': '198.51.100.20' });
-  ok(r.status === 403, 'a blocked sender cannot send');
-  r = await get('/support-outside/challenge', '198.51.100.21');
-  ok(r.status === 200, 'another sender is not blocked');
+  ok(r.status === 200, `every sender gets a challenge (${r.status})`);
 }
 
 // ── The hourly sweep ────────────────────────────────────────────────────────
@@ -196,8 +192,6 @@ ok(r.status === 200 && Number(db.exec(`SELECT COUNT(*) FROM support_outside_inbo
   ok(n() === vorher && vorher > 0, 'the sweep keeps envelopes younger than 7 days');
   sweepSupportOutside(db, Date.now() + HOLD_MS + 60_000);
   ok(n() === 0, 'the sweep removes envelopes after 7 days');
-  sweepSupportOutside(db, Date.now() + BLOCK_MS + 60_000);
-  ok(Number(db.exec(`SELECT COUNT(*) FROM support_outside_blocks`)[0].values[0][0]) === 0, 'the sweep removes blocks after 30 days');
 }
 
 r = await fetch(`${base}/support-outside/anything`);

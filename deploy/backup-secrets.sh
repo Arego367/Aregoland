@@ -232,9 +232,7 @@ AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 #   support_outside_inbox      [1+2] versiegelte Nachrichten ohne Konto, bis CC sie
 #                                  abholt, höchstens 7 Tage (3480) — eine abgeholte
 #                                  darf nicht aus einer Sicherung zurückkommen.
-#   support_outside_blocks     [1] gesperrte Absender als Prüfwert, 30 Tage (3480);
-#                                  nach einer Rückspielung fehlen nur die Sperren.
-FLUECHTIGE_TABELLEN="invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets support_outside_inbox support_outside_blocks"
+FLUECHTIGE_TABELLEN="invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets support_outside_inbox"
 
 # Dasselbe für EINZELNE SPALTEN, deren Tabelle bleiben muss (1181). Form:
 # `tabelle.spalte`, geleert wird per `UPDATE … = NULL`.

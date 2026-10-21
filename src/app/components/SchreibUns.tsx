@@ -38,7 +38,6 @@ const VERWEIS = "text-sm text-fg-muted underline underline-offset-2";
 /** The refusal's sentence for a status and code (0.1.56) — each its own. */
 function absageText(status: number, error: string | null): string {
   if (status === 0) return "Keine Verbindung zum Server. Prüf deine Verbindung und versuch es noch einmal.";
-  if (error === "blocked") return "Von diesem Anschluss nehmen wir gerade keine Nachrichten an.";
   if (error === "day_full") return "Heute sind schon sehr viele Nachrichten angekommen. Versuch es bitte morgen noch einmal.";
   if (status === 429) return "Du hast gerade mehrere Nachrichten geschickt. Versuch es in einer Stunde noch einmal.";
   if (status === 503) return "Der Support ist gerade nicht erreichbar — das liegt an uns, nicht an dir. Versuch es später noch einmal.";
@@ -69,7 +68,7 @@ export default function SchreibUns() {
       const c = await fetchOutsideChallenge(api);
       if (typeof c === "number") {
         setPhase({ kind: "edit" });
-        setAbsage(absageText(c, c === 403 ? "blocked" : null));
+        setAbsage(absageText(c, null));
         return;
       }
       let nonce: string;

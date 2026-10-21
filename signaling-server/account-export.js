@@ -319,7 +319,6 @@ export const EXPORT_TABELLEN = {
   bedienung_feedback: { nicht_im_export: 'Zahlen je Tag, Kapitel, Suchwort und Ja/Nein auf „Hast du gefunden, was du suchst?“ ohne jede Kennung — hier steht nichts über einen Menschen (3295o).' },
   // 3480 — „Schreib uns“ without the app: a sealed envelope we cannot open, and blocks — neither hangs on an account.
   support_outside_inbox: { nicht_im_export: 'Versiegelte Nachrichten von Menschen ohne Konto an unseren Support (aregoland.eu/support), bis unser Support sie abholt — wir können sie hier nicht lesen, und sie hängen an keinem Konto (3480).' },
-  support_outside_blocks: { nicht_im_export: 'Gesperrte Absender des Formulars ohne Konto, nur als verschlüsselter Prüfwert ihrer Netzadresse, 30 Tage — hängt an keinem Konto (3480).' },
   support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
   // 3461d/f: the test devices' roles and their scenario results — dev only.
   testgeraete_rollen: { nicht_im_export: 'Nur auf dev (Testumgebung): welche Testrolle welches Testkonto hält, mit dem Gerätenamen. Auf live bleibt die Tabelle leer, ihre Wege antworten dort 404 (3461d).' },
