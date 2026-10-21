@@ -123,6 +123,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(!r.includes('alt'), 'a note from before the window is left out');
   ok(/serving=(ja|nein), sichtbar=(ja|nein), Chat offen=/.test(r), 'the report says whether it serves a call, is in front, and which chat is open');
   ok(calleeReport(t0 - 180_000, t0, 'kind01').startsWith('nichts von kind01 gesehen'), 'a caller nothing was seen of is named as such');
+  // A contact with several devices: the banner names the contact, the line names the device that announced.
+  const { callerDevice } = await import('../src/app/lib/testmode/partner-half.ts');
+  ok(callerDevice('aaa111:zzz999', 'zzz999') === 'aaa111', 'the caller\'s device is the other half of the call\'s pair room [core]');
+  ok(callerDevice('aaa111:zzz999', 'aaa111') === 'zzz999', 'either order');
+  ok(callerDevice(undefined, 'me') === null && callerDevice('nocolon', 'me') === null, 'no room → no device');
   // With the caller's chat open, its call rings inside the chat without the banner — the partner half leaves it when armed.
   let open = 'freund1'; let left = 0;
   const calls = { openChat: () => open, leave: () => { left++; open = null; } };

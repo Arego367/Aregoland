@@ -47,9 +47,9 @@ ok(readTestText(trailText(n, 'x')) === null, 'an answer is no test text — the 
   const caller = 'startCall › Klingeln bestätigt › Ring-Timeout (30s, nicht angenommen) — beenden';
   const callee = 'Ankündigung von abc123: bereit › serving=nein, sichtbar=ja › state: idle → incoming';
   const e = callErrorText('elternteil hat nicht angenommen', caller, callee, 500);
-  ok(e.length <= 500 && e.includes(' — Angerufener: ') && e.endsWith('state: idle → incoming'), 'both sides stand in the error, the callee\'s last [core]');
-  const long = callErrorText('x', 'A'.repeat(900), 'B'.repeat(900) + ' Ende', 500);
-  ok(long.length === 500 && long.endsWith('Ende') && long.includes('A'), `two long sides share the room, each keeps its end (${long.length})`);
+  ok(e.length <= 500 && e.includes(' — Angerufener: Ankündigung') && e.endsWith('state: idle → incoming'), 'both sides stand in the error, the callee\'s last');
+  const long = callErrorText('x', 'A'.repeat(900) + ' Ende', 'Notiz ' + 'B'.repeat(900), 500);
+  ok(long.length === 500 && long.includes('A Ende — Angerufener: Notiz') && long.endsWith('…'), `two long sides share the room: the caller keeps its end, the callee its start — its notes (${long.length}) [core]`);
   const alone = callErrorText('x', 'A'.repeat(900) + ' Ende', null, 500);
   ok(alone.length === 500 && alone.endsWith('Ende') && !alone.includes('Angerufener'), 'no answer from the callee → the caller\'s steps alone, as before');
 }

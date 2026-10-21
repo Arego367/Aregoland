@@ -46,20 +46,21 @@ export function readTrailText(text: string, nonce: string): string | null {
 }
 
 /**
- * A red call's error: what failed, then the callee's side (when it answered)
- * and the caller's own steps, both cut from their start — where a call broke
- * stands last. The callee gets up to half of the room left.
+ * A red call's error: what failed, the caller's own steps cut from their start
+ * (where a call broke stands last), then the callee's side (when it answered)
+ * cut from its END — its notes about this caller stand first and are what
+ * says why nobody took the call. The callee gets up to 60 % of the room left.
  */
 export function callErrorText(failed: string, caller: string, callee: string | null, max: number): string {
-  const cut = (t: string, room: number) => (t.length <= room ? t : `…${t.slice(t.length - Math.max(0, room - 1))}`);
-  const head = `${failed} — Anrufer: `;
-  if (callee === null) return head + cut(caller, max - head.length);
+  const tail = (t: string, room: number) => (t.length <= room ? t : `…${t.slice(t.length - Math.max(0, room - 1))}`);
+  const head = (t: string, room: number) => (t.length <= room ? t : `${t.slice(0, Math.max(0, room - 1))}…`);
+  const start = `${failed} — Anrufer: `;
+  if (callee === null) return start + tail(caller, max - start.length);
   const mid = ' — Angerufener: ';
-  const room = max - head.length - mid.length;
-  const calleeRoom = Math.min(callee.length, Math.floor(room / 2));
-  return head + cut(caller, room - calleeRoom) + mid + cut(callee, calleeRoom);
+  const room = max - start.length - mid.length;
+  const calleeRoom = Math.min(callee.length, Math.floor(room * 0.6));
+  return start + tail(caller, room - calleeRoom) + mid + head(callee, calleeRoom);
 }
-
 
 /** The file name a test picture carries: `testlauf-<scenario>-<nonce>.png` (3461bl). */
 export function testFileName(scenario: string, nonce: string): string {

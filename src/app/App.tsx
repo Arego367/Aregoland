@@ -3704,7 +3704,7 @@ export default function App() {
     openChat: () => (currentScreen === "chatConversation" ? activeChatData?.id ?? null : null),
   };
   useEffect(() => {
-    if (incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId } }));
+    if (incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId, roomId: incomingCall.roomId } }));
   }, [incomingCall]);
 
 

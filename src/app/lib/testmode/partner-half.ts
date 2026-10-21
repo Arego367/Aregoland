@@ -40,6 +40,8 @@ const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: numb
  */
 const callNotes: { t: number; text: string; peer?: string }[] = [];
 const NOTES_MAX = 40;
+/** How much of its own call steps the callee's side carries — its notes come first. */
+const CALLEE_STEPS_MAX = 120;
 
 export function noteCall(text: string, now = Date.now(), peer?: string): void {
   callNotes.push({ t: now, text, peer });
@@ -63,7 +65,13 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   let open = '?';
   try { const id = getTestBridge().calls.openChat(); open = id ? short(id) : 'keiner'; } catch { /* no bridge yet */ }
   const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}, Chat offen=${open}`;
-  const steps = callDiagnosticsTrail(since) || (isCallDiagnosticsEnabled() ? 'keine Anruf-Schritte' : 'Anruf-Diagnose aus');
+  // Only this caller's call: the steps since its first note here, and their end —
+  // a call before it (another partner's) crowded the notes out of the error.
+  const stepsSince = mine.length ? mine[0].t - 1_000 : since;
+  const raw = callDiagnosticsTrail(stepsSince);
+  const steps = raw
+    ? (raw.length > CALLEE_STEPS_MAX ? `…${raw.slice(raw.length - CALLEE_STEPS_MAX + 1)}` : raw)
+    : (isCallDiagnosticsEnabled() ? 'keine Anruf-Schritte' : 'Anruf-Diagnose aus');
   return [...notes, state, steps].join(' › ');
 }
 
@@ -75,13 +83,31 @@ export function leaveChatWith(peer: string, calls: { openChat(): string | null; 
   return true;
 }
 
-function answerCall(chatId: string): void {
-  const want = expectedCalls.get(chatId);
-  if (!want) { noteCall(`Anruf von ${short(chatId)}: nicht angekündigt`, Date.now(), chatId); return; }
-  if (want.until < Date.now()) { noteCall(`Anruf von ${short(chatId)}: Ankündigung abgelaufen`, Date.now(), chatId); return; }
-  expectedCalls.delete(chatId);
-  const { calls } = getTestBridge();
-  noteCall(`Anruf von ${short(chatId)}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`, Date.now(), chatId);
+/**
+ * 3489: the device a call came from — the other half of its pair room
+ * (`<idA>:<idB>`, sorted). The chat id is the contact's, which with a contact
+ * of several devices need not be the device that announced the call.
+ */
+export function callerDevice(roomId: string | undefined, myId: string): string | null {
+  if (!roomId || !roomId.includes(':')) return null;
+  return roomId.split(':').find((p) => p !== myId) ?? null;
+}
+
+export function answerCall(chatId: string, roomId?: string): void {
+  const { calls, identity } = getTestBridge();
+  const device = callerDevice(roomId, identity.deviceId);
+  // The announcement came from the device; the banner names the contact.
+  const peer = expectedCalls.has(chatId) ? chatId : device && expectedCalls.has(device) ? device : chatId;
+  const from = device && device !== chatId ? `${short(chatId)} (Gerät ${short(device)})` : short(chatId);
+  const tag = (text: string) => {
+    noteCall(text, Date.now(), peer);
+    if (device && device !== peer) noteCall(text, Date.now(), device);
+  };
+  const want = expectedCalls.get(peer);
+  if (!want) { tag(`Anruf von ${from}: nicht angekündigt`); return; }
+  if (want.until < Date.now()) { tag(`Anruf von ${from}: Ankündigung abgelaufen`); return; }
+  expectedCalls.delete(peer);
+  tag(`Anruf von ${from}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`);
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
   serving = true;
@@ -295,8 +321,8 @@ export function startPartnerHalf(): () => void {
   const onChats = () => { void answerTexts(); };
   const onInvitations = () => { void answerInvitations(); };
   const onCall = (e: Event) => {
-    const chatId = (e as CustomEvent<{ chatId?: string }>).detail?.chatId;
-    if (chatId) { try { answerCall(chatId); } catch { noteCall(`Anruf von ${short(chatId)}: App nicht bereit`, Date.now(), chatId); } }
+    const d = (e as CustomEvent<{ chatId?: string; roomId?: string }>).detail;
+    if (d?.chatId) { try { answerCall(d.chatId, d.roomId); } catch { noteCall(`Anruf von ${short(d.chatId)}: App nicht bereit`, Date.now(), d.chatId); } }
   };
   window.addEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);
