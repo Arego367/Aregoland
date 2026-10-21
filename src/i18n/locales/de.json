@@ -7404,7 +7404,6 @@
     "securityFaqSub": "App-Stand und häufige Fragen",
     "diagnosticsSub": "Aufzeichnen, was schiefgeht",
     "emergencySub": "Hilfe in einer Krise — sofort",
-    "newRequestIntro": "Schreib uns, was dich beschäftigt. Die Antwort kommt nicht sofort, sondern nach einer Weile — du findest sie unter „Meine Anliegen“.",
     "newRequestField": "Dein Anliegen",
     "newRequestPlaceholder": "Was ist passiert? Was hast du erwartet?",
     "newRequestHint": "Die erste Zeile wird zum Titel. · {{count}} / {{max}}",

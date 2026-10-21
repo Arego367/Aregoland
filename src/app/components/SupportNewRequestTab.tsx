@@ -135,8 +135,6 @@ export default function SupportNewRequestTab({
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
         <div className="max-w-lg mx-auto space-y-3">
-          <p className="text-sm text-fg-muted">{t("help.newRequestIntro")}</p>
-
           <TextField
             form="multiline"
             label={t("help.newRequestField")}
