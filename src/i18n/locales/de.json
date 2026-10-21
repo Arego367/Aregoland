@@ -6658,6 +6658,8 @@
     "nodesModerateWishesFailed": "Das hat nicht geklappt. Bitte erneut versuchen.",
     "nodesKindMain": "Haupt-Knoten",
     "nodesKindTraffic": "Verkehrs-Knoten — reicht nur Verschlüsseltes weiter, liest nichts",
+    "nodesGrantHeld": "Handelt für den Gründer in diesem Haus — nur das Haus auflösen, die Gründer-Rolle übergeben und Server verbinden oder entfernen bleiben beim Gründer.",
+    "nodesGrantPending": "Bekommt die Vollmacht für dieses Haus, sobald ein Gerät des Gründers online ist.",
     "nodesLoadOnlineSince": "Online seit {{time}}",
     "nodesLoadReceived_one": "{{n}} Paket angenommen",
     "nodesLoadReceived_other": "{{n}} Pakete angenommen",

@@ -45,6 +45,7 @@ import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses — ebenfalls nur als TYP.
 import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
 import type { SignedFolderSharePolicy } from "@/app/lib/space-cloud-folder-share-policy";
+import type { NodeGrant } from "@/app/lib/node-grant";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Types ──
@@ -823,6 +824,10 @@ export interface Space {
   // folder keys on every device — also on one that never held the local
   // restriction marker, or lost it. Merged only signed + newer.
   folderSharePolicies?: SignedFolderSharePolicy[];
+  // 3510am: the founder's house grants for its nodes, newest per node
+  // (`node-grant.ts`). What a node signs counts for a member only through
+  // one. Merged only signed + newer, like the folder policies.
+  nodeGrants?: NodeGrant[];
   // 2957bk: STRICTLY LOCAL (never in `buildSyncPayload`). The newest house
   // version this device saw from a sender that may change the channel / room
   // list. Deletions are read only from a sync strictly newer than THIS, not
@@ -2759,6 +2764,8 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     ...(space.founderTransferChain?.length ? { founderTransferChain: space.founderTransferChain } : {}),
     // 2957: founder-signed folder restrictions (members only, like the chain).
     ...(space.folderSharePolicies?.length ? { folderSharePolicies: space.folderSharePolicies } : {}),
+    // 3510am: the house grants of its nodes (members only, like the policies).
+    ...(space.nodeGrants?.length ? { nodeGrants: space.nodeGrants } : {}),
     // 863f: Rollen-Vollmachten nur an MITGLIEDER (wie Roster/Tombstones) — ein
     // Fremder braucht die Haus-interne Rechte-Struktur nicht. Wichtig: IMMER die
     // volle Liste inkl. der Widerrufe, sonst wirkte ein Entzug beim Empfänger nicht.

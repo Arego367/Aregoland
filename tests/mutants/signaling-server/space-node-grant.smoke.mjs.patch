@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -22828,7 +22828,7 @@
+         return;
+       }
+       const founderId = getSpaceFounderId(String(space_id));
+-      if (isNodeIdForm(String(granted_by)) || !gleichesGruenderKonto(founderId, String(granted_by))) {
++      if (isNodeIdForm(String(granted_by))) {
+         res.writeHead(403, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'not_founder' }));
+         return;

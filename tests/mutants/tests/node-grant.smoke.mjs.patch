@@ -1,0 +1,11 @@
+--- a/src/app/lib/node-grant.ts
++++ b/src/app/lib/node-grant.ts
+@@ -135,7 +135,7 @@
+ ): Promise<boolean> {
+   const g = grant;
+   if (!expected.spaceId || !expected.founderId || !grantShapeOk(g, expected.spaceId)) return false;
+-  if (g.founder_id !== expected.founderId) return false;
++
+   // Only the canonical key form verifies (no second spelling of the same statement).
+   const key = publicNodeKey(g.node_key_jwk)!;
+   if (JSON.stringify(key) !== JSON.stringify(g.node_key_jwk)) return false;

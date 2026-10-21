@@ -130,6 +130,7 @@ import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations, appendFounderTransferChain } from "@/app/lib/space-role-signature";
 import { verifyIncomingFolderSharePolicies, combineFolderSharePolicies } from "@/app/lib/space-cloud-folder-share-policy";
+import { verifyIncomingNodeGrants, combineNodeGrants } from "@/app/lib/node-grant";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
 import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApproveOwnChild } from "@/app/lib/space-join-approve";
@@ -2738,6 +2739,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderTransfer: space.founderTransfer,
                 ...(space.founderTransferChain?.length ? { founderTransferChain: space.founderTransferChain } : {}),
                 ...(space.folderSharePolicies?.length ? { folderSharePolicies: space.folderSharePolicies } : {}),
+                ...(space.nodeGrants?.length ? { nodeGrants: space.nodeGrants } : {}),
                 // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
                 // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
                 versionMeta: SpaceVersionStore.get(space.id),
@@ -3255,6 +3257,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               incoming: (msg as any).folderSharePolicies,
               now: Date.now(),
             });
+            // 3510am: the founder's house grants for its nodes — signed by the
+            // resolved founder, newer per node than the local one.
+            const nodeGrants3510 = await verifyIncomingNodeGrants({
+              spaceId: msg.space_id,
+              founderId: resolvedFounderId863,
+              local: snap863?.nodeGrants,
+              incoming: (msg as any).nodeGrants,
+              now: Date.now(),
+            });
 
             const deletedSpaces: string[] = JSON.parse(readLocal('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
@@ -3506,8 +3517,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const folderPoliciesSig2957 = (ps: any[] | undefined) => JSON.stringify((ps ?? []).map((p: any) => [p.folder_id, p.issued_at]).sort());
                 const folderPoliciesChanged2957 = !!folderPoliciesNext2957
                   && folderPoliciesSig2957(folderPoliciesNext2957) !== folderPoliciesSig2957(localSpace.folderSharePolicies);
+                // 3510am: node grants pass the version gate the same way.
+                const nodeGrantsNext3510 = bypassFounderId863 === resolvedFounderId863 && nodeGrants3510.length
+                  ? combineNodeGrants(localSpace.nodeGrants, nodeGrants3510, msg.space_id)
+                  : null;
+                const nodeGrantsSig3510 = (gs: any[] | undefined) => JSON.stringify((gs ?? []).map((g: any) => [g.node_id, g.issued_at]).sort());
+                const nodeGrantsChanged3510 = !!nodeGrantsNext3510
+                  && nodeGrantsSig3510(nodeGrantsNext3510) !== nodeGrantsSig3510(localSpace.nodeGrants);
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957) {
+                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957 || nodeGrantsChanged3510) {
                   existing[idx] = {
                     ...localSpace,
                     members: authedMembers863,
@@ -3523,6 +3541,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                       fsk: fskLevelsFloor(fskRes1151.fskGrant!.levels),
                     } : {}),
                     ...(folderPoliciesChanged2957 ? { folderSharePolicies: folderPoliciesNext2957! } : {}),
+                    ...(nodeGrantsChanged3510 ? { nodeGrants: nodeGrantsNext3510! } : {}),
                   };
                   writeLocal(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
@@ -3872,6 +3891,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               folderSharePolicies: founderIdToStore863 === resolvedFounderId863 && folderPolicies2957.length
                 ? combineFolderSharePolicies(existing[idx]?.folderSharePolicies, folderPolicies2957, msg.space_id)
                 : existing[idx]?.folderSharePolicies,
+              // 3510am: node grants the same way.
+              nodeGrants: founderIdToStore863 === resolvedFounderId863 && nodeGrants3510.length
+                ? combineNodeGrants(existing[idx]?.nodeGrants, nodeGrants3510, msg.space_id)
+                : existing[idx]?.nodeGrants,
               // 863f: Gemergte Vollmachten übernehmen — aber nur, wenn sie zu dem
               // Gründer gehören, der am Ende auch gespeichert wird. Wechselt der
               // Gründer (Übergabe/Nachfolge), sind die alten Vollmachten wertlos

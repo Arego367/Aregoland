@@ -116,6 +116,7 @@ const F2 = "AC-FOUNDER-ZWEITGERAET";
 
 const { code, cut, drive, parse, findAll, ts, importsFor, settle } = await import("./harness/source-reader.mjs");
 const SCREEN = "src/app/components/SpacesScreen.tsx";
+const { isFounderDevice } = await import("../src/app/lib/founder-acting.ts");
 
 /**
  * A top-level `const NAME = <number or string literal>` of a file. Local on
@@ -226,6 +227,9 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
       identity: { deviceId: me, publicKeyJwk: {}, privateKeyJwk: {}, ...(keyType ? { keyType } : {}) },
       activeTab: tab,
       JOIN_REQUEST_POLL_MS: ms,
+      // 3510ab: the list is read on any device of the founder; here the real
+      // question, with no siblings (this device is the founder device or not).
+      isFounderDevice: (space, id) => isFounderDevice(space, id, []),
       getSigningKey: () => "key",
       // 2945: the effect asks the non-throwing form, and publishes its read
       // for the passkey refresh button.

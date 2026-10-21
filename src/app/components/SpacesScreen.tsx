@@ -107,6 +107,8 @@ import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports
 import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, readSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { redeemNodePairCode, sendNodePairAnchor, waitForPairedNode, type NodePairInfo } from "@/app/lib/node-pairing";
+import { maintainNodeGrants } from "@/app/lib/node-grant-duty";
+import { activeNodeGrant, nodeWantsGrant } from "@/app/lib/node-grant";
 import { generateCodeA } from "@/app/lib/nest-pairing";
 import { sendPendingContinuation } from "@/app/lib/space-member-continue";
 import { founderAclsOf } from "@/app/lib/space-acl";
@@ -7284,6 +7286,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     reconcile();
     const handle = window.setInterval(reconcile, 3 * 60 * 1000);
     return () => { cancelled = true; clearInterval(handle); };
+  }, [pageIdentity, meIn, spaces, founderActingTick]);
+
+  // 3510am: the device acting for the founder keeps the house grants of its
+  // nodes current (`node-grant-duty.ts`) — a node an admin paired gets its
+  // grant, a removed one loses it. On every house change (throttled per house
+  // in the duty) and every ten minutes.
+  useEffect(() => {
+    if (!pageIdentity) return;
+    const run = () => {
+      for (const space of spaces) {
+        const identity = meIn(space.id);
+        if (!identity || !actsForFounder(space, identity)) continue;
+        void maintainNodeGrants(space.id, identity).catch(() => {});
+      }
+    };
+    run();
+    const handle = window.setInterval(run, 10 * 60 * 1000);
+    return () => clearInterval(handle);
   }, [pageIdentity, meIn, spaces, founderActingTick]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
@@ -15838,6 +15858,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       </p>
                                       {/* 3510aj: main node or traffic node. */}
                                       <NodeKind node={node} />
+                                      {/* 3510am: whether the node holds the house grant (main house-wide nodes). */}
+                                      {nodeWantsGrant(node) && (
+                                        <p className="text-[11px] text-fg-muted">
+                                          {activeNodeGrant(selectedSpace, node.id) ? t('spaces.nodesGrantHeld') : t('spaces.nodesGrantPending')}
+                                        </p>
+                                      )}
                                       {/* 3510j: what the node carries (founder/admin and its setter only). */}
                                       <NodeLoad node={node} />
                                       {/* 2702x: the founder's switch „Wünsche moderieren“ (house-wide nodes, Wünsche on). */}
@@ -18860,6 +18886,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             if (!node) { setAddNodeError(t('spaces.nodesCodeATimeout')); return; }
             // Kein Erfolgs-Toast: der Knoten steht ab jetzt in der Liste.
             setSpaceNodes(prev => (prev.some(n => n.id === node.id) ? prev : [...prev, node]));
+            // 3510am: a founder device grants the new main node at once.
+            const meHere = meIn(selectedSpace.id);
+            if (meHere && actsForFounder(selectedSpace, meHere)) void maintainNodeGrants(selectedSpace.id, meHere, { force: true }).catch(() => {});
             addNodeRun.current += 1;
             setShowAddNodeDialog(false);
           };

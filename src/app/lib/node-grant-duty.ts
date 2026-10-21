@@ -1,0 +1,74 @@
+/**
+ * 3510am — the founder's duty that keeps a house's node grants current
+ * (`node-grant.ts`). Runs on the device acting for the founder
+ * (`actsForFounder`, 3510z): reads the house's node list from the server,
+ * signs a grant for every main house-wide node that lacks one and a
+ * withdrawal for every granted node that is gone, keeps them in the house
+ * (`Space.nodeGrants`, travels to the members with the house state) and posts
+ * them to the server. A grant the server does not hold yet (an earlier post
+ * failed) is posted again. Touch-free: without an account-key certificate
+ * nothing is signed and the next run tries again.
+ */
+import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { actsForFounder } from "@/app/lib/founder-acting";
+import { loadSpaces, saveSpaces } from "@/app/lib/spaces-domain";
+import { isSpaceDead } from "@/app/lib/space-death";
+import { readSpaceNodes, postNodeGrant } from "@/app/lib/space-nodes";
+import { combineNodeGrants, createNodeGrant, nodeGrantsToSign, type NodeGrant } from "@/app/lib/node-grant";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
+
+const inFlight = new Set<string>();
+/** A house's node list is read at most this often, unless a run is forced (a node was just paired). */
+const MIN_GAP_MS = 2 * 60 * 1000;
+const lastRun = new Map<string, number>();
+
+export async function maintainNodeGrants(
+  spaceId: string,
+  identity: UserIdentity,
+  opts: { force?: boolean } = {},
+): Promise<{ signed: number; posted: number }> {
+  const none = { signed: 0, posted: 0 };
+  if (inFlight.has(spaceId)) return none;
+  if (!opts.force && Date.now() - (lastRun.get(spaceId) ?? 0) < MIN_GAP_MS) return none;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || isSpaceDead(spaceId) || !space.founderId || !actsForFounder(space, identity)) return none;
+  let signingKey: ReturnType<typeof getSigningKey>;
+  try { signingKey = getSigningKey(identity); } catch { return none; }
+  inFlight.add(spaceId);
+  lastRun.set(spaceId, Date.now());
+  try {
+    const nodes = await readSpaceNodes(spaceId, identity.deviceId, signingKey);
+    // No answer is no list — never read it as „every node is gone".
+    if (nodes === null) return none;
+    const signed: NodeGrant[] = [];
+    for (const t of nodeGrantsToSign(space, nodes)) {
+      const g = await createNodeGrant({
+        spaceId, founderId: space.founderId, nodeId: t.nodeId, nodeKeyJwk: t.nodeKeyJwk,
+        active: t.active, previousIssuedAt: t.previousIssuedAt, allowTouch: false,
+      });
+      if (g) signed.push(g);
+    }
+    let grants = space.nodeGrants ?? [];
+    if (signed.length) {
+      const all = loadSpaces();
+      const idx = all.findIndex((s) => s.id === spaceId);
+      if (idx < 0 || all[idx].founderId !== space.founderId) return none;
+      grants = combineNodeGrants(all[idx].nodeGrants, signed, spaceId);
+      all[idx] = { ...all[idx], nodeGrants: grants };
+      if (saveSpaces(all)) notifySpacesChanged();
+    }
+    // Post what the server does not hold: every newest grant whose stamp
+    // differs from the one its node row names.
+    let posted = 0;
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    for (const g of grants) {
+      const row = byId.get(g.node_id);
+      if (!row && !g.active) continue; // gone and withdrawn — nothing left to tell
+      if (row && row.grant_issued_at === g.issued_at) continue;
+      if (await postNodeGrant(g, identity.deviceId, signingKey)) posted++;
+    }
+    return { signed: signed.length, posted };
+  } finally {
+    inFlight.delete(spaceId);
+  }
+}

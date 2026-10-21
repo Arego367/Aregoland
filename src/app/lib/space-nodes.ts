@@ -43,6 +43,8 @@ export interface SpaceNode {
   // 3510aj: 'main' holds the house, 'traffic' only passes sealed traffic on
   // (video to many). Missing from an older server = 'main'.
   kind?: 'main' | 'traffic';
+  // 3510am: the stamp of the house grant the server holds for it (null = none).
+  grant_issued_at?: number | null;
   // 3510j: what an online node carries — only for founder/admin devices and the
   // node's setter; anyone else gets no field. `null` counts: the node has not
   // said yet (just connected, or a daemon from before 3510j).
@@ -241,6 +243,36 @@ export async function revokeSpaceNode(
       body: JSON.stringify({ revoked_by: revokedBy, signature, timestamp }),
     });
     return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 3510am: posts the founder's house grant for a node (or its withdrawal) to the
+ * server, which then counts the node as the founder on that house's routes
+ * (see `node-grant.ts`). Signed by a device of the founder's account. `true`
+ * also for `stale_grant` — the server already holds this or a newer one.
+ */
+export async function postNodeGrant(
+  grant: { space_id: string; node_id: string; issued_at: number; active: boolean },
+  grantedBy: string,
+  signingKey: SigningKey,
+): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const signature = await signData(
+      signingKey,
+      `space-node-grant|${grant.space_id}|${grant.node_id}|${grantedBy}|${grant.issued_at}|${grant.active ? 1 : 0}|${timestamp}`,
+    );
+    const res = await fetch(`${BASE}/space-node/grant`, {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': grantedBy },
+      body: JSON.stringify({ space_id: grant.space_id, node_id: grant.node_id, grant, granted_by: grantedBy, signature, timestamp }),
+    });
+    if (res.ok) return true;
+    const data = await res.json().catch(() => ({}));
+    return data?.error === 'stale_grant';
   } catch {
     return false;
   }

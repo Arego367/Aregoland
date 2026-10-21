@@ -3716,6 +3716,11 @@ async function initDb() {
   // hier auf die dauerhafte Knoten-Zeile. Altbestände vor 248b haben NULL und
   // bleiben widerrufbar (fail-open, wie 6.34c-Altbestände).
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN claimed_by TEXT DEFAULT NULL`); } catch {}
+  // 3510am: the founder's house grant for this node (newest, as posted by a
+  // founder device — `/space-node/grant`), whether it holds, and its stamp.
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_json TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_active INTEGER NOT NULL DEFAULT 0`); } catch {}
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_issued_at INTEGER`); } catch {}
 
   // SSH-Style-Pairing (Card 6.73, Sub b): der Daemon zeigt beim Erststart einen
   // hoch-entropischen Token in der Konsole und meldet sich gleichzeitig hier als
@@ -5374,7 +5379,7 @@ function retireDeadFounderTransfers(spaceId) {
     if (!rows.length) return;
     const nowIso = new Date().toISOString();
     for (const [id, gruenderId] of rows[0].values) {
-      if (isSpaceFounderActor(spaceId, gruenderId)) continue;
+      if (isSpaceFounderActor(spaceId, gruenderId, { ohneKnoten: true })) continue;
       db.run(
         `UPDATE space_founder_transfer_requests SET status = 'withdrawn', empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ?`,
         [nowIso, id]
@@ -5813,6 +5818,42 @@ function generateNodeId() {
   return `node-${Buffer.from(bytes).toString('base64url')}`;
 }
 
+/** 3510am: the form of a node id (`node-…`); no device id has it. */
+function isNodeIdForm(v) {
+  return typeof v === 'string' && /^node-[A-Za-z0-9_-]{8,64}$/.test(v);
+}
+
+// 3510am (Aras 3510t, Q349/Q350): a node with the founder's HOUSE GRANT acts
+// for the founder in THIS house — a main node for the whole house, active,
+// its grant holding (`/space-node/grant`). Everything the founder may there it
+// may, except the founder's own doors: dissolving the house, handing over the
+// founder role, connecting or removing servers (those routes never ask this).
+function vollmachtKnoten(spaceId, nodeId) {
+  if (!db || !spaceId || !isNodeIdForm(nodeId)) return false;
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM space_nodes
+        WHERE id = ? AND space_id = ? AND status = 'active' AND kind = 'main'
+          AND scoped_rooms = '[]' AND grant_active = 1 LIMIT 1`,
+      [String(nodeId), String(spaceId)]
+    );
+    return !!(rows.length && rows[0].values.length);
+  } catch { return false; }
+}
+
+/** 3510am: the stored key of a node that holds a house grant somewhere — or null. */
+function grantedNodeKey(nodeId) {
+  if (!db || !isNodeIdForm(nodeId)) return null;
+  try {
+    const rows = db.exec(
+      `SELECT public_key FROM space_nodes WHERE id = ? AND status = 'active' AND grant_active = 1 LIMIT 1`,
+      [String(nodeId)]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    return JSON.parse(String(rows[0].values[0][0]));
+  } catch { return null; }
+}
+
 function parseScopedRooms(value) {
   if (Array.isArray(value)) {
     return value.filter((r) => typeof r === 'string' && r.length > 0);
@@ -5843,15 +5884,18 @@ function spaceNodeRowToPublic(row) {
     page_url: row[10] ?? null,
     // 3510aj: 'main' or 'traffic' (a row from before is 'main').
     kind: row[11] === 'traffic' ? 'traffic' : 'main',
+    // 3510am: the stamp of the house grant the server holds for it (null =
+    // none) — the founder's app re-posts when its own is newer.
+    grant_issued_at: typeof row[12] === 'number' ? row[12] : null,
   };
 }
 
 function listNodesForSpace(spaceId, { includeRevoked = false } = {}) {
   if (!db || !spaceId) return [];
   const sql = includeRevoked
-    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind
+    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at
        FROM space_nodes WHERE space_id = ? ORDER BY registered_at DESC`
-    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind
+    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at
        FROM space_nodes WHERE space_id = ? AND status = 'active' ORDER BY registered_at DESC`;
   const res = db.exec(sql, [spaceId]);
   if (!res.length) return [];
@@ -5883,7 +5927,7 @@ function nodeLoadOf(nodeId) {
 function findNodeById(nodeId) {
   if (!db || !nodeId) return null;
   const res = db.exec(
-    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind
+    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at
      FROM space_nodes WHERE id = ?`,
     [nodeId]
   );
@@ -5960,8 +6004,17 @@ function getSpaceFounderId(spaceId) {
 // die Datei-Familie abdeckt, fallen diese Aktionen fail-closed auf den Gründer.
 // Liefert true nur, wenn `actorId` der serverseitig bekannte Gründer ist;
 // unbekannter Gründer = niemand (fail-closed).
-function isSpaceFounderActor(spaceId, actorId) {
-  return gleichesGruenderKonto(getSpaceFounderId(spaceId), actorId);
+function isSpaceFounderActor(spaceId, actorId, { ohneKnoten = false } = {}) {
+  if (gleichesGruenderKonto(getSpaceFounderId(spaceId), actorId)) return true;
+  // 3510am: a node with the house grant counts as the founder here — not on
+  // the founder's own doors (they pass `ohneKnoten`).
+  return !ohneKnoten && vollmachtKnoten(spaceId, actorId);
+}
+
+// 3510am: the founder of a house as `gleichesGruenderKonto` decides it, or a
+// node holding that house's grant — for the routes that name the house.
+function gruenderOderVollmacht(spaceId, storedFounder, id) {
+  return gleichesGruenderKonto(storedFounder, id) || vollmachtKnoten(spaceId, id);
 }
 
 // 3510aa (Aras 3510p: „mein Haus soll über alle meine Geräte gleich sein, egal
@@ -9612,6 +9665,10 @@ function hausHelferPruefer(spaceId) {
 // the node's own login) — two copies of it would drift apart (S12).
 function idDarfHausServer(callerId, spaceId) {
   if (!callerId || !spaceId) return false;
+  // 3510am: connecting and removing servers stays with the founder and his
+  // admins — never a node, also one with the house grant (it publishes the
+  // helper list and must not put itself on it).
+  if (isNodeIdForm(String(callerId))) return false;
   try { return !!hausHelferPruefer(spaceId)(String(callerId)); } catch { return false; }
 }
 
@@ -13164,7 +13221,10 @@ async function verifyEcdsaSignature(deviceId, signature, dataToVerify) {
   // hier vor. Pfade, die OHNE offene WS-Verbindung signieren (Knoten/Daemon bzw.
   // Bootstrap wie /child-link), liefern den Schlüssel explizit mit und werden über
   // verifyIdentityOwnership(..., publicKeyJwk) self-zertifizierend geprüft.
-  const jwk = getOnlineIdentityKey(deviceId);
+  // 3510am: a node that holds a house grant signs with its node key, which
+  // the server keeps on the node row (it proves it at every `node_auth`).
+  // Who may then do WHAT stays the route's question (`vollmachtKnoten`).
+  const jwk = getOnlineIdentityKey(deviceId) ?? grantedNodeKey(deviceId);
   if (!jwk) return false;
   try {
     return await verifyEcdsaSignatureWithJwk(jwk, signature, dataToVerify);
@@ -18475,7 +18535,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (!gleichesGruenderKonto(gruenderId, senderId)) {
+      if (!gruenderOderVollmacht(spaceId, gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -18624,7 +18684,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Nur der Gründer. „Gründer entscheidet was auf öffentliche Seite für alle
       // offen und was nicht" (Aras) — hier ist das keine Oberflächen-Regel mehr,
       // sondern die Bedingung, ohne die nichts in die Tabelle kommt.
-      if (!gleichesGruenderKonto(gruenderId, senderId)) {
+      if (!gruenderOderVollmacht(spaceId, gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -18746,7 +18806,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (!gleichesGruenderKonto(gruenderId, senderId)) {
+      if (!gruenderOderVollmacht(spaceId, gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -18876,7 +18936,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (!gleichesGruenderKonto(gruenderId, senderId)) {
+      if (!gruenderOderVollmacht(spaceId, gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -19075,7 +19135,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const [caldavGetFounder, caldavGetPublic, caldavGetToken] = caldavGetRows[0].values[0];
-      if (!gleichesGruenderKonto(caldavGetFounder, gruenderId)) {
+      if (!gruenderOderVollmacht(spaceId, caldavGetFounder, gruenderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
@@ -19160,7 +19220,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const [foundFounder, oeffentlich, storedToken] = existing[0].values[0];
-      if (!gleichesGruenderKonto(foundFounder, gruender_id)) {
+      if (!gruenderOderVollmacht(spaceId, foundFounder, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
@@ -19231,7 +19291,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!existing.length || !existing[0].values.length) {
         res.writeHead(404); res.end(); return;
       }
-      if (!gleichesGruenderKonto(existing[0].values[0][0], gruender_id)) {
+      if (!gruenderOderVollmacht(spaceId, existing[0].values[0][0], gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
@@ -19971,7 +20031,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      if (!gleichesGruenderKonto(existing.gruender_id, gruender_id)) {
+      if (!gruenderOderVollmacht(spaceId, existing.gruender_id, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -20787,7 +20847,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         [user_id, space_id],
       );
       const pendingHit = pendingAll.length
-        ? pendingAll[0].values.find(row => gleichesGruenderKonto(row[1], gruender_id))
+        ? pendingAll[0].values.find(row => gruenderOderVollmacht(space_id, row[1], gruender_id))
         : null;
       const pendingRows = pendingHit ? [{ values: [pendingHit] }] : [];
       const rowGruender = pendingHit ? String(pendingHit[1]) : '';
@@ -22717,6 +22777,113 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
+  // 3510am: POST /space-node/grant — a device of the founder's account posts
+  // the house grant for a node (or its withdrawal), as signed in the app
+  // (`src/app/lib/node-grant.ts`). The server does not check the account-key
+  // chain inside (it holds no account keys — members do); its authority is
+  // the caller: a founder device of THIS house (`gleichesGruenderKonto`),
+  // never a node and never an admin. It keeps the newest grant per node, and
+  // only a main node for the whole house, active, with exactly the key the
+  // grant names, can hold one. Body: { space_id, node_id, grant, granted_by,
+  // signature, timestamp }, header `x-aregoland-id` = granted_by, signature
+  // over `space-node-grant|<space>|<node>|<by>|<issued_at>|<1|0>|<ts>`.
+  if (req.method === 'POST' && req.url === '/space-node/grant') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      const body = await readBody(req);
+      if (String(body ?? '').length > 16_384) {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'too_large' }));
+        return;
+      }
+      const { space_id, node_id, grant, granted_by, signature, timestamp } = JSON.parse(body || '{}');
+      if (!space_id || !node_id || !grant || !granted_by || !signature || typeof timestamp !== 'number') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, node_id, grant, granted_by, signature und timestamp erforderlich' }));
+        return;
+      }
+      if (!callerId || String(callerId) !== String(granted_by)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'granted_by_mismatch' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const g = grant && typeof grant === 'object' ? grant : null;
+      const key = g?.node_key_jwk;
+      if (!g || g.v !== 1 || g.space_id !== String(space_id) || g.node_id !== String(node_id)
+        || typeof g.active !== 'boolean' || typeof g.issued_at !== 'number' || !Number.isFinite(g.issued_at)
+        || !key || typeof key.x !== 'string' || typeof key.y !== 'string' || typeof g.founder_id !== 'string') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'grant_format' }));
+        return;
+      }
+      const canonical = `space-node-grant|${space_id}|${node_id}|${granted_by}|${g.issued_at}|${g.active ? 1 : 0}|${timestamp}`;
+      if (!(await verifyEcdsaSignature(String(granted_by), String(signature), canonical))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const founderId = getSpaceFounderId(String(space_id));
+      if (isNodeIdForm(String(granted_by)) || !gleichesGruenderKonto(founderId, String(granted_by))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      if (g.founder_id !== founderId) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_mismatch' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT public_key, status, kind, scoped_rooms, grant_issued_at FROM space_nodes WHERE id = ? AND space_id = ?`,
+        [String(node_id), String(space_id)]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'node_not_found' }));
+        return;
+      }
+      const [publicKeyJson, status, kind, scoped, storedIssuedAt] = rows[0].values[0];
+      if (typeof storedIssuedAt === 'number' && g.issued_at <= storedIssuedAt) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_grant' }));
+        return;
+      }
+      if (g.active) {
+        let nodeKey = null;
+        try { nodeKey = JSON.parse(String(publicKeyJson)); } catch { nodeKey = null; }
+        if (status !== 'active' || kind !== 'main' || String(scoped) !== '[]' || !nodeKey
+          || nodeKey.x !== key.x || nodeKey.y !== key.y) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'node_not_grantable' }));
+          return;
+        }
+      }
+      // Kept: only what this server reads — never the founder's keys and
+      // certificate inside the grant (the server holds no account keys, 374);
+      // members get the full record with the house state.
+      const kept = {
+        v: 1, space_id: g.space_id, node_id: g.node_id, founder_id: g.founder_id,
+        node_key_jwk: { kty: 'EC', crv: 'P-256', x: key.x, y: key.y }, active: g.active, issued_at: g.issued_at,
+      };
+      db.run(
+        `UPDATE space_nodes SET grant_json = ?, grant_active = ?, grant_issued_at = ? WHERE id = ? AND space_id = ?`,
+        [JSON.stringify(kept), g.active ? 1 : 0, g.issued_at, String(node_id), String(space_id)]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, active: g.active }));
+    } catch (err) {
+      console.error('[Node-3510am] POST /space-node/grant fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // GET /space-nodes?space_id=... — Knoten-Liste pro Space.
   // include_revoked=1 fügt widerrufene Einträge für die Audit-Sicht hinzu.
   //
@@ -23309,7 +23476,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // autoritativen Gründer. Nur dieser darf die ACL setzen, sonst könnte ein
       // Mitglied mit Kenntnis der gruender_id eine fremde Allowlist schieben.
       const subForAcl = loadSpaceSubscription(space_id);
-      if (!subForAcl || !gleichesGruenderKonto(subForAcl.gruender_id, gruender_id)) {
+      if (!subForAcl || !gruenderOderVollmacht(space_id, subForAcl.gruender_id, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -25287,7 +25454,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Die Signatur belegt nur den Schlüsselbesitz — noch nicht, dass diese
       // Kennung dieses Haus gegründet hat. Das sagt allein der Server-Stand.
       // Fail-closed: kennt der Server das Haus nicht, ist niemand sein Gründer.
-      if (!isSpaceFounderActor(space_id, gruender_id)) {
+      if (!isSpaceFounderActor(space_id, gruender_id, { ohneKnoten: true })) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
@@ -26502,7 +26669,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'founder_unverified' }));
         return;
       }
-      if (!isSpaceFounderActor(row.space_id, row.gruender_id)) {
+      if (!isSpaceFounderActor(row.space_id, row.gruender_id, { ohneKnoten: true })) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'founder_mismatch' }));
         return;
