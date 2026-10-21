@@ -161,6 +161,8 @@ interface ChatScreenProps {
   unregisterCallSignalHandler: () => void;
   /** Meldet App.tsx die Pair-Rooms des laufenden Anrufs (Signal-Routing). */
   setActiveCallRooms: (rooms: string[]) => void;
+  /** 3489: tells App.tsx whether the call is talking (its line stands) — for the test mode. */
+  setCallTalking?: (talking: boolean) => void;
   /**
    * 454g — Transport-Sicherheit der Anruf-Leitung (geprüfte Signal-Sitzung vs.
    * ungeprüfter ECDH-Schlüssel). Quelle für den sichtbaren Sicherheits-Status im
@@ -673,6 +675,7 @@ export default function ChatScreen({
   registerClearHandler, unregisterClearHandler,
   sendCallSignal, connectCallRoom, registerCallSignalHandler, unregisterCallSignalHandler,
   setActiveCallRooms,
+  setCallTalking,
   getCallChannelSecurity,
   getRoomP2PStatus,
   isCallPathReady,
@@ -1203,6 +1206,8 @@ export default function ChatScreen({
   useEffect(() => { connectCallRoomRef.current = connectCallRoom; }, [connectCallRoom]);
   const setActiveCallRoomsRef = useRef(setActiveCallRooms);
   useEffect(() => { setActiveCallRoomsRef.current = setActiveCallRooms; }, [setActiveCallRooms]);
+  const setCallTalkingRef = useRef(setCallTalking);
+  useEffect(() => { setCallTalkingRef.current = setCallTalking; }, [setCallTalking]);
 
   // Anruf-Orchestrator: kapselt den Multi-Device-Fan-out, bietet aber die gleiche
   // Oberfläche wie der frühere einzelne CallManager (FAST-PATH = ein Gerät).
@@ -1253,6 +1258,7 @@ export default function ChatScreen({
     cm.onStateChange((state, type) => {
       setCallState(state === 'ended' ? 'idle' : state);
       setCallType(type);
+      setCallTalkingRef.current?.(state === 'active');
       // 666k: „Angenommen — verbindet"-Hinweis nur während Wählen/Klingeln;
       // sobald der Anruf echt verbindet (oder endet), zurücksetzen.
       if (state !== 'ringing') setRemoteAcceptPending(false);
@@ -1290,7 +1296,7 @@ export default function ChatScreen({
       // Effekt bleibt darum an `[cm]` gebunden.
       setCallError(name ? `${reason} (${name})` : reason);
     });
-    return () => { cm.destroy(); };
+    return () => { setCallTalkingRef.current?.(false); cm.destroy(); };
   }, [cm]);
 
   // 635 (Schicht 3): P2P-Status einer beliebigen Pair-Room. Für die aktive

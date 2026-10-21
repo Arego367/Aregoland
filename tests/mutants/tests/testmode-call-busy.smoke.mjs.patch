@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/partner-half.ts
++++ b/src/app/lib/testmode/partner-half.ts
+@@ -81,7 +81,7 @@
+     const now = Date.now();
+     if (calls.inCall()) {
+       seen = true;
+-      if (calls.talking()) talkingSince ??= now;
++      talkingSince ??= now; // mutant 3489: counts the talk time from the first call room, while still set up
+       if (talkingSince !== null && now - talkingSince >= talkMs) calls.hangup();
+     } else if (seen) {
+       clearInterval(tick); // it was here and is gone

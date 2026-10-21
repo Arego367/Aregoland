@@ -56,29 +56,35 @@ export const TALK_MS = 8_000;
 const WATCH_MS = 120_000;
 
 /**
- * Hangs up a test call 8 s after it RUNS here, and again until it is gone.
+ * Hangs up a test call 8 s after it TALKS here, and again until it is gone.
  * Until 3483 a timer of 8 s from the accept: on a slow device the chat with the
  * call was not open yet, the hang-up met nobody, and the call stayed — the
  * caller never got its talked call, and this device stayed busy.
+ * 3489: and not from the first moment a call room exists either — that is
+ * while it is still being set up; an iPhone busy elsewhere took longer than 8 s
+ * for its camera and answer, hung up its own accepted call, and the caller
+ * waited for a line that never came.
  * Once it is gone the chat the accept opened is left again (3483bt): a call to
  * a peer whose chat is open runs inside that chat without the banner, so the
  * same partner's next test call (reject, video) rang here unanswered.
  */
 export function hangUpWhenTalked(
-  calls: { inCall(): boolean; hangup(): void; leave(): void },
+  calls: { inCall(): boolean; talking(): boolean; hangup(): void; leave(): void },
   o: { talkMs?: number; watchMs?: number; tickMs?: number; onDone?: () => void } = {},
 ): void {
   const talkMs = o.talkMs ?? TALK_MS;
   const watchMs = o.watchMs ?? WATCH_MS;
   const started = Date.now();
-  let runningSince: number | null = null;
+  let seen = false;
+  let talkingSince: number | null = null;
   const tick = setInterval(() => {
     const now = Date.now();
     if (calls.inCall()) {
-      runningSince ??= now;
-      if (now - runningSince >= talkMs) calls.hangup();
-    } else if (runningSince !== null) {
-      clearInterval(tick); // it ran and is gone
+      seen = true;
+      if (calls.talking()) talkingSince ??= now;
+      if (talkingSince !== null && now - talkingSince >= talkMs) calls.hangup();
+    } else if (seen) {
+      clearInterval(tick); // it was here and is gone
       calls.leave();
       o.onDone?.();
       return;

@@ -18,6 +18,8 @@ export interface TestCalls {
   hangup(): void;
   /** 3483: does a call run on this device (ringing, being set up or talking)? */
   inCall(): boolean;
+  /** 3489: is that call talking — its line stands, not just ringing or being set up? */
+  talking(): boolean;
   /**
    * Leaves the chat again — a call to a peer whose chat is open runs inside the
    * chat screen without the banner, and the partner's half answers the banner.

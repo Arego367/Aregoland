@@ -581,6 +581,8 @@ export default function App() {
   // über alle Geräte des Kontakts). Antworten/ICE dieser Rooms gehen an den aktiven
   // Anruf-Handler — auch wenn die Room ≠ die offene Chat-Room ist.
   const activeCallRoomsRef = useRef<Set<string>>(new Set());
+  // 3489: the running call is talking (its line stands) — the test mode's hang-up counts from here.
+  const callTalkingRef = useRef(false);
   const activeChatEditRef = useRef<((msgId: string, newText: string) => void) | null>(null);
   const activeChatDeleteRef = useRef<((msgId: string) => void) | null>(null);
   const activeChatClearRef = useRef<(() => void) | null>(null);
@@ -762,6 +764,7 @@ export default function App() {
   const unregisterCallSignalHandlerCb = useCallback(() => { activeChatCallRef.current = null; }, []);
   // 506: Der Orchestrator meldet die Pair-Rooms des laufenden Anrufs.
   const setActiveCallRoomsCb = useCallback((rooms: string[]) => { activeCallRoomsRef.current = new Set(rooms); }, []);
+  const setCallTalkingCb = useCallback((talking: boolean) => { callTalkingRef.current = talking; }, []);
 
   // ── P2P Connection Manager ─────────────────────────────────────────────────
   const managerRef = useRef<P2PManager | null>(null);
@@ -777,6 +780,7 @@ export default function App() {
       reject: () => testCallsRef.current?.reject(),
       hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
       inCall: () => activeCallRoomsRef.current.size > 0,
+      talking: () => callTalkingRef.current,
       leave: () => testCallsRef.current?.leave(),
     };
     setTestBridge(identity ? { manager, identity, calls } : null);
@@ -3694,6 +3698,7 @@ export default function App() {
     reject: () => rejectIncomingCall(),
     hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
     inCall: () => activeCallRoomsRef.current.size > 0,
+    talking: () => callTalkingRef.current,
     leave: () => { if (currentScreen === "chatConversation") setCurrentScreen("dashboard"); },
   };
   useEffect(() => {
@@ -4689,6 +4694,7 @@ export default function App() {
             registerCallSignalHandler={registerCallSignalHandlerCb}
             unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
             setActiveCallRooms={setActiveCallRoomsCb}
+            setCallTalking={setCallTalkingCb}
             onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
             deepLinkMessageId={chatDeepLinkMessageId}
             onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}

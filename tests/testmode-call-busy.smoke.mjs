@@ -58,36 +58,40 @@ globalThis.document.visibilityState = 'visible';
 ok(!pageHidden(), 'a visible page is not');
 ok(busyNonce('abcd1234') === 'abcd1234b', 'the busy receipt is the nonce with „b“');
 
-// 3483bg: the partner half hangs up once the call RUNS here (and again until it is gone),
+// 3483bg: the partner half hangs up once the call TALKS here (and again until it is gone),
 // not on a timer from the accept — on a slow device the call was not up yet and stayed.
+// 3489: nor from the moment a call room exists — still being set up is not talking.
 const { hangUpWhenTalked } = await import('../src/app/lib/testmode/partner-half.ts');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 {
-  let inCall = false; let hangups = 0; let leaves = 0;
-  hangUpWhenTalked({ inCall: () => inCall, hangup: () => { hangups++; }, leave: () => { leaves++; } }, { talkMs: 40, tickMs: 10, watchMs: 2000 });
+  let inCall = false; let talking = false; let hangups = 0; let leaves = 0;
+  hangUpWhenTalked({ inCall: () => inCall, talking: () => talking, hangup: () => { hangups++; }, leave: () => { leaves++; } }, { talkMs: 40, tickMs: 10, watchMs: 2000 });
   await sleep(80);
   ok(hangups === 0, 'the call is not up yet (accepted, still being set up) → no hang-up yet [core]');
   inCall = true;
+  await sleep(100);
+  ok(hangups === 0, 'a call room exists but the line is still being set up, longer than the talk time → no hang-up [core]');
+  talking = true;
   await sleep(25);
-  ok(hangups === 0, 'running, but not yet talked long enough → no hang-up');
+  ok(hangups === 0, 'talking, but not yet long enough → no hang-up');
   await sleep(60);
-  ok(hangups >= 1, 'running long enough → hung up [core]');
+  ok(hangups >= 1, 'talked long enough → hung up [core]');
   const first = hangups;
   await sleep(30);
   ok(hangups > first, 'still running after the hang-up → hung up again');
   ok(leaves === 0, 'the chat stays while the call runs');
-  inCall = false;
+  inCall = false; talking = false;
   await sleep(30);
   ok(leaves === 1, 'the call is gone → the chat the accept opened is left once, so the next call rings on the banner [core]');
   const after = hangups;
-  inCall = true; // a later call of its own
+  inCall = true; talking = true; // a later call of its own
   await sleep(100);
   ok(hangups === after, 'once the call is gone, a later call is left alone');
 }
 {
   // 3489: the device counts as serving until the call is gone and left.
   let inCall = false; let done = 0;
-  hangUpWhenTalked({ inCall: () => inCall, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 2000, onDone: () => { done++; } });
+  hangUpWhenTalked({ inCall: () => inCall, talking: () => inCall, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 2000, onDone: () => { done++; } });
   inCall = true;
   await sleep(50);
   ok(done === 0, 'while the call runs it is not done');
@@ -95,9 +99,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(30);
   ok(done === 1, 'gone and left → done once, the device takes calls again [core]');
   let done2 = 0;
-  hangUpWhenTalked({ inCall: () => false, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 40, onDone: () => { done2++; } });
+  hangUpWhenTalked({ inCall: () => false, talking: () => false, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 40, onDone: () => { done2++; } });
   await sleep(90);
   ok(done2 === 1, 'a call that never ran → done when the watch ends, not busy for good');
+  let done3 = 0; let room = true;
+  hangUpWhenTalked({ inCall: () => room, talking: () => false, hangup() {}, leave() {} }, { talkMs: 20, tickMs: 10, watchMs: 2000, onDone: () => { done3++; } });
+  await sleep(30);
+  room = false;
+  await sleep(30);
+  ok(done3 === 1, 'a call that came and went without talking → done at once, not after the whole watch');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
