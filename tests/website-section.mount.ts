@@ -13,7 +13,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import WebsiteSection from '@/app/components/spaces/WebsiteSection';
-import type { SiteBlockPayload, HausAdresse } from '@/app/lib/space-site-publish';
+import type { SiteBlockPayload } from '@/app/lib/space-site-publish';
 
 export const HOST_ID = 'website-section-test-host';
 
@@ -41,7 +41,29 @@ const TEILS: Stand = {
   kontakt: { enabled: false, payload: { address: 'Am Mühlgraben 14', phone: '', email: '', hours: '' } },
 };
 
-export type Zustand = 'leer' | 'teils' | 'ruht' | 'laeuft-aus' | 'abgelaufen';
+export type Zustand = 'leer' | 'teils';
+
+/**
+ * 3400cx: der Knoten, auf dem die Seite liegt — was `/space-nodes` antwortet.
+ * `kaputt`: die Liste lässt sich nicht lesen (500).
+ */
+export type KnotenLage = 'online' | 'offline' | 'ohne-adresse' | 'keiner' | 'kaputt';
+
+/** Wie oft „Zur Knoten-Sektion" gedrückt wurde. */
+export let zuKnoten = 0;
+
+function knotenAntwort(lage: KnotenLage): Response {
+  if (lage === 'kaputt') return new Response('{}', { status: 500 });
+  const knoten = (pageUrl: string | null, online: boolean) => ({
+    id: 'node-abc', space_id: SPACE_ID, public_key: '{}', label: 'Werkstatt-Pi', scoped_rooms: [],
+    status: 'active', registered_at: new Date().toISOString(), last_seen_at: null, revoked_at: null,
+    revoked_by: null, is_online: online, page_url: pageUrl,
+  });
+  const nodes = lage === 'keiner' ? []
+    : lage === 'ohne-adresse' ? [knoten(null, true)]
+    : [knoten('https://tischlerei-vogt.de', lage === 'online')];
+  return new Response(JSON.stringify({ nodes }), { status: 200 });
+}
 
 /**
  * Ein echtes Konto auf diesem „Gerät" (1435).
@@ -68,32 +90,6 @@ async function legeKontoAn(): Promise<void> {
   localStorage.setItem('aregoland_spaces', JSON.stringify([
     { id: SPACE_ID, name: 'Tischlerei Vogt', founderId: deviceId, role: 'founder', fsk: 18 },
   ]));
-}
-
-const TAG = 24 * 60 * 60 * 1000;
-
-/**
- * Die Laufzeit je Zustand — **relativ zu jetzt, nie ein festes Datum**.
- *
- * Vorher stand hier der 24.12.2026. Seit die Sektion in den letzten 30 Tagen
- * warnt (1421u), wäre das eine Zeitbombe gewesen: am 24.11.2026 wäre dieselbe
- * Laufzeit ins Warnfenster gerutscht, die Karte hätte „läuft in … Tagen ab"
- * gezeigt statt „Läuft bis" — und der Test wäre rot geworden, ohne dass jemand
- * eine Zeile Code angefasst hat.
- *
- *   * 120 Tage → weit außerhalb des Fensters (der Normalfall)
- *   *   9 Tage → mitten im Fenster
- *   *  -2 Tage → abgelaufen, aber der stündliche Takt war noch nicht da
- *
- * Gemessen wird damit die AUSGELIEFERTE Grenze (`SITE_WARN_DAYS`), nicht eine
- * fürs Testen verkleinerte.
- */
-function laufzeitFuer(zustand: Zustand): string | null {
-  // Eine ruhende Seite hat keine laufende Laufzeit mehr — sie hat einen
-  // Zurückholen-Knopf.
-  if (zustand === 'ruht') return null;
-  const tage = zustand === 'laeuft-aus' ? 9 : zustand === 'abgelaufen' ? -2 : 120;
-  return new Date(Date.now() + tage * TAG).toISOString();
 }
 
 /**
@@ -129,23 +125,16 @@ function standAusGesendet(start: Stand): Stand {
 let nachladenFn: (() => void) | null = null;
 export function nachladen(): void { nachladenFn?.(); }
 
-function Huelle({ start, laeuftBis, ruht, adressen }: {
-  start: Stand; laeuftBis: string | null; ruht: boolean; adressen?: HausAdresse[];
-}) {
+function Huelle({ start }: { start: Stand }) {
   const [stand, setStand] = useState<Stand>(start);
   nachladenFn = () => setStand(standAusGesendet(start));
   return React.createElement(WebsiteSection, {
     spaceId: SPACE_ID,
-    slug: 'tischlerei-vogt',
-    // 1545: Was der Server über die Adressen des Hauses sagt. Nicht gesetzt =
-    // der Server hat nichts gesagt; dann muss die Sektion auf `slug` zurückfallen.
-    adressen,
     bausteine: stand,
     // Der Schnappschuss aus dem Adress-Antrag — er füllt das Impressum-Blatt
     // vor, solange der Gründer es nie angefasst hat.
     impressumSchnappschuss: { name: 'Tischlerei Vogt', address: 'Am Mühlgraben 14', contact: '05624 / 91 44 08' },
-    laeuftBis,
-    ruht,
+    onZuKnoten: () => { zuKnoten += 1; },
     // Nur ein Neuzeichnen — den neuen Stand bringt erst `nachladen()`, so wie
     // in der App erst die Antwort des Servers.
     onGeaendert: () => setStand({ ...stand }),
@@ -159,22 +148,17 @@ function Huelle({ start, laeuftBis, ruht, adressen }: {
  */
 export async function mount(
   zustand: Zustand = 'leer',
-  adressen?: HausAdresse[],
-): Promise<{ laeuftBis: string | null }> {
+  knoten: KnotenLage = 'online',
+): Promise<void> {
   gesendet.length = 0;
+  zuKnoten = 0;
   await legeKontoAn();
 
   const echtesFetch = window.fetch.bind(window);
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof eingabe === 'string' ? eingabe : String((eingabe as Request).url ?? eingabe);
-    if (url.includes('/site-renew')) {
-      gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
-      return new Response(JSON.stringify({
-        ok: true, slug: 'tischlerei-vogt',
-        laeuft_bis: new Date(Date.now() + 365 * TAG).toISOString(),
-        aufgeweckt: zustand === 'ruht',
-      }), { status: 200 });
-    }
+    // 3400cx: the node list behind the three states of „Webseite".
+    if (url.includes('/space-nodes')) return knotenAntwort(knoten);
     // 3400cw: only the write; the founder's read (`/site-blocks`) is no send.
     if (/\/site-block$/.test(url)) {
       gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
@@ -198,15 +182,8 @@ export async function mount(
     host.style.maxWidth = '520px';
     document.body.appendChild(host);
   }
-  const laeuftBis = laufzeitFuer(zustand);
   createRoot(host).render(
-    React.createElement(Huelle, {
-      start: zustand === 'teils' ? TEILS : LEER,
-      laeuftBis,
-      ruht: zustand === 'ruht',
-      adressen,
-    }),
+    React.createElement(Huelle, { start: zustand === 'teils' ? TEILS : LEER }),
   );
   await new Promise((r) => setTimeout(r, 250));
-  return { laeuftBis };
 }

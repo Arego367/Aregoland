@@ -78,19 +78,6 @@ export const SITE_LIMITS: Record<SiteBlockId, {
   "recht:widerruf": { felder: { text: 20_000 }, maxEintraege: 0 },
 };
 
-/**
- * Wie viele Tage vor dem Ablauf die App Bescheid sagt. Spiegel von
- * `SITE_WARN_DAYS` in `signaling-server/server.js`: im selben Abstand feuert
- * dort der Weckruf, der die App aufwachen lässt.
- *
- * **Der Weckruf IST die Nachricht nicht.** Er ist inhaltsfrei und soll es
- * bleiben — was der Gründer liest, entsteht auf seinem Gerät, in der
- * Webseite-Sektion. Also dort, wo er die Seite bestellt hat, und nirgends
- * sonst (Aras, 1421u: „Kein EMail, das soll in der App Informiert werden, da
- * wo es bestellt wird, nicht anderswo").
- */
-export const SITE_WARN_DAYS = 30;
-
 export interface SiteBlockPayload {
   /** Impressum: die Pflichtangaben nach § 5 DDG. */
   name?: string;
@@ -203,32 +190,18 @@ function amFounder(spaceId: string, identity: UserIdentity): boolean {
  * display text, so no language sees a hard-coded German reason.
  *
  * No `false` without a reason: the UI shows it as a refusal under the button
- * (0.1.56); a "does not work" without a reason is no answer (**P14**). Codes
- * that differ only by the action (`block_*`, `activate_*`, `renew_*`,
- * `domain_*`) keep the action-specific wording.
+ * (0.1.56); a "does not work" without a reason is no answer (**P14**).
  */
 export type SitePublishErrorCode =
-  // shared by all calls
-  | "no_account" | "no_server" | "sign_failed" | "timestamp_skew"
-  // publishSiteBlock
+  | "no_account"
   | "block_not_founder" | "impressum_locked"
   | "unknown_block" | "block_empty" | "link_invalid" | "invite_invalid" | "beitreten_incomplete"
-  | "block_not_kept"
-  // activateSite
-  | "impressum_required" | "not_public" | "activate_not_founder" | "no_al_h_id"
-  | "activate_rejected" | "activate_network"
-  // renewSite
-  | "renew_not_founder" | "no_address" | "renew_rejected" | "renew_network"
-  // own domains (list / claim / verify / drop)
-  | "auth_failed" | "domain_not_founder" | "too_many_domains" | "not_claimed"
-  | "not_verified" | "domain_reserved" | "domain_taken" | "invalid_domain"
-  | "domain_rejected" | "domain_network";
+  | "block_not_kept";
 
-/** A failed site call: the code plus the values its sentence needs (`max` for `too_many_domains`). */
+/** A failed site call. */
 export interface SitePublishError {
   ok: false;
   code: SitePublishErrorCode;
-  params?: { max: number };
 }
 
 /** The i18n key for an error code — all keys live under `spaces.sitePublishErr_<code>`. */
@@ -238,7 +211,7 @@ export function sitePublishErrorKey(code: SitePublishErrorCode): string {
 
 /** The refusal as a sentence in the active language. The one mapper every display site uses. */
 export function sitePublishErrorText(t: TFunction, err: SitePublishError): string {
-  return t(sitePublishErrorKey(err.code), err.params);
+  return t(sitePublishErrorKey(err.code));
 }
 
 export type SitePublishFehler =
@@ -324,11 +297,6 @@ export interface HausAdresse {
    * gibt es bei der automatischen Adresse nicht.
    */
   laeuftBis?: string | null;
-}
-
-/** Wie die Adresse einem Menschen hingeschrieben wird. */
-export function adresseText(a: HausAdresse): string {
-  return a.art === "domain" ? a.slug : `aregoland.eu/${a.slug}`;
 }
 
 /**
@@ -447,318 +415,4 @@ async function readServerBlocks(
   } catch {
     return null;
   }
-}
-
-/**
- * Den Webauftritt EINSCHALTEN (Deckblatt 1545q, [[6.111]]).
- *
- * Damit bekommt das Haus seine automatische Adresse `aregoland.eu/<AL-H-ID>` —
- * ohne Antrag und ohne Handgriff von uns. Aras: „das jedem haus zuweisen
- * automatisch, wenn er einen Online auftritt haben will."
- *
- * **Warum es diese Funktion überhaupt braucht:** Der Server konnte das schon
- * (`POST /spaces/:id/site-activate`), die App rief es nur nirgends auf — der
- * Weg war also gebaut und unerreichbar, und das ist halb gebaut (**P5**).
- *
- * Die Absagen tragen ihren Grund mit, weil der Gründer sonst vor einem „geht
- * nicht" ohne Grund steht (**P14**). Jede sagt auch, wer sie auflösen kann: das
- * Impressum und die Sichtbarkeit stellt er selbst, die fehlende Kennung nicht.
- */
-export async function activateSite(
-  spaceId: string,
-): Promise<{ ok: true; slug: string } | SitePublishError> {
-  const identity = hausIdentity(spaceId);
-  if (!identity) return { ok: false, code: "no_account" };
-  const base = signalingBaseUrl();
-  if (!base) return { ok: false, code: "no_server" };
-
-  const timestamp = Date.now();
-  const canonical = `site-activate|${spaceId}|${identity.deviceId}|${timestamp}`;
-  let signature: string;
-  try {
-    signature = await signData(getSigningKey(identity), canonical);
-  } catch {
-    return { ok: false, code: "sign_failed" };
-  }
-
-  try {
-    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-activate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sender_id: identity.deviceId,
-        signature,
-        timestamp,
-        public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-    const json = (await res.json().catch(() => null)) as
-      { ok?: boolean; slug?: string; error?: string } | null;
-    if (res.ok && json?.ok && json.slug) return { ok: true, slug: json.slug };
-    switch (json?.error) {
-      case "impressum_required":
-        return { ok: false, code: "impressum_required" };
-      case "not_public":
-        return { ok: false, code: "not_public" };
-      case "not_space_founder":
-        return { ok: false, code: "activate_not_founder" };
-      case "no_al_h_id":
-        return { ok: false, code: "no_al_h_id" };
-      case "timestamp_skew":
-        return { ok: false, code: "timestamp_skew" };
-      default:
-        return { ok: false, code: "activate_rejected" };
-    }
-  } catch {
-    return { ok: false, code: "activate_network" };
-  }
-}
-
-/**
- * Die Laufzeit der Webseite neu setzen — und eine ruhende Seite dabei wecken.
- *
- * EIN Weg für beides, weil es dieselbe Sache ist. Solange die Adresse
- * reserviert ist, ist der Weg zurück ein einziger Druck; einen neuen Antrag
- * braucht es nie.
- */
-export async function renewSite(
-  spaceId: string,
-  /** true = die Seite ABGEBEN statt verlängern. Deckt die Unterschrift mit. */
-  abgeben = false,
-): Promise<
-  | { ok: true; laeuftBis?: string; aufgeweckt?: boolean; abgegeben?: boolean }
-  | SitePublishError
-> {
-  const identity = hausIdentity(spaceId);
-  if (!identity) return { ok: false, code: "no_account" };
-  const base = signalingBaseUrl();
-  if (!base) return { ok: false, code: "no_server" };
-
-  const timestamp = Date.now();
-  const canonical = `site-renew|${spaceId}|${identity.deviceId}|${timestamp}|${abgeben ? 1 : 0}`;
-  let signature: string;
-  try {
-    signature = await signData(getSigningKey(identity), canonical);
-  } catch {
-    return { ok: false, code: "sign_failed" };
-  }
-
-  try {
-    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-renew`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sender_id: identity.deviceId,
-        signature,
-        timestamp,
-        abgeben,
-        public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-    const json = (await res.json().catch(() => null)) as
-      { ok?: boolean; laeuft_bis?: string; aufgeweckt?: boolean; abgegeben?: boolean; error?: string } | null;
-    if (res.ok && json?.ok) {
-      if (json.abgegeben) return { ok: true, abgegeben: true };
-      if (json.laeuft_bis) return { ok: true, laeuftBis: json.laeuft_bis, aufgeweckt: !!json.aufgeweckt };
-    }
-    switch (json?.error) {
-      case "not_founder":
-        return { ok: false, code: "renew_not_founder" };
-      case "no_address":
-        return { ok: false, code: "no_address" };
-      case "timestamp_skew":
-        return { ok: false, code: "timestamp_skew" };
-      default:
-        return { ok: false, code: "renew_rejected" };
-    }
-  } catch {
-    return { ok: false, code: "renew_network" };
-  }
-}
-
-// ── Eine eigene Adresse mitbringen (Deckblatt 1545j/1545aq, [[6.111]]) ───────
-//
-// Aras, 1545h: „er kann gerne eine von uns wünschen … und eigene mitbringen".
-// Der Server kann den ganzen Weg seit 1545j — eintragen, nachweisen, auflisten,
-// abnehmen. Aufgerufen hat ihn nur der Prüflauf: `domain-claim` stand im ganzen
-// Baum in genau zwei Dateien, `server.js` und `antrag-kennung.smoke.mjs`. Das
-// ist dieselbe Form wie bei `site-activate` vor 1545q — gebaut, grün geprüft,
-// und für keinen Menschen erreichbar (**P5**).
-//
-// Der Weg des Gründers: eintragen → den Eintrag beim eigenen Adress-Anbieter
-// setzen → nachweisen → warten, bis der Abgleich sie ausliefert. Die drei
-// Zustände sind verschieden und werden verschieden angeschrieben; „nachgewiesen"
-// ist ausdrücklich noch nicht „steht im Netz" (**P16**).
-
-/**
- * Eine eigene Adresse, die ein Haus mitgebracht hat.
- *
- * **Nicht dasselbe wie {@link HausAdresse}.** Dort steht, was ein Haus WIRKLICH
- * hat — hier, was es eingetragen hat. Zwischen beidem liegen der Nachweis und
- * der Abgleich auf dem Wirt; eine Zeile hier heißt noch nicht, dass unter der
- * Adresse etwas steht.
- */
-export interface EigeneAdresse {
-  /** Die Adresse selbst, klein geschrieben — `meinverein.de`. */
-  domain: string;
-  /** Name des Eintrags beim Adress-Anbieter (TXT), zum Abschreiben. */
-  recordName: string;
-  /** Wert des Eintrags. Wechselt nicht mehr, sobald er einmal steht. */
-  recordValue: string;
-  /** Wann der Nachweis getragen hat. `null` = noch nicht nachgewiesen. */
-  verifiedAt: string | null;
-}
-
-/** Die vier Wege. Der Server liest sie aus dem Pfad UND aus der Unterschrift. */
-type DomainHandlung = "list" | "claim" | "verify" | "drop";
-
-const DOMAIN_PFAD: Record<DomainHandlung, string> = {
-  list: "domains", claim: "domain-claim", verify: "domain-verify", drop: "domain-drop",
-};
-
-export type EigeneAdressenAntwort =
-  | { ok: true; adressen: EigeneAdresse[] }
-  | SitePublishError;
-
-/**
- * Der eine Aufruf für alle vier Wege.
- *
- * **Warum EINE Stelle und nicht vier:** Rumpf, Unterschrift und die Liste der
- * Absagen sind bei allen vieren wortgleich — vier Kopien liefen auseinander,
- * und die Abweichung sähe man erst an dem Gründer, bei dem der eine Weg eine
- * Absage erklärt und der andere nur „hat nicht geklappt" sagt. Der Server hat
- * dieselbe Entscheidung getroffen (ein Zweig für alle vier), und
- * `sorgeFuerAlHAdresse` steht aus demselben Grund an einer Stelle (1545t).
- *
- * **Die Unterschrift deckt die Adresse UND die Handlung mit.** Ohne beides
- * könnte ein Zwischenglied einer gültigen Anfrage eine andere Adresse
- * unterschieben oder aus einem Eintragen ein Entfernen machen. Der kanonische
- * String muss darum zeichengenau der des Servers sein — er rechnet
- * `space-domain|<handlung>|<haus>|<adresse>|<gerät>|<zeit>` nach.
- */
-async function eigeneAdressenRuf(
-  spaceId: string,
-  handlung: DomainHandlung,
-  /** Beim Auflisten leer — der Server liest dort ebenfalls den leeren String. */
-  domain = "",
-): Promise<EigeneAdressenAntwort> {
-  const identity = hausIdentity(spaceId);
-  if (!identity) return { ok: false, code: "no_account" };
-  const base = signalingBaseUrl();
-  if (!base) return { ok: false, code: "no_server" };
-
-  // Klein und ohne Rand, genau wie der Server es liest. Sonst trägt die
-  // Unterschrift über dem getippten Text und der Server rechnet über dem
-  // gestutzten nach — die Absage hieße dann `invalid_signature`, und das ist
-  // ein Grund, der mit der Sache nichts zu tun hat.
-  const sauber = domain.toLowerCase().trim();
-  const timestamp = Date.now();
-  const canonical = `space-domain|${handlung}|${spaceId}|${sauber}|${identity.deviceId}|${timestamp}`;
-  let signature: string;
-  try {
-    signature = await signData(getSigningKey(identity), canonical);
-  } catch {
-    return { ok: false, code: "sign_failed" };
-  }
-
-  try {
-    const res = await fetch(
-      `${base}/spaces/${encodeURIComponent(spaceId)}/${DOMAIN_PFAD[handlung]}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sender_id: identity.deviceId,
-          signature,
-          timestamp,
-          public_key_jwk: identity.publicKeyJwk,
-          domain: sauber,
-        }),
-      },
-    );
-    const json = (await res.json().catch(() => null)) as {
-      ok?: boolean; error?: string; reason?: string; max?: number;
-      domains?: { domain?: string; record_name?: string; record_value?: string; verified_at?: string | null }[];
-    } | null;
-    if (res.ok && json?.ok) {
-      // Eine Zeile ohne Adresse oder ohne Beleg ist keine — sie wegzulassen ist
-      // weniger Wissen, aber nie ein falsches (**P16**). Angezeigt würde sie
-      // sonst als „eingetragen" mit leerem Eintrag zum Abschreiben.
-      const adressen: EigeneAdresse[] = (json.domains ?? [])
-        .filter((d): d is { domain: string; record_name: string; record_value: string; verified_at?: string | null } =>
-          typeof d?.domain === "string" && d.domain.length > 0
-          && typeof d?.record_name === "string" && d.record_name.length > 0
-          && typeof d?.record_value === "string" && d.record_value.length > 0)
-        .map((d) => ({
-          domain: d.domain,
-          recordName: d.record_name,
-          recordValue: d.record_value,
-          verifiedAt: d.verified_at ?? null,
-        }));
-      return { ok: true, adressen };
-    }
-
-    // **P14** — jede Absage trägt ihren Grund UND sagt, wer ihn auflösen kann.
-    // Der wichtigste ist `not_verified`: er ist kein Fehler, sondern eine
-    // Wartezeit, und der Gründer löst ihn bei seinem Anbieter, nicht bei uns.
-    switch (json?.error) {
-      case "signature_required":
-      case "invalid_signature":
-        return { ok: false, code: "auth_failed" };
-      case "timestamp_skew":
-        return { ok: false, code: "timestamp_skew" };
-      case "not_space_founder":
-        return { ok: false, code: "domain_not_founder" };
-      case "too_many_domains":
-        return { ok: false, code: "too_many_domains", params: { max: json.max ?? 10 } };
-      case "not_claimed":
-        return { ok: false, code: "not_claimed" };
-      case "not_verified":
-        return { ok: false, code: "not_verified" };
-      case "invalid_domain":
-        if (json.reason === "reserved") return { ok: false, code: "domain_reserved" };
-        if (json.reason === "taken") return { ok: false, code: "domain_taken" };
-        return { ok: false, code: "invalid_domain" };
-      default:
-        return { ok: false, code: "domain_rejected" };
-    }
-  } catch {
-    return { ok: false, code: "domain_network" };
-  }
-}
-
-/** Welche eigenen Adressen dieses Haus eingetragen hat. */
-export function fetchEigeneAdressen(spaceId: string): Promise<EigeneAdressenAntwort> {
-  return eigeneAdressenRuf(spaceId, "list");
-}
-
-/**
- * Eine eigene Adresse eintragen. Danach steht der Eintrag bereit, den der
- * Gründer bei seinem Adress-Anbieter setzt — ausgeliefert wird noch nichts.
- *
- * Ein zweiter Druck auf dieselbe Adresse ist folgenlos und wechselt den Beleg
- * NICHT: der Gründer hat ihn womöglich schon eingetragen, und ein frischer
- * machte den gerade gesetzten Eintrag still wertlos.
- */
-export function claimEigeneAdresse(spaceId: string, domain: string): Promise<EigeneAdressenAntwort> {
-  return eigeneAdressenRuf(spaceId, "claim", domain);
-}
-
-/**
- * Nachweisen, dass die Adresse dem Haus gehört — der Server sieht beim
- * Adress-Anbieter nach, ob der Eintrag dort steht.
- *
- * Gelingt es, ist die Adresse **nachgewiesen, aber noch nicht im Netz**: der
- * Abgleich auf dem Wirt holt danach ihr Zertifikat und stellt sie hin.
- */
-export function verifyEigeneAdresse(spaceId: string, domain: string): Promise<EigeneAdressenAntwort> {
-  return eigeneAdressenRuf(spaceId, "verify", domain);
-}
-
-/**
- * Die Adresse wieder abnehmen. Ab da wird nichts mehr unter ihr ausgeliefert
- * und ihr Zertifikat wird abgeräumt (**R6**) — das Haus selbst bleibt.
- */
-export function dropEigeneAdresse(spaceId: string, domain: string): Promise<EigeneAdressenAntwort> {
-  return eigeneAdressenRuf(spaceId, "drop", domain);
 }

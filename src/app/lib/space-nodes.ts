@@ -37,6 +37,9 @@ export interface SpaceNode {
   revoked_by: string | null;
   // 1217c: vom Server angereichert (Online = aktive WS-Session des Daemons).
   is_online?: boolean;
+  // 3400cx: the https address the node serves the house's page at
+  // (`PUBLIC_PAGE_URL`, named at node_auth); null without one.
+  page_url?: string | null;
   // 3510j: what an online node carries — only for founder/admin devices and the
   // node's setter; anyone else gets no field. `null` counts: the node has not
   // said yet (just connected, or a daemon from before 3510j).
@@ -124,6 +127,19 @@ export async function listSpaceNodes(
   signingKey: SigningKey,
   opts: { includeRevoked?: boolean } = {},
 ): Promise<SpaceNode[]> {
+  return (await readSpaceNodes(spaceId, callerId, signingKey, opts)) ?? [];
+}
+
+/**
+ * 3400cx: like {@link listSpaceNodes}, but `null` when the list could not be
+ * read — for a caller that must not take „no answer" for „no node" (**P16**).
+ */
+export async function readSpaceNodes(
+  spaceId: string,
+  callerId: string,
+  signingKey: SigningKey,
+  opts: { includeRevoked?: boolean } = {},
+): Promise<SpaceNode[] | null> {
   // Audit 248b: Listen-Endpoint ist signatur-gegatet (vorher anonym offen). Die
   // Signatur über `list-nodes|<space_id>|<device_id>|<timestamp>` weist den
   // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen den im
@@ -143,11 +159,11 @@ export async function listSpaceNodes(
         'x-aregoland-timestamp': String(timestamp),
       },
     });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const data = await res.json();
-    return Array.isArray(data?.nodes) ? (data.nodes as SpaceNode[]) : [];
+    return Array.isArray(data?.nodes) ? (data.nodes as SpaceNode[]) : null;
   } catch {
-    return [];
+    return null;
   }
 }
 

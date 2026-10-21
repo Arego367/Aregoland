@@ -561,12 +561,11 @@ export const CASES: AuditCases = {
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
     seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
   },
-  'haus/oeffentliche-adresse': {
+  'haus/webseite': {
     deck: '911',
-    // Einstellungen → EIGENE Sektion „Öffentliche URL" (nicht „Sichtbarkeit",
-    // die daneben liegt) → Antrag. Der Knopf ist GESPERRT, solange das Haus
-    // privat ist — darum das oeffentliche Haus im `seed`.
-    open: ['button:has-text("Öffentliche URL")', 'button:has-text("URL beantragen")'],
+    // Einstellungen → „Webseite" (3400cx: an der Stelle der früheren
+    // „Öffentliche URL"; die Seite liegt auf einem Knoten des Hauses).
+    open: ['button:has-text("Webseite")'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
     seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_PUBLIC])),
   },

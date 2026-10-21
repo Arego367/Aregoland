@@ -178,12 +178,6 @@
     },
     {
       "file": "src/app/components/SpacesScreen.tsx",
-      "key": "a3c2d7c5cd55",
-      "snippet": "urlRequest && status === \"pending\" && ( <NoticeBox tone=\"info\">{t('spaces.publicUrlPendingExpiryHint')}</NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpacesScreen.tsx",
       "key": "fdc7e109f257",
       "snippet": "fskApprovalRevoked && ( <NoticeBox tone=\"warning\">{t('spaces.fskApprovalRevoked')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."

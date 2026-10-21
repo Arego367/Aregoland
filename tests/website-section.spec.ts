@@ -20,32 +20,17 @@ const HOST = '#website-section-test-host';
 
 test.use({ viewport: { width: 1280, height: 1800 } });
 
-type Zustand = 'leer' | 'teils' | 'ruht' | 'laeuft-aus' | 'abgelaufen';
+type Zustand = 'leer' | 'teils';
+type KnotenLage = 'online' | 'offline' | 'ohne-adresse' | 'keiner' | 'kaputt';
 
-/** Baut die Sektion auf und gibt zurück, welche Laufzeit sie bekommen hat. */
-async function mount(page: Page, zustand: Zustand = 'leer'): Promise<string | null> {
+/** Baut die Sektion auf — der Knoten des Hauses steht nach `knoten`. */
+async function mount(page: Page, zustand: Zustand = 'leer', knoten: KnotenLage = 'online'): Promise<void> {
   await page.goto('/');
-  const laeuftBis = await page.evaluate(async (z) => {
+  await page.evaluate(async ([z, k]) => {
     const m = await import('/tests/website-section.mount.ts');
-    const r = await m.mount(z as Zustand);
-    return r.laeuftBis;
-  }, zustand);
+    await m.mount(z as Zustand, k as KnotenLage);
+  }, [zustand, knoten]);
   await page.waitForSelector(HOST);
-  return laeuftBis;
-}
-
-/**
- * Dasselbe Format wie `datum()` in der Sektion, aber eigenhändig gebaut —
- * nicht dieselbe `Intl`-Zeile noch einmal aufgerufen. Sonst prüfte der Test
- * die Formatierung gegen sich selbst.
- */
-const MONATE = [
-  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
-  'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
-];
-function deutschesDatum(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, '0')}. ${MONATE[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** Alle Schalter der Sektion — das Impressum hat bewusst keinen. */
@@ -488,209 +473,47 @@ test('Tap-Ziele und Namen halten (R5)', async ({ page }) => {
   }
 });
 
-test.describe('Webseite-Sektion — die angeschriebene Laufzeit (1421l)', () => {
-  test('zeigt, bis wann die Seite läuft — statt es raten zu lassen', async ({ page }) => {
-    const laeuftBis = await mount(page, 'teils');
-    await expect(page.locator(HOST)).toContainText('Läuft bis');
-    // Das Datum kommt aus dem Mount zurück, statt hier fest zu stehen: ein
-    // festes Datum wäre mit dem Warnfenster unten von selbst rot geworden.
-    await expect(page.locator(HOST)).toContainText(deutschesDatum(laeuftBis!));
-    // Und den Satz, der die Sorge nimmt: von selbst passiert nichts Böses.
-    await expect(page.locator(HOST)).toContainText('verlängert sie sich von selbst');
-    await expect(page.locator(HOST)).toContainText('bevor sie ausläuft');
-    // Weit vor dem Ablauf steht dort KEINE Warnung — sonst wäre der Ton
-    // dauernd laut und am Tag 29 nicht mehr zu unterscheiden.
-    await expect(page.locator(HOST)).not.toContainText('läuft in');
-    await expect(page.locator(HOST)).not.toContainText('geht sie schlafen');
+test.describe('Webseite-Sektion — die drei Zustände (3400cx, card 0.1.102)', () => {
+  test('ohne Knoten für das ganze Haus: nur der Hinweis, keine Bausteine', async ({ page }) => {
+    await mount(page, 'teils', 'keiner');
+    await expect(page.locator(HOST)).toContainText('Deine Webseite liegt auf einem Knoten deines Hauses, unter deiner eigenen Adresse — nicht bei Aregoland. Stell zuerst einen Knoten für das ganze Haus auf.');
+    await expect(page.locator(SCHALTER)).toHaveCount(0);
+    await page.locator(HOST).getByRole('button', { name: 'Zur Knoten-Sektion' }).click();
+    expect(await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).zuKnoten)).toBe(1);
   });
 
-  test('sagt in den letzten 30 Tagen Bescheid — mit Tag, Stichtag und Folge', async ({ page }) => {
-    // Aras (1421u): „Kein EMail, das soll in der App Informiert werden, da wo
-    // es bestellt wird, nicht anderswo." Also GENAU hier — und der Server
-    // schickt dazu nur einen inhaltsfreien Weckruf. Ohne diesen Zustand wäre
-    // „Wir sagen Bescheid, bevor sie ausläuft" ein Satz ohne Einlösung (P16):
-    // die Karte sah am Tag 29 aus wie am Tag 300.
-    const laeuftBis = await mount(page, 'laeuft-aus');
-    await expect(page.locator(HOST)).toContainText('Deine Webseite läuft in');
-    await expect(page.locator(HOST)).toContainText('Tagen ab');
-    // Der Stichtag steht dabei, nicht nur die Restzeit.
-    await expect(page.locator(HOST)).toContainText(deutschesDatum(laeuftBis!));
-    // Und was am Stichtag passiert — schlafen, nicht weg (S7).
-    await expect(page.locator(HOST)).toContainText('geht sie schlafen');
-    await expect(page.locator(HOST)).toContainText('ein halbes Jahr für dich reserviert');
-    // Der Weg heraus steht daneben, nicht in einem Menü.
-    await expect(
-      page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' }),
-    ).toBeVisible();
+  test('Knoten ohne eigene Adresse: der Hinweis nennt den Knoten, keine Bausteine', async ({ page }) => {
+    await mount(page, 'teils', 'ohne-adresse');
+    await expect(page.locator(HOST)).toContainText('Dein Knoten „Werkstatt-Pi“ hat noch keine eigene Adresse. Ohne sie gibt es keine Webseite.');
+    await expect(page.locator(SCHALTER)).toHaveCount(0);
+    await expect(page.locator(HOST).getByRole('button', { name: 'Zur Knoten-Sektion' })).toBeVisible();
   });
 
-  test('die Warnung behauptet nicht, die Seite sei gelöscht', async ({ page }) => {
-    await mount(page, 'laeuft-aus');
-    const text = (await page.locator(HOST).innerText()).toLowerCase();
-    // Am Stichtag ruht sie und ist ein halbes Jahr zurückzuholen. „Gelöscht"
-    // oder „verloren" wäre die falsche Angst (S7).
-    expect(text).not.toContain('gelöscht');
-    expect(text).not.toContain('verloren');
-    expect(text).not.toContain('unwiderruflich');
+  test('Knoten mit Adresse, online: die Adresse des Knotens und die Bausteine', async ({ page }) => {
+    await mount(page, 'teils', 'online');
+    await expect(page.locator(HOST)).toContainText('tischlerei-vogt.de');
+    await expect(page.locator(HOST)).toContainText('Auf deinem Knoten „Werkstatt-Pi“. Adresse und Zertifikat richtest du am Knoten ein.');
+    await expect(page.locator(HOST)).toContainText('Knoten online — deine Seite ist erreichbar.');
+    await expect(page.locator(HOST)).not.toContainText('aregoland.eu');
+    await expect(page.locator(SCHALTER).first()).toBeVisible();
   });
 
-  test('eine abgelaufene Seite lässt sich noch verlängern, statt nur zu melden', async ({ page }) => {
-    // Zwischen „Laufzeit vorbei" und „der stündliche Takt war da" liegt bis zu
-    // eine Stunde. In der Zeit ist die Seite noch online und der Server nimmt
-    // eine Verlängerung an — ein „geht nicht" wäre hier unwahr (P14).
-    await mount(page, 'abgelaufen');
-    await expect(page.locator(HOST)).toContainText('Deine Webseite ist abgelaufen');
-    await expect(page.locator(HOST)).toContainText('geht demnächst schlafen');
-    await page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' }).click();
-    await page.waitForTimeout(300);
-    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
-    expect(raus.filter((r: { url: string }) => r.url.includes('/site-renew'))).toHaveLength(1);
+  test('Knoten mit Adresse, offline: sagt es, die Bausteine bleiben bedienbar', async ({ page }) => {
+    await mount(page, 'teils', 'offline');
+    await expect(page.locator(HOST)).toContainText('Knoten offline — deine Seite ist gerade nicht erreichbar. Sie ist wieder da, sobald der Knoten läuft.');
+    await expect(page.locator(SCHALTER).first()).toBeVisible();
   });
 
-  test('verlängern schickt eine gründer-signierte Erneuerung', async ({ page }) => {
-    await mount(page, 'teils');
-    await page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' }).click();
-    await page.waitForTimeout(300);
-    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
-    const renew = raus.filter((r: { url: string }) => r.url.includes('/site-renew'));
-    expect(renew).toHaveLength(1);
-    const body = renew[0].body as { signature?: string; timestamp?: number; sender_id?: string };
-    expect(body.signature, 'ohne Unterschrift nähme der Server sie ohnehin nicht').toBeTruthy();
-    expect(typeof body.timestamp).toBe('number');
+  test('die Knoten lassen sich nicht lesen: kein „kein Knoten“ behauptet (P16)', async ({ page }) => {
+    await mount(page, 'teils', 'kaputt');
+    await expect(page.locator(HOST)).toContainText('Die Knoten deines Hauses ließen sich gerade nicht lesen.');
+    await expect(page.locator(HOST)).not.toContainText('Stell zuerst einen Knoten');
   });
 
-  test('eine ruhende Seite hat einen Zurückholen-Knopf, keinen Verlängern-Knopf', async ({ page }) => {
-    await mount(page, 'ruht');
-    // Der Fall OHNE Laufzeit: dort ist gerade nichts am Laufen, und genau dann
-    // braucht der Gründer den Knopf. Eine frühere Fassung zeigte hier gar
-    // nichts, weil sie nur an der Laufzeit hing.
-    await expect(page.locator(HOST)).toContainText('Deine Seite ruht gerade');
-    await expect(page.locator(HOST)).toContainText('weiter für dich reserviert');
-    await expect(page.locator(HOST).getByRole('button', { name: 'Seite zurückholen' })).toBeVisible();
-    await expect(page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' })).toHaveCount(0);
-  });
-
-  test('sagt bei einer ruhenden Seite nicht, sie sei weg', async ({ page }) => {
-    await mount(page, 'ruht');
-    const text = (await page.locator(HOST).innerText()).toLowerCase();
-    // „gelöscht" / „verloren" wäre unwahr: die Adresse ist reserviert und der
-    // Inhalt liegt noch da (S7 — nichts behaupten, was nicht stimmt).
-    expect(text).not.toContain('gelöscht');
-    expect(text).not.toContain('verloren');
-  });
-});
-
-test.describe('Webseite-Sektion — der Ausgang (1421m)', () => {
-  test('„Adresse abgeben" sagt, was wirklich passiert — nicht „gelöscht"', async ({ page }) => {
-    await mount(page, 'teils');
-    await page.locator(HOST).getByRole('button', { name: 'Abgeben' }).click();
-
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toContainText('Adresse abgeben?');
-    await expect(dialog).toContainText('ein halbes Jahr für dich reserviert');
-    await expect(dialog).toContainText('mit einem Druck zurück');
-    // Das Haus bleibt — nur der Auftritt geht. Bis 1421 war „lösche das Haus"
-    // der einzige Ausweg, und genau den soll niemand hier wiederfinden.
-    await expect(dialog).toContainText('Dein Haus bleibt');
-    const text = (await dialog.innerText()).toLowerCase();
-    expect(text).not.toContain('haus löschen');
-    expect(text).not.toContain('lösche das haus');
-  });
-
-  test('abgeben schickt eine Erneuerung, die das Abgeben mit unterschreibt', async ({ page }) => {
-    await mount(page, 'teils');
-    await page.locator(HOST).getByRole('button', { name: 'Abgeben' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Adresse abgeben' }).click();
-    await page.waitForTimeout(300);
-
-    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
-    const renew = raus.filter((r: { url: string }) => r.url.includes('/site-renew'));
-    expect(renew).toHaveLength(1);
-    const body = renew[0].body as { abgeben?: boolean; signature?: string };
-    // Der Schalter muss MITGESCHICKT werden — der Server prüft ihn gegen die
-    // Unterschrift, ein Weglassen wäre eine Verlängerung statt eines Abgebens.
-    expect(body.abgeben).toBe(true);
-    expect(body.signature).toBeTruthy();
-  });
-
-  test('eine ruhende Seite bietet das Abgeben nicht noch einmal an', async ({ page }) => {
-    await mount(page, 'ruht');
-    await expect(page.locator(HOST).getByRole('button', { name: 'Abgeben' })).toHaveCount(0);
-    await expect(page.locator(HOST).getByRole('button', { name: 'Seite zurückholen' })).toBeVisible();
-  });
-});
-
-/**
- * Die Adressen des Hauses (Deckblatt 1545, Card 6.111).
- *
- * Bis dahin baute die Sektion an zwei Stellen fest `aregoland.eu/{slug}`
- * zusammen. Für unser eigenes Haus war das schlicht falsch — es liegt auf der
- * blanken Wurzel und hat gar kein Kürzel zu zeigen; genau daran hat Aras das
- * Kürzel gesehen, das ein Besucher nie zu Gesicht bekommen soll (1435m: „ja ich
- * will es weg. Ich sehe es in der App aber drin!").
- *
- * Gemessen wird der DOM, weil der Fehler dort sichtbar wird und sonst nirgends:
- * der Server kann die richtigen Adressen liefern und die Sektion trotzdem ihre
- * eigene hinschreiben.
- */
-test.describe('Webseite-Sektion — die Adressen des Hauses (1545)', () => {
-  async function mitAdressen(page: Page, adressen: unknown[]) {
-    await page.goto('/');
-    await page.evaluate(async (a) => {
-      const m = await import('/tests/website-section.mount.ts');
-      await m.mount('teils', a as never);
-    }, adressen);
-    return page.locator('#website-section-test-host');
-  }
-
-  test('unser eigenes Haus zeigt die drei blanken Domains — und kein Kürzel', async ({ page }) => {
-    const host = await mitAdressen(page, [
-      { slug: 'aregoland.de', art: 'domain' },
-      { slug: 'aregoland.eu', art: 'domain' },
-      { slug: 'aregoland.com', art: 'domain' },
-    ]);
-    const text = await host.innerText();
-    expect(text).toContain('aregoland.de');
-    expect(text).toContain('aregoland.eu');
-    expect(text).toContain('aregoland.com');
-    // Der Kern: das Kürzel aus dem Antrag steht NICHT mehr da. Vor 1545 stand
-    // hier „aregoland.eu/tischlerei-vogt", obwohl das Haus auf der Wurzel liegt.
-    expect(text).not.toContain('aregoland.eu/tischlerei-vogt');
-  });
-
-  test('ein normales Haus zeigt seine automatische Adresse neben dem Kürzel', async ({ page }) => {
-    const host = await mitAdressen(page, [
-      { slug: 'tischlerei-vogt', art: 'kuerzel' },
-      { slug: 'al-h-1001d', art: 'al_h_id' },
-    ]);
-    const text = await host.innerText();
-    expect(text).toContain('aregoland.eu/tischlerei-vogt');
-    expect(text).toContain('aregoland.eu/al-h-1001d');
-  });
-
-  test('ohne Auskunft vom Server faellt es auf das Kuerzel zurueck, statt leer zu bleiben', async ({ page }) => {
-    // Kein Netz, älterer Server: weniger wissen, aber nie eine leere Zeile
-    // stehen lassen, wo eine Adresse hingehört (**P16**).
-    await page.goto('/');
-    await page.evaluate(async () => {
-      const m = await import('/tests/website-section.mount.ts');
-      await m.mount('teils');
-    });
-    const text = await page.locator('#website-section-test-host').innerText();
-    expect(text).toContain('aregoland.eu/tischlerei-vogt');
-  });
-
-  test('das Abgeben nennt ALLE Adressen, nicht eine', async ({ page }) => {
-    const host = await mitAdressen(page, [
-      { slug: 'tischlerei-vogt', art: 'kuerzel' },
-      { slug: 'al-h-1001d', art: 'al_h_id' },
-    ]);
-    await host.getByRole('button', { name: 'Abgeben' }).click();
-    // Der Dialog hängt am Body, nicht in der Sektion — und trägt `alertdialog`,
-    // nicht `dialog` (so machen es die Fälle darüber auch).
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toContainText('aregoland.eu/tischlerei-vogt');
-    // Der Kern: wer zwei Adressen hat, verliert beide — und muss beide lesen.
-    await expect(dialog).toContainText('aregoland.eu/al-h-1001d');
+  test('was wegfällt, steht nicht mehr da', async ({ page }) => {
+    await mount(page, 'teils', 'online');
+    for (const weg of ['Eigene Adresse', 'Um ein Jahr verlängern', 'Adresse abgeben', 'Läuft bis']) {
+      await expect(page.locator(HOST)).not.toContainText(weg);
+    }
   });
 });

@@ -5827,15 +5827,18 @@ function spaceNodeRowToPublic(row) {
     last_seen_at: row[7] ?? null,
     revoked_at: row[8] ?? null,
     revoked_by: row[9] ?? null,
+    // 3400cx: where the node serves the house's page (`page.url` at node_auth) —
+    // public anyway (the house search links it); the Webseite section shows it.
+    page_url: row[10] ?? null,
   };
 }
 
 function listNodesForSpace(spaceId, { includeRevoked = false } = {}) {
   if (!db || !spaceId) return [];
   const sql = includeRevoked
-    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by
+    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url
        FROM space_nodes WHERE space_id = ? ORDER BY registered_at DESC`
-    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by
+    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url
        FROM space_nodes WHERE space_id = ? AND status = 'active' ORDER BY registered_at DESC`;
   const res = db.exec(sql, [spaceId]);
   if (!res.length) return [];
@@ -5867,7 +5870,7 @@ function nodeLoadOf(nodeId) {
 function findNodeById(nodeId) {
   if (!db || !nodeId) return null;
   const res = db.exec(
-    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by
+    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url
      FROM space_nodes WHERE id = ?`,
     [nodeId]
   );

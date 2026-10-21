@@ -23,7 +23,7 @@ import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-import { listSpaceNodes } from "@/app/lib/space-nodes";
+import { listSpaceNodes, readSpaceNodes } from "@/app/lib/space-nodes";
 import { postToNode } from "@/app/lib/space-wishes-node";
 import { wishNodeRoster } from "@/app/lib/space-wishes";
 import { fetchSiteBlocks } from "@/app/lib/space-site-publish";
@@ -140,4 +140,32 @@ export async function askNodesForPageReports(spaceId: string): Promise<void> {
   if (!founderOf(spaceId)) return;
   const ask = { kind: "public-site", op: "reports", space_id: spaceId, ts: new Date().toISOString() };
   for (const node of await houseWideNodes(spaceId)) await postToNode(spaceId, node, ask, "site");
+}
+
+/**
+ * Which of the three states of „Webseite" the house is in (3400cx, card
+ * 0.1.102): no house-wide node; a node without its own address; a node with
+ * its address (`page_url`, `PUBLIC_PAGE_URL` at node_auth) and whether it is
+ * online. With several house-wide nodes, one that serves a page wins, online
+ * first. `null`: the node list could not be read — say nothing rather than
+ * „no node" (**P16**).
+ */
+export type PageNodeState =
+  | { kind: "none" }
+  | { kind: "no-domain"; name: string }
+  | { kind: "domain"; name: string; url: string; online: boolean };
+
+export async function pageNodeState(spaceId: string): Promise<PageNodeState | null> {
+  const me = hausIdentity(spaceId);
+  if (!me) return null;
+  let nodes: Awaited<ReturnType<typeof readSpaceNodes>>;
+  try { nodes = await readSpaceNodes(spaceId, me.deviceId, getSigningKey(me)); } catch { return null; }
+  if (!nodes) return null;
+  const wide = nodes.filter((n) => n.status === "active" && n.scoped_rooms.length === 0);
+  if (wide.length === 0) return { kind: "none" };
+  const name = (n: (typeof wide)[number]) => n.label.trim() || n.id;
+  const serving = wide.filter((n) => typeof n.page_url === "string" && n.page_url.startsWith("https://"));
+  const best = serving.find((n) => n.is_online) ?? serving[0];
+  if (best) return { kind: "domain", name: name(best), url: best.page_url!, online: !!best.is_online };
+  return { kind: "no-domain", name: name(wide[0]) };
 }

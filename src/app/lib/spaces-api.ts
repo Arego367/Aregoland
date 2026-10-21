@@ -2509,11 +2509,9 @@ export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, aut
 
 // ── Öffentliche URL — Antrag-Flow (Aufgabe 1178a) ──────────────────────────
 
-// 1099f: `blocked` = die Wunsch-Adresse trifft eine der beiden AL-ID-Sperrlisten
-// (2.1.14). Welche der beiden, sagt der Server bewusst nicht — wie beim Wunsch
-// einer AL-ID (2.1.15) geht das den Fragenden nichts an.
-export type UrlSlugReason = 'invalid_format' | 'reserved' | 'taken' | 'blocked';
-const URL_SLUG_REASONS: readonly UrlSlugReason[] = ['invalid_format', 'reserved', 'taken', 'blocked'];
+// 3400cx: the request form is gone from the app; what stays reads a request
+// still waiting at our server (its status push, `use-inbox-listener.ts`) until
+// 3400cy drops the server side.
 
 export interface SpaceUrlRequest {
   id: number;
@@ -2575,23 +2573,6 @@ export async function fetchSpaceUrlActive(spaceId: string): Promise<SpaceUrlActi
   }
 }
 
-/** Prüft, ob ein Slug für die öffentliche URL noch verfügbar ist. */
-export async function checkUrlSlugAvailable(slug: string): Promise<{ available: boolean; reason?: UrlSlugReason }> {
-  try {
-    // 2961e: nur mit Sitzung (Gründer-Einstellungen, der Aufrufer ist angemeldet).
-    const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`, { headers: spaceReadHeaders() });
-    if (!res.ok) return { available: false, reason: 'invalid_format' };
-    const j: unknown = await res.json();
-    if (!j || typeof j !== 'object') return { available: false, reason: 'invalid_format' };
-    const o = j as Record<string, unknown>;
-    const reason = URL_SLUG_REASONS.includes(o.reason as UrlSlugReason) ? (o.reason as UrlSlugReason) : undefined;
-    // Only an explicit `true` counts as free; anything else is "not available".
-    return o.available === true ? { available: true } : { available: false, ...(reason ? { reason } : {}) };
-  } catch {
-    return { available: false, reason: 'invalid_format' };
-  }
-}
-
 /** Lädt den aktuellen URL-Antrag-Status für einen Raum (oder null). */
 export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlRequest | null> {
   try {
@@ -2601,46 +2582,6 @@ export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlReq
     return parseSpaceUrlRequest(data && typeof data === 'object' ? (data as { request?: unknown }).request : null);
   } catch {
     return null;
-  }
-}
-
-/**
- * Reicht einen URL-Antrag ein.
- *
- * 1422: Der Antrag ist gründer-signiert — wie der Schutz-Antrag seit 1206.
- * `gruender_id` war bis dahin eine blanke Behauptung, und `GET /spaces` gibt
- * Haus- und Gründer-Kennung jedes Hauses ohne Konto heraus: ein Fremder konnte
- * damit einen Antrag stellen, in dem alle Kennungen echt sind und nur das
- * Impressum ihm gehört (**S17**). Signiert wird mit der EIGENEN Identität; sie
- * ist die einzige, die wir beweisen können, und der Server hält sie gegen den
- * Gründer, den er zum Haus kennt.
- */
-export async function submitSpaceUrlRequest(data: {
-  space_id: string;
-  gruender_id: string;
-  slug_wish: string;
-  impressum_name: string;
-  impressum_address: string;
-  impressum_contact: string;
-  anmerkung?: string;
-  platform?: string;
-}, auth: SpaceOwnerAuth): Promise<{ ok: true; request_id: number } | { ok: false; error: string; reason?: UrlSlugReason }> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-url-request|${data.space_id}|${data.gruender_id}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/space-url-request`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { ok: false, error: json.error || `http_${res.status}`, reason: json.reason };
-    }
-    return { ok: true, request_id: json.request_id };
-  } catch (e: any) {
-    return { ok: false, error: 'network_error' };
   }
 }
 

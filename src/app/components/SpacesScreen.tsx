@@ -83,7 +83,7 @@ import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
-import { renewSite, activateSite, fetchSiteBlocks, sitePublishErrorText, type SiteBlockPayload, type HausAdresse } from "@/app/lib/space-site-publish";
+import { fetchSiteBlocks, type SiteBlockPayload } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -92,7 +92,7 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type FskFloor } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -1577,37 +1577,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskApprovalRevoked, setFskApprovalRevoked] = useState(false);
   // 1168 Sub c: Voucher-Stub im Raum-Abo (9.3-Pattern, ohne Funktion).
   const [roomVoucherCode, setRoomVoucherCode] = useState("");
-  // 1178a: Öffentliche URL — Antrag-Flow
-  const [urlRequest, setUrlRequest] = useState<SpaceUrlRequest | null>(null);
-  // Aufgabe 1421k: der Stand der Webseiten-Bausteine. Gelesen wird er aus
-  // derselben Quelle, die auch der Besucher sieht (/public-space/<kürzel>) —
-  // so steht in der Einstellung nie etwas anderes als draußen. Der Zähler
-  // stösst das Nachlesen nach jeder Änderung an.
+  // Aufgabe 1421k / 3400cw: der Stand der Webseiten-Bausteine — vom Gerät des
+  // Gründers (`space-site-store.ts`). Der Zähler stösst das Nachlesen nach jeder
+  // Änderung an.
   const [siteBlocks, setSiteBlocks] = useState<Record<string, { enabled: boolean; payload: Record<string, unknown> }>>({});
   const [siteReloadTick, setSiteReloadTick] = useState(0);
   // 1435: das Impressum aus dem Adress-Antrag. Solange der Gruender es nie
   // angefasst hat, steht GENAU DAS auf der Seite — das Bearbeiten-Blatt fuellt
   // seine Felder damit vor.
   const [siteImpressum, setSiteImpressum] = useState<SiteBlockPayload | undefined>(undefined);
-  // 1545: Die Adressen des Hauses — ALLE, nicht die eine aus dem Antrag. Sie
-  // kommen vom Server ([[6.111]]); zusammenbauen lassen sie sich hier nicht,
-  // weil unser eigenes Haus auf der blanken Wurzel liegt und gar kein Kürzel
-  // zu zeigen hat (Aras, 1435m: „ja ich will es weg. Ich sehe es in der App
-  // aber drin!").
-  const [siteAdressen, setSiteAdressen] = useState<HausAdresse[]>([]);
-  // 1545q: Das Einschalten des Webauftritts. Bis dahin gab es dafür in der App
-  // gar keinen Weg — der Server konnte es, niemand rief es auf.
-  const [siteAnschalten, setSiteAnschalten] = useState(false);
-  const [siteAnschaltFehler, setSiteAnschaltFehler] = useState<string | null>(null);
-  // 1421l: die angeschriebene Laufzeit der Seite und ob sie gerade ruht.
-  const [siteLaufzeit, setSiteLaufzeit] = useState<{ laeuftBis: string | null; ruht: boolean }>({ laeuftBis: null, ruht: false });
-  const [urlRequestLoading, setUrlRequestLoading] = useState(false);
-  const [urlSheetOpen, setUrlSheetOpen] = useState(false);
-  const [urlSlug, setUrlSlug] = useState("");
-  const [urlSlugStatus, setUrlSlugStatus] = useState<"idle" | "checking" | "available" | "invalid_format" | "reserved" | "taken" | "blocked">("idle");
-  // Absage zum URL-Antrag, die NICHT am Wunsch-Namen liegt (Bremse, Ausfall bei
-  // uns). Sie steht unter dem Absende-Knopf; was am Namen liegt, steht am Feld.
-  const [urlError, setUrlError] = useState<string | null>(null);
   // Absage am Kalender-Zugang (an/aus/neu vergeben/kopieren). Sie steht unter
   // den Knöpfen dieses Abschnitts und bleibt, bis der nächste Versuch läuft.
   const [caldavError, setCaldavError] = useState<string | null>(null);
@@ -1676,9 +1654,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Handlung"). Vorher landete sie in der Fehlerzeile des Formulars, das gerade
   // geleert worden war, bzw. in einem Toast.
   const [emojiSyncError, setEmojiSyncError] = useState<string | null>(null);
-  // „Kopiert!" am Knopf statt Toast: Kopieren hinterlässt nichts Sichtbares,
-  // also sagt es der Knopf selbst — am Ort, und ohne Einblendung (0.1.56).
-  const [publicUrlCopied, setPublicUrlCopied] = useState(false);
   // Absage beim Aufladen des Haus-Abos — unter dem Aufladen-Knopf.
   const [topUpError, setTopUpError] = useState<string | null>(null);
   // Absage beim Entfernen eines Haus-Knotens — im Blatt unter dessen Knopf.
@@ -1732,16 +1707,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Eine gestellte Termin-Anfrage liegt beim Moderator, nicht in der eigenen
   // Ansicht — das Blatt bleibt darum offen und trägt die Bestätigung (0.1.56).
   const [bookingRequestDone, setBookingRequestDone] = useState(false);
-  const [urlName, setUrlName] = useState("");
-  const [urlStreet, setUrlStreet] = useState("");
-  const [urlPlz, setUrlPlz] = useState("");
-  const [urlCity, setUrlCity] = useState("");
-  const [urlCountry, setUrlCountry] = useState("Deutschland");
-  const [urlContact, setUrlContact] = useState("");
-  const [urlNotes, setUrlNotes] = useState("");
-  const [urlDisclaimer, setUrlDisclaimer] = useState(false);
-  const [urlSubmitting, setUrlSubmitting] = useState(false);
-
   // 1217c: Haus-Knoten-Verwaltung. spaceNodes wird beim Öffnen der Sektion
   // geladen, refresht über WS-Events `space_node_registered`/`-revoked`, plus
   // 30 s-Polling während die Sektion offen ist (Online-Indikator hängt am
@@ -2661,121 +2626,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view]);
 
-  // 1178a: Slug-Verfügbarkeit (debounced) prüfen, sobald der Gründer im
-  // Antrag-Sheet etwas in das Slug-Feld tippt.
+  // 1421k / 3400cw: Der Stand der Webseiten-Bausteine — vom Gerät des Gründers
+  // (`fetchSiteBlocks` liest `space-site-store.ts`; einmal je Haus übernimmt es
+  // dabei, was unser Server noch hielt). Auch ausgeschaltete Bausteine: der
+  // Gründer muss ihren Text bearbeiten können, ohne ihn blind zu überschreiben.
   useEffect(() => {
-    if (!urlSheetOpen) return;
-    const slug = urlSlug.trim().toLowerCase();
-    if (!slug) { setUrlSlugStatus("idle"); return; }
-    setUrlSlugStatus("checking");
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const r = await checkUrlSlugAvailable(slug);
-      if (cancelled) return;
-      if (r.available) setUrlSlugStatus("available");
-      else setUrlSlugStatus(r.reason ?? "invalid_format");
-    }, 350);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [urlSlug, urlSheetOpen]);
-
-  // 1178a: Aktuellen Status des URL-Antrags laden, sobald der Gründer in den
-  // Settings-Tab eines Raumes wechselt. Nur Gründer brauchen den Stand.
-  useEffect(() => {
-    if (!selectedSpace || view !== "detail" || activeTab !== "settings") return;
-    if (!identity || !isFounderDevice(selectedSpace, identity)) { // 3510ab
-      setUrlRequest(null);
-      return;
-    }
-    let cancelled = false;
-    setUrlRequestLoading(true);
-    fetchSpaceUrlRequest(selectedSpace.id).then(req => {
-      if (cancelled) return;
-      setUrlRequest(req);
-    }).finally(() => { if (!cancelled) setUrlRequestLoading(false); });
-    return () => { cancelled = true; };
-    // 1421l: `siteReloadTick` hängt mit drin — nach dem Verlängern oder
-    // Zurückholen muss die Laufzeit neu gelesen werden, sonst zeigt die Sektion
-    // weiter das alte Datum und der Gründer glaubt, es habe nicht geklappt.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSpace?.id, view, activeTab, siteReloadTick]);
-
-  // 1421k: Der Stand der Webseiten-Bausteine — gelesen aus derselben Quelle,
-  // die auch der Besucher sieht (`/public-space/<kürzel>`). Damit steht in der
-  // Einstellung nie etwas anderes als draußen; ein zweiter, lokaler Stand
-  // liefe früher oder später auseinander, und dann wüsste der Gründer nicht
-  // mehr, was wirklich öffentlich ist (**S6**).
-  //
-  // Nur bei freigeschalteter Adresse: ohne sie gibt es keine Seite und
-  // entsprechend nichts zu lesen.
-  //
-  // 1545q: Der Lader hing bis hierher am ADRESS-ANTRAG (`status === "approved"`).
-  // Damit sah ein Haus mit der automatischen AL-H-ID-Adresse nichts — es hat
-  // keinen Antrag, und die Sektion blieb leer. Gefragt wird jetzt der Server:
-  // `fetchSiteBlocks` nimmt die Haus-Kennung, kein Kürzel, und sagt selbst,
-  // welche Adressen das Haus hat. Die öffentliche Sicht kommt nur noch dazu,
-  // WENN es ein Kürzel gibt.
-  useEffect(() => {
-    const slug = urlRequest?.status === "approved" ? urlRequest.slug_wish : null;
     if (!selectedSpace || view !== "detail" || activeTab !== "settings") {
-      setSiteBlocks({}); setSiteAdressen([]);
+      setSiteBlocks({});
       return;
     }
     let cancelled = false;
     (async () => {
-      const oeffentlich = slug
-        ? await fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null) as
-              { site?: { blocks?: Record<string, Record<string, unknown>> }; dormant?: boolean } | null
-        : null;
+      const eigen = await fetchSiteBlocks(selectedSpace.id);
       if (cancelled) return;
-      // Eine RUHENDE Seite antwortet nur mit `dormant` — kein Inhalt, kein
-      // Impressum. Die Sektion zeigt dann den Zurückholen-Knopf.
-      if (oeffentlich?.dormant) {
-        setSiteBlocks({}); setSiteImpressum(undefined);
-        setSiteLaufzeit({ laeuftBis: null, ruht: true });
-        return;
-      }
-
-      // 1435: Was die öffentliche Antwort liefert, ist die Liste der
-      // EINGESCHALTETEN Bausteine — ein ausgeschalteter fehlt dort ganz, und
-      // das bleibt so. Für die Einstellung reicht es damit nicht: der Gründer
-      // muss auch den Text eines ausgeschalteten Bausteins bearbeiten können,
-      // ohne ihn blind zu überschreiben. Dafür gibt es die zweite, signierte
-      // Tür — sie liest denselben Tisch, nur vollständig.
       const stand: Record<string, { enabled: boolean; payload: Record<string, unknown> }> = {};
-      for (const [id, payload] of Object.entries(oeffentlich?.site?.blocks ?? {})) {
-        stand[id] = { enabled: true, payload };
+      for (const [id, eintrag] of Object.entries(eigen?.blocks ?? {})) {
+        stand[id] = { enabled: eintrag.enabled, payload: eintrag.payload as Record<string, unknown> };
       }
-
-      const eigen = selectedSpace ? await fetchSiteBlocks(selectedSpace.id) : null;
-      if (cancelled) return;
-      if (eigen) {
-        for (const [id, eintrag] of Object.entries(eigen.blocks)) {
-          stand[id] = { enabled: eintrag.enabled, payload: eintrag.payload as Record<string, unknown> };
-        }
-        setSiteImpressum(eigen.impressumSnapshot);
-        setSiteAdressen(eigen.adressen);
-        // Die Laufzeit hing bis 1545q allein am Adress-Antrag — den gibt es bei
-        // der automatischen Adresse nicht. Sie steht an jeder Adresse gleich
-        // (ein Auftritt, nicht mehrere), also genügt die erste. Nur setzen,
-        // wenn der Antrag nichts sagt: sonst überschriebe die eigene Auskunft
-        // den Stand, den der Antrag gerade frisch gebracht hat.
-        const ersteAdresse = eigen.adressen[0];
-        if (ersteAdresse && !urlRequest?.laeuft_bis) {
-          setSiteLaufzeit({
-            laeuftBis: ersteAdresse.laeuftBis ?? null,
-            ruht: !!ersteAdresse.ruhtSeit,
-          });
-        }
-      }
-      // Ohne die zweite Tür (kein Netz, älterer Server) bleibt der öffentlich
-      // sichtbare Stand stehen: weniger Wissen, aber nie ein falsches (**P16**).
+      setSiteImpressum(eigen?.impressumSnapshot);
       setSiteBlocks(stand);
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSpace?.id, view, activeTab, urlRequest?.status, urlRequest?.slug_wish, siteReloadTick]);
+  }, [selectedSpace?.id, view, activeTab, siteReloadTick]);
 
   // 1134a: Freigabe-Stand des Hauses laden, sobald der Gründer in den
   // Settings-Tab wechselt — gleicher Weg wie beim URL-Antrag darüber. Nur der
@@ -2903,18 +2776,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener('aregoland-space-founder-transfer', handler);
   }, [selectedSpace?.id]);
 
-  // 1178b: WS-Push „space_url_status" triggert ein Re-Fetch — der Settings-Tab
-  // soll den neuen Stand ohne Reload zeigen, sobald Aras aktiviert/ablehnt.
-  useEffect(() => {
-    const handler = (ev: Event) => {
-      const detail = (ev as CustomEvent).detail;
-      if (!detail || !selectedSpace || detail.space_id !== selectedSpace.id) return;
-      fetchSpaceUrlRequest(selectedSpace.id).then(req => setUrlRequest(req));
-    };
-    window.addEventListener('aregoland-space-url-status', handler);
-    return () => window.removeEventListener('aregoland-space-url-status', handler);
-  }, [selectedSpace?.id]);
-
   // Aufgabe 1082: beim Mount Snapshot aller eigenen öffentlichen Räume an Subscriber pushen.
   // Damit wird der server-seitige Feed-Cache initial seeded — sonst sehen frisch
   // abonnierte Clients leere Listen, bis der nächste Event-Post passiert.
@@ -2958,7 +2819,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 2945: why the visibility switch did not change (server said no / offline).
   const [visibilityError, setVisibilityError] = useState<string | null>(null);
   // House id whose "Nicht zu finden" would also take its web page down — asked first.
-  const [visTakesSiteAsk, setVisTakesSiteAsk] = useState<string | null>(null);
   useEffect(() => { setVisibilityError(null); }, [selectedSpace?.id]);
   // 1291l: Wie oft der offene Mitglieder-Tab die Anfrage-Liste nachliest. Kurz
   // genug, dass „noch nicht abgeholt" nicht minutenlang falsch dasteht, lang
@@ -4804,21 +4664,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return "ok";
   };
 
-  // The settings switch "Sichtbarkeit". `takeSite`: the house's web page goes
-  // offline with it (the founder confirmed that before).
-  const applyVisibility = async (space: Space, target: "public" | "private", takeSite: boolean) => {
+  // The settings switch "Sichtbarkeit". Since 3400cx it leaves the house's web
+  // page alone: the page lies on the founder's node, not with us.
+  const applyVisibility = async (space: Space, target: "public" | "private") => {
     const identity = meIn(space.id); // 3301 (H1)
     setVisibilityError(null);
-    if (takeSite) {
-      // Erst die Seite schlafen legen, DANN die
-      // Sichtbarkeit umstellen. Andersherum stünde das
-      // Haus kurz als „nicht zu finden" da, während
-      // seine Seite noch im Netz ist (P16 — im Zweifel
-      // bleibt der sichere Zustand stehen).
-      const a = await renewSite(space.id, true);
-      if (!a.ok) { setVisibilityError(sitePublishErrorText(t, a)); return; }
-      setSiteReloadTick((tick) => tick + 1);
-    }
     // 2945: The server is asked FIRST, and the house
     // changes (and syncs to all members) only when it
     // agreed. Before, the switch said "Nicht zu finden"
@@ -15119,35 +14969,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
                     <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                   <SettingsSection id="visibility" icon={<Eye size={16} aria-hidden="true" />} title={t('spaces.section_visibility')} visible={canSeeSection("visibility")} isOpen={settingsOpen["visibility"] ?? false} onToggle={() => toggleSection("visibility")}>
-                      {/* 1178b: Einbahnstraße — sobald eine öffentliche URL aktiv ist,
-                          lässt sich das Haus nicht mehr aus der Suche nehmen.
-                          Was server-readable war, lässt sich nicht mehr „ungeheimen".
-
-                          1104a: „öffentliche URL" bleibt hier stehen, obwohl das Haus
-                          selbst nicht mehr „öffentlich" heißt — öffentlich ist die
-                          Adresse, nicht das Haus, und der Abschnitt weiter unten
-                          (`spaces.publicUrlTitle`) trägt genau diesen Namen. Ein
-                          zweiter Name für dieselbe Sache wäre für den Nutzer
-                          schlechter als das Wort. */}
-                      {(() => {
-                        const urlActive = urlRequest?.status === 'approved';
-                        if (!urlActive) return null;
-                        return (
-                          <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 mb-3">
-                            {/* 1421m: Vorher stand hier „Wenn du das nicht mehr
-                                willst, lösche das Haus" — ein „geht nicht" ohne
-                                auflösbaren Grund (P14), und für eine Firma, die
-                                zumacht oder sich umbenennt, keine Antwort.
-                                Jetzt steht die FOLGE da, und der Schalter ist
-                                wieder wählbar. */}
-                            <p className="text-[11px] text-accent leading-relaxed">
-                              {t('spaces.visibilitySiteNoticeBefore')}{' '}
-                              <span className="font-mono">aregoland.eu/{urlRequest?.slug_wish}</span>.{' '}
-                              {t('spaces.visibilitySiteNoticeAfter')}
-                            </p>
-                          </div>
-                        );
-                      })()}
                       <div className="flex gap-2">
                         {/*
                           1104a (Aras): Der Schalter heißt nach seiner WIRKUNG — in
@@ -15178,14 +14999,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             : []),
                           { id: "private" as const, label: t('spaces.visibilityHidden'), icon: <EyeOff size={14}  aria-hidden="true" />, desc: t('spaces.visibilityHiddenDesc') },
                         ]).map(opt => {
-                          const urlActive = urlRequest?.status === 'approved';
-                          // 1421m: NICHT mehr gesperrt. Aufhören muss so einfach
-                          // sein wie anfangen; ein gesperrter Knopf mit „lösche
-                          // das Haus" daneben war der falsche Weg (P14). Der
-                          // Schalter fragt jetzt nach und nimmt die Seite mit —
-                          // sie ruht danach, die Adresse bleibt ein halbes Jahr
-                          // reserviert, ein Druck holt sie zurück.
-                          const nimmtSeiteMit = urlActive && opt.id === 'private';
                           const disabled = false;
                           return (
                           <button key={opt.id}
@@ -15196,10 +15009,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             aria-pressed={(selectedSpace.visibility ?? "private") === opt.id}
                             onClick={() => {
                               if (disabled) return;
-                              // Die Folge ausdrücklich bestätigen lassen: sie
-                              // trifft etwas, das im offenen Internet steht.
-                              if (nimmtSeiteMit) { setVisTakesSiteAsk(selectedSpace.id); return; }
-                              void applyVisibility(selectedSpace, opt.id, false);
+                              void applyVisibility(selectedSpace, opt.id);
                             }}
                             className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               (selectedSpace.visibility ?? "private") === opt.id
@@ -15217,26 +15027,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         })}
                       </div>
                       <InlineError id="visibility-absage" className="mt-2">{visibilityError}</InlineError>
-                      {/* delete-confirm-ok: Verstecken löscht nichts, ein Druck macht das Haus wieder sichtbar */}
-                      <ConfirmDialog
-                        open={visTakesSiteAsk !== null}
-                        onOpenChange={(o) => { if (!o) setVisTakesSiteAsk(null); }}
-                        title={t('spaces.section_visibility')}
-                        description={
-                          <span className="whitespace-pre-line">
-                            {t('spaces.visibilityTakesSiteConfirm', { slug: urlRequest?.slug_wish ?? '' })}
-                          </span>
-                        }
-                        confirmLabel={t('spaces.visibilityHidden')}
-                        cancelLabel={t('common.cancel')}
-                        variant="destructive"
-                        onConfirm={() => {
-                          const askedFor = visTakesSiteAsk;
-                          setVisTakesSiteAsk(null);
-                          // Confirmed is what was asked: another house open now is not meant.
-                          if (askedFor === selectedSpace.id) void applyVisibility(selectedSpace, "private", true);
-                        }}
-                      />
 
                       {/* 1107: Der Block mit der Haus-Kennung stand hier (359, in
                           den Sichtbarkeits-Einstellungen). Er ist in die Haus-Info
@@ -15321,238 +15111,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     )}
                   </SettingsSection>
 
-                  {/* ── Öffentliche URL — Antrag-Flow (Aufgabe 1178a) ── */}
-                  <SettingsSection
-                    id="publicUrl"
-                    icon={<Globe size={16} aria-hidden="true" />}
-                    title={t('spaces.publicUrlTitle')}
-                    visible={myRole === "founder"}
-                    isOpen={settingsOpen["publicUrl"] ?? false}
-                    onToggle={() => toggleSection("publicUrl")}
-                  >
-                    {(() => {
-                      const isPublic = (selectedSpace.visibility ?? "private") === "public";
-                      const status = urlRequest?.status ?? (urlRequest ? "pending" : null);
-                      const slug = urlRequest?.slug_wish ?? null;
-                      return (
-                        <div className="space-y-4">
-                          {/* Status-Anzeige */}
-                          {urlRequestLoading && !urlRequest && (
-                            <div className="flex items-center gap-2 bg-background rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-surface-2 animate-pulse" />
-                              <p className="text-sm text-fg-muted">{t('spaces.publicUrlStatusLoading')}</p>
-                            </div>
-                          )}
-                          {!urlRequestLoading && !urlRequest && (
-                            <div className="flex items-center gap-3 bg-background rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-surface-2" />
-                              <div>
-                                <p className="text-sm font-medium">{t('spaces.publicUrlStatusNone')}</p>
-                                <p className="text-[10px] text-fg-muted">{t('spaces.publicUrlStatusNoneHint')}</p>
-                              </div>
-                            </div>
-                          )}
-                          {urlRequest && status === "pending" && (
-                            <div className="flex items-center gap-3 bg-warning-soft border border-warning/30 rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-warning" />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-warning">{t('spaces.publicUrlStatusPending')}</p>
-                                <p className="text-[10px] text-warning truncate">{t('spaces.publicUrlStatusPendingHint', { slug: slug ?? '' })}</p>
-                              </div>
-                            </div>
-                          )}
-                          {/* 1018p: Ein wartender Antrag läuft seit 1018d nach sechs Monaten
-                              ohne Bewegung ab — samt der Impressum-Angaben (Name, Anschrift,
-                              Kontakt), die darin stehen. Danach liefert der Server für diesen
-                              Raum wieder `request: null`, und dieser ganze Block fällt zurück
-                              auf „noch keine Adresse beantragt".
-
-                              NICHT OFFENSICHTLICH, warum der Hinweis VORHER kommt und nicht
-                              hinterher: Nach dem Ablauf ist die Zeile weg — es gibt nichts
-                              mehr, woraus sich ein „dein Antrag ist abgelaufen" ableiten
-                              ließe. Ein Grabstein dafür wäre eine neue Datenart mit eigener
-                              Frist, also genau das, was dieses Deckblatt abbaut. Deshalb
-                              sagen wir es, solange der Antrag noch läuft: dann weiß der
-                              Nutzer beim leeren Formular, was passiert ist, statt zu rätseln.
-
-                              Ton `info` — es geht
-                              nichts kaputt und nichts verloren, der Weg hinaus (neu stellen)
-                              steht im Text. */}
-                          {urlRequest && status === "pending" && (
-                            <NoticeBox tone="info">{t('spaces.publicUrlPendingExpiryHint')}</NoticeBox>
-                          )}
-                          {urlRequest && status === "approved" && slug && (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-3 bg-accent-soft border border-accent/30 rounded-xl p-3">
-                                <div className="w-3 h-3 rounded-full bg-accent" />
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium text-accent">{t('spaces.publicUrlStatusActive')}</p>
-                                  <p className="text-[10px] text-accent font-mono truncate">aregoland.eu/{slug}</p>
-                                </div>
-                              </div>
-                              <div className="flex gap-2">
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={async () => {
-                                    // "Copied" only once the clipboard took it.
-                                    try {
-                                      if (!navigator.clipboard) throw new Error("no clipboard");
-                                      await navigator.clipboard.writeText(`https://aregoland.eu/${slug}`);
-                                    } catch {
-                                      showAppToast({ text: t('spaces.copyFailed'), type: "warning" });
-                                      return;
-                                    }
-                                    setPublicUrlCopied(true);
-                                    setTimeout(() => setPublicUrlCopied(false), 2000);
-                                  }}
-                                  className="flex-1 text-xs"
-                                >
-                                  {publicUrlCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-                                  {publicUrlCopied ? t('common.copied') : t('spaces.publicUrlCopyUrl')}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  onClick={() => window.open(`https://aregoland.eu/${slug}`, '_blank')}
-                                  className="flex-1 text-xs"
-                                >
-                                  <Globe size={12}  aria-hidden="true" />
-                                  {t('spaces.publicUrlOpenWeb')}
-                                </Button>
-                              </div>
-                            </div>
-                          )}
-                          {/* 1178b: Antrag abgelehnt — Status + Grund, neuer Antrag möglich */}
-                          {urlRequest && status === "rejected" && (
-                            <div className="flex items-start gap-3 bg-danger-soft border border-danger/30 rounded-xl p-3">
-                              <div className="w-3 h-3 rounded-full bg-danger mt-1 shrink-0" />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-danger">
-                                  {t('spaces.publicUrlStatusRejected', { defaultValue: 'Antrag abgelehnt' })}
-                                </p>
-                                {urlRequest.rejection_reason ? (
-                                  <p className="text-[11px] text-danger leading-relaxed mt-0.5">{urlRequest.rejection_reason}</p>
-                                ) : (
-                                  <p className="text-[10px] text-danger leading-relaxed mt-0.5">
-                                    {t('spaces.publicUrlStatusRejectedHint', { defaultValue: 'Du kannst einen neuen Antrag stellen.' })}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Erklärung */}
-                          <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
-                            <p className="text-xs text-accent leading-relaxed">{t('spaces.publicUrlExplanation')}</p>
-                          </div>
-
-                          {/* ── Den Auftritt EINSCHALTEN (1545q) ────────────────────
-                              Aras: „das jedem haus zuweisen automatisch, wenn er einen
-                              Online auftritt haben will." Das Haus bekommt damit seine
-                              AL-H-ID-Adresse — ohne Antrag und ohne Handgriff von uns.
-                              Der Antrag darunter bleibt für den WUNSCHNAMEN; dort ist
-                              sehr wohl etwas zu prüfen (**S17**).
-
-                              Steht nur da, solange das Haus noch keine Adresse hat —
-                              danach übernimmt der Webseite-Abschnitt. */}
-                          {siteAdressen.length === 0 && (
-                            <div className="space-y-2">
-                              <Button
-                                disabled={siteAnschalten}
-                                onClick={async () => {
-                                  setSiteAnschalten(true);
-                                  setSiteAnschaltFehler(null);
-                                  const a = await activateSite(selectedSpace.id);
-                                  setSiteAnschalten(false);
-                                  // 0.1.56: Die Absage steht unter dem Knopf und trägt
-                                  // ihren Grund (**P14**). Gelingt es, sagt der geänderte
-                                  // Zustand es — kein Erfolgs-Toast.
-                                  if (!a.ok) { setSiteAnschaltFehler(sitePublishErrorText(t, a)); return; }
-                                  setSiteReloadTick((n) => n + 1);
-                                }}
-                                block
-                              >
-                                <Globe size={14} aria-hidden="true" />
-                                {siteAnschalten ? t('spaces.siteActivating') : t('spaces.siteActivate')}
-                              </Button>
-                              <p className="text-[11px] text-fg-muted leading-snug">
-                                {t('spaces.siteActivateHint')}
-                              </p>
-                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-                              <InlineError>{siteAnschaltFehler}</InlineError>
-                            </div>
-                          )}
-
-                          {/* Antrag-Button-Bereich (kein laufender Antrag ODER vorheriger
-                              wurde abgelehnt — 1178b: Reject macht den Slug wieder frei,
-                              also darf der Gründer einen neuen Antrag stellen). */}
-                          {(!urlRequest || status === "rejected") && (
-                            <>
-                              {!isPublic && (
-                                <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-2">
-                                  <p className="text-xs text-warning leading-relaxed">{t('spaces.publicUrlNotPublicHint')}</p>
-                                  <button
-                                    onClick={() => toggleSection("visibility")}
-                                    className="text-[11px] font-medium text-warning hover:text-warning underline"
-                                  >
-                                    {t('spaces.publicUrlGoToVisibility')}
-                                  </button>
-                                </div>
-                              )}
-                              <Button
-                                disabled={!isPublic}
-                                onClick={() => {
-                                  setUrlSlug("");
-                                  setUrlSlugStatus("idle");
-                                  setUrlName("");
-                                  setUrlStreet("");
-                                  setUrlPlz("");
-                                  setUrlCity("");
-                                  setUrlCountry("Deutschland");
-                                  setUrlContact("");
-                                  setUrlNotes("");
-                                  setUrlDisclaimer(false);
-                                  setUrlSheetOpen(true);
-                                }}
-                                block
-                              >
-                                <Send size={14}  aria-hidden="true" />
-                                {t('spaces.publicUrlRequestButton')}
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </SettingsSection>
-
-                  {/* ── Webseite — die Bausteine (Aufgabe 1421k, Entwurf A) ──
-                      Steht nur da, wenn die Adresse wirklich freigeschaltet ist:
-                      ohne Adresse gibt es keine Seite, und ein Abschnitt zum
-                      Einstellen von etwas, das es nicht gibt, wäre ein leeres
-                      Versprechen. Der Antrag darüber ist der Weg dorthin. */}
-                  {/* 1545q: Sichtbar auch OHNE Adress-Antrag — ein Haus mit der
-                      automatischen AL-H-ID-Adresse hat eine Seite, aber nie einen
-                      Antrag gestellt. Vorher hing die ganze Sektion am Antrag, und
-                      damit war sie fuer genau diese Haeuser unerreichbar. */}
+                  {/* ── Webseite (Aufgabe 1421k; 3400cx, card 0.1.102) ──
+                      Steht für den Gründer immer, an der Stelle der früheren
+                      „Öffentliche URL": die Seite liegt auf einem Knoten des
+                      Hauses unter seiner eigenen Adresse, nichts davon bei uns.
+                      Ohne Knoten mit Adresse sagt die Sektion, was fehlt. */}
                   <SettingsSection
                     id="website"
                     icon={<Globe size={16} aria-hidden="true" />}
                     title={t('spaces.websiteSectionTitle')}
-                    visible={myRole === "founder" && (siteAdressen.length > 0
-                      || (urlRequest?.status === "approved" && !!urlRequest?.slug_wish))}
+                    visible={myRole === "founder"}
                     isOpen={settingsOpen["website"] ?? false}
                     onToggle={() => toggleSection("website")}
                   >
                     <WebsiteSection
                       spaceId={selectedSpace.id}
-                      slug={urlRequest?.slug_wish ?? ""}
-                      adressen={siteAdressen}
                       bausteine={siteBlocks}
                       impressumSchnappschuss={siteImpressum}
-                      laeuftBis={urlRequest?.laeuft_bis ?? null}
-                      ruht={!!urlRequest?.ruht_seit || siteLaufzeit.ruht}
                       onGeaendert={() => setSiteReloadTick((n) => n + 1)}
+                      onZuKnoten={() => toggleSection("nodes")}
                     />
                   </SettingsSection>
 
@@ -19083,220 +18660,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </AdaptiveSheet>
           );
         })()}
-
-      {/* ── 1178a: URL-Antrag — Bottom-Sheet ── */}
-        {urlSheetOpen && selectedSpace && (
-          <AdaptiveSheet open onClose={() => setUrlSheetOpen(false)} dismissable={!urlSubmitting} layer="stacked" size="md" className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Globe size={18} className="text-accent shrink-0"  aria-hidden="true" />
-                  <DialogTitle className="text-lg font-bold text-fg">{t('spaces.publicUrlSheetTitle')}</DialogTitle>
-                </div>
-                <DialogClose asChild>
-                  {/* Waehrend des Absendens gesperrt — genauso wie Esc und Klick
-                      daneben (`dismissable` oben). Sonst liesse sich der laufende
-                      Antrag mitten im Senden wegklicken. */}
-                  <Button variant="ghost" size="icon" disabled={urlSubmitting} aria-label={t('common.close')} className="text-fg-muted hover:text-fg">
-                    <X size={20} aria-hidden="true" />
-                  </Button>
-                </DialogClose>
-              </div>
-
-              <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.publicUrlSheetIntro')}</p>
-
-              {/* Slug-Wunsch */}
-              {/* Die Adresse „aregoland.eu/" sass als Zierde IM Feld; das
-                  Eingabefeld (0.1.37) gibt seine Fläche nicht her. Sie steht
-                  jetzt in der Hilfszeile, die gleich die ganze Adresse zeigt.
-                  Der belegt/frei-Stand ist die Fehler- bzw. Hilfszeile des
-                  Feldes — vorher vier eigene Zeilen darunter. */}
-              <TextField
-                value={urlSlug}
-                onChange={v => setUrlSlug(v.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
-                label={t('spaces.publicUrlSlugLabel')}
-                placeholder="mein-raum"
-                autoFocus
-                maxLength={40}
-                size="sm"
-                error={
-                  urlSlugStatus === "taken" ? t('spaces.publicUrlSlugTaken')
-                  : urlSlugStatus === "reserved" ? t('spaces.publicUrlSlugReserved')
-                  : urlSlugStatus === "invalid_format" ? t('spaces.publicUrlSlugInvalid')
-                  : urlSlugStatus === "blocked" ? t('spaces.publicUrlSlugBlocked')
-                  : undefined
-                }
-                hint={
-                  urlSlugStatus === "available" ? t('spaces.publicUrlSlugAvailable')
-                  : `aregoland.eu/${urlSlug || "mein-raum"} — ${t('spaces.publicUrlSlugHint')}`
-                }
-              />
-
-              <div className="space-y-3 pt-2 border-t border-line">
-                <p className="text-[11px] font-bold text-fg-muted uppercase tracking-wider">{t('spaces.publicUrlImpressumTitle')}</p>
-
-                <TextField
-                  value={urlName}
-                  onChange={setUrlName}
-                  label={t('spaces.publicUrlNameLabel')}
-                  placeholder={t('spaces.publicUrlNamePlaceholder')}
-                  size="sm"
-                />
-                <TextField
-                  value={urlStreet}
-                  onChange={setUrlStreet}
-                  label={t('spaces.publicUrlStreetLabel')}
-                  placeholder={t('spaces.publicUrlStreetPlaceholder')}
-                  autoComplete="street-address"
-                  size="sm"
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  <TextField
-                    value={urlPlz}
-                    onChange={setUrlPlz}
-                    label={t('spaces.publicUrlPlzLabel')}
-                    placeholder="12345"
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    size="sm"
-                  />
-                  <TextField
-                    value={urlCity}
-                    onChange={setUrlCity}
-                    label={t('spaces.publicUrlCityLabel')}
-                    placeholder={t('spaces.publicUrlCityPlaceholder')}
-                    autoComplete="address-level2"
-                    size="sm"
-                    className="col-span-2"
-                  />
-                </div>
-                <TextField
-                  value={urlCountry}
-                  onChange={setUrlCountry}
-                  label={t('spaces.publicUrlCountryLabel')}
-                  placeholder="Deutschland"
-                  autoComplete="country-name"
-                  size="sm"
-                />
-                <TextField
-                  value={urlContact}
-                  onChange={setUrlContact}
-                  label={t('spaces.publicUrlContactLabel')}
-                  hint={t('spaces.publicUrlContactHint')}
-                  placeholder={t('spaces.publicUrlContactPlaceholder')}
-                  size="sm"
-                />
-              </div>
-
-              <div className="pt-2 border-t border-line">
-                <TextField
-                  form="multiline"
-                  value={urlNotes}
-                  onChange={setUrlNotes}
-                  label={t('spaces.publicUrlNotesLabel')}
-                  placeholder={t('spaces.publicUrlNotesPlaceholder')}
-                  rows={3}
-                  size="sm"
-                />
-              </div>
-
-              {/* An/aus für EINE Sache ist der Schalter (0.1.4), nicht ein rohes
-                  Häkchen — der Zeilen-Rahmen hielt vorher kein Tap-Ziel. */}
-              <div className="flex items-start gap-3 pt-2 border-t border-line">
-                <Toggle
-                  checked={urlDisclaimer}
-                  onChange={setUrlDisclaimer}
-                  aria-label={t('spaces.publicUrlDisclaimer')}
-                />
-                <span className="text-[11px] text-fg-muted leading-relaxed flex-1">{t('spaces.publicUrlDisclaimer')}</span>
-              </div>
-
-              <Button
-                disabled={
-                  urlSubmitting ||
-                  urlSlugStatus !== "available" ||
-                  !urlName.trim() ||
-                  !urlStreet.trim() ||
-                  !urlPlz.trim() ||
-                  !urlCity.trim() ||
-                  !urlCountry.trim() ||
-                  !urlContact.trim() ||
-                  !urlDisclaimer
-                }
-                block
-                className="font-bold"
-                onClick={async () => {
-                  if (!identity || !selectedSpace) return;
-                  setUrlError(null);
-                  setUrlSubmitting(true);
-                  try {
-                    const impressumAddress = [
-                      urlStreet.trim(),
-                      `${urlPlz.trim()} ${urlCity.trim()}`.trim(),
-                      urlCountry.trim(),
-                    ].filter(Boolean).join('\n');
-                    const result = await submitSpaceUrlRequest({
-                      space_id: selectedSpace.id,
-                      // 1422: Der Antrag ist jetzt gründer-signiert, und
-                      // unterschreiben können wir nur mit der EIGENEN Identität
-                      // — darum steht hier `identity.deviceId`. Für einen
-                      // Gründer ist das dieselbe ID (die Sektion ist
-                      // gründer-only); laufen die beiden auseinander, sagt der
-                      // Server das ehrlich, statt eine fremde Kennung
-                      // unbewiesen durchzuwinken.
-                      gruender_id: identity.deviceId,
-                      slug_wish: urlSlug.trim().toLowerCase(),
-                      impressum_name: urlName.trim(),
-                      impressum_address: impressumAddress,
-                      impressum_contact: urlContact.trim(),
-                      anmerkung: urlNotes.trim(),
-                      platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
-                    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                    if (result.ok) {
-                      // Kein Erfolgs-Toast: die Karte trägt danach „Antrag in
-                      // Prüfung" — derselbe Satz, aber er bleibt
-                      // stehen, statt nach sechs Sekunden zu verschwinden.
-                      const fresh = await fetchSpaceUrlRequest(selectedSpace.id);
-                      setUrlRequest(fresh);
-                      setUrlSheetOpen(false);
-                    } else if (result.reason === 'taken' || result.reason === 'reserved'
-                            || result.reason === 'invalid_format' || result.reason === 'blocked') {
-                      // Liegt am Wunsch-Namen — die Absage gehört damit AN DAS FELD
-                      // (0.1.56), und dort steht sie über `urlSlugStatus` bereits.
-                      // Der Toast daneben sagte dasselbe ein zweites Mal und war
-                      // weg, bevor der Gründer den neuen Namen getippt hatte.
-                      setUrlSlugStatus(result.reason);
-                    } else if (result.error === 'rate_limited') {
-                      setUrlError(t('spaces.publicUrlRateLimited'));
-                    } else if (result.error === 'not_space_founder'
-                            || result.error === 'signature_required'
-                            || result.error === 'invalid_signature'
-                            || result.error === 'timestamp_skew') {
-                      // 1422: Der Gründer-Nachweis hat nicht getragen. Für einen
-                      // echten Gründer bleibt genau ein Grund übrig: der Server
-                      // kennt sein Haus noch nicht (die Anker-Zeile entsteht
-                      // beim Öffnen des Hauses mit Internet). Das ist behebbar,
-                      // also sagen wir wie — ein „geht nicht" ohne Grund ist
-                      // keine Antwort (**P14**). Wortgleich zum Schutz-Antrag
-                      // (1206), es ist derselbe Nachweis.
-                      setUrlError(t('spaces.publicUrlNotFounder'));
-                    } else {
-                      // Nicht seine Angaben — also auch keine Aufforderung, sie zu
-                      // ändern. Der Kenn-Code steht dabei, damit ein Bildschirmfoto
-                      // uns weiterhilft (**P14**).
-                      setUrlError(t('spaces.publicUrlSubmitFailedServer', { code: result.error }));
-                    }
-                  } finally {
-                    setUrlSubmitting(false);
-                  }
-                }}
-              >
-                <Send size={14}  aria-hidden="true" />
-                {urlSubmitting ? t('spaces.publicUrlSubmitting') : t('spaces.publicUrlSubmit')}
-              </Button>
-              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-              <InlineError id="url-antrag-absage">{urlError}</InlineError>
-          </AdaptiveSheet>
-        )}
 
       {/* ── 1195c: Zentrale Raum-Erstellungs-Maske ──
          Eine Sheet für alle Tiefen. `pendingParentRoomId` steuert den
