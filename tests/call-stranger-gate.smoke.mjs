@@ -326,27 +326,54 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   warnPoint(gegated(bisKlick), 'auch der Klick auf die Anruf-Meldung fragt die Erlaubnis');
 }
 
-// ── 6. Das Gruppen-Klingeln: dasselbe Gate, nicht der Gruppen-Spiegel ───────
+// ── 6. Das Gruppen-Klingeln: Mit-Mitglied einer ECHTEN Gruppe, nur für sie ──
 // Der Gruppen-Klingel-Weg hatte sein EIGENES Gate und lief an 1650/1654 vorbei:
 // „Kontakt ODER Mit-Mitglied irgendeiner Gruppe". Den Gruppen-Spiegel füllt aber
 // die erste Gruppen-Nachricht des Absenders selbst — ein Fremder gründete eine
 // echte Gruppe, schrieb mich hinein und klingelte an der offenen App (Tester
-// 1781d, Deckblatt 1785). Seitdem fragt der Weg dasselbe Gate wie der 1:1-Anruf.
+// 1781d, Deckblatt 1785). 3509g/3509l (Aras 3509F/3509K): im Gruppen-Anruf
+// klingelt jedes Mitglied wie ein Kontakt — gefragt an der Gruppe, die das
+// Klingeln NENNT, und nur für eine Gruppe, die wirklich meine ist (ich habe sie
+// gegründet, oder ihre Gründerin ist mein Kontakt). Der direkte 1:1-Anruf
+// derselben Person bleibt am Kontakt-Gate.
 {
   welt();
-  const { upsertGroupMirror, isMemberOfAnyGroup } = await import('../src/app/lib/menschen-group-members.ts');
+  const { upsertGroupMirror, isMemberOfAnyGroup, saveGroupMeta } = await import('../src/app/lib/menschen-group-members.ts');
   const { shouldDropIncomingFrom } = await import('../src/app/lib/menschen-unknown.ts');
-  // Der Fremde steht im Spiegel — so, wie ihn der Empfangs-Weg schreibt.
-  upsertGroupMirror({
-    groupId: 'group-' + 'ab'.repeat(12),
-    members: [{ deviceId: FREMD, displayName: 'Fremd', role: 'owner' }],
-    verdict: { kind: 'unbound' },
-    me: { deviceId: ME, displayName: 'Ich' },
-  });
+  const { groupRingAllowedFrom } = await import('../src/app/lib/group-call-ring-gate.ts');
+  const MITGLIED = 'dddd4444';
+  const FREMDGRUPPE = 'group-' + 'ab'.repeat(12);
+  const FREUNDGRUPPE = 'group-' + 'cd'.repeat(12);
+  const MEINEGRUPPE = 'group-' + 'ef'.repeat(12);
+  // So, wie der Empfangs-Weg sie schreibt: Meta + Spiegel, die Gründerin als owner.
+  const gruppe = (groupId, owner, andere) => {
+    saveGroupMeta({ id: groupId, name: 'G', avatar: '', createdAt: new Date().toISOString() });
+    upsertGroupMirror({
+      groupId,
+      members: [{ deviceId: owner, displayName: 'O', role: 'owner' }, ...andere.map((d) => ({ deviceId: d, displayName: 'M', role: 'member' }))],
+      verdict: { kind: 'unbound' },
+      me: { deviceId: ME, displayName: 'Ich' },
+      isSenderEntry: (d) => d === owner,
+    });
+  };
+  gruppe(FREMDGRUPPE, FREMD, [ME]);
+  gruppe(FREUNDGRUPPE, FREUND, [ME, MITGLIED]);
+  gruppe(MEINEGRUPPE, ME, [FREMD]);
   // Positiv-Kontrolle auf die Vorbedingung: ohne sie hieße „klingelt nicht" nur,
   // dass der Angriff gar nicht aufgebaut war.
   ok(isMemberOfAnyGroup(FREMD) === true, 'Aufbau trägt: der Fremde steht im Gruppen-Spiegel');
-  ok(shouldDropIncomingFrom(FREMD) === true, 'Gruppen-Fremder wird vom Anruf-Gate abgewiesen');
+  ok(groupRingAllowedFrom(FREMDGRUPPE, FREMD, ME) === false, 'die eigene Gruppe eines Fremden lässt ihn nicht klingeln');
+  ok(shouldDropIncomingFrom(FREMD) === true, 'Gruppen-Fremder wird vom 1:1-Anruf-Gate abgewiesen');
+  ok(groupRingAllowedFrom(FREUNDGRUPPE, MITGLIED, ME) === true, 'Mit-Mitglied in der Gruppe eines Kontakts klingelt im Gruppen-Anruf');
+  ok(shouldDropIncomingFrom(MITGLIED) === true, 'derselbe Mensch bleibt im direkten 1:1-Anruf draußen');
+  ok(groupRingAllowedFrom(MEINEGRUPPE, FREMD, ME) === true, 'in meiner eigenen Gruppe klingelt jedes Mitglied');
+  ok(groupRingAllowedFrom(FREUNDGRUPPE, FREMD, ME) === false, 'nur für die Gruppe, in der er Mitglied ist');
+  ok(groupRingAllowedFrom(FREMDGRUPPE, MITGLIED, ME) === false, 'eine fremde Gruppe zu nennen hilft nicht');
+  ok(groupRingAllowedFrom(undefined, MITGLIED, ME) === false, 'ohne Gruppe im Klingeln nur das Kontakt-Gate');
+  ok(groupRingAllowedFrom('group-' + '12'.repeat(12), MITGLIED, ME) === false, 'eine Gruppe, die hier nicht steht, zählt nicht');
+  store.set('aregoland_blocked', JSON.stringify([MITGLIED]));
+  ok(groupRingAllowedFrom(FREUNDGRUPPE, MITGLIED, ME) === false, 'ein blockiertes Mit-Mitglied klingelt nicht');
+  store.delete('aregoland_blocked');
   ok(shouldDropIncomingFrom(FREUND) === false, 'der Kontakt kommt durch');
   ok(callRoomAllowed(FREMDRAUM) === false, 'Gleichstand: auch das schlafende Gerät lässt den Gruppen-Fremden nicht durch');
   store.set('aregoland_blocked', JSON.stringify([FREUND]));
@@ -369,12 +396,21 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const pm = nurCode(read('src/app/lib/p2p-manager.ts'));
   const dVon = pm.indexOf('private dispatchCallSignal(');
   const dispatch = pm.slice(dVon, pm.indexOf("signal.action === 'offer'", dVon));
-  const gates = [...dispatch.matchAll(/(\w+)\(peerId\)/g)].map((m) => m[1]);
+  const gates = [...new Set([...dispatch.matchAll(/(\w+)\(peerId\b/g)].map((m) => m[1]))];
   warnPoint(gates.length > 0, `Gate des 1:1-Anrufs gefunden (${gates.join(', ') || '-'})`);
+  warnPoint(!/groupRingAllowedFrom/.test(dispatch), 'der 1:1-Anruf fragt die Gruppen-Ausnahme NICHT');
   const iSet = ring.indexOf('setIncomingCall(');
   const iGate = Math.max(-1, ...gates.map((g) => ring.search(new RegExp(`\\b${g}\\(`))));
-  warnPoint(iGate > 0 && iGate < iSet, 'das Gruppen-Klingeln fragt dasselbe Gate, bevor es klingelt');
+  warnPoint(iGate > 0 && iGate < iSet, 'das Gruppen-Klingeln fragt das Kontakt-Gate, bevor es klingelt');
+  const iGruppe = ring.search(/\bgroupRingAllowedFrom\(/);
+  warnPoint(iGruppe > 0 && iGruppe < iSet, 'und die Gruppen-Ausnahme an der genannten Gruppe');
+  warnPoint(/!houseGuest\s*&&\s*groupRingAllowedFrom\(/.test(ring), 'ein Haus-Gast-Klingeln bekommt die Gruppen-Ausnahme nicht');
   warnPoint(!/\bisMemberOfAnyGroup\(/.test(ring), 'und nicht mehr den selbst gefüllten Gruppen-Spiegel');
+  warnPoint(/isChatMuted\(msg\.groupId\)/.test(ring), 'eine stummgeschaltete Gruppe klingelt still');
+  // 3509d: der Anrufer: kein Gerät zum Anklingeln ist ein Grund, kein stilles „läuft".
+  const app = nurCode(read('src/app/App.tsx'));
+  warnPoint(/ziele\.length === 0\)\s*\{\s*klingelFanout\.close\(\);\s*return i18n\.t\("groupCall\.noTargets"\)/.test(app), 'ohne Ziel sagt der Gruppen-Anruf den Grund');
+  warnPoint(/groupId: args\.groupId/.test(app), 'das Klingeln nennt seine Gruppe');
 }
 
 console.log(failed === 0 ? '\nAlle Prüfungen bestanden.' : `\n${failed} Prüfung(en) fehlgeschlagen.`);

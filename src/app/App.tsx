@@ -231,7 +231,6 @@ import {
   ensureProfilesInitialized, listOrphanProfileSnapshots,
 } from "@/app/lib/profiles";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
-import { groupMembersNotContacts, groupCallReachNotice } from "@/app/lib/group-call-reach";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/contact-grants";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend, hasChildSettingsResend } from "@/app/lib/child-settings-resend";
@@ -465,8 +464,6 @@ export default function App() {
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
   // Absage im laufenden/startenden Gruppen-Anruf — sie steht im Anruf-Bild.
   const [groupCallError, setGroupCallError] = useState<string | null>(null);
-  /** 3509d: members of my own running group call it cannot ring — said in the call. */
-  const [groupCallNotice, setGroupCallNotice] = useState<string | null>(null);
   // Was aus dem Annehmen einer Kontakt-Anfrage wurde — steht im Blatt (0.1.56).
   const [contactRequestResult, setContactRequestResult] = useState<string | null>(null);
   // Dasselbe für die angenommene Kontakt-Empfehlung.
@@ -2649,7 +2646,6 @@ export default function App() {
         if (st === "joining" || st === "idle") setGroupCallError(null);
         setGroupCallState(st);
         if (st !== "idle") return;
-        setGroupCallNotice(null);
         groupCallLateReasonRef.current = null;
         // Call zu Ende (aufgelegt, Fehler, gekickt): Klingeln bei Nie-
         // Beigetretenen beenden (nur der Initiator hat geklingelt) und die
@@ -2921,15 +2917,11 @@ export default function App() {
     // 3509d: no device to ring is a reason, not a running call — before, this
     // returned `null` and the caller saw nothing at all.
     if (ziele.length === 0) { klingelFanout.close(); return i18n.t("groupCall.noTargets"); }
-    // 3509d: a member who is not my contact drops my ring silently (11.12) —
-    // the caller hears it here instead of waiting out the ring window.
-    const reachNotice = groupCallReachNotice(groupMembersNotContacts(args.memberDeviceIds, me.deviceId), (k, o) => i18n.t(k, o));
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
     const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType, self });
     if (abgelehnt) { klingelFanout.close(); return abgelehnt; }
     groupCallLateReasonRef.current = onLateReason ?? null;
-    setGroupCallNotice(reachNotice);
     groupCallFanoutRef.current?.close();
     groupCallFanoutRef.current = klingelFanout;
     groupCallRungRef.current = ziele;
@@ -2942,6 +2934,9 @@ export default function App() {
       senderName: ownShareableNameAs(me.deviceId),
       contextName: args.contextName,
       memberDeviceIds: allDeviceIds,
+      // 3509g: the group the ring is for — a co-member who is not the
+      // receiver's contact rings for exactly this group (11.12).
+      ...(args.groupId ? { groupId: args.groupId } : {}),
     };
     // Nativer System-Klingelton (wie 1:1): der Anruf-Push klingelt auch ein
     // gesperrtes/geschlossenes Gerät; die Annahme dort wird über den 84b-Puffer
@@ -5491,7 +5486,6 @@ export default function App() {
         isScreenSharing={groupCallIsScreenSharing}
         reconnecting={groupCallReconnecting}
         callError={groupCallError}
-        callNotice={groupCallNotice}
         moderatorIds={groupCallModeratorIds}
         myDeviceId={identity.deviceId}
         guestIds={groupCallGuestIds}

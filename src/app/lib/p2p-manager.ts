@@ -1592,6 +1592,12 @@ export interface GroupCallRingMessage {
    * seat the inviter asked for; the house never comes to the guest's device.
    */
   houseGuest?: true;
+  /**
+   * 3509g: the group this call rings for. With it a co-member who is not my
+   * contact rings too — for a group that is really mine
+   * (`group-call-ring-gate.ts`); without it only the contact gate counts.
+   */
+  groupId?: string;
 }
 
 /** Der Rufende hat aufgelegt, bevor angenommen wurde — Klingeln beenden. */

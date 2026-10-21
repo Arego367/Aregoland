@@ -208,6 +208,8 @@ import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
+import { groupRingAllowedFrom } from "@/app/lib/group-call-ring-gate";
+import { isChatMuted } from "@/app/lib/chat-mute";
 import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
@@ -2776,12 +2778,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // FSK 12 on past the guardian as well (**S13**, **S17**). The founder proof
     // says „I founded it", never „you belong in it".
     //
-    // WHAT IT COSTS (**P14**): an honest co-member who is not my contact no
-    // longer rings me. On the sleeping device that already held — the native
-    // shell and the service worker admit only the contact rooms
-    // (`allowedCallRooms`) —, only the open app was wider. The group exception
-    // goes with Aras' cut in 1781i anyway (contact or unknown, two switches),
-    // and the drop is silent like the 1:1 one (no existence leak, 454ar/550q).
+    // 3509g/3509l (Aras 3509F/3509K): the co-member rings again — but asked
+    // of the group the ring NAMES (`msg.groupId`), and only for a group that is
+    // really mine (I founded it, or its founder is my contact), from a member
+    // of exactly that group (`groupRingAllowedFrom`). The stranger's own group
+    // from 1781d fails that. A direct 1:1 call from the same person still
+    // meets the contact gate; a house guest ring keeps the house's rules.
+    // Unwanted rings: mute the group (silent ring) or leave it.
     let groupRingDismissTimer: ReturnType<typeof setTimeout> | null = null;
     // 2956 (0.1.93): a guest ring into a house call that ends unanswered is a
     // missed call in the 1:1 chat with the person who invited (4.39) — the
@@ -2809,7 +2812,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (shouldDropIncomingFrom(peerId, me.deviceId)) return;
+      // 3509g: a co-member of a group that is really mine rings like a
+      // contact — for THIS group's call only (a house guest ring never).
+      const houseGuest = msg.houseGuest === true;
+      const asCoMember = !houseGuest && groupRingAllowedFrom(msg.groupId, peerId, me.deviceId);
+      if (!asCoMember && shouldDropIncomingFrom(peerId, me.deviceId)) return;
       // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
       if (areChildCallsBlocked()) return;
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
@@ -2817,11 +2824,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!Number.isFinite(age) || Math.abs(age) > 45_000) return;
       // 2956: a house guest ring names a house call; a plain group ring a
       // `group:` room. Neither may claim the other's kind.
-      const houseGuest = msg.houseGuest === true;
       if (houseGuest === isGroupCallSpaceId(String(msg.callSpaceId ?? ''))) return;
       const resolved = resolveSenderDisplayName(msg.senderDeviceId);
       const callerName = resolved !== msg.senderDeviceId ? resolved : i18n.t('call.unknownCaller');
-      const dnd = getEffectiveDndForSender(msg.senderDeviceId);
+      // 3509l: a muted group rings silent — the remedy against unwanted rings.
+      const dnd = typeof msg.groupId === 'string' && isChatMuted(msg.groupId) ? 'silent' : getEffectiveDndForSender(msg.senderDeviceId);
       setIncomingCall({
         roomId,
         chatId: msg.senderDeviceId,
