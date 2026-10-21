@@ -5945,8 +5945,23 @@ function getSpaceFounderId(spaceId) {
 // Liefert true nur, wenn `actorId` der serverseitig bekannte Gründer ist;
 // unbekannter Gründer = niemand (fail-closed).
 function isSpaceFounderActor(spaceId, actorId) {
-  const founderId = getSpaceFounderId(spaceId);
-  return !!founderId && String(actorId) === founderId;
+  return gleichesGruenderKonto(getSpaceFounderId(spaceId), actorId);
+}
+
+// 3510aa (Aras 3510p: „mein Haus soll über alle meine Geräte gleich sein, egal
+// von wem ich es bediene"): is `deviceId` the stored founder device of a house,
+// or a device of the same account (`collectPermittedAccountDeviceIds`, the rule
+// of `idIsSpaceFounderAccount`)? Until 3510aa about fifteen founder routes
+// compared with the ONE stored device id, so the founder's second phone was
+// refused there. Every such route reads this now. It only answers who may act
+// as the founder — the stored `gruender_id` itself is never rewritten to the
+// acting device (the upserts keep it).
+function gleichesGruenderKonto(storedFounder, deviceId) {
+  if (!storedFounder || !deviceId) return false;
+  if (String(deviceId) === String(storedFounder)) return true;
+  try {
+    return collectPermittedAccountDeviceIds(String(deviceId)).some(id => String(id) === String(storedFounder));
+  } catch { return false; }
 }
 
 // 418v/418x: Die server-seitige Delegations-Prüfung (verifyDelegationGrant /
@@ -18424,7 +18439,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (senderId !== gruenderId) {
+      if (!gleichesGruenderKonto(gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -18573,7 +18588,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Nur der Gründer. „Gründer entscheidet was auf öffentliche Seite für alle
       // offen und was nicht" (Aras) — hier ist das keine Oberflächen-Regel mehr,
       // sondern die Bedingung, ohne die nichts in die Tabelle kommt.
-      if (senderId !== gruenderId) {
+      if (!gleichesGruenderKonto(gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -18695,7 +18710,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (senderId !== gruenderId) {
+      if (!gleichesGruenderKonto(gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -18825,7 +18840,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (senderId !== gruenderId) {
+      if (!gleichesGruenderKonto(gruenderId, senderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_founder' }));
         return;
@@ -19024,7 +19039,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const [caldavGetFounder, caldavGetPublic, caldavGetToken] = caldavGetRows[0].values[0];
-      if (caldavGetFounder !== gruenderId) {
+      if (!gleichesGruenderKonto(caldavGetFounder, gruenderId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
@@ -19109,7 +19124,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const [foundFounder, oeffentlich, storedToken] = existing[0].values[0];
-      if (foundFounder !== gruender_id) {
+      if (!gleichesGruenderKonto(foundFounder, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
@@ -19180,7 +19195,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!existing.length || !existing[0].values.length) {
         res.writeHead(404); res.end(); return;
       }
-      if (existing[0].values[0][0] !== gruender_id) {
+      if (!gleichesGruenderKonto(existing[0].values[0][0], gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
@@ -19357,7 +19372,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // ließe, dass ein privates Haus wirklich existiert (Deckblatt 1273
       // Schritt B).
       const bekannterGruender = getSpaceFounderId(space_id);
-      if (bekannterGruender && bekannterGruender !== gruender_id) {
+      if (bekannterGruender && !gleichesGruenderKonto(bekannterGruender, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
         return;
@@ -19538,10 +19553,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // diese Stelle NUR die Anker-Zeile — ein Haus, das im Verzeichnis längst
       // einem anderen gehört, bekam hier trotzdem einen Anker auf den Anrufer.
       const bekannterGruender = getSpaceFounderId(spaceId);
-      if (bekannterGruender !== gruender_id && denyIfFskTooLow(res, gruender_id, 'space:create')) return;
+      if (!gleichesGruenderKonto(bekannterGruender, gruender_id) && denyIfFskTooLow(res, gruender_id, 'space:create')) return;
 
       const existing = loadSpaceSubscription(spaceId);
-      if (bekannterGruender && bekannterGruender !== gruender_id) {
+      if (bekannterGruender && !gleichesGruenderKonto(bekannterGruender, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -19761,7 +19776,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'unknown_space' }));
         return;
-      } else if (getSpaceFounderId(spaceId) !== gruender_id) {
+      } else if (!gleichesGruenderKonto(getSpaceFounderId(spaceId), gruender_id)) {
         // 1273 Schritt B: dieselbe eine Quelle wie an den beiden Anleger-Wegen.
         // Vorher stand hier nur `existing.gruender_id` — bei zwei Zeilen, die
         // sich (aus der Zeit vor diesem Deckblatt) widersprechen, hätte dieser
@@ -19860,7 +19875,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'unknown_space' }));
         return;
       }
-      if (sub.gruender_id !== device_id) {
+      if (!gleichesGruenderKonto(sub.gruender_id, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -19920,7 +19935,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      if (existing.gruender_id !== gruender_id) {
+      if (!gleichesGruenderKonto(existing.gruender_id, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -20610,10 +20625,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // die Liste beides auseinanderhalten kann; entschieden wird weiter nur
       // über die `pending`-Zeilen (die Adressaten-Prüfung beim Antworten hängt
       // unverändert an `status = 'pending'`).
+      // 3510aa: the requests addressed to ANY device of the caller's account —
+      // the founder's second phone sees and answers what was sent to the first.
+      const adressaten = [...new Set([String(gruenderId), ...(() => {
+        try { return collectPermittedAccountDeviceIds(String(gruenderId)).map(String); } catch { return []; }
+      })()])];
       const stmt = db.prepare(
-        `SELECT * FROM join_requests WHERE gruender_id = ? AND status IN ('pending', 'answered')`
+        `SELECT * FROM join_requests WHERE gruender_id IN (${adressaten.map(() => '?').join(',')}) AND status IN ('pending', 'answered')`
       );
-      stmt.bind([gruenderId]);
+      stmt.bind(adressaten);
       const requests = [];
       while (stmt.step()) requests.push(stmt.getAsObject());
       stmt.free();
@@ -20639,7 +20659,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // then takes his own child in without a second tap (Aras 3329ar).
         if (Number(r.via_guardian) === 1 && typeof r.user_id === 'string') {
           const { v1, v2 } = getAccountGuardians(r.user_id);
-          if (isGuardianMatch(gruenderId, v1, v2)) r.guardian_path = true;
+          if (isGuardianMatch(String(r.gruender_id ?? gruenderId), v1, v2)) r.guardian_path = true;
         }
         delete r.via_guardian;
       }
@@ -20722,10 +20742,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // an diese `gruender_id` gerichtet war. Ohne sie gibt es nichts zu
       // beantworten — und nichts, was der Antwortende dem Antragsteller
       // zustellen dürfte.
-      const pendingRows = db.exec(
-        `SELECT via_guardian FROM join_requests WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
-        [user_id, space_id, gruender_id],
+      // 3510aa: the request lies under the device it was addressed to; any
+      // device of that account answers it (Aras 3510p) — the founder's second
+      // phone with the first one off. The row keeps its addressee: the asker's
+      // app anchors the house's founder on it (`peekHeldJoinResponseFounder`).
+      const pendingAll = db.exec(
+        `SELECT via_guardian, gruender_id FROM join_requests WHERE user_id = ? AND space_id = ? AND status = 'pending'`,
+        [user_id, space_id],
       );
+      const pendingHit = pendingAll.length
+        ? pendingAll[0].values.find(row => gleichesGruenderKonto(row[1], gruender_id))
+        : null;
+      const pendingRows = pendingHit ? [{ values: [pendingHit] }] : [];
+      const rowGruender = pendingHit ? String(pendingHit[1]) : '';
       if (!pendingRows.length || !pendingRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'no_pending_request' }));
@@ -20797,7 +20826,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             SET status = 'answered', response_action = ?, response_sealed = ?,
                 response_bundle = ?, beantwortet_am = ?
           WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
-        [action, respondFskBlind ? null : respondSealed, respondFskBlind ? null : respondBundle, new Date().toISOString(), user_id, space_id, gruender_id],
+        // 3510aa: a sibling's own bundle never rides under the addressee's id —
+        // the asker binds the offer to the device it asked (`learnPeerBundleOffer`
+        // with its own mark), and a foreign key there would break its session
+        // with the founder. The first sync from the sibling needs no offer.
+        [action, respondFskBlind ? null : respondSealed,
+          respondFskBlind || rowGruender !== String(gruender_id) ? null : respondBundle,
+          new Date().toISOString(), user_id, space_id, rowGruender],
       );
 
       // 1670: Mit der Zusage steht der Aufgenommene sofort in der Mitglieder-
@@ -20807,19 +20842,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (action === 'approve') zusageInListeEintragen(space_id, user_id, gruender_id);
 
       // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
+      // 3510aa: the addressee's id, as in the row, also when a sibling answered.
       const notify = JSON.stringify(respondFskBlind ? {
-        type: 'join_response', space_id, action, gruender_id,
+        type: 'join_response', space_id, action, gruender_id: rowGruender,
       } : {
         type: 'join_response', space_id, action,
         space_name: space_name ?? '', space_template: space_template ?? 'community',
         space_description: space_description ?? '',
-        gruender_id, gruender_name: gruender_name ?? '',
+        gruender_id: rowGruender, gruender_name: gruender_name ?? '',
         ...(respondSealed ? { sealed: respondSealed } : {}),
         // 1291: Das Bündel des Antwortenden reist mit der Antwort — und liegt in
         // der Zeile, bis der Antragsteller quittiert (1220). Genau daran hängt,
         // dass der Beitritt OHNE Gleichzeitigkeit trägt: war der Antragsteller
         // beim Zusagen zu, holt er beides später zusammen ab.
-        ...(respondBundle ? { gruender_bundle: joinBundleValue(respondBundle) } : {}),
+        ...(respondBundle && rowGruender === String(gruender_id) ? { gruender_bundle: joinBundleValue(respondBundle) } : {}),
       });
       const userSockets = onlineUsers.get(user_id);
       let delivered = false;
@@ -23073,7 +23109,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // autoritativen Gründer. Nur dieser darf die ACL setzen, sonst könnte ein
       // Mitglied mit Kenntnis der gruender_id eine fremde Allowlist schieben.
       const subForAcl = loadSpaceSubscription(space_id);
-      if (!subForAcl || subForAcl.gruender_id !== gruender_id) {
+      if (!subForAcl || !gleichesGruenderKonto(subForAcl.gruender_id, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -23223,15 +23259,22 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      const founderSockets = onlineUsers.get(founder_id);
+      // 3510aa: to every device of the founder's account that is online, not
+      // only the one the asker named — that one may be the phone that is off
+      // (Aras 3510p). Which of them answers is the app's call (founder-acting).
+      const zielGeraete = new Set([String(founder_id)]);
+      if (syncFounder) {
+        zielGeraete.add(String(syncFounder));
+        try { for (const id of collectPermittedAccountDeviceIds(String(syncFounder))) zielGeraete.add(String(id)); } catch {}
+      }
       let anfrageKopien = 0;
-      if (founderSockets) {
-        for (const ws of founderSockets) {
+      for (const ziel of zielGeraete) {
+        for (const ws of onlineUsers.get(ziel) ?? []) {
           if (ws.readyState === 1) { ws.send(msg); anfrageKopien++; }
         }
+        // 2957dn: a founder carried as a Haus profile gets the ask tagged for it.
+        anfrageKopien += sendToIdentityLines(ziel, msg);
       }
-      // 2957dn: a founder carried as a Haus profile gets the ask tagged for it.
-      anfrageKopien += sendToIdentityLines(String(founder_id), msg);
       hausRelay.count('sync_request', msg.length, anfrageKopien); // 3217ce
       // Nicht puffern — Sync-Requests nur wenn Founder online
 
@@ -32698,7 +32741,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Nur der eingetragene Gründer darf heartbeaten. Die seedete Zeile hat
       // gruender_id NULL → der erste gültige Heartbeat bindet sie.
       const storedGruenderId = rows[0].values[0][0];
-      if (storedGruenderId && storedGruenderId !== gruender_id) {
+      if (storedGruenderId && !gleichesGruenderKonto(storedGruenderId, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
         return;
