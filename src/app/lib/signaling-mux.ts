@@ -378,6 +378,19 @@ export class SignalingMux {
   }
 
   /**
+   * 3489: where this line stands in a room — for the test mode's callee side:
+   * a reloaded page whose old instance still held the 1:1 seat was refused
+   * „full" and heard no call, while the old one rang.
+   */
+  joinState(roomId: string): string {
+    if (this.joinedRooms.has(roomId)) return 'drin';
+    const reason = this.rejections.get(roomId);
+    if (reason) return `abgelehnt (${reason})`;
+    if (this.pendingJoins.has(roomId)) return 'tritt bei';
+    return this.rooms.has(roomId) ? 'angemeldet, nicht drin' : 'nicht angemeldet';
+  }
+
+  /**
    * Einen Raum, der aus einem VORÜBERGEHENDEN Grund abgelehnt ist, jetzt noch
    * einmal anmelden (1902) — für einen Anlass von außen: der Mensch sendet,
    * ruft an, oder die Gegenseite hat sich gerade gemeldet. Genau EIN `join`,

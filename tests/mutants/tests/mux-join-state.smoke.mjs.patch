@@ -1,0 +1,11 @@
+--- a/src/app/lib/signaling-mux.ts
++++ b/src/app/lib/signaling-mux.ts
+@@ -385,7 +385,7 @@
+   joinState(roomId: string): string {
+     if (this.joinedRooms.has(roomId)) return 'drin';
+     const reason = this.rejections.get(roomId);
+-    if (reason) return `abgelehnt (${reason})`;
++    if (reason) return 'drin'; // mutant 3489: a refused seat reads as joined
+     if (this.pendingJoins.has(roomId)) return 'tritt bei';
+     return this.rooms.has(roomId) ? 'angemeldet, nicht drin' : 'nicht angemeldet';
+   }

@@ -3231,6 +3231,11 @@ export class P2PManager {
     return !!this.conns.get(roomId)?.pairRefused;
   }
 
+  /** 3489: this line's seat in a pair room (signaling-mux `joinState`), for the test mode. */
+  pairJoinState(roomId: string): string {
+    return this.mux.joinState(roomId);
+  }
+
   /**
    * Anruf-Schnellstart: true, wenn Anruf-Signale JETZT zustellbar sind — über
    * den offenen DataChannel ODER den call_relay-Notweg (Pair-Room-WS offen) —

@@ -29,6 +29,7 @@ import { readHouseInviteText, trailText, TRAIL_PREFIX } from '@/app/lib/testmode
 import { clearClosedTestHouses, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { callDiagnosticsTrail, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
+import { deriveRoomId } from '@/app/auth/share';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
@@ -74,8 +75,13 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   if (!notes.length) notes.push(peer ? `nichts von ${short(peer)} gesehen` : 'keine Notizen');
   if (others) notes.push(`${others} Notizen zu anderen`);
   let open = '?';
-  try { const id = getTestBridge().calls.openChat(); open = id ? short(id) : 'keiner'; } catch { /* no bridge yet */ }
-  const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}, Chat offen=${open}`;
+  let line = '?';
+  try {
+    const { calls, manager, identity } = getTestBridge();
+    const id = calls.openChat(); open = id ? short(id) : 'keiner';
+    if (peer) line = manager.pairJoinState(deriveRoomId(identity.deviceId, peer));
+  } catch { /* no bridge yet */ }
+  const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}, Chat offen=${open}, Leitung=${line}`;
   // Only this caller's call: the steps since its first note here, and their end —
   // a call before it (another partner's) crowded the notes out of the error.
   const stepsSince = mine.length ? mine[0].t - 1_000 : since;
