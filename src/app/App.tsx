@@ -782,6 +782,7 @@ export default function App() {
       inCall: () => activeCallRoomsRef.current.size > 0,
       talking: () => callTalkingRef.current,
       leave: () => testCallsRef.current?.leave(),
+      openChat: () => testCallsRef.current?.openChat() ?? null,
     };
     setTestBridge(identity ? { manager, identity, calls } : null);
   }, [manager, identity]);
@@ -3700,6 +3701,7 @@ export default function App() {
     inCall: () => activeCallRoomsRef.current.size > 0,
     talking: () => callTalkingRef.current,
     leave: () => { if (currentScreen === "chatConversation") setCurrentScreen("dashboard"); },
+    openChat: () => (currentScreen === "chatConversation" ? activeChatData?.id ?? null : null),
   };
   useEffect(() => {
     if (incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId } }));

@@ -24,7 +24,7 @@ import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/a
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { trailText } from '@/app/lib/testmode/test-text';
-import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
@@ -38,31 +38,50 @@ const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: numb
  * call (`calls.trail`): announcements armed or answered busy, incoming calls
  * seen and what became of them. A ring of the last few, ids cut to 6.
  */
-const callNotes: { t: number; text: string }[] = [];
-const NOTES_MAX = 12;
+const callNotes: { t: number; text: string; peer?: string }[] = [];
+const NOTES_MAX = 40;
 
-export function noteCall(text: string, now = Date.now()): void {
-  callNotes.push({ t: now, text });
+export function noteCall(text: string, now = Date.now(), peer?: string): void {
+  callNotes.push({ t: now, text, peer });
   if (callNotes.length > NOTES_MAX) callNotes.shift();
 }
 
 const short = (id: string) => id.slice(0, 6);
 
-/** The callee's side since `since`: its notes, then its own call steps. */
-export function calleeReport(since: number, now = Date.now()): string {
-  const notes = callNotes.filter((n) => n.t >= since).map((n) => `${n.text} (vor ${Math.round((now - n.t) / 1000)} s)`);
-  const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}`;
-  const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte';
+/**
+ * The callee's side since `since`: its notes about `peer` (the caller asking;
+ * other partners' only counted — a busy answer to each of them filled the
+ * room before), its state, then its own call steps.
+ */
+export function calleeReport(since: number, now = Date.now(), peer?: string): string {
+  const recent = callNotes.filter((n) => n.t >= since);
+  const mine = peer ? recent.filter((n) => n.peer === peer) : recent;
+  const others = recent.length - mine.length;
+  const notes = mine.map((n) => `${n.text} (vor ${Math.round((now - n.t) / 1000)} s)`);
+  if (!notes.length) notes.push(peer ? `nichts von ${short(peer)} gesehen` : 'keine Notizen');
+  if (others) notes.push(`${others} Notizen zu anderen`);
+  let open = '?';
+  try { const id = getTestBridge().calls.openChat(); open = id ? short(id) : 'keiner'; } catch { /* no bridge yet */ }
+  const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}, Chat offen=${open}`;
+  const steps = callDiagnosticsTrail(since) || (isCallDiagnosticsEnabled() ? 'keine Anruf-Schritte' : 'Anruf-Diagnose aus');
   return [...notes, state, steps].join(' › ');
+}
+
+/** 3489: leaves the chat with `peer` when it is the one open here. */
+export function leaveChatWith(peer: string, calls: { openChat(): string | null; leave(): void } = getTestBridge().calls): boolean {
+  if (calls.openChat() !== peer) return false;
+  calls.leave();
+  noteCall(`Chat mit ${short(peer)} war offen: verlassen`, Date.now(), peer);
+  return true;
 }
 
 function answerCall(chatId: string): void {
   const want = expectedCalls.get(chatId);
-  if (!want) { noteCall(`Anruf von ${short(chatId)}: nicht angekündigt`); return; }
-  if (want.until < Date.now()) { noteCall(`Anruf von ${short(chatId)}: Ankündigung abgelaufen`); return; }
+  if (!want) { noteCall(`Anruf von ${short(chatId)}: nicht angekündigt`, Date.now(), chatId); return; }
+  if (want.until < Date.now()) { noteCall(`Anruf von ${short(chatId)}: Ankündigung abgelaufen`, Date.now(), chatId); return; }
   expectedCalls.delete(chatId);
   const { calls } = getTestBridge();
-  noteCall(`Anruf von ${short(chatId)}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`);
+  noteCall(`Anruf von ${short(chatId)}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`, Date.now(), chatId);
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
   serving = true;
@@ -223,18 +242,21 @@ async function answerTexts(): Promise<void> {
       answered.add(t.nonce);
       // 3489: a caller whose test call went red asks what this side saw.
       if (t.scenario === 'calls.trail') {
-        await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS))).catch(() => answered.delete(t.nonce));
+        await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS, Date.now(), peer))).catch(() => answered.delete(t.nonce));
         continue;
       }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
         if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving })) {
-          noteCall(`Ankündigung von ${short(peer)}: besetzt`);
+          noteCall(`Ankündigung von ${short(peer)}: besetzt`, Date.now(), peer);
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
           continue;
         }
-        noteCall(`Ankündigung von ${short(peer)}: bereit`);
+        noteCall(`Ankündigung von ${short(peer)}: bereit`, Date.now(), peer);
         expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: Date.now() + 120_000 });
+        // 3489: with this partner's chat open, its call rings inside the chat without
+        // the banner, and nothing here takes it — the caller heard „rings“ and timed out.
+        leaveChatWith(peer);
       }
       await sendText(peer, receiptText(t.nonce)).catch(() => answered.delete(t.nonce));
     }
@@ -274,7 +296,7 @@ export function startPartnerHalf(): () => void {
   const onInvitations = () => { void answerInvitations(); };
   const onCall = (e: Event) => {
     const chatId = (e as CustomEvent<{ chatId?: string }>).detail?.chatId;
-    if (chatId) { try { answerCall(chatId); } catch { noteCall(`Anruf von ${short(chatId)}: App nicht bereit`); } }
+    if (chatId) { try { answerCall(chatId); } catch { noteCall(`Anruf von ${short(chatId)}: App nicht bereit`, Date.now(), chatId); } }
   };
   window.addEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);

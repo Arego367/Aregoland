@@ -110,17 +110,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(done3 === 1, 'a call that came and went without talking → done at once, not after the whole watch');
 }
 
-// 3489: the callee's side of a red call — what its partner half did, newest last.
+// 3489: the callee's side of a red call — what its partner half did about the asking caller.
 {
-  const { noteCall, calleeReport } = await import('../src/app/lib/testmode/partner-half.ts');
+  const { noteCall, calleeReport, leaveChatWith } = await import('../src/app/lib/testmode/partner-half.ts');
   const t0 = Date.now();
-  noteCall('alt', t0 - 400_000);
-  noteCall('Ankündigung von abc123: bereit', t0 - 20_000);
-  noteCall('Anruf von abc123: Ankündigung abgelaufen', t0 - 5_000);
-  const r = calleeReport(t0 - 180_000, t0);
-  ok(r.startsWith('Ankündigung von abc123: bereit (vor 20 s) › Anruf von abc123: Ankündigung abgelaufen (vor 5 s)'), 'the notes since the ask\'s window, oldest first [core]');
+  noteCall('alt', t0 - 400_000, 'freund1');
+  noteCall('Ankündigung von freund: bereit', t0 - 90_000, 'freund1');
+  for (let i = 0; i < 20; i++) noteCall('Ankündigung von gross: besetzt', t0 - 80_000 + i * 1000, 'gross1');
+  noteCall('Anruf von freund: Ankündigung abgelaufen', t0 - 5_000, 'freund1');
+  const r = calleeReport(t0 - 180_000, t0, 'freund1');
+  ok(r.startsWith('Ankündigung von freund: bereit (vor 90 s) › Anruf von freund: Ankündigung abgelaufen (vor 5 s) › 20 Notizen zu anderen'), 'only the asking caller\'s notes, oldest first; the others counted, not listed [core]');
   ok(!r.includes('alt'), 'a note from before the window is left out');
-  ok(/serving=(ja|nein), sichtbar=(ja|nein)/.test(r), 'the report says whether it is serving a call and in front');
+  ok(/serving=(ja|nein), sichtbar=(ja|nein), Chat offen=/.test(r), 'the report says whether it serves a call, is in front, and which chat is open');
+  ok(calleeReport(t0 - 180_000, t0, 'kind01').startsWith('nichts von kind01 gesehen'), 'a caller nothing was seen of is named as such');
+  // With the caller's chat open, its call rings inside the chat without the banner — the partner half leaves it when armed.
+  let open = 'freund1'; let left = 0;
+  const calls = { openChat: () => open, leave: () => { left++; open = null; } };
+  ok(leaveChatWith('freund1', calls) && left === 1, 'the announcing caller\'s chat is open → left [core]');
+  open = 'other';
+  ok(!leaveChatWith('freund1', calls) && left === 1, 'another chat is open → stays');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');

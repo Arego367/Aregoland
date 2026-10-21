@@ -25,6 +25,8 @@ export interface TestCalls {
    * chat screen without the banner, and the partner's half answers the banner.
    */
   leave(): void;
+  /** 3489: the peer whose chat is open on this device, or null. */
+  openChat(): string | null;
 }
 
 export interface TestBridge {
