@@ -46,6 +46,8 @@ const callNotes: { t: number; text: string; peer?: string }[] = [];
 const NOTES_MAX = 200;
 /** How much of its own call steps the callee's side carries — its notes come first. */
 const CALLEE_STEPS_MAX = 120;
+/** How many of its newest notes the callee's side carries. */
+const CALLEE_NOTES_SHOWN = 5;
 
 export function noteCall(text: string, now = Date.now(), peer?: string): void {
   callNotes.push({ t: now, text, peer });
@@ -65,7 +67,10 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   // id is neither the caller nor its line's device is still the one that matters.
   const mine = peer ? recent.filter((n) => n.peer === peer || n.text.startsWith('Anruf von')) : recent;
   const others = recent.length - mine.length;
-  const notes = collapseNotes(mine, now);
+  // The newest few: the error keeps the report's start, and older calls of other
+  // partners in front of them cut this caller's own call off (3489dl).
+  const all = collapseNotes(mine, now);
+  const notes = all.length > CALLEE_NOTES_SHOWN ? [`… ${all.length - CALLEE_NOTES_SHOWN} ältere`, ...all.slice(-CALLEE_NOTES_SHOWN)] : all;
   if (!notes.length) notes.push(peer ? `nichts von ${short(peer)} gesehen` : 'keine Notizen');
   if (others) notes.push(`${others} Notizen zu anderen`);
   let open = '?';
