@@ -826,16 +826,38 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
  * move did not happen — the removal then waits (after the account key turns
  * over, the move can no longer be signed in the leaving device's name).
  */
-export async function moveFounderSeatsFrom(leavingId: string): Promise<{ ok: boolean; failed: string[] }> {
+export async function moveFounderSeatsFrom(leavingId: string): Promise<SeatMoveOutcome> {
   const failed: string[] = [];
+  const unreachable: string[] = [];
   for (const sp of readRawSpaces()) {
     if (!sp?.id || sp.founderId !== leavingId) continue;
     const { isSpaceDead } = await import('@/app/lib/space-death');
     if (isSpaceDead(sp.id)) continue;
     const r = await moveFounderSeatHere(sp.id).catch(() => 'refused' as const);
-    if (r !== 'done') failed.push(sp.name || sp.id);
+    if (r === 'done') continue;
+    failed.push(sp.name || sp.id);
+    if (r === 'unreachable') unreachable.push(sp.name || sp.id);
   }
-  return { ok: failed.length === 0, failed };
+  return { ok: failed.length === 0, failed, unreachable };
+}
+
+/** 3510bz: what became of the seat moves before a removal; `unreachable` ⊆ `failed` (no network). */
+export interface SeatMoveOutcome { ok: boolean; failed: string[]; unreachable: string[] }
+
+/**
+ * 3510bz — may the removal go on? A LOST or STOLEN phone must always be
+ * removable: a house that will not move (its rekey or the server's answer
+ * refused) must not keep the phone linked with its keys. So:
+ *  - every house moved → `go`;
+ *  - a house failed only for want of a network → `retry` (the move will work
+ *    in a moment, and after the removal it could not be signed any more);
+ *  - a house refused → `ask`: the person decides, told the plain consequence
+ *    (those houses keep the removed device as founder), and may remove anyway.
+ */
+export function removalAfterSeatMoves(outcome: SeatMoveOutcome, removeAnyway = false): 'go' | 'retry' | 'ask' {
+  if (outcome.ok) return 'go';
+  if (outcome.unreachable.length > 0) return 'retry';
+  return removeAnyway ? 'go' : 'ask';
 }
 
 /** Everything in the Haus the founder signs, signed anew as the new founder. */

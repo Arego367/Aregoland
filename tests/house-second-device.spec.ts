@@ -528,7 +528,7 @@ test('3510bh: the founding phone removed — the house moves to the second devic
       const { moveFounderSeatsFrom } = await import('/src/app/lib/space-member-continue.ts');
       return moveFounderSeatsFrom(aId);
     }, aId);
-    expect(moved, 'the seat moves to B').toEqual({ ok: true, failed: [] });
+    expect(moved, 'the seat moves to B').toEqual({ ok: true, failed: [], unreachable: [] });
     // Removing a device of the account takes a confirmed device (593a).
     const confirmed = await b.page.evaluate(async () => (await import('/src/app/auth/device-trust.ts')).confirmThisDeviceWithLocalProof());
     expect(confirmed, 'B confirmed with EUDI').toEqual({ ok: true });

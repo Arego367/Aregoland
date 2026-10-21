@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-member-continue.ts
++++ b/src/app/lib/space-member-continue.ts
+@@ -857,7 +857,7 @@
+ export function removalAfterSeatMoves(outcome: SeatMoveOutcome, removeAnyway = false): 'go' | 'retry' | 'ask' {
+   if (outcome.ok) return 'go';
+   if (outcome.unreachable.length > 0) return 'retry';
+-  return removeAnyway ? 'go' : 'ask';
++  return 'ask';
+ }
+ 
+ /** Everything in the Haus the founder signs, signed anew as the new founder. */

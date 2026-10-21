@@ -205,6 +205,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
   // kanonische ActionRow sein kann.
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  // 3510bz: houses that would not move to this device — remove anyway?
+  const [forceRemove, setForceRemove] = useState<{ device: LinkedDevice; houses: string[] } | null>(null);
   // 1029: „Dieses Gerät entfernen" leert den Zwischenspeicher — das passiert erst
   // nach ausdrücklicher Bestätigung, nicht auf einen Tastendruck (Aras 1018n:
   // „Nicht einfach alles löschen wenn es nur gedrückt wird"). Bestätigt wird
@@ -430,7 +432,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Säuberungs-Befehl. Jetzt trägt es nur die Sperre, und der Nutzer muss sein
   // Gerät auch loswerden können, wenn der Server gerade nicht antwortet.
   // Klappt es nicht, steht es als Hinweis da statt als stiller Fehlschlag (S6).
-  const removeOtherDevice = async (device: LinkedDevice) => {
+  const removeOtherDevice = async (device: LinkedDevice, opts: { removeAnyway?: boolean } = {}) => {
     let rotated = false;
     let secretRotated = false;
     setBusyId(device.deviceId);
@@ -440,10 +442,17 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       // founded moves its seat here, while the account key it certified still
       // holds (after the rotation below that move could not be signed any
       // more). Not moved = not removed, and the person is told which house.
-      const { moveFounderSeatsFrom } = await import("@/app/lib/space-member-continue");
+      // 3510bz: a refusal never keeps a lost phone linked — the person may
+      // remove anyway; only a missing network asks for a retry.
+      const { moveFounderSeatsFrom, removalAfterSeatMoves } = await import("@/app/lib/space-member-continue");
       const moved = await moveFounderSeatsFrom(device.deviceId);
-      if (!moved.ok) {
-        setError(t('settings.deviceRemoveHouseMoveFailed', { houses: moved.failed.join(', ') }));
+      const next = removalAfterSeatMoves(moved, opts.removeAnyway);
+      if (next === 'retry') {
+        setError(t('settings.deviceRemoveHouseMoveFailed', { houses: moved.unreachable.join(', ') }));
+        return;
+      }
+      if (next === 'ask') {
+        setForceRemove({ device, houses: moved.failed });
         return;
       }
       // 2943 (E LOW 13): unlink FIRST, flag after. The revocation flag lays
@@ -1430,6 +1439,23 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           />
         );
       })()}
+
+      {/* 3510bz: a house would not move — the person may remove anyway, told
+          what that means. A lost phone must never stay linked because of it. */}
+      {/* delete-confirm-ok: the first stage was „Gerät entfernen" above; this is the second. */}
+      <ConfirmDialog
+        open={forceRemove !== null}
+        onOpenChange={(next) => { if (!next && busyId === null) setForceRemove(null); }}
+        title={t('settings.deviceRemoveForceTitle')}
+        description={forceRemove
+          ? t('settings.deviceRemoveForceBody', { houses: forceRemove.houses.join(', '), device: deviceLabel(forceRemove.device.deviceId) })
+          : ''}
+        confirmLabel={t('settings.deviceRemoveForceConfirm')}
+        cancelLabel={t('common.cancel')}
+        variant="destructive"
+        busy={busyId !== null}
+        onConfirm={() => { const f = forceRemove; setForceRemove(null); if (f) void removeOtherDevice(f.device, { removeAnyway: true }); }}
+      />
 
       {/* 1029: Entsperr-Bestätigung vor dem Leeren des eigenen Geräts. Aras
           (1018n): „Bestätigung durch EUDI zum Löschen. Nicht einfach alles
