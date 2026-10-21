@@ -122,7 +122,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(r.startsWith('Ankündigung von freund: bereit (vor 90 s) › Anruf von freund: Ankündigung abgelaufen (vor 5 s) › 20 Notizen zu anderen'), 'only the asking caller\'s notes, oldest first; the others counted, not listed [core]');
   ok(!r.includes('alt'), 'a note from before the window is left out');
   ok(/serving=(ja|nein), sichtbar=(ja|nein), Chat offen=/.test(r), 'the report says whether it serves a call, is in front, and which chat is open');
-  ok(calleeReport(t0 - 180_000, t0, 'kind01').startsWith('nichts von kind01 gesehen'), 'a caller nothing was seen of is named as such');
+  ok(!calleeReport(t0 - 180_000, t0, 'kind01').includes('Ankündigung von freund'), 'another caller\'s announcements are not listed');
+  ok(calleeReport(t0 - 1_000, t0, 'kind01').startsWith('nichts von kind01 gesehen'), 'a caller nothing was seen of is named as such');
+  // 3489: an incoming call under another id still counts; a run of the same note is one.
+  noteCall('Anruf von other9: nicht angekündigt', t0 - 3_000, 'other9');
+  const r2 = calleeReport(t0 - 180_000, t0, 'freund1');
+  ok(r2.includes('Anruf von other9: nicht angekündigt (vor 3 s)'), 'an incoming call under another id is listed for any asking caller [core]');
+  const { collapseNotes } = await import('../src/app/lib/testmode/partner-half.ts');
+  const c = collapseNotes([{ t: t0 - 9_000, text: 'a' }, { t: t0 - 8_000, text: 'a' }, { t: t0 - 7_000, text: 'a' }, { t: t0 - 1_000, text: 'b' }], t0);
+  ok(c.join(' › ') === 'a ×3 (vor 7 s) › b (vor 1 s)', `a run of the same note is one with its count (${c.join(' › ')})`);
   // A contact with several devices: the banner names the contact, the line names the device that announced.
   const { callerDevice } = await import('../src/app/lib/testmode/partner-half.ts');
   ok(callerDevice('aaa111:zzz999', 'zzz999') === 'aaa111', 'the caller\'s device is the other half of the call\'s pair room [core]');

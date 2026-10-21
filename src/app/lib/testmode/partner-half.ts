@@ -61,9 +61,11 @@ const short = (id: string) => id.slice(0, 6);
  */
 export function calleeReport(since: number, now = Date.now(), peer?: string): string {
   const recent = callNotes.filter((n) => n.t >= since);
-  const mine = peer ? recent.filter((n) => n.peer === peer) : recent;
+  // The asking caller's notes, and every incoming call seen: a call whose chat
+  // id is neither the caller nor its line's device is still the one that matters.
+  const mine = peer ? recent.filter((n) => n.peer === peer || n.text.startsWith('Anruf von')) : recent;
   const others = recent.length - mine.length;
-  const notes = mine.map((n) => `${n.text} (vor ${Math.round((now - n.t) / 1000)} s)`);
+  const notes = collapseNotes(mine, now);
   if (!notes.length) notes.push(peer ? `nichts von ${short(peer)} gesehen` : 'keine Notizen');
   if (others) notes.push(`${others} Notizen zu anderen`);
   let open = '?';
@@ -77,6 +79,17 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
     ? (raw.length > CALLEE_STEPS_MAX ? `…${raw.slice(raw.length - CALLEE_STEPS_MAX + 1)}` : raw)
     : (isCallDiagnosticsEnabled() ? 'keine Anruf-Schritte' : 'Anruf-Diagnose aus');
   return [...notes, state, steps].join(' › ');
+}
+
+/** Notes in order, a run of the same text as one: „text ×3 (vor 90 s)" (newest age). */
+export function collapseNotes(notes: { t: number; text: string }[], now: number): string[] {
+  const out: { text: string; t: number; n: number }[] = [];
+  for (const n of notes) {
+    const last = out[out.length - 1];
+    if (last && last.text === n.text) { last.n++; last.t = n.t; continue; }
+    out.push({ text: n.text, t: n.t, n: 1 });
+  }
+  return out.map((o) => `${o.text}${o.n > 1 ? ` ×${o.n}` : ''} (vor ${Math.round((now - o.t) / 1000)} s)`);
 }
 
 /** 3489: leaves the chat with `peer` when it is the one open here. */
@@ -239,6 +252,15 @@ export function busyNonce(nonce: string): string {
 }
 
 const answered = new Set<string>();
+/**
+ * 3489: an answer whose sending threw is tried again — but not on the very
+ * next chat event: sending writes the chat, the event came back at once, and
+ * the same announcement was armed and answered five times a second.
+ */
+const RETRY_MS = 15_000;
+function retryLater(key: string): void {
+  setTimeout(() => answered.delete(key), RETRY_MS);
+}
 /** 3489: how far back the callee's side of a red call reaches. */
 const TRAIL_LOOKBACK_MS = 180_000;
 /** Requests answered, when — a request still waiting 2 min later is answered again (3481). */
@@ -281,7 +303,7 @@ async function answerTexts(): Promise<void> {
       answered.add(t.nonce);
       // 3489: a caller whose test call went red asks what this side saw.
       if (t.scenario === 'calls.trail') {
-        await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS, Date.now(), peer))).catch(() => answered.delete(t.nonce));
+        await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS, Date.now(), peer))).catch(() => retryLater(t.nonce));
         continue;
       }
       // 3511: the house scenario asks this device to leave the partner's test house.
@@ -293,7 +315,7 @@ async function answerTexts(): Promise<void> {
         const myId = getTestBridge().identity.deviceId;
         if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving })) {
           noteCall(`Ankündigung von ${short(peer)}: besetzt`, Date.now(), peer);
-          await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
+          await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => retryLater(t.nonce));
           continue;
         }
         noteCall(`Ankündigung von ${short(peer)}: bereit`, Date.now(), peer);
@@ -302,7 +324,7 @@ async function answerTexts(): Promise<void> {
         // the banner, and nothing here takes it — the caller heard „rings“ and timed out.
         leaveChatWith(peer);
       }
-      await sendText(peer, receiptText(t.nonce)).catch(() => answered.delete(t.nonce));
+      await sendText(peer, receiptText(t.nonce)).catch(() => retryLater(t.nonce));
     }
   }
 }
