@@ -175,7 +175,8 @@ export async function mount(
         aufgeweckt: zustand === 'ruht',
       }), { status: 200 });
     }
-    if (url.includes('/site-block')) {
+    // 3400cw: only the write; the founder's read (`/site-blocks`) is no send.
+    if (/\/site-block$/.test(url)) {
       gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }

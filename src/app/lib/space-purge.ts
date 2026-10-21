@@ -96,6 +96,8 @@ const KEYS_WITH_SPACE_SUFFIX = [
   "aregoland_room_task_comments_",
   "aregoland_room_task_templates_",
   "aregoland_room_task_tombstones_",
+  // 3400u: the public events last handed to the node (`space-site-node.ts`).
+  "aregoland_site_node_events_",
 ] as const;
 
 /**
@@ -159,6 +161,8 @@ const RECORD_LISTS_WITH_SPACE_FIELD = [
   // (987 verwirft sie dann) oder wenn ein Fremder eine Zusage für ein
   // gewünschtes Haus eingelegt hat, die nie eingelöst wird.
   "aregoland_held_join_responses",
+  // 3400cw: the founder's page blocks (`space-site-store.ts`, `<house>|<block>`).
+  "aregoland_house_site",
 ] as const;
 
 /**

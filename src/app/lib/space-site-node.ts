@@ -15,9 +15,8 @@
  * sends `{ kind: 'public-site', op: 'request' }` in the same sealed way as a
  * page report (page-reports.ts).
  *
- * Until 3400v the block texts are still read back from our server (the
- * Webseite tab writes them there as well); 3400v moves that last copy to the
- * founder's device and drops the server's tables.
+ * The block texts lie on the founder's devices (3400cw, `space-site-store.ts`);
+ * our server's old copy goes in 3400cy.
  */
 import { localKeyFamily, readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
@@ -28,6 +27,8 @@ import { listSpaceNodes } from "@/app/lib/space-nodes";
 import { postToNode } from "@/app/lib/space-wishes-node";
 import { wishNodeRoster } from "@/app/lib/space-wishes";
 import { fetchSiteBlocks } from "@/app/lib/space-site-publish";
+import { readSiteBlocks, readSitePage } from "@/app/lib/space-site-store";
+import { extractSlug } from "@/public-root";
 import { publicDownloadsWire } from "@/app/lib/space-download-publish";
 import { spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 
@@ -71,16 +72,25 @@ async function houseWideNodes(spaceId: string): Promise<Array<{ nodeId: string; 
 }
 
 /**
- * The page as the founder's device knows it now — null when the house has no
- * page (no address, or the blocks could not be read).
+ * The page as the founder's device knows it now — null when there is none to
+ * give (the blocks could not be read, or the house has no short name).
+ *
+ * 3400cw: the blocks come from this device (`space-site-store.ts`). The short
+ * name is the one taken over from the old address, else the house's AL-H-ID —
+ * a page needs a node, not an address at our server (card 0.1.102).
  */
 export async function buildSitePacket(spaceId: string): Promise<Record<string, unknown> | null> {
   const f = founderOf(spaceId);
   if (!f) return null;
-  const st = await fetchSiteBlocks(spaceId);
-  if (!st) return null;
-  const adresse = st.adressen.find((a) => a.art === "kuerzel" && !a.ruhtSeit) ?? st.adressen.find((a) => a.art === "al_h_id" && !a.ruhtSeit);
-  if (!adresse) return null;
+  // Before the one-time take-over the server is asked (it may still hold the
+  // blocks); never hand the node a page built from an empty store before that.
+  const page = readSitePage(spaceId);
+  const st = page.takenOver
+    ? { blocks: readSiteBlocks(spaceId), impressumSnapshot: page.impressumSnapshot ?? {} }
+    : await fetchSiteBlocks(spaceId);
+  if (!st || !readSitePage(spaceId).takenOver) return null;
+  const slug = extractSlug(readSitePage(spaceId).slug ?? spaceAlIdForDisplay(f.space, f.deviceId) ?? "");
+  if (!slug) return null;
   const blocks: Record<string, unknown> = {};
   for (const [id, stand] of Object.entries(st.blocks)) if (stand.enabled) blocks[id] = stand.payload;
   // The Impressum always stands; without its own block, the address request's snapshot.
@@ -93,7 +103,7 @@ export async function buildSitePacket(spaceId: string): Promise<Record<string, u
     space_id: spaceId,
     ts: new Date().toISOString(),
     page: {
-      slug: adresse.slug.toLowerCase(),
+      slug,
       space: {
         name: space.name,
         description: space.description ?? "",

@@ -1,24 +1,19 @@
 /**
- * Aregoland — die Bausteine der Haus-Webseite zum Server bringen
- * (Deckblatt 1421, Card 6.102).
+ * Aregoland — die Bausteine der Haus-Webseite (Deckblatt 1421, Card 6.102).
  *
- * Zeile für Zeile das Muster von {@link broadcastPublicDownloads}: der GRÜNDER
- * schiebt, was er in der App ausdrücklich öffentlich gestellt hat, signiert an
- * den Server. Kein neues Verfahren, kein neuer Berechtigungs-Begriff.
+ * Seit 3400cw liegen die Bausteine auf den Geräten des GRÜNDERS
+ * (`space-site-store.ts`, Topf `house_site`) und gehen von dort an den Knoten
+ * des Hauses (`space-site-node.ts`) — nicht mehr an unseren Server (Aras 3400q:
+ * eine öffentliche Seite liegt nur beim Knoten des Gründers). Bis 3400cy geht
+ * jeder Baustein zusätzlich an die alte Kopie beim Server, ohne dass deren
+ * Antwort zählt; Adressen und Laufzeit liest diese Datei bis 3400cx/cy noch dort.
  *
- * EIN BAUSTEIN JE AUFRUF, Voll-Ersatz für genau diesen einen. Nicht der ganze
- * Satz auf einmal: so bleibt jeder Rumpf klein (ein Rechtstext trägt schon
- * 20.000 Zeichen), und die Oberfläche arbeitet ohnehin Baustein für Baustein —
- * ein Schalter, ein Aufruf.
+ * EIN BAUSTEIN JE AUFRUF, Voll-Ersatz für genau diesen einen: die Oberfläche
+ * arbeitet Baustein für Baustein — ein Schalter, ein Aufruf.
  *
- * WAS DABEI ÜBER DEN SERVER GEHT: genau der Text, den der Gründer für diesen
- * Baustein geschrieben hat, und ob der Baustein an ist. Das ist die
- * gewollt-öffentliche Ausnahme aus **S2**, dieselbe wie beim öffentlichen
- * Termin und der freigegebenen Datei — und der Gründer hat sie vorher in einem
- * Dialog Feld für Feld gesehen (**S6**).
- *
- * WAS NICHT: alles andere aus dem Haus. Räume, Chats, Mitglieder, die
- * Beschreibung. Nichts davon wird von hier aus mitgeschickt, und es gibt keinen
+ * WAS HINAUSGEHT: genau der Text, den der Gründer für diesen Baustein
+ * geschrieben hat, und ob der Baustein an ist — vorher in einem Dialog Feld für
+ * Feld gesehen (**S6**). Nichts sonst aus dem Haus, und es gibt keinen
  * Vorgabewert, der etwas einschaltet (**P16**).
  */
 
@@ -28,6 +23,7 @@ import { signData } from "@/app/auth/crypto";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
+import { checkSiteBlock, keepSiteBlock, keepSitePage, readSiteBlocks, readSitePage, takeOverFromServer } from "@/app/lib/space-site-store";
 import type { TFunction } from "@/i18n/lookup";
 
 /**
@@ -215,9 +211,9 @@ export type SitePublishErrorCode =
   // shared by all calls
   | "no_account" | "no_server" | "sign_failed" | "timestamp_skew"
   // publishSiteBlock
-  | "block_not_founder" | "space_suspended" | "impressum_locked" | "body_too_large"
+  | "block_not_founder" | "impressum_locked"
   | "unknown_block" | "block_empty" | "link_invalid" | "invite_invalid" | "beitreten_incomplete"
-  | "block_rejected" | "block_network"
+  | "block_not_kept"
   // activateSite
   | "impressum_required" | "not_public" | "activate_not_founder" | "no_al_h_id"
   | "activate_rejected" | "activate_network"
@@ -252,8 +248,12 @@ export type SitePublishFehler =
 /**
  * Setzt einen Baustein — Inhalt und an/aus in einem Zug.
  *
- * Die Unterschrift deckt **auch** `enabled`: sonst könnte ein Zwischenglied den
- * Schalter umlegen, ohne die Unterschrift zu brechen.
+ * 3400cw: kept on the founder's devices (`space-site-store.ts`, pot
+ * `house_site`) and handed to the house's node — no longer stored at our
+ * server. The checks are the ones the server made, under the same codes.
+ * Until 3400cy drops the server's copy, the same signed block still goes there
+ * too, so an old `aregoland.eu/<kürzel>` page does not freeze before it goes
+ * off; what the server answers decides nothing any more.
  */
 export async function publishSiteBlock(
   spaceId: string,
@@ -266,71 +266,36 @@ export async function publishSiteBlock(
   if (!amFounder(spaceId, identity)) {
     return { ok: false, code: "block_not_founder" };
   }
+  const check = checkSiteBlock(blockId, enabled, payload);
+  if (!check.ok) return { ok: false, code: check.code };
+  // **P16** — what was not really kept counts as not done.
+  if (!keepSiteBlock(spaceId, blockId, enabled, check.clean)) return { ok: false, code: "block_not_kept" };
+  void mirrorBlockToServer(spaceId, identity, blockId, enabled, check.clean);
+  // 3400u: the house's page lies on its node — the changed page goes there.
+  void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
+  return { ok: true };
+}
+
+/** Until 3400cy: the same block, signed, to the server's old copy. Its answer is not read. */
+async function mirrorBlockToServer(
+  spaceId: string, identity: UserIdentity, blockId: SiteBlockId, enabled: boolean, clean: SiteBlockPayload,
+): Promise<void> {
   const base = signalingBaseUrl();
-  if (!base) return { ok: false, code: "no_server" };
-
-  const payloadJson = JSON.stringify(payload);
+  if (!base) return;
+  const payloadJson = JSON.stringify(clean);
   const timestamp = Date.now();
-  const flag = enabled ? 1 : 0;
-  const canonical = `site-block|${spaceId}|${blockId}|${identity.deviceId}|${timestamp}|${flag}|${payloadJson}`;
-  let signature: string;
+  const canonical = `site-block|${spaceId}|${blockId}|${identity.deviceId}|${timestamp}|${enabled ? 1 : 0}|${payloadJson}`;
   try {
-    signature = await signData(getSigningKey(identity), canonical);
-  } catch {
-    return { ok: false, code: "sign_failed" };
-  }
-
-  try {
-    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-block`, {
+    const signature = await signData(getSigningKey(identity), canonical);
+    await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-block`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        block_id: blockId,
-        enabled,
-        payload_json: payloadJson,
-        sender_id: identity.deviceId,
-        signature,
-        timestamp,
-        public_key_jwk: identity.publicKeyJwk,
+        block_id: blockId, enabled, payload_json: payloadJson, sender_id: identity.deviceId,
+        signature, timestamp, public_key_jwk: identity.publicKeyJwk,
       }),
     });
-    if (res.ok) {
-      // 3400u: the house's page lies on its node — the changed page goes there.
-      void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
-      return { ok: true };
-    }
-
-    // **P16** — was nicht wirklich abgelegt wurde, gilt als nicht geschehen.
-    // Every refusal gets its own code (and so its own sentence); "did not work"
-    // alone does not tell the founder whether to wait, pay or shorten something.
-    const fehler = (await res.json().catch(() => null)) as { error?: string } | null;
-    switch (fehler?.error) {
-      case "space_suspended":
-        return { ok: false, code: "space_suspended" };
-      case "impressum_required":
-        return { ok: false, code: "impressum_locked" };
-      case "not_founder":
-        return { ok: false, code: "block_not_founder" };
-      case "body_too_large":
-        return { ok: false, code: "body_too_large" };
-      case "unknown_block":
-        return { ok: false, code: "unknown_block" };
-      case "block_empty":
-        return { ok: false, code: "block_empty" };
-      case "link_invalid":
-        return { ok: false, code: "link_invalid" };
-      case "invite_invalid":
-        return { ok: false, code: "invite_invalid" };
-      case "beitreten_incomplete":
-        return { ok: false, code: "beitreten_incomplete" };
-      case "timestamp_skew":
-        return { ok: false, code: "timestamp_skew" };
-      default:
-        return { ok: false, code: "block_rejected" };
-    }
-  } catch {
-    return { ok: false, code: "block_network" };
-  }
+  } catch { /* the device holds the block; the old copy is on its way out */ }
 }
 
 /** Der Stand aller Bausteine, wie ihn nur der Gründer sieht. */
@@ -380,6 +345,43 @@ export function adresseText(a: HausAdresse): string {
  * stays with the publicly visible state — less knowledge, but never wrong (**P16**).
  */
 export async function fetchSiteBlocks(
+  spaceId: string,
+): Promise<{
+  blocks: Record<string, SiteBlockStand>;
+  impressumSnapshot: SiteBlockPayload;
+  adressen: HausAdresse[];
+} | null> {
+  // 3400cw: the blocks come from this device. Our server is still asked for
+  // the addresses (until 3400cx/cy) and — once per house — hands over the
+  // blocks it holds (`takeOverFromServer`).
+  const server = await readServerBlocks(spaceId);
+  if (server) {
+    const page = readSitePage(spaceId);
+    if (!page.takenOver) {
+      const adresse = server.adressen.find((a) => a.art === "kuerzel" && !a.ruhtSeit)
+        ?? server.adressen.find((a) => a.art === "al_h_id" && !a.ruhtSeit);
+      takeOverFromServer(spaceId, {
+        blocks: server.blocks, impressumSnapshot: server.impressumSnapshot, slug: adresse ? adresse.slug.toLowerCase() : null,
+      });
+    }
+    if (JSON.stringify(readSitePage(spaceId).adressen ?? []) !== JSON.stringify(server.adressen)) {
+      keepSitePage(spaceId, { adressen: server.adressen });
+    }
+  }
+  const page = readSitePage(spaceId);
+  const blocks = readSiteBlocks(spaceId);
+  // Nothing here and the server not reachable: say „could not be read“, not „empty“ (**P16**).
+  if (!server && !page.takenOver && Object.keys(blocks).length === 0) return null;
+  return {
+    blocks,
+    impressumSnapshot: page.impressumSnapshot ?? server?.impressumSnapshot ?? {},
+    adressen: server?.adressen ?? (page.adressen ?? []).filter((a): a is HausAdresse =>
+      a.art === "al_h_id" || a.art === "kuerzel" || a.art === "domain"),
+  };
+}
+
+/** What our server still holds for the founder (until 3400cy). */
+async function readServerBlocks(
   spaceId: string,
 ): Promise<{
   blocks: Record<string, SiteBlockStand>;
