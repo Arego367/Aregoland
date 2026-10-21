@@ -64,6 +64,10 @@ export async function mountSwitchCard(child = false): Promise<void> {
 export async function mountRunScreen(): Promise<void> {
   await i18n.changeLanguage('de');
   setSessionToken('test-session');
+  // The specs answer /version with the build 'abc123'. Since 3483 the run loads
+  // dev's newer build between two rounds (new-code.ts) — here that reload threw
+  // the screen away for the app. Its brake says this build was tried already.
+  sessionStorage.setItem('aregoland_testrun_reload', 'abc123');
   await startTestRun('kind');
   root = createRoot(freshHost());
   const noop = () => {};
