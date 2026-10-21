@@ -32,6 +32,13 @@ import { createWishes } from './wishes.js';
 import { startWishesSocket } from './wishes-socket.js';
 import { createPublicPage, startPublicPageServer } from './public-page.js';
 import { openSync, closeSync } from 'fs';
+import { startUpkeep, UPKEEP_EVERY_MS } from './upkeep.js';
+
+/** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
+function envUpkeepMs() {
+  const n = Number(process.env.DAEMON_UPKEEP_MS);
+  return Number.isFinite(n) && n >= 1000 ? n : UPKEEP_EVERY_MS;
+}
 import { resolve } from 'path';
 
 /** 3510al: is there a terminal to type Code A into? */
@@ -148,9 +155,20 @@ async function main() {
   wsClientRef = wsClient;
   wsClient.start();
 
+  // 3510as: a main node for the whole house keeps the house's listing and FSK
+  // approval alive (daemon/upkeep.js) — not the founder's own sign of life.
+  const stopUpkeep = !traffic && pairing.scoped_rooms.length === 0
+    ? startUpkeep({
+        serverUrl: cfg.serverUrl, nodeId: pairing.node_id, spaceId: pairing.space_id,
+        privateKey: await importPrivateKey(identity.privateKeyJwk), log,
+        everyMs: envUpkeepMs(),
+      })
+    : null;
+
   const shutdown = (signal) => {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
+    stopUpkeep?.();
     void wishesSocket?.close();
     pageServer?.close();
     store.close();

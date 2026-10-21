@@ -33040,6 +33040,66 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // werden allein über die Hand-Liste MANUAL_FSK_APPROVALS gesetzt (siehe oben
   // bei der Konstante). Der Schutz-Antrag (Forgejo) bleibt im Client.
 
+  // ── 3510as: POST /spaces/:id/alive — the house's listing stays alive ──────
+  //
+  // The directory drops a listed house after 30 days without its heartbeat
+  // (`runMaintenanceTick`, R6), and the heartbeat pulls the website's lifetime
+  // along (1421). Until 3510as only `POST /spaces` gave it — the founder's app,
+  // with the house's name and text. The house's node (with the house grant)
+  // cannot read those yet, and must not rewrite them: this route only keeps
+  // an EXISTING listing alive — `letzte_aktivitaet` and the running website's
+  // `laeuft_bis` — for the founder's account or the granted node. It lists
+  // nothing new and changes no field of the entry. CEO 3510by: house upkeep,
+  // not the founder's personal sign of life (the heir rule reads that one).
+  // Body: { by, signature over `space-alive|<space>|<by>|<ts>`, timestamp }.
+  const aliveMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/alive$/);
+  if (aliveMatch) {
+    try {
+      const spaceId = decodePathSegment(aliveMatch[1]);
+      const { by, signature, timestamp } = JSON.parse((await readBody(req)) || '{}');
+      if (!spaceId || !by || !signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'by, signature und timestamp erforderlich' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      if (!(await verifyEcdsaSignature(String(by), String(signature), `space-alive|${spaceId}|${by}|${timestamp}`))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      if (!gruenderOderVollmacht(spaceId, getSpaceFounderId(spaceId), String(by))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      const listed = singleScalar(`SELECT COUNT(*) FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]) > 0;
+      if (listed) {
+        const now = new Date().toISOString();
+        db.run(`UPDATE public_spaces SET letzte_aktivitaet = ? WHERE space_id = ?`, [now, spaceId]);
+        // Like the heartbeat of `POST /spaces` (1421): a running website runs on;
+        // a resting one is NOT woken (that stays the founder's `site-renew`).
+        try {
+          db.run(
+            `UPDATE public_space_urls SET laeuft_bis = ?, gewarnt_am = NULL
+              WHERE space_id = ? AND ruht_seit IS NULL`,
+            [new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(), spaceId],
+          );
+        } catch {}
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, listed }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // ── POST /fsk/heartbeat — Lebenszeichen des Hauses (Frist 30 Tage) ─────────
   //
   // Hält eine per Hand gesetzte FSK-Freigabe (MANUAL_FSK_APPROVALS) am Leben.
@@ -33104,6 +33164,21 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Nur der eingetragene Gründer darf heartbeaten. Die seedete Zeile hat
       // gruender_id NULL → der erste gültige Heartbeat bindet sie.
       const storedGruenderId = rows[0].values[0][0];
+      // 3510as (CEO 3510by): the house's node with the house grant keeps the
+      // approval alive too — house upkeep, not the founder's personal sign of
+      // life. It only refreshes the stamp: it never binds or rewrites the
+      // founder of the row (a row nobody bound yet waits for the founder).
+      if (isNodeIdForm(String(gruender_id))) {
+        if (!storedGruenderId || !vollmachtKnoten(String(space_id), String(gruender_id))) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
+          return;
+        }
+        db.run(`UPDATE fsk_approved_spaces SET letzter_heartbeat = ? WHERE space_id = ?`, [new Date().toISOString(), space_id]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
       if (storedGruenderId && !gleichesGruenderKonto(storedGruenderId, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));

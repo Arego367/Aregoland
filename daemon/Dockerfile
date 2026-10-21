@@ -15,7 +15,7 @@ WORKDIR /home/node/app
 
 COPY --from=builder --chown=node:node /build/node_modules ./node_modules
 COPY --chown=node:node package.json ./
-COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js websocket-client.js storage.js s3-client.js handlers.js livekit-token.js livekit-room.js admission.js wishes.js wishes-socket.js wishes-crypto.js wishes-moderation.js public-page.js public-site.js chat-catchup.js load.js ./
+COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js websocket-client.js storage.js s3-client.js handlers.js livekit-token.js livekit-room.js admission.js wishes.js wishes-socket.js wishes-crypto.js wishes-moderation.js public-page.js public-site.js chat-catchup.js load.js upkeep.js ./
 # 3510al: the pairing with proof both ways reuses the Nest's code pieces.
 COPY --chown=node:node nest/account-crypto.js nest/account-pairing.js ./nest/
 
