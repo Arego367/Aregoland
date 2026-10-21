@@ -59,6 +59,7 @@ import {
   verifyRoleDelegation,
   type RoleDelegation,
 } from "@/app/lib/space-role-signature";
+import { founderSiblingPersona } from "@/app/lib/founder-signing";
 
 /**
  * Toleranz gegen Uhren-Versatz für einen Zeitstempel aus der ZUKUNFT — wie bei
@@ -206,10 +207,12 @@ export async function createSpaceDownloadSeal(args: {
   const del = args.delegation ?? null;
   // Eine mitgegebene Vollmacht muss auf MICH lauten, sonst verwirft sie jeder.
   if (del && del.delegate_device_id !== identity.deviceId) return null;
-  if (!del && identity.deviceId !== args.founderId) return null;
+  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
+  const viaSibling = !del && identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
+  if (!del && identity.deviceId !== args.founderId && !viaSibling) return null;
   const sealedAt = args.sealedAt ?? new Date().toISOString();
   if (!Number.isFinite(Date.parse(sealedAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -228,7 +231,7 @@ export async function createSpaceDownloadSeal(args: {
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,
@@ -405,12 +408,14 @@ export async function createSpaceDownloadEntitlement(args: {
   if ((await accountIdFromAccountKey(args.accountPublicKeyJwk)) !== args.accountId) return null;
   const del = args.delegation ?? null;
   if (del && del.delegate_device_id !== identity.deviceId) return null;
-  if (!del && identity.deviceId !== args.founderId) return null;
+  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
+  const viaSibling = !del && identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
+  if (!del && identity.deviceId !== args.founderId && !viaSibling) return null;
   const grantedAt = args.grantedAt ?? new Date().toISOString();
   if (!Number.isFinite(Date.parse(grantedAt))) return null;
   const expiresAt = args.expiresAt ?? null;
   if (expiresAt !== null && !Number.isFinite(Date.parse(expiresAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -429,7 +434,7 @@ export async function createSpaceDownloadEntitlement(args: {
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,

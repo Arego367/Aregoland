@@ -59,6 +59,7 @@ import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-ke
 
 import { verifyRoleGrant, type RoleGrant } from "@/app/lib/space-role-signature";
 import { findSpaceMember, memberRoleList, type CustomRole, type SpaceMember } from "@/app/lib/spaces-domain";
+import { founderSiblingPersona } from "@/app/lib/founder-signing";
 
 /**
  * Vom Gründer (oder einem dazu Berechtigten) unterschriebene Mitteilung „du bist
@@ -145,15 +146,18 @@ export async function createSpaceRemoval(args: {
   if (!args.spaceId || !args.removedDeviceId || !args.founderId) return null;
   // Der Gründer wird nicht hinausgeworfen — auch nicht von sich selbst.
   if (args.removedDeviceId === args.founderId) return null;
-  const isFounder = identity.deviceId === args.founderId;
+  // 3510aw: on the founder's other device I remove AS the founder device
+  // (founder-signing.ts) — no grant needed, as on the founder device.
+  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
+  const isFounder = identity.deviceId === args.founderId || !!viaSibling;
   if (!isFounder && !args.myGrant) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
     removed_device_id: args.removedDeviceId,
     founder_id: args.founderId,
-    remover_id: identity.deviceId,
+    remover_id: viaSibling ? args.founderId : identity.deviceId,
     removed_at: typeof args.now === "number" ? args.now : Date.now(),
   };
   const account_signature = await signWithAccountKey(spaceRemovalCanonical(base), identity.deviceId);
@@ -161,7 +165,7 @@ export async function createSpaceRemoval(args: {
   return {
     v: 1,
     ...base,
-    remover_identity_public_key_jwk: identity.publicKeyJwk,
+    remover_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     remover_account_key_jwk: accountKeyJwk,
     remover_account_key_cert: cert,
     account_signature,

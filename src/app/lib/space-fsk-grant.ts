@@ -48,6 +48,7 @@ import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/acc
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 
 import { FSK_LEVELS, fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
+import { founderSiblingPersona } from "@/app/lib/founder-signing";
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
@@ -157,10 +158,12 @@ export async function createSpaceFskGrant(args: {
   if (!args.spaceId || !args.founderId) return null;
   // Es gibt nur den Gründer-Pfad — bin ich es nicht, entstünde ein Nachweis, den
   // ohnehin jeder Empfänger verwirft (fail-closed statt wertlosem Papier).
-  if (identity.deviceId !== args.founderId) return null;
+  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
+  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
+  if (identity.deviceId !== args.founderId && !viaSibling) return null;
   const levels = canonicalFskLevels(args.levels);
   if (!levels) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const now = typeof args.issuedAt === "number" ? args.issuedAt : Date.now();
   const prev = typeof args.previousIssuedAt === "number" && Number.isFinite(args.previousIssuedAt)
@@ -173,7 +176,7 @@ export async function createSpaceFskGrant(args: {
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,

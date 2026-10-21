@@ -69,6 +69,7 @@ import {
   memberRoleList,
   type SpaceMember,
 } from "@/app/lib/spaces-domain";
+import { founderSiblingPersona, localFounderId } from "@/app/lib/founder-signing";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -191,7 +192,11 @@ export async function createRoleDelegation(args: {
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.delegateDeviceId || args.delegateDeviceId === identity.deviceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
+  const founderId = localFounderId(args.spaceId) || identity.deviceId;
+  const viaSibling = founderId !== identity.deviceId ? founderSiblingPersona(args.spaceId, founderId) : null;
+  if (founderId !== identity.deviceId && !viaSibling) return null;
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const issued_at = typeof args.now === "number" ? args.now : Date.now();
   const ttlDays = args.ttlDays && args.ttlDays > 0 ? args.ttlDays : DELEGATION_TTL_DAYS;
@@ -202,14 +207,14 @@ export async function createRoleDelegation(args: {
     capabilities,
     issued_at,
     expires_at: issued_at + ttlDays * DAY_MS,
-    founder_id: identity.deviceId,
+    founder_id: founderId,
   };
   const account_signature = await signWithAccountKey(roleDelegationCanonical(base), identity.deviceId);
   if (!account_signature) return null;
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,
@@ -574,7 +579,12 @@ export async function createRoleGrant(args: {
   // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
   // Grant, den ohnehin jeder Empfänger verwirft.
   if (del && del.delegate_device_id !== identity.deviceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  // 3510aw: without a delegation I sign as the founder — on the founder's
+  // other device AS the founder device (founder-signing.ts).
+  const founderId = del ? del.founder_id : (localFounderId(args.spaceId) || identity.deviceId);
+  const viaSibling = !del && founderId !== identity.deviceId ? founderSiblingPersona(args.spaceId, founderId) : null;
+  if (!del && founderId !== identity.deviceId && !viaSibling) return null;
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const granted_at = typeof args.now === "number" ? args.now : Date.now();
   const roles = sanitizeGrantRoles(args.roles);
@@ -583,7 +593,7 @@ export async function createRoleGrant(args: {
     target_device_id: args.targetDeviceId,
     roles,
     granted_at,
-    founder_id: del ? del.founder_id : identity.deviceId,
+    founder_id: founderId,
     ...(del ? { issuer_id: identity.deviceId } : {}),
   };
   const account_signature = await signWithAccountKey(roleGrantCanonical(base), identity.deviceId);
@@ -591,7 +601,7 @@ export async function createRoleGrant(args: {
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,

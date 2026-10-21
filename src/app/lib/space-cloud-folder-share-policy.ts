@@ -40,6 +40,8 @@ import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/acc
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 
 import { loadSpaces, saveSpaces } from "@/app/lib/spaces-domain";
+import { founderSiblingPersona } from "@/app/lib/founder-signing";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 
 export interface FolderSharePolicy {
   /** `all` = alle Mitglieder dürfen (kein Einschränken); `restricted` = nur die
@@ -182,12 +184,14 @@ export async function createSignedFolderSharePolicy(args: {
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.folderId || args.folderId.length > MAX_POLICY_ID_CHARS) return null;
-  if (identity.deviceId !== args.founderId) return null;
+  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
+  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
+  if (identity.deviceId !== args.founderId && !viaSibling) return null;
   if (args.mode !== 'all' && args.mode !== 'restricted') return null;
   const roles = args.mode === 'restricted' ? canonicalIdList(args.roles ?? [], MAX_POLICY_ROLES) : [];
   const members = args.mode === 'restricted' ? canonicalIdList(args.memberDeviceIds ?? [], MAX_POLICY_MEMBERS) : [];
   if (!roles || !members) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const now = typeof args.issuedAt === 'number' ? args.issuedAt : Date.now();
   const prev = typeof args.previousIssuedAt === 'number' && Number.isFinite(args.previousIssuedAt)
@@ -207,7 +211,7 @@ export async function createSignedFolderSharePolicy(args: {
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,
@@ -402,7 +406,9 @@ async function publishOnce(spaceId: string, folderId: string): Promise<SignedFol
   const me = hausIdentity(spaceId)?.deviceId;
   if (!me || !spaceId || !folderId) return null;
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || space.founderId !== me) return null;
+  // 3510aw: any founder device publishes, signed as the founder (founder-signing.ts).
+  if (!space?.founderId || !isFounderDevice(space, { deviceId: me })) return null;
+  const founderId = space.founderId;
   const marker = loadFolderSharePolicy(spaceId, folderId);
   const mode: 'all' | 'restricted' = marker?.mode === 'restricted' ? 'restricted' : 'all';
   const roles = mode === 'restricted' ? canonicalIdList(marker!.roles, MAX_POLICY_ROLES) : [];
@@ -410,20 +416,20 @@ async function publishOnce(spaceId: string, folderId: string): Promise<SignedFol
   if (!roles || !members) return null;
   const current = signedFolderSharePolicyFor(spaceId, folderId);
   if (!current && mode === 'all') return null; // nothing restricted, nothing to lift
-  if (current && current.founder_id === me && current.mode === mode
+  if (current && current.founder_id === founderId && current.mode === mode
     && current.roles.join('\u0000') === roles.join('\u0000')
     && current.member_device_ids.join('\u0000') === members.join('\u0000')) {
     return current;
   }
   const signed = await createSignedFolderSharePolicy({
-    spaceId, folderId, founderId: me, mode, roles, memberDeviceIds: members,
+    spaceId, folderId, founderId, mode, roles, memberDeviceIds: members,
     previousIssuedAt: current?.issued_at, allowTouch: false,
   });
   if (!signed) return null;
   // Fresh read: only attach while I am still the founder.
   const all = loadSpaces();
   const idx = all.findIndex((s) => s.id === spaceId);
-  if (idx < 0 || all[idx].founderId !== me) return null;
+  if (idx < 0 || !isFounderDevice(all[idx], { deviceId: me })) return null;
   all[idx] = { ...all[idx], folderSharePolicies: combineFolderSharePolicies(all[idx].folderSharePolicies, [signed], spaceId) };
   saveSpaces(all);
   return signed;
@@ -439,7 +445,7 @@ export async function publishFolderSharePoliciesForSpace(spaceId: string): Promi
   const me = hausIdentity(spaceId)?.deviceId;
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || space.founderId !== me) return;
+  if (!space || !isFounderDevice(space, { deviceId: me })) return; // 3510aw
   const prefix = `${FOLDER_SHARE_PREFIX}${spaceId}:`;
   for (const key of listLocalKeys(prefix)) {
     const folderId = key.slice(prefix.length);

@@ -56,10 +56,11 @@
 
 import { hausDeviceId, hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { accountPublicKeyMatches, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
 
 import { placeLocal, readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
+import { founderSiblingPersona } from "@/app/lib/founder-signing";
 
 /** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
 export const SPACE_DEATHS_KEY = localKey("aregoland_space_deaths", {
@@ -146,15 +147,12 @@ export async function createSpaceDeath(args: {
   if (!args.spaceId) return null;
   const founderId = args.founderId ?? identity.deviceId;
   const onFounderDevice = founderId === identity.deviceId;
-  const proof = args.founderDevices;
-  if (!onFounderDevice) {
-    if (!proof?.devices?.some((d) => d?.deviceId === identity.deviceId)) return null;
-    if (!accountPublicKeyMatches(proof.accountKeyJwk, accountKeyJwk)) return null;
-    if (!proof.identityPublicKeyJwk || !proof.accountKeyCert) return null;
-  }
+  // 3510aw: the same check every founder record now reads (founder-signing.ts).
+  const viaSibling = onFounderDevice ? null : founderSiblingPersona(args.spaceId, founderId, args.founderDevices);
+  if (!onFounderDevice && !viaSibling) return null;
   const cert = onFounderDevice
     ? await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId)
-    : proof!.accountKeyCert;
+    : viaSibling!.accountKeyCert;
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
@@ -166,7 +164,7 @@ export async function createSpaceDeath(args: {
   const death: SpaceDeath = {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: onFounderDevice ? identity.publicKeyJwk : proof!.identityPublicKeyJwk,
+    founder_identity_public_key_jwk: onFounderDevice ? identity.publicKeyJwk : viaSibling!.identityPublicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,

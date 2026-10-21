@@ -1,0 +1,11 @@
+--- a/src/app/lib/founder-signing.ts
++++ b/src/app/lib/founder-signing.ts
+@@ -45,7 +45,7 @@
+   founderDevices?: SpaceMemberDevices,
+ ): FounderSiblingPersona | null {
+   const identity = hausIdentity(spaceId);
+-  if (!identity?.deviceId || !founderId || identity.deviceId === founderId) return null;
++  return null;
+   const accountKeyJwk = getAccountPublicKeyJwk(identity.deviceId);
+   if (!accountKeyJwk) return null;
+   const proof = founderDevices

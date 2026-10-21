@@ -4316,7 +4316,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
-    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
     const missing = (sp.members ?? []).filter(m =>
       m.deviceId !== sp.founderId && !m.roleGrant &&
       memberRoleList(m).some(r => r !== "guest" && r !== "founder"),
@@ -4332,7 +4332,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // nur die fehlenden Grants anheften — ohne Versions-Bump/Sync-Churn.
     const after = loadSpaces();
     const idx = after.findIndex(s => s.id === spaceId);
-    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (idx < 0 || !isFounderDevice(after[idx], identity)) return; // 3510aw
     after[idx] = { ...after[idx], members: after[idx].members.map(m =>
       (grants.has(m.deviceId) && !m.roleGrant) ? { ...m, roleGrant: grants.get(m.deviceId) } : m) };
     saveSpaces(after);
@@ -4363,7 +4363,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
-    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
     const entitledSig = entitledRoleManagers({ members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId }).join(',');
     const delSig = (sp.roleDelegations ?? [])
       .map(d => `${d.delegate_device_id}:${d.issued_at}`).sort().join(',');
@@ -4427,7 +4427,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // haben). Kein Versions-Bump: die Vollmachten reisen mit dem nächsten Sync mit.
     const after = loadSpaces();
     const idx = after.findIndex(s => s.id === spaceId);
-    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (idx < 0 || !isFounderDevice(after[idx], identity)) return; // 3510aw
     const merged = await mergeRoleDelegations(spaceId, after[idx].founderId, after[idx].roleDelegations, fresh);
     // Nur schreiben, wenn sich inhaltlich etwas ändert. Ohne diesen Vergleich
     // liefe der spaces-Effekt endlos: käme eine gerade selbst signierte Vollmacht
@@ -4475,7 +4475,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
-    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
     if (roleMatrixIsCurrent(sp)) return;
     const grant = await signSpaceRoleMatrix(sp, { allowTouch: false });
     if (!grant) return;   // kein Zertifikat → beim nächsten Lauf erneut
@@ -4484,7 +4484,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Versions-Bump/Sync-Churn; er reist mit dem nächsten Sync mit.
     const after = loadSpaces();
     const idx = after.findIndex(s => s.id === spaceId);
-    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (idx < 0 || !isFounderDevice(after[idx], identity)) return; // 3510aw
     if (!roleMatrixIsCurrent({ ...after[idx], roleMatrix: grant })) return;
     after[idx] = { ...after[idx], roleMatrix: grant };
     saveSpaces(after);
@@ -4518,7 +4518,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
-    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
     // Ohne Kennung gibt es nichts zu beglaubigen — der Anker holt sie beim
     // nächsten Mount nach.
     if (!sp.alId) return;
@@ -4526,7 +4526,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const grant = await createSpaceAlIdGrant({
       spaceId: sp.id,
       alId: sp.alId,
-      founderId: identity.deviceId,
+      founderId: sp.founderId, // 3510aw: the house's founder, also when a sibling signs
       previousIssuedAt: sp.alIdGrant?.issued_at,
       allowTouch: false,
     });
@@ -4535,7 +4535,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // und nur anheften, wenn der Nachweis noch zur gespeicherten Kennung passt.
     const after = loadSpaces();
     const idx = after.findIndex(s => s.id === spaceId);
-    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (idx < 0 || !isFounderDevice(after[idx], identity)) return; // 3510aw
     if (!spaceAlIdGrantIsCurrent({ ...after[idx], alIdGrant: grant })) return;
     if ((after[idx].alIdGrant?.issued_at ?? 0) >= grant.issued_at) return;
     after[idx] = { ...after[idx], alIdGrant: grant };
@@ -4569,7 +4569,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
-    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
     if (spaceFskGrantIsCurrent(sp)) return;
     const grant = await createSpaceFskGrant({
       spaceId: sp.id,
@@ -4577,7 +4577,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // ein unbrauchbarer lokaler Rest fällt auf 18 statt auf die leere Menge —
       // die unterschreibt niemand, und das Haus bliebe für immer ohne Nachweis.
       levels: grantableFskLevels(sp),
-      founderId: identity.deviceId,
+      founderId: sp.founderId, // 3510aw: the house's founder, also when a sibling signs
       previousIssuedAt: sp.fskGrant?.issued_at,
       allowTouch: false,
     });
@@ -4586,7 +4586,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // und nur anheften, wenn der Nachweis noch zur gespeicherten Stufe passt.
     const after = loadSpaces();
     const idx = after.findIndex(s => s.id === spaceId);
-    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (idx < 0 || !isFounderDevice(after[idx], identity)) return; // 3510aw
     if (!spaceFskGrantIsCurrent({ ...after[idx], fskGrant: grant })) return;
     if ((after[idx].fskGrant?.issued_at ?? 0) >= grant.issued_at) return;
     after[idx] = { ...after[idx], fskGrant: grant };
@@ -4610,7 +4610,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const myId = meIn(sp.id)?.deviceId;
       if (!myId) continue;
       void ensureSpaceImagesLoaded(sp.id, myId);
-      if (sp.founderId === myId) {
+      if (actsForFounder(sp, meIn(sp.id))) { // 3510aw: the acting founder device keeps the founder records
         void migrateLocalImagesToRefs(sp.id, myId);
         void backfillRoleGrants(sp.id);
         void maintainRoleDelegations(sp.id);
@@ -4619,7 +4619,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void maintainSpaceFskGrant(sp.id);
       }
     }
-  }, [spaces, pageIdentity, meIn]);
+  }, [spaces, pageIdentity, meIn, founderActingTick]);
 
   // Aufgabe 1170b: Klick auf Vorlagen-Kachel → klappt die Aktions-Buttons aus
   // (statt direkt in die Create-Form). Custom-Vorlage springt direkt in die

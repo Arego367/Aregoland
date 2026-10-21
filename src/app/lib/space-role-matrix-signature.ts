@@ -61,6 +61,7 @@ import {
   verifyRoleDelegation,
   type RoleDelegation,
 } from "@/app/lib/space-role-signature";
+import { founderSiblingPersona } from "@/app/lib/founder-signing";
 
 /**
  * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT — wie beim
@@ -415,8 +416,10 @@ export async function createRoleMatrixGrant(args: {
   if (del && del.delegate_device_id !== identity.deviceId) return null;
   // Ohne Vollmacht ist der Gründer-Pfad der einzige — bin ich es nicht, gibt es
   // nichts zu signieren (fail-closed statt eines wertlosen Nachweises).
-  if (!del && identity.deviceId !== args.founderId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
+  const viaSibling = !del && identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
+  if (!del && identity.deviceId !== args.founderId && !viaSibling) return null;
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const updated_at = typeof args.updatedAt === "number" ? args.updatedAt : Date.now();
   const base = {
@@ -431,7 +434,7 @@ export async function createRoleMatrixGrant(args: {
   return {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,
