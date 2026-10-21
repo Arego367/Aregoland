@@ -172,6 +172,11 @@ class EnrichWakeupArgs {
 }
 
 @InvokeArg
+class WithdrawWakeupArgs {
+    var kind: String? = null
+}
+
+@InvokeArg
 class CallAudioModeArgs {
     var active: Boolean? = null
     var speaker: Boolean? = null
@@ -1414,6 +1419,22 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             } catch (t: Throwable) {
                 Log.w(TAG, "enrichWakeup failed", t)
             }
+        }
+        invoke.resolve()
+    }
+
+    /**
+     * 3495c: Nimmt die grobe Weck-Meldung des Typs zurück — die WebView hat den
+     * Inhalt gesehen und es gibt nichts zu melden (stummer Chat, Ruhezeit,
+     * Schalter aus). No-Op, wenn sie schon angereichert ist.
+     */
+    @Command
+    fun withdrawWakeup(invoke: Invoke) {
+        val args = invoke.parseArgs(WithdrawWakeupArgs::class.java)
+        try {
+            WakeupNotifier.withdraw(activity.applicationContext, args.kind)
+        } catch (t: Throwable) {
+            Log.w(TAG, "withdrawWakeup failed", t)
         }
         invoke.resolve()
     }

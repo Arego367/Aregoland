@@ -1,0 +1,10 @@
+--- a/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt
++++ b/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt
+@@ -178,7 +178,6 @@
+     fun withdraw(ctx: Context, kind: String?) {
+         val k = kind ?: return
+         val r = resolve(k) ?: return
+-        if (enrichedKinds.contains(k)) return
+         val sound = shownSound.remove(k) ?: return
+         withdrawnAt[k] = Pair(sound, System.currentTimeMillis())
+         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

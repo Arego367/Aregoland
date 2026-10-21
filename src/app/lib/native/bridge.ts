@@ -451,6 +451,22 @@ export function nativeEnrichWakeup(kind: string, title: string, body?: string, t
 }
 
 /**
+ * 3495c: Nimmt die grobe Weck-Meldung des Typs `kind` zurück („Neue Nachricht",
+ * gepostet, bevor die WebView wusste, welcher Chat es ist) — der Inhalt ist da
+ * und sie meldet sich nicht (stummer Chat, Ruhezeit, Schalter aus). Nicht für
+ * ein Doppel: der Weckruf kann einer anderen Nachricht gelten, deren Inhalt
+ * noch unterwegs ist. Die Hülle lässt eine schon angereicherte
+ * Meldung stehen (sie gehört zu einer echten Nachricht) und postet eine eben
+ * zurückgenommene wieder, wenn kurz danach doch etwas zu melden kommt. No-Op im
+ * Browser; eine ältere Hülle kennt den Befehl nicht, das wird geschluckt (P18).
+ */
+export function nativeWithdrawWakeup(kind: string): void {
+  if (!kind) return;
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('withdraw_wakeup', { kind }).catch(() => {});
+}
+
+/**
  * Meldet die aktiven Ruhezeit-Fenster an die native Hülle (Aufgabe 446f).
  * Die Hülle speichert sie und der FCM-Dienst unterdrückt die Nachrichten-
  * Benachrichtigung am gesperrten Gerät, solange ein Fenster läuft. Inhaltsfrei

@@ -232,6 +232,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn withdraw_wakeup(&self, _kind: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         Ok(())
     }

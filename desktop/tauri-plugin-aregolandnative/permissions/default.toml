@@ -46,6 +46,7 @@ permissions = [
     "allow-cancel-incoming-call-notification",
     "allow-notify-missed-call-caller",
     "allow-enrich-wakeup",
+    "allow-withdraw-wakeup",
     "allow-drain-pending-call-events",
     "allow-ack-notification-target",
     "allow-register-listener",

@@ -109,6 +109,22 @@ object WakeupNotifier {
     private val shownSound = java.util.Collections.synchronizedMap(HashMap<String, Boolean>())
 
     /**
+     * 3495c: Typen, deren Meldung schon den lokal aufgelösten Inhalt trägt
+     * ([enrich]). Eine solche Meldung gehört zu einer echten Nachricht und wird
+     * von [withdraw] nie zurückgenommen.
+     */
+    private val enrichedKinds = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * 3495c: zurückgenommene grobe Meldungen — Typ → (Ton, wann). Eine Meldung
+     * je Typ deckt mehrere Weckrufe: ging die stumme Gruppe zuerst ein und kommt
+     * danach die echte Nachricht, darf [enrich] sie wieder posten, statt still
+     * auszufallen. Nur [WITHDRAWN_REVIVE_MS] lang; danach ist der Weckruf vorbei.
+     */
+    private val withdrawnAt = java.util.Collections.synchronizedMap(HashMap<String, Pair<Boolean, Long>>())
+    private const val WITHDRAWN_REVIVE_MS = 2 * 60_000L
+
+    /**
      * Feste Notification-ID der TEST-Meldung. Eigener Platz neben den Typ-IDs
      * (0x7460–0x746A), damit ein Test nie eine echte Meldung überschreibt — und
      * damit ein zweiter Test den ersten ersetzt statt zu stapeln.
@@ -148,6 +164,25 @@ object WakeupNotifier {
         val text = NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
         shownSound[k] = withSound
+        enrichedKinds.remove(k)
+        withdrawnAt.remove(k)
+    }
+
+    /**
+     * 3495c: Die grobe Meldung des Typs zurücknehmen — die geweckte WebView hat
+     * den Inhalt gesehen und es gibt nichts zu melden (Chat stummgeschaltet,
+     * Ruhezeit, Schalter aus). No-Op, sobald die Meldung angereichert ist:
+     * dann steht sie für eine echte Nachricht. Der Server kann das nicht
+     * entscheiden — er kennt weder Chat noch Stummschaltung (S2).
+     */
+    fun withdraw(ctx: Context, kind: String?) {
+        val k = kind ?: return
+        val r = resolve(k) ?: return
+        if (enrichedKinds.contains(k)) return
+        val sound = shownSound.remove(k) ?: return
+        withdrawnAt[k] = Pair(sound, System.currentTimeMillis())
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(r.notificationId)
     }
 
     /**
@@ -270,8 +305,15 @@ object WakeupNotifier {
     fun enrich(ctx: Context, kind: String?, title: String?, body: String?, target: String?) {
         val k = kind ?: return
         val r = resolve(k) ?: return
-        if (!shownSound.containsKey(k)) return
+        if (!shownSound.containsKey(k)) {
+            // 3495c: eben zurückgenommen, und jetzt kam doch etwas zu Meldendes
+            // desselben Weckrufs — wieder posten (still: der Ton lief schon).
+            val back = withdrawnAt.remove(k) ?: return
+            if (System.currentTimeMillis() - back.second > WITHDRAWN_REVIVE_MS) return
+            shownSound[k] = back.first
+        }
         val withSound = shownSound[k] ?: false
+        enrichedKinds.add(k)
         val safeTitle = title?.takeIf { it.isNotBlank() } ?: NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(
             ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() },

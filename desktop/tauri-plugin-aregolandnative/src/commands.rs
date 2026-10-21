@@ -392,6 +392,14 @@ pub(crate) fn enrich_wakeup<R: Runtime>(
     app.aregolandnative().enrich_wakeup(kind, title, body, target)
 }
 
+/// 3495c: Nimmt die grobe Weck-Meldung des Typs `kind` zurück — die WebView hat
+/// den Inhalt gesehen und es gibt nichts zu melden (stummer Chat, Ruhezeit,
+/// Schalter aus). No-Op, sobald die Meldung angereichert ist.
+#[tauri::command]
+pub(crate) fn withdraw_wakeup<R: Runtime>(app: AppHandle<R>, kind: String) -> Result<()> {
+    app.aregolandnative().withdraw_wakeup(kind)
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

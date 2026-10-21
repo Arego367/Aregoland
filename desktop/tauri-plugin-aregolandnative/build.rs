@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "cancel_incoming_call_notification",
     "notify_missed_call_caller",
     "enrich_wakeup",
+    "withdraw_wakeup",
     "drain_pending_call_events",
     "ack_notification_target",
     "register_listener",

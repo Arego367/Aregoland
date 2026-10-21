@@ -246,7 +246,7 @@ import {
   hasLocalRowFor,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup, nativeWithdrawWakeup } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 // 905a: Anruf-Weckrufe tragen die Raum-ID nur noch als Zufalls-Kennung.
@@ -913,6 +913,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // deren Tap NIE in seinen Chat führen konnte — die Stufe schaltete
             // still die Navigation mit ab. Bei „none" bleiben Titel/Text nun
             // generisch, nur das Ziel wird nachgereicht.
+            // 3495c: muted chat (or quiet time, switch off) — the coarse
+            // „Neue Nachricht" the shell posted before it knew the chat goes.
+            if (!decision.show && !appIsVisible()) nativeWithdrawWakeup(isFileMsg ? 'file' : 'message');
             if (decision.show && !appIsVisible()) {
               // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
               // hat — also führt der Tap direkt in diesen Chat statt nur auf die
@@ -3850,6 +3853,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Titel/Text bleiben bei „none" generisch (groupNotifTitle/-Body sind
           // dann schon die generischen), das Sprung-Ziel wird trotzdem
           // nachgereicht, sonst führte der Tap nie in die Gruppe.
+          // 3495c: a muted group — the coarse notice the shell posted goes.
+          if (!groupDecision.show && !appIsVisible()) nativeWithdrawWakeup(groupIsFile ? 'file' : 'message');
           if (groupDecision.show && !appIsVisible()) {
             nativeEnrichWakeup(
               groupIsFile ? 'file' : 'message',

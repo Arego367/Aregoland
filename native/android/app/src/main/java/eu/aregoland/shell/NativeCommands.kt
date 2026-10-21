@@ -415,6 +415,13 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 }
                 call.resolve()
             }
+            // 3495c: the coarse wake notice of this kind goes — the WebView saw
+            // the content and there is nothing to tell (muted chat, quiet time,
+            // switch off). No-op once it is enriched.
+            "withdraw_wakeup" -> {
+                try { WakeupNotifier.withdraw(ctx, call.optStr("kind")) } catch (t: Throwable) { Log.w(TAG, "withdrawWakeup failed", t) }
+                call.resolve()
+            }
             "notify_call_screen_visible" -> { notifyCallScreenVisible(call.optBool("video") ?: false); call.resolve() }
             "notify_call_ended" -> {
                 CallForegroundService.stop(ctx)
