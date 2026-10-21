@@ -1,0 +1,11 @@
+--- a/src/app/lib/own-house-mirror.ts
++++ b/src/app/lib/own-house-mirror.ts
+@@ -385,7 +385,7 @@
+     pot: POT_OWN_HOUSE,
+     idOf: (i) => i.id,
+     updatedAtOf: (i) => i.updatedAt ?? "",
+-    applyUpsert: (item) => applyOwnHouseItem(item),
++    applyUpsert: () => false,
+     // A house leaves the list by a leave, a removal or its end — each carries
+     // its own notice. A bare removal of the entry says nothing.
+     applyRemove: () => false,
