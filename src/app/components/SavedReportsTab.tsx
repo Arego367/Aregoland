@@ -446,7 +446,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
               <Trash2 size={18} aria-hidden="true" />
               {t("help.reportDelete")}
             </Button>
-            <Button variant="ghost" block onClick={onBack}>
+            <Button data-device-back variant="ghost" block onClick={onBack}>
               <ArrowLeft size={18} aria-hidden="true" />
               {t("common.back")}
             </Button>
@@ -658,7 +658,7 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
               {sent ? t("help.reportAmendSend") : t("help.reportAmendSave")}
             </Button>
             <InlineError>{refusal}</InlineError>
-            <Button variant="ghost" block onClick={onBack} disabled={busy}>
+            <Button data-device-back variant="ghost" block onClick={onBack} disabled={busy}>
               <ArrowLeft size={18} aria-hidden="true" />
               {t("common.back")}
             </Button>

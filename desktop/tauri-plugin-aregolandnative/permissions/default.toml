@@ -50,6 +50,7 @@ permissions = [
     "allow-clear-read-wakeup",
     "allow-drain-pending-call-events",
     "allow-ack-notification-target",
+    "allow-leave-app",
     "allow-register-listener",
     "allow-remove-listener",
     "allow-set-call-audio-mode",

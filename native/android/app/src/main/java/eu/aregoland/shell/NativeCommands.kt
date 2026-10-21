@@ -452,6 +452,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 synchronized(callEventLock) { if (tid == notificationTargetSeq) pendingNotificationTarget = null }
                 call.resolve()
             }
+            "leave_app" -> { activity.runOnUiThread { activity.leaveApp() }; call.resolve() }
             "set_call_audio_mode" -> { CallAudioRouter.setMode(ctx, call.bool("active"), call.bool("speaker")); call.resolve() }
 
             "register_listener" -> { events.registerChannel(call.str("event"), call.str("handler")); call.resolve() }

@@ -149,6 +149,7 @@ import { type MenschenEntry } from "@/app/lib/menschen";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
 import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
 import { chatBackTarget, chatOriginOnOpen, type ChatOrigin } from "@/app/lib/chat-back";
+import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -593,6 +594,19 @@ export default function App() {
   useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
   const currentScreenRef = useRef(currentScreen);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
+
+  // 3529: Android device back. The router presses the visible back arrow; a
+  // screen without one goes to the start page, and only the start page lets
+  // the app leave.
+  useEffect(() => {
+    installDeviceBack();
+    setDeviceBackFallback(() => {
+      if (currentScreenRef.current === "dashboard") return false;
+      setCurrentScreen("dashboard");
+      return true;
+    });
+    return () => setDeviceBackFallback(null);
+  }, []);
 
   // 1703z: Die App schreibt ihren Ort an die Wurzel des Dokuments. Ein
   // Attribut, kein Element — ein zusätzlicher Knoten säße im Layout und wäre

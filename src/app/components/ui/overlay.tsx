@@ -378,6 +378,15 @@ function handleOverlayKey(event: KeyboardEvent): void {
 }
 
 /**
+ * 3529: die oberste bedienbare Ebene für die Android-Zurück-Taste — ihr Kasten
+ * und ihr Esc-Ausgang (`null` = kein Ausgang, die Taste bleibt hier stehen).
+ */
+export function topOverlayForBack(): { container: HTMLElement | null; escape: (() => void) | null } | null {
+  const top = topLayer();
+  return top ? { container: top.container(), escape: top.escape() } : null;
+}
+
+/**
  * Meldet eine Überlagerung als oberste Ebene an, solange sie offen ist.
  *
  * `container` und `onEscape` werden erst beim Tastendruck gelesen — die Ebene

@@ -859,6 +859,15 @@ export function nativeAckNotificationTarget(tid: number): void {
   void invokeNativePlugin<void>('ack_notification_target', { tid }).catch(() => {});
 }
 
+/**
+ * 3529: the device back found no level left — the app goes to the background
+ * as Android's own back would. No-op outside an Android shell.
+ */
+export function nativeLeaveApp(): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('leave_app').catch(() => {});
+}
+
 // ── Anruf-Ton-Routing (Aufgabe 504o) ─────────────────────────────────────────
 
 /**

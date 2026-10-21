@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-back.ts
++++ b/src/app/lib/device-back.ts
+@@ -48,7 +48,7 @@
+ /** The innermost visible back arrow in `root`, leaving out arrows of scopes inside it. */
+ function backIn(root: Element): HTMLElement | null {
+   const all = Array.from(root.querySelectorAll<HTMLElement>(BACK_SELECTOR));
+-  for (let i = all.length - 1; i >= 0; i--) {
++  for (let i = 0; i < all.length; i++) { // mutant 3529a: the head's arrow wins over the sub-view's
+     const el = all[i];
+     const scope = el.parentElement?.closest(SCOPE_SELECTOR) ?? null;
+     if (scope && scope !== root && root.contains(scope)) continue;

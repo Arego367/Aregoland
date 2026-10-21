@@ -12,6 +12,8 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -98,6 +100,10 @@ class MainActivity : Activity() {
         shellWebView = view
         bridge = ipc
         native = nativeCommands
+        // 3529: the device back goes to the page first. A callback, not
+        // onBackPressed: with targetSdk 36 the system no longer calls that
+        // (the manifest opts in for Android 13–15 as well).
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backToPage)
         // 3378: the WebView sits in a frame so the native first frame (BootCover)
         // can lie over it until the page has drawn.
         val frame = FrameLayout(this)
@@ -137,13 +143,32 @@ class MainActivity : Activity() {
         outState.putString(STATE_WORLD, world.wire)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    /**
+     * 3529: the device back follows the in-app back. The app keeps no browser
+     * history, so the page decides (`__aregolandDeviceBack`, device-back.ts): it
+     * presses the visible back arrow and answers true, or answers false on its
+     * start page — then the app leaves as Android's own back would leave it. A
+     * page that has not loaded yet answers nothing, which is false as well.
+     */
+    private val backToPage = OnBackInvokedCallback {
         val view = shellWebView
-        if (view != null && view.canGoBack()) view.goBack() else super.onBackPressed()
+        if (view == null) {
+            leaveApp()
+            return@OnBackInvokedCallback
+        }
+        view.evaluateJavascript(DEVICE_BACK_JS) { answer ->
+            if (answer != "true") leaveApp()
+        }
+    }
+
+    /** Also `leave_app` (NativeCommands) — the same way out for a page that asks. */
+    fun leaveApp() {
+        if (isFinishing) return
+        if (isTaskRoot) moveTaskToBack(true) else finish()
     }
 
     override fun onDestroy() {
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToPage)
         native?.stop()
         shellWebView?.destroy()
         shellWebView = null
@@ -346,5 +371,7 @@ class MainActivity : Activity() {
         private const val FILE_CHOOSER_REQUEST = 1
         private const val FIRST_PERMISSION_REQUEST = 100
         private const val STATE_WORLD = "aregoland.world"
+        private const val DEVICE_BACK_JS =
+            "(function(){try{return window.__aregolandDeviceBack ? window.__aregolandDeviceBack() === true : false;}catch(e){return false;}})()"
     }
 }

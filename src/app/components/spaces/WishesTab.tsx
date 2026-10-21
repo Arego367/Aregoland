@@ -329,7 +329,7 @@ function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, dat
   const menuLabel = (text: string) => t("spaces.wishes.moreAbout", { text: text.slice(0, 40) });
   return (
     <div className="space-y-3">
-      <Button variant="ghost" onClick={onBack}>
+      <Button data-device-back variant="ghost" onClick={onBack}>
         <ArrowLeft size={16} className="rtl-mirror" aria-hidden="true" /> {t("spaces.wishes.backToList")}
       </Button>
       <article className="rounded-xl border border-line bg-surface p-3">

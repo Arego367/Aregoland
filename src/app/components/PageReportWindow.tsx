@@ -163,6 +163,7 @@ export default function PageReportWindow({ data, seenAt, slug, houseName, bereic
           type="button"
           onClick={zurueck}
           aria-label="Zurück"
+          data-device-back
           className="w-11 h-11 rounded-full flex items-center justify-center text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />

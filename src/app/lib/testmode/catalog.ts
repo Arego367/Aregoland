@@ -1165,6 +1165,57 @@ function contrastRatio(a: readonly number[], b: readonly number[]): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/**
+ * 3529: the Android device back follows the in-app back. The shell hands the
+ * press to `window.__aregolandDeviceBack`; this runs that same router in this
+ * device's bundle against a probe surface laid over everything: with a back
+ * arrow it presses the arrow and keeps the press, without one it answers false
+ * (the app leaves). The key press itself is the checklist's part.
+ */
+const deviceBack: Scenario = {
+  id: 'connection.device-back',
+  category: 'connection',
+  needs: [],
+  sections: ['0.91'],
+  steps: ['router', 'arrow', 'leave'],
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const router = await ctx.step('router', async () => {
+      const fn = window.__aregolandDeviceBack;
+      if (typeof fn !== 'function') throw new Error('window.__aregolandDeviceBack is not installed');
+      return fn;
+    });
+    const probe = (withArrow: boolean) => {
+      const surface = document.createElement('div');
+      surface.className = 'inset-visible';
+      surface.style.zIndex = '2147483000';
+      let pressed = false;
+      if (withArrow) {
+        const arrow = document.createElement('button');
+        arrow.setAttribute('data-device-back', '');
+        arrow.textContent = '←';
+        arrow.addEventListener('click', () => { pressed = true; });
+        surface.appendChild(arrow);
+      }
+      document.body.appendChild(surface);
+      try {
+        return { answer: router(), pressed };
+      } finally {
+        surface.remove();
+      }
+    };
+    await ctx.step('arrow', async () => {
+      const r = probe(true);
+      if (!r.pressed) throw new Error('the router did not press the back arrow (is a dialog open?)');
+      if (r.answer !== true) throw new Error(`the router pressed the arrow but answered ${String(r.answer)} — the app would leave`);
+    });
+    await ctx.step('leave', async () => {
+      const r = probe(false);
+      if (r.answer !== false) throw new Error(`a surface without a way back answered ${String(r.answer)} — the app would never leave`);
+    });
+  },
+};
+
 const accentPainted: Scenario = {
   id: 'connection.accent-painted',
   category: 'connection',
@@ -1780,6 +1831,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   rootNodePage,
   nodePairingCode,
   accentPainted,
+  deviceBack,
   nativeStore,
   nativeHandover,
   hardwareKey,

@@ -1666,6 +1666,7 @@ export default function SpaceCloudTab({
               type="button"
               onClick={() => setShowTrash(false)}
               aria-label={t('common.back')}
+              data-device-back
               className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-fg/10 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
             >
               <ArrowLeft className="rtl-mirror" size={16} aria-hidden="true" />

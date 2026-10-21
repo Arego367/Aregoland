@@ -154,7 +154,7 @@ export function ReportsView({ space, say }: { space: Space; say: (r: WishWriteRe
     };
     return (
       <div className="space-y-3">
-        <Button variant="ghost" onClick={() => setOpenId(null)}>
+        <Button data-device-back variant="ghost" onClick={() => setOpenId(null)}>
           <ArrowLeft size={16} className="rtl-mirror" aria-hidden="true" /> {t("spaces.wishes.tabReports")}
         </Button>
         <div className="rounded-xl border border-dashed border-line-strong bg-surface p-3">

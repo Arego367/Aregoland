@@ -123,7 +123,7 @@ export default function LockEmergencyPanel({ onBack }: { onBack: () => void }) {
       {/* Der Rückweg steht AUSSERHALB des rollenden Bereichs: er muss sichtbar
           sein, egal wie weit jemand nach unten gerollt ist. */}
       <div className="p-5 pt-4 border-t border-line shrink-0">
-        <Button variant="secondary" onClick={onBack} block>
+        <Button data-device-back variant="secondary" onClick={onBack} block>
           <ArrowLeft size={18} aria-hidden="true" />
           <span>{t("lockEmergency.back")}</span>
         </Button>

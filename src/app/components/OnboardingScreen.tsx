@@ -964,7 +964,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           {/* ── Weg 2: Vorhandenes Konto hinzufügen ── */}
           {mode === "device" && (
             <div className="space-y-4">
-              <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")}>
+              <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")} data-device-back>
                 <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
                 {t("onboarding.backToChoice")}
               </Button>
@@ -1131,7 +1131,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   anlegen" wählt, legt ein zweites Konto über das eben
                   zurückgeholte. Darum weg damit, sobald es losgeht. */}
               {recoverState === "form" && (
-                <Button variant="ghost" size="sm" onClick={goBackToDevice} aria-label={t("common.back")}>
+                <Button variant="ghost" size="sm" onClick={goBackToDevice} aria-label={t("common.back")} data-device-back>
                   <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
                   {t("common.back")}
                 </Button>
@@ -1264,6 +1264,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
               type="button"
               onClick={() => setOpenDoc(null)}
               aria-label={t("common.back")}
+              data-device-back
               className="p-2 rounded-full bg-fg/20 text-fg min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />

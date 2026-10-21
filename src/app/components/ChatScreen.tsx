@@ -2795,7 +2795,7 @@ export default function ChatScreen({
             className="absolute inset-0 z-30 bg-background flex flex-col"
           >
             <div className="px-4 py-3 flex items-center gap-3 border-b border-line">
-              <button onClick={() => setShowMarked(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
+              <button data-device-back onClick={() => setShowMarked(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
                 <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
               </button>
               <h3 className="text-base font-bold text-fg">{t('chat.menu.marked')}</h3>
@@ -2833,7 +2833,7 @@ export default function ChatScreen({
             className="absolute inset-0 z-30 bg-background flex flex-col"
           >
             <div className="px-4 py-3 flex items-center gap-3 border-b border-line">
-              <button onClick={() => setShowMediaGallery(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
+              <button data-device-back onClick={() => setShowMediaGallery(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
                 <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
               </button>
               <h3 className="text-base font-bold text-fg">{t('chat.media.title')}</h3>
@@ -3703,6 +3703,7 @@ export default function ChatScreen({
             className="inset-visible z-50 bg-black flex flex-col items-center justify-center"
           >
             <button
+              data-device-back
               onClick={closeCamera}
               className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t("common.close")}
@@ -3740,6 +3741,7 @@ export default function ChatScreen({
             onClick={() => setPreviewImage(null)}
           >
             <button
+              data-device-back
               onClick={() => setPreviewImage(null)}
               className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t("common.close")}

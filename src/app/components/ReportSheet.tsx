@@ -359,7 +359,7 @@ export default function ReportSheet(props: ReportSheetProps) {
       ) : view === "settings" ? (
         <>
           <header className="shrink-0 px-3 pt-3 pb-3 border-b border-line flex items-center gap-2">
-            <Button variant="ghost" size="icon" onClick={closeSettings} className="text-fg-muted" aria-label={t("common.back")}>
+            <Button data-device-back variant="ghost" size="icon" onClick={closeSettings} className="text-fg-muted" aria-label={t("common.back")}>
               <ArrowLeft size={20} aria-hidden="true" className="rtl-mirror" />
             </Button>
             <DialogTitle className="text-base font-bold text-fg">{t("chat.report.settings")}</DialogTitle>

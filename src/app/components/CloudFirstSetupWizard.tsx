@@ -215,6 +215,7 @@ export function CloudFirstSetupWizard({
                 type="button"
                 onClick={() => setStep('pick')}
                 aria-label={t('common.back')}
+                data-device-back
                 className="flex items-center gap-1 text-sm text-fg-muted hover:text-fg mb-3 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded px-2 py-1 min-h-[44px]"
               >
                 <ChevronLeft className="rtl-mirror" size={16} aria-hidden="true" />

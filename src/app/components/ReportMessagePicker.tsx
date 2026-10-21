@@ -58,7 +58,7 @@ export default function ReportMessagePicker({ messages, reportedId, chosen, mark
   return (
     <div className="fixed inset-0 z-50 bg-background text-fg flex flex-col" role="dialog" aria-modal="true" aria-label={t("chat.report.pickMore")}>
       <header className="shrink-0 px-3 pt-[calc(0.75rem_+_env(safe-area-inset-top))] pb-2 border-b border-line flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={onCancel} className="text-fg-muted" aria-label={t("common.cancel")}>
+        <Button data-device-back variant="ghost" size="icon" onClick={onCancel} className="text-fg-muted" aria-label={t("common.cancel")}>
           <X size={20} aria-hidden="true" />
         </Button>
         <p className="flex-1 text-base font-bold" aria-live="polite">{t("chat.report.pickCount", { count })}</p>

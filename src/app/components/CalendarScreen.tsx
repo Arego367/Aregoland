@@ -5791,6 +5791,7 @@ function WithdrawnEventModal({ echo, onClose }: { echo: ShownEcho<EventEcho>; on
       exit={{ opacity: 0 }}
       className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
       onClick={onClose}
+      data-device-back
     >
       <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
@@ -5896,6 +5897,7 @@ export function EventDetailModal({
       exit={{ opacity: 0 }}
       className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
       onClick={onClose}
+      data-device-back
     >
       <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
@@ -6260,7 +6262,7 @@ function ConflictModal({
               ? t('calendar.altInboxTitle')
               : t('calendar.conflictModalTitle')}
           </h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={18} aria-hidden="true" /></Button>
+          <Button data-device-back variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={18} aria-hidden="true" /></Button>
         </div>
 
         {altProposals.length > 0 && (
@@ -6490,7 +6492,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
       >
         <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>
           <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.title')}</h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg">
+          <Button data-device-back variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg">
             <X size={18} aria-hidden="true" />
           </Button>
         </div>
@@ -6597,7 +6599,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
       >
         <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>
           <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.inboxTitle')}</h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg">
+          <Button data-device-back variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg">
             <X size={18} aria-hidden="true" />
           </Button>
         </div>

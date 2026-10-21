@@ -344,6 +344,7 @@ export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Prop
           <Button
             variant="ghost"
             onClick={closeRecovery}
+            data-device-back
             block
             className="mt-2"
           >

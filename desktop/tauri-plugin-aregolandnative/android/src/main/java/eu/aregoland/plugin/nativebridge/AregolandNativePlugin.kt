@@ -1718,6 +1718,18 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
+     * 3529: the device back on the start page. The page keeps the back press
+     * (`onBackButtonPress`, device-back.ts) and asks for this only when it has
+     * no level left to go back to — the app goes to the background as
+     * Android's own back leaves a root activity, nothing is closed.
+     */
+    @Command
+    fun leaveApp(invoke: Invoke) {
+        activity.runOnUiThread { activity.moveTaskToBack(true) }
+        invoke.resolve()
+    }
+
+    /**
      * @param replayed false = this delivery belongs to the tap itself, true = it
      *   comes out of the buffer because a frontend reported ready again. The
      *   probe writes it down; without the distinction both looked the same in

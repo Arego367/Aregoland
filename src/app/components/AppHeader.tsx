@@ -265,6 +265,7 @@ export default function AppHeader({
             size="icon"
             onClick={onBack}
             aria-label={t("common.back")}
+            data-device-back
             className="-ms-2"
           >
             {/* Die Aufschrift-Farbe sitzt am SYMBOL, nicht am Knopf. Am Knopf

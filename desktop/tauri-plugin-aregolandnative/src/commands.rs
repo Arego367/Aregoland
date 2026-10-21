@@ -423,6 +423,13 @@ pub(crate) fn ack_notification_target<R: Runtime>(app: AppHandle<R>, tid: f64) -
     app.aregolandnative().ack_notification_target(tid)
 }
 
+/// 3529: The Android device back on the start page — the app goes to the
+/// background as Android's own back would (moveTaskToBack). Desktop -> no-op.
+#[tauri::command]
+pub(crate) fn leave_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().leave_app()
+}
+
 /// Setzt das Anruf-Ton-Routing über den nativen AudioManager (Aufgabe 504o):
 /// `active=true` → Telefonat-Modus + Route auf Ohr-Hörer (`speaker=false`) bzw.
 /// Lautsprecher (`speaker=true`); `active=false` → zurück auf Normal + Route frei.
