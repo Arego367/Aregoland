@@ -589,6 +589,10 @@ export default function DayView({
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
+    // Support #99: the store and the sync from the other devices signal under
+    // this name — without it an appointment that arrived while Alltag stood
+    // open showed only after leaving and reopening the view.
+    window.addEventListener("aregoland-calendar-events-changed", refresh);
     // Geburtstage vom anderen Gerät (calendar-sync.ts) feuern ein eigenes Ereignis.
     window.addEventListener("aregoland-calendar-birthdays-changed", refresh);
     window.addEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
@@ -614,6 +618,7 @@ export default function DayView({
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
+      window.removeEventListener("aregoland-calendar-events-changed", refresh);
       window.removeEventListener("aregoland-calendar-birthdays-changed", refresh);
       window.removeEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
       window.removeEventListener("aregoland-calendar-block-types-changed", refreshBlocks);

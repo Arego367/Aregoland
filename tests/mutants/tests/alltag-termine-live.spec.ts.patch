@@ -1,0 +1,11 @@
+--- a/src/app/components/DayView.tsx
++++ b/src/app/components/DayView.tsx
+@@ -592,7 +592,7 @@
+     // Support #99: the store and the sync from the other devices signal under
+     // this name — without it an appointment that arrived while Alltag stood
+     // open showed only after leaving and reopening the view.
+-    window.addEventListener("aregoland-calendar-events-changed", refresh);
++    /* mutant 3504: Alltag ignores the store/sync signal */
+     // Geburtstage vom anderen Gerät (calendar-sync.ts) feuern ein eigenes Ereignis.
+     window.addEventListener("aregoland-calendar-birthdays-changed", refresh);
+     window.addEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);

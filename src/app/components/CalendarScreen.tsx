@@ -17,6 +17,7 @@ import {
   type PaletteTone,
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
+import { useToday } from "@/app/hooks/use-today";
 import { useTranslation } from "@/i18n/react";
 import { formatIsoDateIn } from "@/app/lib/date-field-format";
 import {
@@ -1432,6 +1433,17 @@ export default function CalendarScreen({
   const [daysAnchor, setDaysAnchor] = useState<Date | null>(null); // null = rolling from today
   // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
   const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
+  // Support #99: the view stays mounted while the app sleeps. A view that stood
+  // on today moves on with the day — the one the person paged to stays put.
+  const today = useToday();
+  const lastToday = useRef(today);
+  useEffect(() => {
+    const before = lastToday.current;
+    if (before === today) return;
+    lastToday.current = today;
+    setAlltagDay((d) => (d === before ? today : d));
+    setSelectedDate((d) => (toDateStr(d) === before ? parseDate(today) : d));
+  }, [today]);
   const [showForm, setShowForm] = useState(false);
   // Forgejo #53 — Plus-Dropdown „Aufgaben"/„Listen" und die jeweiligen Stifte
   // öffnen die Erstellungs-Maske jetzt DIREKT (kein add-only Zwischen-Sheet mehr,
