@@ -256,3 +256,17 @@ test('1490bv: with „Meine mitgeben“ the share sheet offers the moment\'s tag
     return mine ? JSON.stringify(mine.tags ?? null) : 'none';
   })).toBe('["Kegeln"]');
 });
+
+test('3525: an open moment closes with the X at the start of its header', async ({ page }) => {
+  await oeffne(page, 'size', false);
+  await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
+  const view = page.getByRole('dialog');
+  const close = view.getByRole('button', { name: 'Schließen', exact: true });
+  await expect(close).toBeVisible();
+  // Top left: the X stands before the author's name in the header row.
+  const xBox = (await close.boundingBox())!;
+  const nameBox = (await view.getByRole('heading', { name: 'Ben' }).boundingBox())!;
+  expect(xBox.x).toBeLessThan(nameBox.x);
+  await close.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

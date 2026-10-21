@@ -2753,6 +2753,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           // comment, revoking and moderating would all go out — they are gone.
           // 3347g: likewise a profile's group whose keys are not here.
           const momentGroupEnded = !!live.groupId && (endedGroupIds.has(live.groupId) || !meInGroup(live.groupId));
+          // 3525: the X top-left closes the open moment — feed and window
+          // „Alle Momente" open this same sheet, so both carry it.
+          const momentCloseButton = (
+            <button
+              type="button"
+              onClick={() => setMomentView(null)}
+              aria-label={t("common.close")}
+              data-moment-close
+              className="shrink-0 min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          );
           // Vom Gründer entfernt (1323): der Verfasser behält die Stelle, sieht
           // aber nur noch WER — der Grund bleibt beim Gründer (P11). Kein Herz,
           // keine Kommentare, kein Zurückziehen; nur das eigene Wegräumen.
@@ -2790,6 +2803,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           return (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
+              {momentCloseButton}
               <InitialBubble name={momentAuthorLabel(live.authorDeviceId, live.authorName)} tone={toneForId(live.authorDeviceId)} />
               <div className="min-w-0">
                 <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
