@@ -98,5 +98,25 @@ const b = renderToStaticMarkup(React.createElement(FormattedText, { text: "`x`",
 ok(a !== b, "reader und compact liefern verschiedene Dichte");
 ok(/px-1\.5/.test(a) && /px-1[^.]/.test(b), "jede Dichte nutzt ihre eigenen Abstände");
 
+// 7. 3400da — der Kern für die Haus-Seite: Kasten im NoticeBox-Aussehen, ohne
+//    den Wortschatz-Apparat (0.39: das öffentliche Bündel bricht sonst ab).
+{
+  const { default: FormattedTextCore } = await import("../src/app/components/FormattedTextCore.tsx");
+  const { readFileSync } = await import("node:fs");
+  const env = { labels: { codeBlock: "C", table: "T" }, renderLink: (_h, c, k) => React.createElement("span", { key: k }, c) };
+  const haus = { boxes: true, keepBreaks: true, links: false };
+  const k = renderToStaticMarkup(React.createElement(FormattedTextCore, {
+    text: "> [rot] **Achtung** heute zu\n\n> [haus] *Willkommen*", parse: haus, env,
+  }));
+  ok(/bg-danger-soft/.test(k) && /bg-accent-soft/.test(k), "rote und Hausfarben-Kästen tragen ihre Töne");
+  ok(/rounded-lg border p-3 my-3/.test(k), "Kasten im NoticeBox-Aussehen");
+  ok(/<strong class="font-semibold">Achtung<\/strong>/.test(k), "fett im Kasten behält die Kasten-Farbe (kein text-fg)");
+  const z = renderToStaticMarkup(React.createElement(FormattedTextCore, { text: "Zeile 1\nZeile 2", parse: haus, env }));
+  ok(/Zeile 1<br\/>Zeile 2/.test(z), "Haus-Seite: Zeilenumbruch bleibt");
+  const src = readFileSync(new URL("../src/app/components/FormattedTextCore.tsx", import.meta.url), "utf8");
+  const importe = src.match(/^import[\s\S]*?from\s+["'][^"']+["'];?$/gm) ?? [];
+  ok(importe.length > 0 && !importe.some((i) => /@\/i18n|ContentLink/.test(i)), "der Kern holt keinen Wortschatz und keinen App-Link");
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

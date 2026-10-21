@@ -11,6 +11,8 @@ import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store
 import { mailtoHref } from "../lib/mailto-href";
 import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
+import FormattedTextCore, { type FormattedTextEnv } from "./FormattedTextCore";
+import type { ParseOptions } from "@/app/lib/text-format";
 import PageReportWindow from "./PageReportWindow";
 import SchreibUns from "./SchreibUns";
 import type { PageData } from "@/app/lib/page-report";
@@ -133,15 +135,27 @@ function formatBytes(n: number): string {
 }
 
 /** Ein Absatz-Block aus Klartext — Leerzeilen trennen, Einzelzeilen bleiben. */
+/**
+ * 3400da (card 0.1.102 piece 8): die langen Texte eines Hauses formatiert —
+ * Überschriften, Listen, fett, kursiv und der Hinweis-Kasten, in der Dichte der
+ * Haus-Seite (0.1.28: eine Zeile bleibt eine Zeile). Links bleiben Text (3312k).
+ * Der Kern ohne den Wortschatz-Apparat (0.39) — seine zwei Namen stehen hier.
+ */
+const SEITEN_PARSE: ParseOptions = { boxes: true, keepBreaks: true, links: false };
+const SEITEN_ENV: FormattedTextEnv = {
+  labels: { codeBlock: "Code, seitlich verschiebbar", table: "Tabelle, seitlich verschiebbar" },
+  renderLink: (_href, children, key) => <span key={key}>{children}</span>,
+};
+
 function Absaetze({ text }: { text: string }) {
   return (
-    <>
-      {text.split(/\n{2,}/).map((absatz, i) => (
-        <p key={i} className="text-sm text-fg-muted leading-relaxed whitespace-pre-line mb-3 last:mb-0">
-          {absatz}
-        </p>
-      ))}
-    </>
+    <FormattedTextCore
+      text={text}
+      variant="reader"
+      parse={SEITEN_PARSE}
+      env={SEITEN_ENV}
+      className="[&>:first-child]:mt-0 [&>:last-child]:mb-0"
+    />
   );
 }
 
@@ -1217,9 +1231,7 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
           {blocks.angebot.items!.map((eintrag, i) => (
             <div key={i} className="bg-surface border border-line rounded-xl p-4">
               {eintrag.title && <h3 className="text-sm font-bold mb-1">{eintrag.title}</h3>}
-              {eintrag.text && (
-                <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{eintrag.text}</p>
-              )}
+              {eintrag.text && <Absaetze text={eintrag.text} />}
             </div>
           ))}
         </div>
@@ -1236,7 +1248,7 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
       vorschau: "Haus beitreten", offen: offen("beitreten"),
       inhalt: (
         <>
-          <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-line mb-3">{beitreten.text}</p>
+          <div className="mb-3"><Absaetze text={beitreten.text!} /></div>
           <a
             href={beitreten.invite}
             className={buttonClasses({ variant: "primary", size: "md", block: true, className: "gap-2" })}
@@ -1322,9 +1334,7 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
                 </p>
               )}
               {beitrag.title && <h3 className="text-sm font-bold mb-1">{beitrag.title}</h3>}
-              {beitrag.text && (
-                <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{beitrag.text}</p>
-              )}
+              {beitrag.text && <Absaetze text={beitrag.text} />}
             </article>
           ))}
         </div>

@@ -62,8 +62,29 @@ export interface ListItem {
   sub: Block[];
 }
 
+/**
+ * 3400da (0.1.28 „box"): the colour of a hint box — `> [gelb] …`. Four fixed
+ * tones, each with measured text contrast in light and dark (0.1.2).
+ */
+export type BoxTone = "gelb" | "rot" | "grau" | "haus";
+export const BOX_TONES: readonly BoxTone[] = ["gelb", "rot", "grau", "haus"];
+
+/**
+ * What a caller asks of the parser beyond the defaults (0.1.28). The defaults
+ * are the app's: links, `> ` as a quote, a single line break as a space.
+ */
+export interface ParseOptions {
+  /** `> ` blocks become hint boxes (with their colour tag) instead of quotes. */
+  boxes?: boolean;
+  /** A single line break stays a line break (the house page's density). */
+  keepBreaks?: boolean;
+  /** `false`: `[text](ziel)` stays text — the house page has no links in text (3312k). */
+  links?: boolean;
+}
+
 export type Block =
   | { kind: "paragraph"; children: Inline[] }
+  | { kind: "box"; tone: BoxTone; paragraphs: Inline[][] }
   | { kind: "heading"; level: 1 | 2 | 3; children: Inline[] }
   | { kind: "list"; ordered: boolean; start: number; items: ListItem[] }
   | { kind: "quote"; blocks: Block[] }
@@ -191,7 +212,15 @@ function wrapEmphasis(children: Inline[], n: number): Inline {
  * Zerlegt eine Zeile/einen Absatz in Text, fett, kursiv, Code und Links.
  * Läuft strikt von links nach rechts — jedes Zeichen wird einmal angefasst.
  */
-function parseInline(src: string, depth: number): Inline[] {
+/** What the inline parser may produce — the house page and the box narrow it. */
+interface InlineOptions {
+  links: boolean;
+  code: boolean;
+  keepBreaks: boolean;
+}
+const APP_INLINE: InlineOptions = { links: true, code: true, keepBreaks: false };
+
+function parseInline(src: string, depth: number, io: InlineOptions = APP_INLINE): Inline[] {
   const out: Inline[] = [];
   let buf = "";
   let i = 0;
@@ -233,7 +262,7 @@ function parseInline(src: string, depth: number): Inline[] {
     // wird am Quelltext, nicht am gesammelten `buf` — den müsste die Laufzeit
     // bei jedem Umbruch erst zusammenlegen (quadratisch bei vielen Zeilen).
     if (c === "\n") {
-      if (src[i - 1] === " " && src[i - 2] === " ") {
+      if (io.keepBreaks || (src[i - 1] === " " && src[i - 2] === " ")) {
         let k = buf.length;
         while (k > 0 && buf[k - 1] === " ") k--;
         buf = buf.slice(0, k);
@@ -248,7 +277,7 @@ function parseInline(src: string, depth: number): Inline[] {
 
     // Code: n Zeichen öffnen, genau n schließen — so trägt `` `x` `` ein Zeichen
     // im Code, das sonst selbst schließen würde.
-    if (c === "`") {
+    if (c === "`" && io.code) {
       let n = 0;
       while (i + n < src.length && src[i + n] === "`") n++;
       const end = findRun(src, i + n, "`", n);
@@ -269,7 +298,7 @@ function parseInline(src: string, depth: number): Inline[] {
 
     // Link. Ungültiges Ziel: der ganze Ausdruck bleibt stehen, damit nichts
     // stillschweigend verschwindet.
-    if (c === "[") {
+    if (c === "[" && io.links) {
       if (letzteKlammerZu === -2) letzteKlammerZu = src.lastIndexOf("]");
       const link = i < letzteKlammerZu ? parseLink(src, i) : null;
       if (link) {
@@ -279,7 +308,7 @@ function parseInline(src: string, depth: number): Inline[] {
           out.push({
             kind: "link",
             href,
-            children: depth < MAX_DEPTH ? parseInline(link.text, depth + 1) : [{ kind: "text", value: link.text }],
+            children: depth < MAX_DEPTH ? parseInline(link.text, depth + 1, io) : [{ kind: "text", value: link.text }],
           });
         } else {
           buf += src.slice(i, link.end);
@@ -312,7 +341,7 @@ function parseInline(src: string, depth: number): Inline[] {
       const inner = src.slice(i + n, end);
       out.push(
         wrapEmphasis(
-          depth < MAX_DEPTH ? parseInline(inner, depth + 1) : [{ kind: "text", value: inner }],
+          depth < MAX_DEPTH ? parseInline(inner, depth + 1, io) : [{ kind: "text", value: inner }],
           n,
         ),
       );
@@ -412,21 +441,33 @@ function alignOf(cell: string): CellAlign {
   return null;
 }
 
-function parseBlocks(lines: string[], depth: number): Block[] {
+/** `[gelb] ` at the start of a box's first line — a known tone, or any one-word tag (then gelb). */
+const BOX_TAG = /^\[([a-zäöü]{1,12})\] ?/;
+
+/** The tone and the text of a box's first line. No tag or an unknown one = gelb. */
+export function boxToneOf(firstLine: string): { tone: BoxTone; rest: string } {
+  const m = BOX_TAG.exec(firstLine);
+  if (!m) return { tone: "gelb", rest: firstLine };
+  const tone = (BOX_TONES as readonly string[]).includes(m[1]) ? (m[1] as BoxTone) : "gelb";
+  return { tone, rest: firstLine.slice(m[0].length) };
+}
+
+function parseBlocks(lines: string[], depth: number, opts: ParseOptions = {}): Block[] {
   const out: Block[] = [];
   let para: string[] = [];
   let i = 0;
+  const io: InlineOptions = { links: opts.links !== false, code: true, keepBreaks: !!opts.keepBreaks };
 
   const flushPara = () => {
     if (para.length) {
-      out.push({ kind: "paragraph", children: parseInline(para.join("\n"), 0) });
+      out.push({ kind: "paragraph", children: parseInline(para.join("\n"), 0, io) });
       para = [];
     }
   };
 
   const deeper = (inner: string[]): Block[] =>
     depth < MAX_DEPTH
-      ? parseBlocks(inner, depth + 1)
+      ? parseBlocks(inner, depth + 1, opts)
       : [{ kind: "paragraph", children: [{ kind: "text", value: inner.join(" ") }] }];
 
   while (i < lines.length) {
@@ -466,7 +507,7 @@ function parseBlocks(lines: string[], depth: number): Block[] {
       out.push({
         kind: "heading",
         level: heading[1].length as 1 | 2 | 3,
-        children: parseInline(heading[2].trim(), 0),
+        children: parseInline(heading[2].trim(), 0, io),
       });
       i++;
       continue;
@@ -478,6 +519,16 @@ function parseBlocks(lines: string[], depth: number): Block[] {
       while (i < lines.length && lines[i].trimStart().startsWith(">")) {
         inner.push(lines[i].trimStart().slice(1).replace(/^ /, ""));
         i++;
+      }
+      if (opts.boxes) {
+        // 3400da: a hint box — only bold and italic inside, paragraphs at blank lines.
+        const { tone, rest } = boxToneOf(inner[0] ?? "");
+        inner[0] = rest;
+        const inBox: InlineOptions = { links: false, code: false, keepBreaks: io.keepBreaks };
+        const paragraphs = inner.join("\n").split(/\n[ \t]*\n/).map((t) => t.trim()).filter(Boolean)
+          .map((t) => parseInline(t, 0, inBox));
+        out.push({ kind: "box", tone, paragraphs });
+        continue;
       }
       out.push({ kind: "quote", blocks: deeper(inner) });
       continue;
@@ -493,12 +544,12 @@ function parseBlocks(lines: string[], depth: number): Block[] {
       splitRow(line).length <= MAX_COLUMNS
     ) {
       flushPara();
-      const head = splitRow(line).map((c) => parseInline(c.trim(), 0));
+      const head = splitRow(line).map((c) => parseInline(c.trim(), 0, io));
       const align = splitRow(lines[i + 1]).map(alignOf);
       i += 2;
       const rows: Inline[][][] = [];
       while (i < lines.length && isTableRow(lines[i]) && lines[i].trim()) {
-        const cells = splitRow(lines[i]).map((c) => parseInline(c.trim(), 0));
+        const cells = splitRow(lines[i]).map((c) => parseInline(c.trim(), 0, io));
         // Kurze Zeile auf Kopf-Breite auffüllen. Eine LÄNGERE Zeile behält ihre
         // Zellen — abschneiden hieße Text schlucken, und das tut der Zerleger
         // nirgends. Die Tabelle wird dann eben breiter als ihr Kopf.
@@ -540,7 +591,7 @@ function parseBlocks(lines: string[], depth: number): Block[] {
         // Wechselt der Aufzählungs-Typ, fängt eine neue Liste an.
         if (/^\d/.test(m[2]) !== ordered) break;
 
-        items.push({ children: parseInline(m[3], 0), sub: [] });
+        items.push({ children: parseInline(m[3], 0, io), sub: [] });
         i++;
       }
 
@@ -559,10 +610,10 @@ function parseBlocks(lines: string[], depth: number): Block[] {
 // ===== Öffentlich =====
 
 /** Zerlegt formatierten Text in Blöcke. Immer sicher: wirft nie, hängt nie. */
-export function parseText(src: string): Block[] {
+export function parseText(src: string, opts: ParseOptions = {}): Block[] {
   if (!src) return [];
   const capped = src.length > MAX_INPUT ? src.slice(0, MAX_INPUT) : src;
-  return parseBlocks(capped.replace(/\r\n?/g, "\n").split("\n"), 0);
+  return parseBlocks(capped.replace(/\r\n?/g, "\n").split("\n"), 0, opts);
 }
 
 /** Reiner Text einer Zeilen-Folge — ohne Fett/Kursiv/Link-Auszeichnung. */
@@ -610,6 +661,7 @@ function blockText(blocks: Block[]): string {
     if (b.kind === "paragraph" || b.kind === "heading") s += inlineText(b.children) + " ";
     else if (b.kind === "codeBlock") s += b.value + " ";
     else if (b.kind === "quote") s += blockText(b.blocks);
+    else if (b.kind === "box") for (const p of b.paragraphs) s += inlineText(p) + " ";
     else if (b.kind === "list") {
       for (const it of b.items) s += inlineText(it.children) + " " + blockText(it.sub);
     } else if (b.kind === "table") {

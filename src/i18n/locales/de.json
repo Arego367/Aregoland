@@ -1444,7 +1444,13 @@
     "quote": "Zitat",
     "table": "Tabelle einfügen",
     "tableAria": "Tabelle, seitlich verschiebbar",
-    "codeBlockAria": "Code, seitlich verschiebbar"
+    "codeBlockAria": "Code, seitlich verschiebbar",
+    "callout": "Hinweis-Kasten",
+    "boxColor": "Farbe des Kastens",
+    "boxTone_gelb": "Gelb",
+    "boxTone_rot": "Rot",
+    "boxTone_grau": "Grau",
+    "boxTone_haus": "Hausfarbe"
   },
   "money": {
     "title": "Geld",
@@ -9112,6 +9118,14 @@
             "adultIn": "Haus steht beim Partner, alle vier in der Mitgliederliste",
             "leave": "Partner verlässt das Haus",
             "close": "Gründer schließt das Haus, der Code ist tot"
+          }
+        },
+        "page-text": {
+          "title": "Haus-Seite: Text formatieren",
+          "steps": {
+            "write": "Hinweis-Kasten setzen und färben",
+            "page": "Seite liest Kasten und Zeilen",
+            "paste": "Einfügen aus einer Webseite"
           }
         }
       },

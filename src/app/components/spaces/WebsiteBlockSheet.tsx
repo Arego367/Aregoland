@@ -26,10 +26,14 @@
  *     auseinander, und dann kappte der Server, was das Feld noch erlaubt hat.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
 import Button from "../Button";
-import TextField from "../TextField";
+import TextField, { type TextFieldElement } from "../TextField";
+import FormatToolbar, { type FormatToolId } from "../FormatToolbar";
+import { applyFormat, boxAt, setBoxTone, type FormatResult } from "@/app/lib/diary-format";
+import { htmlToNotation } from "@/app/lib/paste-notation";
+import type { BoxTone } from "@/app/lib/text-format";
 import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
@@ -55,6 +59,11 @@ export interface BausteinFeld {
   httpsAdresse?: boolean;
   /** 3312ab: eine Einladung in ein Aregoland-Haus; gespeichert wird sie in der Form, die der Server nimmt. */
   einladung?: boolean;
+  /**
+   * 3400da (card 0.1.102 piece 8): ein langer freier Text — er bekommt die
+   * Formatier-Leiste (0.1.25) und steht auf der Seite formatiert (0.1.28).
+   */
+  formatiert?: boolean;
 }
 
 /** Wie ein Baustein bearbeitet wird — Einzelfelder ODER eine Liste gleichartiger Einträge. */
@@ -105,7 +114,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
     intro: "Der erste Abschnitt deiner Seite, ganz oben über allem anderen.",
     felder: [
       { key: "heading", label: "Überschrift", placeholder: "Holz, das bleibt" },
-      { key: "text", label: "Text", form: "multiline", rows: 6,
+      { key: "text", label: "Text", form: "multiline", rows: 6, formatiert: true,
         hint: "Leerzeilen bleiben Leerzeilen — Absätze stehen auf der Seite so, wie du sie hier setzt." },
     ],
   },
@@ -121,7 +130,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
       eintragNamePlural: "Einträge",
       felder: [
         { key: "title", label: "Titel", placeholder: "Möbel nach Maß" },
-        { key: "text", label: "Text", form: "multiline", rows: 3 },
+        { key: "text", label: "Text", form: "multiline", rows: 3, formatiert: true },
       ],
     },
   },
@@ -145,7 +154,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
     intro: "Ein Abschnitt mit dem Knopf „Haus beitreten“. Er führt über deine Einladung in die App; darunter steht immer, dass du Beitritte von Hand annimmst. Öffentlich steht er nur mit allen drei Angaben.",
     felder: [
       { key: "heading", label: "Überschrift", placeholder: "Komm dazu" },
-      { key: "text", label: "Text", form: "multiline", rows: 6,
+      { key: "text", label: "Text", form: "multiline", rows: 6, formatiert: true,
         hint: "Zeilen bleiben Zeilen — eine nummerierte Anleitung steht so da, wie du sie schreibst." },
       { key: "invite", label: "Einladungslink", inputMode: "url", einladung: true,
         placeholder: "https://app.aregoland.eu/?invite=…",
@@ -170,21 +179,21 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
       felder: [
         { key: "date", label: "Datum", form: "date" },
         { key: "title", label: "Titel" },
-        { key: "text", label: "Text", form: "multiline", rows: 4 },
+        { key: "text", label: "Text", form: "multiline", rows: 4, formatiert: true },
       ],
     },
   },
   "recht:datenschutz": {
     intro: "Dein ganzer Datenschutz-Text. Er bekommt einen eigenen Abschnitt und wird von jeder Seite aus verlinkt.",
-    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12 }],
+    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12, formatiert: true }],
   },
   "recht:agb": {
     intro: "Deine ganzen Geschäftsbedingungen. Sie bekommen einen eigenen Abschnitt auf der Seite.",
-    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12 }],
+    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12, formatiert: true }],
   },
   "recht:widerruf": {
     intro: "Deine ganze Widerrufsbelehrung. Sie bekommt einen eigenen Abschnitt auf der Seite.",
-    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12 }],
+    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12, formatiert: true }],
   },
 };
 
@@ -340,6 +349,19 @@ export default function WebsiteBlockSheet({
     const fehlerKey = listenEintrag === undefined ? f.key : `${listenEintrag}:${f.key}`;
     // Ein Feld NEBEN der Liste hat seine Grenze in `kopf` (3312x).
     const max = istListe && listenEintrag === undefined ? grenzen?.kopf?.[f.key] : grenzen?.felder?.[f.key];
+    if (f.formatiert) {
+      return (
+        <FormatierFeld
+          key={f.key}
+          feld={f}
+          wert={wert}
+          setze={setze}
+          max={max}
+          hint={feldFehler[fehlerKey] ? undefined : f.hint}
+          error={feldFehler[fehlerKey]}
+        />
+      );
+    }
     return (
       <TextField
         key={f.key}
@@ -460,5 +482,113 @@ export default function WebsiteBlockSheet({
           Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
       <InlineError>{fehler}</InlineError>
     </AdaptiveSheet>
+  );
+}
+
+/** The tools of a long page text (card 0.1.102 piece 8): no quote, table or link — text stays text. */
+const SEITEN_WERKZEUGE: FormatToolId[] = ["bold", "italic", "heading", "list", "orderedList", "callout"];
+
+/**
+ * Ein langer freier Text mit der Formatier-Leiste (3400da). Die Leiste ist
+ * versteckt, bis der Gründer sie holt (0.1.25); ihr Schalter steht am Ende der
+ * Zeile mit dem Namen des Felds, die Leiste direkt über dem Feld. Steht der
+ * Cursor in einem Hinweis-Kasten, zeigt sie dessen Farben. Eingefügtes aus
+ * einer Webseite oder aus Word behält Überschriften, Listen, fett, kursiv und
+ * Zitate als Schreibweise (`paste-notation.ts`).
+ */
+function FormatierFeld({ feld, wert, setze, max, hint, error }: {
+  feld: BausteinFeld;
+  wert: string;
+  setze: (v: string) => void;
+  max?: number;
+  hint?: string;
+  error?: string;
+}) {
+  const ref = useRef<TextFieldElement | null>(null);
+  const [offen, setOffen] = useState(false);
+  const [kastenTon, setKastenTon] = useState<BoxTone | null>(null);
+  // Die Ereignisse am Feld hängen einmal; sie lesen den jüngsten Stand hier.
+  const stand = useRef({ wert, setze, max });
+  stand.current = { wert, setze, max };
+
+  const merkeKasten = () => {
+    const el = ref.current;
+    if (!el) return;
+    setKastenTon(boxAt(stand.current.wert, el.selectionStart ?? 0)?.tone ?? null);
+  };
+
+  /** Schreibt das Ergebnis und setzt Cursor/Auswahl dorthin, wo weitergeschrieben wird. */
+  const uebernimm = (r: FormatResult) => {
+    const { setze: s, max: m } = stand.current;
+    const text = m ? r.text.slice(0, m) : r.text;
+    s(text);
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(Math.min(r.start, text.length), Math.min(r.end, text.length));
+      setKastenTon(boxAt(text, Math.min(r.start, text.length))?.tone ?? null);
+    });
+  };
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const beimEinfuegen = (e: Event) => {
+      const html = (e as ClipboardEvent).clipboardData?.getData("text/html");
+      if (!html) return;
+      const notation = htmlToNotation(html);
+      if (notation === null) return;
+      e.preventDefault();
+      const { wert: w } = stand.current;
+      const a = el.selectionStart ?? w.length;
+      const b = el.selectionEnd ?? a;
+      const cursor = a + notation.length;
+      uebernimm({ text: w.slice(0, a) + notation + w.slice(b), start: cursor, end: cursor });
+    };
+    const ereignisse = ["keyup", "click", "select"];
+    el.addEventListener("paste", beimEinfuegen);
+    for (const n of ereignisse) el.addEventListener(n, merkeKasten);
+    return () => {
+      el.removeEventListener("paste", beimEinfuegen);
+      for (const n of ereignisse) el.removeEventListener(n, merkeKasten);
+    };
+    // Hangs once; the handlers read the latest state through `stand`.
+  }, []);
+
+  return (
+    <div>
+      <FormatToolbar
+        leading={<span className="text-sm font-medium text-fg">{feld.label}</span>}
+        open={offen}
+        onToggle={setOffen}
+        tools={SEITEN_WERKZEUGE}
+        onApply={(tool) => {
+          const el = ref.current;
+          const w = stand.current.wert;
+          uebernimm(applyFormat(w, el?.selectionStart ?? w.length, el?.selectionEnd ?? w.length, tool));
+        }}
+        boxTone={kastenTon}
+        onBoxTone={(ton) => {
+          const r = setBoxTone(stand.current.wert, ref.current?.selectionStart ?? 0, ton);
+          if (r) uebernimm(r);
+        }}
+        hint="Was du hier markierst, steht auf deiner Seite als Überschrift, Liste, fett oder im Kasten. Jede Zeile bleibt eine Zeile."
+      />
+      <TextField
+        ref={ref}
+        value={wert}
+        onChange={setze}
+        ariaLabel={feld.label}
+        form="multiline"
+        rows={feld.rows}
+        size="sm"
+        placeholder={feld.placeholder}
+        maxLength={max}
+        hint={hint}
+        error={error}
+        className="mt-1.5"
+      />
+    </div>
   );
 }

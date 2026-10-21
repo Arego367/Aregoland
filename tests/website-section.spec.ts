@@ -522,3 +522,63 @@ test.describe('Webseite-Sektion — die drei Zustände (3400cx, card 0.1.102)', 
     }
   });
 });
+
+test.describe('Webseite-Sektion — Text formatieren (3400da, card 0.1.102 piece 8)', () => {
+  test('die Leiste ist versteckt, ihr Schalter steht in der Zeile des Felds — nur an den langen Texten', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    // Ein Schalter für „Text“, keiner für die Überschrift.
+    await expect(blatt.getByRole('button', { name: 'Formatierung anzeigen' })).toHaveCount(1);
+    await expect(blatt.getByRole('button', { name: 'Hinweis-Kasten' })).toHaveCount(0);
+    await blatt.getByRole('button', { name: 'Formatierung anzeigen' }).click();
+    for (const w of ['Fett', 'Kursiv', 'Überschrift', 'Aufzählung', 'Nummerierte Liste', 'Hinweis-Kasten']) {
+      await expect(blatt.getByRole('group', { name: 'Formatierung' }).getByRole('button', { name: w })).toBeVisible();
+    }
+    for (const weg of ['Zitat', 'Tabelle einfügen']) {
+      await expect(blatt.getByRole('button', { name: weg })).toHaveCount(0);
+    }
+    await expect(blatt).toContainText('Jede Zeile bleibt eine Zeile.');
+  });
+
+  test('Hinweis-Kasten: gelb gesetzt, die Farbe umgestellt, so gespeichert', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    const feld = blatt.getByLabel('Text');
+    await feld.fill('Heute geschlossen');
+    await feld.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, el.value.length));
+    await blatt.getByRole('button', { name: 'Formatierung anzeigen' }).click();
+    await blatt.getByRole('button', { name: 'Hinweis-Kasten' }).click();
+    await expect(feld).toHaveValue('> [gelb] Heute geschlossen');
+    const farben = blatt.getByRole('radiogroup', { name: 'Farbe des Kastens' });
+    await expect(farben.getByRole('radio', { name: 'Gelb' })).toHaveAttribute('aria-checked', 'true');
+    await farben.getByRole('radio', { name: 'Rot' }).click();
+    await expect(feld).toHaveValue('> [rot] Heute geschlossen');
+    await expect(farben.getByRole('radio', { name: 'Rot' })).toHaveAttribute('aria-checked', 'true');
+    for (const f of ['Gelb', 'Rot', 'Grau', 'Hausfarbe']) {
+      const box = await stableBoundingBox(farben.getByRole('radio', { name: f }));
+      expect(box.height, `${f} ist zu flach`).toBeGreaterThanOrEqual(44);
+    }
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForTimeout(400);
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const body = raus.filter((r: { url: string }) => r.url.includes('/site-block'))[0].body as { payload_json?: string };
+    expect(JSON.parse(body.payload_json!).text).toBe('> [rot] Heute geschlossen');
+  });
+
+  test('Einfügen aus einer Webseite behält Überschrift, Liste, fett und Zitat als Schreibweise', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Datenschutz bearbeiten' }).click();
+    const feld = page.getByRole('dialog').getByLabel('Text');
+    await feld.fill('');
+    await feld.evaluate((el: HTMLTextAreaElement) => {
+      const dt = new DataTransfer();
+      dt.setData('text/html', '<h2>1. Verantwortlicher</h2><p>Das ist <b>wichtig</b> und <a href="https://x.de">hier</a>.</p><ul><li>eins</li><li>zwei</li></ul><blockquote>Achtung</blockquote><script>x()</script>');
+      dt.setData('text/plain', 'flach');
+      el.focus();
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await expect(feld).toHaveValue('## 1. Verantwortlicher\n\nDas ist **wichtig** und hier.\n\n- eins\n- zwei\n\n> [gelb] Achtung');
+  });
+});

@@ -31,6 +31,14 @@
  * Wortschatz-Apparat der App aus und passen darum in dieses Buendel. */
 @source '../app/components/Button.tsx';
 @source '../app/components/NoticeBox.tsx';
+/* 3400da — die Töne der Box, eigene Datei (auch der Hinweis-Kasten nimmt sie). */
+@source '../app/components/notice-tone.ts';
+/* Aufgabe 3400da — die langen Texte formatiert (card 0.1.102 piece 8): der Kern
+ * von 0.1.28 ohne den Wortschatz-Apparat, sein Zerleger (trägt keine Klassen),
+ * und mit ihnen die Klassen, die die Seite bis dahin nicht kannte (Listen,
+ * `ps-5`, `italic`, `my-3`, `mt-5`, `space-y-*`, `first:mt-0`). */
+@source '../app/components/FormattedTextCore.tsx';
+@source '../app/lib/text-format.ts';
 @source '../app/components/InlineError.tsx';
 /* `InlineError` steht im Ansage-Rahmen (0.1.64) — und der traegt Klassen
  * (`empty:sr-only`): ohne diese Zeile stuende ein leerer Rahmen sichtbar da. */

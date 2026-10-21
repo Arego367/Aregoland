@@ -6,16 +6,9 @@ import type { ReactNode } from "react";
 // Alpha-Stufen). Hier EIN Stil, der Ton kommt aus den Farb-Rollen — keine
 // harten Hex/Tailwind-Paare mehr.
 
-export type NoticeTone = "info" | "accent" | "warning" | "danger";
+import { NOTICE_TONE, type NoticeTone } from "./notice-tone";
 
-// Pro Ton: weiche Tönung als Fläche + gleicher Ton als Rand + als Text-/Icon-
-// Farbe. „info" ist neutral (gemuteter Text auf der zweiten Fläche).
-const TONE: Record<NoticeTone, string> = {
-  info: "bg-surface-2 border-line text-fg-muted",
-  accent: "bg-accent-soft border-accent/30 text-accent",
-  warning: "bg-warning-soft border-warning/30 text-warning",
-  danger: "bg-danger-soft border-danger/30 text-danger",
-};
+export type { NoticeTone } from "./notice-tone";
 
 interface NoticeBoxProps {
   /** Farb-Rolle der Box. Default „info" (neutral). */
@@ -35,7 +28,7 @@ interface NoticeBoxProps {
 export default function NoticeBox({ tone = "info", icon, children, className }: NoticeBoxProps) {
   return (
     <div
-      className={`flex items-start gap-2 rounded-lg border p-3 ${TONE[tone]} ${className ?? ""}`}
+      className={`flex items-start gap-2 rounded-lg border p-3 ${NOTICE_TONE[tone]} ${className ?? ""}`}
     >
       {icon && <span className="shrink-0 mt-0.5" aria-hidden="true">{icon}</span>}
       <div className="text-xs leading-relaxed min-w-0">{children}</div>

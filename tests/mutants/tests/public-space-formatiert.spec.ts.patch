@@ -1,0 +1,11 @@
+--- a/src/app/components/PublicSpace.tsx
++++ b/src/app/components/PublicSpace.tsx
+@@ -141,7 +141,7 @@
+  * Haus-Seite (0.1.28: eine Zeile bleibt eine Zeile). Links bleiben Text (3312k).
+  * Der Kern ohne den Wortschatz-Apparat (0.39) — seine zwei Namen stehen hier.
+  */
+-const SEITEN_PARSE: ParseOptions = { boxes: true, keepBreaks: true, links: false };
++const SEITEN_PARSE: ParseOptions = { boxes: true, keepBreaks: false, links: false };
+ const SEITEN_ENV: FormattedTextEnv = {
+   labels: { codeBlock: "Code, seitlich verschiebbar", table: "Tabelle, seitlich verschiebbar" },
+   renderLink: (_href, children, key) => <span key={key}>{children}</span>,

@@ -2,6 +2,7 @@ import { useTranslation } from "@/i18n/react";
 import {
   Bold,
   Heading,
+  Info,
   Italic,
   List,
   ListOrdered,
@@ -10,7 +11,9 @@ import {
   Table,
   Type,
 } from "lucide-react";
+import { useId, type ReactNode } from "react";
 import Button from "./Button";
+import { BOX_TONES, type BoxTone } from "@/app/lib/text-format";
 
 // 0 App Module.md 0.1.25: Die EINE Formatier-Leiste für Schreibfelder. Standard
 // ist VERSTECKT — ein Schreibfeld zeigt zunächst keine Werkzeuge, einfaches
@@ -25,7 +28,8 @@ export type FormatToolId =
   | "list"
   | "orderedList"
   | "quote"
-  | "table";
+  | "table"
+  | "callout";
 
 /** Fester Glyph + Name je Bedeutung (0.1.25) — Aufrufer erfinden keine eigenen. */
 const TOOLS: { id: FormatToolId; icon: LucideIcon; labelKey: string }[] = [
@@ -34,6 +38,8 @@ const TOOLS: { id: FormatToolId; icon: LucideIcon; labelKey: string }[] = [
   { id: "heading", icon: Heading, labelKey: "format.heading" },
   { id: "list", icon: List, labelKey: "format.list" },
   { id: "orderedList", icon: ListOrdered, labelKey: "format.orderedList" },
+  // 3400da: the hint box — offered only where the caller asks for it (house page).
+  { id: "callout", icon: Info, labelKey: "format.callout" },
   { id: "quote", icon: Quote, labelKey: "format.quote" },
   { id: "table", icon: Table, labelKey: "format.table" },
 ];
@@ -48,8 +54,24 @@ interface FormatToolbarProps {
   tools?: FormatToolId[];
   /** Kleine Erklärzeile unter der Leiste (kommt als i18n-String vom Aufrufer). */
   hint?: string;
+  /** 3400da: what stands at the start of the switch's row — e.g. the field's label. */
+  leading?: ReactNode;
+  /**
+   * 3400da: the colour of the hint box the cursor stands in; `null`/absent =
+   * not in a box, no colour row. With it the bar shows „Farbe des Kastens".
+   */
+  boxTone?: BoxTone | null;
+  onBoxTone?: (tone: BoxTone) => void;
   className?: string;
 }
+
+/** The four box tones on the NoticeBox roles, for the colour row (0.1.25). */
+const BOX_SWATCH: Record<BoxTone, string> = {
+  gelb: "bg-warning-soft border-warning/30 text-warning",
+  rot: "bg-danger-soft border-danger/30 text-danger",
+  grau: "bg-surface-2 border-line text-fg-muted",
+  haus: "bg-accent-soft border-accent/30 text-accent",
+};
 
 /**
  * Formatier-Leiste — Schalter (immer sichtbar) + Werkzeug-Leiste (nur wenn
@@ -62,14 +84,20 @@ export default function FormatToolbar({
   onApply,
   tools,
   hint,
+  leading,
+  boxTone,
+  onBoxTone,
   className,
 }: FormatToolbarProps) {
   const { t } = useTranslation();
-  const shown = tools ? TOOLS.filter((tool) => tools.includes(tool.id)) : TOOLS;
+  const toneLabelId = useId();
+  // `callout` only where the caller names it — today only the house page (0.1.25).
+  const shown = tools ? TOOLS.filter((tool) => tools.includes(tool.id)) : TOOLS.filter((tool) => tool.id !== "callout");
 
   return (
     <div className={className}>
-      <div className="flex justify-end">
+      <div className={leading ? "flex items-center justify-between gap-2" : "flex justify-end"}>
+        {leading}
         <Button
           variant="ghost"
           size="sm"
@@ -106,6 +134,25 @@ export default function FormatToolbar({
               );
             })}
           </div>
+          {boxTone && onBoxTone && (
+            <div className="mt-1.5">
+              <p id={toneLabelId} className="text-xs text-fg-muted mb-1">{t("format.boxColor")}</p>
+              <div role="radiogroup" aria-labelledby={toneLabelId} className="flex flex-wrap gap-2">
+                {BOX_TONES.map((tone) => (
+                  <button
+                    key={tone}
+                    type="button"
+                    role="radio"
+                    aria-checked={boxTone === tone}
+                    onClick={() => onBoxTone(tone)}
+                    className={`min-h-11 min-w-11 px-3 rounded-lg border text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${BOX_SWATCH[tone]} ${boxTone === tone ? "ring-2 ring-fg" : ""}`}
+                  >
+                    {t(`format.boxTone_${tone}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {hint && <p className="mt-1.5 text-xs text-fg-muted leading-snug">{hint}</p>}
         </>
       )}

@@ -1,4 +1,5 @@
 import type { FormatToolId } from "@/app/components/FormatToolbar";
+import { boxToneOf, type BoxTone } from "@/app/lib/text-format";
 
 /**
  * Die Schreib-Seite des Textformats: was die Formatier-Leiste (0.1.25) in das
@@ -93,7 +94,53 @@ export function applyFormat(text: string, start: number, end: number, tool: Form
   const wrap = WRAP[tool];
   if (wrap) return wrapSelection(text, start, end, wrap);
   if (tool === "orderedList") return prefixLines(text, start, end, (i) => `${i + 1}. `);
+  // 3400da (0.1.25 „Hinweis-Kasten"): `> [gelb] ` before the first marked line, `> ` before the rest.
+  if (tool === "callout") return prefixLines(text, start, end, (i) => (i === 0 ? "> [gelb] " : "> "));
   const prefix = LINE_PREFIX[tool];
   if (prefix) return prefixLines(text, start, end, () => prefix);
   return { text, start, end };
+}
+
+// ── Hint box (3400da, 0.1.25/0.1.28) ────────────────────────────────────────
+
+/** Where a box's colour tag sits: the first line of the `> ` block around `pos`. */
+export interface BoxAt {
+  tone: BoxTone;
+  /** Start of the box's first line. */
+  lineStart: number;
+  /** End of `> [tag] ` (or of `> ` when there is no tag) on that line. */
+  tagEnd: number;
+}
+
+/** The hint box the cursor stands in — `null` outside one. */
+export function boxAt(text: string, pos: number): BoxAt | null {
+  const lineStartOf = (p: number) => (p <= 0 ? 0 : text.lastIndexOf("\n", p - 1) + 1);
+  let start = lineStartOf(pos);
+  const isBoxLine = (ls: number) => text.slice(ls).trimStart().startsWith(">") && !text.slice(ls, ls + text.slice(ls).indexOf(">")).includes("\n");
+  if (!isBoxLine(start)) return null;
+  // Walk up while the line above is still a `> ` line.
+  while (start > 0) {
+    const above = lineStartOf(start - 1);
+    if (!isBoxLine(above)) break;
+    start = above;
+  }
+  const lineEnd = text.indexOf("\n", start);
+  const line = text.slice(start, lineEnd === -1 ? text.length : lineEnd);
+  const gt = line.indexOf(">");
+  const afterGt = line.slice(gt + 1).replace(/^ /, "");
+  const prefixLen = line.length - afterGt.length;
+  const { tone, rest } = boxToneOf(afterGt);
+  return { tone, lineStart: start, tagEnd: start + prefixLen + (afterGt.length - rest.length) };
+}
+
+/** Gives the box around `pos` the colour `tone` — rewrites (or adds) its tag. */
+export function setBoxTone(text: string, pos: number, tone: BoxTone): FormatResult | null {
+  const box = boxAt(text, pos);
+  if (!box) return null;
+  const line = text.slice(box.lineStart);
+  const gt = line.indexOf(">");
+  const next = `${text.slice(0, box.lineStart)}${line.slice(0, gt)}> [${tone}] ${text.slice(box.tagEnd)}`;
+  const shift = next.length - text.length;
+  const cursor = Math.max(box.lineStart, pos + shift);
+  return { text: next, start: cursor, end: cursor };
 }
