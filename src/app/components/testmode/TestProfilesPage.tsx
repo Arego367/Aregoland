@@ -143,6 +143,8 @@ export default function TestProfilesPage({ role, onBack, menu }: { role: string;
       >
         <TextField value={name} onChange={setName} maxLength={60} label={t("testmode.profile.nameLabel")} autoFocus />
         {taken && <p className="text-xs text-warning mt-1">{t("testmode.profile.nameTaken")}</p>}
+        {/* 3497: the copy is a real person's own data and lies readable on dev — said before it goes. */}
+        <p className="text-xs text-fg-muted mt-2">{t("testmode.profile.saveServer")}</p>
       </ConfirmDialog>
     </div>
   );

@@ -115,6 +115,7 @@ test('Testprofile: Liste, Name schon vergeben, Löschen fragt zweimal (3461ck)',
   await page.getByRole('button', { name: 'Aktuellen Stand speichern' }).click();
   await page.getByLabel('Name').fill('Morgens');
   await expect(page.getByText('Ein Profil mit diesem Namen gibt es schon – Speichern ersetzt es.')).toBeVisible();
+  await expect(page.getByText('Das Profil liegt lesbar auf unserem Testserver, bis du es löschst oder dein Testkonto gelöscht wird. Nur dein Testkonto sieht es.')).toBeVisible();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
   await page.getByRole('button', { name: '„Morgens“ löschen' }).click();
   await expect(page.getByText('„Morgens“ löschen?')).toBeVisible();

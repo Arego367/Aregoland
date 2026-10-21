@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, TEST_ROLES, TEST_SCENARIO_ROLES } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -88,6 +88,30 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(partnersOf(db, 'AL-K').some((p) => p.role === role), false, 'not a partner');
     eq(partnersOf(db, 'AL-V').some((p) => p.role === 'kind'), true, 'the shared roles stay partners');
     freeRole(db, role);
+  });
+  await check('3497: a profile reaches only the account that saved it; a freed or retaken role loses it', async () => {
+    ensureTestgeraeteProfileTable(db);
+    const copy = { kind: 'aregoland-testkopie', v: 1, made: 'x', pots: { own_profile: [{ id: 'v', value: { name: 'Echt' } }] } };
+    const count = () => Number(db.exec(`SELECT COUNT(*) FROM testgeraete_profile WHERE role = 'freund'`)[0].values[0][0]);
+    eq(takeRole(db, { role: 'freund', deviceId: 'a1', alId: 'AL-A', deviceLabel: 'Pixel', now: 10 }).ok, true, 'A takes freund');
+    eq(saveProfile(db, { role: 'freund', alId: 'AL-A', name: 'Mein', copy, now: 11 }).ok, true, 'A saves');
+    eq(listProfiles(db, 'freund', 'AL-A').map((p) => p.name), ['Mein'], 'A lists its own');
+    eq(listProfiles(db, 'freund', 'AL-B'), [], 'another account in the same role lists nothing');
+    eq(getProfile(db, 'freund', 'AL-B', 'Mein'), null, 'nor gets it');
+    eq(deleteProfile(db, 'freund', 'AL-B', 'Mein'), false, 'nor deletes it');
+    freeRole(db, 'freund');
+    eq(count(), 0, 'freeing the role takes the profiles saved in it');
+    eq(takeRole(db, { role: 'freund', deviceId: 'b1', alId: 'AL-B', deviceLabel: 'iPhone', now: 12 }).ok, true, 'B takes the freed role');
+    eq(listProfiles(db, 'freund', 'AL-B'), [], 'the new holder sees no profile');
+    // a row an earlier holder left (laid before 3497) goes when another account takes the role
+    db.run(`INSERT INTO testgeraete_profile (role, name, data, saved_by, saved_at) VALUES ('freund', 'Alt', '{}', 'AL-A', 1)`);
+    freeRole(db, 'freund');
+    db.run(`INSERT INTO testgeraete_profile (role, name, data, saved_by, saved_at) VALUES ('freund', 'Alt', '{}', 'AL-A', 1)`);
+    eq(takeRole(db, { role: 'freund', deviceId: 'b1', alId: 'AL-B', deviceLabel: 'iPhone', now: 13 }).ok, true, 'B takes it again');
+    eq(count(), 0, 'the earlier holder\'s row is gone at the take');
+    eq(saveProfile(db, { role: 'freund', alId: 'AL-B', name: 'Mein', copy, now: 14 }).ok, true, 'B saves its own');
+    eq(deleteProfile(db, 'freund', 'AL-B', 'Mein'), true, 'B deletes its own');
+    freeRole(db, 'freund');
   });
   db.close?.();
   for (const p of [UNIT_DB, UNIT_DB + '-wal', UNIT_DB + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }
@@ -225,6 +249,18 @@ try {
     eq((await fetch(`${dev.base}/testgeraete/profile`, { headers: { 'x-session-token': tokens[other.id] } })).status, 403, 'no role');
     eq((await (await post('/testgeraete/profil-loeschen', { name: 'Morgens' }, h)).json()).deleted, true, 'delete');
     eq((await fetch(`${dev.base}/testgeraete/profil?name=Morgens`, { headers: h })).status, 404, 'gone');
+  });
+  await check('3497: a freed role\'s next holder lists and loads none of the previous holder\'s profiles', async () => {
+    const h = { 'x-session-token': tokens[role.id] };
+    const copy = { kind: 'aregoland-testkopie', v: 1, made: 'x', pots: { own_profile: [{ id: 'v', value: { name: 'Echt' } }] } };
+    eq((await post('/testgeraete/profil', { name: 'Privat', copy }, h)).status, 200, 'holder saves');
+    eq((await post('/admin/testgeraete/freigeben', { role: 'kind' }, { Authorization: `Bearer ${ADMIN}` })).status, 200, 'role freed');
+    const next = { 'x-session-token': tokens[other.id] };
+    eq((await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, next)).status, 200, 'another account takes kind');
+    eq((await (await fetch(`${dev.base}/testgeraete/profile`, { headers: next })).json()).profiles, [], 'no profile listed');
+    eq((await fetch(`${dev.base}/testgeraete/profil?name=Privat`, { headers: next })).status, 404, 'none loaded');
+    eq((await post('/admin/testgeraete/freigeben', { role: 'kind' }, { Authorization: `Bearer ${ADMIN}` })).status, 200, 'freed again');
+    eq((await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'Galaxy A17' }, h)).status, 200, 'the first holder takes kind back');
   });
   await check('deleting an account frees its test role (3461bx, Art. 17)', async () => {
     const leaver = await makeIdentity();

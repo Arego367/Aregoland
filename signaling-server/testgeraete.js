@@ -19,10 +19,16 @@
  *   POST /testgeraete/ergebnis        one scenario result from a role account (3461f)
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id, for CC
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
- *   GET  /testgeraete/profile          the saved test profiles of the caller's role (3461ck)
+ *   GET  /testgeraete/profile          the test profiles the caller saved in its role (3461ck, 3497)
  *   GET  /testgeraete/profil?name=     one of them (its own-data copy)
  *   POST /testgeraete/profil           {name, copy} saves (a name that exists is replaced)
  *   POST /testgeraete/profil-loeschen  {name} deletes one
+ *
+ * A profile is a copy of a real person's own data (own-copy.ts) and lies
+ * readable here (3497, privacy round 3490): it reaches only the account that
+ * saved it. Every read is bound to `saved_by`, and a role that is freed — or
+ * taken by another account — loses the profiles saved in it at once, before
+ * the nightly sweep takes the saver's account.
  *
  * The results (3461f, Aras 3461a point 5): the test mode sends each result the
  * moment it exists; only an account that holds a role may send, and the table
@@ -140,13 +146,22 @@ export function takeRole(db, { role, deviceId, alId, deviceLabel, now }) {
     `INSERT INTO testgeraete_rollen (role, al_id, device_id, device_label, taken_at) VALUES (?, ?, ?, ?, ?)`,
     [role, alId, deviceId, label, now],
   );
+  // 3497: what an earlier holder saved in this role is never the new holder's.
+  dropProfiles(db, `role = ? AND saved_by != ?`, [role, alId]);
   return { ok: true, role };
 }
 
+/** Frees a role; the profiles saved in it go with it (3497). */
 export function freeRole(db, role) {
   const had = rows(db, `SELECT 1 FROM testgeraete_rollen WHERE role = ?`, [role]).length > 0;
   db.run(`DELETE FROM testgeraete_rollen WHERE role = ?`, [role]);
+  dropProfiles(db, `role = ?`, [role]);
   return had;
+}
+
+/** The profile table is laid by the server at start; a db without it (a bare unit) has nothing to drop. */
+function dropProfiles(db, where, params) {
+  try { db.run(`DELETE FROM testgeraete_profile WHERE ${where}`, params); } catch {}
 }
 
 function cut(v, max) {
@@ -240,13 +255,14 @@ function profileName(v) {
   return n && n.length <= 60 ? n : null;
 }
 
-export function listProfiles(db, role) {
-  return rows(db, `SELECT name, saved_at FROM testgeraete_profile WHERE role = ? ORDER BY saved_at DESC`, [role])
+/** The profiles `alId` saved in `role`, newest first — never another account's (3497). */
+export function listProfiles(db, role, alId) {
+  return rows(db, `SELECT name, saved_at FROM testgeraete_profile WHERE role = ? AND saved_by = ? ORDER BY saved_at DESC`, [role, alId])
     .map(([name, savedAt]) => ({ name, savedAt }));
 }
 
-export function getProfile(db, role, name) {
-  const r = rows(db, `SELECT data, saved_at FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, name]);
+export function getProfile(db, role, alId, name) {
+  const r = rows(db, `SELECT data, saved_at FROM testgeraete_profile WHERE role = ? AND saved_by = ? AND name = ?`, [role, alId, name]);
   if (!r.length) return null;
   try { return { copy: JSON.parse(r[0][0]), savedAt: r[0][1] }; } catch { return null; }
 }
@@ -258,8 +274,10 @@ export function saveProfile(db, { role, alId, name, copy, now }) {
   if (!copy || typeof copy !== 'object' || copy.kind !== 'aregoland-testkopie' || typeof copy.pots !== 'object') return { ok: false, status: 400, error: 'bad_copy' };
   const data = JSON.stringify(copy);
   if (data.length > PROFILE_MAX_BYTES) return { ok: false, status: 413, error: 'too_large' };
+  // 3497: a row another account left in this role is dropped, never replaced in place.
+  dropProfiles(db, `role = ? AND saved_by != ?`, [role, alId]);
   const exists = rows(db, `SELECT 1 FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, n]).length > 0;
-  if (!exists && listProfiles(db, role).length >= PROFILES_PER_ROLE) return { ok: false, status: 409, error: 'too_many' };
+  if (!exists && listProfiles(db, role, alId).length >= PROFILES_PER_ROLE) return { ok: false, status: 409, error: 'too_many' };
   db.run(
     `INSERT INTO testgeraete_profile (role, name, data, saved_by, saved_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(role, name) DO UPDATE SET data = excluded.data, saved_by = excluded.saved_by, saved_at = excluded.saved_at`,
@@ -268,9 +286,9 @@ export function saveProfile(db, { role, alId, name, copy, now }) {
   return { ok: true, replaced: exists };
 }
 
-export function deleteProfile(db, role, name) {
-  const had = rows(db, `SELECT 1 FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, name]).length > 0;
-  db.run(`DELETE FROM testgeraete_profile WHERE role = ? AND name = ?`, [role, name]);
+export function deleteProfile(db, role, alId, name) {
+  const had = rows(db, `SELECT 1 FROM testgeraete_profile WHERE role = ? AND saved_by = ? AND name = ?`, [role, alId, name]).length > 0;
+  db.run(`DELETE FROM testgeraete_profile WHERE role = ? AND saved_by = ? AND name = ?`, [role, alId, name]);
   return had;
 }
 
@@ -359,12 +377,12 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         const holder = roleOf(db, alId);
         if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
         if (path === '/testgeraete/profile' && req.method === 'GET') {
-          reply(res, 200, { role: holder.role, profiles: listProfiles(db, holder.role) });
+          reply(res, 200, { role: holder.role, profiles: listProfiles(db, holder.role, alId) });
           return true;
         }
         if (path === '/testgeraete/profil' && req.method === 'GET') {
           const name = new URL(req.url, 'http://x').searchParams.get('name') ?? '';
-          const p = getProfile(db, holder.role, name);
+          const p = getProfile(db, holder.role, alId, name);
           if (!p) { reply(res, 404, { error: 'not_found' }); return true; }
           reply(res, 200, p);
           return true;
@@ -379,7 +397,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         }
         if (path === '/testgeraete/profil-loeschen' && req.method === 'POST') {
           const body = await readJson(req);
-          reply(res, 200, { deleted: deleteProfile(db, holder.role, String(body?.name ?? '')) });
+          reply(res, 200, { deleted: deleteProfile(db, holder.role, alId, String(body?.name ?? '')) });
           return true;
         }
       }
