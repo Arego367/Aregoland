@@ -268,6 +268,7 @@ import {
 import i18n from "@/i18n/i18n";
 import { showAppToast } from "@/app/lib/app-toast";
 import { endMyGroupMembership, groupMembershipEnded, isMyGroupEntry } from "@/app/lib/group-membership-ended";
+import { logCallDiag } from "@/app/lib/call-diagnostics";
 
 /**
  * Die Bytes eines wartenden Datei-Eintrags fürs Nachsenden (879).
@@ -2230,7 +2231,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 873g/G8: Kein Banner, wenn „Anrufe"/Master aus. Der Offer bleibt gepuffert
           // (pendingCallOfferRef), wird aber ohne Banner nicht angenommen — genau die
           // gewollte Wirkung des Schalters. Der Anrufer läuft normal in sein Timeout.
-          if (!decision.enabled) return;
+          // 3489: the callee's own call steps say whether the banner rang — a test
+          // call that „rang" but was never taken reads apart from one held back here.
+          if (!decision.enabled) { logCallDiag('Eingehend: kein Banner (Anrufe aus)', signal.callType); return; }
           setIncomingCall({
             roomId, chatId: chat.id, chatName,
             chatAvatar: chat.avatarUrl, callType: signal.callType,
@@ -2258,6 +2261,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // only when it really rings here (call-ring-confirm.ts). Only after the
           // banner: no banner (switch off, unknown sender) → no signal, and the
           // caller falls back after its short wait, same as with an old version.
+          logCallDiag('Eingehend: Banner klingelt', `${signal.callType} von ${chat.id.slice(0, 6)}`);
           void manager.sendCallSignal(roomId, { _t: 'call', action: 'ringing', callType: signal.callType });
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
