@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -22569,7 +22569,7 @@
+           conflict = { status: 409, error: 'token_already_claimed' };
+         } else if (expiresAt <= nowIso) {
+           conflict = { status: 410, error: 'token_expired' };
+-        } else if (!proposedSpaceId || proposedSpaceId !== spaceIdStr || !claimedBy) {
++        } else if (!proposedSpaceId || !claimedBy) {
+           conflict = { status: 409, error: 'no_matching_proposal' };
+         } else if (!idDarfHausServer(String(claimedBy), spaceIdStr)) {
+           conflict = { status: 403, error: 'not_space_admin' };

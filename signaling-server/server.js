@@ -3737,6 +3737,11 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_node_pending_claims_expiry ON space_node_pending_claims(claimed_at, expires_at)`); } catch {}
+  // 3510al: a claim is a PROPOSAL until the node itself confirms it
+  // (`/space-node/confirm`, after the owner typed Code A at the node).
+  try { db.run(`ALTER TABLE space_node_pending_claims ADD COLUMN proposed_space_id TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_node_pending_claims ADD COLUMN proposed_rooms TEXT`); } catch {}
+  try { db.run(`ALTER TABLE space_node_pending_claims ADD COLUMN proposed_at TEXT`); } catch {}
 
   // Sub a-Schema entsorgen, falls noch vorhanden — wir sind vor GA, kein Migrationspfad.
   try { db.run(`DROP TABLE IF EXISTS space_node_pairing_tokens`); } catch {}
@@ -4019,6 +4024,8 @@ export function purgeSpaceBoundRows(spaceId) {
       [sid]
     );
   } catch {}
+  // 3510al: and a proposal for this house no node has confirmed yet.
+  try { db.run(`DELETE FROM space_node_pending_claims WHERE proposed_space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM space_nodes WHERE space_id = ?`, [sid]); } catch {}
   // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
   // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
@@ -14551,7 +14558,8 @@ function nestRendezvousPayload(payload) {
   if (typeof payload !== 'string' || !payload) return null;
   try {
     const obj = JSON.parse(Buffer.from(payload.trim(), 'base64').toString('utf8'));
-    if (obj?.v !== 'nest1' || typeof obj.deviceId !== 'string') return null;
+    // 3510al: a house node pairs the same way (`node1`, daemon/pairing.js).
+    if ((obj?.v !== 'nest1' && obj?.v !== 'node1') || typeof obj.deviceId !== 'string') return null;
     const jwk = obj.publicKeyJwk;
     if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return null;
     const x = Buffer.from(jwk.x, 'base64url');
@@ -14559,7 +14567,7 @@ function nestRendezvousPayload(payload) {
     if (x.length !== 32 || y.length !== 32) return null;
     const hash = nodeCreateHash('sha256').update(Buffer.concat([Buffer.from([4]), x, y])).digest('hex').toUpperCase();
     if (!deviceIdSelfCertifies(`AC-${hash.slice(0, DEVICE_ID_BYTES * 2)}`, obj.deviceId)) return null;
-    const canon = { v: 'nest1', deviceId: obj.deviceId, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } };
+    const canon = { v: obj.v, deviceId: obj.deviceId, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } };
     return Buffer.from(JSON.stringify(canon), 'utf8').toString('base64');
   } catch {
     return null;
@@ -22201,13 +22209,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
   // ── Aufgabe 1217 Sub b: Knoten-Endpoints (Card 6.73, SSH-Style-Pairing) ────
   //
-  // Der Daemon generiert beim Erststart Token + ECDSA-Keypair, ruft
-  // /space-node/announce auf und zeigt den Token in der Konsole. Der Gründer
-  // klebt den Token in die UI ein — die ruft /space-node/claim mit
-  // space_id + scoped_rooms + label auf und bindet den pending-Claim an den
-  // Space. Der Daemon erfährt seine `Node.id` per /space-node/announce-status
-  // (Polling, weil er noch keine WS-Identität hat). Knoten sind reine
-  // Infrastruktur-IDs ohne EUDI-Hash.
+  // 3510al — pairing with proof both ways (the Nest's way, card 6.73): the
+  // daemon announces token + key (/space-node/announce) and shows Code S in
+  // its terminal; the token reaches the app only sealed with Code S (`/code`
+  // rendezvous). The app proposes the house (/space-node/claim — a proposal,
+  // no node yet) and sends Code A sealed to the node's key; the owner types
+  // Code A at the node, and the node confirms signed (/space-node/confirm) —
+  // only then does the node exist. Knoten sind reine Infrastruktur-IDs ohne
+  // EUDI-Hash.
   //
   // Auth-Modell (Aufgabe 1220b, Audit 1218 Befund B):
   //   * /space-node/announce: Signatur vom Daemon über `announce|<token>|<ts>`
@@ -22363,11 +22372,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // POST /space-node/claim — UI bindet einen wartenden pending-Claim an den
-  // Space. Atomar via BEGIN IMMEDIATE — zwei parallele Claims desselben Tokens
-  // können nicht beide gewinnen. Body: { token, space_id, scoped_rooms?, label?,
-  // claimed_by, signature, timestamp }. Antwort enthält das frisch angelegte
-  // Node-Objekt; die UI refresht ihre Knoten-Liste sofort.
+  // POST /space-node/claim — with `propose: true` the app PROPOSES a house
+  // for a waiting node (3510al; the node confirms it, /space-node/confirm).
+  // Body: { token, space_id, scoped_rooms?, label?, claimed_by, signature,
+  // timestamp, propose }. Answer: { ok, awaiting_confirm: true, expires_at }.
+  // Without `propose` (an app from before) the node is created at once and the
+  // answer carries it — until 3510al's second part closes that path.
   //
   // Auth (1220b): Header `x-aregoland-id` muss == `claimed_by` sein, plus
   // ECDSA-Signatur über `claim|<token>|<space_id>|<device_id>|<timestamp>`
@@ -22459,60 +22469,224 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
+      // 3510al, until its second part: an app from before sends no `propose`
+      // and gets the node at once as before — that path closes with the
+      // second part (claim then always proposes, and this branch goes).
+      if (parsed.propose !== true) {
+        const rooms = parseScopedRooms(scoped_rooms);
+        const nowIso = new Date().toISOString();
+        let nodeRecord = null;
+        let conflict = null;
+        db.run('BEGIN IMMEDIATE');
+        try {
+          const rows = db.exec(
+            `SELECT public_key, proposed_label, expires_at, claimed_at FROM space_node_pending_claims WHERE token = ?`,
+            [String(token)]
+          );
+          if (!rows.length || !rows[0].values.length) {
+            conflict = { status: 404, error: 'token_not_found' };
+          } else {
+            const [publicKeyJson, proposedLabel, expiresAt, claimedAt] = rows[0].values[0];
+            if (claimedAt) {
+              conflict = { status: 409, error: 'token_already_claimed' };
+            } else if (expiresAt <= nowIso) {
+              conflict = { status: 410, error: 'token_expired' };
+            } else {
+              const nodeId = generateNodeId();
+              const effectiveLabel = String(label ?? proposedLabel ?? '');
+              db.run(
+                `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by)
+                 VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+                [
+                  nodeId,
+                  String(space_id),
+                  String(publicKeyJson),
+                  effectiveLabel,
+                  JSON.stringify(rooms),
+                  nowIso,
+                  nowIso,
+                  String(claimed_by),
+                ]
+              );
+              db.run(
+                `UPDATE space_node_pending_claims
+                   SET claimed_at = ?, claimed_by = ?, claimed_node_id = ?
+                 WHERE token = ?`,
+                [nowIso, String(claimed_by), nodeId, String(token)]
+              );
+              nodeRecord = {
+                id: nodeId,
+                space_id: String(space_id),
+                public_key: String(publicKeyJson),
+                label: effectiveLabel,
+                scoped_rooms: rooms,
+                status: 'active',
+                registered_at: nowIso,
+                last_seen_at: nowIso,
+                revoked_at: null,
+                revoked_by: null,
+              };
+            }
+          }
+          db.run('COMMIT');
+        } catch (txErr) {
+          try { db.run('ROLLBACK'); } catch {}
+          throw txErr;
+        }
+        if (conflict) {
+          res.writeHead(conflict.status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: conflict.error }));
+          return;
+        }
+        // Live-Update an alle Sockets des Setzers — andere Admins im Haus
+        // refreshen beim nächsten Settings-Open (Pattern wie /soft-block).
+        const userSockets = onlineUsers.get(String(claimed_by));
+        if (userSockets) {
+          const msg = JSON.stringify({
+            type: 'space_node_registered',
+            node: nodeRecord,
+          });
+          for (const ws of userSockets) {
+            if (ws.readyState === 1) ws.send(msg);
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, node: nodeRecord }));
+        return;
+      }
+      // 3510al: the claim no longer creates the node. It writes the founder's
+      // PROPOSAL (house, rooms, label, who) on the node's pending row; the node
+      // takes it only after its owner typed Code A at the node — the code the
+      // app showed and sent sealed to the node's key — and confirms it signed
+      // (`/space-node/confirm`). Before 3510al a pasted token bound the node to
+      // whatever house the paster named, and the node never knew which.
+      // A later proposal replaces an earlier one; the node confirms only the
+      // house its Code A came with.
       const rooms = parseScopedRooms(scoped_rooms);
+      const nowIso = new Date().toISOString();
+      const rows = db.exec(
+        `SELECT expires_at, claimed_at FROM space_node_pending_claims WHERE token = ?`,
+        [String(token)]
+      );
+      if (!rows.length || !rows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_not_found' }));
+        return;
+      }
+      const [expiresAt, claimedAt] = rows[0].values[0];
+      if (claimedAt) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_already_claimed' }));
+        return;
+      }
+      if (expiresAt <= nowIso) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_expired' }));
+        return;
+      }
+      db.run(
+        `UPDATE space_node_pending_claims
+            SET proposed_space_id = ?, proposed_rooms = ?, proposed_at = ?, claimed_by = ?,
+                proposed_label = CASE WHEN ? = '' THEN proposed_label ELSE ? END
+          WHERE token = ? AND claimed_at IS NULL`,
+        [String(space_id), JSON.stringify(rooms), nowIso, String(claimed_by),
+          String(label ?? ''), String(label ?? '').slice(0, 120), String(token)]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, awaiting_confirm: true, expires_at: expiresAt }));
+    } catch (err) {
+      console.error('[Node-1217b] POST /space-node/claim fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // 3510al: POST /space-node/confirm — the NODE takes a proposal. Its owner
+  // typed Code A at the node; the node read the house out of the anchor that
+  // came with that code (sealed to its key) and signs
+  // `confirm|<token>|<space_id>|<timestamp>` with its key. Only then is the
+  // node created — for the house the proposal names, set by whoever proposed
+  // it, and only while that one still may connect servers to the house
+  // (`idDarfHausServer`). Body: { token, space_id, signature, timestamp }.
+  if (req.method === 'POST' && req.url === '/space-node/confirm') {
+    try {
+      const parsed = JSON.parse((await readBody(req)) || '{}');
+      const { token, space_id, signature, timestamp } = parsed;
+      if (!token || !space_id || !signature || typeof timestamp !== 'number') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token, space_id, signature und timestamp erforderlich' }));
+        return;
+      }
+      if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const tokenStr = String(token);
+      const spaceIdStr = String(space_id);
+      const found = db.exec(`SELECT public_key FROM space_node_pending_claims WHERE token = ?`, [tokenStr]);
+      if (!found.length || !found[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'token_not_found' }));
+        return;
+      }
+      let nodeKey = null;
+      try { nodeKey = JSON.parse(String(found[0].values[0][0])); } catch { nodeKey = null; }
+      if (!nodeKey || !(await verifySignatureWithJwk(nodeKey, String(signature), `confirm|${tokenStr}|${spaceIdStr}|${timestamp}`))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
       const nowIso = new Date().toISOString();
       let nodeRecord = null;
       let conflict = null;
+      let proposer = null;
       db.run('BEGIN IMMEDIATE');
       try {
         const rows = db.exec(
-          `SELECT public_key, proposed_label, expires_at, claimed_at FROM space_node_pending_claims WHERE token = ?`,
-          [String(token)]
+          `SELECT public_key, proposed_label, expires_at, claimed_at, claimed_by, proposed_space_id, proposed_rooms
+             FROM space_node_pending_claims WHERE token = ?`,
+          [tokenStr]
         );
-        if (!rows.length || !rows[0].values.length) {
+        const [publicKeyJson, proposedLabel, expiresAt, claimedAt, claimedBy, proposedSpaceId, proposedRooms] = rows[0]?.values?.[0] ?? [];
+        if (!publicKeyJson) {
           conflict = { status: 404, error: 'token_not_found' };
+        } else if (claimedAt) {
+          conflict = { status: 409, error: 'token_already_claimed' };
+        } else if (expiresAt <= nowIso) {
+          conflict = { status: 410, error: 'token_expired' };
+        } else if (!proposedSpaceId || proposedSpaceId !== spaceIdStr || !claimedBy) {
+          conflict = { status: 409, error: 'no_matching_proposal' };
+        } else if (!idDarfHausServer(String(claimedBy), spaceIdStr)) {
+          conflict = { status: 403, error: 'not_space_admin' };
         } else {
-          const [publicKeyJson, proposedLabel, expiresAt, claimedAt] = rows[0].values[0];
-          if (claimedAt) {
-            conflict = { status: 409, error: 'token_already_claimed' };
-          } else if (expiresAt <= nowIso) {
-            conflict = { status: 410, error: 'token_expired' };
-          } else {
-            const nodeId = generateNodeId();
-            const effectiveLabel = String(label ?? proposedLabel ?? '');
-            db.run(
-              `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by)
-               VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
-              [
-                nodeId,
-                String(space_id),
-                String(publicKeyJson),
-                effectiveLabel,
-                JSON.stringify(rooms),
-                nowIso,
-                nowIso,
-                String(claimed_by),
-              ]
-            );
-            db.run(
-              `UPDATE space_node_pending_claims
-                 SET claimed_at = ?, claimed_by = ?, claimed_node_id = ?
-               WHERE token = ?`,
-              [nowIso, String(claimed_by), nodeId, String(token)]
-            );
-            nodeRecord = {
-              id: nodeId,
-              space_id: String(space_id),
-              public_key: String(publicKeyJson),
-              label: effectiveLabel,
-              scoped_rooms: rooms,
-              status: 'active',
-              registered_at: nowIso,
-              last_seen_at: nowIso,
-              revoked_at: null,
-              revoked_by: null,
-            };
-          }
+          let rooms = [];
+          try { rooms = parseScopedRooms(JSON.parse(String(proposedRooms ?? '[]'))); } catch { rooms = []; }
+          const nodeId = generateNodeId();
+          const effectiveLabel = String(proposedLabel ?? '');
+          db.run(
+            `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by)
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+            [nodeId, spaceIdStr, String(publicKeyJson), effectiveLabel, JSON.stringify(rooms), nowIso, nowIso, String(claimedBy)]
+          );
+          db.run(
+            `UPDATE space_node_pending_claims SET claimed_at = ?, claimed_node_id = ? WHERE token = ?`,
+            [nowIso, nodeId, tokenStr]
+          );
+          proposer = String(claimedBy);
+          nodeRecord = {
+            id: nodeId,
+            space_id: spaceIdStr,
+            public_key: String(publicKeyJson),
+            label: effectiveLabel,
+            scoped_rooms: rooms,
+            status: 'active',
+            registered_at: nowIso,
+            last_seen_at: nowIso,
+            revoked_at: null,
+            revoked_by: null,
+          };
         }
         db.run('COMMIT');
       } catch (txErr) {
@@ -22524,14 +22698,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: conflict.error }));
         return;
       }
-      // Live-Update an alle Sockets des Setzers — andere Admins im Haus
-      // refreshen beim nächsten Settings-Open (Pattern wie /soft-block).
-      const userSockets = onlineUsers.get(String(claimed_by));
+      // Live update to every socket of the proposer — the app waiting with
+      // Code A on screen sees the node arrive (pattern as /soft-block).
+      const userSockets = onlineUsers.get(proposer);
       if (userSockets) {
-        const msg = JSON.stringify({
-          type: 'space_node_registered',
-          node: nodeRecord,
-        });
+        const msg = JSON.stringify({ type: 'space_node_registered', node: nodeRecord });
         for (const ws of userSockets) {
           if (ws.readyState === 1) ws.send(msg);
         }
@@ -22539,7 +22710,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, node: nodeRecord }));
     } catch (err) {
-      console.error('[Node-1217b] POST /space-node/claim fehlgeschlagen:', err.message);
+      console.error('[Node-3510al] POST /space-node/confirm fehlgeschlagen:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid' }));
     }

@@ -8,6 +8,8 @@
 //   erfährt seine Node.id via /space-node/announce-status → Liste enthält den
 //   Knoten → Daemon authentifiziert seine WebSocket via `node_auth` → Knoten
 //   widerrufen (signiert) → leere Liste → audit-Liste mit include_revoked.
+// 3510al: the claim is a proposal; the node confirms it signed (/space-node/confirm)
+// — wrong key, other house, stale or unknown are refused and create nothing.
 // Plus Negativ-Pfade: zweites Claimen 409, Claim auf unbekannten Token 404,
 // Announce ohne public_key 400, public_key-Format-Fehler 400, node_auth mit
 // falscher Signatur 4003.
@@ -26,6 +28,7 @@ import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-node-smoke.db');
@@ -229,18 +232,44 @@ async function run() {
       claimed_by: FOUNDER,
       signature: claimSig,
       timestamp: claimTs,
+      propose: true,
     }),
   });
   assertEq(res.status, 200, 'claim status');
   assertJsonContentType(res, 'claim content-type');
   const claimResp = await res.json();
   assertEq(claimResp.ok, true, 'claim ok');
-  const node = claimResp.node;
+  // 3510al: the claim only PROPOSES the house — no node yet.
+  assertEq(claimResp.awaiting_confirm, true, 'claim is a proposal');
+  assertTrue(!claimResp.node, 'claim creates no node');
+  res = await fetch(`${BASE}/space-node/announce-status?token=${encodeURIComponent(token)}`);
+  assertEq((await res.json()).status, 'pending', 'still pending until the node confirms');
+
+  // 4b. 3510al: the node confirms. A wrong signature, another house than the
+  //     proposal, a stale timestamp — refused, and nothing is created.
+  res = await confirmNodeClaim(BASE, { token, spaceId: SPACE_ID, nodePrivateKey: founderIdentity.privateKey });
+  assertEq(res.status, 401, 'confirm signed with another key → 401');
+  assertEq((await res.json()).error, 'invalid_signature', 'confirm wrong key error');
+  res = await confirmNodeClaim(BASE, { token, spaceId: SPACE_ID + 'x', nodePrivateKey: identity.privateKey });
+  assertEq(res.status, 409, 'confirm for another house → 409');
+  assertEq((await res.json()).error, 'no_matching_proposal', 'confirm other house error');
+  res = await confirmNodeClaim(BASE, { token, spaceId: SPACE_ID, nodePrivateKey: identity.privateKey, timestamp: Date.now() - 120_000 });
+  assertEq(res.status, 401, 'confirm with a stale timestamp → 401');
+  res = await confirmNodeClaim(BASE, { token: generateToken(), spaceId: SPACE_ID, nodePrivateKey: identity.privateKey });
+  assertEq(res.status, 404, 'confirm of an unknown token → 404');
+  res = await fetch(`${BASE}/space-node/announce-status?token=${encodeURIComponent(token)}`);
+  assertEq((await res.json()).status, 'pending', 'refused confirms created nothing');
+
+  res = await confirmNodeClaim(BASE, { token, spaceId: SPACE_ID, nodePrivateKey: identity.privateKey });
+  assertEq(res.status, 200, 'confirm status');
+  const node = (await res.json()).node;
   assertTrue(typeof node.id === 'string' && node.id.startsWith('node-'), 'node.id format');
   assertEq(node.space_id, SPACE_ID, 'node.space_id');
   assertEq(node.label, 'Disney-NAS', 'node.label override');
   assertEq(JSON.stringify(node.scoped_rooms), JSON.stringify(ROOMS), 'node.scoped_rooms');
   assertEq(node.status, 'active', 'node.status');
+  res = await confirmNodeClaim(BASE, { token, spaceId: SPACE_ID, nodePrivateKey: identity.privateKey });
+  assertEq(res.status, 409, 'second confirm → 409');
 
   // 5. Daemon-Polling sieht jetzt 'claimed' mit Node-Daten
   res = await fetch(`${BASE}/space-node/announce-status?token=${encodeURIComponent(token)}`);

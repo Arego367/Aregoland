@@ -24,7 +24,10 @@ import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { getShellInfo, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
-import { signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
+import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
+import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
+import { nestKeyHalf } from '@/app/lib/nest-pairing';
+import { redeemNodePairCode } from '@/app/lib/node-pairing';
 import { getOwnDeviceOrder, getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
@@ -1073,6 +1076,62 @@ const rootNodePage: Scenario = {
 };
 
 /**
+ * 3510al (card 6.73): pairing a house node — the app's half. A phone has no
+ * node at hand, so this device plays one with a throwaway key: it registers a
+ * node code at the server (`/code`, kind `node1`, the info sealed with the
+ * code, as `daemon/pairing.js` does) and redeems it the way „Hinzufügen" does
+ * (`redeemNodePairCode`): the key half must fit and the sealed token must come
+ * back. A code registered under ANOTHER key than its second half names must be
+ * refused. Nothing is proposed; no house is touched.
+ */
+const NODE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function throwawayNodeKey(): Promise<{ jwk: JsonWebKey; deviceId: string }> {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const full = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const jwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
+  return { jwk, deviceId: await deriveDeviceIdFromJwk(jwk) };
+}
+async function registerNodeCode(key: { jwk: JsonWebKey; deviceId: string }, token: string, signal: AbortSignal): Promise<string> {
+  const payload = btoa(JSON.stringify({ v: 'node1', deviceId: key.deviceId, publicKeyJwk: key.jwk }));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = Array.from(bytes, (b) => NODE_CODE_ALPHABET[b % NODE_CODE_ALPHABET.length]).join('');
+    const sealed = await encryptStringWithCode(code, JSON.stringify({ kind: 'house-node', node_kind: 'main', name: 'Testlauf', token }));
+    const res = await fetch(apiUrl('/code'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, payload, sealed }), signal,
+    });
+    if (res.status === 409) continue;
+    if (!res.ok) throw new Error(`/code HTTP ${res.status}`);
+    return code;
+  }
+  throw new Error('no free code after five tries');
+}
+const nodePairingCode: Scenario = {
+  id: 'connection.node-pairing-code',
+  category: 'connection',
+  needs: [],
+  sections: ['6.73'],
+  steps: ['register', 'redeem', 'foreign-key'],
+  timeoutMs: 40_000,
+  async run(ctx) {
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const key = await throwawayNodeKey();
+    const code = await ctx.step('register', () => registerNodeCode(key, token, ctx.signal));
+    await ctx.step('redeem', async () => {
+      const r = await redeemNodePairCode(code + await nestKeyHalf(key.jwk, code));
+      if (r.kind !== 'ok') throw new Error(`redeem answered ${r.kind}`);
+      if (r.info.token !== token || r.info.deviceId !== key.deviceId) throw new Error('the code came back with another node');
+    });
+    await ctx.step('foreign-key', async () => {
+      const other = await throwawayNodeKey();
+      const code2 = await registerNodeCode(other, token, ctx.signal);
+      const r = await redeemNodePairCode(code2 + await nestKeyHalf(key.jwk, code2));
+      if (r.kind !== 'mismatch') throw new Error(`a code under another key answered ${r.kind}, not mismatch`);
+    });
+  },
+};
+
+/**
  * 3500 (card 0.1.2): the accent as this device paints it. applyTheme() must
  * have written the chosen hue's pair from `ACCENT_L`, and the pairs 0.1.2
  * fits are measured the way the screen paints them — 8-bit channels, the
@@ -1719,6 +1778,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   privacyPage,
   rootHouse,
   rootNodePage,
+  nodePairingCode,
   accentPainted,
   nativeStore,
   nativeHandover,

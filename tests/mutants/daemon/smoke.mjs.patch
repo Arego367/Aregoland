@@ -1,0 +1,11 @@
+--- a/daemon/pairing.js
++++ b/daemon/pairing.js
+@@ -168,7 +168,7 @@
+   let chosen = null;
+   const confirmed = await confirmCodeA({
+     expected: (typed) => {
+-      chosen = collector.anchors.find((a) => normCode(a.codeA) === typed) ?? null;
++      chosen = collector.anchors[0] ?? null;
+       return !!chosen;
+     },
+     scannerName: first.scannerName,

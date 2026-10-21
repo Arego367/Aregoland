@@ -714,7 +714,7 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Noch offene Anmeldungen von Haus-Knoten durch dich.',
     wo: (ctx) => ({ sql: inListe('claimed_by', ctx.geraete), params: ctx.geraete }),
     spalten: ['public_key', 'proposed_label', 'announced_at', 'expires_at', 'claimed_at',
-      'claimed_by', 'claimed_node_id'],
+      'claimed_by', 'claimed_node_id', 'proposed_space_id', 'proposed_rooms', 'proposed_at'],
     weggelassen: {
       token: 'Zugangs-Wert. Wer ihn hat, kann den Knoten übernehmen.',
     },

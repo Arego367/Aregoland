@@ -5,7 +5,7 @@
 // prüft, dass der Daemon es in den Sqlite-Store geschrieben hat.
 
 import { spawn } from 'child_process';
-import { existsSync, unlinkSync, mkdirSync, rmSync } from 'fs';
+import { existsSync, unlinkSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
@@ -14,6 +14,7 @@ import { smokePort } from '../signaling-server/test-port.mjs';
 import { verankereHaus, gebundeneHausKennung } from '../signaling-server/test-space-anchor.mjs';
 import { smokeDbPath } from '../signaling-server/test-db.mjs';
 import { lineProof } from '../signaling-server/test-child-identity.mjs';
+import { nestKeyHalf, encryptNestHandoverForTest } from './nest/account-crypto.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -27,6 +28,7 @@ const SERVER_BASE = `http://127.0.0.1:${SERVER_PORT}`;
 const SERVER_WS = `ws://127.0.0.1:${SERVER_PORT}`;
 const SERVER_DB = smokeDbPath('daemon-smoke-server.db');
 const DAEMON_DATA = smokeDbPath('daemon-smoke-data');
+const CODE_A_FILE = resolve(DAEMON_DATA, 'code-a');
 
 for (const p of [SERVER_DB, SERVER_DB + '-wal', SERVER_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -42,6 +44,19 @@ function assertEq(actual, expected, label) {
 
 function assertTrue(cond, label) {
   if (!cond) throw new Error(`assertion failed: ${label}`);
+}
+
+/** The app's `decryptStringWithCode` (short-code-crypto.ts), for the info block. */
+async function openWithCode(code, sealed) {
+  const { subtle } = globalThis.crypto;
+  const base = await subtle.importKey('raw', new TextEncoder().encode(code), { name: 'PBKDF2' }, false, ['deriveKey']);
+  const key = await subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('aregoland/short-code/sc1'), iterations: 200_000 },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt'],
+  );
+  const bytes = Buffer.from(String(sealed).slice('enc:sc1:'.length), 'base64');
+  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
+  return new TextDecoder().decode(plain);
 }
 
 // Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
@@ -161,6 +176,8 @@ async function run() {
       DAEMON_DATA_DIR: DAEMON_DATA,
       DAEMON_LABEL: 'smoke-daemon',
       DAEMON_PAIRING_POLL_MS: '300',
+      // 3510al: no terminal here — Code A comes through this file.
+      DAEMON_PAIR_CODE_A_FILE: CODE_A_FILE,
       DAEMON_RECONNECT_DELAY_MS: '500',
       S3_BUCKET: '',
     },
@@ -168,16 +185,15 @@ async function run() {
   });
   subprocesses.push(daemon);
 
-  let pairingToken = null;
+  // 3510al: the daemon prints Code S (6 – 6 characters), never the token.
+  let codeS = null;
   let daemonReady = false;
   daemon.stdout.on('data', (b) => {
     const s = b.toString();
     allOutput.push(['daemon:out', s]);
-    // Token-Format: 43 Zeichen base64url, wir matchen die Block-Ausgabe
-    // (Zeile mit führenden Leerzeichen + Token-String).
-    if (!pairingToken) {
-      const m = s.match(/^\s{4,}([A-Za-z0-9_-]{40,64})\s*$/m);
-      if (m) pairingToken = m[1];
+    if (!codeS) {
+      const m = s.match(/^\s{4,}((?:[A-Z2-9] ){5}[A-Z2-9]) – ((?:[A-Z2-9] ){5}[A-Z2-9])\s*$/m);
+      if (m) codeS = [m[1].replace(/ /g, ''), m[2].replace(/ /g, '')];
     }
     if (s.includes('node_auth_ok')) daemonReady = true;
   });
@@ -186,12 +202,23 @@ async function run() {
     if (code !== null && code !== 0) allOutput.push(['daemon:exit', `code=${code}\n`]);
   });
 
-  // Warten auf Token (max 5 s)
-  const tokenDeadline = Date.now() + 5000;
-  while (Date.now() < tokenDeadline && !pairingToken) {
+  // Warten auf Code S (max 5 s)
+  const codeDeadline = Date.now() + 5000;
+  while (Date.now() < codeDeadline && !codeS) {
     await new Promise((r) => setTimeout(r, 100));
   }
-  assertTrue(!!pairingToken, 'daemon hat Pairing-Token in Konsole gedruckt');
+  assertTrue(!!codeS, 'daemon hat Code S in der Konsole gezeigt');
+
+  // The app's half: redeem Code S, check the key half, open the info.
+  const redeemed = await (await fetch(`${SERVER_BASE}/code/${codeS[0]}`)).json();
+  const rendezvous = JSON.parse(Buffer.from(redeemed.payload, 'base64').toString('utf8'));
+  assertEq(rendezvous.v, 'node1', 'rendezvous ist ein Knoten-Code');
+  assertEq(await nestKeyHalf(rendezvous.publicKeyJwk, codeS[0]), codeS[1], 'zweite Hälfte passt zum Schlüssel des Knotens');
+  const info = JSON.parse(await openWithCode(codeS[0], redeemed.sealed));
+  assertEq(info.kind, 'house-node', 'info: Haus-Knoten');
+  const pairingToken = info.token;
+  assertTrue(typeof pairingToken === 'string' && pairingToken.length >= 32, 'token reist nur versiegelt mit');
+  assertTrue(!allOutput.some(([tag, line]) => tag.startsWith('daemon') && line.includes(pairingToken)), 'der Token steht nicht in der Konsole');
 
   // 3. UI-Simulation ruft claim — 1220b: Founder-Pubkey registrieren + signieren
   // 1525 Schritt C: Dieses Haus wird ueber den Anker angelegt und ist fuer den
@@ -253,16 +280,41 @@ async function run() {
       claimed_by: FOUNDER,
       signature: claimSig,
       timestamp: claimTs,
+      propose: true,
     }),
   });
   assertEq(claimRes.status, 200, 'claim status');
   const claimBody = await claimRes.json();
-  assertEq(claimBody.ok, true, 'claim ok');
-  const nodeId = claimBody.node.id;
+  assertEq(claimBody.awaiting_confirm, true, 'claim ist ein Vorschlag');
+
+  // 3510al: Code A, sealed to the node's key — a stranger's anchor first (he
+  // read Code S too), then the founder's. Only the typed code decides.
+  const send = async (anchor) => {
+    const sealed = await encryptNestHandoverForTest(rendezvous.deviceId, rendezvous.publicKeyJwk, anchor);
+    const ws = new WebSocket(SERVER_WS);
+    await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+    ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${rendezvous.deviceId}` }));
+    await new Promise((r) => setTimeout(r, 200));
+    ws.send(JSON.stringify({ type: 'node_pair_anchor', sealed, from: FOUNDER }));
+    await new Promise((r) => setTimeout(r, 200));
+    ws.close();
+  };
+  const anchorDeadline = Date.now() + 5000;
+  while (Date.now() < anchorDeadline && !allOutput.some(([, l]) => l.includes('Warte auf das Annehmen'))) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await send({ v: 1, code_a: 'ZZZZZZ', space_id: gebundeneHausKennung(FOUNDER, 'fremd'), name: 'Fremd' });
+  await send({ v: 1, code_a: 'K7M2PQ', space_id: SPACE_ID, name: 'Smoke' });
+  await new Promise((r) => setTimeout(r, 500));
+  writeFileSync(CODE_A_FILE, 'K7M2PQ\n');
 
   // 4. Daemon übernimmt Pairing per Polling — wir warten, bis daemon.db den
   //    node_id schreibt UND wir die node_auth_ok-Zeile im stdout sehen.
   const pairedNodeId = await waitForDaemonPaired();
+  const listed = await (await fetch(`${SERVER_BASE}/space-node/announce-status?token=${encodeURIComponent(pairingToken)}`)).json();
+  assertEq(listed.status, 'claimed', 'Knoten besteht erst nach seiner Bestätigung');
+  assertEq(listed.node.space_id, SPACE_ID, 'Knoten gehört dem Haus aus dem Anker mit dem getippten Code');
+  const nodeId = listed.node.id;
   assertEq(pairedNodeId, nodeId, 'daemon hat Server-vergebene node_id übernommen');
 
   // node_auth_ok abwarten (max 3 s)
@@ -310,6 +362,8 @@ async function run() {
       DAEMON_DATA_DIR: DAEMON_DATA,
       DAEMON_LABEL: 'smoke-daemon',
       DAEMON_PAIRING_POLL_MS: '300',
+      // 3510al: no terminal here — Code A comes through this file.
+      DAEMON_PAIR_CODE_A_FILE: CODE_A_FILE,
       DAEMON_RECONNECT_DELAY_MS: '500',
       S3_BUCKET: '',
     },

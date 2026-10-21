@@ -196,7 +196,13 @@ export function askLineNonce(ws, timeoutMs = 3_000) {
  * passt. `first` löst mit dem ersten Anker auf (dann beginnt die Abfrage),
  * `anchors` wächst weiter, `close()` beendet das Zuhören.
  */
-function collectAnchors({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnectMs, log }) {
+export function collectAnchors({
+  wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnectMs, log,
+  // 3510al: the house node collects its own anchor kind the same way.
+  anchorType = NEST_PAIR_ANCHOR_TYPE,
+  openAnchor = (sealed) => decryptNestPairAnchor(privateKeyJwk, deviceId, sealed),
+  tag = '[nest-pairing]',
+}) {
   const anchors = [];
   let closed = false;
   let ws = null;
@@ -208,7 +214,7 @@ function collectAnchors({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnec
     try {
       ws = new WebSocket(wsUrl);
     } catch (err) {
-      log(`[nest-pairing] Verbindung fehlgeschlagen: ${err.message} — neuer Versuch …`);
+      log(`${tag} Verbindung fehlgeschlagen: ${err.message} — neuer Versuch …`);
       setTimeout(connect, reconnectMs);
       return;
     }
@@ -221,13 +227,13 @@ function collectAnchors({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnec
         joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce });
       } catch (err) {
         // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.
-        log(`[nest-pairing] Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);
+        log(`${tag} Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);
         try { opened.close(); } catch {}
         return;
       }
       if (opened !== ws || opened.readyState !== 1) return;
       try { opened.send(JSON.stringify(joinFrame)); } catch {}
-      if (!anchors.length) log('[nest-pairing] Warte auf das Annehmen in der App …');
+      if (!anchors.length) log(`${tag} Warte auf das Annehmen in der App …`);
     });
     ws.on('message', async (raw) => {
       if (closed) return;
@@ -238,27 +244,27 @@ function collectAnchors({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnec
         // an. Häufigster Grund bei einem Heim-Server: die Uhr geht mehr als fünf
         // Minuten falsch. Neu verbinden heißt neu unterschreiben; bleibt die Uhr
         // falsch, steht die Zeile bei jedem Anlauf wieder da (P14).
-        log('[nest-pairing] Der Server nimmt den Nachweis dieses Knotens nicht an — '
+        log(`${tag} Der Server nimmt den Nachweis dieses Knotens nicht an — `
           + 'bitte die Uhrzeit des Servers prüfen (NTP). Neuer Versuch …');
         try { ws.close(); } catch {}
         return;
       }
-      if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
+      if (msg.type !== anchorType || typeof msg.sealed !== 'string') return;
       try {
-        const { eudiHash, codeA, scannerName, accountSecret, ackNonce } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
+        const opened = await openAnchor(msg.sealed);
         // Ein Deckel: wer Anker flutet, verdrängt nicht den des Besitzers —
         // die ersten zählen, danach wird verworfen.
         if (anchors.length >= 32) return;
-        const anchor = { eudiHash, codeA, scannerName, accountSecret, ackNonce, from: typeof msg.from === 'string' ? msg.from : null };
+        const anchor = { ...opened, from: typeof msg.from === 'string' ? msg.from : null };
         anchors.push(anchor);
         resolveFirst(anchor);
       } catch (err) {
         // Fremder/kaputter Anker — ignorieren, weiter warten.
-        log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
+        log(`${tag} Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
       }
     });
     ws.on('close', () => { if (!closed) setTimeout(connect, reconnectMs); });
-    ws.on('error', (err) => { log(`[nest-pairing] Socket-Fehler: ${err.message}`); try { ws.close(); } catch {} });
+    ws.on('error', (err) => { log(`${tag} Socket-Fehler: ${err.message}`); try { ws.close(); } catch {} });
   };
   connect();
   return {
@@ -327,10 +333,10 @@ function codeMatches(expected, typed) {
  * die Variable ausdrücklich gesetzt hat. Sonst bliebe bei `curl … | bash` die
  * Pipe die Eingabe — genau der Grund, warum sonst `/dev/tty` genommen wird.
  */
-async function confirmCodeAFromFile({ expected, path, scannerName, log, timeoutMs, pollMs }) {
+async function confirmCodeAFromFile({ expected, path, scannerName, log, timeoutMs, pollMs, title }) {
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
-  log('  Nest-Knoten koppeln — Schritt 2 von 2 (ohne Terminal)');
+  log(`  ${title} — Schritt 2 von 2 (ohne Terminal)`);
   if (scannerName) log(`  Anfrage von: ${terminalSafeName(scannerName)}`);
   log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
   log(`  Schreib ihn in diese Datei:  echo <Code A> > ${path}`);
@@ -372,11 +378,13 @@ async function confirmCodeAFromFile({ expected, path, scannerName, log, timeoutM
 async function confirmCodeA({
   expected, scannerName, log, codeAFile = null,
   fileTimeoutMs = CODE_A_FILE_TIMEOUT_MS, filePollMs = CODE_A_FILE_POLL_MS,
+  // 3510al: the house node asks with its own heading.
+  title = 'Nest-Knoten koppeln',
 }) {
   if (codeAFile) {
     return confirmCodeAFromFile({
       expected, path: codeAFile, scannerName, log,
-      timeoutMs: fileTimeoutMs, pollMs: filePollMs,
+      timeoutMs: fileTimeoutMs, pollMs: filePollMs, title,
     });
   }
   const tty = openTtyInput(log);
@@ -387,7 +395,7 @@ async function confirmCodeA({
 
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
-  log('  Nest-Knoten koppeln — Schritt 2 von 2');
+  log(`  ${title} — Schritt 2 von 2`);
   if (scannerName) log(`  Anfrage von: ${terminalSafeName(scannerName)}`);
   log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
   log('  Tippe genau DIESEN in der App angezeigten Code hier unten ein.');
@@ -569,3 +577,5 @@ export async function runNestPairing({ cfg, identity, store, log }) {
 
 /** Test-Einstieg auf {@link confirmCodeA} (siehe dort, warum es ihn gibt). */
 export const confirmCodeAForTest = confirmCodeA;
+/** 3510al: the house node's pairing (`daemon/pairing.js`) asks for Code A the same way. */
+export { confirmCodeA, normCode };

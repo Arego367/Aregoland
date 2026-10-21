@@ -87,9 +87,12 @@ export type ClaimError =
   | 'invalid'
   | 'network';
 
+/**
+ * 3510al: a claim PROPOSES the house — the node exists once its owner typed
+ * Code A at the node and the node confirmed (`node-pairing.ts`).
+ */
 export interface ClaimResult {
   ok: boolean;
-  node?: SpaceNode;
   error?: ClaimError;
 }
 
@@ -111,12 +114,12 @@ export async function claimSpaceNode(input: ClaimSpaceNodeInput): Promise<ClaimR
         label: input.label,
         signature,
         timestamp,
+        // 3510al: a proposal — the node confirms it after Code A.
+        propose: true,
       }),
     });
     const data = await res.json().catch(() => ({}));
-    if (res.ok && data?.ok && data.node) {
-      return { ok: true, node: data.node as SpaceNode };
-    }
+    if (res.ok && data?.ok && data.awaiting_confirm) return { ok: true };
     const errCode = typeof data?.error === 'string' ? data.error : 'invalid';
     return { ok: false, error: errCode as ClaimError };
   } catch {

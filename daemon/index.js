@@ -31,6 +31,14 @@ import { importPrivateKey } from './identity.js';
 import { createWishes } from './wishes.js';
 import { startWishesSocket } from './wishes-socket.js';
 import { createPublicPage, startPublicPageServer } from './public-page.js';
+import { openSync, closeSync } from 'fs';
+import { resolve } from 'path';
+
+/** 3510al: is there a terminal to type Code A into? */
+function hasTerminal() {
+  if (process.stdin.isTTY) return true;
+  try { closeSync(openSync('/dev/tty', 'r')); return true; } catch { return false; }
+}
 
 const log = (...args) => console.log(...args);
 
@@ -48,10 +56,14 @@ async function main() {
     log('[daemon] Noch nicht gepairt — Pairing-Flow startet …');
     const node = await runPairing({
       serverUrl: cfg.serverUrl,
+      wsUrl: cfg.wsUrl,
       publicKeyJwk: identity.publicKeyJwk,
       privateKeyJwk: identity.privateKeyJwk,
       proposedLabel: cfg.proposedLabel,
+      kind: cfg.kind,
       pollMs: cfg.pairingPollMs,
+      // 3510al: Code A comes from the terminal, or — in a container — a file.
+      codeAFile: cfg.pairCodeAFile ?? (hasTerminal() ? null : resolve(cfg.dataDir, 'pair-code-a')),
       log,
     });
     store.savePairingSnapshot(node);

@@ -77,6 +77,31 @@ export function isNestShortCode(raw: string): boolean {
  * zurück oder null bei unbekanntem/abgelaufenem/fremdem Code.
  */
 export async function redeemNestPairCode(code: string): Promise<NestPairInfo | null> {
+  const opened = await redeemRendezvousCode(code, NEST_RENDEZVOUS_VERSION);
+  if (!opened) return null;
+  const { info } = opened;
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  return {
+    deviceId: opened.deviceId,
+    publicKeyJwk: opened.publicKeyJwk,
+    name: str(info.name),
+    kind: str(info.kind),
+    host: str(info.host),
+    os: str(info.os),
+    ts: str(info.ts),
+  };
+}
+
+/**
+ * The redeem behind {@link redeemNestPairCode}, for any rendezvous kind
+ * (3510al: the house node registers `node1`): the checked public identity and
+ * the info block opened with the code; `null` for an unknown, expired or
+ * foreign code.
+ */
+export async function redeemRendezvousCode(
+  code: string,
+  version: string,
+): Promise<{ deviceId: string; publicKeyJwk: JsonWebKey; info: Record<string, unknown> } | null> {
   const normalized = code.trim().toUpperCase().replace(/\s/g, "");
   if (!isNestShortCode(normalized)) return null;
 
@@ -106,7 +131,7 @@ export async function redeemNestPairCode(code: string): Promise<NestPairInfo | n
   } catch {
     return null;
   }
-  if (obj?.v !== NEST_RENDEZVOUS_VERSION || typeof obj.deviceId !== "string" || !obj.publicKeyJwk) {
+  if (obj?.v !== version || typeof obj.deviceId !== "string" || !obj.publicKeyJwk) {
     return null; // fremder/falscher Code (z.B. ein Kontakt-Kurzcode) — nicht für den Nest-Pfad
   }
   const deviceId = obj.deviceId;
@@ -132,16 +157,7 @@ export async function redeemNestPairCode(code: string): Promise<NestPairInfo | n
       info = {};
     }
   }
-  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-  return {
-    deviceId,
-    publicKeyJwk,
-    name: str(info.name),
-    kind: str(info.kind),
-    host: str(info.host),
-    os: str(info.os),
-    ts: str(info.ts),
-  };
+  return { deviceId, publicKeyJwk, info };
 }
 
 /**

@@ -131,5 +131,8 @@ export function loadConfig() {
   // traffic on (video to many, a small machine); it holds nothing of the house.
   // Anything else is a main node.
   const kind = process.env.NODE_KIND === 'traffic' ? 'traffic' : 'main';
-  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind };
+  // 3510al: where Code A is read from when the pairing has no terminal (a
+  // container). Unset: the terminal, or `<dataDir>/pair-code-a` without one.
+  const pairCodeAFile = process.env.DAEMON_PAIR_CODE_A_FILE || null;
+  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind, pairCodeAFile };
 }

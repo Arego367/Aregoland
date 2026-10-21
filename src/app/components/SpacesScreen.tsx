@@ -23,7 +23,7 @@ import {
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
   Library, AlertCircle, CloudOff, CloudDownload,
-  Lightbulb,
+  Lightbulb, Loader2,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
@@ -105,7 +105,9 @@ import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, t
 import { effectiveSpacePayStatus, ensureSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports, saveBlocksSetFromReports, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, type SpaceBan } from "@/app/lib/space-bans";
-import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
+import { listSpaceNodes, readSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
+import { redeemNodePairCode, sendNodePairAnchor, waitForPairedNode, type NodePairInfo } from "@/app/lib/node-pairing";
+import { generateCodeA } from "@/app/lib/nest-pairing";
 import { sendPendingContinuation } from "@/app/lib/space-member-continue";
 import { founderAclsOf } from "@/app/lib/space-acl";
 import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
@@ -1715,7 +1717,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [nodesLoading, setNodesLoading] = useState(false);
   const [nodesFilter, setNodesFilter] = useState("");
   const [showAddNodeDialog, setShowAddNodeDialog] = useState(false);
-  const [addNodeToken, setAddNodeToken] = useState("");
+  // 3510al: pairing with proof both ways — Code S from the server, then what
+  // wants to connect (name, rooms), then Code A for the server while waiting.
+  const [addNodeStage, setAddNodeStage] = useState<"code" | "details" | "codeA">("code");
+  const [addNodeCode, setAddNodeCode] = useState("");
+  const [addNodeMismatch, setAddNodeMismatch] = useState(false);
+  const [addNodeTarget, setAddNodeTarget] = useState<NodePairInfo | null>(null);
+  const [addNodeCodeA, setAddNodeCodeA] = useState("");
+  // Counts up on every close/reset, so a wait that belongs to an earlier try stops.
+  const addNodeRun = useRef(0);
   const [addNodeLabel, setAddNodeLabel] = useState("");
   const [addNodeScopeMode, setAddNodeScopeMode] = useState<"all" | "rooms">("all");
   const [addNodeRoomIds, setAddNodeRoomIds] = useState<Set<string>>(new Set());
@@ -15775,7 +15785,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             />
                             <Button
                               onClick={() => {
-                                setAddNodeToken("");
+                                addNodeRun.current += 1;
+                                setAddNodeStage("code");
+                                setAddNodeCode("");
+                                setAddNodeMismatch(false);
+                                setAddNodeTarget(null);
+                                setAddNodeCodeA("");
                                 setAddNodeLabel("");
                                 setAddNodeScopeMode("all");
                                 setAddNodeRoomIds(new Set());
@@ -15852,7 +15867,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </ul>
                           )}
 
-                          <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.nodesPairingHint')}</p>
+                          <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.nodesPairingHintCode')}</p>
                         </div>
                       );
                     })()}
@@ -18765,14 +18780,96 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           );
         })()}
 
-      {/* 1217c: Hinzufügen-Dialog für Haus-Knoten */}
-        {selectedSpace && showAddNodeDialog && (
-          <AdaptiveSheet open onClose={() => setShowAddNodeDialog(false)} dismissable={!addNodeSubmitting} size="md" className="space-y-4">
+      {/* 1217c: Hinzufügen-Dialog für Haus-Knoten — 3510al: mit Beweis in
+          beide Richtungen (Code S vom Server, Code A an den Server). */}
+        {selectedSpace && showAddNodeDialog && (() => {
+          const closeAddNode = () => {
+            if (addNodeSubmitting) return;
+            addNodeRun.current += 1;
+            setShowAddNodeDialog(false);
+          };
+          const formatNodeTs = (iso?: string): string | null => {
+            if (!iso) return null;
+            try { return new Date(iso).toLocaleString(i18n.language); } catch { return iso; }
+          };
+          const codeComplete = addNodeCode.length === 12;
+          const submitCode = async () => {
+            if (!codeComplete || addNodeSubmitting) return;
+            setAddNodeSubmitting(true);
+            setAddNodeError(null);
+            setAddNodeMismatch(false);
+            const res = await redeemNodePairCode(addNodeCode).catch(() => ({ kind: "invalid" as const }));
+            setAddNodeSubmitting(false);
+            if (res.kind === "mismatch") { setAddNodeMismatch(true); return; }
+            if (res.kind !== "ok") { setAddNodeError(t('spaces.nodesCodeInvalid')); return; }
+            setAddNodeTarget(res.info);
+            setAddNodeLabel(res.info.name ?? "");
+            setAddNodeStage("details");
+          };
+          const connect = async () => {
+            const target = addNodeTarget;
+            if (!identity || !target) return;
+            const signingKey = trySigningKey(identity);
+            if (!signingKey) { setAddNodeError(t('spaces.nodesErrorInvalid')); return; }
+            const run = ++addNodeRun.current;
+            setAddNodeSubmitting(true);
+            setAddNodeError(null);
+            const scopedRooms = addNodeScopeMode === "rooms" ? Array.from(addNodeRoomIds) : [];
+            const result = await claimSpaceNode({
+              token: target.token,
+              space_id: selectedSpace.id,
+              claimed_by: identity.deviceId,
+              signingKey,
+              scoped_rooms: scopedRooms,
+              label: addNodeLabel.trim() || undefined,
+            });
+            if (!result.ok) {
+              setAddNodeSubmitting(false);
+              const messages: Record<string, string> = {
+                token_not_found: t('spaces.nodesCodeExpired'),
+                token_already_claimed: t('spaces.nodesAlreadyPaired'),
+                token_expired: t('spaces.nodesCodeExpired'),
+                // 1273 Schritt R / 3510s: Der Server nimmt einen Knoten nur vom
+                // Gründer und seinen Admins an. Ohne diese Zeile fiele die
+                // Absage auf „Bitte erneut versuchen" — ein „geht nicht" ohne
+                // Grund (P14), und Wiederholen hätte nie geholfen.
+                not_space_admin: t('spaces.nodesErrorNotAdmin'),
+                invalid: t('spaces.nodesErrorInvalid'),
+                network: t('spaces.nodesErrorNetwork'),
+              };
+              setAddNodeError(messages[result.error ?? 'invalid'] ?? t('spaces.nodesErrorInvalid'));
+              return;
+            }
+            const codeA = generateCodeA();
+            try {
+              await sendNodePairAnchor(target, codeA, selectedSpace.id);
+            } catch {
+              setAddNodeSubmitting(false);
+              setAddNodeError(t('spaces.nodesErrorNetwork'));
+              return;
+            }
+            setAddNodeCodeA(codeA);
+            setAddNodeStage("codeA");
+            setAddNodeSubmitting(false);
+            const node = await waitForPairedNode(
+              () => readSpaceNodes(selectedSpace.id, identity.deviceId, signingKey),
+              target.publicKeyJwk,
+              { cancelled: () => addNodeRun.current !== run },
+            );
+            if (addNodeRun.current !== run) return;
+            if (!node) { setAddNodeError(t('spaces.nodesCodeATimeout')); return; }
+            // Kein Erfolgs-Toast: der Knoten steht ab jetzt in der Liste.
+            setSpaceNodes(prev => (prev.some(n => n.id === node.id) ? prev : [...prev, node]));
+            addNodeRun.current += 1;
+            setShowAddNodeDialog(false);
+          };
+          return (
+          <AdaptiveSheet open onClose={closeAddNode} dismissable={!addNodeSubmitting} size="md" className="space-y-4">
               <div className="flex items-center justify-between">
                 <DialogTitle className="text-lg font-bold text-fg">{t('spaces.nodesAddTitle')}</DialogTitle>
                 <button
                   type="button"
-                  onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
+                  onClick={closeAddNode}
                   aria-label={t('common.cancel')}
                   className="p-2 text-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent rounded-lg w-11 h-11 flex items-center justify-center"
                 >
@@ -18780,122 +18877,145 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </button>
               </div>
 
-              <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesAddIntro')}</p>
-
-              <TextField
-                id="add-node-token"
-                form="multiline"
-                value={addNodeToken}
-                onChange={v => { setAddNodeToken(v); setAddNodeError(null); }}
-                label={t('spaces.nodesTokenLabel')}
-                hint={t('spaces.nodesTokenHint')}
-                placeholder={t('spaces.nodesTokenPlaceholder')}
-                rows={3}
-                size="sm"
-              />
-              <TextField
-                id="add-node-label"
-                value={addNodeLabel}
-                onChange={setAddNodeLabel}
-                label={t('spaces.nodesLabelLabel')}
-                placeholder={t('spaces.nodesLabelPlaceholder')}
-                maxLength={120}
-                size="sm"
-              />
-
-              {/* Genau EINE Möglichkeit aus wenigen, je mit Erklärzeile → die
-                  Auswahl-Karten (0.1.16) statt roher Radio-Knöpfe. */}
-              <div className="space-y-1.5">
-                <p className="text-xs text-fg-muted">{t('spaces.nodesScopeQuestion')}</p>
-                <RadioCardGroup<"all" | "rooms">
-                  value={addNodeScopeMode}
-                  onChange={setAddNodeScopeMode}
-                  ariaLabel={t('spaces.nodesScopeQuestion')}
-                  options={[
-                    { value: "all", label: t('spaces.nodesScopeAllLabel'), description: t('spaces.nodesScopeAllHint') },
-                    { value: "rooms", label: t('spaces.nodesScopeRoomsLabel'), description: t('spaces.nodesScopeRoomsHint') },
-                  ]}
-                />
-              </div>
-
-              {addNodeScopeMode === "rooms" && (
-                <div className="space-y-1.5">
-                  <p className="text-xs text-fg-muted">{t('spaces.nodesPickRooms')}</p>
-                  {(selectedSpace.rooms ?? []).length === 0 ? (
-                    <p className="text-xs text-fg-muted italic">{t('spaces.nodesNoRooms')}</p>
-                  ) : (
-                    <div className="max-h-48 overflow-y-auto bg-surface border border-line rounded-xl p-2">
-                      <MultiSelect
-                        form="list"
-                        options={(selectedSpace.rooms ?? []).map(room => ({ value: room.id, label: room.name }))}
-                        value={[...addNodeRoomIds]}
-                        onChange={ids => setAddNodeRoomIds(new Set(ids))}
-                        ariaLabel={t('spaces.nodesPickRooms')}
-                        summary={t('spaces.nodesRoomsChosen', { count: addNodeRoomIds.size, total: (selectedSpace.rooms ?? []).length })}
-                      />
-                    </div>
-                  )}
-                </div>
+              {addNodeStage === "code" && (
+                <>
+                  <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesAddIntroCode')}</p>
+                  <TextField
+                    id="add-node-code"
+                    form="code"
+                    length={12}
+                    groupSize={6}
+                    charset={/[A-Z2-9]/}
+                    value={addNodeCode}
+                    onChange={v => { setAddNodeCode(v.toUpperCase()); setAddNodeMismatch(false); setAddNodeError(null); }}
+                    onKeyDown={e => { if (e.key === 'Enter') void submitCode(); }}
+                    label={t('spaces.nodesCodeLabel')}
+                    hint={t('spaces.nodesCodeHint')}
+                    error={addNodeMismatch ? t('spaces.nodesCodeMismatch') : undefined}
+                  />
+                  <div className="flex gap-2 pt-2 border-t border-line">
+                    <Button variant="secondary" onClick={closeAddNode} disabled={addNodeSubmitting} className="flex-1 text-fg-muted">
+                      {t('common.cancel')}
+                    </Button>
+                    <Button className="flex-1" disabled={!codeComplete || addNodeSubmitting || !identity} onClick={() => void submitCode()}>
+                      {addNodeSubmitting ? t('spaces.nodesCodeChecking') : t('common.next')}
+                    </Button>
+                  </div>
+                </>
               )}
 
-              <div className="flex gap-2 pt-2 border-t border-line">
-                <Button
-                  variant="secondary"
-                  onClick={() => { if (!addNodeSubmitting) setShowAddNodeDialog(false); }}
-                  disabled={addNodeSubmitting}
-                  className="flex-1 text-fg-muted"
-                >
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  disabled={addNodeSubmitting || !addNodeToken.trim() || !identity || (addNodeScopeMode === "rooms" && addNodeRoomIds.size === 0)}
-                  className="flex-1"
-                  onClick={async () => {
-                    if (!identity) return;
-                    setAddNodeSubmitting(true);
-                    setAddNodeError(null);
-                    const scopedRooms = addNodeScopeMode === "rooms" ? Array.from(addNodeRoomIds) : [];
-                    const result = await claimSpaceNode({
-                      token: addNodeToken.trim(),
-                      space_id: selectedSpace.id,
-                      claimed_by: identity.deviceId,
-                      signingKey: getSigningKey(identity),
-                      scoped_rooms: scopedRooms,
-                      label: addNodeLabel.trim() || undefined,
-                    });
-                    setAddNodeSubmitting(false);
-                    if (result.ok) {
-                      setShowAddNodeDialog(false);
-                      setAddNodeToken("");
-                      setAddNodeLabel("");
-                      setAddNodeScopeMode("all");
-                      setAddNodeRoomIds(new Set());
-                      // Kein Erfolgs-Toast: der Knoten steht ab jetzt in der Liste.
-                    } else {
-                      const messages: Record<string, string> = {
-                        token_not_found: t('spaces.nodesErrorTokenNotFound'),
-                        token_already_claimed: t('spaces.nodesErrorTokenUsed'),
-                        token_expired: t('spaces.nodesErrorTokenExpired'),
-                        // 1273 Schritt R / 3510s: Der Server nimmt einen Knoten
-                        // nur vom Gründer und seinen Admins an. Ohne diese Zeile
-                        // fiele die Absage auf „Bitte erneut versuchen" — ein
-                        // „geht nicht" ohne Grund (P14), und Wiederholen hätte
-                        // nie geholfen.
-                        not_space_admin: t('spaces.nodesErrorNotAdmin'),
-                        invalid: t('spaces.nodesErrorInvalid'),
-                        network: t('spaces.nodesErrorNetwork'),
-                      };
-                      setAddNodeError(messages[result.error ?? 'invalid'] ?? t('spaces.nodesErrorInvalid'));
-                    }
-                  }}
-                >
-                  {addNodeSubmitting ? t('spaces.nodesAdding') : t('spaces.nodesAddConfirm')}
-                </Button>
-              </div>
+              {addNodeStage === "details" && addNodeTarget && (
+                <>
+                  <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesFoundIntro')}</p>
+                  <dl className="text-sm bg-surface-2 rounded-xl border border-line divide-y divide-line">
+                    <div className="flex justify-between gap-3 px-4 py-2.5">
+                      <dt className="text-fg-muted shrink-0">{t('spaces.nodesFoundKind')}</dt>
+                      <dd className="text-fg font-medium text-end">{addNodeTarget.nodeKind === "traffic" ? t('spaces.nodesKindTraffic') : t('spaces.nodesKindMain')}</dd>
+                    </div>
+                    {addNodeTarget.host && (
+                      <div className="flex justify-between gap-3 px-4 py-2.5">
+                        <dt className="text-fg-muted shrink-0">{t('spaces.nodesFoundHost')}</dt>
+                        <dd className="text-fg font-medium text-end break-all">{addNodeTarget.host}</dd>
+                      </div>
+                    )}
+                    {addNodeTarget.os && (
+                      <div className="flex justify-between gap-3 px-4 py-2.5">
+                        <dt className="text-fg-muted shrink-0">{t('spaces.nodesFoundOs')}</dt>
+                        <dd className="text-fg font-medium text-end break-all">{addNodeTarget.os}</dd>
+                      </div>
+                    )}
+                    {formatNodeTs(addNodeTarget.ts) && (
+                      <div className="flex justify-between gap-3 px-4 py-2.5">
+                        <dt className="text-fg-muted shrink-0">{t('spaces.nodesFoundTime')}</dt>
+                        <dd className="text-fg font-medium text-end">{formatNodeTs(addNodeTarget.ts)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <TextField
+                    id="add-node-label"
+                    value={addNodeLabel}
+                    onChange={setAddNodeLabel}
+                    label={t('spaces.nodesLabelLabel')}
+                    placeholder={t('spaces.nodesLabelPlaceholder')}
+                    maxLength={120}
+                    size="sm"
+                  />
+
+                  {/* Genau EINE Möglichkeit aus wenigen, je mit Erklärzeile → die
+                      Auswahl-Karten (0.1.16) statt roher Radio-Knöpfe. */}
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-fg-muted">{t('spaces.nodesScopeQuestion')}</p>
+                    <RadioCardGroup<"all" | "rooms">
+                      value={addNodeScopeMode}
+                      onChange={setAddNodeScopeMode}
+                      ariaLabel={t('spaces.nodesScopeQuestion')}
+                      options={[
+                        { value: "all", label: t('spaces.nodesScopeAllLabel'), description: t('spaces.nodesScopeAllHint') },
+                        { value: "rooms", label: t('spaces.nodesScopeRoomsLabel'), description: t('spaces.nodesScopeRoomsHint') },
+                      ]}
+                    />
+                  </div>
+
+                  {addNodeScopeMode === "rooms" && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-fg-muted">{t('spaces.nodesPickRooms')}</p>
+                      {(selectedSpace.rooms ?? []).length === 0 ? (
+                        <p className="text-xs text-fg-muted italic">{t('spaces.nodesNoRooms')}</p>
+                      ) : (
+                        <div className="max-h-48 overflow-y-auto bg-surface border border-line rounded-xl p-2">
+                          <MultiSelect
+                            form="list"
+                            options={(selectedSpace.rooms ?? []).map(room => ({ value: room.id, label: room.name }))}
+                            value={[...addNodeRoomIds]}
+                            onChange={ids => setAddNodeRoomIds(new Set(ids))}
+                            ariaLabel={t('spaces.nodesPickRooms')}
+                            summary={t('spaces.nodesRoomsChosen', { count: addNodeRoomIds.size, total: (selectedSpace.rooms ?? []).length })}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex gap-2 pt-2 border-t border-line">
+                    <Button variant="secondary" onClick={closeAddNode} disabled={addNodeSubmitting} className="flex-1 text-fg-muted">
+                      {t('common.cancel')}
+                    </Button>
+                    <Button
+                      disabled={addNodeSubmitting || !identity || (addNodeScopeMode === "rooms" && addNodeRoomIds.size === 0)}
+                      className="flex-1"
+                      onClick={() => void connect()}
+                    >
+                      {addNodeSubmitting ? t('spaces.nodesAdding') : t('spaces.nodesAddConfirm')}
+                    </Button>
+                  </div>
+                </>
+              )}
+
+              {addNodeStage === "codeA" && (
+                <>
+                  <CodeReadout
+                    value={addNodeCodeA}
+                    label={t('spaces.nodesCodeATitle')}
+                    hint={t('spaces.nodesCodeAHint', { house: selectedSpace.name })}
+                  />
+                  {!addNodeError && (
+                    <div className="flex items-center justify-center gap-2 py-1 text-fg-muted">
+                      <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                      <span className="text-sm">{t('spaces.nodesCodeAWaiting')}</span>
+                    </div>
+                  )}
+                  <div className="flex gap-2 pt-2 border-t border-line">
+                    <Button variant="secondary" onClick={closeAddNode} block className="text-fg-muted">
+                      {t('common.cancel')}
+                    </Button>
+                  </div>
+                </>
+              )}
               {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
               <InlineError id="knoten-absage">{addNodeError}</InlineError>
           </AdaptiveSheet>
-        )}
+          );
+        })()}
 
       {/* 1217c: Entfernen-Bestätigung für Haus-Knoten */}
         {selectedSpace && revokeNodeId && (() => {
@@ -18910,7 +19030,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               title={t('spaces.nodesRevokeTitle')}
               description={<>
                 {t('spaces.nodesRevokeBody', { label: labelText })}
-                <span className="block mt-2 text-xs">{t('spaces.nodesRevokeBodyDetails')}</span>
+                <span className="block mt-2 text-xs">{t('spaces.nodesRevokeBodyAgain')}</span>
               </>}
               confirmLabel={t('spaces.nodesRevokeConfirm')}
               cancelLabel={t('common.cancel')}

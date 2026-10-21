@@ -376,6 +376,17 @@ export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientP
   return NAME_PREFIX_PW1 + Buffer.from(out).toString('base64');
 }
 
+// ── Any sealed JSON for this device (3510al) ──────────────────────────────────
+// The house node's pairing anchor rides in the same PWCv1 envelope as the
+// Nest's; its content is checked by its reader (`daemon/pairing.js`).
+export async function openSealedJson(myPrivateKeyJwk, myDeviceId, sealed) {
+  if (typeof sealed !== 'string' || !sealed.startsWith(NAME_PREFIX_PW1) || sealed.length > 8192) {
+    throw new Error('account_crypto_bad_envelope');
+  }
+  const plainBytes = await decryptPwcv1(myPrivateKeyJwk, myDeviceId, b64ToBytes(sealed.slice(NAME_PREFIX_PW1.length)));
+  try { return JSON.parse(new TextDecoder().decode(plainBytes)); } catch { throw new Error('account_crypto_bad_envelope'); }
+}
+
 // ── Secret hand-over after a rotation (2949f, nest-rotation.js) ───────────────
 // Same PWCv1 envelope as the pairing anchor, its own content form: the app
 // (`nest-secret-handover.ts`) seals `{ v: 1, nest, account_secret, rotated_at }`

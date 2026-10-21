@@ -10,6 +10,7 @@
 //
 // Run: `node signaling-server/space-node-admins.smoke.mjs`.
 
+import { confirmNodeClaim } from './test-node-confirm.mjs';
 import { unlinkSync, existsSync } from 'fs';
 import { createHmac, randomBytes, webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
@@ -290,8 +291,26 @@ try {
   const vorher = await anmelden(KA);
   expect(vorher.frames.some((f) => f.type === 'node_auth_ok'), 'while he is admin, his node logs in');
   vorher.ws.close();
+  // 3510al: he proposes one more node; its owner confirms only after he is off the list.
+  const spaet = await daemonIdentity();
+  const spaetToken = ('tok' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+    + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, 'x').slice(0, 40);
+  let ts2 = Date.now();
+  r = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ token: spaetToken, public_key: spaet.jwk, label: 'Spät', signature: await sign(spaet.priv, `announce|${spaetToken}|${ts2}`), timestamp: ts2 }),
+  });
+  ts2 = Date.now();
+  r = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': admin.id },
+    body: JSON.stringify({ token: spaetToken, space_id: HAUS, scoped_rooms: [], label: 'Spät', claimed_by: admin.id, signature: await sign(admin.priv, `claim|${spaetToken}|${HAUS}|${admin.id}|${ts2}`), timestamp: ts2, propose: true }),
+  });
+  expect(r.status === 200, 'while he is admin, he proposes a node');
   version += 1;
   await listen(HAUS, [], version);
+  r = await confirmNodeClaim(BASE, { token: spaetToken, spaceId: HAUS, nodePrivateKey: spaet.priv });
+  expect(r.status === 403 && (await r.json()).error === 'not_space_admin',
+    'off the list before the node confirmed, his proposal creates no node → 403 not_space_admin');
   const danach = await anmelden(KA);
   expect(danach.frames.some((f) => f.type === 'node_auth_error' && f.error === 'node_revoked') && !danach.frames.some((f) => f.type === 'node_auth_ok'),
     'off the list, his node is turned away at its next login');
