@@ -7425,7 +7425,6 @@
     "requestStarted": "begonnen {{when}}",
     "requestArrived": "Angekommen. Die Antwort kommt hierher.",
     "requestArrivedAt": "Angekommen · {{when}}",
-    "requestWaitingLine": "Die Antwort kommt hierher — nicht sofort, sondern nach einer Weile.",
     "requestHelpedQuestion": "Hat dir das geholfen?",
     "requestHelpedYes": "Ja, erledigt",
     "requestDoneNotice": "Erledigt am {{when}}. Dieses Anliegen kannst du nur noch lesen.",

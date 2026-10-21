@@ -220,9 +220,7 @@ export default function SupportThreadTab({
             </NoticeBox>
           ) : null}
 
-          {ticket.answer ? <AnswerCard answer={ticket.answer} /> : (
-            <p className="text-sm text-fg-muted text-center">{t("help.requestWaitingLine")}</p>
-          )}
+          {ticket.answer ? <AnswerCard answer={ticket.answer} /> : null}
 
           {/* 3295n — the follow-ups in the same request, each with its answer. */}
           {ticket.followups?.map((f, i) => (
@@ -233,9 +231,7 @@ export default function SupportThreadTab({
                 </SettingsCard>
                 <p className="mt-1 text-xs text-fg-muted text-end">{t("help.followupSentAt", { when: supportWhen(f.sentAt) })}</p>
               </div>
-              {f.answer ? <AnswerCard answer={f.answer} /> : (
-                <p className="text-sm text-fg-muted text-center">{t("help.requestWaitingLine")}</p>
-              )}
+              {f.answer ? <AnswerCard answer={f.answer} /> : null}
             </div>
           ))}
 
