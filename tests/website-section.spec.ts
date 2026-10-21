@@ -508,6 +508,11 @@ test.describe('Webseite-Sektion — die drei Zustände (3400cx, card 0.1.102)', 
     await mount(page, 'teils', 'kaputt');
     await expect(page.locator(HOST)).toContainText('Die Knoten deines Hauses ließen sich gerade nicht lesen.');
     await expect(page.locator(HOST)).not.toContainText('Stell zuerst einen Knoten');
+    // 3400dh: der Weg weiter steht daneben — „Noch einmal" liest neu; schlägt es
+    // wieder fehl, bleibt die Box mit demselben Satz.
+    await page.locator(HOST).getByRole('button', { name: 'Noch einmal' }).click();
+    await expect(page.locator(HOST)).toContainText('Die Knoten deines Hauses ließen sich gerade nicht lesen.');
+    await expect(page.locator(HOST).getByRole('button', { name: 'Noch einmal' })).toBeEnabled();
   });
 
   test('was wegfällt, steht nicht mehr da', async ({ page }) => {

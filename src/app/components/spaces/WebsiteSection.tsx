@@ -162,16 +162,23 @@ export default function WebsiteSection({
   // da, statt „kein Knoten" zu behaupten (**P16**). Neu gelesen, wenn ein
   // Knoten aufgestellt oder entfernt wird (`use-inbox-listener.ts`).
   const [knoten, setKnoten] = useState<PageNodeState | null | undefined>(undefined);
+  /** „Noch einmal" nach einem Lesefehler (3400dh): liest neu, die Box bleibt bis zur Antwort. */
+  const [leseRunde, setLeseRunde] = useState(0);
+  const [liestNeu, setLiestNeu] = useState(false);
   useEffect(() => {
     let abgebrochen = false;
     const lesen = () => {
-      void pageNodeState(spaceId).then((k) => { if (!abgebrochen) setKnoten(k); });
+      void pageNodeState(spaceId).then((k) => {
+        if (abgebrochen) return;
+        setKnoten(k);
+        setLiestNeu(false);
+      });
     };
     lesen();
     const knotenEvents = ["aregoland-space-node-registered", "aregoland-space-node-revoked"];
     for (const e of knotenEvents) window.addEventListener(e, lesen);
     return () => { abgebrochen = true; for (const e of knotenEvents) window.removeEventListener(e, lesen); };
-  }, [spaceId]);
+  }, [spaceId, leseRunde]);
 
   const alle = [...BAUSTEINE, ...ANHAENGE];
   const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
@@ -312,7 +319,19 @@ export default function WebsiteSection({
     return (
       <div className="space-y-4">
         {kopf}
-        <p className="text-[11px] text-fg-muted">Die Knoten deines Hauses ließen sich gerade nicht lesen. Versuch es gleich noch einmal.</p>
+        {/* P14: der Weg weiter steht neben der Absage — wie beim Haus, wenn der Server nicht antwortet. */}
+        <NoticeBox tone="warning">
+          <p>Die Knoten deines Hauses ließen sich gerade nicht lesen. Versuch es gleich noch einmal.</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-2"
+            disabled={liestNeu}
+            onClick={() => { setLiestNeu(true); setLeseRunde((n) => n + 1); }}
+          >
+            Noch einmal
+          </Button>
+        </NoticeBox>
       </div>
     );
   }
