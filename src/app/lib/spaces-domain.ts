@@ -19,6 +19,7 @@ import type { RoomTaskAward, ChildScheduleConfig } from "@/app/types";
 import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
 import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import type { SpaceMemberBundle } from "@/app/lib/space-member-bundles";
+import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { ownBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
@@ -322,6 +323,18 @@ export interface SpaceMember {
    * versiegeln kann — kein Formatwechsel, kein Stichtag (S15).
    */
   signalBundle?: SpaceMemberBundle;
+  /**
+   * 3510bh: the Signal bundles of the member's OTHER devices — the ones its
+   * account-signed device proof (`memberDevices`) lists, keyed by device id.
+   * Without them a fellow member had a bundle only for the entry's own device:
+   * a sibling's first message (a founder duty done on the second device, the
+   * house moving there when the first one is removed) was refused as „first
+   * contact without a fitting bundle" and never opened. Self-certifying like
+   * `signalBundle`; filled fresh at send time on the account's own devices
+   * (`memberBundleField`), stripped in the merge and put back only for devices
+   * the verified proof lists (`computeBestDeviceBundles`).
+   */
+  deviceBundles?: Record<string, SpaceMemberBundle>;
 }
 
 /**
@@ -2547,17 +2560,59 @@ export function syncPayloadForRecipient(
  * bisher auf die Meta-Leitung.
  */
 export function memberBundleField(
-  m: Pick<SpaceMember, "deviceId" | "signalBundle">,
-): { signalBundle?: SpaceMemberBundle } {
+  m: Pick<SpaceMember, "deviceId" | "signalBundle" | "memberDevices" | "deviceBundles">,
+): { signalBundle?: SpaceMemberBundle; deviceBundles?: Record<string, SpaceMemberBundle> } {
+  const devices = deviceBundlesField(m);
   // 3301 (H1/H2): my entry — under the page's identity or a FURTHER one (a
   // profile in this Haus) — carries the bundle of exactly that identity's own
   // Signal store; the page's bundle never stands under a profile's name.
   const me = ownIdentityForDevice(m.deviceId);
   if (me) {
     const own = ownBundleOffer(me, loadLocalSignalBundle(m.deviceId));
-    return own ? { signalBundle: own } : {};
+    return { ...(own ? { signalBundle: own } : {}), ...devices };
   }
-  return m.signalBundle ? { signalBundle: m.signalBundle } : {};
+  return { ...(m.signalBundle ? { signalBundle: m.signalBundle } : {}), ...devices };
+}
+
+/** 3510bh: at most this many other-device bundles per member entry. */
+export const MAX_DEVICE_BUNDLES = 16;
+
+/**
+ * 3510bh: the bundles of the entry's other devices. An entry of this account —
+ * this device's own, or the one whose proof lists this device — gets them
+ * fresh: this device's from the mirror, every sibling's from the account
+ * roster, which learned them checked (3305). Any other entry passes on what
+ * arrived checked. Only devices the proof lists, never more than
+ * {@link MAX_DEVICE_BUNDLES}.
+ */
+function deviceBundlesField(
+  m: Pick<SpaceMember, "deviceId" | "memberDevices" | "deviceBundles">,
+): { deviceBundles?: Record<string, SpaceMemberBundle> } {
+  const listed = (m.memberDevices?.devices ?? [])
+    .map((d) => d?.deviceId)
+    .filter((id): id is string => typeof id === "string" && !!id && id !== m.deviceId)
+    .slice(0, MAX_DEVICE_BUNDLES);
+  if (!listed.length) return {};
+  const me = loadIdentity();
+  const out: Record<string, SpaceMemberBundle> = {};
+  if (me?.deviceId && (m.deviceId === me.deviceId || listed.includes(me.deviceId))) {
+    const roster = new Map(getAccountRoster().map((d) => [d.deviceId, d]));
+    for (const id of listed) {
+      if (id === me.deviceId) {
+        const own = ownBundleOffer(me, loadLocalSignalBundle(id));
+        if (own) out[id] = own;
+        continue;
+      }
+      const d = roster.get(id);
+      if (d?.signalBundle && d.publicKeyJwk) out[id] = { publicKeyJwk: d.publicKeyJwk, bundle: d.signalBundle };
+    }
+  } else {
+    for (const id of listed) {
+      const offer = m.deviceBundles?.[id];
+      if (offer) out[id] = offer;
+    }
+  }
+  return Object.keys(out).length ? { deviceBundles: out } : {};
 }
 
 /**
@@ -3050,6 +3105,8 @@ function mergeSpaceMembersEntry(
     // 1291: Das Pre-Key-Bündel ebenso — `computeBestMemberBundles` setzt den
     // geprüften Stand nach dem Merge wieder ein.
     ...(local.signalBundle ? { signalBundle: local.signalBundle } : {}),
+    // 3510bh: and the bundles of the member's other devices.
+    ...(local.deviceBundles ? { deviceBundles: local.deviceBundles } : {}),
   };
 }
 
@@ -3279,8 +3336,10 @@ function sanitizeIncomingMember<M extends SpaceMember>(m: M, nowMs: number): M {
   // `computeBestMemberBundles` setzt es geprüft wieder ein (space-member-bundles.ts).
   // 3404: an `is_child` from an old device is dropped — no device keeps
   // another member's child status.
-  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined || (m as { is_child?: unknown }).is_child !== undefined
-    ? { ...m, memberDevices: undefined, signalBundle: undefined, is_child: undefined }
+  // 3510bh: the bundles of the member's other devices likewise
+  // (`computeBestDeviceBundles`).
+  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined || m.deviceBundles !== undefined || (m as { is_child?: unknown }).is_child !== undefined
+    ? { ...m, memberDevices: undefined, signalBundle: undefined, deviceBundles: undefined, is_child: undefined }
     : m) as M;
   const clamped = clampMemberStamps(stripped, nowMs);
   if (clamped.alId === undefined && clamped.alIdAt === undefined) return clamped;
@@ -3516,6 +3575,7 @@ export function mergeSpaceRoster(
         ...(localM.memberDevices ? { memberDevices: localM.memberDevices } : {}),
         // 1291: dito für das Pre-Key-Bündel.
         ...(localM.signalBundle ? { signalBundle: localM.signalBundle } : {}),
+        ...(localM.deviceBundles ? { deviceBundles: localM.deviceBundles } : {}),
       });
     } else {
       byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...alId, ...name, ...(rewardAwards ? { rewardAwards } : {}) });

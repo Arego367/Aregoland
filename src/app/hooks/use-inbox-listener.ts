@@ -132,7 +132,7 @@ import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotoni
 import { verifyIncomingFolderSharePolicies, combineFolderSharePolicies } from "@/app/lib/space-cloud-folder-share-policy";
 import { verifyIncomingNodeGrants, combineNodeGrants } from "@/app/lib/node-grant";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
-import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
+import { computeBestMemberBundles, computeBestDeviceBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
 import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApproveOwnChild } from "@/app/lib/space-join-approve";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
@@ -3187,6 +3187,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             const bestBundles1291 = await computeBestMemberBundles(
               snap863?.members, msg.members as any[],
             );
+            // 3510bh: the bundles of each member's other devices, for the
+            // devices its verified proof lists — so the first message from the
+            // founder's second device opens here too.
+            const bestDeviceBundles3510 = await computeBestDeviceBundles(
+              snap863?.members, msg.members as any[], bestDevices1221,
+            );
             // 925: Rechte-Matrix (`customRoles` samt Häkchen) — bis hierher wurde
             // sie ROH aus dem Paket übernommen, wer eine echte eigene Rolle trug,
             // konnte ihr also per manipuliertem Sync beliebige Rechte anhängen.
@@ -3437,7 +3443,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 }),
                   bestDevices1221,
                   new Set(roster.removedMembers.map(t => t.deviceId)),
-                ), bestBundles1291);
+                ), bestBundles1291, bestDeviceBundles3510);
                 // Substanz-Signatur: entscheidet, ob der Bypass speichert. Erfasst
                 // alle rettens-werten Änderungen — Mitglieder-Menge, Rollen, Name,
                 // `joinedAt` (Re-Join-Anker), Reward-IDs, Tombstone-Menge UND deren
@@ -3622,7 +3628,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               new Set(roster.removedMembers.map(t => t.deviceId)),
               // 1291: und die geprüften Bündel — der Erstkontakt-Schlüssel, mit
               // dem dieses Gerät den anderen Mitgliedern überhaupt antworten kann.
-            ), bestBundles1291);
+            ), bestBundles1291, bestDeviceBundles3510);
             // Field authority (see `spaceSyncSenderMay`): a field the sender
             // may not change keeps its LOCAL value; posts, reports and the
             // roster union still apply from every member.

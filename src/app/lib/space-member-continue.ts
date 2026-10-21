@@ -750,6 +750,94 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   return 'done';
 }
 
+/**
+ * 3510bh (Aras 3510bf: „Haus soll an Konto gebunden sein, nicht an einem
+ * Gerät"): the founder's seat moves to THIS device, from another device of the
+ * founder's account that is leaving it (removed, lost, replaced). Run before
+ * the founding device is removed — while the account key it certified still
+ * holds, so the hand-over can be signed in its name (`createFounderTransfer`,
+ * founder-signing.ts); the server approves it because both devices are the
+ * founder's account (`/space-founder-continue` without the old signature).
+ * Then as in a founder continuation: the founder entry re-keyed to this device
+ * (its old device proof goes — it named the leaving device), founder id +
+ * hand-over on the Haus, everything the founder signs signed anew, the lists
+ * published, sender keys rotated, MLS reconciled (the leaving device's leaf
+ * goes), and the state sent to every member. Members follow through the
+ * hand-over, as for every founder change; nobody has to do anything.
+ */
+export async function moveFounderSeatHere(spaceId: string): Promise<FounderContinueResult> {
+  const space = readRawSpaces().find((s) => s?.id === spaceId);
+  const me = hausIdentity(spaceId);
+  if (!space?.founderId || !me || space.founderId === me.deviceId) return 'not-possible';
+  const { isFounderDevice } = await import('@/app/lib/founder-acting');
+  if (!isFounderDevice(space, me)) return 'not-possible';
+  const oldId = space.founderId;
+  if (!(getAccountKeyCertSig(me.deviceId) ?? await ensureAccountKeyCert({ allowTouch: true }, me.deviceId))) return 'not-possible';
+  const { createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain } = await import('@/app/lib/space-role-signature');
+  const transfer = await createFounderTransfer({ spaceId, newFounderId: me.deviceId, allowTouch: true });
+  if (!transfer) return 'not-possible';
+  const at = new Date().toISOString();
+  const { name, alId } = nameAndAlIdOf(me);
+  const rekeyed = continueMemberInSpace(space, oldId, me.deviceId, { displayName: name || undefined, alId, at });
+  if (!rekeyed) return 'refused';
+  const { continueFounderOnServer } = await import('@/app/lib/spaces-api');
+  const meAuth = { deviceId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk };
+  const answer = await continueFounderOnServer(spaceId, { deviceId: oldId }, meAuth);
+  if (!answer.ok) return answer.error === 'network_error' ? 'unreachable' : 'refused';
+  const handOver = { ...transfer, approval: answer.approval };
+  if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: oldId, newFounderId: me.deviceId }))) {
+    // The server took the move, the hand-over does not hold here (it cannot be
+    // swung back — that would need the leaving device's own signature). The
+    // server's anchor already names this device; the house waits for the next
+    // try of the screen and says so.
+    console.warn('[space-continue] seat move approved but the hand-over does not verify', spaceId);
+    return 'refused';
+  }
+  let next: Space = {
+    ...rekeyed,
+    founderId: me.deviceId,
+    founderTransfer: handOver,
+    founderTransferChain: appendFounderTransferChain(space.founderTransferChain, [space.founderTransfer, handOver], spaceId),
+    founderLastSeen: at,
+    members: rekeyed.members.map((m) => {
+      const { roleGrant: _g, ...rest } = m;
+      void _g;
+      return rest as SpaceMember;
+    }),
+  };
+  if (!writeSpace(next)) return 'refused';
+  await resignAsFounder(next, me);
+  next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
+  await afterApply(next, me, oldId, me.deviceId, { moveRights: true });
+  try {
+    const { reconcileOwnMemberDevicesForSpace } = await import('@/app/lib/space-member-devices-sync');
+    await reconcileOwnMemberDevicesForSpace(spaceId);
+  } catch { /* the next opening builds the device proof */ }
+  try {
+    const { sendSpaceSyncTo } = await import('@/app/lib/space-sync-send');
+    for (const m of next.members) if (m.deviceId !== me.deviceId) void sendSpaceSyncTo(m.deviceId, next);
+  } catch { /* the next sync carries it */ }
+  return 'done';
+}
+
+/**
+ * 3510bh: before `leavingId` is removed from the account, every house it
+ * founds moves its seat to this device. `ok` false names the houses whose
+ * move did not happen — the removal then waits (after the account key turns
+ * over, the move can no longer be signed in the leaving device's name).
+ */
+export async function moveFounderSeatsFrom(leavingId: string): Promise<{ ok: boolean; failed: string[] }> {
+  const failed: string[] = [];
+  for (const sp of readRawSpaces()) {
+    if (!sp?.id || sp.founderId !== leavingId) continue;
+    const { isSpaceDead } = await import('@/app/lib/space-death');
+    if (isSpaceDead(sp.id)) continue;
+    const r = await moveFounderSeatHere(sp.id).catch(() => 'refused' as const);
+    if (r !== 'done') failed.push(sp.name || sp.id);
+  }
+  return { ok: failed.length === 0, failed };
+}
+
 /** Everything in the Haus the founder signs, signed anew as the new founder. */
 async function resignAsFounder(space: Space, me: UserIdentity): Promise<void> {
   const { createRoleGrant } = await import('@/app/lib/space-role-signature');

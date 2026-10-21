@@ -25779,7 +25779,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      if (!old_signature || !new_signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+      // 3510bh (Aras 3510bf: the house is the account's): a move INSIDE the
+      // founder's account — the founder's other device takes the seat while
+      // the founding device leaves — comes signed by the new device alone;
+      // the account rule (`gleichesGruenderKonto`, the 3510bg carry included)
+      // stands in for the old device's signature.
+      const withinAccount = !old_signature && new_signature;
+      if ((!old_signature && !withinAccount) || !new_signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
@@ -25793,17 +25799,25 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const canonical = `space-founder-continue|${sid}|${oldId}|${newId}|${timestamp}`;
       const oldJwk = old_public_key_jwk && typeof old_public_key_jwk === 'object' ? old_public_key_jwk : null;
       const newJwk = new_public_key_jwk && typeof new_public_key_jwk === 'object' ? new_public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(oldId, old_signature, canonical, oldJwk))
+      if ((!withinAccount && !(await verifyIdentityOwnership(oldId, old_signature, canonical, oldJwk)))
         || !(await verifyIdentityOwnership(newId, new_signature, canonical, newJwk))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const anchor = personAnchorOf(oldId);
-      if (!anchor || personAnchorOf(newId) !== anchor) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_same_person' }));
-        return;
+      if (withinAccount) {
+        if (!gleichesGruenderKonto(oldId, newId)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_same_person' }));
+          return;
+        }
+      } else {
+        const anchor = personAnchorOf(oldId);
+        if (!anchor || personAnchorOf(newId) !== anchor) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_same_person' }));
+          return;
+        }
       }
       const founderId = getSpaceFounderId(sid);
       if (!founderId) {

@@ -3212,6 +3212,8 @@
     "devicesNoEudi": "Deinem Konto fehlt noch sein Anker — die Kennung, über die deine Geräte sich gegenseitig finden. Ohne ihn kann kein zweites Gerät dazukommen. Du legst ihn an unter Einstellungen → FSK-Stufe → Konto-Anker.",
     "devicesLoadError": "Konnte Geräte-Liste nicht laden.",
     "deviceRenameFailed": "Umbenennen fehlgeschlagen.",
+    "deviceRemoveHouseMoveFailed": "„{{houses}}“ konnte nicht auf dieses Gerät wechseln. Das Gerät bleibt im Konto — versuche es gleich noch einmal.",
+    "deviceRemoveOwnFounder": "Dieses Gerät hat Häuser gegründet. Entferne es von einem deiner anderen Geräte aus — dort wechseln die Häuser mit.",
     "deviceRemoveFailed": "Gerät entfernen fehlgeschlagen.",
     "deviceModeFailed": "Wechsel der Dauer-Sicherung fehlgeschlagen.",
     "deviceRenameLabel": "Geräte-Name",

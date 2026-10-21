@@ -73,7 +73,9 @@ import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
-import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
+import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT, loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { loadSpaces } from "@/app/lib/spaces-domain";
+import { isSpaceDead } from "@/app/lib/space-death";
 import { isDeviceUnlisted, DEVICE_UNLISTED_EVENT } from "@/app/lib/device-unlisted";
 import {
   getRemovedDeviceNotes,
@@ -433,6 +435,17 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     let secretRotated = false;
     setBusyId(device.deviceId);
     try {
+      // 3510bh (Aras 3510bf): a house belongs to the account, not to the
+      // device that founded it — before that device goes, each house it
+      // founded moves its seat here, while the account key it certified still
+      // holds (after the rotation below that move could not be signed any
+      // more). Not moved = not removed, and the person is told which house.
+      const { moveFounderSeatsFrom } = await import("@/app/lib/space-member-continue");
+      const moved = await moveFounderSeatsFrom(device.deviceId);
+      if (!moved.ok) {
+        setError(t('settings.deviceRemoveHouseMoveFailed', { houses: moved.failed.join(', ') }));
+        return;
+      }
       // 2943 (E LOW 13): unlink FIRST, flag after. The revocation flag lays
       // the other device still — set before an unlink that then fails, a
       // device stayed in the account yet locked itself out.
@@ -529,6 +542,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    */
   const removeOwnDevice = async () => {
     if (!ownDeviceId) return;
+    // 3510bh: a device that founded a house cannot hand its seat to another
+    // device from here (that device signs everything anew) — the other device
+    // removes this one, and the houses move there.
+    if (loadOwnLinkedDeviceIds().length > 0 && loadSpaces().some((sp) => sp.founderId === ownDeviceId && !isSpaceDead(sp.id))) {
+      setError(t('settings.deviceRemoveOwnFounder'));
+      return;
+    }
     setBusyId(ownDeviceId);
     try {
       await unlinkDevice(ownDeviceId);

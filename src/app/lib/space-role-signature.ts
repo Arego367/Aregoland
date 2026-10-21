@@ -778,12 +778,17 @@ export async function createFounderTransfer(args: {
   const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
+  // 3510bh: on the founder's other device the hand-over is signed AS the
+  // founding device (founder-signing.ts) — the seat moves inside the account.
+  const oldFounderId = localFounderId(args.spaceId) || identity.deviceId;
+  const viaSibling = oldFounderId !== identity.deviceId ? founderSiblingPersona(args.spaceId, oldFounderId) : null;
+  if (oldFounderId !== identity.deviceId && !viaSibling) return null;
+  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
   if (!cert) return null;
   const transferred_at = typeof args.now === "number" ? args.now : Date.now();
   const base = {
     space_id: args.spaceId,
-    old_founder_id: identity.deviceId,
+    old_founder_id: oldFounderId,
     new_founder_id: args.newFounderId,
     transferred_at,
   };
@@ -792,7 +797,7 @@ export async function createFounderTransfer(args: {
   return {
     v: 1,
     ...base,
-    old_founder_identity_public_key_jwk: identity.publicKeyJwk,
+    old_founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
     old_founder_account_key_jwk: accountKeyJwk,
     old_founder_account_key_cert: cert,
     account_signature,

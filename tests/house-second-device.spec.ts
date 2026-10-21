@@ -41,6 +41,15 @@ const ARRIVAL_MS = 45_000;
 let server: ChildProcess;
 let HTTP_BASE = '';
 let SERVER_PORT = '';
+/**
+ * 3510bh: a founder seat move carries OUR approval, checked in the app against
+ * keys pinned in `founder-transfer-approval.ts`. A run brings its own pair: the
+ * server signs with its private part (`FOUNDER_TRANSFER_SIGNING_KEY`), and the
+ * app module is served with its public part in place of the pinned one.
+ */
+let testApproval: { pkcs8: string; x: string; y: string } | null = null;
+const PINNED_APPROVAL_X = '92AchYQqLyIXaSFIpgqPc6p3SJf5V8mjD3b5w9MQh6w';
+const PINNED_APPROVAL_Y = 'r5VZi1G3135ZDKKdfTApaRGHuL1woBnkz-ATfHyY-dw';
 let WS_BASE = '';
 
 test.beforeAll(async () => {
@@ -94,6 +103,11 @@ async function neuesGeraet(browser: Browser, name: string): Promise<Geraet> {
     const req = route.request();
     const url = new URL(req.url());
     const art = req.resourceType();
+    if (testApproval && url.pathname.endsWith('/src/app/lib/founder-transfer-approval.ts')) {
+      const res = await route.fetch();
+      const body = (await res.text()).replace(PINNED_APPROVAL_X, testApproval.x).replace(PINNED_APPROVAL_Y, testApproval.y);
+      return route.fulfill({ response: res, body });
+    }
     if ((art !== 'fetch' && art !== 'xhr') || VITE_PATH.test(url.pathname)) return route.continue();
     // STUN-only: auf dem Loopback verbinden die Host-Kandidaten direkt.
     if (url.pathname === '/turn-credentials') return route.fulfill({ status: 404, body: '' });
@@ -224,6 +238,7 @@ async function serverMitStufen(ids: string[]): Promise<void> {
     env: {
       ...process.env, DB_PATH: DB, PORT: SERVER_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       AREGOLAND_ACCOUNT_FSK: JSON.stringify(Object.fromEntries(ids.map((id) => [id, 18]))),
+      ...(testApproval ? { FOUNDER_TRANSFER_SIGNING_KEY: testApproval.pkcs8 } : {}),
     },
     stdio: 'ignore',
   });
@@ -418,4 +433,129 @@ test('3510ae: the founder\'s first device off — the second admits a member, wh
     return !!sp?.members?.some((m: any) => m.deviceId === cId);
   }, { id: spaceId, cId });
   expect(cIsMember, 'C has the house with itself as a member').toBe(true);
+});
+
+/**
+ * 3510bh — the founding phone is removed from the account; the house moves to
+ * the second device and every member follows (Aras 3510bf: „Haus soll an
+ * Konto gebunden sein, nicht an einem Gerät").
+ *
+ * A founds, C joins through A. Then on B, as its device screen does before it
+ * removes A: the seat moves (`moveFounderSeatsFrom`), A is unlinked and the
+ * account key turns over. B is the founder now (house, server anchor), and C —
+ * who did nothing — takes the hand-over: its house names B as founder, and the
+ * lists B publishes are taken.
+ */
+test('3510bh: the founding phone removed — the house moves to the second device, the member follows', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  testApproval = {
+    pkcs8: Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64'),
+    x: String(pub.x), y: String(pub.y),
+  };
+  try {
+    const { a, b } = await kontoMitHaus(browser);
+    await koppeln(a, b);
+    const c = await neuesGeraet(browser, 'C');
+    await kontoAnlegen(c);
+    const idOf = (g: Geraet) => g.page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId as string);
+    const [aId, bId, cId] = [await idOf(a), await idOf(b), await idOf(c)];
+    await serverMitStufen([aId, bId, cId]);
+    for (const g of [a, b, c]) await adultAtServer(g);
+    const spaceId = await hausAnlegen(a);
+    const anchored = await a.page.evaluate(async (id) => {
+      const { initSpaceSubscription } = await import('/src/app/lib/spaces-api.ts');
+      const { tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+      const { loadIdentity } = await import('/src/app/auth/identity.ts');
+      const me = loadIdentity()!;
+      return (await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus')).ok;
+    }, spaceId);
+    expect(anchored, 'house anchored by A').toBe(true);
+    await a.page.evaluate(async (id) => {
+      const m = await import('/src/app/lib/space-member-devices-sync.ts');
+      await m.reconcileOwnMemberDevicesForSpace(id);
+    }, spaceId);
+    await hausKommtAn(b, spaceId);
+    await expect.poll(() => b.page.evaluate((id) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      const me = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId;
+      return !!sp?.members?.find((m: any) => m.deviceId === sp.founderId)?.memberDevices?.devices?.some((d: any) => d.deviceId === me);
+    }, spaceId), { message: 'B in the founder entry on B', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+
+    // C joins through A.
+    await c.page.reload();
+    await c.page.waitForFunction(() => !!localStorage.getItem('aregoland_eudi_hash'), undefined, { timeout: 30_000 });
+    await expect.poll(() => c.page.evaluate(async () => !!(await import('/src/app/auth/session-token.ts')).getSessionToken()), { timeout: 30_000 }).toBe(true);
+    const asked = await c.page.evaluate(async ({ id, founderId }) => {
+      const { sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+      const { loadIdentity } = await import('/src/app/auth/identity.ts');
+      const me = loadIdentity()!;
+      const r = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: id, spaceName: 'P43 Haus', founderId, user_name: 'C', name_kind: 'displayName' });
+      return r.ok ? 'ok' : r.reason;
+    }, { id: spaceId, founderId: aId });
+    expect(asked).toBe('ok');
+    const approvedByA = await a.page.evaluate(async ({ id, cId }) => {
+      const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
+      const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
+      const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
+      const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
+      const me = loadIdentity()!;
+      for (let i = 0; i < 40; i++) {
+        const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
+        const row = rows?.find((r: any) => r.user_id === cId && r.space_id === id && r.status === 'pending');
+        if (row) return approveJoinRequestFromStore(me, row);
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return false;
+    }, { id: spaceId, cId });
+    expect(approvedByA, 'A admits C').toBe(true);
+    await hausKommtAn(c, spaceId);
+
+    // B holds the roster with C before A goes (the sibling sync, 1221).
+    await expect.poll(() => b.page.evaluate(({ id, cId }) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return !!sp?.members?.some((m: any) => m.deviceId === cId);
+    }, { id: spaceId, cId }), { message: 'B knows C', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+    // C holds B's bundle out of the founder entry (3510bh), so B's first
+    // message to C opens.
+    await expect.poll(() => c.page.evaluate(({ id, aId, bId }) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return !!sp?.members?.find((m: any) => m.deviceId === aId)?.deviceBundles?.[bId];
+    }, { id: spaceId, aId, bId }), { message: "C holds B's bundle", timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+    // On B: the seat moves, then A is removed and the account key turns over.
+    const moved = await b.page.evaluate(async (aId) => {
+      const { moveFounderSeatsFrom } = await import('/src/app/lib/space-member-continue.ts');
+      return moveFounderSeatsFrom(aId);
+    }, aId);
+    expect(moved, 'the seat moves to B').toEqual({ ok: true, failed: [] });
+    // Removing a device of the account takes a confirmed device (593a).
+    const confirmed = await b.page.evaluate(async () => (await import('/src/app/auth/device-trust.ts')).confirmThisDeviceWithLocalProof());
+    expect(confirmed, 'B confirmed with EUDI').toEqual({ ok: true });
+    await b.page.evaluate(async (aId) => {
+      const { unlinkDevice } = await import('/src/app/auth/identity.ts');
+      const remaining = await unlinkDevice(aId);
+      const { beginAccountSecretRotation } = await import('/src/app/auth/account-secret-rotation.ts');
+      await beginAccountSecretRotation(remaining.filter((d: any) => !d.isSeparated && d.deviceId !== aId).map((d: any) => d.deviceId));
+    }, aId);
+    await a.ctx.close();
+
+    const founderOn = (g: Geraet) => g.page.evaluate((id) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.founderId as string | undefined, spaceId);
+    expect(await founderOn(b), 'B is the founder in its own house').toBe(bId);
+    const published = await b.page.evaluate(async (id) => {
+      const { publishFounderAcls } = await import('/src/app/lib/space-acl.ts');
+      const { loadIdentity } = await import('/src/app/auth/identity.ts');
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return publishFounderAcls(sp, loadIdentity()!);
+    }, spaceId);
+    expect(published, 'B publishes the lists as the founder').toBe(true);
+    await expect.poll(() => founderOn(c), { message: 'C follows the hand-over', timeout: ARRIVAL_MS * 2, intervals: [1000] }).toBe(bId);
+    const cStillMember = await c.page.evaluate(({ id, cId }) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return !!sp?.members?.some((m: any) => m.deviceId === cId);
+    }, { id: spaceId, cId });
+    expect(cStillMember, 'C is still a member — nothing to do for C').toBe(true);
+  } finally {
+    testApproval = null;
+  }
 });

@@ -476,5 +476,50 @@ const SPACE = "space-1291f";
   }
 }
 
+// ── 9. 3510bh: the bundles of a member's OTHER devices ──────────────────────
+//
+// A fellow member had a bundle only for the entry's own device; the first
+// message from the founder's second device was refused. The founder entry now
+// carries its siblings' bundles — learned only for a device the VERIFIED proof
+// lists, stripped in the merge, narrowed on the way back.
+{
+  const { computeBestDeviceBundles } = await import("../src/app/lib/space-member-bundles.ts");
+  const { mergeSpaceRoster } = await import("../src/app/lib/spaces-domain.ts");
+  const sibling = await makePerson();
+  const stranger = await makePerson();
+  const verified = new Map([[founder.deviceId, { devices: [{ deviceId: sibling.deviceId }] }]]);
+  const incoming = [{
+    deviceId: founder.deviceId,
+    deviceBundles: { [sibling.deviceId]: sibling.offer(), [stranger.deviceId]: stranger.offer() },
+  }];
+  ok((await getLearnedBundle(sibling.deviceId)) === null, "9-1 before: the sibling's bundle is unknown here");
+  const best = await computeBestDeviceBundles([{ deviceId: other.deviceId }], incoming, verified);
+  ok((await getLearnedBundle(sibling.deviceId))?.accountSig === sibling.bundle.accountSig,
+     "9-2 the sibling's bundle is learned out of the founder entry");
+  ok(!!best.get(founder.deviceId)?.[sibling.deviceId], "9-3 and kept for the founder entry");
+  ok((await getLearnedBundle(stranger.deviceId)) === null && !best.get(founder.deviceId)?.[stranger.deviceId],
+     "9-4 a device the proof does not list is not even checked");
+  const noProof = await computeBestDeviceBundles(undefined, incoming, new Map());
+  ok(!noProof.get(founder.deviceId)?.[sibling.deviceId], "9-5 without a verified proof nothing counts");
+  const forged = await computeBestDeviceBundles(undefined,
+    [{ deviceId: founder.deviceId, deviceBundles: { [sibling.deviceId]: other.offer() } }], verified);
+  ok(!forged.get(founder.deviceId)?.[sibling.deviceId], "9-6 another key under the sibling's id is refused");
+
+  const applied = applyMemberBundles(
+    [{ deviceId: founder.deviceId, memberDevices: { devices: [] } }], new Map(), best);
+  ok(applied[0].deviceBundles === undefined, "9-7 a sibling the merged proof no longer lists loses its bundle");
+  const kept = applyMemberBundles(
+    [{ deviceId: founder.deviceId, memberDevices: { devices: [{ deviceId: sibling.deviceId }] } }], new Map(), best);
+  ok(kept[0].deviceBundles?.[sibling.deviceId]?.bundle?.accountSig === sibling.bundle.accountSig,
+     "9-8 one it still lists keeps it, so this device hands it on");
+
+  const merged = mergeSpaceRoster(
+    { members: [] },
+    { members: [{ deviceId: founder.deviceId, displayName: "F", role: "founder", deviceBundles: { [sibling.deviceId]: other.offer() } }] },
+  );
+  ok(merged.members.find((x) => x.deviceId === founder.deviceId)?.deviceBundles === undefined,
+     "9-9 the merge strips an incoming other-device bundle unseen");
+}
+
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);
 process.exit(failed === 0 ? 0 : 1);

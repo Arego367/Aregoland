@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-member-bundles.ts
++++ b/src/app/lib/space-member-bundles.ts
+@@ -120,7 +120,7 @@
+     const offers = m?.deviceBundles;
+     if (!m?.deviceId || !offers || typeof offers !== "object") continue;
+     const cur = { ...(best.get(m.deviceId) ?? {}) };
+-    for (const id of listedOtherDevices(m.deviceId, verifiedDevices.get(m.deviceId))) {
++    for (const id of Object.keys(offers as Record<string, unknown>)) {
+       const offer = (offers as Record<string, unknown>)[id];
+       if (!isPeerBundleOffer(offer)) continue;
+       if (cur[id] && cur[id].bundle?.accountSig === offer.bundle?.accountSig) continue;

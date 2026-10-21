@@ -2765,19 +2765,27 @@ export type FounderContinueAnswer =
  */
 export async function continueFounderOnServer(
   spaceId: string,
-  from: { deviceId: string } & SpaceOwnerAuth,
+  /**
+   * The founder as he is now. 3510bh: only an id when the seat moves INSIDE
+   * the founder's account (the founding device leaves, another device of the
+   * account takes it) — the server's account rule stands in for its signature.
+   */
+  from: ({ deviceId: string } & SpaceOwnerAuth) | { deviceId: string; signingKey?: undefined },
   to: { deviceId: string } & SpaceOwnerAuth,
 ): Promise<FounderContinueAnswer> {
   try {
     const timestamp = Date.now();
     const canonical = `space-founder-continue|${spaceId}|${from.deviceId}|${to.deviceId}|${timestamp}`;
-    const [old_signature, new_signature] = await Promise.all([signData(from.signingKey, canonical), signData(to.signingKey, canonical)]);
+    const [old_signature, new_signature] = await Promise.all([
+      from.signingKey ? signData(from.signingKey, canonical) : Promise.resolve(null),
+      signData(to.signingKey, canonical),
+    ]);
     const res = await fetch(`${BASE}/space-founder-continue`, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({
         space_id: spaceId, old_id: from.deviceId, new_id: to.deviceId, timestamp,
-        old_signature, old_public_key_jwk: from.publicKeyJwk,
+        ...(old_signature ? { old_signature, old_public_key_jwk: (from as SpaceOwnerAuth).publicKeyJwk } : {}),
         new_signature, new_public_key_jwk: to.publicKeyJwk,
       }),
     });

@@ -7,7 +7,10 @@
 //   * the second device keeps them (it publishes the lists);
 //   * when the server's purge of the removed device runs, the house stays
 //     (no founder-gone, no dissolve) and the second device still acts for it;
-//   * a stranger never had and has no right.
+//   * a stranger never had and has no right;
+//   * 3510bh: the second device moves a house's founder seat to itself inside
+//     the account — `/space-founder-continue` with its own signature alone —
+//     and the server's anchor follows; a stranger cannot do that.
 // Mutant (tests/mutants/signaling-server/space-founder-carry.smoke.mjs.patch):
 // the purge's spare rule taken out — the house goes founder-gone and the
 // second device loses it.
@@ -54,6 +57,9 @@ process.env.PORT = String(TEST_PORT);
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
 process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify(Object.fromEntries([erstes, zweites, fremd].map((x) => [x.id, 18])));
+// The server signs every approval (1617s); the run brings its own pair.
+const freigabePaar = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+process.env.FOUNDER_TRANSFER_SIGNING_KEY = Buffer.from(await subtle.exportKey('pkcs8', freigabePaar.privateKey)).toString('base64');
 const server = await import('./server.js');
 {
   const deadline = Date.now() + 8000; let ready = false;
@@ -98,6 +104,25 @@ try {
   const HAUS = gebundeneHausKennung(erstes.id, '3510bg');
   await anchor(erstes, HAUS);
   expect(await publish(erstes, HAUS) === 200 && await publish(zweites, HAUS) === 200, 'before: both devices of the account act for the house');
+
+  console.log('\n── 3510bh: the seat moves inside the account ──');
+  const HAUS_B = gebundeneHausKennung(erstes.id, '3510bh');
+  await anchor(erstes, HAUS_B);
+  const weiter = async (who) => {
+    const ts = Date.now();
+    const canonical = `space-founder-continue|${HAUS_B}|${erstes.id}|${who.id}|${ts}`;
+    return fetch(`${BASE}/space-founder-continue`, {
+      method: 'POST', headers: JSON_H,
+      body: JSON.stringify({ space_id: HAUS_B, old_id: erstes.id, new_id: who.id, timestamp: ts, new_signature: await sign(who.priv, canonical), new_public_key_jwk: who.jwk }),
+    });
+  };
+  const fremdWeiter = await weiter(fremd);
+  expect(fremdWeiter.status === 403, `a stranger cannot take the seat without the old device's signature (${fremdWeiter.status})`);
+  const zweitesWeiter = await weiter(zweites);
+  const zw = await zweitesWeiter.json().catch(() => ({}));
+  expect(zweitesWeiter.status === 200 && zw.anchor === zweites.id && zw.approval?.new_founder_id === zweites.id && !!zw.approval?.signature,
+    `the second device takes the seat with its own signature; the server approves and swings its anchor (${zweitesWeiter.status} ${JSON.stringify(zw).slice(0, 160)})`);
+  expect(await publish(zweites, HAUS_B) === 200, '… and acts as the founder there');
 
   console.log('\n── the founding device is removed from the account ──');
   const r = await fetch(`${BASE}/identity/unlink`, { method: 'POST', headers: JSON_H, body: JSON.stringify(await signIdentityUnlink(zweites, EUDI, erstes.id)) });

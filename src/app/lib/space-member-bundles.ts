@@ -43,8 +43,8 @@
  * house, and a stale copy would go out instead of the current one.
  */
 
-import { learnPeerBundleOffer, type PeerBundleOffer } from "@/app/lib/space-bundle-exchange";
-import { SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
+import { isPeerBundleOffer, learnPeerBundleOffer, type PeerBundleOffer } from "@/app/lib/space-bundle-exchange";
+import { MAX_DEVICE_BUNDLES, SPACES_KEY, type Space, type SpaceMember, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
 import { writeLocal } from "@/app/lib/local-store";
 
 /** What a roster entry carries. The same pair as everywhere else (**A22**). */
@@ -83,19 +83,82 @@ export async function computeBestMemberBundles(
   return best;
 }
 
+/** The other devices a member's VERIFIED proof lists (capped). */
+function listedOtherDevices(memberId: string, proof: SpaceMemberDevices | undefined): string[] {
+  return (proof?.devices ?? [])
+    .map((d) => d?.deviceId)
+    .filter((id): id is string => typeof id === "string" && !!id && id !== memberId)
+    .slice(0, MAX_DEVICE_BUNDLES);
+}
+
+/**
+ * 3510bh — the bundles of a member's OTHER devices (`SpaceMember.deviceBundles`),
+ * verified and learned the same way as {@link computeBestMemberBundles}, with
+ * one more fence: only for a device the member's VERIFIED device proof lists
+ * (`verifiedDevices`, the result of `computeBestMemberDevices` in the same
+ * pass). A bundle is self-certifying, so the fence does not decide what is
+ * genuine — it keeps a sync partner from making this device check bundles of
+ * devices nobody vouched for. After this pass a fellow member can open the
+ * first message from any device of the founder (or of any member), not only
+ * from the entry's own one.
+ */
+export async function computeBestDeviceBundles(
+  localMembers: readonly Pick<SpaceMember, "deviceId" | "deviceBundles">[] | undefined,
+  incomingMembers: readonly { deviceId: string; deviceBundles?: unknown }[] | undefined,
+  verifiedDevices: ReadonlyMap<string, SpaceMemberDevices>,
+): Promise<Map<string, Record<string, SpaceMemberBundle>>> {
+  const best = new Map<string, Record<string, SpaceMemberBundle>>();
+  for (const m of localMembers ?? []) {
+    if (!m?.deviceId || !m.deviceBundles) continue;
+    const kept: Record<string, SpaceMemberBundle> = {};
+    for (const id of listedOtherDevices(m.deviceId, verifiedDevices.get(m.deviceId))) {
+      if (m.deviceBundles[id]) kept[id] = m.deviceBundles[id];
+    }
+    best.set(m.deviceId, kept);
+  }
+  for (const m of incomingMembers ?? []) {
+    const offers = m?.deviceBundles;
+    if (!m?.deviceId || !offers || typeof offers !== "object") continue;
+    const cur = { ...(best.get(m.deviceId) ?? {}) };
+    for (const id of listedOtherDevices(m.deviceId, verifiedDevices.get(m.deviceId))) {
+      const offer = (offers as Record<string, unknown>)[id];
+      if (!isPeerBundleOffer(offer)) continue;
+      if (cur[id] && cur[id].bundle?.accountSig === offer.bundle?.accountSig) continue;
+      if ((await learnPeerBundleOffer(id, offer)).ok) cur[id] = offer;
+    }
+    best.set(m.deviceId, cur);
+  }
+  return best;
+}
+
 /**
  * POST-MERGE application of the verified bundles (runs AFTER `mergeSpaceRoster`,
  * mirror of `applyMemberDevices`). A member without a valid bundle keeps none —
  * fail-closed; delivery to it then waits on the meta line as before.
+ *
+ * 3510bh: with `deviceBundles` (from {@link computeBestDeviceBundles}) the
+ * other-device bundles too — narrowed to the devices the merged entry's proof
+ * still lists, so a removed device's bundle is not passed on.
  */
 export function applyMemberBundles<M extends SpaceMember>(
   mergedMembers: M[],
   best: Map<string, SpaceMemberBundle>,
+  deviceBundles?: ReadonlyMap<string, Record<string, SpaceMemberBundle>>,
 ): M[] {
   return mergedMembers.map((m) => {
     const offer = best.get(m.deviceId);
-    if (offer) return m.signalBundle === offer ? m : { ...m, signalBundle: offer };
-    return m.signalBundle ? { ...m, signalBundle: undefined } : m;
+    let next: M = offer
+      ? (m.signalBundle === offer ? m : { ...m, signalBundle: offer })
+      : (m.signalBundle ? { ...m, signalBundle: undefined } : m);
+    if (deviceBundles) {
+      const rec = deviceBundles.get(m.deviceId) ?? {};
+      const kept: Record<string, SpaceMemberBundle> = {};
+      for (const id of listedOtherDevices(m.deviceId, next.memberDevices)) if (rec[id]) kept[id] = rec[id];
+      next = Object.keys(kept).length
+        ? { ...next, deviceBundles: kept }
+        : (next.deviceBundles ? { ...next, deviceBundles: undefined } : next);
+    }
+    return next;
   });
 }
 
