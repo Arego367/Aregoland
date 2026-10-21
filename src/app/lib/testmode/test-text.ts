@@ -29,6 +29,37 @@ export function receiptText(nonce: string): string {
   return `${RECEIPT_PREFIX} ${nonce}`;
 }
 
+/**
+ * 3489: the callee's side of a red test call — the caller asks with the test
+ * text `calls.trail <nonce>`, the partner answers `[Testlauf-Spur] <nonce> <what it saw>`.
+ */
+export const TRAIL_PREFIX = '[Testlauf-Spur]';
+
+export function trailText(nonce: string, text: string): string {
+  return `${TRAIL_PREFIX} ${nonce} ${text}`;
+}
+
+/** What the partner saw, from its answer to `nonce`, or null. */
+export function readTrailText(text: string, nonce: string): string | null {
+  const head = `${TRAIL_PREFIX} ${nonce} `;
+  return text.startsWith(head) ? text.slice(head.length) : null;
+}
+
+/**
+ * A red call's error: what failed, then the callee's side (when it answered)
+ * and the caller's own steps, both cut from their start — where a call broke
+ * stands last. The callee gets up to half of the room left.
+ */
+export function callErrorText(failed: string, caller: string, callee: string | null, max: number): string {
+  const cut = (t: string, room: number) => (t.length <= room ? t : `…${t.slice(t.length - Math.max(0, room - 1))}`);
+  const head = `${failed} — Anrufer: `;
+  if (callee === null) return head + cut(caller, max - head.length);
+  const mid = ' — Angerufener: ';
+  const room = max - head.length - mid.length;
+  const calleeRoom = Math.min(callee.length, Math.floor(room / 2));
+  return head + cut(caller, room - calleeRoom) + mid + cut(callee, calleeRoom);
+}
+
 
 /** The file name a test picture carries: `testlauf-<scenario>-<nonce>.png` (3461bl). */
 export function testFileName(scenario: string, nonce: string): string {

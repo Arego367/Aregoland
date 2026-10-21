@@ -23,6 +23,8 @@ import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitation
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
+import { trailText } from '@/app/lib/testmode/test-text';
+import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
@@ -31,11 +33,36 @@ let running = false;
 /** Calls announced by a partner: peer → the wanted answer, until when. */
 const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: number }>();
 
+/**
+ * 3489: what the partner half did about calls, for the callee's side of a red
+ * call (`calls.trail`): announcements armed or answered busy, incoming calls
+ * seen and what became of them. A ring of the last few, ids cut to 6.
+ */
+const callNotes: { t: number; text: string }[] = [];
+const NOTES_MAX = 12;
+
+export function noteCall(text: string, now = Date.now()): void {
+  callNotes.push({ t: now, text });
+  if (callNotes.length > NOTES_MAX) callNotes.shift();
+}
+
+const short = (id: string) => id.slice(0, 6);
+
+/** The callee's side since `since`: its notes, then its own call steps. */
+export function calleeReport(since: number, now = Date.now()): string {
+  const notes = callNotes.filter((n) => n.t >= since).map((n) => `${n.text} (vor ${Math.round((now - n.t) / 1000)} s)`);
+  const state = `serving=${serving ? 'ja' : 'nein'}, sichtbar=${pageHidden() ? 'nein' : 'ja'}`;
+  const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte';
+  return [...notes, state, steps].join(' › ');
+}
+
 function answerCall(chatId: string): void {
   const want = expectedCalls.get(chatId);
-  if (!want || want.until < Date.now()) return;
+  if (!want) { noteCall(`Anruf von ${short(chatId)}: nicht angekündigt`); return; }
+  if (want.until < Date.now()) { noteCall(`Anruf von ${short(chatId)}: Ankündigung abgelaufen`); return; }
   expectedCalls.delete(chatId);
   const { calls } = getTestBridge();
+  noteCall(`Anruf von ${short(chatId)}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`);
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
   serving = true;
@@ -163,6 +190,8 @@ export function busyNonce(nonce: string): string {
 }
 
 const answered = new Set<string>();
+/** 3489: how far back the callee's side of a red call reaches. */
+const TRAIL_LOOKBACK_MS = 180_000;
 /** Requests answered, when — a request still waiting 2 min later is answered again (3481). */
 const accepted = new Map<string, number>();
 const ACCEPT_AGAIN_MS = 120_000;
@@ -192,12 +221,19 @@ async function answerTexts(): Promise<void> {
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
+      // 3489: a caller whose test call went red asks what this side saw.
+      if (t.scenario === 'calls.trail') {
+        await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS))).catch(() => answered.delete(t.nonce));
+        continue;
+      }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
         if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving })) {
+          noteCall(`Ankündigung von ${short(peer)}: besetzt`);
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => answered.delete(t.nonce));
           continue;
         }
+        noteCall(`Ankündigung von ${short(peer)}: bereit`);
         expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: Date.now() + 120_000 });
       }
       await sendText(peer, receiptText(t.nonce)).catch(() => answered.delete(t.nonce));
@@ -238,7 +274,7 @@ export function startPartnerHalf(): () => void {
   const onInvitations = () => { void answerInvitations(); };
   const onCall = (e: Event) => {
     const chatId = (e as CustomEvent<{ chatId?: string }>).detail?.chatId;
-    if (chatId) { try { answerCall(chatId); } catch { /* no bridge yet */ } }
+    if (chatId) { try { answerCall(chatId); } catch { noteCall(`Anruf von ${short(chatId)}: App nicht bereit`); } }
   };
   window.addEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);

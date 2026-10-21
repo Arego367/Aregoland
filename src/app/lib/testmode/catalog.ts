@@ -18,7 +18,8 @@ import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-event
 import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
-import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
+import { callErrorText, readTrailText } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
@@ -283,13 +284,43 @@ const calendarInvite: Scenario = {
  * Without that „hat nicht angenommen“ could be a call that never arrived, one
  * not taken, or one taken whose line never came up.
  */
-async function withCallTrail(since: number, wait: Promise<void>): Promise<void> {
+async function withCallTrail(since: number, wait: Promise<void>, peerId: string, signal: AbortSignal): Promise<void> {
   try {
     await wait;
   } catch (e) {
-    const head = `${e instanceof Error ? e.message : String(e)} — Anrufer: `;
+    const failed = e instanceof Error ? e.message : String(e);
     const trail = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
-    throw new Error(head + trailTail(trail, ERROR_MAX - head.length));
+    if (signal.aborted) throw new Error(callErrorText(failed, trail, null, ERROR_MAX));
+    // Our own call ends first — it must not ring on while the callee is asked.
+    try { getTestBridge().calls.hangup(); } catch { /* nothing runs */ }
+    throw new Error(callErrorText(failed, trail, await askCalleeTrail(peerId, signal), ERROR_MAX));
+  }
+}
+
+/**
+ * 3489: the callee's side of a red call — what its partner half did with the
+ * announcement and the incoming call, and its own call steps. Before, only the
+ * caller's steps came: „Klingeln bestätigt › Ring-Timeout" said the call rang
+ * over there, not why nobody took it. Null when no answer came in 15 s.
+ */
+const CALLEE_TRAIL_WAIT_MS = 15_000;
+
+async function askCalleeTrail(peerId: string, signal: AbortSignal): Promise<string | null> {
+  const nonce = newNonce();
+  const answer = () => {
+    for (const m of historyWith(peerId)) {
+      if (m.sender !== 'them') continue;
+      const t = readTrailText(m.text.trim(), nonce);
+      if (t !== null) return t;
+    }
+    return null;
+  };
+  try {
+    await sendText(peerId, testText('calls.trail', nonce));
+    await waitFor(() => answer() !== null, CHAT_EVENTS, CALLEE_TRAIL_WAIT_MS, signal, 'keine Spur');
+    return answer();
+  } catch {
+    return null;
   }
 }
 
@@ -365,10 +396,10 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
                 90_000,
                 ctx.signal,
                 `${p.role} hat nicht angenommen oder das Gespräch kam nicht zustande`,
-              )));
+              ), p.deviceId, ctx.signal));
           } else {
             await ctx.step('declined', () => withCallTrail(since,
-              waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`)));
+              waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`), p.deviceId, ctx.signal));
           }
         } finally {
           window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);

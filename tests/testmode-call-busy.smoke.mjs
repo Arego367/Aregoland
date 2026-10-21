@@ -110,5 +110,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(done3 === 1, 'a call that came and went without talking → done at once, not after the whole watch');
 }
 
+// 3489: the callee's side of a red call — what its partner half did, newest last.
+{
+  const { noteCall, calleeReport } = await import('../src/app/lib/testmode/partner-half.ts');
+  const t0 = Date.now();
+  noteCall('alt', t0 - 400_000);
+  noteCall('Ankündigung von abc123: bereit', t0 - 20_000);
+  noteCall('Anruf von abc123: Ankündigung abgelaufen', t0 - 5_000);
+  const r = calleeReport(t0 - 180_000, t0);
+  ok(r.startsWith('Ankündigung von abc123: bereit (vor 20 s) › Anruf von abc123: Ankündigung abgelaufen (vor 5 s)'), 'the notes since the ask\'s window, oldest first [core]');
+  ok(!r.includes('alt'), 'a note from before the window is left out');
+  ok(/serving=(ja|nein), sichtbar=(ja|nein)/.test(r), 'the report says whether it is serving a call and in front');
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

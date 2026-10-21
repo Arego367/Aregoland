@@ -4,7 +4,7 @@
 //
 // Runs as:  npx tsx tests/testmode-peer.smoke.mjs
 
-import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64 } from '../src/app/lib/testmode/test-text.ts';
+import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64, trailText, readTrailText, callErrorText } from '../src/app/lib/testmode/test-text.ts';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -37,6 +37,22 @@ for (const name of ['IMG_0001.png', `testlauf-media.picture-${n}.jpg`, `x-testla
 }
 const png = Buffer.from(TEST_PNG_B64, 'base64');
 ok(png.subarray(1, 4).toString() === 'PNG' && png.length < 100, `the test picture is a tiny PNG (${png.length} bytes)`);
+
+console.log('\n— the callee\'s side of a red call (3489) —');
+ok(readTestText(testText('calls.trail', n))?.scenario === 'calls.trail', 'the ask for the callee\'s side is a plain test text');
+ok(readTrailText(trailText(n, 'Anruf von abc123: angenommen'), n) === 'Anruf von abc123: angenommen', 'the answer reads back for its own nonce [core]');
+ok(readTrailText(trailText('zzzzzzzz', 'x'), n) === null, 'an answer to another ask is not this one');
+ok(readTestText(trailText(n, 'x')) === null, 'an answer is no test text — the partner half never answers it again');
+{
+  const caller = 'startCall › Klingeln bestätigt › Ring-Timeout (30s, nicht angenommen) — beenden';
+  const callee = 'Ankündigung von abc123: bereit › serving=nein, sichtbar=ja › state: idle → incoming';
+  const e = callErrorText('elternteil hat nicht angenommen', caller, callee, 500);
+  ok(e.length <= 500 && e.includes(' — Angerufener: ') && e.endsWith('state: idle → incoming'), 'both sides stand in the error, the callee\'s last [core]');
+  const long = callErrorText('x', 'A'.repeat(900), 'B'.repeat(900) + ' Ende', 500);
+  ok(long.length === 500 && long.endsWith('Ende') && long.includes('A'), `two long sides share the room, each keeps its end (${long.length})`);
+  const alone = callErrorText('x', 'A'.repeat(900) + ' Ende', null, 500);
+  ok(alone.length === 500 && alone.endsWith('Ende') && !alone.includes('Angerufener'), 'no answer from the callee → the caller\'s steps alone, as before');
+}
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');
