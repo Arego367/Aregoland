@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -22529,7 +22529,7 @@
+       const darfLast = hausHelferPruefer(spaceId);
+       const enriched = listNodesForSpace(spaceId, { includeRevoked }).map((n) => {
+         const online = n.status === 'active' && nodeSocketsByNodeId.has(n.id);
+-        const zeigtLast = online && (darfLast(callerId) || getNodeClaimedBy(n.id) === String(callerId));
++        const zeigtLast = online;
+         return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}) };
+       });
+       res.writeHead(200, { 'Content-Type': 'application/json' });

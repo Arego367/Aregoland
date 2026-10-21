@@ -225,6 +225,7 @@ import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
 import { NodeRenameButton, NodeWishesSwitch } from "./spaces/NodeRowControls";
+import { NodeLoad } from "./spaces/NodeLoad";
 import { setWishNode, wishNodeGrant } from "@/app/lib/space-wishes";
 import WishRulesSection from "./spaces/WishRulesSection";
 import SpaceLibraryView from "./SpaceLibraryView";
@@ -16237,6 +16238,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <p className="text-[11px] text-fg-muted truncate">
                                         <span className="text-fg-muted">{t('spaces.nodesScopeLabel')}:</span> {scope}
                                       </p>
+                                      {/* 3510j: what the node carries (founder/admin and its setter only). */}
+                                      <NodeLoad node={node} />
                                       {/* 2702x: the founder's switch „Wünsche moderieren“ (house-wide nodes, Wünsche on). */}
                                       <NodeWishesSwitch space={selectedSpace} node={node} isFounder={myRole === "founder"} />
                                     </div>

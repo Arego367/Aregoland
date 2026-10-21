@@ -19,6 +19,7 @@
 
 import { WebSocket } from './websocket-client.js';
 import { importPrivateKey, signWithKey } from './identity.js';
+import { STATUS_EVERY_MS } from './load.js';
 
 const RECONNECT_MAX_MS = 5 * 60_000;
 const AUTH_ERROR_MIN_DELAY_MS = 5 * 60_000;
@@ -26,7 +27,7 @@ const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, load = null, statusEveryMs = STATUS_EVERY_MS }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -36,12 +37,33 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
   let authErrors = 0;
   let heartbeatTimer = null;
   let pongTimer = null;
+  let statusTimer = null;
 
   function stopHeartbeat() {
     clearInterval(heartbeatTimer);
     clearTimeout(pongTimer);
+    clearInterval(statusTimer);
     heartbeatTimer = null;
     pongTimer = null;
+    statusTimer = null;
+  }
+
+  // 3510j: every frame out goes through here, so the load meter sees what the
+  // node hands on to members (load.js).
+  function sendFrame(obj) {
+    if (!ws || ws.readyState !== 1) return false;
+    try { ws.send(JSON.stringify(obj)); } catch (err) { log(`[ws] send-Fehler: ${err.message}`); return false; }
+    load?.noteSent(obj);
+    return true;
+  }
+
+  // 3510j: the node's status, right after login and then every minute.
+  function startStatus(sock) {
+    if (!load) return;
+    clearInterval(statusTimer);
+    const report = () => { if (ws === sock) sendFrame(load.statusFrame()); };
+    report();
+    statusTimer = setInterval(report, statusEveryMs);
   }
 
   function startHeartbeat(sock) {
@@ -122,6 +144,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     // 2912x: the answer to our own heartbeat — never into the handler stack
     // (its default branch would log every pong into the messages table).
     if (msg?.type === 'pong') return;
+    load?.noteReceived(String(msg?.type ?? ''));
     if (msg.type === 'node_auth_error') {
       authErrors += 1;
       log(`[ws] node_auth_error: ${msg.error ?? 'unbekannt'} — Verbindung wird geschlossen`);
@@ -133,6 +156,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       nextDelay = baseDelay;
       authErrors = 0;
       joinScopedRooms();
+      startStatus(ws);
       // 2702x: the Wünsche module asks the founder for what it missed while away.
       if (typeof onAuthOk === 'function') {
         try { await onAuthOk(); } catch (err) { log(`[ws] onAuthOk-Fehler: ${err.message}`); }
@@ -140,9 +164,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       return;
     }
     try {
-      await handlers.dispatch(msg, (obj) => {
-        try { ws?.send(JSON.stringify(obj)); } catch (err) { log(`[ws] send-Fehler: ${err.message}`); }
-      });
+      await handlers.dispatch(msg, (obj) => { sendFrame(obj); });
     } catch (err) {
       log(`[ws] Handler-Fehler bei ${msg.type}: ${err.message}`);
     }
@@ -209,8 +231,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     },
     /** 2702x: a frame from outside a dispatch (the Wünsche socket). False when the line is down. */
     send(obj) {
-      if (!ws || ws.readyState !== 1) return false;
-      try { ws.send(JSON.stringify(obj)); return true; } catch { return false; }
+      return sendFrame(obj);
     },
   };
 }

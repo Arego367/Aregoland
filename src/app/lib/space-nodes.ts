@@ -37,6 +37,22 @@ export interface SpaceNode {
   revoked_by: string | null;
   // 1217c: vom Server angereichert (Online = aktive WS-Session des Daemons).
   is_online?: boolean;
+  // 3510j: what an online node carries — only for founder/admin devices and the
+  // node's setter; anyone else gets no field. `null` counts: the node has not
+  // said yet (just connected, or a daemon from before 3510j).
+  load?: SpaceNodeLoad | null;
+}
+
+/** 3510j: a node's load, counts since its daemon started (server.js `nodeLoadOf`). */
+export interface SpaceNodeLoad {
+  /** The server's clock: since when this node's line is up. */
+  online_since: string | null;
+  started_at: string | null;
+  received: number | null;
+  sent: number | null;
+  members: number | null;
+  storage_bytes: number | null;
+  reported_at: string | null;
 }
 
 export interface ClaimSpaceNodeInput {

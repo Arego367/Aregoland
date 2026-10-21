@@ -26,6 +26,7 @@ import { runPairing } from './pairing.js';
 import { createStorageAdapter } from './storage.js';
 import { createHandlers } from './handlers.js';
 import { createWsClient } from './ws-client.js';
+import { createLoadMeter } from './load.js';
 import { importPrivateKey } from './identity.js';
 import { createWishes } from './wishes.js';
 import { startWishesSocket } from './wishes-socket.js';
@@ -111,6 +112,8 @@ async function main() {
     log,
     livekit: cfg.livekit,
     pageUrl: publicPage ? cfg.publicPage.url : null,
+    // 3510j: what this node carries, for house settings → „Knoten".
+    load: createLoadMeter({ dbPath: store.path }),
     // 2702x / 3400u: once the line is up, the node asks the founder for what it
     // keeps for him — the Wünsche, and the house's public page.
     onAuthOk: wishes || publicPage

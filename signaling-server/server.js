@@ -5842,6 +5842,28 @@ function listNodesForSpace(spaceId, { includeRevoked = false } = {}) {
   return res[0].values.map(spaceNodeRowToPublic);
 }
 
+// 3510j: what an online node carries — the newest line's status plus the
+// server's own „online since". `null` fields where the node said nothing yet.
+function nodeLoadOf(nodeId) {
+  let best = null;
+  for (const sock of nodeSocketsByNodeId.get(nodeId) ?? []) {
+    const session = wsNodeSessions.get(sock);
+    if (!session) continue;
+    if (!best || String(session.connected_at) > String(best.connected_at)) best = session;
+  }
+  if (!best) return null;
+  const l = best.load ?? {};
+  return {
+    online_since: best.connected_at ?? null,
+    started_at: l.started_at ?? null,
+    received: l.received ?? null,
+    sent: l.sent ?? null,
+    members: l.members ?? null,
+    storage_bytes: l.storage_bytes ?? null,
+    reported_at: l.at ?? null,
+  };
+}
+
 function findNodeById(nodeId) {
   if (!db || !nodeId) return null;
   const res = db.exec(
@@ -22499,10 +22521,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // node_auth-Socket. last_seen_at allein reicht nicht — der Daemon
       // sendet keinen Heartbeat, last_seen_at wird nur beim Auth gesetzt.
       // 1217d nutzt dasselbe Feld als Routing-Hinweis im Client.
-      const enriched = listNodesForSpace(spaceId, { includeRevoked }).map((n) => ({
-        ...n,
-        is_online: n.status === 'active' && nodeSocketsByNodeId.has(n.id),
-      }));
+      // 3510j: the load of an online node only for whoever runs the house —
+      // a device of the founder or on his helper list (founder/admin devices,
+      // `hausHelferPruefer`) — or the node's own setter. Anyone else with a
+      // signed call still gets the list (topology, 1220b), but not how busy
+      // the house is.
+      const darfLast = hausHelferPruefer(spaceId);
+      const enriched = listNodesForSpace(spaceId, { includeRevoked }).map((n) => {
+        const online = n.status === 'active' && nodeSocketsByNodeId.has(n.id);
+        const zeigtLast = online && (darfLast(callerId) || getNodeClaimedBy(n.id) === String(callerId));
+        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}) };
+      });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ nodes: enriched }));
     } catch (err) {
@@ -36541,6 +36570,9 @@ wss.on('connection', (ws, req) => {
           // der Knoten-Signatur nicht gedeckt — nur ein bereits authentifizierter
           // Knoten erreicht diese Stelle, daher vertrauenswürdig.
           sfu: parseNodeSfuInserat(msg.sfu),
+          // 3510j: the server's own clock for „online since" — not the node's word.
+          connected_at: new Date().toISOString(),
+          load: null,
         };
         // 2912v: a SECOND node_auth on this line lets go of the first node's
         // routing entries — close removes only the last session's ids, so the
@@ -36647,6 +36679,31 @@ wss.on('connection', (ws, req) => {
       const delivered = sendToProvenSessions(target, out, { attest: true });
       hausRelay.count('node_wishes', out.length, delivered ? 1 : 0); // 3217ce
       if (!delivered) wakeupTargetDevices(target);
+      return;
+    }
+
+    // ── 3510j: a node says how much it carries ──────────────────────────────
+    //
+    // `{ type:'node_status', started_at, received, sent, members, storage_bytes }`
+    // from an authenticated node socket, right after its login and then every
+    // minute: counts since the daemon started, in the node's words. The server
+    // keeps only the latest one on the node's line (RAM, gone with the line —
+    // nothing is stored) and shows it in `GET /space-nodes` to whoever runs the
+    // house (`nodeLoadOf` below). A field that is no count is dropped.
+    if (msg.type === 'node_status') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession) return;
+      const zahl = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+      const started = typeof msg.started_at === 'string' && msg.started_at.length <= 40 && Number.isFinite(Date.parse(msg.started_at))
+        ? new Date(Date.parse(msg.started_at)).toISOString() : null;
+      nodeSession.load = {
+        started_at: started,
+        received: zahl(msg.received),
+        sent: zahl(msg.sent),
+        members: zahl(msg.members),
+        storage_bytes: zahl(msg.storage_bytes),
+        at: new Date().toISOString(),
+      };
       return;
     }
 
