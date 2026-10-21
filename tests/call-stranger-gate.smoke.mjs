@@ -427,6 +427,16 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   mitAnkunft(FREMD2GRUPPE, FREMD, [ME, MITGLIED], groupArrival(FREMD, false));
   ok(groupRingAllowedFrom(FREMD2GRUPPE, FREMD, ME) === false, 'die Gruppe eines Fremden bleibt mit Eintrag draußen');
   ok(groupRingAllowedFrom(FREMD2GRUPPE, MITGLIED, ME) === false, '…auch für ihre anderen Mitglieder');
+  // 3509ae (Geräte-Lauf): VOR dem Klingel-Gate sitzt der Rahmen-Filter des
+  // Empfängers — ein Nicht-Kontakt kommt dort (Vorgabe `block`) nur mit
+  // Gruppen-Verkehr durch. Ring, Rücknahme und Anruf-Schlüssel standen nicht
+  // auf der Liste: C klingelte nie, obwohl das Gate ja gesagt hätte.
+  const { isGroupTraffic } = await import('../src/app/lib/menschen-group-members.ts');
+  for (const t of ['group_call_ring', 'group_call_cancel', 'group_call_key']) {
+    ok(isGroupTraffic(JSON.stringify({ _t: t })) === true, `Rahmen-Filter: ${t} gilt als Gruppen-Verkehr`);
+  }
+  ok(isGroupTraffic(JSON.stringify({ _t: 'msg' })) === false, 'Rahmen-Filter: eine 1:1-Nachricht bleibt draußen');
+  ok(isGroupTraffic(JSON.stringify({ t: 'call', action: 'offer' })) === false, 'Rahmen-Filter: ein 1:1-Anruf-Signal bleibt draußen');
   store.set('aregoland_blocked', JSON.stringify([MITGLIED]));
   ok(groupRingAllowedFrom(FREUNDGRUPPE, MITGLIED, ME) === false, 'ein blockiertes Mit-Mitglied klingelt nicht');
   store.delete('aregoland_blocked');

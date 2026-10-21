@@ -413,12 +413,21 @@ const GROUP_TRAFFIC_TYPES = new Set([
   "group_file_start",
   "group_file_chunk",
   "group_event",
+  // 3509ae: the group call of a co-member who is no contact. Without these the
+  // frame filter dropped his ring before the ring gate (`groupRingAllowedFrom`,
+  // 3509g) was ever asked — and his call key, so even a call a contact started
+  // stayed without his picture and voice. Passing here decides nothing: the
+  // ring handler asks its own gate, a key is only read by a call I am in.
+  "group_call_ring",
+  "group_call_cancel",
+  "group_call_key",
 ]);
 
 /**
  * 301-Gruppen-Ausnahme (4.12): Post-Decrypt-Filter. Erkennt anhand des inneren
  * `_t`-Typs, ob ein entschlüsseltes P2P-Paket ein Gruppen-Paket ist
- * (`group_msg`, `group_file_start`, `group_file_chunk`, `group_event`). Wird
+ * (`group_msg`, `group_file_start`, `group_file_chunk`, `group_event`, seit
+ * 3509ae auch Ring, Rücknahme und Schlüssel des Gruppen-Anrufs). Wird
  * im P2P-Receiver genutzt, um bei einem unbekannten Gruppen-Mitglied-Sender
  * nur dessen Gruppen-Pakete durchzulassen und seine 1:1-Pakete zu verwerfen.
  */
