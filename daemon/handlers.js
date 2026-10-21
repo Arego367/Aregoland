@@ -29,6 +29,7 @@ const IGNORED_TYPES = new Set([
 import { issueLiveKitToken } from './livekit-token.js';
 import { removeParticipant, muteParticipantTrack } from './livekit-room.js';
 import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
+import { createChatCatchup } from './chat-catchup.js';
 
 const CALL_ROSTER_KIND = 'call';
 
@@ -43,6 +44,7 @@ function writeCallRoster(store, spaceId, roster) {
 }
 
 export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS }) {
+  const catchup = createChatCatchup({ store, log });
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -68,6 +70,15 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // 3400t: the founder's sealed public page — never into the log.
       if (type === 'node_site') {
         if (publicPage) await publicPage.handleFrame(msg);
+        return true;
+      }
+
+      // 3510k: the house's channel posts — kept sealed per channel, handed
+      // back when a member's line asks what it misses (chat-catchup.js).
+      // Not into the log as well: one copy of a post on disk is enough.
+      if (catchup.handles(type)) {
+        if (type === 'space-chat-digest') catchup.answer(msg, send);
+        else catchup.keep(msg);
         return true;
       }
 

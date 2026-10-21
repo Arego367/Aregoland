@@ -12432,6 +12432,9 @@ const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
 // bounds what a member could push through the lane — what the receiver takes
 // from it is fixed on the device (removal and death only).
 const SPACE_SYNC_NOTICE_MAX_BYTES = 64 * 1024;
+// 3510k: a node's catch-up answer carries as many posts per frame as a peer's
+// backfill may (`BACKFILL_MAX` in src/app/lib/gossip.ts) — the app cuts there.
+const NODE_BACKFILL_MAX = 50;
 // 2961ax: a report message (one report, note ≤ 500 characters) is far below this.
 const SPACE_SYNC_REPORT_MAX_BYTES = 16 * 1024;
 
@@ -36647,6 +36650,62 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── 3510k: a node hands a member the house posts it holds ───────────────
+    //
+    // `{ type:'node_backfill', room, targetId, messages:[wire] }` or
+    // `{ type:'node_backfill', room, targetId, end:true, more }` from an
+    // authenticated node socket: its answer to a member's `space-chat-digest`
+    // (the catch-up a channel line asks when it opens). The wires are the
+    // sealed posts as their authors sent them — the node holds no key and
+    // reads nothing; the member opens them with the keys it already holds,
+    // through the same door as a peer's backfill.
+    //
+    // The bolts: the node is active and may receive this room under the ONE
+    // rule (`nodeSocketMayReceiveWsRoom` — own house, its scope, the channel's
+    // allowlist against its setter), and the copy goes ONLY to the target's
+    // proven line sitting in that very room and still allowed in it
+    // (`hausRaumEmpfaengerPruefer`: membership, ban, the channel's readers).
+    // A target that is not there gets nothing — no buffer, no wake-up: the
+    // member asks again the next time its line opens. The server builds the
+    // frame itself from checked fields; nothing else of the node's goes out.
+    if (msg.type === 'node_backfill') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession) return;
+      const room = typeof msg.room === 'string' ? msg.room : '';
+      const target = typeof msg.targetId === 'string' && msg.targetId.length <= 200 ? msg.targetId : '';
+      const parsed = parseNodeWsRoom(room);
+      if (!parsed || !parsed.channelId || !room.startsWith('space-chat:') || !target) return;
+      const node = findNodeById(nodeSession.node_id);
+      if (!node || node.status !== 'active') return;
+      if (!nodeSocketMayReceiveWsRoom(ws, room)) return;
+      let frame;
+      if (msg.end === true) {
+        frame = { type: 'space-chat-backfill-end', room, channelId: parsed.channelId, targetId: target, more: msg.more === true };
+      } else {
+        const messages = Array.isArray(msg.messages) ? msg.messages : null;
+        if (!messages || messages.length === 0 || messages.length > NODE_BACKFILL_MAX
+          || !messages.every(m => m && typeof m === 'object' && !Array.isArray(m))) return;
+        frame = { type: 'space-chat-backfill', room, channelId: parsed.channelId, messages, targetId: target };
+      }
+      const raumLeitungen = rooms.get(room);
+      if (!raumLeitungen) return;
+      const zielHex = deviceIdHex(target);
+      const empfaengerDarf = hausRaumEmpfaengerPruefer(room);
+      const ziele = [];
+      let prepared = null;
+      for (const peer of raumLeitungen) {
+        if (peer.readyState !== 1 || wsNodeSessions.get(peer)) continue;
+        const session = wsSessions.get(peer);
+        if (!session || !session.auth_owner || !zielHex || deviceIdHex(session.device_id) !== zielHex) continue;
+        if (empfaengerDarf && !empfaengerDarf(peer)) continue;
+        if (prepared === null) prepared = new PreparedFrame(JSON.stringify(frame));
+        ziele.push({ peer, frame: prepared });
+      }
+      if (ziele.length === 0) return;
+      if (relayFanOut.relay(ziele)) hausRelay.count('node_backfill', prepared.byteLength, ziele.length);
+      return;
+    }
+
     // ── 3400: a node passes a page report (or its ask for the page) to the founder ─
     //
     // `{ type:'node_report_send', target_user_id, space_id, enc }` from an
@@ -37709,12 +37768,23 @@ wss.on('connection', (ws, req) => {
     // beliefert der Server trotzdem selbst. Nur space-chat:/space-meta: —
     // space-mls: geht an keinen Knoten. Der Knoten legt die Kopie ab und
     // spielt sie an niemanden zurück (3279, Card 6.73 „What a node does today").
+    //
+    // 3510k: the node's copy names its room. A channel line sends untagged
+    // frames (the server knows the room from the line), and a node holds many
+    // rooms on one line — without the tag it could not tell which channel a
+    // post belongs to, so it could never hand it back (`node_backfill` below).
     let nodeDelivered = 0;
     if (relayRoom.startsWith('space-chat:') || relayRoom.startsWith('space-meta:')) {
       const nodeSockets = getScopedNodeSocketsForWsRoom(relayRoom);
+      let nodeFrame = null;
       for (const peer of nodeSockets) {
         if (peer !== ws && peer.readyState === 1) {
-          ziele.push({ peer, frame: textFrameOf() }); nodeDelivered++;
+          if (nodeFrame === null) {
+            nodeFrame = (typeof msg.room === 'string' && msg.room)
+              ? textFrameOf()
+              : new PreparedFrame(JSON.stringify({ ...msg, room: relayRoom }));
+          }
+          ziele.push({ peer, frame: nodeFrame }); nodeDelivered++;
         }
       }
       // Aufgabe 50/54 (Card 2.4.22): Helfer-Geräte sind ein zusätzlicher

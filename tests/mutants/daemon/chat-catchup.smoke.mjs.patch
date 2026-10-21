@@ -1,0 +1,10 @@
+--- a/daemon/chat-catchup.js
++++ b/daemon/chat-catchup.js
+@@ -97,7 +97,6 @@
+   if (typeof timestamp !== 'string' || timestamp.length === 0 || timestamp.length > 40) return null;
+   // The room is the server's word for where the frame went; a post naming
+   // another channel is dropped, as the app's door does (`acceptIncomingWire`).
+-  if (wire.channelId !== channelId) return null;
+   const text = JSON.stringify(wire);
+   if (text.length > CHAT_POST_MAX_BYTES) return null;
+   return { id, ts: timestamp, text };

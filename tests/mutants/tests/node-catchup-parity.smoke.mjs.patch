@@ -1,0 +1,11 @@
+--- a/daemon/chat-catchup.js
++++ b/daemon/chat-catchup.js
+@@ -67,7 +67,7 @@
+   const picked = [];
+   for (let i = mine.length - 1; i >= 0 && picked.length < max + 1; i--) {
+     const m = mine[i];
+-    if (wantFrom !== null && m.ts < wantFrom) break;
++    if (wantFrom !== null && m.ts <= wantFrom) break;
+     if (have.has(haveFingerprint(m.id))) continue;
+     picked.push(m);
+   }

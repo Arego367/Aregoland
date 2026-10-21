@@ -21,6 +21,15 @@ export const MESSAGE_MAX_ROWS = 50_000;
 /** Prune every N inserts (plus once at open) — not on every insert. */
 const PRUNE_EVERY = 500;
 
+// 3510k — THE HOUSE POSTS A NODE HANDS BACK. One row per sealed post of a
+// channel (`space-chat:<house>:<channel>`), keyed by the post's id, as its
+// author sent it: the node holds no key and stores what it can never open.
+// A member who was away asks its channel line's usual catch-up question and
+// gets from here what it misses (chat-catchup.js). Kept as long as the log
+// (7 days) and at most CHAT_POSTS_PER_ROOM per channel, the newest — the app
+// keeps 500 per channel itself, so more could never be taken in.
+export const CHAT_POSTS_PER_ROOM = 1000;
+
 export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRows = MESSAGE_MAX_ROWS } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const path = resolve(dataDir, 'daemon.db');
@@ -83,6 +92,17 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
       received_at  TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_attachments_room ON attachments(room);
+
+    -- 3510k: sealed house posts per channel room, for the catch-up answer.
+    CREATE TABLE IF NOT EXISTS chat_posts (
+      room        TEXT NOT NULL,
+      msg_id      TEXT NOT NULL,
+      ts          TEXT NOT NULL,
+      wire        TEXT NOT NULL,
+      received_at TEXT NOT NULL,
+      PRIMARY KEY (room, msg_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_chat_posts_room_ts ON chat_posts(room, ts);
   `);
 
   let insertsSincePrune = 0;
@@ -90,6 +110,7 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
     insertsSincePrune = 0;
     const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
     let removed = db.prepare(`DELETE FROM messages WHERE received_at < ?`).run(cutoff).changes;
+    db.prepare(`DELETE FROM chat_posts WHERE received_at < ?`).run(cutoff);
     removed += db.prepare(
       `DELETE FROM messages WHERE id <= (SELECT id FROM messages ORDER BY id DESC LIMIT 1 OFFSET ?)`
     ).run(maxRows).changes;
@@ -202,6 +223,30 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
            content_type = excluded.content_type,
            size_bytes = excluded.size_bytes`
       ).run(String(key), String(room), contentType ?? null, Number.isFinite(sizeBytes) ? Number(sizeBytes) : null, new Date().toISOString());
+    },
+    /**
+     * 3510k: keep one sealed post of a channel room. The first copy of an id
+     * stays (a peer's backfill of the same post is the same post, sealed
+     * anew). Returns true when it was new. Past the cap the oldest go.
+     */
+    putChatPost(room, msgId, ts, wire) {
+      const r = String(room);
+      const added = db.prepare(
+        `INSERT OR IGNORE INTO chat_posts (room, msg_id, ts, wire, received_at) VALUES (?, ?, ?, ?, ?)`
+      ).run(r, String(msgId), String(ts), String(wire), new Date().toISOString()).changes > 0;
+      if (added) {
+        db.prepare(
+          `DELETE FROM chat_posts WHERE room = ? AND msg_id NOT IN
+             (SELECT msg_id FROM chat_posts WHERE room = ? ORDER BY ts DESC LIMIT ?)`
+        ).run(r, r, CHAT_POSTS_PER_ROOM);
+      }
+      return added;
+    },
+    /** 3510k: the posts of a channel room, oldest first: `{ id, ts, wire }`. */
+    listChatPosts(room) {
+      return db.prepare(
+        `SELECT msg_id AS id, ts, wire FROM chat_posts WHERE room = ? ORDER BY ts ASC`
+      ).all(String(room));
     },
     countMessages() {
       return db.prepare(`SELECT COUNT(*) as c FROM messages`).get().c;

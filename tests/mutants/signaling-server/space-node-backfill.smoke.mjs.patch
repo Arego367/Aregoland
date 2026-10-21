@@ -1,0 +1,10 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -36697,7 +36697,6 @@
+         if (peer.readyState !== 1 || wsNodeSessions.get(peer)) continue;
+         const session = wsSessions.get(peer);
+         if (!session || !session.auth_owner || !zielHex || deviceIdHex(session.device_id) !== zielHex) continue;
+-        if (empfaengerDarf && !empfaengerDarf(peer)) continue;
+         if (prepared === null) prepared = new PreparedFrame(JSON.stringify(frame));
+         ziele.push({ peer, frame: prepared });
+       }
