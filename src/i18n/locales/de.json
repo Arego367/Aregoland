@@ -9020,6 +9020,41 @@
             "root": "Haus der Wurzel lesen",
             "house": "Haus-Seite trägt"
           }
+        },
+        "line-proof": {
+          "title": "Nachweis an die Leitung gebunden",
+          "steps": {
+            "inbox": "Eigene Leitung nachgewiesen",
+            "replay": "Fremder Nachweis gilt nicht",
+            "second": "Eigener Nachweis beim zweiten Anmelden",
+            "whoami": "Konto-Auskunft mit Nachweis",
+            "bare": "Ohne Nachweis nur die Kennung"
+          }
+        },
+        "wake-self": {
+          "title": "Test-Benachrichtigung ans eigene Gerät",
+          "steps": {
+            "enabled": "Nachrichten-Benachrichtigungen an",
+            "send": "Weckruf senden",
+            "arrived": "Weckruf kommt zurück"
+          }
+        },
+        "fsk-level": {
+          "title": "FSK-Stufe wie beim Server",
+          "steps": {
+            "server": "Stufe beim Server lesen",
+            "device": "Gerät zeigt dieselbe Stufe",
+            "choose": "Dieselbe Stufe wählen",
+            "kept": "Stufe bleibt"
+          }
+        },
+        "pair-rooms": {
+          "title": "Partner erreichbar",
+          "steps": {
+            "partners": "Partner-Kontakte holen",
+            "chats": "Chat mit jedem Partner",
+            "rooms": "Verbindung zu jedem Partner steht"
+          }
         }
       },
       "chat": {
@@ -9070,6 +9105,7 @@
             "partner": "Partner wählen",
             "announce": "Anruf ankündigen",
             "call": "Anrufen",
+            "rung": "Anruf-Push vom Server angenommen",
             "talked": "Gespräch kommt zustande"
           }
         },
@@ -9079,6 +9115,7 @@
             "partner": "Partner wählen",
             "announce": "Anruf ankündigen",
             "call": "Anrufen",
+            "rung": "Anruf-Push vom Server angenommen",
             "declined": "Partner lehnt ab"
           }
         },
@@ -9088,6 +9125,7 @@
             "partner": "Partner wählen",
             "announce": "Anruf ankündigen",
             "call": "Anrufen",
+            "rung": "Anruf-Push vom Server angenommen",
             "talked": "Gespräch kommt zustande"
           }
         }

@@ -5,7 +5,7 @@
  */
 
 import type { Scenario } from '@/app/lib/testmode/scenarios';
-import { apiUrl, serverHttpBase } from '@/app/lib/server-base';
+import { apiUrl, serverHttpBase, signalingWsUrl } from '@/app/lib/server-base';
 import { sealMessage, solveWork } from '@/app/lib/support-outside';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
@@ -35,6 +35,14 @@ import { readAllReminders } from '@/app/lib/reminder-store';
 import { extractSlug } from '@/public-root';
 import i18n, { knowsLanguage } from '@/i18n/i18n';
 import { loadLocale, loadLocaleFromBundle } from '@/i18n/locale-loader';
+import { getLineProof } from '@/app/auth/ownership-proof';
+import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
+import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
+import { WAKEUP_SENT_EVENT } from '@/app/lib/signal/push-wakeup';
+import { loadFskLevel } from '@/app/lib/child-lock';
+import { setOwnFskLevel } from '@/app/lib/fsk-actions';
+import { chatPeerId, loadPersistedChats } from '@/app/lib/chats';
+import { deriveRoomId } from '@/app/auth/share';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -248,8 +256,10 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
     id,
     category: 'calls',
     needs: type === 'video' ? ['calls', 'camera', 'partner'] : ['calls', 'partner'],
-    steps: ['partner', 'announce', 'call', answer === 'accept' ? 'talked' : 'declined'],
-    sections: answer === 'accept' ? ['4.90', '4.39'] : ['4.39'],
+    steps: ['partner', 'announce', 'call', 'rung', answer === 'accept' ? 'talked' : 'declined'],
+    // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
+    // call starts at the partner's live pair room (`pickReadyTargetRoom`).
+    sections: answer === 'accept' ? ['4.90', '4.39', '2.4.11', '4.56'] : ['4.39', '2.4.11', '4.56'],
     timeoutMs: 360_000,
     async run(ctx) {
       const p = await ctx.step('partner', () => partnerContact());
@@ -281,12 +291,28 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
         const since = Date.now();
         let rejected = false;
         const onRejected = () => { rejected = true; };
+        // 2955iu: what the server answered the ring push (`sendCallPush`).
+        const rings: string[] = [];
+        const onWakeSent = (e: Event) => {
+          const d = (e as CustomEvent<{ kind?: string; result?: string }>).detail;
+          if (d?.kind === 'call' && d.result) rings.push(d.result);
+        };
         window.addEventListener('aregoland-call-rejected-by-peer', onRejected);
+        window.addEventListener(WAKEUP_SENT_EVENT, onWakeSent);
         try {
           await ctx.step('call', async () => {
             calls.leave();
             await new Promise((r) => setTimeout(r, 500));
             if (!calls.start(p.deviceId, type)) throw new Error(`${p.role} ist kein Kontakt`);
+          });
+          await ctx.step('rung', async () => {
+            try {
+              await waitFor(() => rings.length > 0, [WAKEUP_SENT_EVENT], 20_000, ctx.signal, 'kein Anruf-Push an den Server gegangen');
+            } catch (err) {
+              if (ctx.signal.aborted) throw err;
+              throw new Error('kein Anruf-Push an den Server gegangen (20 s gewartet)');
+            }
+            if (!rings.includes('200')) throw new Error(`der Server nahm den Anruf-Push nicht an (${rings.join(', ')})`);
           });
           if (answer === 'accept') {
             await ctx.step('talked', () => withCallTrail(since,
@@ -303,6 +329,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
           }
         } finally {
           window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);
+          window.removeEventListener(WAKEUP_SENT_EVENT, onWakeSent);
           try { calls.hangup(); } catch { /* nothing runs */ }
           calls.leave();
         }
@@ -756,9 +783,210 @@ const privacyPage: Scenario = {
   },
 };
 
+/** 2955iu: a line of this device's own to the signaling server, closed by the caller. */
+function openSignalingLine(signal: AbortSignal): Promise<WebSocket> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(signalingWsUrl());
+    const t = setTimeout(() => { ws.close(); reject(new Error('die Leitung zum Server ging nicht auf (10 s)')); }, 10_000);
+    ws.addEventListener('open', () => { clearTimeout(t); resolve(ws); }, { once: true });
+    ws.addEventListener('error', () => { clearTimeout(t); reject(new Error('die Leitung zum Server ging nicht auf')); }, { once: true });
+    signal.addEventListener('abort', () => { clearTimeout(t); ws.close(); }, { once: true });
+  });
+}
+
+/** 2955iu: sends an `auth` on `ws` and reads `proven` from its `auth_ok`. */
+function authOn(ws: WebSocket, proof: Record<string, unknown>): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { ws.removeEventListener('message', on); reject(new Error('kein auth_ok vom Server (10 s)')); }, 10_000);
+    function on(ev: MessageEvent) {
+      let msg: { type?: string; proven?: unknown };
+      try { msg = JSON.parse(String(ev.data)); } catch { return; }
+      if (msg?.type !== 'auth_ok') return;
+      clearTimeout(t);
+      ws.removeEventListener('message', on);
+      resolve(msg.proven === true);
+    }
+    ws.addEventListener('message', on);
+    ws.send(JSON.stringify({ type: 'auth', ...proof, hideOnlineStatus: true, watchIds: [] }));
+  });
+}
+
+/**
+ * 2955iu (cards 4.121, 0.74): the own account is proven, and only on its own
+ * line. The app's inbox line stands proven (`auth_v 3`). On two further lines
+ * of this device, the proof made for the first does not count on the second;
+ * the second's own proof, sent as a second `auth` on the same line, does
+ * (4.121: a further `auth` replaces what the line carried). The account's
+ * truth comes with the owner's proof (`/whoami` POST: the AL-ID), the bare
+ * question without proof gets only the id back (0.74). The probe lines are
+ * closed at the end; the inbox line stays as it is — the server keeps a
+ * device's identity while one proven line of it is open.
+ */
+const lineProof: Scenario = {
+  id: 'connection.line-proof',
+  category: 'connection',
+  needs: [],
+  sections: ['4.121', '0.74'],
+  steps: ['inbox', 'replay', 'second', 'whoami', 'bare'],
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await ctx.step('inbox', async () => {
+      if (isIdentityProofMissing()) throw new Error('die Inbox-Leitung dieses Geräts ist beim Server nicht nachgewiesen');
+    });
+    const { identity } = getTestBridge();
+    const lines: WebSocket[] = [];
+    try {
+      const own = await ctx.step('replay', async () => {
+        const first = await openSignalingLine(ctx.signal);
+        lines.push(first);
+        const second = await openSignalingLine(ctx.signal);
+        lines.push(second);
+        const forFirst = await getLineProof(first, identity, 'auth');
+        const forSecond = await getLineProof(second, identity, 'auth');
+        if (!forFirst || !forSecond) throw new Error('kein Leitungs-Nachweis (keine Nonce vom Server oder keine Unterschrift)');
+        if (await authOn(second, { ...forFirst })) throw new Error('der Nachweis der ersten Leitung galt auf der zweiten');
+        return { second, forSecond };
+      });
+      await ctx.step('second', async () => {
+        if (!(await authOn(own.second, { ...own.forSecond }))) throw new Error('der eigene Nachweis der Leitung galt beim zweiten auth nicht');
+      });
+    } finally {
+      for (const ws of lines) { try { ws.close(); } catch { /* closed */ } }
+    }
+    await ctx.step('whoami', async () => {
+      const t = await askAccountTruth(identity);
+      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      if (!t.alId) throw new Error('die Antwort mit Nachweis trägt keine AL-ID');
+    });
+    await ctx.step('bare', async () => {
+      const res = await fetch(apiUrl(`/whoami/${encodeURIComponent(identity.deviceId)}`), { cache: 'no-store', signal: ctx.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as Record<string, unknown>;
+      const told = ['al_id', 'fsk_stufe', 'guardian_1', 'linked_children'].filter((k) => k in body);
+      if (told.length) throw new Error(`die Frage ohne Nachweis bekam ${told.join(', ')}`);
+    });
+  },
+};
+
+/**
+ * 2955iu (cards 2.4.48, 2.4.10, 4.68): the self-test of the notifications,
+ * with the message type — the signed `/push/wakeup` to the own device, the
+ * server sends it on through the platform push, and it comes back into the
+ * page (native shell event or service worker). The app is open, so neither
+ * shows a system notification; the arrival listener keeps the toast away.
+ */
+const wakeSelf: Scenario = {
+  id: 'connection.wake-self',
+  category: 'connection',
+  needs: ['push'],
+  sections: ['2.4.48', '2.4.10', '4.68'],
+  steps: ['enabled', 'send', 'arrived'],
+  timeoutMs: 90_000,
+  async run(ctx) {
+    await ctx.step('enabled', async () => {
+      if (!enabledTestKinds().some((k) => k.kind === 'message')) throw new Error('Benachrichtigungen für Nachrichten sind auf diesem Gerät aus');
+    });
+    let arrived: string | null = null;
+    const off = onTestNotificationArrived((kind) => { arrived = kind; });
+    try {
+      await ctx.step('send', async () => {
+        const r = await sendTestNotification({ kind: 'message', delayMs: 0 });
+        if (!r.ok) {
+          throw new Error(r.reason === 'no_tokens'
+            ? 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)'
+            : `der Server nahm den Weckruf nicht an (${r.reason ?? '?'})`);
+        }
+      });
+      await ctx.step('arrived', async () => {
+        await waitFor(() => arrived !== null, [], 60_000, ctx.signal, 'der Weckruf kam nicht zurück aufs Gerät');
+        if (arrived !== 'message') throw new Error(`zurück kam der Typ ${arrived}`);
+      });
+    } finally {
+      off();
+    }
+  },
+};
+
+/**
+ * 2955iu (card 2.4.13): the level this device shows is the one the server
+ * keeps (`/whoami` with the owner's proof), and choosing the same level again
+ * through the signed `POST /fsk/self-set` is taken and changes nothing. A
+ * supervised child at 0/6 gets `guardian_sets_fsk` — the guardian's door, as
+ * it should.
+ */
+const fskLevel: Scenario = {
+  id: 'connection.fsk-level',
+  category: 'connection',
+  needs: [],
+  sections: ['2.4.13'],
+  steps: ['server', 'device', 'choose', 'kept'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const level = await ctx.step('server', async () => {
+      const t = await askAccountTruth(identity);
+      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      return t.fsk;
+    });
+    await ctx.step('device', async () => {
+      const shown = loadFskLevel();
+      if (shown !== level) throw new Error(`das Gerät zeigt Stufe ${shown}, der Server führt ${level}`);
+    });
+    await ctx.step('choose', async () => {
+      const r = await setOwnFskLevel(identity, level);
+      if (!r.ok && r.errorCode !== 'guardian_sets_fsk') throw new Error(`die Wahl derselben Stufe wurde abgelehnt (${r.errorCode})`);
+    });
+    await ctx.step('kept', async () => {
+      const t = await askAccountTruth(identity);
+      if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
+      if (t.fsk !== level) throw new Error(`die Stufe ging von ${level} auf ${t.fsk}`);
+    });
+  },
+};
+
+/**
+ * 2955iu (card 4.73): every partner that is a contact is reachable — it has
+ * its chat (the start connections read only the chats), and the pair room of
+ * the two stands connected.
+ */
+const pairRooms: Scenario = {
+  id: 'connection.pair-rooms',
+  category: 'connection',
+  needs: ['partner'],
+  sections: ['4.73'],
+  steps: ['partners', 'chats', 'rooms'],
+  timeoutMs: 120_000,
+  async run(ctx) {
+    const list = await ctx.step('partners', async () => {
+      const own = (await partners()).filter((p) => isContact(p.deviceId));
+      if (!own.length) throw new Error('kein Partner-Gerät ist Kontakt (erst „Kontakte“ unter Verbindung)');
+      return own;
+    });
+    await ctx.step('chats', async () => {
+      const chats = loadPersistedChats().filter((c) => !c.isGroup);
+      const missing = list.filter((p) => !chats.some((c) => chatPeerId(c) === p.deviceId));
+      if (missing.length) throw new Error(`kein Chat mit ${missing.map((p) => p.role).join(', ')}`);
+    });
+    await ctx.step('rooms', async () => {
+      const { manager, identity } = getTestBridge();
+      const room = (p: { deviceId: string }) => deriveRoomId(identity.deviceId, p.deviceId);
+      try {
+        await waitFor(() => list.every((p) => manager.getStatus(room(p)) === 'connected'), [], 90_000, ctx.signal, 'Pair-Room steht nicht');
+      } catch (err) {
+        if (ctx.signal.aborted) throw err;
+        const open = list.filter((p) => manager.getStatus(room(p)) !== 'connected');
+        throw new Error(`Pair-Room nicht verbunden mit ${open.map((p) => `${p.role} (${manager.getStatus(room(p))})`).join(', ')} (90 s gewartet)`);
+      }
+    });
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   account,
+  lineProof,
+  fskLevel,
+  wakeSelf,
   supportOutside,
   privacyPage,
   rootHouse,
@@ -770,6 +998,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   youngJoin,
   eudiSandbox,
   contacts,
+  pairRooms,
   chatText,
   picture,
   calendarInvite,

@@ -95,7 +95,7 @@ export async function sendCallPush(
     const timestamp = new Date().toISOString();
     const dataToSign = pushSignedStringV2('push-call', [deviceId, targetDeviceId, room, callType, timestamp]);
     const signature = await signData(signingKey, dataToSign);
-    await fetch(`${SIGNALING_BASE_URL}/push/call`, {
+    const resp = await fetch(`${SIGNALING_BASE_URL}/push/call`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -111,8 +111,12 @@ export async function sendCallPush(
         public_key_jwk: publicKeyJwk,
       }),
     });
+    // 2955iu: the server's answer to the ring, content-free like the wake-ups
+    // (Push-Sonde; the test mode's call scenarios read it).
+    noteWakeupSend('call', String(resp.status));
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
+    noteWakeupSend('call', 'Netzfehler');
   }
 }
 
@@ -897,10 +901,12 @@ function releaseSpaceWakeSlot(stamp: number): void {
  * Ziel-Gerät, kein Absender, kein Inhalt. Über ein window-Event statt Direkt-Import,
  * weil `diagnostics` → `native/bridge` → hierher importiert (Modul-Zyklus).
  */
-function noteWakeupSend(kind: WakeupKind | 'test', result: string): string {
+export const WAKEUP_SENT_EVENT = 'aregoland-wakeup-sent';
+
+function noteWakeupSend(kind: WakeupKind | 'test' | 'call', result: string): string {
   try {
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('aregoland-wakeup-sent', { detail: { kind, result } }));
+      window.dispatchEvent(new CustomEvent(WAKEUP_SENT_EVENT, { detail: { kind, result } }));
     }
   } catch {
     /* Diagnose ist Beiwerk — nie den Weck-Pfad gefährden. */

@@ -142,8 +142,8 @@ export async function buildWhoamiUrl(identity: UserIdentity): Promise<RequestInf
     const sig = await signData(getSigningKey(identity), identity.deviceId + 'whoami' + ts);
     // 2955 (E): the proof goes in a POST body, not in the address — there it
     // stood in every access log and proxy on the way. The callers hand the
-    // result to `fetch` as before; the server still takes the old GET form for
-    // a short window. Absolute against the page: a relative `Request` has no
+    // result to `fetch` as before; the old GET form with the proof in the
+    // query is refused since 2955br. Absolute against the page: a relative `Request` has no
     // base outside a document and would throw — the catch below would then
     // quietly fall back to the address without proof. The fetch wrapper
     // (bundle-integrity.ts) still treats it as same-origin and reroutes it in

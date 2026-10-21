@@ -65,24 +65,28 @@ export function enabledTestKinds(notif: NotifSettings = loadNotifSettings()): Te
  * Oberfläche zeigt beides an (auch das „dieses Gerät ist gar nicht angemeldet",
  * das der wichtigste Befund überhaupt ist).
  */
-export async function sendTestNotification(): Promise<
+export async function sendTestNotification(
+  /** 2955iu: the test mode names the type and sends at once; the button draws and waits. */
+  opts: { kind?: string; delayMs?: number } = {},
+): Promise<
   TestWakeupResult & { kind?: string; delayMs?: number }
 > {
   const identity = loadIdentity();
   if (!identity) return { ok: false, reason: "no_identity" };
-  const picked = pickTestKind(loadNotifSettings());
-  if (!picked) return { ok: false, reason: "all_off" };
+  const kind = opts.kind ?? pickTestKind(loadNotifSettings())?.kind;
+  if (!kind) return { ok: false, reason: "all_off" };
+  const delayMs = opts.delayMs ?? TEST_NOTIFICATION_DELAY_MS;
   armed = true;
-  logDiag("push", "Test-Weckruf → Server", `typ=${picked.kind} verzögerung=${TEST_NOTIFICATION_DELAY_MS}ms`);
+  logDiag("push", "Test-Weckruf → Server", `typ=${kind} verzögerung=${delayMs}ms`);
   const result = await sendTestWakeup(
     identity.deviceId,
     getSigningKey(identity),
     identity.publicKeyJwk,
-    picked.kind,
-    TEST_NOTIFICATION_DELAY_MS,
+    kind,
+    delayMs,
   );
   if (!result.ok) armed = false;
-  return { ...result, kind: picked.kind, delayMs: TEST_NOTIFICATION_DELAY_MS };
+  return { ...result, kind, delayMs };
 }
 
 // ── Ankunft ─────────────────────────────────────────────────────────────────
