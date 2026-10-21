@@ -904,6 +904,13 @@ export default function ChatScreen({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 3522: the chat this screen shows right now, and whether it still stands —
+  // read by a multi-pick that is still preparing its later files.
+  const shownRoomRef = useRef<string | null>(roomId);
+  useEffect(() => {
+    shownRoomRef.current = roomId;
+    return () => { shownRoomRef.current = null; };
+  }, [roomId]);
 
   // ── Menü-Features ───────────────────────────────────────────────────────────
   const [showSearch, setShowSearch] = useState(false);
@@ -2355,61 +2362,78 @@ export default function ChatScreen({
   }, [showEmojiPicker]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = e.target.files?.[0];
-    if (!picked) return;
-    // 2067: an empty MIME from the Android picker is resolved from the
-    // extension — otherwise a video travels as a bare file and the recipient
-    // gets no player.
+    // 3522: several pictures (or files) in one go — each becomes its own
+    // message, in the order picked, exactly as if picked one after another.
+    const picked = Array.from(e.target.files ?? []);
+    if (picked.length === 0) return;
     e.target.value = ''; // reset für erneute Auswahl
-    // 3405: the picked file goes out as it is — a camera's GPS position,
-    // capture time and device go out with it unless they are taken out here.
-    let file: File;
-    try {
-      file = await stripMediaMetadata(withPickedFileMime(picked));
-    } catch {
-      showAppToast({ text: t('spaces.fileReadFailed'), type: 'danger' });
-      return;
+    const pickedIn = roomId;
+    const sends: Promise<void>[] = [];
+    // One time per message and a distinct id even when they are made in the
+    // same millisecond — the id is the send time (`msgId = sentAt`).
+    let lastAt = 0;
+    for (const one of picked) {
+      // The send goes to the chat that is open when it is called. Left (or
+      // switched) while the earlier ones were prepared: the rest is not made —
+      // nothing shows here that did not go, and nothing goes to another chat.
+      if (shownRoomRef.current !== pickedIn) break;
+      // 2067: an empty MIME from the Android picker is resolved from the
+      // extension — otherwise a video travels as a bare file and the recipient
+      // gets no player.
+      // 3405: the picked file goes out as it is — a camera's GPS position,
+      // capture time and device go out with it unless they are taken out here.
+      let file: File;
+      try {
+        file = await stripMediaMetadata(withPickedFileMime(one));
+      } catch {
+        showAppToast({ text: t('spaces.fileReadFailed'), type: 'danger' });
+        continue;
+      }
+
+      // 879: KEINE Größen-Grenze — auch nicht mehr die unausgesprochene.
+      //
+      // Bis hierher gab es keine Zahl, aber sehr wohl eine Grenze: die Datei wurde
+      // mit `readAsDataURL` KOMPLETT als eine Base64-Zeichenkette gelesen, und die
+      // lag danach mehrfach da (Nachricht, Medien-Speicher, Wiederhol-Queue je
+      // Ziel-Gerät). Eine JS-Zeichenkette fasst rund 512 MB — darüber starb der
+      // Tab, ohne dass irgendwo eine Grenze stand.
+      //
+      // Jetzt wandert die Datei als Blob weiter: der Medien-Speicher legt sie roh
+      // ab, der Sende-Pfad liest sie stückweise (`Blob.slice`) und der Empfänger
+      // legt die Stücke sofort auf die Platte. Bricht die Leitung ab, wird beim
+      // nächsten Anlauf dort weitergemacht — torrent-artig. Einzige Schranke ist
+      // der Platz auf der Platte.
+      const isImage = file.type.startsWith('image/');
+      const sentAt = Math.max(Date.now(), lastAt + 1);
+      lastAt = sentAt;
+      const msgId = sentAt.toString();
+
+      const newMsg: Message = {
+        id: msgId,
+        text: file.name,
+        sender: 'me',
+        timestamp: clockStamp(sentAt),
+        at: sentAt,
+        status: 'sent',
+        type: isImage ? 'image' : 'file',
+        fileBlob: file,
+        fileName: file.name,
+        fileMime: file.type,
+      };
+      const storedMsg = await externalizeMedia(newMsg, 'direct');
+      appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
+      onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
+
+      // Gestückelt über P2P senden. `mediaId` reicht der Wiederhol-Queue als
+      // Verweis — die Bytes liegen schon im Medien-Speicher und werden nicht je
+      // Ziel-Gerät ein weiteres Mal abgelegt.
+      // 3522: started right away and not awaited here — the next picture does
+      // not wait for this one's bytes, and the send has read its chat already.
+      sends.push(sendP2PFile(file, file.name, file.type, msgId, storedMsg.mediaId, sentAt).then((sent) => {
+        setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
+      }));
     }
-
-    // 879: KEINE Größen-Grenze — auch nicht mehr die unausgesprochene.
-    //
-    // Bis hierher gab es keine Zahl, aber sehr wohl eine Grenze: die Datei wurde
-    // mit `readAsDataURL` KOMPLETT als eine Base64-Zeichenkette gelesen, und die
-    // lag danach mehrfach da (Nachricht, Medien-Speicher, Wiederhol-Queue je
-    // Ziel-Gerät). Eine JS-Zeichenkette fasst rund 512 MB — darüber starb der
-    // Tab, ohne dass irgendwo eine Grenze stand.
-    //
-    // Jetzt wandert die Datei als Blob weiter: der Medien-Speicher legt sie roh
-    // ab, der Sende-Pfad liest sie stückweise (`Blob.slice`) und der Empfänger
-    // legt die Stücke sofort auf die Platte. Bricht die Leitung ab, wird beim
-    // nächsten Anlauf dort weitergemacht — torrent-artig. Einzige Schranke ist
-    // der Platz auf der Platte.
-    const isImage = file.type.startsWith('image/');
-    const sentAt = Date.now();
-    const msgId = sentAt.toString();
-    const ts = clockStamp(sentAt);
-
-    const newMsg: Message = {
-      id: msgId,
-      text: file.name,
-      sender: 'me',
-      timestamp: ts,
-      at: sentAt,
-      status: 'sent',
-      type: isImage ? 'image' : 'file',
-      fileBlob: file,
-      fileName: file.name,
-      fileMime: file.type,
-    };
-    const storedMsg = await externalizeMedia(newMsg, 'direct');
-    appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
-    onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
-
-    // Gestückelt über P2P senden. `mediaId` reicht der Wiederhol-Queue als
-    // Verweis — die Bytes liegen schon im Medien-Speicher und werden nicht je
-    // Ziel-Gerät ein weiteres Mal abgelegt.
-    const sent = await sendP2PFile(file, file.name, file.type, msgId, storedMsg.mediaId, sentAt);
-    setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
+    await Promise.all(sends);
   };
 
   // ── Sprachnachricht aufnehmen ───────────────────────────────────────────────
@@ -3402,7 +3426,7 @@ export default function ChatScreen({
         </AnimatePresence>
 
         <div className="p-3 flex items-end gap-2">
-          <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" />
+          <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileSelect} accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" />
 
           {isRecording ? (
             /* ── Aufnahme-UI ──────────────────────────────────────────────── */

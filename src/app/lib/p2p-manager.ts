@@ -1132,6 +1132,17 @@ type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => vo
 type ContactCb = (info: P2PIdentityInfo, roomId?: string) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => HistoryReceiptResult;
+/**
+ * 3522: a file's head arrived — its bytes are still on the way. Only what the
+ * head says: the line it came on and, for a circle file, the circle and the
+ * member who claims to send it. Nothing is stored yet.
+ */
+export interface IncomingFileStart {
+  groupId?: string;
+  senderDeviceId?: string;
+  fileMime?: string;
+}
+type FileStartCb = (roomId: string, head: IncomingFileStart) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
@@ -2495,6 +2506,7 @@ export class P2PManager {
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
   /** 2013: gewickelt in `settleStoredReceipt` — siehe `onGroupMessage`. */
   private groupMessageCb: ((roomId: string, msg: P2PIncomingGroupMessage) => Promise<ReceiptVerdict>) | null = null;
+  private fileStartCb: FileStartCb | null = null;
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
   private deviceRosterCb: DeviceRosterCb | null = null;
@@ -2733,6 +2745,22 @@ export class P2PManager {
       id: msg.senderMsgId,
       roomMatches: (room) => isPairHistoryRoomOf(roomId, room),
     });
+  }
+  /**
+   * 3522: a file starts arriving (`file_start` / `group_file_start`). A photo
+   * can take half a minute on the line; whoever waits for the finished file
+   * learns only then which chat it belongs to. The head says it at once.
+   */
+  onFileStart(cb: FileStartCb) { this.fileStartCb = cb; }
+  /** Tell the receiver a file head arrived — never lets its error into the transfer. */
+  private announceFileStart(roomId: string, parsed: any): void {
+    try {
+      this.fileStartCb?.(roomId, {
+        groupId: typeof parsed.groupId === 'string' ? parsed.groupId : undefined,
+        senderDeviceId: typeof parsed.senderDeviceId === 'string' ? parsed.senderDeviceId : undefined,
+        fileMime: typeof parsed.fileMime === 'string' ? parsed.fileMime : undefined,
+      });
+    } catch { /* the transfer goes on either way */ }
   }
   onStatusChange(cb: StatusCb) { this.statusCb = cb; }
   onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
@@ -6055,6 +6083,7 @@ export class P2PManager {
       members: parsed.members,
       sentAt: readSentAt(parsed.at) ?? undefined,
     });
+    this.announceFileStart(c.roomId, parsed);
     let fromIdx = 0;
     try {
       fromIdx = await beginIncoming({
@@ -7054,6 +7083,7 @@ export class P2PManager {
                 members: parsed.members,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
+              this.announceFileStart(c.roomId, parsed);
             } else if (parsed._t === 'group_file_chunk') {
               const buf = this.groupFileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
               if (buf && buf.chunks[parsed.idx] === null) {
@@ -7097,6 +7127,7 @@ export class P2PManager {
                 received: 0, roomId: c.roomId,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
+              this.announceFileStart(c.roomId, parsed);
             } else if (parsed._t === 'file_chunk') {
               const buf = this.fileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
               if (buf && buf.chunks[parsed.idx] === null) {

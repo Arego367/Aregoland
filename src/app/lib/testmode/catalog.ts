@@ -301,6 +301,34 @@ const picture: Scenario = {
 };
 
 /**
+ * 3522: several pictures in one pick — each its own message, all started
+ * together on the same line (as `handleFileSelect` does), each one arrived.
+ */
+const pictures: Scenario = {
+  id: 'media.pictures',
+  category: 'media',
+  needs: ['partner'],
+  sections: ['4.72'],
+  steps: ['partner', 'send', 'receipt'],
+  timeoutMs: 210_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const nonces = [newNonce(), newNonce(), newNonce()];
+    await ctx.step('send', () =>
+      Promise.all(nonces.map((n) => sendTestPicture(p.deviceId, testFileName('media.pictures', n)))));
+    await ctx.step('receipt', async () => {
+      try {
+        await waitFor(() => nonces.every((n) => hasReceipt(p.deviceId, n)), CHAT_EVENTS, 180_000, ctx.signal, 'nicht alle Bilder bestätigt');
+      } catch (err) {
+        if (ctx.signal.aborted) throw err;
+        const got = nonces.filter((n) => hasReceipt(p.deviceId, n)).length;
+        throw new Error(`${p.role} hat ${got} von ${nonces.length} Bildern bestätigt (180 s gewartet)`);
+      }
+    });
+  },
+};
+
+/**
  * 3461bm: an appointment with the partner as invitee — the partner's device
  * accepts it, then it is called off and the partner confirms the cancel came.
  * The own test appointment is gone again at the end.
@@ -1712,6 +1740,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   chatText,
   readMark,
   picture,
+  pictures,
   calendarInvite,
   reminder,
   callScenario('accept', 'audio'),

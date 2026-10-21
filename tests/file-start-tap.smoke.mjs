@@ -1,0 +1,88 @@
+// Aufgabe 3522 — a tapped „Neue Datei" opens its chat while the file travels.
+//
+// Measured on Aras' phone (21.10, Support #106/#107): the tap at 16:31:40, the
+// circle file on the line from 16:31:44, complete at 16:32:12 — 32 s after the
+// tap. The tap reservation (`noteNotificationTap`) lasts 30 s; redeemed only
+// on the FINISHED file it had run out, and the chat never opened. The head of
+// the file (`file_start`) names the chat at once — redeeming there opens it.
+//
+// Gegenproben (rot ohne den Fix):
+//   • In file-start-tap.ts the screen check (`screens.includes`) removed →
+//     „1:1 not from the Kreis" and „not from another screen" go red.
+//   • In file-start-tap.ts the `hidden` condition removed → „hidden" goes red.
+//   • In file-start-tap.ts `claimNotificationTapFor` replaced by `true` →
+//     „without a tap nothing opens" goes red.
+//
+// Lauf:  npx tsx tests/file-start-tap.smoke.mjs
+
+let failed = 0;
+const ok = (label, cond) => {
+  console.log((cond ? "✓ " : "✗ ") + label);
+  if (!cond) failed++;
+};
+
+const { noteNotificationTap, claimNotificationTapFor, dropNotificationTap } = await import("../src/app/lib/notification-target.ts");
+const { claimTapOnFileStart, fileStartCategory } = await import("../src/app/lib/file-start-tap.ts");
+
+const realNow = Date.now;
+let now = 1_800_000_000_000;
+Date.now = () => now;
+
+const base = { chatId: "group-1", isGroup: true, hidden: false, wouldNotify: true, screen: "menschen" };
+
+// ── Aras' timeline ──────────────────────────────────────────────────────────
+noteNotificationTap({ screen: "messages" });
+now += 4_000; // head arrives 4 s after the tap
+ok("head 4 s after the tap opens the chat", claimTapOnFileStart(base) === true);
+now += 28_000; // finished 32 s after the tap
+ok("the finished file does not redeem a second time", claimNotificationTapFor("group-1") === false);
+
+// Without the head: the same timeline ran out (the bug).
+dropNotificationTap();
+now = 1_800_000_000_000;
+noteNotificationTap({ screen: "messages" });
+now += 32_000;
+ok("redeemed only at the finished file, 32 s is too late (old way)", claimNotificationTapFor("group-1") === false);
+
+// ── conditions ──────────────────────────────────────────────────────────────
+const fresh = () => { dropNotificationTap(); now += 1_000; noteNotificationTap({ screen: "messages" }); };
+
+dropNotificationTap();
+ok("without a tap nothing opens", claimTapOnFileStart(base) === false);
+
+fresh();
+ok("no chat on this device: nothing opens", claimTapOnFileStart({ ...base, chatId: null }) === false);
+ok("…and the tap is kept for the finished message", claimNotificationTapFor("group-1") === true);
+
+fresh();
+ok("hidden conversation: nothing opens", claimTapOnFileStart({ ...base, hidden: true }) === false);
+
+fresh();
+ok("a file that would not notify: nothing opens", claimTapOnFileStart({ ...base, wouldNotify: false }) === false);
+
+fresh();
+ok("not from another screen", claimTapOnFileStart({ ...base, screen: "calendar" }) === false);
+
+fresh();
+ok("1:1 not from the Kreis", claimTapOnFileStart({ ...base, isGroup: false, chatId: "peer-1", screen: "kreis" }) === false);
+
+fresh();
+ok("circle from the Kreis", claimTapOnFileStart({ ...base, screen: "kreis" }) === true);
+
+fresh();
+ok("1:1 from the start page", claimTapOnFileStart({ ...base, isGroup: false, chatId: "peer-1", screen: "dashboard" }) === true);
+
+dropNotificationTap();
+noteNotificationTap({ screen: "chat", chatId: "peer-2" });
+ok("an exact tap for another chat is not taken", claimTapOnFileStart({ ...base, isGroup: false, chatId: "peer-1" }) === false);
+ok("…but by its own chat", claimTapOnFileStart({ ...base, isGroup: false, chatId: "peer-2" }) === true);
+
+// ── category ────────────────────────────────────────────────────────────────
+ok("image falls under messages", fileStartCategory("image/jpeg") === "messages");
+ok("voice falls under messages", fileStartCategory("audio/webm") === "messages");
+ok("pdf falls under files", fileStartCategory("application/pdf") === "files");
+ok("no type falls under files", fileStartCategory(undefined) === "files");
+
+Date.now = realNow;
+if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
+console.log("\nall checks green");

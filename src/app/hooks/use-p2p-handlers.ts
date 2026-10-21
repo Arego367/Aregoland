@@ -61,6 +61,7 @@ import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
 import { targetForChat, targetForKreis, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
+import { claimTapOnFileStart, fileStartCategory } from "@/app/lib/file-start-tap";
 import { storesChangedBy, isKreisNewsArea, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { noteAndAnnounceKreisNews } from "@/app/lib/kreis-news-notice";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -3490,6 +3491,49 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onAbsenceRelay((roomId, msg) => {
       if (!absenceRelayFromPeer(msg, roomTaskSender(roomId))) return;
       handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
+    });
+
+    // 3522: a tapped „Neue Datei" opens its chat when the file's head arrives,
+    // not after its bytes (file-start-tap.ts). The finished file then comes into
+    // the open chat like any message there.
+    manager.onFileStart((transportRoomId, head) => {
+      const me = ownIdentityForRoom(transportRoomId);
+      if (!me) return;
+      const decide = (chatId: string) => decideNotif(fileStartCategory(head.fileMime), { chatId }).show;
+      const screen = currentScreenRef.current;
+      if (head.groupId) {
+        const groupId = head.groupId;
+        const chat = loadPersistedChats().find((c) => c.id === groupId && c.isGroup);
+        if (!chat || groupRemovedByMe(groupId)) return;
+        // Only a member's file, never one of my own devices' (that is a mirror).
+        const transportPeer = getPeerIdFromRoomId(transportRoomId, me.deviceId);
+        if (!isGroupMessageSenderAuthorized({
+          transportPeer, senderDeviceId: head.senderDeviceId,
+          priorMembers: loadGroupMembers(groupId), matches: isSenderAccountProven, allowBootstrap: false,
+        })) return;
+        if (head.senderDeviceId !== me.deviceId && isOwnContactPeer(head.senderDeviceId!)) return;
+        const hidden = isHiddenConversation({ id: groupId, identityId: chat.identityId });
+        if (!claimTapOnFileStart({ chatId: groupId, isGroup: true, hidden, wouldNotify: decide(groupId), screen })) return;
+        const meta = loadGroupMeta(groupId);
+        openChatRef.current?.(groupId, {
+          id: groupId, name: meta?.name ?? chat.name, avatarUrl: meta?.avatar ?? chat.avatarUrl ?? '',
+          isGroup: true, roomId: groupId,
+        });
+        return;
+      }
+      const roomId = resolveCanonicalRoomId(transportRoomId, me.deviceId);
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+      if (!chat || chat.isGroup) return;
+      const hidden = isHiddenConversation(chat);
+      if (!claimTapOnFileStart({ chatId: chat.id, isGroup: false, hidden, wouldNotify: decide(chat.id), screen })) return;
+      openChatRef.current?.(chat.id, {
+        id: chat.id,
+        name: chat.identityId ? chat.name : resolveSenderDisplayName(chat.id),
+        avatarUrl: chat.avatarUrl ?? '',
+        isGroup: false,
+        roomId: chat.roomId,
+        ...(chat.identityId ? { identityId: chat.identityId, peerId: chat.peerId } : {}),
+      });
     });
 
     // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf
