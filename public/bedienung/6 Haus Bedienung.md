@@ -98,14 +98,15 @@ Steht dein Haus auf **„In der Suche zu finden"**, finden Leute es über **„N
 
 Ein Haus, das in der Suche steht, wird nach 30 Tagen ohne Aktivität automatisch aus der Suche genommen.
 
-### Öffentliche URL und Webseite
+### Webseite
 
-In den Haus-Einstellungen unter **„Öffentliche URL"** (nur Gründer). Zwei Wege:
+In den Haus-Einstellungen unter **„Webseite“** (nur Gründer). Deine Webseite liegt auf einem **Knoten deines Hauses**, unter deiner **eigenen Adresse** — nicht bei Aregoland.
 
-* **„Webauftritt einschalten"** — dein Haus bekommt sofort eine feste Adresse unter aregoland.eu, ohne Antrag.
-* **„URL beantragen"** — eine kurze Wunsch-Adresse **aregoland.eu/<name>**. Das geht nur, wenn dein Haus auf „In der Suche zu finden" steht. Im Antrag gibst du den **Wunsch-Slug** und ein vollständiges **Impressum** an (Name, Anschrift, Kontakt) und tippst auf **„Antrag absenden"**. Wir prüfen den Antrag von Hand; mit der Adresse übernimmst du die rechtliche Verantwortung (§ 5 DDG).
+* **Kein Knoten für das ganze Haus:** Dort steht nur ein Hinweis mit **„Zur Knoten-Sektion“**. Stell zuerst einen Knoten auf.
+* **Knoten ohne eigene Adresse:** Richte deine Domain am Knoten ein, dann steht deine Seite darunter.
+* **Knoten mit Adresse:** Oben steht die Adresse, darunter ob der Knoten online ist. Dort schaltest du feste Bausteine an oder aus — zum Beispiel Willkommen, Links, Angebot, Haus beitreten, Kontakt, Neuigkeiten, Termine, Dateien. Ab Werk ist nichts an außer dem **Impressum**, das immer dabei ist. Beim ersten Einschalten fragt die App nach und zählt auf, was dabei öffentlich wird.
 
-Hat dein Haus eine Adresse, erscheint in den Einstellungen der Abschnitt **„Webseite"**. Dort schaltest du feste Bausteine an oder aus — zum Beispiel Willkommen, Links, Angebot, Haus beitreten, Kontakt, Neuigkeiten, Termine, Dateien. Ab Werk ist nichts an außer dem **Impressum**, das immer dabei ist. Beim ersten Einschalten fragt die App nach und zählt auf, was dabei öffentlich wird.
+Deine Seite nimmst du vom Netz, indem du die Bausteine ausschaltest oder den Knoten entfernst.
 
 ### Persönliche Einstellungen pro Haus
 
