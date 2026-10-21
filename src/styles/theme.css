@@ -203,8 +203,10 @@
   /* 0.70 statt 0.68: auf der eigenen weichen Tönung (NoticeBox-Muster) trug 0.68
      über --surface-2 nur 4,27:1. Wie im Hellen dunkelt die Tönung mit, der
      Kontrast wächst also flacher als der L-Abstand. 0.70 ist der niedrigste
-     Wert, der auf allen drei Flächen ≥ 4,5 hält (5,70 / 5,23 / 4,52). */
-  --accent-l-dark:  0.70;   /* helles Blau auf dunklem Grund */
+     Wert, der auf allen drei Flächen ≥ 4,5 hält (5,70 / 5,23 / 4,52).
+     0.71 seit 3500d: auf der grünen Grund-Tönung malte 0.70 nur 4,49:1
+     (8-Bit-gerundet); 0.71 hält überall ≥ 4,60 (0 App Module.md 0.1.2). */
+  --accent-l-dark:  0.71;   /* helles Blau auf dunklem Grund */
   --accent-c: 0.15;
   --accent-h: 252;
   --accent:     oklch(calc(var(--accent-l-light) + var(--ink) * (var(--accent-l-dark) - var(--accent-l-light))) var(--accent-c) var(--accent-h));

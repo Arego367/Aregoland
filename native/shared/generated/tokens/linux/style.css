@@ -101,9 +101,9 @@ window.ag-accent-pink {
     --ag-toggle-off: #636363;
     --ag-text: #f2f2f2;
     --ag-text-muted: #a4a4a4;
-    --ag-accent: #51a2f8;
+    --ag-accent: #54a5fc;
     --ag-accent-fg: #060606;
-    --ag-accent-soft: rgba(81, 162, 248, 0.161);
+    --ag-accent-soft: rgba(84, 165, 252, 0.161);
     --ag-danger: #ff716b;
     --ag-danger-fg: #060606;
     --ag-danger-soft: rgba(255, 113, 107, 0.161);
@@ -165,8 +165,8 @@ window.ag-accent-pink {
     --ag-accent-soft: rgba(0, 174, 209, 0.161);
   }
   window.ag-accent-blue {
-    --ag-accent: #51a2f8;
-    --ag-accent-soft: rgba(81, 162, 248, 0.161);
+    --ag-accent: #54a5fc;
+    --ag-accent-soft: rgba(84, 165, 252, 0.161);
   }
   window.ag-accent-indigo {
     --ag-accent: #8e9aff;

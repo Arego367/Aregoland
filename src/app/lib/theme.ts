@@ -43,13 +43,14 @@ export const ACCENT_HUE: Record<AccentChoice, number> = {
 // differently far at each, and amber/green/teal/cyan leave sRGB. Each pair is
 // the tightest at which `text-accent` on `bg-accent-soft` holds 4.5 on all
 // three grounds, both themes, all five background tints. Blue is the default
-// in theme.css and does not move. Whoever adds a hue fits its pair first.
+// in theme.css (dark 0.71 since 3500d: 0.70 painted 4.49 on the green tint).
+// Whoever adds a hue fits its pair first.
 export const ACCENT_L: Record<AccentChoice, { light: number; dark: number }> = {
   amber: { light: 0.48, dark: 0.71 },
   green: { light: 0.45, dark: 0.69 },
   teal: { light: 0.43, dark: 0.68 },
   cyan: { light: 0.44, dark: 0.68 },
-  blue: { light: 0.47, dark: 0.70 },
+  blue: { light: 0.47, dark: 0.71 },
   indigo: { light: 0.49, dark: 0.72 },
   violet: { light: 0.49, dark: 0.72 },
   pink: { light: 0.49, dark: 0.73 },

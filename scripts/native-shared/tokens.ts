@@ -579,14 +579,7 @@ function aaPairs(): AaPair[] {
  * exactly its recorded ratio: if it gets worse, or if it passes, the check
  * fails — so the list cannot outlive its reason.
  */
-const KNOWN_SHORT: { name: string; appearance: RegExp; ratio: number; why: string }[] = [
-  {
-    name: 'accent on accentSoft over surface2',
-    appearance: /^dark · (accent blue · )?ground green( · text \w+)?$/,
-    ratio: 4.49,
-    why: 'blue (the default, "does not move") on the green ground tint: 0.1.2 records 4.52 computed / 4.55 painted, our sRGB clip computes 4.49 — designer decides (cover 3500)',
-  },
-];
+const KNOWN_SHORT: { name: string; appearance: RegExp; ratio: number; why: string }[] = [];
 
 function knownShort(res: AaResult) {
   return KNOWN_SHORT.find((k) => k.name === res.name && k.appearance.test(res.appearance));

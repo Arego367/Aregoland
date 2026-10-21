@@ -131,11 +131,11 @@
             <SolidColorBrush x:Key="AgTextBrush" Color="{ThemeResource AgTextColor}" />
             <Color x:Key="AgTextMutedColor">#A4A4A4</Color>
             <SolidColorBrush x:Key="AgTextMutedBrush" Color="{ThemeResource AgTextMutedColor}" />
-            <Color x:Key="AgAccentColor">#51A2F8</Color>
+            <Color x:Key="AgAccentColor">#54A5FC</Color>
             <SolidColorBrush x:Key="AgAccentBrush" Color="{ThemeResource AgAccentColor}" />
             <Color x:Key="AgAccentFgColor">#060606</Color>
             <SolidColorBrush x:Key="AgAccentFgBrush" Color="{ThemeResource AgAccentFgColor}" />
-            <Color x:Key="AgAccentSoftColor">#2951A2F8</Color>
+            <Color x:Key="AgAccentSoftColor">#2954A5FC</Color>
             <SolidColorBrush x:Key="AgAccentSoftBrush" Color="{ThemeResource AgAccentSoftColor}" />
             <Color x:Key="AgDangerColor">#FF716B</Color>
             <SolidColorBrush x:Key="AgDangerBrush" Color="{ThemeResource AgDangerColor}" />
@@ -351,8 +351,8 @@
     <Color x:Key="AgAccentSoftCyanDarkColor">#2900AED1</Color>
     <Color x:Key="AgAccentBlueLightColor">#005BAB</Color>
     <Color x:Key="AgAccentSoftBlueLightColor">#29005BAB</Color>
-    <Color x:Key="AgAccentBlueDarkColor">#51A2F8</Color>
-    <Color x:Key="AgAccentSoftBlueDarkColor">#2951A2F8</Color>
+    <Color x:Key="AgAccentBlueDarkColor">#54A5FC</Color>
+    <Color x:Key="AgAccentSoftBlueDarkColor">#2954A5FC</Color>
     <Color x:Key="AgAccentIndigoLightColor">#4E53B3</Color>
     <Color x:Key="AgAccentSoftIndigoLightColor">#294E53B3</Color>
     <Color x:Key="AgAccentIndigoDarkColor">#8E9AFF</Color>

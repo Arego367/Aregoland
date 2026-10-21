@@ -87,7 +87,7 @@ public enum AregolandAccents {
             .green: (Color(.sRGB, red: 0.2863, green: 0.7098, blue: 0.4039, opacity: 1.0000), Color(.sRGB, red: 0.2863, green: 0.7098, blue: 0.4039, opacity: 0.1608)),
             .teal: (Color(.sRGB, red: 0.0000, green: 0.7098, blue: 0.6118, opacity: 1.0000), Color(.sRGB, red: 0.0000, green: 0.7098, blue: 0.6118, opacity: 0.1608)),
             .cyan: (Color(.sRGB, red: 0.0000, green: 0.6824, blue: 0.8196, opacity: 1.0000), Color(.sRGB, red: 0.0000, green: 0.6824, blue: 0.8196, opacity: 0.1608)),
-            .blue: (Color(.sRGB, red: 0.3176, green: 0.6353, blue: 0.9725, opacity: 1.0000), Color(.sRGB, red: 0.3176, green: 0.6353, blue: 0.9725, opacity: 0.1608)),
+            .blue: (Color(.sRGB, red: 0.3294, green: 0.6471, blue: 0.9882, opacity: 1.0000), Color(.sRGB, red: 0.3294, green: 0.6471, blue: 0.9882, opacity: 0.1608)),
             .indigo: (Color(.sRGB, red: 0.5569, green: 0.6039, blue: 1.0000, opacity: 1.0000), Color(.sRGB, red: 0.5569, green: 0.6039, blue: 1.0000, opacity: 0.1608)),
             .violet: (Color(.sRGB, red: 0.7059, green: 0.5529, blue: 0.9569, opacity: 1.0000), Color(.sRGB, red: 0.7059, green: 0.5529, blue: 0.9569, opacity: 0.1608)),
             .pink: (Color(.sRGB, red: 0.9255, green: 0.4902, blue: 0.7098, opacity: 1.0000), Color(.sRGB, red: 0.9255, green: 0.4902, blue: 0.7098, opacity: 0.1608)),
