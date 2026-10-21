@@ -1,0 +1,11 @@
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -3939,7 +3939,7 @@
+     // the call had ended (#86, 20.10.).
+     const onCallScreen = (e: Event) => {
+       const detail = (e as CustomEvent<{ roomId?: string; active?: boolean }>).detail;
+-      if (detail?.active === true && detail.roomId) nativeAcceptedRoomsRef.current.delete(detail.roomId);
++      if (detail?.active === true && detail.roomId) void 0; // mutant 3491: pre-arm kept
+     };
+     const onCallCancelled = (e: Event) => {
+       const room = (e as CustomEvent<{ room?: string }>).detail?.room;

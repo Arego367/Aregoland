@@ -3932,11 +3932,28 @@ export default function App() {
         pendingCallIceRef.current = [];
       }
     };
+    // 3491: the open chat took the call itself (connecting or active) or the
+    // call is off the table — the pre-arm is spent, so `signalComing` stops.
+    // Before, a call accepted inside the open chat never cleared it, and the
+    // caller got a callaccept push every 10 s until the 2-min TTL, also after
+    // the call had ended (#86, 20.10.).
+    const onCallScreen = (e: Event) => {
+      const detail = (e as CustomEvent<{ roomId?: string; active?: boolean }>).detail;
+      if (detail?.active === true && detail.roomId) nativeAcceptedRoomsRef.current.delete(detail.roomId);
+    };
+    const onCallCancelled = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (room) nativeAcceptedRoomsRef.current.delete(room);
+    };
     window.addEventListener('aregolandnative:call-accepted', onAccepted);
     window.addEventListener('aregolandnative:call-rejected', onRejected);
+    window.addEventListener(CALL_SCREEN_VISIBLE_EVENT, onCallScreen);
+    window.addEventListener(CALL_CANCEL_EVENT, onCallCancelled);
     return () => {
       window.removeEventListener('aregolandnative:call-accepted', onAccepted);
       window.removeEventListener('aregolandnative:call-rejected', onRejected);
+      window.removeEventListener(CALL_SCREEN_VISIBLE_EVENT, onCallScreen);
+      window.removeEventListener(CALL_CANCEL_EVENT, onCallCancelled);
     };
   }, [acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage, manager]);
 

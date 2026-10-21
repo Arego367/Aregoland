@@ -38,6 +38,12 @@
  *     starts. More knocks would not help either: Google keeps only the latest
  *     wake for a device that is off, web push drops one after a minute. A new
  *     send still wakes on its own (`sendWakeup` at the send).
+ *     3491: „back" means the room got its LINE (`connected`), not that the
+ *     other side showed up on the signaling server. A woken phone joins its
+ *     rooms for the 45 s of a thaw and freezes again before any line stands;
+ *     counting that as a return started the count over at every thaw, and a
+ *     Windows app knocked its targets three times every five minutes all day
+ *     (#89, 20.10.).
  *
  * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per SENDER, across
  * all kinds (ARE-345). The house path takes at most 2 of them (880). Resend
@@ -71,6 +77,8 @@ export interface ResendWakeDeps {
   now(): number;
   /** Is the other side of this pair room on the signaling line? */
   presence(roomId: string): PeerPresence;
+  /** 3491: does this room have its line (the P2P connection stands)? Only that ends an absence. */
+  connected(roomId: string): boolean;
   /** The target device of a pair room of this account, else `null`. */
   targetOfRoom(roomId: string): string | null;
   /** Does this target still have an item being tried — an order or a pending file, deadline not passed? */
@@ -105,9 +113,9 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   /** Bound 6: resend knocks per target since it was last measured on the line. */
   const spent = new Map<string, { roomId: string; count: number }>();
   const capped = (target: string) => (spent.get(target)?.count ?? 0) >= RESEND_KNOCKS_PER_ABSENCE;
-  /** A target back on the line starts its count over — looked at on every sweep. */
+  /** A target whose room got its line starts its count over — looked at on every sweep. */
   const forgetReturned = () => {
-    for (const [target, s] of spent) if (deps.presence(s.roomId) === "present") spent.delete(target);
+    for (const [target, s] of spent) if (deps.connected(s.roomId)) spent.delete(target);
   };
   let stopped = false;
   let sweepTimer: unknown = undefined;
@@ -129,9 +137,8 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     if (stopped) return;
     const now = deps.now();
     // Bound 1 and 3: stop — the next wave looks again.
-    const presence = deps.presence(roomId);
-    if (presence === "present") spent.delete(target);
-    if (presence !== "absent") return;
+    if (deps.connected(roomId)) spent.delete(target);
+    if (deps.presence(roomId) !== "absent") return;
     // Bound 6: enough knocks for this absence.
     if (capped(target)) return;
     if (!(await deps.hasLiveItem(target, roomId, now))) return;

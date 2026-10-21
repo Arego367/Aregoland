@@ -34,6 +34,10 @@ export LANG=en_US.UTF-8
 web_bundle() {
 	command -v xcodegen >/dev/null || brew install xcodegen
 	cd "$KZ_SRC"
+	# 3491: say in the log which commit the bundle will name — run
+	# 20261020-185242-10285 built „unknown" and its log did not show why.
+	if [ -f .build-commit ]; then echo "build stamp: $(cat .build-commit)"
+	else echo "build stamp: none — this build reports „Stand der App: unknown“ (the sender found no commit)"; fi
 	npx --yes pnpm@10.33.2 install --frozen-lockfile
 	npx --yes pnpm@10.33.2 generate
 	npx --yes pnpm@10.33.2 exec vite build --outDir dist --emptyOutDir

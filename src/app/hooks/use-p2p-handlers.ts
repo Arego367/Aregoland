@@ -2010,6 +2010,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const resendWaker = createResendWaker({
       now: () => Date.now(),
       presence: (roomId) => manager.peerPresence(roomId),
+      connected: (roomId) => manager.isConnected(roomId),
       targetOfRoom,
       hasLiveItem: async (target, roomId, now) => {
         // 1827: an entry held by the recipient's absence is still being tried.
@@ -2050,7 +2051,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       );
     }
 
-    async function flushAllPending(reason: WaveReason = 'other') {
+    // 3491: one pass at a time. On a frozen Android WebView every wake-up of
+    // the background still ran its handler, and each pass then waited on
+    // IndexedDB until the thaw — #87 thawed with 24 passes that all opened the
+    // wave in the same millisecond and staggered the same rooms 24 times. A
+    // call while a pass runs only asks for ONE pass after it (the queues may
+    // have changed meanwhile), whatever the number of calls.
+    let flushRunning: Promise<void> | null = null;
+    let flushAgain: WaveReason | null = null;
+    function flushAllPending(reason: WaveReason = 'other'): Promise<void> {
+      if (flushRunning) { flushAgain = reason; return flushRunning; }
+      const run = runFlushAllPending(reason).finally(() => {
+        flushRunning = null;
+        const again = flushAgain;
+        flushAgain = null;
+        if (again) flushAllPending(again).catch(() => { /* the next cause starts a pass again */ });
+      });
+      flushRunning = run;
+      return run;
+    }
+
+    async function runFlushAllPending(reason: WaveReason) {
       // 901: Abgelaufene Rückhol-Aufträge zuerst wegräumen — `getRoomsWithPending`
       // sieht nur, DASS ein Eintrag da ist, nicht wie alt er ist; ein toter
       // Auftrag zöge sonst bei jedem Online-Werden eine Verbindung hoch.

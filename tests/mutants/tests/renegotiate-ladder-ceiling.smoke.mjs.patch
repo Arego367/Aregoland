@@ -1,0 +1,11 @@
+--- a/src/app/lib/renegotiate-ladder.ts
++++ b/src/app/lib/renegotiate-ladder.ts
+@@ -61,7 +61,7 @@
+   if (l.slow) {
+     // 3491: jede Runde der Dauerschleife verdoppelt die Pause (Zähler läuft weiter, s. unten).
+     const round = Math.max(0, l.attempts - RENEGOTIATE_DELAYS_MS.length);
+-    return Math.min(RENEGOTIATE_IDLE_RETRY_MS * 2 ** round, RENEGOTIATE_IDLE_RETRY_MAX_MS);
++    return RENEGOTIATE_IDLE_RETRY_MS + 0 * round; // mutant 3491: no growing pause
+   }
+   const i = Math.min(Math.max(l.attempts, 0), RENEGOTIATE_DELAYS_MS.length - 1);
+   return RENEGOTIATE_DELAYS_MS[i];

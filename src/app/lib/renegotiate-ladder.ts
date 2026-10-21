@@ -21,6 +21,14 @@
  * kostet schnelles Hämmern nur Akku und TURN-Allokationen und bringt nichts. Ein
  * Versuch pro Minute reicht, um die Verbindung zurückzuholen, sobald das Netz
  * wieder mitspielt.
+ *
+ * 3491 — die Dauerschleife wird länger, aber hört nicht auf. Ein Windows-
+ * Rechner bat sein eingefrorenes Android-Geschwister 40 Minuten lang alle 85 s
+ * um einen frischen Offer (`try=1..28+`, #89, 20.10.): die Gegenseite stand mit
+ * ihrem Socket im Room, ihre Web-Schicht schlief und antwortete nie. Jeder
+ * Versuch der langsamen Schleife verdoppelt jetzt die Pause, bis
+ * {@link RENEGOTIATE_IDLE_RETRY_MAX_MS}. Kommt die Gegenseite wirklich zurück,
+ * löst ihr Beitritt (`peer_joined`) den Aufbau ohnehin sofort aus.
  */
 
 /** Schnelle Treppe direkt nach dem Bruch (Netz-Blip, Pfadwechsel). */
@@ -28,6 +36,9 @@ export const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as co
 
 /** Langsame Dauerschleife, wenn die schnelle Treppe durch ist. */
 export const RENEGOTIATE_IDLE_RETRY_MS = 60_000;
+
+/** 3491: Obergrenze der wachsenden Pause in der Dauerschleife. */
+export const RENEGOTIATE_IDLE_RETRY_MAX_MS = 15 * 60_000;
 
 /** Frist, die ein angestoßener Versuch zum Verbinden bekommt, bevor der
  *  hängengebliebene Aufbau abgeräumt und der nächste Versuch gestellt wird. */
@@ -47,7 +58,11 @@ export function renegotiateReset(): RenegotiateLadder {
 
 /** Wartezeit bis zum nächsten Versuch. */
 export function renegotiateDelayMs(l: RenegotiateLadder): number {
-  if (l.slow) return RENEGOTIATE_IDLE_RETRY_MS;
+  if (l.slow) {
+    // 3491: jede Runde der Dauerschleife verdoppelt die Pause (Zähler läuft weiter, s. unten).
+    const round = Math.max(0, l.attempts - RENEGOTIATE_DELAYS_MS.length);
+    return Math.min(RENEGOTIATE_IDLE_RETRY_MS * 2 ** round, RENEGOTIATE_IDLE_RETRY_MAX_MS);
+  }
   const i = Math.min(Math.max(l.attempts, 0), RENEGOTIATE_DELAYS_MS.length - 1);
   return RENEGOTIATE_DELAYS_MS[i];
 }
@@ -65,8 +80,9 @@ export function renegotiateNextStep(l: RenegotiateLadder): 'ladder' | 'cleanup' 
 
 /**
  * Zustand nach abgelaufener Aufräum-Frist ohne Verbindung: ab hier langsamer
- * Dauertakt. Der Zähler bleibt stehen — er zählt ohnehin nur noch mit; das
- * Zurücksetzen macht allein `renegotiateReset` (Erfolg / neuer Anstoß).
+ * Dauertakt. Der Zähler bleibt stehen — er zählt die Runden der Dauerschleife
+ * mit (3491: daraus wächst ihre Pause); das Zurücksetzen macht allein
+ * `renegotiateReset` (Erfolg / neuer Anstoß).
  */
 export function renegotiateAfterCleanup(l: RenegotiateLadder): RenegotiateLadder {
   return { attempts: l.attempts, slow: true };

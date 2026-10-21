@@ -1,8 +1,8 @@
 --- a/src/app/lib/resend-wake.ts
 +++ b/src/app/lib/resend-wake.ts
-@@ -133,7 +133,7 @@
-     if (presence === "present") spent.delete(target);
-     if (presence !== "absent") return;
+@@ -140,7 +140,7 @@
+     if (deps.connected(roomId)) spent.delete(target);
+     if (deps.presence(roomId) !== "absent") return;
      // Bound 6: enough knocks for this absence.
 -    if (capped(target)) return;
 +    if (false && capped(target)) return; // mutant 3435b: no cap per absence

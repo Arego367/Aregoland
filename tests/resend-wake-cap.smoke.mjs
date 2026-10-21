@@ -11,9 +11,11 @@
 //   1  a target that stays away and keeps an item without end gets exactly
 //      RESEND_KNOCKS_PER_ABSENCE knocks, then none — the sweep does not start
 //      it again while it stays away;
-//   2  once the target was measured on the line, its count starts over and a
+//   2  once the target's room got its line, its count starts over and a
 //      new absence gets knocks again;
-//   3  bound 3 still holds: without a live item, no knock at all.
+//   3  bound 3 still holds: without a live item, no knock at all;
+//   4  3491 (#89): a target that only shows up on the signaling server for a
+//      thaw (present, no line) and goes again does NOT start the count over.
 //
 // Runs as:  npx tsx tests/resend-wake-cap.smoke.mjs
 
@@ -24,10 +26,11 @@ function world({ live = true } = {}) {
   let now = 1_000_000;
   let timers = [];
   let seq = 0;
-  const state = { presence: "absent", knocks: 0 };
+  const state = { presence: "absent", connected: false, knocks: 0 };
   const waker = createResendWaker({
     now: () => now,
     presence: () => state.presence,
+    connected: () => state.connected,
     targetOfRoom: () => "child-device",
     hasLiveItem: async () => live,
     // The curve at its cap: a five-minute pause after every knock.
@@ -64,9 +67,11 @@ function world({ live = true } = {}) {
 
   // 2 — back on the line, then away again: a new count.
   state.presence = "present";
+  state.connected = true;
   await run(RESEND_SWEEP_MS * 2);
   assert.equal(state.knocks, RESEND_KNOCKS_PER_ABSENCE, "no knock while it is there");
   state.presence = "absent";
+  state.connected = false;
   await run(24 * 3600_000);
   assert.equal(state.knocks, 2 * RESEND_KNOCKS_PER_ABSENCE, `second absence: ${state.knocks} knocks`);
   console.log("ok 2 — a return starts the count over");
@@ -80,5 +85,21 @@ function world({ live = true } = {}) {
   await run(3600_000);
   assert.equal(state.knocks, 0);
   console.log("ok 3 — no live item, no knock");
+  waker.stop();
+}
+
+// 4 — thaw flapping: present for a moment, no line, away again — no new count.
+{
+  const { waker, state, run } = world();
+  waker.start();
+  await run(24 * 3600_000);
+  for (let i = 0; i < 20; i++) {
+    state.presence = "present";
+    await run(RESEND_SWEEP_MS * 2);
+    state.presence = "absent";
+    await run(3600_000);
+  }
+  assert.equal(state.knocks, RESEND_KNOCKS_PER_ABSENCE, `20 thaws without a line: ${state.knocks} knocks`);
+  console.log("ok 4 — a thaw without a line does not start the count over");
   waker.stop();
 }

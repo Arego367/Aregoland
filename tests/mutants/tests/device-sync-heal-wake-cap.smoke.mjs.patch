@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync.ts
++++ b/src/app/lib/device-sync.ts
+@@ -1227,7 +1227,7 @@
+     const myId = this.identity.deviceId;
+     // 3491: on the heal tick a sibling not reached since waits a doubling pause, and only so often.
+     const gapFor = (t: string): number => {
+-      if (!opts.heal) return WAKE_THROTTLE_MS;
++      return WAKE_THROTTLE_MS; // mutant 3491: no heal cap
+       const n = this.healWakes.get(t) ?? 0;
+       return n >= HEAL_WAKES_PER_ABSENCE ? Infinity : Math.min(WAKE_THROTTLE_MS * 2 ** n, HEAL_WAKE_MAX_GAP_MS);
+     };
