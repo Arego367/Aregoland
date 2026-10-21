@@ -21,14 +21,21 @@ function stockedNames(): Set<string> {
   return new Set(loadPantry().filter((p) => pantryStateOf(p) === "full").map((p) => p.id));
 }
 
-/** The message after planning: „„Linsensuppe“ am Fr, 16. · 4 Zutaten auf der Einkaufsliste, 1 im Vorrat." */
+/**
+ * The message after planning: „„Linsensuppe“ am Fr, 16. · 4 Zutaten auf der Einkaufsliste, 1 im Vorrat."
+ * Ends in one full stop — a day label („So, 25.") already carries its own.
+ */
 function plannedMessage(recipe: Recipe | null, title: string, date: string, t: TFunction): string {
   const head = date === todayIso()
     ? t("cooking.week.plannedToday", { name: title })
     : t("cooking.week.planned", { name: title, day: dayLabel(date, t) });
-  if (!recipe || !cookingShopsIngredients()) return head;
+  if (!recipe || !cookingShopsIngredients()) return withFullStop(head);
   const fx = shoppingEffect([recipe], stockedNames());
-  return `${head} · ${shopText(fx, t)}`;
+  return withFullStop(`${head} · ${shopText(fx, t)}`);
+}
+
+function withFullStop(text: string): string {
+  return text.endsWith(".") ? text : `${text}.`;
 }
 
 function shopText(fx: { onList: number; inStock: number }, t: TFunction): string {
@@ -183,7 +190,7 @@ function PickSheet({ day, recipes, settings, onClose }: { day: string; recipes: 
       showAppToast({ type: "danger", text: t("cooking.notSaved") });
       return;
     }
-    showAppToast({ type: "success", text: `${plannedMessage(recipe, title, day, t)}.` });
+    showAppToast({ type: "success", text: plannedMessage(recipe, title, day, t) });
     onClose();
   };
 
@@ -307,7 +314,7 @@ export function AddToWeekSheet({ recipe, settings, onClose }: { recipe: Recipe; 
       showAppToast({ type: "danger", text: t("cooking.notSaved") });
       return;
     }
-    showAppToast({ type: "success", text: `${plannedMessage(recipe, recipe.name, day, t)}.` });
+    showAppToast({ type: "success", text: plannedMessage(recipe, recipe.name, day, t) });
     onClose();
   };
   return (

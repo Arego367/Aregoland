@@ -82,19 +82,35 @@ export function sectionsByMeal(list: readonly Recipe[], meals: readonly CookingM
   return out;
 }
 
+/** Small units that roll over to the next one from 1000 up („1000 ml" → „1 l"). */
+const UNIT_ROLLOVER: Record<string, string> = { ml: "l", g: "kg" };
+
 /**
  * Scale the leading number of a free-text amount („500 g" × 1.5 → „750 g").
+ * From 1000 ml or g up the amount rolls over to l or kg („500 ml" × 2 → „1 l").
  * Amounts without a leading number („eine Prise") stay as they are.
  */
 export function scaleAmount(amount: string, factor: number): string {
   if (factor === 1) return amount;
-  return amount.replace(/^\s*(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/, (whole, num: string, den?: string) => {
-    let n = parseFloat(num.replace(",", "."));
-    if (den) n = n / Number(den);
-    if (!Number.isFinite(n)) return whole;
-    const scaled = Math.round(n * factor * 10) / 10;
-    return String(scaled).replace(".", ",");
-  });
+  const m = /^\s*(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/.exec(amount);
+  if (!m) return amount;
+  let n = parseFloat(m[1].replace(",", "."));
+  if (m[2]) n = n / Number(m[2]);
+  if (!Number.isFinite(n)) return amount;
+  let scaled = n * factor;
+  let rest = amount.slice(m[0].length);
+  const unit = /^(\s*)([a-zA-Z]+)(?![a-zA-Z])/.exec(rest);
+  const bigger = unit && UNIT_ROLLOVER[unit[2]];
+  if (bigger && scaled >= 1000) {
+    scaled /= 1000;
+    rest = `${unit[1]}${bigger}${rest.slice(unit[0].length)}`;
+    return `${formatAmount(Math.round(scaled * 100) / 100)}${rest}`;
+  }
+  return `${formatAmount(Math.round(scaled * 10) / 10)}${rest}`;
+}
+
+function formatAmount(n: number): string {
+  return String(n).replace(".", ",");
 }
 
 export interface ShopGroup {
