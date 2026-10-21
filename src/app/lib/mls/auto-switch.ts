@@ -41,6 +41,7 @@ import { bytesToBase64, loadMlsGroupRecord, saveMlsGroupRecord, deleteMlsGroupRe
 import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
+import { actsForFounder } from '@/app/lib/founder-acting';
 import {
   planMlsMembership,
   resolveSpaceMemberDevices,
@@ -73,15 +74,16 @@ export interface MlsSwitchResult {
   pendingMembers?: number;
 }
 
-/** Liefert `true`, wenn der Aufrufer (Gründer-Hauptgerät) den MLS-Bootstrap
- *  jetzt fahren soll. */
+/** Liefert `true`, wenn der Aufrufer den MLS-Bootstrap jetzt fahren soll.
+ *  3510ac: `acting` = dieses Gerät handelt gerade für den Gründer
+ *  (`actsForFounder` — jedes Gründer-Gerät, eines zur Zeit; vorher nur das
+ *  Hauptgerät des Gründer-Geräts). Single-Writer bleibt: es handelt genau eines. */
 export function shouldRunSwitch(args: {
   space: SpaceLike & { founderId?: string };
-  myDeviceId: string;
-  isMainDevice: boolean;
+  acting: boolean;
 }): boolean {
-  if (!args.isMainDevice) return false;
-  if (!args.space.founderId || args.space.founderId !== args.myDeviceId) return false;
+  if (!args.acting) return false;
+  if (!args.space.founderId) return false;
   if (args.space.encryptionProtocol === 'mls') return false;
   return getDesiredEncryptionMode(args.space) === 'mls';
 }
@@ -399,8 +401,10 @@ export async function runMlsBootstrapForSpace(args: {
   space: SpaceLike & { id: string; founderId?: string; members: ResolvableMember[] };
   identity: UserIdentity;
 }): Promise<MlsSwitchResult> {
-  if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
-  if (!shouldRunSwitch({ space: args.space, myDeviceId: args.identity.deviceId, isMainDevice: true })) {
+  // 3510ac: the founder device that acts right now, not only the main one.
+  const acting = actsForFounder(args.space, args.identity);
+  if (!acting) return { triggered: false, reason: 'not_acting_founder_device' };
+  if (!shouldRunSwitch({ space: args.space, acting })) {
     return { triggered: false, reason: 'not_eligible' };
   }
   const signal = await import('@/app/lib/signal');
@@ -439,8 +443,8 @@ export async function reconcileMlsMembershipForSpace(args: {
   space: SpaceLike & { id: string; founderId?: string; members: ResolvableMember[] };
   identity: UserIdentity;
 }): Promise<MlsReconcileResult> {
-  if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
-  if (args.space.founderId !== args.identity.deviceId) return { triggered: false, reason: 'not_founder' };
+  // 3510ac: the acting founder device (single writer — exactly one acts).
+  if (!actsForFounder(args.space, args.identity)) return { triggered: false, reason: 'not_acting_founder_device' };
   if (args.space.encryptionProtocol !== 'mls') return { triggered: false, reason: 'not_mls' };
   // 586be: Coalescing. Der 3-Min-Tick, der Spaces-Änderungs-Effekt UND der
   // unmittelbare Trigger aus handleRemoveMember können denselben Raum quasi

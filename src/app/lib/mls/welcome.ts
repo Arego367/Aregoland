@@ -55,16 +55,22 @@ const HOLD_MAX = 20;
 
 type SenderVerdict = 'founder' | 'not-founder' | 'unknown-space';
 
-/** The switch runs only where `space.founderId === myDeviceId` (`shouldRunSwitch`), so the founder id itself is the one sender. */
-async function judgeWelcomeSender(spaceId: string, senderDeviceId: string): Promise<SenderVerdict> {
+/**
+ * The switch and its commits run on the device acting for the founder
+ * (`shouldRunSwitch`, 3510ac: any founder device, one at a time) — so the
+ * sender is the founder device or a sibling in the founder's member entry
+ * (`isFounderSender`, the account-signed device proof checked on the way in).
+ */
+export async function judgeWelcomeSender(spaceId: string, senderDeviceId: string): Promise<SenderVerdict> { // exported as a test seam (3510ac)
   const { readLocal } = await import('@/app/lib/local-store');
+  const { isFounderSender } = await import('@/app/lib/founder-acting');
   let spaces: unknown;
   try { spaces = JSON.parse(readLocal(SPACES_KEY) ?? '[]'); } catch { spaces = []; }
   const space = Array.isArray(spaces)
-    ? (spaces as Array<{ id?: string; founderId?: string }>).find((s) => s && s.id === spaceId)
+    ? (spaces as Array<{ id?: string; founderId?: string; members?: [] }>).find((s) => s && s.id === spaceId)
     : undefined;
   if (!space) return 'unknown-space';
-  return space.founderId && space.founderId === senderDeviceId ? 'founder' : 'not-founder';
+  return isFounderSender(space, senderDeviceId) ? 'founder' : 'not-founder';
 }
 
 interface HeldWelcome { inner: MlsWelcomeInner; myDeviceId: string; senderDeviceId: string; until: number }

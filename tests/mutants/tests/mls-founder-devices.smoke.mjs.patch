@@ -1,0 +1,11 @@
+--- a/src/app/lib/mls/welcome.ts
++++ b/src/app/lib/mls/welcome.ts
+@@ -70,7 +70,7 @@
+     ? (spaces as Array<{ id?: string; founderId?: string; members?: [] }>).find((s) => s && s.id === spaceId)
+     : undefined;
+   if (!space) return 'unknown-space';
+-  return isFounderSender(space, senderDeviceId) ? 'founder' : 'not-founder';
++  return space.founderId && space.founderId === senderDeviceId ? 'founder' : 'not-founder';
+ }
+ 
+ interface HeldWelcome { inner: MlsWelcomeInner; myDeviceId: string; senderDeviceId: string; until: number }

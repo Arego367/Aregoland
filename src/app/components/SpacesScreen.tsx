@@ -7369,9 +7369,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!pageIdentity) return;
     for (const space of spaces) {
-      // 3301 (H1): the founder's main device as THIS Haus knows me.
+      // 3301 (H1) / 3510ac: the device acting for the founder, as THIS Haus knows me.
         const identity = meIn(space.id);
-        if (!identity?.isMainDevice || space.founderId !== identity.deviceId) continue;
+        if (!identity || !actsForFounder(space, identity)) continue;
       if (space.encryptionProtocol === 'mls') continue;
       if (mlsBootstrapInFlightRef.current.has(space.id)) continue;
       mlsBootstrapInFlightRef.current.add(space.id);
@@ -7394,7 +7394,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         mlsBootstrapInFlightRef.current.delete(space.id);
       });
     }
-  }, [pageIdentity, meIn, spaces]);
+  }, [pageIdentity, meIn, spaces, founderActingTick]);
 
   // 340c: Spät hinzukommende Geräte eines Mitglieds nachträglich in die
   // bestehende MLS-Gruppe aufnehmen. Verbindet ein Mitglied ein Zweitgerät
@@ -7409,9 +7409,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let cancelled = false;
     const reconcile = () => {
       for (const space of spaces) {
-        // 3301 (H1): the founder's main device as THIS Haus knows me.
+        // 3301 (H1) / 3510ac: the device acting for the founder, as THIS Haus knows me.
         const identity = meIn(space.id);
-        if (!identity?.isMainDevice || space.founderId !== identity.deviceId) continue;
+        if (!identity || !actsForFounder(space, identity)) continue;
         if (space.encryptionProtocol !== 'mls') continue;
         reconcileMlsMembershipForSpace({ space, identity }).then(result => {
           if (cancelled || !result.triggered) return;
@@ -7424,7 +7424,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     reconcile();
     const handle = window.setInterval(reconcile, 3 * 60 * 1000);
     return () => { cancelled = true; clearInterval(handle); };
-  }, [pageIdentity, meIn, spaces]);
+  }, [pageIdentity, meIn, spaces, founderActingTick]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
 
