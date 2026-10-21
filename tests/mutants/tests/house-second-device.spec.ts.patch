@@ -1,0 +1,9 @@
+--- a/src/app/lib/founder-acting.ts
++++ b/src/app/lib/founder-acting.ts
+@@ -110,5 +110,5 @@
+   const order = opts.order ?? getOwnDeviceOrder();
+   const present = new Set(opts.present ?? getDeviceSync().presentOwnDeviceIds());
+   const acting = actingDeviceOf(order, identity.deviceId, present);
+-  return acting === null ? identity.isMainDevice !== false : acting === identity.deviceId;
++  return identity.isMainDevice !== false && isFounderSender(space, identity.deviceId) && space?.founderId === identity.deviceId;
+ }

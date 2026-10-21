@@ -25,7 +25,8 @@ import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/l
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { getShellInfo, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
-import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { getOwnDeviceOrder, getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor } from '@/app/lib/child-account-anchor';
 import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
@@ -64,6 +65,7 @@ import { getTemplate, loadSpaces, saveSpaces, type Space } from '@/app/lib/space
 import { fetchJoinRequests, initSpaceSubscription, type JoinRequest } from '@/app/lib/spaces-api';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
+import { getDeviceSync } from '@/app/lib/device-sync';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
@@ -233,6 +235,47 @@ const houseMirror: Scenario = {
       scanOwnHouses();
       const missing = housesNotMirrored();
       if (missing.length) throw new Error(`nicht an die eigenen Geräte angeboten: ${missing.join(', ')}`);
+    });
+  },
+};
+
+/**
+ * 3510ae: the founder's duties run on the device of the founder's account that
+ * is there — the oldest own device present acts, every other founder device
+ * leaves it to that one (founder-acting.ts). Checked here on this device with
+ * its live election order and the own devices the device sync sees: for each
+ * house it founded (or a sibling of it founded) it acts exactly when no older
+ * own device is present; for a house of someone else it never acts. The other
+ * half — the main device off, the second admits a member who gets the house —
+ * needs two linked devices of one account, which the test world has not:
+ * `tests/house-second-device.spec.ts` („3510ae") runs it in the rig, card 6.73
+ * P160 on two real devices.
+ */
+const founderDevices: Scenario = {
+  id: 'connection.founder-devices',
+  category: 'connection',
+  needs: [],
+  sections: ['6.73'],
+  steps: ['own-houses', 'other-houses'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const order = getOwnDeviceOrder();
+    const present = new Set(getDeviceSync().presentOwnDeviceIds());
+    const olderPresent = order.length > 0 && order.includes(identity.deviceId)
+      && order.slice(0, order.indexOf(identity.deviceId)).some((id) => present.has(id));
+    const houses = loadSpaces().filter((s) => !isSpaceDead(s.id));
+    await ctx.step('own-houses', async () => {
+      for (const s of houses.filter((h) => isFounderDevice(h, identity))) {
+        const acts = actsForFounder(s, identity);
+        if (order.length > 0 && acts === olderPresent) {
+          throw new Error(`„${s.name}": ${acts ? 'handelt, obwohl ein älteres eigenes Gerät da ist' : 'handelt nicht, obwohl kein älteres eigenes Gerät da ist'}`);
+        }
+      }
+    });
+    await ctx.step('other-houses', async () => {
+      const wrong = houses.filter((h) => !isFounderDevice(h, identity) && actsForFounder(h, identity));
+      if (wrong.length) throw new Error(`handelt für fremde Häuser: ${wrong.map((h) => h.name).join(', ')}`);
     });
   },
 };
@@ -1624,6 +1667,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guardianApprove,
   houseHeartbeat,
   houseMirror,
+  founderDevices,
   houseFamily,
   chatText,
   readMark,
