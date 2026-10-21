@@ -10,7 +10,9 @@
  * every few minutes while the app runs
  * ({@link startSpaceLeaveResends}). The house itself is cleared on this
  * device at once by the caller (card 6.99 purge); the parked request does not
- * need it. It carries the device id it was signed as, and is sent as that
+ * need it. The member's other devices learn the leave at once over the
+ * device sync and the Nest (`own-house-mirror.ts`, 3505) and clear the house
+ * too. It carries the device id it was signed as, and is sent as that
  * identity even after the Haus binding is gone (`purgeSpaceData` lets it go).
  * Its delivery row is `space-leave` in `DELIVERY_RULES`: seven days, a cap of
  * eight DAYS with tries (one post says nothing at `/space-sync`).
@@ -48,6 +50,7 @@ import {
 import { createSpaceRemoval, removerHoldsRightLocally } from '@/app/lib/space-removal';
 import { broadcastSpaceRemoval } from '@/app/lib/space-removal-sync';
 import { createSpaceLeave, leaveIsCurrent, leaveTargets, verifySpaceLeave, type SpaceLeave } from '@/app/lib/space-leave';
+import { noteOwnHouseLeft } from '@/app/lib/own-house-mirror';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -241,6 +244,9 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
     runDays: [],
   };
   if (!writePending([...readPending().filter((p) => p.spaceId !== spaceId), entry])) return 'not-signed';
+  // 3505: the own devices clear the house too, over the device sync and the
+  // Nest — not only once the founder applied it and sent the removal notice.
+  noteOwnHouseLeft(spaceId, leave, now);
   void sendPendingLeaves(now).catch(() => 0);
   return 'parked';
 }

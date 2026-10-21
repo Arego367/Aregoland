@@ -1,0 +1,10 @@
+--- a/src/app/lib/own-house-mirror.ts
++++ b/src/app/lib/own-house-mirror.ts
+@@ -277,7 +277,6 @@
+   if (!writeMeta(meta)) return false;
+   if (space) {
+     logDiag("sync", "own_house: left on another own device, house cleared", `space=${item.id}`);
+-    await ownHouseHooks.purge(item.id);
+   }
+   return true;
+ }

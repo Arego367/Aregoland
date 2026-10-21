@@ -1584,10 +1584,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       parkAt: "none",
       why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
     },
-    mirror: {
-      via: "none",
-      why: "Gemessen: in den 74 `space*`-Modulen steht KEINE Anmeldung am Geräte-Abgleich (0 von 35 anmeldenden Dateien). Ein Haus liegt auf meinem zweiten Gerät nicht, weil mein erstes es dorthin gibt, sondern weil irgendein anderes Mitglied einen Haus-Sync schickt. Ein stilles Haus hat keinen Anlass zu senden.",
-    },
+    // 3505: until then `via: "none"` — no house module stood at the device sync,
+    // and a change reached my other device only while both were online at once.
+    // Now every stored house goes as one entry of the pot `own_house`
+    // (`own-house-mirror.ts`) live to my devices and through the Nest to the one
+    // that was off. Full: the same state a sibling gets over `/space-sync`.
+    mirror: { via: "pot", pots: ["own_house"], timing: "live", payload: "full" },
     offline: {
       then: "relay-drops",
       why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646).",
@@ -1619,10 +1621,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
     wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
-    mirror: {
-      via: "none",
-      why: "The leave is made on one device. The member's other devices learn it from the applier: the signed removal notice goes to every device of the member (card 6.99) and each clears the house there.",
-    },
+    // 3505: the signed leave itself goes to the member's other devices (pot
+    // `own_house`, the small entry waits in the outbox for a device that is off);
+    // each clears the house without waiting for the founder's removal notice.
+    mirror: { via: "pot", pots: ["own_house"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: {
       asks: "never",

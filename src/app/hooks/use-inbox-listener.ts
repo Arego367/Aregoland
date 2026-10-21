@@ -137,6 +137,7 @@ import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { answerPairKnock } from "@/app/lib/pair-knock";
+import { registerOwnHouseApplier, type OwnHouseApplier } from "@/app/lib/own-house-mirror";
 import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, proveMissingIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
 import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
@@ -4671,6 +4672,17 @@ export function useInboxListener(args: InboxListenerArgs) {
     const handleMessage = pageInbox.handleMessage;
     const pullJoinResponses = pageInbox.pullJoinResponses;
 
+    // 3505: a house state from another own device (device sync or Nest) runs
+    // the same receive path as a house sync from that sibling — admission,
+    // founder anchor and proofs are checked there (`own-house-mirror.ts`).
+    const ownHouseApplier = (inbox: { handleMessage: typeof handleMessage }): OwnHouseApplier =>
+      (payload, spaceId, senderDeviceId) => inbox.handleMessage(
+        currentWs as WebSocket,
+        { data: JSON.stringify({ ...payload, type: 'space_sync', space_id: spaceId }) } as MessageEvent,
+        { senderDeviceId },
+      );
+    const ownHouseAppliers: Array<() => void> = [registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox))];
+
     // 3301 (H3): the further identities of this device, each with its own
     // instance, registered for its tagged frames. A proven identity pulls its
     // waiting join answers like the line does after its own login.
@@ -4688,11 +4700,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         const me = keys ? ownIdentityForDevice(keys.deviceId) : null;
         if (!me) continue;
         const inbox = makeIdentityInbox(me, id);
-        identityInboxes.set(id, registerIdentityInbox(
+        const unregisterInbox = registerIdentityInbox(
           id,
           (frame, ctx) => inbox.handleMessage(ctx.ws, { data: JSON.stringify(frame) } as MessageEvent, ctx.auth),
           () => inbox.pullJoinResponses(),
-        ));
+        );
+        const unregisterOwnHouse = registerOwnHouseApplier(me.deviceId, ownHouseApplier(inbox));
+        identityInboxes.set(id, () => { unregisterInbox(); unregisterOwnHouse(); });
       }
     };
     registerFurtherIdentities();
@@ -4931,6 +4945,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener(IDENTITIES_CHANGED_EVENT, proveNewIdentities);
       for (const unregister of identityInboxes.values()) unregister();
       identityInboxes.clear();
+      for (const unregister of ownHouseAppliers) unregister();
       clearTimeout(sendingSweepTimer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);

@@ -8927,6 +8927,13 @@
             "answer": "Antwort prüfen"
           }
         },
+        "house-mirror": {
+          "title": "Häuser auf allen eigenen Geräten",
+          "steps": {
+            "travels": "Häuser reisen zu den eigenen Geräten",
+            "entries": "Jedes Haus ist angeboten"
+          }
+        },
         "contacts": {
           "title": "Partner-Geräte als Kontakte",
           "steps": {

@@ -44,6 +44,7 @@ import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
 import { chatPeerId, clearChatUnread, loadPersistedChats } from '@/app/lib/chats';
 import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
+import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import {
@@ -192,6 +193,32 @@ const readMark: Scenario = {
       if (!answer) throw new Error('die Antwort steht nicht im Verlauf');
       await waitFor(() => !!readMarkOf(chatId)?.ids.includes(answer.id), [], 10_000, ctx.signal, 'keine Lese-Marke mit der Antwort');
       if (!chatReadTravels()) throw new Error('die Lese-Marke bleibt auf diesem Gerät (Topf chat_read reist nicht)');
+    });
+  },
+};
+
+/**
+ * 3505: every house on this device is offered to the own devices — the pot
+ * `own_house` travels (device sync and Nest), and after a scan each house's
+ * current state stands in it. The other half (a sibling takes it, a leave
+ * clears the house there) needs a second device of this account; the test
+ * world has none — card 6.140 P151–P154 runs it on two linked devices.
+ */
+const houseMirror: Scenario = {
+  id: 'connection.house-mirror',
+  category: 'connection',
+  needs: [],
+  sections: ['6.140'],
+  steps: ['travels', 'entries'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await ctx.step('travels', async () => {
+      if (!ownHouseTravels()) throw new Error('die Häuser bleiben auf diesem Gerät (Topf own_house reist nicht)');
+    });
+    await ctx.step('entries', async () => {
+      scanOwnHouses();
+      const missing = housesNotMirrored();
+      if (missing.length) throw new Error(`nicht an die eigenen Geräte angeboten: ${missing.join(', ')}`);
     });
   },
 };
@@ -1170,6 +1197,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guardianTargets,
   guardianApprove,
   houseHeartbeat,
+  houseMirror,
   chatText,
   readMark,
   picture,
