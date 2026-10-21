@@ -142,6 +142,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(leaveChatWith('freund1', calls) && left === 1, 'the announcing caller\'s chat is open → left [core]');
   open = 'other';
   ok(!leaveChatWith('freund1', calls) && left === 1, 'another chat is open → stays');
+  // 3489: a partner's chat left open is left on the tick — not a stranger's, not during a call.
+  const { leaveStrayChat } = await import('../src/app/lib/testmode/partner-half.ts');
+  let openNow = 'gross1'; let inCallNow = false; let leftNow = 0;
+  const c2 = { openChat: () => openNow, inCall: () => inCallNow, leave: () => { leftNow++; openNow = null; } };
+  const partnersSet = new Set(['gross1', 'freund1']);
+  inCallNow = true;
+  ok(!(await leaveStrayChat(c2, partnersSet)) && leftNow === 0, 'a call runs → the chat stays');
+  inCallNow = false;
+  ok((await leaveStrayChat(c2, partnersSet)) && leftNow === 1, 'a partner\'s chat stands open with no call → left [core]');
+  openNow = 'stranger';
+  ok(!(await leaveStrayChat(c2, partnersSet)) && leftNow === 1, 'a chat with someone else stays');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');

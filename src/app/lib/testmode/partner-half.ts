@@ -43,7 +43,7 @@ const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: numb
  * seen and what became of them. A ring of the last few, ids cut to 6.
  */
 const callNotes: { t: number; text: string; peer?: string }[] = [];
-const NOTES_MAX = 40;
+const NOTES_MAX = 200;
 /** How much of its own call steps the callee's side carries — its notes come first. */
 const CALLEE_STEPS_MAX = 120;
 
@@ -108,6 +108,25 @@ export function leaveChatWith(peer: string, calls: { openChat(): string | null; 
 export function callerDevice(roomId: string | undefined, myId: string): string | null {
   if (!roomId || !roomId.includes(':')) return null;
   return roomId.split(':').find((p) => p !== myId) ?? null;
+}
+
+/**
+ * 3489: a partner's chat left open here (a call taken, ended before its line
+ * stood, …) makes that partner's next call ring inside the chat, without the
+ * banner nothing here takes — red at „Klingeln bestätigt › Ring-Timeout". Left
+ * on the tick while this device neither serves a call nor runs its own.
+ */
+export async function leaveStrayChat(
+  calls: { openChat(): string | null; inCall(): boolean; leave(): void } = getTestBridge().calls,
+  ids?: Set<string>,
+): Promise<boolean> {
+  if (serving || ownCall || calls.inCall()) return false;
+  const open = calls.openChat();
+  if (!open) return false;
+  if (!(ids ?? await partnerIds()).has(open)) return false;
+  calls.leave();
+  noteCall(`Chat mit ${short(open)} stand offen: verlassen`, Date.now(), open);
+  return true;
 }
 
 export function answerCall(chatId: string, roomId?: string): void {
@@ -315,6 +334,8 @@ async function answerTexts(): Promise<void> {
         const myId = getTestBridge().identity.deviceId;
         if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving })) {
           noteCall(`Ankündigung von ${short(peer)}: besetzt`, Date.now(), peer);
+          // Its next try must ring on the banner too — unless our own call to it holds that chat.
+          if (!(ownCall && ownTarget === peer)) leaveChatWith(peer);
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => retryLater(t.nonce));
           continue;
         }
@@ -372,7 +393,7 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
   window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
   window.addEventListener(SPACES_CHANGED_EVENT, onSpaces);
-  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); }, 30_000);
+  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {}); }, 30_000);
   onRequests();
   onChats();
   onInvitations();
