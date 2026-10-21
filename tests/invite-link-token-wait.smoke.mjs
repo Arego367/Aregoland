@@ -12,7 +12,7 @@
 //   1. `waitForSessionToken` returns a token that is already there at once.
 //   2. Without one it waits for `auth_ok` (the token event) and returns it.
 //   3. Without a handshake it gives up after its time with `null`.
-//   4. Wiring: the invite lookup in SpacesScreen waits for the token.
+//   4. Wiring: the invite lookup (house-actions.ts) waits for the token.
 //
 // Runs as:  npx tsx tests/invite-link-token-wait.smoke.mjs
 
@@ -56,10 +56,13 @@ clearSessionToken();
 
 // 4) wiring
 {
-  const S = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
-  const at = S.indexOf("const redeemInviteCode = useCallback(");
-  const body = S.slice(at, S.indexOf("/invite/${encodeURIComponent(clean)}", at));
-  ok(at > 0 && /const inviteToken = getSessionToken\(\) \?\? await waitForSessionToken\(INVITE_TOKEN_WAIT_MS\);/.test(body), "4 the invite lookup waits for this run's token");
+  // 3511b: the lookup lives in house-actions.ts (`lookupHouseInvite`), the screen calls it.
+  const S = readFileSync(new URL("../src/app/lib/house-actions.ts", import.meta.url), "utf8");
+  const at = S.indexOf("export async function lookupHouseInvite(");
+  const body = S.slice(at, S.indexOf("await fetchInviteByCode(clean, inviteToken)", at));
+  const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+  ok(at > 0 && /const inviteToken = getSessionToken\(\) \?\? await waitForSessionToken\(INVITE_TOKEN_WAIT_MS\);/.test(body)
+    && screen.includes("await lookupHouseInvite(code)"), "4 the invite lookup waits for this run's token");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

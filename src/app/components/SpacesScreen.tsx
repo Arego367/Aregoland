@@ -5,7 +5,7 @@ import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities
 import { roleLabel } from "@/app/lib/space-access-notify";
 import { houseCloudRights } from "@/app/lib/house-cloud-rights";
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { ownNameTo, ownNameToHaus, ownNameToNewContacts } from "@/app/lib/own-name-gate";
+import { ownNameTo, ownNameToHaus } from "@/app/lib/own-name-gate";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
@@ -76,7 +76,6 @@ import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
-import { encryptStringWithCode, decryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
@@ -93,8 +92,8 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type FskFloor } from "@/app/lib/spaces-api";
-import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type FskFloor } from "@/app/lib/spaces-api";
+import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
@@ -103,7 +102,7 @@ import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
 import { publishSpaceMemberName } from "@/app/lib/space-member-name";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
-import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
+import { effectiveSpacePayStatus, ensureSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports, saveBlocksSetFromReports, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
@@ -219,7 +218,7 @@ import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
-import { signData, isDeviceId } from "@/app/auth/crypto";
+import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof } from "@/app/auth/ownership-proof";
 import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName, resolveMemberShareableName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
@@ -310,7 +309,6 @@ import {
   loadSpaces,
   canToggleFeature,
   featureHasContent,
-  createGlobalChannel,
   saveSpaces,
   loadAppearance,
   saveAppearance,
@@ -370,20 +368,21 @@ import { signSpaceRoleMatrix, roleMatrixIsCurrent, roleMatrixAdminAllows, founde
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
-import { createSpaceId, createSpaceItemId } from "@/app/lib/space-id";
+import { createSpaceItemId } from "@/app/lib/space-id";
+import { closeHouse, issueHouseInvite, lookupHouseInvite, newHouseRecord, sendHouseJoin, tryOwnerAuth } from "@/app/lib/house-actions";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 import { setSpaceFskLevels } from "@/app/lib/spaces-api";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
-import { createSpaceDeath, recordSpaceDeath, isSpaceDead, setPurgePending, SPACE_DIED_EVENT, SPACE_DEATHS_CHANGED_EVENT, rememberClosedSpace, hideClosingSpace, closingSpaces, type ClosingSpace } from "@/app/lib/space-death";
+import { isSpaceDead, SPACE_DIED_EVENT, SPACE_DEATHS_CHANGED_EVENT, hideClosingSpace, closingSpaces, type ClosingSpace } from "@/app/lib/space-death";
 import { ClosingSpaceRow } from "./ClosingSpaceRow";
-import { broadcastSpaceDeath, flushSpacePurges } from "@/app/lib/space-death-sync";
+import { flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
-import { getSessionToken, waitForSessionToken, SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
+import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, purgeChannelData } from "@/app/lib/space-purge";
@@ -487,12 +486,6 @@ const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; 
   counter:  { tone: "bg-accent",  text: "text-accent",  labelKey: "spaces.bookingRequestStatusCounter" },
 };
 
-// 366u: Zeichenvorrat des 6-Zeichen-Einladungscodes — identisch zum CHARSET des
-// Servers (ohne verwechselbare Zeichen I/O/0/1). Der Client erzeugt den Code
-// jetzt selbst, damit er Haus-/Gründer-Name VOR dem Registrieren mit dem aus dem
-// Code abgeleiteten Schlüssel sealen kann (der Server vergab den Code früher erst
-// NACH dem Empfang der Klartext-Namen — zu spät zum Verschlüsseln).
-const INVITE_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // ── Medien-Bubbles im Haus-Chat ─────────────────────────────────────────────
 //
 // Die Bytes liegen im Medien-Speicher, die Nachricht trägt nur die `mediaId` —
@@ -717,25 +710,6 @@ function SpaceVideoFileBubble({ msg }: { msg: SpaceChatMessage }) {
   return <MissingMediaNotice msg={msg} origin="space" className="px-3 py-2 text-xs flex items-center gap-2" />;
 }
 
-function generateInviteCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
-}
-
-/**
- * 1133i — der Vor-Ort-QR eines Kinder-Hauses.
- *
- * In ein Haus, dessen oberste Stufe unter FSK 16 liegt, kommt man nur über einen
- * QR, den Gründer oder Admin in Person zeigt. Sechs Zeichen kann man vorlesen,
- * abtippen und in einen Link legen — genau das darf bei einem Haus voller Kinder
- * unter 16 nicht sein. An seine Stelle tritt ein langes Zufallswort: dasselbe
- * Alphabet (der Server hebt beim Nachschlagen auf Großschreibung an, und der
- * Code bleibt der Schlüssel zum Entsiegeln der Namen), aber 26 Zeichen aus 32
- * ≈ 130 Bit. Abtippen wird niemand.
- *
- * Der Riegel selbst steht im Server (`spaceNeedsQrInvite`), nicht hier — diese
- * Seite entscheidet nur, was sie anbietet.
- */
 /**
  * Wie oft ein gescheiterter Gründer-Anker von selbst noch einmal versucht wird.
  *
@@ -746,29 +720,6 @@ function generateInviteCode(): string {
  * Leitung, die ohnehin nicht antwortet (**P13**).
  */
 const ANCHOR_RETRY_MS = 5 * 60_000;
-
-const QR_INVITE_TOKEN_LENGTH = 26;
-function generateQrInviteToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(QR_INVITE_TOKEN_LENGTH));
-  return 'QR' + Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
-}
-
-/**
- * 1133i — Braucht dieses Haus den Vor-Ort-QR statt des Kurzcodes?
- *
- * Maßgeblich ist die OBERSTE Stufe der Menge: ein Haus `{0,6,12}` ist ein reines
- * Kinder-Haus, in das seit 1133h ohnehin kein Erwachsener hineinkommt. Steht 16
- * oder 18 in der Menge, hat das Haus erwachsene Mitglieder und bleibt beim
- * Kurzcode.
- *
- * Das ist nur die Vorab-Vermutung fürs Anzeigen. Kennt dieses Gerät die Menge
- * noch nicht, steht in `spaceFskLevels` die nach oben offene Ersatzmenge und die
- * Vermutung fällt auf „normales Haus" — dann korrigiert der Server mit
- * `qr_only`, und `registerInviteToRegistry` stellt den QR trotzdem aus.
- */
-function spaceNeedsQrInvite(space: Pick<Space, "fsk" | "fskLevels">): boolean {
-  return Math.max(...spaceFskLevels(space), 0) < 16;
-}
 
 /**
  * 880: Haus-Weck-Rufe (`kind:'space'`, inhaltsfrei) laufen über
@@ -826,13 +777,6 @@ function safeChatMsgForRender(msg: SpaceChatMessage): SpaceChatMessage {
     relatedTaskId: str(msg.relatedTaskId),
     relatedTaskTitle: str(msg.relatedTaskTitle),
   };
-}
-
-/** 2945: Owner proof for the spaces API, or null when the identity cannot sign. */
-function tryOwnerAuth(identity: Parameters<typeof getSigningKey>[0] | null | undefined): { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey } | null {
-  const signingKey = trySigningKey(identity);
-  if (!signingKey || !identity) return null;
-  return { signingKey, publicKeyJwk: identity.publicKeyJwk };
 }
 
 /**
@@ -901,9 +845,6 @@ const JOIN_REQUEST_POLL_MS = 20_000;
 
 /** 2957cl: how often an open house that still awaits its founder asks him (server cap: 30/min). */
 const AWAITING_FOUNDER_ASK_MS = 20_000;
-
-/** 2957dk: how long an invite lookup waits for this run's session token (the handshake). */
-const INVITE_TOKEN_WAIT_MS = 15_000;
 
 /**
  * 1684: The rebuild cap FOR THE CHANNEL LINE — one minute instead of the five
@@ -4060,27 +4001,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setJoinError(t('spaces.joinFailedIdentity'));
       return;
     }
-    const versuch = await sendJoinRequest({
-      user_id: identity.deviceId,
-      user_name,
-      space_id: spaceId,
-      gruender_id: founderId,
-      name_kind,
-      name_verification: 'self',
+    // 3511b: the request, the own „I asked" mark and the founder's wake-up in
+    // `house-actions.ts` — the test mode's partner half joins the same way.
+    const versuch = await sendHouseJoin(identity, joinAuth, {
+      spaceId, spaceName, founderId, user_name, name_kind,
       ...(inviteCode ? { inviteCode } : {}),
-    }, joinAuth);
+    });
     setJoinSubmitting(false);
     if (versuch.ok) {
-      savePendingRequest({ space_id: spaceId, space_name: spaceName, gruender_id: founderId, sent_at: new Date().toISOString() });
       setPendingRequests(loadPendingRequests());
       setJoinRequestSent(prev => new Set([...prev, spaceId]));
-      // 873i: Den Gründer auch bei geschlossener App wecken — eine Beitrittsanfrage
-      // blieb sonst liegen, bis er zufällig online kam. (Nur der Gründer ist hier
-      // bekannt; weitere Moderatoren erfahren es über den Haus-Abgleich.)
-      // 880: Ohne Mitglieder-Liste — als Nicht-Mitglied kennen wir die Weck-Wünsche
-      // des Hauses nicht; der Gründer zählt damit als Standard und wird für dieses
-      // wichtige Ereignis geweckt.
-      wakeSpaceMembers(identity, { id: spaceId }, { important: [founderId] });
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt jetzt die Anfrage-Marke
       // („Anfrage läuft", aus `joinRequestSent`/`pendingRequests`).
       setPendingJoin(null);
@@ -4129,86 +4059,57 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Registry-basierte Einladung einlösen (Kurzcode → Server-Lookup)
   const redeemInviteCode = useCallback(async (code: string): Promise<boolean> => {
-    const clean = code.trim().toUpperCase();
-    // 1133i: Neben dem Kurzcode kommt jetzt auch der Vor-Ort-Token eines
-    // Kinder-Hauses hier an (`QR` + 26 Zeichen). Die alte Längen-Schranke 4–8
-    // hätte ihn stumm verworfen — der Beitritt wäre am Base64-Weg gelandet und
-    // von dort ins Leere gelaufen.
-    const isQrToken = clean.length === QR_INVITE_TOKEN_LENGTH + 2 && clean.startsWith('QR');
-    if (!isQrToken && (clean.length < 4 || clean.length > 8)) return false;
-    try {
-      // 2945t: the lookup needs a proven caller — the server answers only an
-      // account whose level the house admits (a too-young one gets the same
-      // 404 as an unknown code), so the house name is never even loaded.
-      // 2957dk: right after a start the handshake may not be through yet —
-      // without the token the server's answer is the same 404 as a bad code.
-      const inviteToken = getSessionToken() ?? await waitForSessionToken(INVITE_TOKEN_WAIT_MS);
-      const res = await fetch(apiUrl(`/invite/${encodeURIComponent(clean)}`), inviteToken ? { headers: { 'x-session-token': inviteToken } } : undefined);
-      if (!res.ok) {
-        if (res.status === 404) refuseInvite(t('spaces.inviteCodeInvalid'));
-        // 3299: the house banned this person — the code is good, the way in is
-        // not. Said as the notice, and handled (true), so no „Code ungültig"
-        // is written over it.
-        if (res.status === 403) {
-          const notice = spaceBanNoticeFrom(await res.json().catch(() => null));
-          if (notice) { refuseInvite(spaceBanNoticeText(t, notice)); return true; }
-        }
-        return false;
-      }
-      const data = await res.json();
-      // 366u: Haus-Name + Gründer-Name aus dem mit dem Code abgeleiteten Schlüssel
-      // entsiegeln (`enc:sc1:`). Alt-Codes ohne `sealed` tragen die Namen weiter
-      // im Klartext (`data.spaceName`/`data.founderName`).
-      if (typeof data.sealed === 'string' && data.sealed) {
-        try {
-          const parsed = JSON.parse(await decryptStringWithCode(clean, data.sealed)) as { spaceName?: unknown; founderName?: unknown; founderKey?: unknown };
-          if (typeof parsed.spaceName === 'string' && parsed.spaceName) data.spaceName = parsed.spaceName;
-          if (typeof parsed.founderName === 'string' && parsed.founderName) data.founderName = parsed.founderName;
-          // 2957ac: the inviter's key, checked against the founder id the
-          // request goes to — then the join request carries name and AL-ID
-          // sealed for the founder instead of nothing.
-          await learnFounderKeyFromInvite(data.founderId, parsed.founderKey);
-        } catch { /* Blob unlesbar (abweichender Code) → Klartext-Werte behalten */ }
-      }
-      // 1097: Kurzcode in ein geschlossenes Haus — wie beim QR-Beitritt: kein
-      // Beitritt, kein Neuanlegen. Der Code kann das Schließen überlebt haben.
-      if (isSpaceDead(data.spaceId)) { refuseInvite(t('spaces.deadTitle')); return false; }
-      // Bereits Mitglied?
-      const existing = spaces.find(s => s.id === data.spaceId);
-      if (existing) {
-        // Kein Toast: die App springt ins Haus, und dort zu stehen sagt
-        // deutlicher als ein Satz, dass man längst Mitglied ist.
-        setSelectedSpace(existing);
-        setView("detail");
-        return true;
-      }
-      // Aufgabe 415: Statt sofort zu senden, erst die Beitritts-Bestätigung
-      // öffnen — der Anfragende sieht die Anforderung des Hauses (aus dem Kurzcode
-      // mitgereicht) und willigt bewusst ein. Der eigentliche Versand läuft in
-      // submitPendingJoin.
-      //
-      // 1278: Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen
-      // könnte. Früher legte der Kurzcode das Haus dann rein lokal an — ohne
-      // Gründer, und mit einem Vorraum-Satz, der auf eine Rolle wartet, die
-      // niemand vergeben kann. Jetzt endet der Weg hier mit Grund (**P14**).
-      if (typeof data.founderId !== 'string' || !data.founderId) {
-        refuseInvite(t('spaces.inviteNoFounder'));
-        return true;
-      }
-      openJoinDialog({
-        spaceId: data.spaceId,
-        spaceName: data.spaceName ?? t('spaces.title'),
-        founderId: data.founderId,
-        requirement: data.joinIdentity as JoinIdentityRequirement | undefined,
-        // The server consumes a single-use invite when the join request
-        // carries it (looking the code up no longer does).
-        inviteCode: clean,
-        // 2945ak: above my level, the server shows the house only because a
-        // confirmed guardian can bring me in — the request goes to him.
-        needsGuardian: data.needsGuardian === true,
-      });
+    // 3511b: the lookup itself (session token, unsealing the names, learning
+    // the founder's key) lives in `house-actions.ts` — the test mode's partner
+    // half redeems through the same function.
+    const looked = await lookupHouseInvite(code);
+    if (!looked.ok) {
+      if (looked.reason === 'unknown') refuseInvite(t('spaces.inviteCodeInvalid'));
+      // 3299: the house banned this person — the code is good, the way in is
+      // not. Said as the notice, and handled (true), so no „Code ungültig"
+      // is written over it.
+      if (looked.reason === 'banned') { refuseInvite(spaceBanNoticeText(t, looked.notice)); return true; }
+      return false;
+    }
+    const data = looked.invite;
+    // 1097: Kurzcode in ein geschlossenes Haus — wie beim QR-Beitritt: kein
+    // Beitritt, kein Neuanlegen. Der Code kann das Schließen überlebt haben.
+    if (isSpaceDead(data.spaceId)) { refuseInvite(t('spaces.deadTitle')); return false; }
+    // Bereits Mitglied?
+    const existing = spaces.find(s => s.id === data.spaceId);
+    if (existing) {
+      // Kein Toast: die App springt ins Haus, und dort zu stehen sagt
+      // deutlicher als ein Satz, dass man längst Mitglied ist.
+      setSelectedSpace(existing);
+      setView("detail");
       return true;
-    } catch { return false; }
+    }
+    // Aufgabe 415: Statt sofort zu senden, erst die Beitritts-Bestätigung
+    // öffnen — der Anfragende sieht die Anforderung des Hauses (aus dem Kurzcode
+    // mitgereicht) und willigt bewusst ein. Der eigentliche Versand läuft in
+    // submitPendingJoin.
+    //
+    // 1278: Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen
+    // könnte. Früher legte der Kurzcode das Haus dann rein lokal an — ohne
+    // Gründer, und mit einem Vorraum-Satz, der auf eine Rolle wartet, die
+    // niemand vergeben kann. Jetzt endet der Weg hier mit Grund (**P14**).
+    if (!data.founderId) {
+      refuseInvite(t('spaces.inviteNoFounder'));
+      return true;
+    }
+    openJoinDialog({
+      spaceId: data.spaceId,
+      spaceName: data.spaceName ?? t('spaces.title'),
+      founderId: data.founderId,
+      requirement: data.joinIdentity,
+      // The server consumes a single-use invite when the join request
+      // carries it (looking the code up no longer does).
+      inviteCode: data.inviteCode,
+      // 2945ak: above my level, the server shows the house only because a
+      // confirmed guardian can bring me in — the request goes to him.
+      needsGuardian: data.needsGuardian,
+    });
+    return true;
   }, [spaces, t, openJoinDialog, refuseInvite]);
 
   // 328d: Gemeinsame Beitritts-Hilfe — erst Registry-Kurzcode, dann Base64-
@@ -4953,57 +4854,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = pageIdentity;
     if (!name.trim() || !selectedTemplate || !identity) return;
     const tmpl = getTemplate(selectedTemplate);
-    // Die Kennung trägt ihren Gründer in sich (`space-id.ts`). Vorher stand hier
-    // `space-${Date.now().toString(36)}` — ein blanker Zeitstempel, im Voraus
-    // ausrechenbar, und damit war jede noch unbenutzte Kennung im Voraus
-    // besetzbar (1267: 20 in 64 ms, keine abgelehnt).
-    //
-    // Der Aufruf ist der Grund, warum diese Funktion `async` ist: der Marker
-    // kommt aus `crypto.subtle`, und das gibt es nur mit Versprechen. Was danach
-    // folgt, ist unverändert — es läuft nur einen Tick später.
-    const spaceId = await createSpaceId(identity.deviceId);
-    const globalChannel = createGlobalChannel(spaceId);
-    // 1168 Sub c: 7-Tage-Trial bei Erstellung. Server kriegt den Init-Aufruf
-    // unten — bei Offline fällt der Client auf den lokal initialen Trial-Stand
-    // zurück, der spätere Sync setzt das Server-Original drüber.
-    const initialPay = makeInitialSpacePayState();
-    const space: Space = {
-      id: spaceId,
-      name: name.trim(),
-      description: description.trim(),
+    // 3511b: the record itself is built in `house-actions.ts` (the test
+    // mode's house scenario founds through the same function). Its id is
+    // derived with `crypto.subtle` — the reason this function is `async`.
+    const space = await newHouseRecord({
+      founderId: identity.deviceId,
+      name,
+      description,
       template: selectedTemplate,
       color: spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient,
-      founderId: identity.deviceId,
-      members: [{
-        deviceId: identity.deviceId,
-        displayName: ownShareableNameAs(identity.deviceId), // 3301: the founding identity's name
-        role: "founder",
-        joinedAt: new Date().toISOString(),
-      }],
-      posts: [],
-      channels: [globalChannel],
-      rooms: [],
-      customRoles: [],
       tags: Array.from(selectedTags),
-      createdAt: new Date().toISOString(),
-      visibility: "private",
-      // 1258d: jeder neue Raum entsteht als FSK 18 (Festwert). Senkung läuft
-      // ausschließlich über den Antrags-/Reviewer-Pfad in den Settings (6.49).
-      fsk: 18,
-      paidUntil: initialPay.paidUntil,
-      autoRenew: initialPay.autoRenew,
-      payStatus: initialPay.payStatus,
       // Aufgabe 1170b: features kommen aus dem selectedFeatures-State —
       // entweder direkt vom Vorlagen-Default (Schnellpfad „Sofort erstellen")
       // oder vom Gründer in der Häkchen-Sicht angepasst.
       features: { ...selectedFeatures, publicVisibility: selectedFeatures.publicVisibility && hasFskFor('space:publish') },
-      // Frischer Heartbeat-Stempel (er trägt den Roster, siehe Takt oben).
-      founderLastSeen: new Date().toISOString(),
-      // Ein neues Haus bleibt stehen, wenn der Gründer wegfällt — es kann dann
-      // über einen Antrag bei uns einen neuen Gründer bekommen. Umstellbar in
-      // den Haus-Einstellungen.
-      founderGoneAction: DEFAULT_FOUNDER_GONE_ACTION,
-    };
+    });
+    const spaceId = space.id;
     // The list as it stands now, not the one from before the await above.
     const updated = [...spacesRef.current, space];
     setSpaces(updated);
@@ -6071,84 +5937,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setInviteCodeLoading(true);
     setInviteShortCode("");
     setInviteCodeError(null);
-    try {
-      const expiresAt = ttlMs >= 365 * 24 * 60 * 60 * 1000 ? null : new Date(Date.now() + ttlMs).toISOString();
-      // 366u (Grundsatz „Server nur Ciphertext"): Haus-Name + Gründer-Name lagen
-      // früher im Klartext in der invite_registry des Servers. Jetzt erzeugt der
-      // Client den Code selbst, leitet daraus einen Schlüssel ab und sealt die
-      // Namen (`enc:sc1:`, short-code-crypto). Der Server speichert nur Ciphertext;
-      // die Klartext-Felder reisen leer mit. Der Einlöser tippt/scannt den Code
-      // und entsiegelt damit. (Identisches Muster wie der 6-Zeichen-Kurzcode 366x.)
-      // 2957ac: and this device's public identity key, so the joiner can seal
-      // its name and AL-ID for the inviter (`inviteSealedContent`).
-      // 3005ai: whoever holds the code is nobody I know yet — the new-contact rule.
-      const sealedContent = inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk);
-      // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
-      // losläuft — der Code steht bewusst nicht im Signier-String, sonst
-      // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen
-      // Fingerabdruck (dieses Panel holt sich seinen Code beim Öffnen von selbst).
-      const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
-      const timestamp = Date.now();
-      // 1173: Das Signieren hat einen EIGENEN catch. Steckte es weiter im großen
-      // try, wäre ein abgebrochener Fingerabdruck von einem toten Netz nicht mehr
-      // zu unterscheiden — und der Nutzer läse „Server nicht erreichbar", obwohl
-      // nur seine Bestätigung fehlt (P14: der Grund muss stimmen).
-      let signature: string;
-      try {
-        signature = await signData(auth.signingKey, inviteCreateCanonical(space.id, identity.deviceId, timestamp));
-      } catch {
-        setInviteCodeError("sign");
-        setInviteCodeLoading(false);
-        return;
-      }
-      // 1133i: Kinder-Haus → Vor-Ort-QR statt Kurzcode. Weiß dieses Gerät die
-      // Stufen-Menge noch nicht, fängt es beim Kurzcode an und stellt um, sobald
-      // der Server `qr_only` sagt — entschieden wird dort, nicht hier.
-      let qrOnly = spaceNeedsQrInvite(space);
-      // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision (Server antwortet 409).
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const code = qrOnly ? generateQrInviteToken() : generateInviteCode();
-        const sealed = await encryptStringWithCode(code, sealedContent);
-        const res = await postInviteCode({
-          spaceId: space.id,
-          role,
-          founderId: identity.deviceId,
-          expiresAt,
-          // 1133i: Beim Vor-Ort-QR ist die Einmal-Verwendung Pflicht — der Server
-          // erzwingt sie ohnehin, hier steht sie, damit die Anfrage die Wahrheit sagt.
-          singleUse: qrOnly,
-          code,
-          sealed,
-          // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen, damit der
-          // Einlöser sie VOR dem Beitritt sieht (Default 'displayName').
-          joinIdentity: space.joinIdentityRequirement ?? 'displayName',
-        }, auth, { signature, timestamp });
-        if (res.status === 409) { setInviteCodeError("retry"); continue; } // Kollision → neuer Code
-        // 1133i: Der Server kennt die Stufe des Hauses sicher, dieses Gerät nur
-        // vielleicht. Sagt er `qr_only`, war die Vermutung oben zu lasch —
-        // einmal umstellen und denselben Weg mit dem langen Token gehen.
-        if (!res.ok && res.error === 'qr_only' && !qrOnly) { qrOnly = true; continue; }
-        if (res.ok) {
-          const finalCode = res.code ?? code;
-          setInviteShortCode(finalCode);
-          // QR enthält nur den Kurzcode
-          setInviteEncoded(finalCode);
-          setInviteQrOnly(qrOnly);
-          setInviteCodeError(null);
-        } else {
-          // 1173: `status: 0` heißt, die Anfrage kam gar nicht erst an — nur DAS
-          // ist „Server nicht erreichbar". Jede andere Antwort hat der Server
-          // selbst geschickt: er ist erreichbar und sagt Nein (401 Signatur,
-          // 403 FSK-Riegel, 400 fehlende Angaben).
-          setInviteCodeError(res.status === 0 ? "offline" : "denied");
-        }
-        break;
-      }
-    } catch {
-      // 1173: Hierher kommt nur noch, was NEBEN dem Signieren und dem Aufruf
-      // schiefgeht (Sealen des Namens-Blobs, Code-Erzeugung). Das ist kein
-      // Netz-Problem, also wird auch keines behauptet.
-      setInviteCodeError("retry");
+    const expiresAt = ttlMs >= 365 * 24 * 60 * 60 * 1000 ? null : new Date(Date.now() + ttlMs).toISOString();
+    // 3511b: sealing, signing, the collision loop and the `qr_only` switch live
+    // in `house-actions.ts`; here only what the panel shows.
+    const res = await issueHouseInvite(identity, space, role, expiresAt);
+    if (res.ok) {
+      setInviteShortCode(res.code);
+      // QR enthält nur den Kurzcode
+      setInviteEncoded(res.code);
+      setInviteQrOnly(res.qrOnly);
+      setInviteCodeError(null);
+    } else {
+      setInviteCodeError(res.error);
     }
     setInviteCodeLoading(false);
   };
@@ -6440,86 +6240,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   /**
-   * 1097: Der Gründer schließt sein Haus — es stirbt bei ALLEN.
-   *
-   * Reihenfolge und ihr Grund:
-   *  1. Unterschreiben. Scheitert das, wird NICHT gelöscht (Toast) — genau wie
-   *     bei der manuellen Gründer-Übergabe. Ein Tod, der nur auf diesem Gerät
-   *     gilt, ist der Zustand, den dieses Deckblatt abschafft.
-   *  2. Lokal ins Toten-Buch. Ab dieser Zeile greifen alle Sperren; das Haus
-   *     sendet und empfängt nichts mehr.
-   *  3. Verteilen (mit der Mitgliederliste von VOR dem Aufräumen — danach ist
-   *     sie weg). Best-effort: wer offline ist, erfährt es über ein anderes
-   *     Mitglied oder über die Antwort auf sein nächstes Paket.
-   *  4. Verzeichnis-Eintrag abmelden (wie bisher) und lokal aufräumen.
+   * 1097: Der Gründer schließt sein Haus — es stirbt bei ALLEN. Die Schritte
+   * (unterschreiben, ins Toten-Buch, verteilen, Abbau am Server, lokal räumen)
+   * stehen seit 3511b in `closeHouse` (`house-actions.ts`); hier bleibt, was
+   * die Oberfläche sagt und wohin sie danach geht.
    */
   const handleDeleteSpace = async (id: string) => {
     const space = spaces.find(s => s.id === id);
-    // Nur der Gründer schließt. Die Oberfläche zeigt den Knopf ohnehin nur ihm;
-    // der Riegel steht hier trotzdem, weil das Schließen unwiderruflich ist.
-    // 3305: der Gründer ist die PERSON — auf seinem weiteren Gerät (der PC zum
-    // Handy) zeigt die Oberfläche denselben Knopf, und dort brach das Schließen
-    // hier still ab. Jetzt schließt auch dieses Gerät, im Namen des Gründers.
     const identity = space ? meIn(space.id) : null; // 3301 (H1)
     if (!space || !identity) return;
-    const founderMember = space.members.find(m => m.deviceId === space.founderId);
-    const onFounderDevice = space.founderId === identity.deviceId;
-    if (!onFounderDevice && !(founderMember && memberHasDevice(founderMember, identity.deviceId))) return;
     setDeleteError(null);
-    const death = await createSpaceDeath({
-      spaceId: id,
-      allowTouch: true,
-      founderId: space.founderId,
-      founderDevices: founderMember?.memberDevices,
-    });
-    if (!death) {
-      setDeleteError(t(onFounderDevice ? 'spaces.deleteSignFailed' : 'spaces.deleteSignFailedOtherDevice'));
+    const closed = await closeHouse(identity, space, spaces.findIndex(s => s.id === id));
+    // Nur der Gründer schließt. Die Oberfläche zeigt den Knopf ohnehin nur ihm
+    // (3305: auch auf seinem weiteren Gerät); der Riegel steht in `closeHouse`.
+    if (closed === "not-founder") return;
+    if (closed === "sign-failed") {
+      setDeleteError(t(space.founderId === identity.deviceId ? 'spaces.deleteSignFailed' : 'spaces.deleteSignFailedOtherDevice'));
       return;
     }
-    recordSpaceDeath(death);
-    // The death proof must be on this device before anything goes out: a full
-    // store would broadcast a close that this device itself does not hold.
-    if (!isSpaceDead(id)) { setDeleteError(t('spaces.deleteStoreFailed')); return; }
-    // 2096 (card 0.1.90): the row stays in the founder's list, at its spot,
-    // until the close is over there. The clearing below takes the space
-    // record, so the name and the position are kept beside the proof.
-    rememberClosedSpace(id, space.name, spaces.findIndex(s => s.id === id));
-    void broadcastSpaceDeath({ death, members: space.members, myDeviceId: identity.deviceId });
-    // 1153: Der Server soll das geschlossene Haus wirklich abbauen — Anker-Zeile,
-    // AL-H-ID und alles übrige Haus-Gebundene. Bis dahin ging von hier nur der
-    // VERZEICHNIS-Abgang raus, und der auch nur bei einem öffentlichen Haus; alles
-    // andere blieb liegen, bis irgendwann das Konto des Gründers starb. Beim
-    // Menschen räumt „Konto zurücksetzen" sofort — dasselbe schuldet ein Haus
-    // seinem Gründer (Aras 1099b).
-    //
-    // Der Abbau schließt den Verzeichnis-Eintrag mit ein; `unregisterPublicSpace`
-    // bleibt nur der Rückfall, falls der Aufruf nicht ankommt (kein Netz, älterer
-    // Server) — dann geht wenigstens der öffentliche Eintrag. Beides
-    // fire-and-forget: lokal ist das Haus ohnehin gleich zu, und der Gründer soll
-    // nicht auf das Netz warten.
-    //
-    // 2096: The teardown is HELD until the server confirms it (`purgePending`
-    // in the death book, retried by the backoff tick in `App.tsx`). Sent once
-    // and forgotten, a close made offline left the space alive at the server,
-    // and a member the death could not reach went on using it there.
-    // 2945: nullable — a throw here (identity that cannot sign) ended the
-    // close after the death was recorded and broadcast, with the local
-    // clearing never run. Without a key only the directory fallback is skipped.
-    const ownerAuth = tryOwnerAuth(identity);
-    setPurgePending(id);
-    void flushSpacePurges({ onlySpaceId: id, interactive: true }).then((outcomes) => {
-      if (outcomes.get(id) !== "done" && space.visibility === "public" && ownerAuth) {
-        unregisterPublicSpace(id, identity.deviceId, ownerAuth).catch(() => {});
-      }
-    }).catch(() => {});
-    purgeSpaceLocally(id);
+    if (closed === "store-failed") { setDeleteError(t('spaces.deleteStoreFailed')); return; }
+    leaveClosedSpaceView();
   };
 
   /**
    * 1097 / Card 6.98: Den lokalen Bestand eines Hauses wegräumen — ohne jede
-   * Wirkung nach außen. Drei Verwender: der Gründer nach dem Schließen, ein
-   * MITGLIED, das ein totes Haus aus seiner Liste nimmt, und der Rausgeworfene
-   * (dort ruft der Empfangs-Pfad das Modul direkt, ohne Oberfläche).
+   * Wirkung nach außen. Drei Verwender: der Gründer nach dem Schließen (dort
+   * räumt `closeHouse` selbst, 3511b), ein MITGLIED, das ein totes Haus aus
+   * seiner Liste nimmt, und der Rausgeworfene (dort ruft der Empfangs-Pfad das
+   * Modul direkt, ohne Oberfläche).
    *
    * Das Räumen selbst liegt in `space-purge.ts` — eine Liste aller rund vierzig
    * Haus-Töpfe an EINER Stelle (S12). Hier bleibt nur, was zur Oberfläche gehört:
@@ -6527,6 +6275,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    */
   const purgeSpaceLocally = (id: string) => {
     void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err));
+    leaveClosedSpaceView();
+  };
+  /** After a house is cleared here: back to the list (`closeHouse` cleared it already). */
+  const leaveClosedSpaceView = () => {
     // Die Lösch-Treppe zurück auf Stufe 0 — sonst stünde beim nächsten Haus,
     // dessen Einstellungen man öffnet, sofort die letzte Warnung da.
     setDeleteStep(0);

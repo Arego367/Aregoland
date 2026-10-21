@@ -17,7 +17,7 @@
 //      is NOT learned (a stranger's key under the founder's id), and nothing is
 //      sealed for it.
 //   4. An old code without a key learns nothing and does not throw.
-//   5. The wiring: SpacesScreen builds the invite blob with the helper and
+//   5. The wiring: house-actions.ts builds the invite blob with the helper and
 //      learns the key in `redeemInviteCode` before the join dialog opens.
 //
 // Runs as:  npx tsx tests/space-invite-founder-key.smoke.mjs
@@ -115,14 +115,21 @@ saveAlId("AL-1234X");
 
 // ── 5) wiring ────────────────────────────────────────────────────────────────
 {
-  const src = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8")
+  // 3511b: issuing and redeeming live in house-actions.ts; the screen calls them.
+  const src = readFileSync(new URL("../src/app/lib/house-actions.ts", import.meta.url), "utf8")
+    .replace(/\/\/.*$/gm, "");
+  const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8")
     .replace(/\/\/.*$/gm, "");
   // 3005ai: the founder name in it follows the new-contact rule (group-own-name-gate §14).
-  ok(/const sealedContent = inviteSealedContent\(space\.name, ownNameToNewContacts\(ownShareableNameAs\(identity\.deviceId\), identity\.deviceId\), identity\.publicKeyJwk\)/.test(src),
+  ok(/const sealedContent = inviteSealedContent\(space\.name, ownNameToNewContacts\(ownShareableNameAs\(identity\.deviceId\), identity\.deviceId\), identity\.publicKeyJwk\)/.test(src)
+     && screen.includes("await issueHouseInvite(identity, space, role, expiresAt)"),
      "5 the invite blob is built with the inviter's key");
-  const redeem = src.slice(src.indexOf("const redeemInviteCode = useCallback"), src.indexOf("const joinFromCode = useCallback"));
-  const learnAt = redeem.indexOf("await learnFounderKeyFromInvite(data.founderId, parsed.founderKey)");
-  ok(learnAt > 0 && learnAt < redeem.indexOf("openJoinDialog("), "5 redeemInviteCode learns the key before the join dialog opens");
+  const lookup = src.slice(src.indexOf("export async function lookupHouseInvite"), src.indexOf("export async function sendHouseJoin"));
+  const redeem = screen.slice(screen.indexOf("const redeemInviteCode = useCallback"), screen.indexOf("const joinFromCode = useCallback"));
+  const learnAt = lookup.indexOf("await learnFounderKeyFromInvite(data.founderId, parsed.founderKey)");
+  ok(learnAt > 0 && lookup.indexOf("return {", learnAt) > learnAt
+     && redeem.indexOf("await lookupHouseInvite(code)") > 0 && redeem.indexOf("await lookupHouseInvite(code)") < redeem.indexOf("openJoinDialog("),
+     "5 redeemInviteCode learns the key before the join dialog opens");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed.`); process.exit(1); }

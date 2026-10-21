@@ -7,6 +7,7 @@
 
 import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
 import { proofHeaders } from '@/app/lib/proof-headers';
+import { apiUrl } from '@/app/lib/server-base';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
@@ -1025,6 +1026,22 @@ export async function postInviteCode(data: {
     return { ok: true, status: res.status, code: typeof json?.code === 'string' ? json.code : undefined };
   } catch {
     return { ok: false, status: 0 };
+  }
+}
+
+/**
+ * 3511b: `GET /invite/:code` with this run's session token (2945t: the server
+ * answers only a proven caller whose level the house admits). The raw answer;
+ * `lookupHouseInvite` (house-actions.ts) reads it. `status: 0` = no answer.
+ * Through `apiUrl`, as before in the house screen: in an app shell the server
+ * is not the page's origin.
+ */
+export async function fetchInviteByCode(code: string, token: string | null): Promise<{ status: number; json: unknown }> {
+  try {
+    const res = await fetch(apiUrl(`/invite/${encodeURIComponent(code)}`), token ? { headers: { 'x-session-token': token } } : undefined);
+    return { status: res.status, json: await res.json().catch(() => null) };
+  } catch {
+    return { status: 0, json: null };
   }
 }
 
