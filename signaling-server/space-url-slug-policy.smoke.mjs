@@ -124,14 +124,15 @@ try {
   // Offensichtliche aus der Warteschlange — und darf darum lieber einen zu wenig
   // fangen als einen ehrlichen Namen abweisen, denn abgewiesen heißt hier: nicht
   // einmal beantragbar.
-  for (const slug of ['team', 'support-team', 'system', 'hilfe', 'offiziell']) {
+  for (const slug of ['team', 'support-team', 'system', 'offiziell']) {
     assertEq((await frage(slug)).reason, 'blocked', `4 „${slug}" steht für uns → gesperrt`);
   }
   // Ein paar davon fängt schon die ältere, slug-eigene `RESERVED_URL_SLUGS` ab
   // (exakter Vergleich, eigener Grund `reserved`). Die stehen hier mit, damit ein
   // Umbau an Liste 2 sie nicht versehentlich frei macht — gesperrt bleibt
-  // gesperrt, nur die Begründung ist eine andere.
-  for (const slug of ['admin', 'help', 'support', 'aregoland']) {
+  // gesperrt, nur die Begründung ist eine andere. `hilfe` kam mit der
+  // Support-Seite (3480f) dazu.
+  for (const slug of ['admin', 'help', 'hilfe', 'support', 'aregoland']) {
     assertEq((await frage(slug)).reason, 'reserved', `4 „${slug}" fängt weiterhin die Slug-Liste`);
   }
   // Und genau diese Häuser dürfen NICHT scheitern — der Fall, an dem die Grenze
