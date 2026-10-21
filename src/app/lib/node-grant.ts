@@ -29,6 +29,7 @@ import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { founderSiblingPersona } from "@/app/lib/founder-signing";
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import type { SpaceNode } from "@/app/lib/space-nodes";
 
 /** Same clock-skew tolerance as the other founder-signed house data. */
@@ -181,6 +182,8 @@ export async function verifyIncomingNodeGrants(args: {
   }
   const out: NodeGrant[] = [];
   for (const g of [...candidates.values()].sort((a, b) => b.issued_at - a.issued_at).slice(0, MAX_NODE_GRANTS)) {
+    // 3510ce: never one signed with a retired account key (founder-record-currency.ts).
+    if (await signedWithRetiredKey(g)) continue;
     if (await verifyNodeGrant(g, { spaceId: args.spaceId, founderId: args.founderId, now: args.now })) out.push(g);
   }
   return out;

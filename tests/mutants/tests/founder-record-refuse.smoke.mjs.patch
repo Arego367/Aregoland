@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-role-signature.ts
++++ b/src/app/lib/space-role-signature.ts
+@@ -1149,7 +1149,7 @@
+     // 3510ce: an INCOMING grant signed with a retired account key is not taken
+     // (the removed device holds that key); a kept local one stays — no member
+     // loses a role it held.
+-    if (!grandfathered && await signedWithRetiredKey(grant)) return;
++    if (false && !grandfathered && await signedWithRetiredKey(grant)) return;
+     if (!(await verifyRoleGrant(grant, {
+       spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered, founderOnlyRoles,
+     }))) return;

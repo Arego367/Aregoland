@@ -53,6 +53,7 @@ import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/acc
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { normalizeAlId } from "@/app/auth/identity";
 import { founderSiblingPersona } from "@/app/lib/founder-signing";
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wie bei der
@@ -325,5 +326,8 @@ export async function resolveIncomingSpaceAlIdGrant(args: {
     now,
   });
   if (!ok) return keepLocal();
+  // 3510ce: a record signed with a retired account key is not taken anew —
+  // the removed device still holds that key (founder-record-currency.ts).
+  if (await signedWithRetiredKey(incoming)) return keepLocal();
   return { alIdGrant: incoming, via: "incoming" };
 }

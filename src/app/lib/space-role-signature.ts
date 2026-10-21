@@ -57,6 +57,7 @@
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import {
   verifyFounderTransferApproval,
   type FounderTransferApproval,
@@ -328,6 +329,10 @@ export async function mergeRoleDelegations(
     }
   };
   collect(local);
+  // 3510ce: what we already keep (same delegate, same issue time) is not new.
+  const kept = new Set(Array.isArray(local)
+    ? (local as RoleDelegation[]).filter((d) => d && typeof d === "object").map((d) => `${d.delegate_device_id}|${d.issued_at}`)
+    : []);
   collect(incoming);
   // Beim Deckeln WIDERRUFE bevorzugt behalten (leere Capabilities): ginge ein
   // Widerruf durch Verdrängung verloren, könnte die am Grant mitreisende
@@ -344,6 +349,12 @@ export async function mergeRoleDelegations(
   // SCHRITT 2 — jetzt erst die (gedeckelte) Menge kryptografisch prüfen.
   const verified: RoleDelegation[] = [];
   for (const d of capped) {
+    // 3510ce: a NEW delegation signed with a retired account key is refused; a
+    // withdrawal (empty capabilities) still counts — a retired key can only
+    // take rights back that way, never hand any out.
+    const isNew = !kept.has(`${d.delegate_device_id}|${d.issued_at}`);
+    const withdrawal = Array.isArray(d.capabilities) && d.capabilities.length === 0;
+    if (isNew && !withdrawal && await signedWithRetiredKey(d)) continue;
     if (await verifyRoleDelegation(d, { spaceId, founderId })) verified.push(d);
   }
   return verified.sort((a, b) => b.issued_at - a.issued_at);
@@ -1135,6 +1146,10 @@ export async function computeBestGrants(
     const cur = best.get(deviceId);
     // Nur prüfen, was überhaupt gewinnen kann (spart Krypto bei Wiederholungen).
     if (cur && !(typeof grant.granted_at === "number" && grant.granted_at > cur.granted_at)) return;
+    // 3510ce: an INCOMING grant signed with a retired account key is not taken
+    // (the removed device holds that key); a kept local one stays — no member
+    // loses a role it held.
+    if (!grandfathered && await signedWithRetiredKey(grant)) return;
     if (!(await verifyRoleGrant(grant, {
       spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered, founderOnlyRoles,
     }))) return;

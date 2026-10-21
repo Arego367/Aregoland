@@ -303,6 +303,8 @@ export async function verifyIncomingFolderSharePolicies(args: {
   }
   const out: SignedFolderSharePolicy[] = [];
   for (const p of capPolicies([...candidates.values()])) {
+    // 3510ce: never one signed with a retired account key (founder-record-currency.ts).
+    if (await signedWithRetiredKey(p)) continue;
     if (await verifySignedFolderSharePolicy(p, { spaceId: args.spaceId, founderId: args.founderId, now: args.now })) {
       out.push(p);
     }

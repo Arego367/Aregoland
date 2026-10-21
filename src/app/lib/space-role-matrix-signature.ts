@@ -62,6 +62,7 @@ import {
   type RoleDelegation,
 } from "@/app/lib/space-role-signature";
 import { founderSiblingPersona } from "@/app/lib/founder-signing";
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 
 /**
  * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT — wie beim
@@ -718,5 +719,8 @@ export async function resolveIncomingRoleMatrix(args: {
     founderOnlyBase: { customRoles: localList, matrix: localAdminMatrix },
   });
   if (!ok) return keepLocal();
+  // 3510ce: a record signed with a retired account key is not taken anew —
+  // the removed device still holds that key (founder-record-currency.ts).
+  if (await signedWithRetiredKey(incoming)) return keepLocal();
   return { customRoles: incomingList, roleMatrix: incoming, via: "incoming" };
 }

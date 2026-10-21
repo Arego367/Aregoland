@@ -49,6 +49,7 @@ import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-ke
 
 import { FSK_LEVELS, fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import { founderSiblingPersona } from "@/app/lib/founder-signing";
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
@@ -302,5 +303,8 @@ export async function resolveIncomingSpaceFskGrant(args: {
     now,
   });
   if (!ok) return keepLocal();
+  // 3510ce: a record signed with a retired account key is not taken anew —
+  // the removed device still holds that key (founder-record-currency.ts).
+  if (await signedWithRetiredKey(incoming)) return keepLocal();
   return { fskGrant: incoming, via: "incoming" };
 }

@@ -709,6 +709,10 @@ async function verifyIncomingRecord(
   if (!!grant.can_see !== !!rec.canSee) return null;
   if (!!grant.can_upload !== !!rec.canUpload) return null;
   if (!!grant.can_delete !== !!rec.canDelete) return null;
+  // 3510ce: never a record whose grant was signed with a retired account key.
+  // A withdrawal (applyVerifiedRevocation) still counts: a retired key can
+  // only take a right back that way, never hand one out.
+  if (await signedWithRetiredKey(grant)) return null;
   const ok = await verifyRoomRightsGrant(grant, {
     spaceId,
     founderId: auth.founderId,
