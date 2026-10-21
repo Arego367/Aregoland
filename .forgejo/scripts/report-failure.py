@@ -460,10 +460,16 @@ def rote_pruefungen(text, titel="", ident=None):
     # nennt (`RED  tests/x.sh: …`) oder ein Melder, der seinen Grund in den
     # Body schreibt (Deploy-Job, Waechter).
     art = ident or re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
+    # 3533: the deploy job names the line its red step printed last
+    # (`**Red assertion:**`). Without it three different, lasting causes all
+    # read „the output does not say", and three readers closed them as a blip.
+    behauptung = next((m.group(1) for m in (re.match(r"^\*\*Red assertion:\*\* (.+)$", z.strip())
+                                            for z in zeilen) if m), None)
     for z in zeilen:
         m = re.match(r"^\*\*Red step:\*\* (.+)$", z.strip())
         if m and not m.group(1).startswith("("):
-            return fertig([{"pruefung": "deploy: " + _satz(m.group(1)), "zusicherung": None}])
+            return fertig([{"pruefung": "deploy: " + _satz(m.group(1)),
+                            "zusicherung": _satz(behauptung.strip("`")) if behauptung else None}])
         for muster in GRUND_ZEILE_RES:
             m = muster.match(z.strip())
             if m and art:

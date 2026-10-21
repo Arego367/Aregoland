@@ -1,0 +1,7 @@
+--- a/deploy/nginx/aregoland.conf
++++ b/deploy/nginx/aregoland.conf
+@@ -599,3 +599,3 @@
+-    location /knoten/ {
++    location /knoten-x/ {
+         include /etc/nginx/snippets/hsts.conf;
+         try_files $uri =404;

@@ -590,6 +590,7 @@ jobs:
       - name: Fetch the tested state on the app server
         id: stand
         run: |
+          set -o pipefail
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
@@ -601,7 +602,7 @@ jobs:
               timeout 300 git fetch origin main
               timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
               echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
-            '
+            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-stand.out"
 
       # Laeuft bei JEDEM Push — die Entscheidung faellt auf dem App-Server am
       # wirklich ausgelieferten Stand, nicht am Datei-Diff dieses Commits.
@@ -616,25 +617,28 @@ jobs:
       - name: Align the signaling state (restart only on a difference)
         id: signaling
         run: |
+          set -o pipefail
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
               ./restart-signaling.sh all --if-changed
-            '
+            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-signaling.out"
 
       - name: Reload nginx
         id: nginx
         run: |
+          set -o pipefail
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               nginx -t || { echo "nginx config test failed — aborting reload"; exit 1; }
               nginx -s reload
               echo "nginx reloaded"
-            '
+            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-nginx.out"
 
       - name: Health check dev. + app.
         id: health
         run: |
+          set -o pipefail
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               sleep 3
@@ -700,12 +704,26 @@ jobs:
                   *) echo "Update path /api/desktop-update/$PLAT answers [$UP] instead of JSON — this is the endpoint from tauri.conf.json; does the location in deploy/nginx/snippets/ cover the sub-path (prefix instead of =)?"; exit 1 ;;
                 esac
               done
-              # 588a: Nest-Installer öffentlich erreichbar (Skript + Bundle).
-              curl -sf -o /dev/null https://aregoland.eu/nest/install || { echo "Nest installer (aregoland.eu/nest/install) not reachable"; exit 1; }
-              curl -sf -o /dev/null https://aregoland.eu/nest/nest-bundle.tar.gz || { echo "Nest bundle (aregoland.eu/nest/nest-bundle.tar.gz) not reachable"; exit 1; }
-              # 3510bp: the house node's installer the same way.
-              curl -sf -o /dev/null https://aregoland.eu/knoten/install || { echo "Node installer (aregoland.eu/knoten/install) not reachable"; exit 1; }
-              curl -sf -o /dev/null https://aregoland.eu/knoten/knoten-bundle.tar.gz || { echo "Node bundle (aregoland.eu/knoten/knoten-bundle.tar.gz) not reachable"; exit 1; }
+              # 588a/3510bp: the Nest and house-node installers on aregoland.eu.
+              # 3533: THIS RUN DELIVERS NGINX, NOT THE BUNDLE. The files come
+              # with the live bundle (restart-frontend.sh -> publish-*-installer.sh,
+              # nightly live / live sofort), hours after the commit that adds them.
+              # So the probe is „what lies in live/current is served, byte for
+              # byte" — the part nginx answers for — never „must exist": 3510bp
+              # added a must-exist probe in the commit that first built the files,
+              # and the deploy of that commit was red against a bundle that could
+              # not carry them yet. A NEW public bundle file goes into this list
+              # the same way; nothing about the content of the bundle is asserted here.
+              for F in nest/install nest/nest-bundle.tar.gz nest/nest-bundle.tar.gz.sha256 knoten/install knoten/knoten-bundle.tar.gz knoten/knoten-bundle.tar.gz.sha256; do
+                if [ ! -f "/srv/aregoland/live/current/$F" ]; then
+                  echo "  wait: $F is not in the live bundle yet (it comes with the next live) — nothing for nginx to serve"
+                  continue
+                fi
+                WANT=$(sha256sum < "/srv/aregoland/live/current/$F" | cut -d" " -f1)
+                GOT=$(curl -sf "https://aregoland.eu/$F" | sha256sum | cut -d" " -f1)
+                [ "$WANT" = "$GOT" ] || { echo "aregoland.eu/$F does not serve the file of the live bundle — is its location missing in deploy/nginx/aregoland.conf?"; exit 1; }
+                echo "  ok: aregoland.eu/$F serves the file of the live bundle"
+              done
               # 1144: Auf aregoland.eu liegt seit dem Ausbau der Schaufenster-Seite
               # fast nichts mehr — aber die Datenschutzerklärung MUSS dort stehen:
               # Abschnitt 9 beider Fassungen nennt genau diese URL, und die
@@ -835,7 +853,7 @@ jobs:
                 esac
               fi
               echo "dev + app health check passed"
-            '
+            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-health.out"
 
       - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
@@ -862,6 +880,17 @@ jobs:
             Align the signaling state=${{ steps.signaling.outcome }}
             Reload nginx=${{ steps.nginx.outcome }}
             Health check dev. + app.=${{ steps.health.outcome }}
+          # 3533: WHY it is red — the last line the red step printed (its own
+          # echo; these steps tee their output into $RUNNER_TEMP). Three
+          # different, lasting causes (401 expected, /spaces 404, /knoten/ 404)
+          # each stood in the run log and reached no reader: the report said
+          # „not WHY", and every reader closed it as a blip. Only our own
+          # messages stand there — URLs, codes, unit names, no person (R10).
+          AUSGABEN: |
+            Fetch the tested state on the app server=stand
+            Align the signaling state=signaling
+            Reload nginx=nginx
+            Health check dev. + app.=health
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
             echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
@@ -873,13 +902,24 @@ jobs:
           # Der rote Schritt steht dafuer in der Kennung (REPORT_KENNUNG): ein
           # anderer roter Schritt ist ein anderer Fehler und kein „Schon wieder".
           python3 - > /tmp/issue.json <<'PYEOF'
-          import json, os
+          import json, os, re
           schritte = []
           for zeile in (os.environ.get('SCHRITTE') or '').splitlines():
               name, _, zustand = zeile.strip().rpartition('=')
               if name:
                   schritte.append((name, zustand.strip()))
           rot = next((n for n, z in schritte if z == 'failure'), None)
+          ausgaben = dict(z.strip().rpartition('=')[::2] for z in (os.environ.get('AUSGABEN') or '').splitlines() if '=' in z)
+          behauptung = None
+          if rot in ausgaben:
+              try:
+                  with open(os.path.join(os.environ.get('RUNNER_TEMP') or '/tmp', 'deploy-step-%s.out' % ausgaben[rot]), encoding='utf-8', errors='replace') as f:
+                      zeilen = [re.sub(r'\x1b\[[0-9;]*m', '', z).strip() for z in f]
+                  behauptung = next((z for z in reversed(zeilen) if z), None)
+              except OSError:
+                  pass
+          if behauptung:
+              behauptung = behauptung.replace('`', "'")[:240]
           # 2650bz: this run delivers no frontend — live comes from the nightly live.
           lage = ("No frontend is concerned: live and dev come over the new path "
                   "(core.yml, receiver); this run aligns signaling and nginx only.")
@@ -894,19 +934,25 @@ jobs:
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (auto-deploy)\n"
               f"**Job:** `deploy` (the core flow gate before it was green)\n"
-              f"**Red step:** {rot or '(not readable from the run)'}\n\n"
-              f"The deploy failed. {lage}\n\n"
-              f"The red step says WHERE it broke, not WHY. The error message is in the "
-              f"Forgejo run log; if the run cannot be opened, the way leads through the "
-              f"server (card 0.64).\n\n"
-              f"**Steps:**\n{tabelle}\n"
+              f"**Red step:** {rot or '(not readable from the run)'}\n"
+              + (f"**Red assertion:** `{behauptung}`\n\n" if behauptung else "\n")
+              + f"The deploy failed. {lage}\n\n"
+              + ("The red assertion is the last line the red step printed — WHY it broke. "
+                 "Read it before calling the run transient.\n\n"
+                 if behauptung else
+                 "The red step says WHERE it broke, not WHY. The error message is in the "
+                 "Forgejo run log; if the run cannot be opened, the way leads through the "
+                 "server (card 0.64).\n\n")
+              + f"**Steps:**\n{tabelle}\n"
             ),
           }
           print(json.dumps(payload))
           # Die Kennung auf einer eigenen Datei — /tmp/issue.json bleibt genau
           # das, was der Not-Weg darunter an Forgejo schicken darf.
           with open('/tmp/issue-kennung.txt', 'w', encoding='utf-8') as f:
-              f.write(f"deploy: {rot}" if rot else "")
+              # 3533: with its assertion — another assertion of the same step
+              # is another fault, not „Again".
+              f.write((f"deploy: {rot}" + (f" :: {behauptung}" if behauptung else "")) if rot else "")
           PYEOF
           REPORT_KENNUNG=$(cat /tmp/issue-kennung.txt 2>/dev/null || true)
           export REPORT_KENNUNG

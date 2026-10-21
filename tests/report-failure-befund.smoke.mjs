@@ -255,6 +255,31 @@ const LIVE_REGION = (ist, deckel, stumm) => [
   ok(a.falsch === null, 'ein Titel als `id` wird nicht als Kennung genommen');
 }
 
+// ── 10. The deploy job names the assertion of its red step (3533) ─────────
+// Three reports under `deploy: Health check dev. + app.` (runs 7244, 8303,
+// 11942) had three different, lasting causes — each stood in the run log, none
+// in the ticket, and each was closed as a blip. With the line
+// `**Red assertion:**` the finding carries it; without it nothing changes.
+{
+  const kopf = (zeile) => [
+    '**Red step:** Health check dev. + app.',
+    ...(zeile ? [`**Red assertion:** \`${zeile}\``] : []),
+    '',
+    'The deploy failed.',
+  ].join('\n');
+  const k = befund(kopf('Node installer (aregoland.eu/knoten/install) not reachable'));
+  const d = befund(kopf('dev.aregoland.eu expected 401 (basic auth gate), got 200'));
+  const d2 = befund(kopf('dev.aregoland.eu expected 401 (basic auth gate), got 502'));
+  const ohne = befund(kopf(null));
+  ok(k.pruefungen[0]?.pruefung === 'deploy: Health check dev. + app.' && k.pruefungen[0]?.zusicherung === 'Node installer (aregoland.eu/knoten/install) not reachable',
+    'the red step\'s assertion stands in the finding, without backticks');
+  ok(!feld(k).includes('does not say'), 'the field no longer says „the output does not say"');
+  ok(schluessel(k)[0] !== schluessel(d)[0], 'two different assertions of one step count apart');
+  ok(schluessel(d)[0] === schluessel(d2)[0], 'the same assertion with another number counts together');
+  ok(ohne.pruefungen[0]?.zusicherung === null && feld(ohne).includes('does not say'),
+    'without the line it stays the step alone');
+}
+
 if (failed) {
   console.error(`\n${failed} Prüfung(en) rot`);
   process.exit(1);

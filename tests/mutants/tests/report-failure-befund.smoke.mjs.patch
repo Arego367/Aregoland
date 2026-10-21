@@ -1,0 +1,11 @@
+--- a/.forgejo/scripts/report-failure.py
++++ b/.forgejo/scripts/report-failure.py
+@@ -469,7 +469,7 @@
+         m = re.match(r"^\*\*Red step:\*\* (.+)$", z.strip())
+         if m and not m.group(1).startswith("("):
+             return fertig([{"pruefung": "deploy: " + _satz(m.group(1)),
+-                            "zusicherung": _satz(behauptung.strip("`")) if behauptung else None}])
++                            "zusicherung": None}])
+         for muster in GRUND_ZEILE_RES:
+             m = muster.match(z.strip())
+             if m and art:
