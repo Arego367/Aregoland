@@ -1,0 +1,11 @@
+--- a/src/app/lib/founder-acting.ts
++++ b/src/app/lib/founder-acting.ts
+@@ -40,7 +40,7 @@
+  */
+ export function actingDeviceOf(order: readonly string[], me: string, present: ReadonlySet<string>): string | null {
+   if (!order.includes(me)) return null;
+-  for (const id of order) if (id === me || present.has(id)) return id;
++  for (const id of order) return id;
+   return me;
+ }
+ 

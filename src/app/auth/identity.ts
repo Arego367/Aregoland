@@ -2547,6 +2547,39 @@ export function electMainDeviceId(devices: LinkedDevice[]): string | null {
   return best?.deviceId ?? null;
 }
 
+/**
+ * 3510z: the whole election order, not only its winner — every person device
+ * of my cluster, oldest first (the same rule as {@link electMainDeviceId}:
+ * createdAt ASC, deviceId as tiebreak, never a separated or storage device).
+ * When the first one is away the next acts for a house (founder-acting.ts),
+ * and every device computes the same order from the same registry list.
+ */
+export function ownDeviceOrder(devices: LinkedDevice[]): string[] {
+  return devices
+    .filter((d) => !d.isSeparated && !d.isStorageDevice)
+    .sort((a, b) => {
+      const ta = Date.parse(a.createdAt) || 0;
+      const tb = Date.parse(b.createdAt) || 0;
+      return ta !== tb ? ta - tb : (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0);
+    })
+    .map((d) => d.deviceId);
+}
+
+export const OWN_DEVICE_ORDER_KEY = localKey("aregoland_own_device_order", {
+  stays: "cache",
+  why: "Aus der Geräte-Liste berechnete Reihenfolge der eigenen Geräte, jederzeit neu berechenbar.",
+});
+
+/** 3510z: the cached order (oldest first), or `[]` when never computed. */
+export function getOwnDeviceOrder(): string[] {
+  try {
+    const arr = JSON.parse(readLocal(OWN_DEVICE_ORDER_KEY) ?? "[]");
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Frische Registry-Liste → Wahl neu rechnen, cachen und UI benachrichtigen. */
 function recordElectedMainDevice(devices: LinkedDevice[]): void {
   if (!devices.length) return; // Registry nicht erreichbar → Cache behalten
@@ -2585,6 +2618,8 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
   // Kein Personen-Gerät im eigenen Cluster (nur Speicher-Geräte) → nichts zu
   // wählen, der gecachte Wert bleibt stehen.
   if (elected === null) return;
+  // 3510z: the order behind the election, for who acts when the main device is away.
+  writeLocal(OWN_DEVICE_ORDER_KEY, JSON.stringify(own.isSeparated ? [self] : ownDeviceOrder(devices.filter(d => !d.isSeparated))));
   const prev = readLocal(ELECTED_MAIN_DEVICE_KEY);
   if (prev === elected) return;
   writeLocal(ELECTED_MAIN_DEVICE_KEY, elected);

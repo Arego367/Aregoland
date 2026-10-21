@@ -188,9 +188,11 @@ async function startMesh(page: Page, ownId: string, peerId: string): Promise<voi
     const w = window as any;
     w.__frames = []; // { raw, from }
     w.__reachable = [];
+    w.__presence = 0;
     w.__mesh = new DeviceSyncMesh({
       onFrame: (raw: string, from: string) => w.__frames.push({ raw, from }),
       onPeerReachable: (pid: string) => w.__reachable.push(pid),
+      onPresenceChange: () => { w.__presence++; },
     });
     w.__mesh.start('smoke-channel-740', ownId);
     await w.__mesh.setPeers([peerId]);
@@ -381,6 +383,27 @@ test.describe('DeviceSyncMesh über die gemeinsame Leitung (740)', () => {
    * Raum stand, weiß es nicht, und ein Rahmen in einen Raum, in dem niemand steht,
    * verwirft der Server still.
    */
+  // 3510z: which of the founder's devices acts for a house hangs on who of the
+  // own devices is THERE — `presentPeerIds()` and the `onPresenceChange` call.
+  // A sibling that goes away must leave the list, and say so, or the next
+  // device would never take the duties over.
+  test('3510z: presence of the own sibling — there, then gone, each time told', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const A = await createDevice(browser);
+    const B = await createDevice(browser);
+    await linkDevice(A.page);
+    await linkDevice(B.page);
+    await startMesh(A.page, A.deviceId, B.deviceId);
+    await startMesh(B.page, B.deviceId, A.deviceId);
+    expect(await waitFor(B.page, `(window).__mesh.presentPeerIds().includes(${JSON.stringify(A.deviceId)})`)).toBe(true);
+    const seen = await B.page.evaluate(() => (window as any).__presence as number);
+    expect(seen).toBeGreaterThan(0);
+    await A.ctx.close();
+    expect(await waitFor(B.page, '(window).__mesh.presentPeerIds().length === 0', 30_000)).toBe(true);
+    expect(await B.page.evaluate(() => (window as any).__presence as number)).toBeGreaterThan(seen);
+    await B.ctx.close();
+  });
+
   test('ein Offer ohne Antwort blockiert den Link nicht für immer', async ({ browser }) => {
     test.setTimeout(150_000);
     let A = await createDevice(browser);

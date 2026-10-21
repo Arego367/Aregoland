@@ -313,6 +313,9 @@ export const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices",
  * geteilten Aufgabe (`dispatchInviteRemovalMessages` in tasks.ts). Best-effort:
  * frisch gekoppelte Geräte tauchen erst nach dem nächsten Registry-Seed auf.
  */
+/** 3510z: fires when one of my own devices comes or goes (device-sync mesh). */
+export const OWN_DEVICES_PRESENT_EVENT = "aregoland-own-devices-present";
+
 export function loadOwnLinkedDeviceIds(): string[] {
   try {
     const arr = JSON.parse(readLocal(KNOWN_DEVICES_KEY) ?? "[]");
@@ -802,6 +805,10 @@ class DeviceSyncManager {
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.handleIncomingFrame(raw, fromPeer); },
       onPeerReachable: (peerId) => this.onPeerReachable(peerId),
+      // 3510z: which own devices are there decides which one acts for a house.
+      onPresenceChange: () => {
+        try { window.dispatchEvent(new CustomEvent(OWN_DEVICES_PRESENT_EVENT)); } catch { /* SSR/tests */ }
+      },
     });
     this.mesh.start(channelId, this.ownDeviceId);
     this.wireLifecycle();
@@ -817,6 +824,11 @@ class DeviceSyncManager {
     // 662p: Besteht ein persistierter Abgleich-Ausfall aus früheren Sitzungen,
     // einmal pro Sitzung daran erinnern — kein stiller Dauer-Ausfall.
     if (loadSyncDecryptFailure()) maybeShowSyncBrokenToast();
+  }
+
+  /** 3510z: my own devices that are there right now (mesh presence), without this one. */
+  presentOwnDeviceIds(): string[] {
+    return this.mesh?.presentPeerIds() ?? [];
   }
 
   /** 577l: das Mesh auf den aktuellen Stand der bekannten eigenen Geräte bringen. */

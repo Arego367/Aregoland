@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync-mesh.ts
++++ b/src/app/lib/device-sync-mesh.ts
+@@ -214,7 +214,7 @@
+   private setPresent(link: PeerLink, present: boolean): void {
+     if (link.peerPresent === present) return;
+     link.peerPresent = present;
+-    try { this.cb.onPresenceChange?.(); } catch { /* a listener must not break the line */ }
++    // mutant: nobody is told
+   }
+ 
+   /** IDs aller gerade erreichbaren Peers (direkter Kanal ODER Notweg) — 607g. */

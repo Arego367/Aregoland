@@ -133,6 +133,9 @@ export interface DeviceSyncMeshCallbacks {
    *  ging auf, ODER er fiel auf den Live-Notweg zurück (online, aber direkt
    *  unerreichbar). In beiden Fällen: Outbox nachreichen + Snapshot anfordern. */
   onPeerReachable: (peerId: string) => void;
+  /** 3510z: a peer came into or left its pair room — who of my own devices is
+   *  there now changed ({@link DeviceSyncMesh.presentPeerIds}). */
+  onPresenceChange?: () => void;
 }
 
 export class DeviceSyncMesh {
@@ -194,6 +197,24 @@ export class DeviceSyncMesh {
     let n = 0;
     for (const link of this.links.values()) if (this.linkReachable(link)) n++;
     return n;
+  }
+
+  /**
+   * 3510z: IDs of my own devices that are there right now — in the pair room or
+   * reachable. Wider than {@link reachablePeerIds}: a sibling whose direct line
+   * is still being built is already online, and it is online that decides which
+   * device acts for a house (founder-acting.ts).
+   */
+  presentPeerIds(): string[] {
+    const ids: string[] = [];
+    for (const [peerId, link] of this.links) if (link.peerPresent || this.linkReachable(link)) ids.push(peerId);
+    return ids;
+  }
+
+  private setPresent(link: PeerLink, present: boolean): void {
+    if (link.peerPresent === present) return;
+    link.peerPresent = present;
+    try { this.cb.onPresenceChange?.(); } catch { /* a listener must not break the line */ }
   }
 
   /** IDs aller gerade erreichbaren Peers (direkter Kanal ODER Notweg) — 607g. */
@@ -474,7 +495,7 @@ export class DeviceSyncMesh {
       onLineDown: () => {
         if (link.destroyed) return;
         this.teardownPeer(link);
-        link.peerPresent = false;
+        this.setPresent(link, false);
         link.attempts = 0;
         link.state = "offline";
         this.clearRetry(link);
@@ -492,7 +513,7 @@ export class DeviceSyncMesh {
       },
       onPeerLeft: () => {
         if (link.destroyed) return;
-        link.peerPresent = false;
+        this.setPresent(link, false);
         link.attempts = 0;
         this.teardownPeer(link);
         link.state = "offline";
@@ -534,7 +555,7 @@ export class DeviceSyncMesh {
           `peer=${diagShortId(link.peerId)} grund=${reason}`,
         );
         this.teardownPeer(link);
-        link.peerPresent = false;
+        this.setPresent(link, false);
         link.state = "offline";
         this.clearRetry(link);
       },
@@ -561,7 +582,7 @@ export class DeviceSyncMesh {
     if (parsed.type === "offer") {
       // Offer empfangen → als Responder beantworten (auch falls wir uns selbst für
       // den Initiator hielten — letzter Offer gewinnt, kein Deadlock).
-      link.peerPresent = true;
+      this.setPresent(link, true);
       await this.startWebRTC(link, false, parsed);
       return;
     }
@@ -732,7 +753,7 @@ export class DeviceSyncMesh {
 
   /** Peer ist (wieder) im Paar-Raum anwesend → direkten Aufbau anstoßen. */
   private onPeerPresent(link: PeerLink): void {
-    link.peerPresent = true;
+    this.setPresent(link, true);
     if (link.state === "connected") return;
     if (link.state !== "relay") link.state = "connecting";
     this.attemptDirect(link);
@@ -829,7 +850,7 @@ export class DeviceSyncMesh {
     this.clearRetry(link);
     this.teardownPeer(link);
     if (link.roomId) this.mux.leaveRoom(link.roomId);
-    link.peerPresent = false;
+    this.setPresent(link, false);
     link.state = "offline";
   }
 
