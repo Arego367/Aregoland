@@ -436,6 +436,125 @@ test('3510ae: the founder\'s first device off — the second admits a member, wh
 });
 
 /**
+ * 3510bh/3510cg: a run brings its own approval key pair for founder seat
+ * moves (see `testApproval`), and drops it afterwards.
+ */
+async function withTestApproval(run: () => Promise<void>): Promise<void> {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  testApproval = {
+    pkcs8: Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64'),
+    x: String(pub.x), y: String(pub.y),
+  };
+  try {
+    await run();
+  } finally {
+    testApproval = null;
+  }
+}
+
+type MitMitglied = { a: Geraet; b: Geraet; c: Geraet; aId: string; bId: string; cId: string; spaceId: string };
+
+/**
+ * 3510bh/3510cg: A founds on an account with B linked, C joins through A; B
+ * knows C and C holds B's bundle — the state before the phone is removed.
+ */
+async function gruenderMitMitglied(browser: Browser): Promise<MitMitglied> {
+  const { a, b } = await kontoMitHaus(browser);
+  await koppeln(a, b);
+  const c = await neuesGeraet(browser, 'C');
+  await kontoAnlegen(c);
+  const idOf = (g: Geraet) => g.page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId as string);
+  const [aId, bId, cId] = [await idOf(a), await idOf(b), await idOf(c)];
+  await serverMitStufen([aId, bId, cId]);
+  for (const g of [a, b, c]) await adultAtServer(g);
+  const spaceId = await hausAnlegen(a);
+  const anchored = await a.page.evaluate(async (id) => {
+    const { initSpaceSubscription } = await import('/src/app/lib/spaces-api.ts');
+    const { tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const me = loadIdentity()!;
+    return (await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus')).ok;
+  }, spaceId);
+  expect(anchored, 'house anchored by A').toBe(true);
+  await a.page.evaluate(async (id) => {
+    const m = await import('/src/app/lib/space-member-devices-sync.ts');
+    await m.reconcileOwnMemberDevicesForSpace(id);
+  }, spaceId);
+  await hausKommtAn(b, spaceId);
+  await expect.poll(() => b.page.evaluate((id) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    const me = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId;
+    return !!sp?.members?.find((m: any) => m.deviceId === sp.founderId)?.memberDevices?.devices?.some((d: any) => d.deviceId === me);
+  }, spaceId), { message: 'B in the founder entry on B', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+
+  // C joins through A.
+  await c.page.reload();
+  await c.page.waitForFunction(() => !!localStorage.getItem('aregoland_eudi_hash'), undefined, { timeout: 30_000 });
+  await expect.poll(() => c.page.evaluate(async () => !!(await import('/src/app/auth/session-token.ts')).getSessionToken()), { timeout: 30_000 }).toBe(true);
+  const asked = await c.page.evaluate(async ({ id, founderId }) => {
+    const { sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const me = loadIdentity()!;
+    const r = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: id, spaceName: 'P43 Haus', founderId, user_name: 'C', name_kind: 'displayName' });
+    return r.ok ? 'ok' : r.reason;
+  }, { id: spaceId, founderId: aId });
+  expect(asked).toBe('ok');
+  const approvedByA = await a.page.evaluate(async ({ id, cId }) => {
+    const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
+    const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
+    const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
+    const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
+    const me = loadIdentity()!;
+    for (let i = 0; i < 40; i++) {
+      const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
+      const row = rows?.find((r: any) => r.user_id === cId && r.space_id === id && r.status === 'pending');
+      if (row) return approveJoinRequestFromStore(me, row);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return false;
+  }, { id: spaceId, cId });
+  expect(approvedByA, 'A admits C').toBe(true);
+  await hausKommtAn(c, spaceId);
+
+  // B holds the roster with C before A goes (the sibling sync, 1221).
+  await expect.poll(() => b.page.evaluate(({ id, cId }) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    return !!sp?.members?.some((m: any) => m.deviceId === cId);
+  }, { id: spaceId, cId }), { message: 'B knows C', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+  // C holds B's bundle out of the founder entry (3510bh), so B's first
+  // message to C opens.
+  await expect.poll(() => c.page.evaluate(({ id, aId, bId }) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    return !!sp?.members?.find((m: any) => m.deviceId === aId)?.deviceBundles?.[bId];
+  }, { id: spaceId, aId, bId }), { message: "C holds B's bundle", timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+  return { a, b, c, aId, bId, cId, spaceId };
+}
+
+/**
+ * On B, as its device screen does before it removes A: the seat moves
+ * (`moveFounderSeatsFrom`), A is unlinked and the account key turns over.
+ */
+async function telefonEntfernen(b: Geraet, aId: string): Promise<void> {
+  const moved = await b.page.evaluate(async (aId) => {
+    const { moveFounderSeatsFrom } = await import('/src/app/lib/space-member-continue.ts');
+    return moveFounderSeatsFrom(aId);
+  }, aId);
+  expect(moved, 'the seat moves to B').toEqual({ ok: true, failed: [], unreachable: [] });
+  // Removing a device of the account takes a confirmed device (593a).
+  const confirmed = await b.page.evaluate(async () => (await import('/src/app/auth/device-trust.ts')).confirmThisDeviceWithLocalProof());
+  expect(confirmed, 'B confirmed with EUDI').toEqual({ ok: true });
+  await b.page.evaluate(async (aId) => {
+    const { unlinkDevice } = await import('/src/app/auth/identity.ts');
+    const remaining = await unlinkDevice(aId);
+    const { beginAccountSecretRotation } = await import('/src/app/auth/account-secret-rotation.ts');
+    await beginAccountSecretRotation(remaining.filter((d: any) => !d.isSeparated && d.deviceId !== aId).map((d: any) => d.deviceId));
+  }, aId);
+}
+
+const founderOn = (g: Geraet, spaceId: string) => g.page.evaluate((id) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.founderId as string | undefined, spaceId);
+
+/**
  * 3510bh — the founding phone is removed from the account; the house moves to
  * the second device and every member follows (Aras 3510bf: „Haus soll an
  * Konto gebunden sein, nicht an einem Gerät").
@@ -448,100 +567,12 @@ test('3510ae: the founder\'s first device off — the second admits a member, wh
  */
 test('3510bh: the founding phone removed — the house moves to the second device, the member follows', async ({ browser }) => {
   test.setTimeout(600_000);
-  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
-  testApproval = {
-    pkcs8: Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64'),
-    x: String(pub.x), y: String(pub.y),
-  };
-  try {
-    const { a, b } = await kontoMitHaus(browser);
-    await koppeln(a, b);
-    const c = await neuesGeraet(browser, 'C');
-    await kontoAnlegen(c);
-    const idOf = (g: Geraet) => g.page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId as string);
-    const [aId, bId, cId] = [await idOf(a), await idOf(b), await idOf(c)];
-    await serverMitStufen([aId, bId, cId]);
-    for (const g of [a, b, c]) await adultAtServer(g);
-    const spaceId = await hausAnlegen(a);
-    const anchored = await a.page.evaluate(async (id) => {
-      const { initSpaceSubscription } = await import('/src/app/lib/spaces-api.ts');
-      const { tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
-      const { loadIdentity } = await import('/src/app/auth/identity.ts');
-      const me = loadIdentity()!;
-      return (await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus')).ok;
-    }, spaceId);
-    expect(anchored, 'house anchored by A').toBe(true);
-    await a.page.evaluate(async (id) => {
-      const m = await import('/src/app/lib/space-member-devices-sync.ts');
-      await m.reconcileOwnMemberDevicesForSpace(id);
-    }, spaceId);
-    await hausKommtAn(b, spaceId);
-    await expect.poll(() => b.page.evaluate((id) => {
-      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
-      const me = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId;
-      return !!sp?.members?.find((m: any) => m.deviceId === sp.founderId)?.memberDevices?.devices?.some((d: any) => d.deviceId === me);
-    }, spaceId), { message: 'B in the founder entry on B', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
-
-    // C joins through A.
-    await c.page.reload();
-    await c.page.waitForFunction(() => !!localStorage.getItem('aregoland_eudi_hash'), undefined, { timeout: 30_000 });
-    await expect.poll(() => c.page.evaluate(async () => !!(await import('/src/app/auth/session-token.ts')).getSessionToken()), { timeout: 30_000 }).toBe(true);
-    const asked = await c.page.evaluate(async ({ id, founderId }) => {
-      const { sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
-      const { loadIdentity } = await import('/src/app/auth/identity.ts');
-      const me = loadIdentity()!;
-      const r = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: id, spaceName: 'P43 Haus', founderId, user_name: 'C', name_kind: 'displayName' });
-      return r.ok ? 'ok' : r.reason;
-    }, { id: spaceId, founderId: aId });
-    expect(asked).toBe('ok');
-    const approvedByA = await a.page.evaluate(async ({ id, cId }) => {
-      const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
-      const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
-      const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
-      const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
-      const me = loadIdentity()!;
-      for (let i = 0; i < 40; i++) {
-        const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
-        const row = rows?.find((r: any) => r.user_id === cId && r.space_id === id && r.status === 'pending');
-        if (row) return approveJoinRequestFromStore(me, row);
-        await new Promise((r) => setTimeout(r, 500));
-      }
-      return false;
-    }, { id: spaceId, cId });
-    expect(approvedByA, 'A admits C').toBe(true);
-    await hausKommtAn(c, spaceId);
-
-    // B holds the roster with C before A goes (the sibling sync, 1221).
-    await expect.poll(() => b.page.evaluate(({ id, cId }) => {
-      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
-      return !!sp?.members?.some((m: any) => m.deviceId === cId);
-    }, { id: spaceId, cId }), { message: 'B knows C', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
-    // C holds B's bundle out of the founder entry (3510bh), so B's first
-    // message to C opens.
-    await expect.poll(() => c.page.evaluate(({ id, aId, bId }) => {
-      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
-      return !!sp?.members?.find((m: any) => m.deviceId === aId)?.deviceBundles?.[bId];
-    }, { id: spaceId, aId, bId }), { message: "C holds B's bundle", timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
-    // On B: the seat moves, then A is removed and the account key turns over.
-    const moved = await b.page.evaluate(async (aId) => {
-      const { moveFounderSeatsFrom } = await import('/src/app/lib/space-member-continue.ts');
-      return moveFounderSeatsFrom(aId);
-    }, aId);
-    expect(moved, 'the seat moves to B').toEqual({ ok: true, failed: [], unreachable: [] });
-    // Removing a device of the account takes a confirmed device (593a).
-    const confirmed = await b.page.evaluate(async () => (await import('/src/app/auth/device-trust.ts')).confirmThisDeviceWithLocalProof());
-    expect(confirmed, 'B confirmed with EUDI').toEqual({ ok: true });
-    await b.page.evaluate(async (aId) => {
-      const { unlinkDevice } = await import('/src/app/auth/identity.ts');
-      const remaining = await unlinkDevice(aId);
-      const { beginAccountSecretRotation } = await import('/src/app/auth/account-secret-rotation.ts');
-      await beginAccountSecretRotation(remaining.filter((d: any) => !d.isSeparated && d.deviceId !== aId).map((d: any) => d.deviceId));
-    }, aId);
+  await withTestApproval(async () => {
+    const { a, b, c, aId, bId, cId, spaceId } = await gruenderMitMitglied(browser);
+    await telefonEntfernen(b, aId);
     await a.ctx.close();
 
-    const founderOn = (g: Geraet) => g.page.evaluate((id) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.founderId as string | undefined, spaceId);
-    expect(await founderOn(b), 'B is the founder in its own house').toBe(bId);
+    expect(await founderOn(b, spaceId), 'B is the founder in its own house').toBe(bId);
     const published = await b.page.evaluate(async (id) => {
       const { publishFounderAcls } = await import('/src/app/lib/space-acl.ts');
       const { loadIdentity } = await import('/src/app/auth/identity.ts');
@@ -549,13 +580,129 @@ test('3510bh: the founding phone removed — the house moves to the second devic
       return publishFounderAcls(sp, loadIdentity()!);
     }, spaceId);
     expect(published, 'B publishes the lists as the founder').toBe(true);
-    await expect.poll(() => founderOn(c), { message: 'C follows the hand-over', timeout: ARRIVAL_MS * 2, intervals: [1000] }).toBe(bId);
+    await expect.poll(() => founderOn(c, spaceId), { message: 'C follows the hand-over', timeout: ARRIVAL_MS * 2, intervals: [1000] }).toBe(bId);
     const cStillMember = await c.page.evaluate(({ id, cId }) => {
       const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
       return !!sp?.members?.some((m: any) => m.deviceId === cId);
     }, { id: spaceId, cId });
     expect(cStillMember, 'C is still a member — nothing to do for C').toBe(true);
-  } finally {
-    testApproval = null;
-  }
+  });
+});
+
+/**
+ * 3510cg — after the phone is removed and the account key turned over
+ * (Aras 3510bf: „die Schlüssel rotieren, damit kein alter mehr funktioniert"):
+ *
+ *   * B, now the founder, signs the house's FSK grant with the NEW key on its
+ *     house screen (the founder duty, 3510cd), and C takes it;
+ *   * the phone still holds the OLD key K1 — and B's old certificate for it
+ *     stood in the founder's device list, so it can sign „as B". Such a grant
+ *     (the house opened to every age) checks out cryptographically, and C's
+ *     receive gate refuses it all the same (3510ce);
+ *   * B's and C's channel keys were held by the phone; both rotate, and the
+ *     phone — still online — gets neither new key (3510cf).
+ *
+ * COUNTER-CHECKS (measured 21.10): the retired-key gate in
+ * `resolveIncomingSpaceFskGrant` off → „C's gate refuses it" red; the
+ * holder-left rule in `sender-key-distribution.ts` off (mutant of
+ * `tests/sender-key-reader-left.smoke.mjs`) → „C's channel key rotates away
+ * from the phone" red — B rotates through the seat move anyway, C did not.
+ */
+test('3510cg: the phone removed — members take the new key, refuse the old one, and the phone reads nothing new', async ({ browser }) => {
+  test.setTimeout(700_000);
+  await withTestApproval(async () => {
+    const { a, b, c, aId, bId, cId, spaceId } = await gruenderMitMitglied(browser);
+    const channelId = `${spaceId}-global`;
+
+    // B and C send their channel keys as opening the channel does; the phone gets both.
+    for (const g of [b, c]) {
+      await g.page.evaluate(async ({ id, ch }) => {
+        const { reconcileSpaceSenderKeys } = await import('/src/app/lib/sender-key-distribution.ts');
+        const { loadIdentity } = await import('/src/app/auth/identity.ts');
+        const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+        await reconcileSpaceSenderKeys({
+          myDeviceId: loadIdentity()!.deviceId, spaceId: id,
+          channels: sp.channels.filter((x: any) => x.id === ch), members: sp.members,
+        });
+      }, { id: spaceId, ch: channelId });
+    }
+    const ownKey = (g: Geraet) => g.page.evaluate(async (ch) => {
+      const { loadOwnSenderKey } = await import('/src/app/lib/sender-keys.ts');
+      return loadOwnSenderKey(ch);
+    }, channelId);
+    const heldByA = (from: string) => a.page.evaluate(async ({ from, ch }) => {
+      const { loadReceivedSenderKey } = await import('/src/app/lib/sender-keys.ts');
+      return loadReceivedSenderKey(from, ch)?.keyBase64 ?? null;
+    }, { from, ch: channelId });
+    const keyB0 = (await ownKey(b))!.keyBase64;
+    const keyC0 = (await ownKey(c))!.keyBase64;
+    await expect.poll(() => heldByA(bId), { message: "the phone holds B's channel key", timeout: ARRIVAL_MS, intervals: [500] }).toBe(keyB0);
+    await expect.poll(() => heldByA(cId), { message: "the phone holds C's channel key", timeout: ARRIVAL_MS, intervals: [500] }).toBe(keyC0);
+
+    // What the phone keeps for later: the old account key K1, and B's old
+    // certificate for K1 out of the founder's device list (public to every member).
+    const k1 = await a.page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_account_key') ?? 'null'));
+    const bOld = await c.page.evaluate(({ id, aId, bId }) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return sp?.members?.find((m: any) => m.deviceId === aId)?.memberDevices?.devices?.find((d: any) => d.deviceId === bId) ?? null;
+    }, { id: spaceId, aId, bId });
+    expect(k1?.privateKeyJwk && bOld?.publicKeyJwk && bOld?.accountKeyCert, "K1 and B's old certificate").toBeTruthy();
+
+    await telefonEntfernen(b, aId);
+    await expect.poll(() => founderOn(c, spaceId), { message: 'C follows the hand-over', timeout: ARRIVAL_MS * 2, intervals: [1000] }).toBe(bId);
+    await expect.poll(() => c.page.evaluate(async (jwk) => (await import('/src/app/lib/account-key-lineage.ts')).isAccountKeyRetired(jwk), k1.publicKeyJwk),
+      { message: 'C knows K1 is retired', timeout: ARRIVAL_MS * 2, intervals: [1000] }).toBe(true);
+
+    // 1. B's house screen signs the FSK grant with the new key; C takes it.
+    await b.page.reload();
+    await b.page.getByText('Haus', { exact: true }).click();
+    const grantOn = (g: Geraet) => g.page.evaluate((id) => (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id)?.fskGrant ?? null, spaceId);
+    // The seat move signed one already — still with K1, before the key turned
+    // over; the duty signs it anew with the new key.
+    await expect.poll(async () => {
+      const g = await grantOn(b);
+      return g?.founder_id === bId && g.founder_account_key_jwk?.x !== k1.publicKeyJwk.x;
+    }, { message: 'B signs the FSK grant as the founder with the new key', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+    const bGrant = await grantOn(b);
+    await b.page.evaluate(async ({ id, cId }) => {
+      const { sendSpaceSyncTo } = await import('/src/app/lib/space-sync-send.ts');
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      await sendSpaceSyncTo(cId, sp);
+    }, { id: spaceId, cId });
+    await expect.poll(async () => (await grantOn(c))?.issued_at, { message: "C takes B's grant", timeout: ARRIVAL_MS, intervals: [500] }).toBe(bGrant.issued_at);
+
+    // 2. The phone signs „as B" with K1: the house opened to every age.
+    const verdict = await c.page.evaluate(async ({ id, bId, k1, bOld }) => {
+      const { signData } = await import('/src/app/auth/crypto.ts');
+      const fsk = await import('/src/app/lib/space-fsk-grant.ts');
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      const base = { space_id: id, founder_id: bId, issued_at: Date.now(), levels: [0, 6, 12, 16, 18] };
+      const forged = {
+        v: 1, ...base,
+        founder_identity_public_key_jwk: bOld.publicKeyJwk,
+        founder_account_key_jwk: k1.publicKeyJwk,
+        founder_account_key_cert: bOld.accountKeyCert,
+        account_signature: await signData({ keyType: 'jwk', privateKeyJwk: k1.privateKeyJwk } as any, fsk.spaceFskCanonical(base)),
+      };
+      const chainHolds = await fsk.verifySpaceFskGrant(forged as any, { spaceId: id, founderId: bId });
+      const res = await fsk.resolveIncomingSpaceFskGrant({ spaceId: id, founderId: bId, localGrant: sp.fskGrant, incomingGrant: forged as any });
+      return { chainHolds, via: res.via, kept: res.fskGrant?.issued_at === sp.fskGrant?.issued_at };
+    }, { id: spaceId, bId, k1, bOld });
+    expect(verdict.chainHolds, 'the forgery checks out cryptographically').toBe(true);
+    expect(verdict.via, "C's gate refuses it").toBe('local');
+    expect(verdict.kept, "C keeps B's grant").toBe(true);
+
+    // 3. The channel keys the phone held rotate on B and C; the phone, still
+    //    online, gets neither new key.
+    for (const [g, k0] of [[b, keyB0], [c, keyC0]] as const) {
+      await expect.poll(async () => {
+        const k = await ownKey(g);
+        return !!k && k.keyBase64 !== k0 && !(k.sharedWith ?? []).includes(aId);
+      }, { message: `${g.name}'s channel key rotates away from the phone`, timeout: ARRIVAL_MS * 2, intervals: [1000] }).toBe(true);
+    }
+    await a.page.waitForTimeout(5_000);
+    expect(await heldByA(bId), "the phone still holds only B's old key").toBe(keyB0);
+    expect(await heldByA(cId), "the phone still holds only C's old key").toBe(keyC0);
+    await a.ctx.close();
+  });
 });
