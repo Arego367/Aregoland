@@ -1,0 +1,11 @@
+--- a/src/app/lib/founder-record-currency.ts
++++ b/src/app/lib/founder-record-currency.ts
+@@ -30,7 +30,7 @@
+   const jwk = record?.founder_account_key_jwk;
+   if (!jwk) return false;
+   try {
+-    return await isAccountKeyRetired(jwk);
++    return false && await isAccountKeyRetired(jwk);
+   } catch {
+     return false;
+   }

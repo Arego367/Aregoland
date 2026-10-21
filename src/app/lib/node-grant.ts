@@ -228,6 +228,8 @@ export function nodeWantsGrant(node: Pick<SpaceNode, "status" | "kind" | "scoped
 export function nodeGrantsToSign(
   space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] },
   nodes: readonly Pick<SpaceNode, "id" | "status" | "kind" | "scoped_rooms" | "public_key">[],
+  /** 3510cd: nodes whose grant was signed with an account key since retired — signed anew. */
+  retiredGrantNodeIds: ReadonlySet<string> = new Set(),
 ): { nodeId: string; nodeKeyJwk: NodeGrant["node_key_jwk"]; active: boolean; previousIssuedAt?: number }[] {
   const out: { nodeId: string; nodeKeyJwk: NodeGrant["node_key_jwk"]; active: boolean; previousIssuedAt?: number }[] = [];
   const current = combineNodeGrants(space.nodeGrants ?? [], [], space.id);
@@ -240,7 +242,8 @@ export function nodeGrantsToSign(
     if (!key) continue;
     wanted.add(n.id);
     const g = byNode.get(n.id);
-    const holds = !!g && g.active && g.founder_id === space.founderId && g.node_key_jwk.x === key.x && g.node_key_jwk.y === key.y;
+    const holds = !!g && g.active && g.founder_id === space.founderId && g.node_key_jwk.x === key.x && g.node_key_jwk.y === key.y
+      && !retiredGrantNodeIds.has(n.id);
     if (!holds) out.push({ nodeId: n.id, nodeKeyJwk: key, active: true, previousIssuedAt: g?.issued_at });
   }
   for (const g of current) {

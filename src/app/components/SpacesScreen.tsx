@@ -108,6 +108,9 @@ import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, ty
 import { listSpaceNodes, readSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { redeemNodePairCode, sendNodePairAnchor, waitForPairedNode, type NodePairInfo } from "@/app/lib/node-pairing";
 import { maintainNodeGrants } from "@/app/lib/node-grant-duty";
+import { signedWithRetiredKey, retiredKeyRecords } from "@/app/lib/founder-record-currency";
+import { resignFounderRecordsElsewhere } from "@/app/lib/founder-record-resign";
+import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage";
 import { activeNodeGrant, nodeWantsGrant } from "@/app/lib/node-grant";
 import { generateCodeA } from "@/app/lib/nest-pairing";
 import { sendPendingContinuation } from "@/app/lib/space-member-continue";
@@ -891,6 +894,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 3510ab: moves when the device acting for the founder may have changed —
   // the founder duties below run again then (`actsForFounder`).
   const founderActingTick = useFounderActingTick();
+  // 3510cd: bumps when the account-key lineage changes — the founder duties
+  // then re-sign every record still carrying a retired key.
+  const [lineageTick, setLineageTick] = useState(0);
+  const lineageTickSeen = useRef(0);
+  useEffect(() => {
+    const bump = () => setLineageTick(n => n + 1);
+    window.addEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, bump);
+  }, []);
   // 223b: FSK live halten — saveFsk feuert `aregoland-fsk-updated`. Sonst bleiben
   // Erstellen-Gate (canCreateSpace) und Raum-FSK-Filter (passesFsk) auf dem
   // Mount-Wert hängen, bis die Ansicht neu lädt.
@@ -4189,10 +4201,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
-    const missing = (sp.members ?? []).filter(m =>
-      m.deviceId !== sp.founderId && !m.roleGrant &&
-      memberRoleList(m).some(r => r !== "guest" && r !== "founder"),
-    );
+    // 3510cd: also a grant by a former founder, or one still signed with an
+    // account key since retired — the same roles, signed anew.
+    const missing: typeof sp.members = [];
+    for (const m of sp.members ?? []) {
+      if (m.deviceId === sp.founderId || !memberRoleList(m).some(r => r !== "guest" && r !== "founder")) continue;
+      if (!m.roleGrant || m.roleGrant.founder_id !== sp.founderId || await signedWithRetiredKey(m.roleGrant)) missing.push(m);
+    }
     if (missing.length === 0) return;
     const grants = new Map<string, NonNullable<Awaited<ReturnType<typeof createRoleGrant>>>>();
     for (const m of missing) {
@@ -4205,8 +4220,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const after = loadSpaces();
     const idx = after.findIndex(s => s.id === spaceId);
     if (idx < 0 || !isFounderDevice(after[idx], identity)) return; // 3510aw
+    const before = new Map(missing.map(m => [m.deviceId, m.roleGrant]));
     after[idx] = { ...after[idx], members: after[idx].members.map(m =>
-      (grants.has(m.deviceId) && !m.roleGrant) ? { ...m, roleGrant: grants.get(m.deviceId) } : m) };
+      (grants.has(m.deviceId) && m.roleGrant === before.get(m.deviceId)) ? { ...m, roleGrant: grants.get(m.deviceId) } : m) };
     saveSpaces(after);
     setSpaces(after);
   };
@@ -4243,7 +4259,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // bliebe ein frisch ernannter/entfallener Verwalter bis zum Tageswechsel
     // ohne bzw. mit zu weiter Vollmacht.
     const manageSig = [...((loadDelegationPolicy(sp.id)?.issuedDeviceIds) ?? [])].sort().join(',');
-    const runSig = `${Math.floor(Date.now() / 86_400_000)}|${entitledSig}|${delSig}|${manageSig}`;
+    // 3510cd: active delegations still signed with an account key since retired.
+    const retiredDelegations = (await retiredKeyRecords(sp.roleDelegations ?? []))
+      .filter(d => (d.capabilities?.length ?? 0) > 0);
+    const runSig = `${Math.floor(Date.now() / 86_400_000)}|${entitledSig}|${delSig}|${manageSig}|r${retiredDelegations.length}`;
     if (delegationRunSigRef.current.get(spaceId) === runSig) return;
     // Nur GÜLTIGE (gegen mich als Gründer signierte) Vollmachten als Ist-Stand —
     // sonst könnte ein manipulierter Sync die Planung mit Fantasie-Einträgen
@@ -4273,7 +4292,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Bremse wird bewusst NUR hier gesetzt (nicht schon oben): scheitert der Lauf
     // am fehlenden Konto-Zertifikat, bleibt sie ungesetzt, damit der nächste Lauf
     // es sofort erneut versucht (statt bis zum Tageswechsel zu warten).
-    if (plan.issue.length === 0 && plan.revoke.length === 0) {
+    // 3510cd: an active delegation on a retired key, not already in the plan,
+    // is signed anew with the same rights.
+    const resign = retiredDelegations.filter(d =>
+      !plan.issue.includes(d.delegate_device_id) && !plan.revoke.includes(d.delegate_device_id)
+      && current.some(c => c.delegate_device_id === d.delegate_device_id && c.issued_at === d.issued_at));
+    if (plan.issue.length === 0 && plan.revoke.length === 0 && resign.length === 0) {
       delegationRunSigRef.current.set(spaceId, runSig);
       return;
     }
@@ -4285,6 +4309,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const d = await createRoleDelegation({
         spaceId: sp.id, delegateDeviceId: id,
         capabilities: plan.capabilities[id], allowTouch: false,
+      });
+      if (d) fresh.push(d);
+    }
+    for (const d0 of resign) {
+      const d = await createRoleDelegation({
+        spaceId: sp.id, delegateDeviceId: d0.delegate_device_id,
+        capabilities: d0.capabilities, allowTouch: false,
       });
       if (d) fresh.push(d);
     }
@@ -4348,7 +4379,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
-    if (roleMatrixIsCurrent(sp)) return;
+    // 3510cd: …and anew when it still carries an account key since retired.
+    if (roleMatrixIsCurrent(sp) && !(await signedWithRetiredKey(sp.roleMatrix))) return;
     const grant = await signSpaceRoleMatrix(sp, { allowTouch: false });
     if (!grant) return;   // kein Zertifikat → beim nächsten Lauf erneut
     // Frisch re-lesen (der Stand kann sich seit dem Signieren geändert haben) und
@@ -4394,7 +4426,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Ohne Kennung gibt es nichts zu beglaubigen — der Anker holt sie beim
     // nächsten Mount nach.
     if (!sp.alId) return;
-    if (spaceAlIdGrantIsCurrent(sp)) return;
+    // 3510cd: …and anew when it still carries an account key since retired.
+    if (spaceAlIdGrantIsCurrent(sp) && !(await signedWithRetiredKey(sp.alIdGrant))) return;
     const grant = await createSpaceAlIdGrant({
       spaceId: sp.id,
       alId: sp.alId,
@@ -4442,7 +4475,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || !isFounderDevice(sp, identity)) return; // 3510aw: any founder device signs as the founder
-    if (spaceFskGrantIsCurrent(sp)) return;
+    // 3510cd: …and anew when it still carries an account key since retired.
+    if (spaceFskGrantIsCurrent(sp) && !(await signedWithRetiredKey(sp.fskGrant))) return;
     const grant = await createSpaceFskGrant({
       spaceId: sp.id,
       // `grantableFskLevels` statt `spaceFskLevels`: dieselbe Ableitung, aber
@@ -4491,7 +4525,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void maintainSpaceFskGrant(sp.id);
       }
     }
-  }, [spaces, pageIdentity, meIn, founderActingTick]);
+  }, [spaces, pageIdentity, meIn, founderActingTick, lineageTick]);
+
+  // 3510cd: after the account key turned over (a lineage change), the
+  // founder records outside the house state are signed anew at once — room
+  // rights, folder share policies, download seals. Also once at the start.
+  useEffect(() => {
+    if (!pageIdentity?.deviceId) return;
+    for (const sp of loadSpaces()) {
+      const identity = meIn(sp.id);
+      if (!identity || !actsForFounder(sp, identity)) continue;
+      void resignFounderRecordsElsewhere(sp.id, identity).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on the key change, not on every house change
+  }, [pageIdentity?.deviceId, lineageTick, founderActingTick]);
 
   // Aufgabe 1170b: Klick auf Vorlagen-Kachel → klappt die Aktions-Buttons aus
   // (statt direkt in die Create-Form). Custom-Vorlage springt direkt in die
@@ -7298,13 +7345,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       for (const space of spaces) {
         const identity = meIn(space.id);
         if (!identity || !actsForFounder(space, identity)) continue;
-        void maintainNodeGrants(space.id, identity).catch(() => {});
+        void maintainNodeGrants(space.id, identity, { force: lineageTick > lineageTickSeen.current }).catch(() => {});
       }
+      lineageTickSeen.current = lineageTick;
     };
     run();
     const handle = window.setInterval(run, 10 * 60 * 1000);
     return () => clearInterval(handle);
-  }, [pageIdentity, meIn, spaces, founderActingTick]);
+  }, [pageIdentity, meIn, spaces, founderActingTick, lineageTick]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
 

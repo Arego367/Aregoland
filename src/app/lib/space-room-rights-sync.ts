@@ -46,6 +46,7 @@
  * global eindeutig) — der Tombstone-Topf ist daher global.
  */
 
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
 import { loadSpaces } from "@/app/lib/spaces-domain";
@@ -574,7 +575,13 @@ export async function backfillRoomRightsGrants(spaceId: string): Promise<number>
   const auth = spaceAuthority(spaceId);
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!auth || !me || me !== auth.founderId) return 0;
-  const pending = safeRead().filter((r) => r.spaceId === spaceId && !r.grant);
+  // 3510cd: also a grant by a former founder, or signed with an account key
+  // that has since been retired — the same rights, signed anew.
+  const all0 = safeRead().filter((r) => r.spaceId === spaceId);
+  const pending: typeof all0 = [];
+  for (const r of all0) {
+    if (!r.grant || r.grant.founder_id !== auth.founderId || await signedWithRetiredKey(r.grant)) pending.push(r);
+  }
   if (pending.length === 0) return 0;
   let done = 0;
   for (const rec of pending) {
@@ -591,7 +598,7 @@ export async function backfillRoomRightsGrants(spaceId: string): Promise<number>
     // Frisch re-lesen: zwischen zwei Signaturen kann ein Sync eingetroffen sein.
     const all = safeRead();
     const idx = all.findIndex((r) => r.id === rec.id && r.spaceId === spaceId);
-    if (idx < 0 || all[idx].grant || all[idx].updatedAt !== rec.updatedAt) continue;
+    if (idx < 0 || all[idx].grant !== rec.grant || all[idx].updatedAt !== rec.updatedAt) continue;
     all[idx] = { ...all[idx], grant };
     safeWrite(all);
     done++;

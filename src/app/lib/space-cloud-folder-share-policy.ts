@@ -34,6 +34,7 @@
  * restriction is not signed (an admin's, or before the first publication).
  */
 
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { writeLocal, readLocal, dropLocal, localKeyFamily, listLocalKeys, type LocalKey } from "@/app/lib/local-store";
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -418,7 +419,9 @@ async function publishOnce(spaceId: string, folderId: string): Promise<SignedFol
   if (!current && mode === 'all') return null; // nothing restricted, nothing to lift
   if (current && current.founder_id === founderId && current.mode === mode
     && current.roles.join('\u0000') === roles.join('\u0000')
-    && current.member_device_ids.join('\u0000') === members.join('\u0000')) {
+    && current.member_device_ids.join('\u0000') === members.join('\u0000')
+    // 3510cd: …and still signed with a living account key.
+    && !(await signedWithRetiredKey(current))) {
     return current;
   }
   const signed = await createSignedFolderSharePolicy({
@@ -441,6 +444,36 @@ async function publishOnce(spaceId: string, folderId: string): Promise<SignedFol
  * certificate). Never lifts anything — a signed restriction without a marker
  * here is exactly the case the signed policy protects (marker lost).
  */
+/**
+ * 3510cd — after the founder account's key turned over: every signed policy of
+ * the house that still carries the retired key is signed anew with the same
+ * content — also where the local marker is gone (that is the case the signed
+ * policy exists for). Returns how many were re-signed.
+ */
+export async function resignRetiredFolderSharePolicies(spaceId: string): Promise<number> {
+  const me = hausIdentity(spaceId)?.deviceId;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!me || !space?.founderId || !isFounderDevice(space, { deviceId: me })) return 0;
+  const newest = combineFolderSharePolicies(space.folderSharePolicies, [], spaceId);
+  const fresh: SignedFolderSharePolicy[] = [];
+  for (const p of newest) {
+    if (p.founder_id === space.founderId && !(await signedWithRetiredKey(p))) continue;
+    const signed = await createSignedFolderSharePolicy({
+      spaceId, folderId: p.folder_id, founderId: space.founderId, mode: p.mode,
+      roles: p.roles, memberDeviceIds: p.member_device_ids, previousIssuedAt: p.issued_at, allowTouch: false,
+    });
+    if (!signed) break; // no certificate — the next round
+    fresh.push(signed);
+  }
+  if (!fresh.length) return 0;
+  const all = loadSpaces();
+  const idx = all.findIndex((s) => s.id === spaceId);
+  if (idx < 0 || !isFounderDevice(all[idx], { deviceId: me })) return 0;
+  all[idx] = { ...all[idx], folderSharePolicies: combineFolderSharePolicies(all[idx].folderSharePolicies, fresh, spaceId) };
+  saveSpaces(all);
+  return fresh.length;
+}
+
 export async function publishFolderSharePoliciesForSpace(spaceId: string): Promise<void> {
   const me = hausIdentity(spaceId)?.deviceId;
   if (!me) return;

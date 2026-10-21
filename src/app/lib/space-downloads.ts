@@ -64,6 +64,7 @@
  * Stücke steht in `space-download-chunks.ts`.
  */
 
+import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
 import { loadSpaces, type Space, memberHasDevice } from "@/app/lib/spaces-domain";
@@ -798,6 +799,27 @@ export async function sealSpaceDownload(
 }
 
 /** Darf ich in diesem Haus siegeln? (Für die Oberfläche, ohne zu unterschreiben.) */
+/**
+ * 3510cd — after the founder account's key turned over (or the founder
+ * changed): every sealed entry of the house whose seal names a former founder
+ * or carries the retired key is sealed anew, same entry, same content — so a
+ * member keeps seeing „sealed" once the old key is refused. Returns how many.
+ */
+export async function resealRetiredDownloads(spaceId: string): Promise<number> {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space?.founderId) return 0;
+  let done = 0;
+  for (const entry of listSpaceDownloads(spaceId)) {
+    if (!entry.seal) continue;
+    if (entry.seal.founder_id === space.founderId && !(await signedWithRetiredKey(entry.seal))) continue;
+    const seal = await sealSpaceDownload(entry, { allowTouch: false });
+    if (!seal) break; // may not seal here, or no certificate — the next round
+    saveSpaceDownload({ ...entry, seal }, 'update');
+    done++;
+  }
+  return done;
+}
+
 export async function maySealDownloads(spaceId: string, deviceId: string): Promise<boolean> {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space?.founderId || !deviceId) return false;

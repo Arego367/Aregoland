@@ -16,6 +16,7 @@ import { isSpaceDead } from "@/app/lib/space-death";
 import { readSpaceNodes, postNodeGrant } from "@/app/lib/space-nodes";
 import { combineNodeGrants, createNodeGrant, nodeGrantsToSign, type NodeGrant } from "@/app/lib/node-grant";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { retiredKeyRecords } from "@/app/lib/founder-record-currency";
 
 const inFlight = new Set<string>();
 /** A house's node list is read at most this often, unless a run is forced (a node was just paired). */
@@ -41,7 +42,9 @@ export async function maintainNodeGrants(
     // No answer is no list — never read it as „every node is gone".
     if (nodes === null) return none;
     const signed: NodeGrant[] = [];
-    for (const t of nodeGrantsToSign(space, nodes)) {
+    // 3510cd: grants still signed with an account key since retired are signed anew.
+    const retired = new Set((await retiredKeyRecords(space.nodeGrants ?? [])).map((g) => g.node_id));
+    for (const t of nodeGrantsToSign(space, nodes, retired)) {
       const g = await createNodeGrant({
         spaceId, founderId: space.founderId, nodeId: t.nodeId, nodeKeyJwk: t.nodeKeyJwk,
         active: t.active, previousIssuedAt: t.previousIssuedAt, allowTouch: false,
