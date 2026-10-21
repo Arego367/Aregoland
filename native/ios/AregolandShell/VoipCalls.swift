@@ -6,7 +6,7 @@ import PushKit
 
 /// Incoming calls on the iPhone (cover sheet 3375cm) — the counterpart of the
 /// Android plugin's AregolandFcmService call path, IncomingCallNotifier,
-/// CallRoomToken and CallContactsStore, through PushKit and CallKit.
+/// CallGateLogic and CallContactsStore, through PushKit and CallKit.
 ///
 /// The server sends the PushKit token a content-free push (3375cl): `_t`
 /// (call, callcancel, callaccept, callreject), the blinded room `rn`/`rt` (905a)
@@ -85,8 +85,22 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
                       for type: PKPushType, completion: @escaping () -> Void) {
         let data = payload.dictionaryPayload
         let kind = data["_t"] as? String ?? "call"
-        let room = Self.resolve(nonce: data["rn"] as? String, expected: data["rt"] as? String, candidates: storedRooms)
-            ?? data["room"] as? String // a server from before 905a
+        // 3509p: a plain tag only among the contact rooms; a group ring (tag under
+        // the group label) among the contact rooms and the rooms of my real
+        // groups — the same co-member's DIRECT call never meets the group set.
+        let nonce = data["rn"] as? String, expected = data["rt"] as? String
+        var isGroupRing = false
+        var resolved = Self.resolve(nonce: nonce, expected: expected, candidates: storedRooms)
+        if resolved == nil, let hit = Self.resolveGroup(nonce: nonce, expected: expected, candidates: storedRooms + storedGroupRooms) {
+            resolved = hit
+            isGroupRing = true
+        }
+        if resolved == nil, kind != "call" {
+            // cancel/accept/reject of a group ring are blinded plain: find the room, ring nothing.
+            resolved = Self.resolve(nonce: nonce, expected: expected, candidates: storedGroupRooms)
+        }
+        let room = resolved ?? data["room"] as? String // a server from before 905a
+        let groupRing = isGroupRing
         let callType = (data["callType"] as? String) == "video" ? "video" : "audio"
         // NSLog, not print: PushKit starts the app in the background, where only the system log is read
         NSLog("push: VoIP %@ room=%@", kind, room == nil ? "unresolved" : "known")
@@ -110,7 +124,7 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
                     NSLog("push: VoIP call for a room the visible page rings ended")
                     return
                 }
-                if !self.mayRing(room) {
+                if !groupRing && !self.mayRing(room) {
                     // Apple demands the report; the gate ends it at once (Android: dropped).
                     self.provider.reportCall(with: uuid, endedAt: nil, reason: .unanswered)
                     NSLog("push: VoIP call outside the contact gate ended")
@@ -170,7 +184,7 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
 
     // MARK: what the page hands over / asks for
 
-    /// `set_call_contacts` — `{"allowStrangers":bool,"rooms":[…]}` (native-call-gate.ts).
+    /// `set_call_contacts` — `{"allowStrangers":bool,"rooms":[…],"groupRooms":[…]}` (native-call-gate.ts).
     func saveContacts(_ json: String) {
         UserDefaults.standard.set(json, forKey: Self.contactsKey)
     }
@@ -228,6 +242,8 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     }
 
     private var storedRooms: [String] { contacts?["rooms"] as? [String] ?? [] }
+    /// 3509p: rooms that admit only a group ring (`groupRooms`, native-call-gate.ts).
+    private var storedGroupRooms: [String] { contacts?["groupRooms"] as? [String] ?? [] }
 
     /// CallContactsStore.resolveIncoming: nothing handed over yet → rings (fail-open);
     /// strangers allowed → rings; else only a known pair room.
@@ -243,7 +259,9 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         room == claimedRoom && now.timeIntervalSince(claimedAt) < claimWindow
     }
 
-    /// CallRoomToken: rt = base64url(SHA-256(rn ‖ U+0000 ‖ room)[0..<16]).
+    /// rt = base64url(SHA-256(rn ‖ U+0000 ‖ room)[0..<16]) — as CallGateLogic.kt.
+    /// Reference vectors (with call-room-token.ts and the server): nonce `Tk9OQ0UtMTIzNA`, room `aaaa1111:bbbb2222` →
+    /// plain `Y5wB74qehsHvnU5mbJ9UqQ`, group `urI8iustFliQ1iczdcRXDw`.
     static func tag(nonce: String, room: String) -> String {
         let digest = SHA256.hash(data: Data("\(nonce)\u{0}\(room)".utf8))
         return NotifShared.base64url(Data(digest.prefix(16)))
@@ -252,6 +270,14 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     static func resolve(nonce: String?, expected: String?, candidates: [String]) -> String? {
         guard let nonce, !nonce.isEmpty, let expected, !expected.isEmpty else { return nil }
         return candidates.first { !$0.isEmpty && tag(nonce: nonce, room: $0) == expected }
+    }
+
+    /// 3509p: a group ring's room is blinded under this label (call-room-token.ts `GROUP_RING_LABEL`).
+    static let groupRingLabel = "group-ring"
+
+    static func resolveGroup(nonce: String?, expected: String?, candidates: [String]) -> String? {
+        guard let nonce, !nonce.isEmpty, let expected, !expected.isEmpty else { return nil }
+        return candidates.first { !$0.isEmpty && tag(nonce: nonce, room: "\(groupRingLabel)\u{0}\($0)") == expected }
     }
 }
 #endif

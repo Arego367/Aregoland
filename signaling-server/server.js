@@ -16999,8 +16999,8 @@ function wakeupData(wakeKey, kind, test, quiet) {
  * (905a) and actions as sendFcmCall, so the app resolves the room the way
  * Android does and reports the call to CallKit.
  */
-function sendApnsVoipCall(provider, token, room, action = 'ring', callType = 'audio') {
-  const { rn, rt } = blindCallRoom(room);
+function sendApnsVoipCall(provider, token, room, action = 'ring', callType = 'audio', groupRing = false) {
+  const { rn, rt } = blindCallRoom(room, action === 'ring' && groupRing);
   return sendApnsVoip(apnsConfig, provider, token, { action, rn, rt, callType });
 }
 
@@ -17028,7 +17028,7 @@ function sendApnsWake(provider, token, what) {
  * Für Google ist das bei jedem Push ein anderes, bedeutungsloses Paar — selbst
  * Klingeln und Rücknahme desselben Anrufs sehen unverwandt aus. Das
  * Empfangsgerät rechnet `rt` gegen die Räume nach, die es ohnehin kennt, und
- * findet so seinen Raum wieder (CallRoomToken.kt / call-room-token.ts).
+ * findet so seinen Raum wieder (CallGateLogic.kt / call-room-token.ts / VoipCalls.swift).
  *
  * EISERNE REGEL: Hier wird NICHTS gespeichert — `rn` entsteht beim Senden und ist
  * danach vergessen. Der Server muss sich keine Zuordnung merken, weil das
@@ -17042,10 +17042,16 @@ function sendApnsWake(provider, token, what) {
  * Absender zurückwecken zu können; der Push-Vermittler soll es weiterhin nicht
  * wissen. Der Name blieb (er verschleiert einen Raum, nicht nur einen Anruf).
  */
-function blindCallRoom(room) {
+/** 3509p: the label a group ring's room is blinded under (call-room-token.ts). */
+const GROUP_RING_LABEL = 'group-ring';
+function blindCallRoom(room, groupRing = false) {
   const rn = nodeRandomBytes(12).toString('base64url');
+  // 3509p: a group ring is blinded under its label — same shape for the
+  // provider, a tag the receiver resolves only against its group rooms
+  // (call-room-token.ts `groupRingTag`, CallGateLogic.kt, VoipCalls.swift).
+  const blinded = groupRing ? `${GROUP_RING_LABEL}\u0000${String(room)}` : String(room);
   const rt = nodeCreateHash('sha256')
-    .update(`${rn}\u0000${String(room)}`, 'utf8')
+    .update(`${rn}\u0000${blinded}`, 'utf8')
     .digest()
     .subarray(0, 16)
     .toString('base64url');
@@ -17071,14 +17077,14 @@ function blindCallRoom(room) {
  * Fall, in dem das Ablehnen-Signal über den P2P-Kanal nicht ankam und der Anrufer
  * endlos weiterklingelte). Symmetrisch zur 440m-Klasse „aufgelegt → sofort weg".
  */
-async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
+async function sendFcmCall(token, room, action = 'ring', callType = 'audio', groupRing = false) {
   if (!fcmServiceAccount) return { ok: false, status: 0, reason: 'no_service_account' };
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { ok: false, status: 0, reason: 'no_access_token' };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   // 905a: Die Raum-Kennung geht NICHT im Klartext über Google. Statt `room` reisen
   // zwei kurzlebige Zufallswerte mit, die nur das Empfangsgerät auflösen kann.
-  const { rn, rt } = blindCallRoom(room);
+  const { rn, rt } = blindCallRoom(room, action === 'ring' && groupRing);
   // 448ab: Beim Klingeln (action 'ring') die Anruf-Art mitschicken, damit die
   // native Hülle „Eingehender Videoanruf" statt nur „Eingehender Anruf" zeigt.
   const data = action === 'cancel'
@@ -33962,6 +33968,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 2955 (B): honoured only when signed (v2); a legacy request rings as
       // 'audio'. Anything else is normalised to 'audio' too.
       const callType = callBody.sig_v === PUSH_SIG_V2 && callBody.callType === 'video' ? 'video' : 'audio';
+      // 3509p: a GROUP ring — part of the signed string, so a relay cannot add
+      // or drop it. It changes only how the room is blinded (`blindCallRoom`
+      // with GROUP_RING_LABEL) and a flag inside the end-to-end web push; the
+      // push provider sees the same shape as for any call.
+      const groupRing = callBody.sig_v === PUSH_SIG_V2 && callBody.kind === 'group';
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -33986,7 +33997,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Anrufer-Signatur prüfen (424l: WS-unabhängig, siehe /push/register)
       // 2955 (C): v2 names the route and covers callType.
       const valid = await verifyPushRequest('push-call', callBody,
-        [device_id, target_device_id, room, callType, timestamp], device_id + target_device_id + room + timestamp);
+        [device_id, target_device_id, room, callType, timestamp, ...(groupRing ? ['group'] : [])], device_id + target_device_id + room + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -34123,13 +34134,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         try {
           if (provider === 'fcm') {
             // 538g: FCM-Ergebnis auswerten — nur bei echter Annahme (200) zählen.
-            const r = await sendFcmCall(token, room, 'ring', callType);
+            const r = await sendFcmCall(token, room, 'ring', callType, groupRing);
             if (r && r.ok) pushed++;
             else fails.push(`fcm:${r ? r.status : '?'}`);
             // 2912v: a dead FCM token (404 UNREGISTERED) is cleared like a gone web-push.
             if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           } else if (isApnsVoipProvider(provider)) {
-            const r = await sendApnsVoipCall(provider, token, room, 'ring', callType);
+            const r = await sendApnsVoipCall(provider, token, room, 'ring', callType, groupRing);
             if (r.ok) pushed++;
             else fails.push(`voip:${r.status}${r.reason ? `/${r.reason}` : ''}`);
             if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
@@ -34141,7 +34152,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             else fails.push(`apns:${r.status}${r.reason ? `/${r.reason}` : ''}`);
             if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           } else if (provider === 'webpush' && vapidKeys) {
-            const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room), callType }, vapidKeys);
+            const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room), callType, ...(groupRing ? { group: true } : {}) }, vapidKeys);
             if (r.ok) pushed++;
             else fails.push(`webpush:${r.gone ? 'gone' : 'err'}`);
             // token ist global eindeutig (Endpoint+Keys) → Löschen nach Endpoint genügt.

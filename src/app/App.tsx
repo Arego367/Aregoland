@@ -2964,7 +2964,9 @@ export default function App() {
     for (const ziel of ziele) {
       const rid = ziel.roomId;
       manager.connect(rid);
-      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, rid, me.publicKeyJwk, args.mediaType);
+      // 3509p: marked as a group ring — the sleeping device rings for a
+      // co-member of a group that is really its own (groupRooms).
+      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, rid, me.publicKeyJwk, args.mediaType, 'group');
       if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, ziel.deviceId, me.publicKeyJwk, wake.wakeup);
       let attempts = 0;
       const tryRing = () => {

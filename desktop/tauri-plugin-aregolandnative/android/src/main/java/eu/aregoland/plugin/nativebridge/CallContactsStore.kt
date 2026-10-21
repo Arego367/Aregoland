@@ -51,30 +51,35 @@ object CallContactsStore {
     private const val KEY_CONFIGURED = "configured"
     private const val KEY_ALLOW_STRANGERS = "allowStrangers"
     private const val KEY_ROOMS = "rooms"
+    /** 3509p: rooms that admit only a GROUP ring (see [CallGateLogic]). */
+    private const val KEY_GROUP_ROOMS = "groupRooms"
     private const val TAG = "AregoCallContacts"
 
-    /** JSON { allowStrangers: Bool, rooms: [String] } aus der WebView speichern. */
+    /** JSON { allowStrangers: Bool, rooms: [String], groupRooms: [String] } aus der WebView speichern. */
     fun save(ctx: Context, contactsJson: String?) {
         if (contactsJson.isNullOrBlank()) return
         try {
             val o = JSONObject(contactsJson)
             val allowStrangers = o.optBoolean(KEY_ALLOW_STRANGERS, false)
-            val arr = o.optJSONArray(KEY_ROOMS)
-            val rooms = HashSet<String>()
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val r = arr.optString(i, "")
-                    if (r.isNotEmpty()) rooms.add(r)
-                }
-            }
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_CONFIGURED, true)
                 .putBoolean(KEY_ALLOW_STRANGERS, allowStrangers)
-                .putStringSet(KEY_ROOMS, rooms)
+                .putStringSet(KEY_ROOMS, roomSet(o, KEY_ROOMS))
+                .putStringSet(KEY_GROUP_ROOMS, roomSet(o, KEY_GROUP_ROOMS))
                 .apply()
         } catch (t: Throwable) {
             Log.w(TAG, "save failed", t)
         }
+    }
+
+    private fun roomSet(o: JSONObject, key: String): HashSet<String> {
+        val out = HashSet<String>()
+        val arr = o.optJSONArray(key) ?: return out
+        for (i in 0 until arr.length()) {
+            val r = arr.optString(i, "")
+            if (r.isNotEmpty()) out.add(r)
+        }
+        return out
     }
 
     /**
@@ -88,7 +93,7 @@ object CallContactsStore {
      * einem Zug das Kontakte-only-Gate (905a).
      *
      * Seit 905a trägt der Push keine Klartext-Raum-ID mehr, sondern nur noch das
-     * Zufalls-Paar `rn`/`rt` (siehe [CallRoomToken]). Auflösen und Gate fallen damit
+     * Zufalls-Paar `rn`/`rt` (siehe [CallGateLogic]). Auflösen und Gate fallen damit
      * zusammen: die Kennung lässt sich GENAU dann gegen die gespiegelte Liste
      * auflösen, wenn der Raum in ihr steht — also genau dann, wenn geklingelt werden
      * darf. Das Ergebnis ist deshalb Zeichen für Zeichen dasselbe wie zuvor:
@@ -105,21 +110,21 @@ object CallContactsStore {
      *   Übergangsweise akzeptiert, damit ein Gerät nicht taub wird, wenn App und
      *   Server ungleich alt sind.
      */
-    fun resolveIncoming(ctx: Context, nonce: String?, tag: String?, plainRoom: String?): Incoming {
+    fun resolveIncoming(ctx: Context, nonce: String?, tag: String?, plainRoom: String?, ringPush: Boolean = true): Incoming {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val configured = prefs.getBoolean(KEY_CONFIGURED, false)
-        val allowStrangers = prefs.getBoolean(KEY_ALLOW_STRANGERS, false)
-        val rooms = prefs.getStringSet(KEY_ROOMS, emptySet()) ?: emptySet()
-
-        val room = if (!plainRoom.isNullOrEmpty()) plainRoom
-        else CallRoomToken.resolve(nonce, tag, rooms) ?: ""
-
-        val known = room.isNotEmpty() && rooms.contains(room)
-        val allowed = when {
-            !configured -> true
-            allowStrangers -> true
-            else -> known
-        }
-        return Incoming(room, allowed)
+        // 3509p: the decision lives in [CallGateLogic] (pure, checked on the
+        // build server): contact rooms for every call push, the group rooms
+        // only for a push blinded as a group ring.
+        val d = CallGateLogic.decide(
+            configured = prefs.getBoolean(KEY_CONFIGURED, false),
+            allowStrangers = prefs.getBoolean(KEY_ALLOW_STRANGERS, false),
+            rooms = prefs.getStringSet(KEY_ROOMS, emptySet()) ?: emptySet(),
+            groupRooms = prefs.getStringSet(KEY_GROUP_ROOMS, emptySet()) ?: emptySet(),
+            nonce = nonce,
+            expected = tag,
+            plainRoom = plainRoom,
+            ringPush = ringPush,
+        )
+        return Incoming(d.room, d.allowed)
     }
 }

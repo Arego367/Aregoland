@@ -7,7 +7,7 @@
 #   kinds   comma list, each one at most once, in this order:
 #             rust     desktop/rust-tests.sh (cargo test of desktop/src-tauri)
 #             android  the Tauri debug APK, aarch64, plus the plugin's Gradle
-#                      logic checks (the same two android-release.sh runs)
+#                      logic checks (the same ones android-release.sh runs)
 #             shell    the Kotlin test shell (native/android/build-shell.sh)
 #             windows  the NSIS installer, cross-built with cargo-xwin
 #             msix     the Microsoft Store package (597dg): the exe built as the
@@ -108,7 +108,7 @@ kind_android() {
 	cargo tauri android build --apk --debug --target aarch64 || return 1
 	# The plugin's Gradle module exists only after the Rust build wrote
 	# tauri.settings.gradle — the same order as android-release.sh.
-	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik ) || return 1
+	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik :tauri-plugin-aregolandnative:pruefeAnrufTor ) || return 1
 	local apk
 	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }

@@ -8,6 +8,7 @@
 //      invalid_signature) — for every pair that shares fields.
 //   3. Wake-up: a v2 signature over kind 'message' does not carry kind
 //      'revoke'; test and delay_ms are bound the same way.
+//   3g. 3509p: the group ring's `kind` is bound to the push-call signature.
 //   4. 2955br: the old unprefixed strings (no `sig_v: 2`) are refused — 403
 //      invalid_signature; a v2 self-test with a delay is still scheduled (4d),
 //      and no legacy push line appears in the log (4e).
@@ -204,6 +205,23 @@ try {
   assertEq(okTest.status, 200, '3d signed test, sent test → 200');
   const tamperedDelay = await wake({ signed: { kind: 'message', test: 1, delay: 0 }, sent: { kind: 'message', test: true, delay: 25000 } });
   assertEq(tamperedDelay.status, 403, '3e delay changed after signing → 403');
+
+  // 3g) 3509p: a group ring's `kind: 'group'` is bound the same way — it
+  // changes how the room is blinded, so a relay may neither add nor drop it.
+  async function groupCall({ signedGroup, sentGroup }) {
+    const caller = await fresh();
+    const target = await fresh();
+    const timestamp = ts();
+    const fields = [caller.id, target.id, room, 'audio', timestamp, ...(signedGroup ? ['group'] : [])];
+    const signature = await sign(caller, v2('push-call', fields));
+    return post('/push/call', {
+      device_id: caller.id, target_device_id: target.id, room, callType: 'audio', timestamp,
+      ...(sentGroup ? { kind: 'group' } : {}), signature, sig_v: 2, public_key_jwk: caller.jwk,
+    });
+  }
+  assertEq((await groupCall({ signedGroup: true, sentGroup: true })).status, 200, '3g signed group, sent group → 200');
+  assertEq((await groupCall({ signedGroup: false, sentGroup: true })).status, 403, '3h group added to an unsigned-kind call → 403');
+  assertEq((await groupCall({ signedGroup: true, sentGroup: false })).status, 403, '3i group dropped from a group-signed call → 403');
 
   // 4) 2955br: the legacy window is over — the old unprefixed strings (signed
   //    correctly by the right key, just without `sig_v: 2`) are refused.

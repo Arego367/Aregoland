@@ -85,6 +85,11 @@ export async function sendCallPush(
   // Video-Anruf ist (vorher stand dort immer „Eingehender Anruf").
   // 2955: signed in the v2 string — the server honours it only when signed.
   callType: 'audio' | 'video' = 'audio',
+  // 3509p: a GROUP ring — signed, so the server blinds the room under the
+  // group label (`groupRingTag`) and the web push says `group`. The sleeping
+  // device then rings for a co-member of a group that is really mine, and the
+  // same person's direct call (no kind) still meets the contact gate.
+  kind?: 'group',
 ): Promise<void> {
   // 905a: Diesen Anruf-Raum lokal merken. Die Gegen-Pushes (Rücknahme/Ablehnen/
   // Annehmen) tragen die Raum-ID nur noch als Zufalls-Kennung — ohne diesen Merker
@@ -93,7 +98,7 @@ export async function sendCallPush(
   noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = pushSignedStringV2('push-call', [deviceId, targetDeviceId, room, callType, timestamp]);
+    const dataToSign = pushSignedStringV2('push-call', [deviceId, targetDeviceId, room, callType, timestamp, ...(kind ? [kind] : [])]);
     const signature = await signData(signingKey, dataToSign);
     const resp = await fetch(`${SIGNALING_BASE_URL}/push/call`, {
       method: "POST",
@@ -103,6 +108,7 @@ export async function sendCallPush(
         target_device_id: targetDeviceId,
         room,
         callType,
+        ...(kind ? { kind } : {}),
         signature,
         timestamp,
         sig_v: PUSH_SIG_V2,

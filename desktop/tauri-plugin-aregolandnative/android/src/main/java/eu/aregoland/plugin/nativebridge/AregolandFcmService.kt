@@ -22,7 +22,7 @@ import org.json.JSONObject
  * EISERNE REGEL — der Push trägt KEINEN Inhalt: Der Server schickt nur Routing-
  * Metadaten (z.B. `_t`, `kind`), nie Nachrichten/Namen. Seit 905a steht auch die
  * Anruf-Raum-ID nicht mehr drin, sondern nur die kurzlebige Zufalls-Kennung
- * `rn`/`rt`, die allein dieses Gerät auflösen kann ([CallRoomToken]) — der
+ * `rn`/`rt`, die allein dieses Gerät auflösen kann ([CallGateLogic]) — der
  * Push-Vermittler soll nicht mitlesen, wer wen anruft. Dieser Dienst gibt sie
  * nur als Weck-Ereignis an die WebView weiter; die App baut daraufhin ihre
  * P2P-Verbindung neu auf und zieht die eigentliche (verschlüsselte) Nachricht
@@ -90,7 +90,7 @@ class AregolandFcmService : FirebaseMessagingService() {
         val isCallPush = data["_t"] == "call" || data["_t"] == "callcancel" ||
             data["_t"] == "callreject" || data["_t"] == "callaccept"
         val incoming = if (isCallPush) {
-            CallContactsStore.resolveIncoming(applicationContext, data["rn"], data["rt"], data["room"])
+            CallContactsStore.resolveIncoming(applicationContext, data["rn"], data["rt"], data["room"], ringPush = data["_t"] == "call")
         } else {
             CallContactsStore.Incoming("", true)
         }

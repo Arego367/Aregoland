@@ -93,6 +93,20 @@ val pruefePasskeyLogik by tasks.registering(JavaExec::class) {
     )
 }
 
+// 3509p: the sleeping device's call gate — contact rooms for every call, the
+// group rooms only for a group ring (CallGateLogic).
+val pruefeAnrufTor by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Anruf-Tor am schlafenden Geraet (Kontakt-/Gruppen-Raeume, Referenz-Vektoren) gegen den echten CallGateLogic pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.CallGateLogicCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
 val pruefeAusfuellLogik by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "2FA-Codes und Seiten-Zuordnung des Ausfuell-Dienstes gegen AutofillTotp/AutofillMatch pruefen."

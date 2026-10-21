@@ -145,7 +145,8 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const sw = read('src/sw.ts');
 
   const felder = Object.keys(JSON.parse(computeCallContactsPayload())).sort();
-  ok(felder.join(',') === 'allowStrangers,rooms', `Nutzlast trägt genau beide Felder (${felder.join(',')})`);
+  // 3509p: dazu die Gruppen-Räume — sie lassen nur ein Gruppen-Klingeln durch.
+  ok(felder.join(',') === 'allowStrangers,groupRooms,rooms', `Nutzlast trägt genau die drei Felder (${felder.join(',')})`);
   // Die Empfänger-Seite muss BEIDE lesen — und zwar IM GATE, nicht irgendwo in
   // der Datei: `rooms` ist ein Allerweltswort, das in `src/sw.ts` auch sonst
   // vorkommt. Eine Suche über die ganze Datei bleibt darum grün, während das
@@ -271,10 +272,10 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
     } },
   };
   const push = fn ? R.drive(fn.getText(), workerScope, { name: SW }).value : null;
-  const klingel = async (room) => {
+  const klingel = async (room, group = false) => {
     raus.length = 0;
     let lauf = Promise.resolve();
-    push?.({ data: { json: () => ({ _t: 'call', room, callType: 'audio' }) }, waitUntil: (p) => { lauf = p; } });
+    push?.({ data: { json: () => ({ _t: 'call', room, callType: 'audio', ...(group ? { group: true } : {}) }) }, waitUntil: (p) => { lauf = p; } });
     await lauf;
     return {
       klingelt: raus.some((r) => /Eingehender/.test(r.meldung ?? '')),
@@ -292,6 +293,30 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   ok(!fremd.zurSeite, 'driven: …and the page raises no line to him (no push-call)');
   ok(fremd.still, 'driven: …all that is visible is the quiet notice (userVisibleOnly)');
   ok(!(await klingel('')).klingelt, 'driven: an empty room does not ring');
+
+  // 3509p: the sleeping browser — a co-member of a group a contact made rings
+  // for the GROUP ring only; his direct call and a stranger's group ring stay out.
+  {
+    const { upsertGroupMirror, saveGroupMeta } = await import('../src/app/lib/menschen-group-members.ts');
+    const MIT = 'dddd4444';
+    const G = 'group-' + '78'.repeat(12);
+    saveGroupMeta({ id: G, name: 'G', avatar: '', createdAt: new Date().toISOString() });
+    upsertGroupMirror({
+      groupId: G,
+      members: [{ deviceId: FREUND, displayName: 'O', role: 'owner' }, { deviceId: MIT, displayName: 'M', role: 'member' }],
+      verdict: { kind: 'unbound' }, me: { deviceId: ME, displayName: 'Ich' }, isSenderEntry: (d) => d === FREUND,
+    });
+    const payload = JSON.parse(computeCallContactsPayload());
+    const MITRAUM = deriveRoomId(ME, MIT);
+    ok(payload.groupRooms?.includes(MITRAUM) && !payload.rooms.includes(MITRAUM), 'group rooms: the co-member stands in groupRooms, not in rooms');
+    await saveCallContacts(payload);
+    const gruppe = await klingel(MITRAUM, true);
+    ok(gruppe.klingelt && gruppe.zurSeite, 'driven: a co-member\'s GROUP ring rings, and the page is poked');
+    ok(raus.some((r) => r.seite?.type === 'push-call' && r.seite.group === true), 'driven: …the page gets the group flag to re-ask its own gate');
+    ok(!(await klingel(MITRAUM)).klingelt, 'driven: the same co-member\'s DIRECT call does not ring');
+    ok(!(await klingel(FREMDRAUM, true)).klingelt, 'driven: a stranger\'s group ring does not ring');
+    ok(callRoomAllowed(MITRAUM, true) === true && callRoomAllowed(MITRAUM) === false, 'page gate: group ring yes, direct call no');
+  }
 
   welt({ fsk: { level: 16, verified: true, method: 'eudi' }, requests: 'allow' });
   await saveCallContacts(JSON.parse(computeCallContactsPayload()));

@@ -489,6 +489,11 @@ interface CallContactsLite {
   allowStrangers: boolean;
   /** Erlaubte Anruf-Paar-Räume dieses Geräts (`allowedCallRooms`). */
   rooms: string[];
+  /**
+   * 3509p: Räume mit den Mitgliedern meiner echten Gruppen (`groupCallRooms`) —
+   * sie lassen NUR ein Gruppen-Klingeln durch (`group: true` im Push).
+   */
+  groupRooms?: string[];
 }
 
 async function saveCallContacts(contacts: CallContactsLite): Promise<void> {
@@ -531,7 +536,7 @@ async function saveCallContacts(contacts: CallContactsLite): Promise<void> {
  * die richtige Antwort und kein Notfall (**S12** — kein „wenn der Topf leer ist,
  * nimm doch alles", siehe native-call-gate.ts).
  */
-async function isCallRoomAllowed(room: string): Promise<boolean> {
+async function isCallRoomAllowed(room: string, groupRing = false): Promise<boolean> {
   let stored: CallContactsLite | undefined;
   try {
     const db = await openNpDB();
@@ -546,7 +551,11 @@ async function isCallRoomAllowed(room: string): Promise<boolean> {
   }
   if (!stored || !Array.isArray(stored.rooms)) return true; // nie gespiegelt
   if (stored.allowStrangers === true) return true;
-  return !!room && stored.rooms.includes(room);
+  if (!room) return false;
+  if (stored.rooms.includes(room)) return true;
+  // 3509p: a group ring passes for a co-member of a group that is really mine;
+  // a direct call from the same person (no `group`) does not.
+  return groupRing && Array.isArray(stored.groupRooms) && stored.groupRooms.includes(room);
 }
 
 function openNpDB(): Promise<IDBDatabase> {
@@ -796,6 +805,7 @@ self.addEventListener("message", (event) => {
       event.waitUntil(saveCallContacts({
         allowStrangers: parsed.allowStrangers === true,
         rooms: Array.isArray(parsed.rooms) ? parsed.rooms.filter((r: unknown) => typeof r === "string") : [],
+        groupRooms: Array.isArray(parsed.groupRooms) ? parsed.groupRooms.filter((r: unknown) => typeof r === "string") : [],
       }));
     } catch {
       /* ungültige Nutzlast — ignorieren */
@@ -983,7 +993,7 @@ function testKindBody(kind: string | undefined, texts: NotifTexts): string {
 }
 
 self.addEventListener("push", (event) => {
-  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean; quiet?: boolean } = {};
+  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean; quiet?: boolean; group?: boolean } = {};
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -1062,7 +1072,7 @@ self.addEventListener("push", (event) => {
       // hochzieht (use-p2p-handlers.ts). Wer anrufen darf, entscheidet das
       // Empfänger-Gerät (Aras 550n/550q); der Vermittler gatet bewusst nicht.
       // Am Handy tut es die native Hülle seit 550q, im Browser bis hier niemand.
-      if (!(await isCallRoomAllowed(room))) {
+      if (!(await isCallRoomAllowed(room, data.group === true))) {
         // Kein `notifyOpenClients` — das wäre der zweite Mund. Die sichtbare
         // Reaktion, die userVisibleOnly verlangt, hängt trotzdem an derselben
         // Bedingung wie unten: eine sichtbare App zählt als Reaktion.
@@ -1078,7 +1088,8 @@ self.addEventListener("push", (event) => {
       // sichtbarer App (Hintergrund/geschlossen) die native Notification zeigen.
       // Gleiche Regel wie beim Wecksignal unten; userVisibleOnly bleibt erfüllt,
       // weil eine sichtbare App als sichtbare Reaktion zählt.
-      const visible = await notifyOpenClients({ type: "push-call", room });
+      // 3509p: the page re-asks the gate — with the same group flag.
+      const visible = await notifyOpenClients({ type: "push-call", room, ...(data.group === true ? { group: true } : {}) });
       if (!visible) {
         // 448aj: Anruf-Schalter prüfen. Hat der Nutzer Anrufe abgeschaltet,
         // KEINE Anruf-Benachrichtigung zeigen. Web-Push verlangt dennoch eine
@@ -1103,7 +1114,7 @@ self.addEventListener("push", (event) => {
           tag: room ? `call-${room}` : "call",
           requireInteraction: true,
           silent: !prefs.sounds,
-          data: { type: "call", room },
+          data: { type: "call", room, ...(data.group === true ? { group: true } : {}) },
         });
       }
       return;

@@ -48,6 +48,35 @@ export async function callRoomTag(nonce: string, room: string): Promise<string> 
 }
 
 /** Erzeugt eine frische Kennung für einen Raum (Sender-Seite, auch für Tests). */
+/**
+ * 3509p: the label a GROUP ring's room is blinded under. A group ring's push
+ * carries `rt = SHA-256(rn ‖ 0x00 ‖ "group-ring" ‖ 0x00 ‖ room)` — the same
+ * shape as any call push for the push provider (it learns no kind), but a
+ * different tag for the receiver: a group-labelled tag never matches as a
+ * plain one, so the same person's DIRECT call can never pass the wider group
+ * gate (`groupRooms`, native-call-gate.ts). Reference vector (all four
+ * implementations): nonce `Tk9OQ0UtMTIzNA`, room `aaaa1111:bbbb2222` →
+ * `urI8iustFliQ1iczdcRXDw` (plain: `Y5wB74qehsHvnU5mbJ9UqQ`).
+ */
+export const GROUP_RING_LABEL = 'group-ring';
+
+export function groupRingTag(nonce: string, room: string): Promise<string> {
+  return callRoomTag(nonce, `${GROUP_RING_LABEL}\u0000${room}`);
+}
+
+/** 3509p: the room a group-labelled tag stands for, among `candidates`. */
+export async function resolveGroupRingToken(
+  nonce: string,
+  tag: string,
+  candidates: Iterable<string>,
+): Promise<string | null> {
+  if (!nonce || !tag) return null;
+  for (const room of new Set(candidates)) {
+    if (room && (await groupRingTag(nonce, room)) === tag) return room;
+  }
+  return null;
+}
+
 export async function blindCallRoom(room: string): Promise<{ rn: string; rt: string }> {
   const raw = new Uint8Array(NONCE_BYTES);
   crypto.getRandomValues(raw);

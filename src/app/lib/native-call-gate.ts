@@ -62,6 +62,9 @@ import { strangerCallsAllowed } from "@/app/lib/menschen-unknown";
 import { nativeSetCallContacts } from "@/app/lib/native/bridge";
 import { IDENTITY_CONTACTS_CHANGED_EVENT, listIdentityContacts } from "@/app/lib/identities/identity-contacts";
 import { readIdentityKeys } from "@/app/lib/identities/keys";
+import { listGroupIds, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { groupCountsAsMine } from "@/app/lib/group-call-ring-gate";
+import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 
 /**
  * Die erlaubten Anruf-Pair-Rooms dieses Geräts.
@@ -100,9 +103,33 @@ export function allowedCallRooms(): string[] {
   return [...rooms];
 }
 
-/** JSON-Payload für die native Hülle: erlaubte Anruf-Rooms + Fremd-Flag. */
+/**
+ * 3509p: the pair rooms with the members of every group that is really mine
+ * (`groupCountsAsMine`) — the sleeping device's half of „every member rings in
+ * the group call" (11.12). They admit ONLY a group ring: its push is blinded
+ * under the group label (`groupRingTag`), so a direct call from the same
+ * person (a plain tag) never matches here and still meets {@link allowedCallRooms}.
+ * Blocked people and my own devices stay out; a profile's group rings in its
+ * own identity's rooms (3301 H5c).
+ */
+export function groupCallRooms(): string[] {
+  const id = loadIdentity();
+  if (!id?.deviceId) return [];
+  const rooms = new Set<string>();
+  for (const groupId of listGroupIds()) {
+    const own = kreisDeviceId(groupId) ?? id.deviceId;
+    if (!groupCountsAsMine(groupId, own)) continue;
+    for (const m of loadGroupMembers(groupId)) {
+      if (!m.deviceId || m.deviceId === own || isBlocked(m.deviceId)) continue;
+      for (const t of resolveCallTargets(own, m.deviceId)) rooms.add(t.roomId);
+    }
+  }
+  return [...rooms];
+}
+
+/** JSON-Payload für die native Hülle: erlaubte Anruf-Rooms + Fremd-Flag (+ 3509p Gruppen-Räume). */
 export function computeCallContactsPayload(): string {
-  return JSON.stringify({ allowStrangers: strangerCallsAllowed(), rooms: allowedCallRooms() });
+  return JSON.stringify({ allowStrangers: strangerCallsAllowed(), rooms: allowedCallRooms(), groupRooms: groupCallRooms() });
 }
 
 /**
@@ -115,10 +142,12 @@ export function computeCallContactsPayload(): string {
  * `SELF_UNLOCK_TESTPHASE_ENABLED`). Wer sich bewusst für Fremde geöffnet hat,
  * würde sonst ohne Grund und ohne Hinweis nicht mehr klingeln (**P14** / **P16**).
  */
-export function callRoomAllowed(room: string): boolean {
+export function callRoomAllowed(room: string, groupRing = false): boolean {
   if (strangerCallsAllowed()) return true;
   if (!room) return false;
-  return allowedCallRooms().includes(room);
+  if (allowedCallRooms().includes(room)) return true;
+  // 3509p: a group ring also from a co-member of a group that is really mine.
+  return groupRing && groupCallRooms().includes(room);
 }
 
 /**
@@ -170,7 +199,16 @@ export function setupNativeCallContactsSync(): () => void {
     IDENTITY_CONTACTS_CHANGED_EVENT, // 3301 (H4e): a profile's contacts ring too
   ];
   for (const e of events) window.addEventListener(e, sync);
+  // 3509p: groups and their members change the group rooms — in bursts (a
+  // group sync writes many), so mirrored once the burst is over.
+  let groupTimer: ReturnType<typeof setTimeout> | null = null;
+  const offGroups = subscribeGroupMembersChanged(() => {
+    if (groupTimer) clearTimeout(groupTimer);
+    groupTimer = setTimeout(() => { groupTimer = null; sync(); }, 500);
+  });
   return () => {
     for (const e of events) window.removeEventListener(e, sync);
+    offGroups();
+    if (groupTimer) clearTimeout(groupTimer);
   };
 }

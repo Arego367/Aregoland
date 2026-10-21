@@ -859,6 +859,12 @@ log "Ausfuell-Logik pruefen (2FA-Codes, Seiten-Zuordnung)…"
 ( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAusfuellLogik ) \
   || fail "Pruefung der Ausfuell-Logik fehlgeschlagen — falsche 2FA-Codes oder Passwoerter fuer fremde Seiten. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
 
+# 3509p: the call gate of the sleeping device — a co-member's group ring rings,
+# the same person's direct call does not, and the tags match the app's.
+log "Anruf-Tor pruefen (Kontakt-/Gruppen-Raeume)…"
+( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAnrufTor ) \
+  || fail "Pruefung des Anruf-Tors fehlgeschlagen — am gesperrten Geraet klingelt dann der Falsche oder niemand. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+
 # 597cw: the passkey bytes against the vectors the app shares (a phone passkey
 # must sign as the extension does, and a look-alike site must get nothing).
 log "Passkey-Logik pruefen (authData, Signatur, rpId-Regel)…"

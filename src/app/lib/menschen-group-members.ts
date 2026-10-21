@@ -446,6 +446,11 @@ function writeAllMeta(map: Record<string, GroupMeta>): void {
   clearDoneGroupInvitationsWhere((id) => id in map);
 }
 
+/** 3509p: the ids of every group that stands on this device. */
+export function listGroupIds(): string[] {
+  return Object.keys(readAllMeta());
+}
+
 export function loadGroupMeta(groupId: string): GroupMeta | null {
   return readAllMeta()[groupId] ?? null;
 }
