@@ -8848,9 +8848,23 @@ function parseNodeWsRoom(roomId) {
 // dem der Verkehr wirklich rausgeht.
 //
 // `readers` gibt der Aufrufer vor (einmal je Nachricht geladen statt je Socket).
+// 3510s: is the node's setter still founder or admin of its house? Asked on
+// delivery too — an admin taken off the founder's list stops being one while
+// his node's line stays open. Cached per line for a minute (the rule reads the
+// house's lists; per frame that is too much).
+const NODE_SETTER_RECHECK_MS = 60_000;
+function nodeSetterStillAllowed(session) {
+  const now = Date.now();
+  if (session.setterCheck && now - session.setterCheck.at < NODE_SETTER_RECHECK_MS) return session.setterCheck.ok;
+  const ok = idDarfHausServer(session.claimed_by, session.space_id);
+  session.setterCheck = { at: now, ok };
+  return ok;
+}
+
 function nodeMayReceiveWsRoom(session, parsed, readers) {
   if (!session || !parsed) return false;
   if (String(session.space_id) !== String(parsed.spaceId)) return false;
+  if (!nodeSetterStillAllowed(session)) return false;
   if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) return false;
   const rooms = session.scoped_rooms;
   // Haus-weit (leere scoped_rooms) — bekommt alles für dieses Haus.
@@ -9389,7 +9403,7 @@ function getHausWeitNodeSocketsForSpace(spaceId) {
   for (const ws of sockets) {
     if (ws.readyState !== 1) continue;
     const session = wsNodeSessions.get(ws);
-    if (!session) continue;
+    if (!session || !nodeSetterStillAllowed(session)) continue; // 3510s
     const rooms = session.scoped_rooms;
     if (!Array.isArray(rooms) || rooms.length === 0) result.push(ws);
   }
@@ -9444,7 +9458,7 @@ function getSpaceSfu(spaceId) {
   for (const ws of sockets) {
     if (ws.readyState !== 1) continue;
     const session = wsNodeSessions.get(ws);
-    if (session && session.sfu && session.sfu.url) return session.sfu;
+    if (session && session.sfu && session.sfu.url && nodeSetterStillAllowed(session)) return session.sfu; // 3510s
   }
   return null;
 }
@@ -9547,6 +9561,18 @@ function hausHelferPruefer(spaceId) {
       return collectPermittedAccountDeviceIds(id).some(k => String(k) === founderId);
     } catch { return false; }
   };
+}
+
+// 3510s (Aras 3510p): WHO RUNS A HOUSE'S SERVERS. „Dass ein Mitglied einen
+// Knoten aufstellt, ist total falsch" — servers of a house are connected,
+// renamed and removed by its founder and his admins, nobody else. The same
+// people as the helper list (`hausHelferPruefer`): a device of the founder's
+// account, or one on the founder-published list of founder/admin devices; a
+// ban takes every reason. One rule for every door (claim, rename, remove,
+// the node's own login) — two copies of it would drift apart (S12).
+function idDarfHausServer(callerId, spaceId) {
+  if (!callerId || !spaceId) return false;
+  try { return !!hausHelferPruefer(spaceId)(String(callerId)); } catch { return false; }
 }
 
 // Call-Fan-Out an Helfer-Geräte — Pendant zu fanOutSpaceCallToNodes. Wird nur
@@ -22359,9 +22385,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // sonst wäre dieser Weg der nächste Existenz-Melder für eine blanke
       // Haus-Kennung. Er steht VOR dem Nachschlagen des Kopplungs-Codes, damit
       // ein Fremder auch über dessen Existenz nichts erfährt.
-      if (!idIsSpaceInsider(String(callerId), String(space_id))) {
+      //
+      // 3510s (Aras 3510p): narrower again — the founder and his admins only
+      // (`idDarfHausServer`). A member no longer sets up a node. One code for
+      // every no (a stranger, a member, an unknown house), as before.
+      if (!idDarfHausServer(String(callerId), String(space_id))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_insider' }));
+        res.end(JSON.stringify({ error: 'not_space_admin' }));
         return;
       }
 
@@ -22523,13 +22553,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 1217d nutzt dasselbe Feld als Routing-Hinweis im Client.
       // 3510j: the load of an online node only for whoever runs the house —
       // a device of the founder or on his helper list (founder/admin devices,
-      // `hausHelferPruefer`) — or the node's own setter. Anyone else with a
-      // signed call still gets the list (topology, 1220b), but not how busy
-      // the house is.
-      const darfLast = hausHelferPruefer(spaceId);
+      // `idDarfHausServer`; since 3510s they are also the only setters).
+      // Anyone else with a signed call still gets the list (topology, 1220b),
+      // but not how busy the house is.
+      const darfLast = idDarfHausServer(String(callerId), String(spaceId));
       const enriched = listNodesForSpace(spaceId, { includeRevoked }).map((n) => {
         const online = n.status === 'active' && nodeSocketsByNodeId.has(n.id);
-        const zeigtLast = online && (darfLast(callerId) || getNodeClaimedBy(n.id) === String(callerId));
+        const zeigtLast = online && darfLast;
         return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}) };
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -22628,7 +22658,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const istHausGruender = !!nodeFounder
         && (String(callerId) === nodeFounder
           || collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === nodeFounder));
-      if (claimedBy != null && String(claimedBy) !== String(callerId) && !istHausGruender) {
+      // 3510s: the founder's admins too (`idDarfHausServer`) — they connect
+      // servers, so they can take them off again.
+      if (claimedBy != null && String(claimedBy) !== String(callerId) && !istHausGruender
+        && !idDarfHausServer(String(callerId), String(node.space_id))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_node_claimer' }));
         return;
@@ -22726,14 +22759,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_active', status: node.status }));
         return;
       }
-      const claimedBy = getNodeClaimedBy(nodeId);
-      const nodeFounder = getSpaceFounderId(node.space_id);
-      const istHausGruender = !!nodeFounder
-        && (String(callerId) === nodeFounder
-          || collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === nodeFounder));
-      if (!istHausGruender && (claimedBy == null || String(claimedBy) !== String(callerId))) {
+      // 3510s: founder and admins rename (`idDarfHausServer`, the founder's
+      // devices included); the setter is one of them anyway since only they
+      // may connect.
+      if (!idDarfHausServer(String(callerId), String(node.space_id))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_node_claimer' }));
+        res.end(JSON.stringify({ error: 'not_space_admin' }));
         return;
       }
       db.run(`UPDATE space_nodes SET label = ? WHERE id = ?`, [labelStr, nodeId]);
@@ -36556,6 +36587,31 @@ wss.on('connection', (ws, req) => {
           ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
           ws.close(4004, 'Node revoked');
           return;
+        }
+        // 3510s (Aras 3510p): a node whose setter is no founder or admin of
+        // its house gets no line. Once the founder has published his helper
+        // list (founder/admin devices) the answer is final and the node is
+        // removed; before that it is only turned away this time — the list is
+        // what makes an admin recognisable, and a missing list must not cost
+        // an admin his node. A setter that names nobody (legacy NULL, a
+        // deleted account '') is final at once.
+        {
+          const setter = getNodeClaimedBy(node.id);
+          if (!idDarfHausServer(setter, node.space_id)) {
+            const endgueltig = !setter || loadChannelReaderSet(node.space_id, HELPER_ACL_CHANNEL) !== null;
+            if (endgueltig) {
+              try {
+                db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL WHERE id = ? AND status = 'active'`,
+                  [new Date().toISOString(), node.id]);
+              } catch {}
+              ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
+              ws.close(4004, 'Node revoked');
+            } else {
+              ws.send(JSON.stringify({ type: 'node_auth_error', error: 'setter_not_admin' }));
+              ws.close(4005, 'Node setter not admin');
+            }
+            return;
+          }
         }
         // Session etablieren
         const session = {

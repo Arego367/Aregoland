@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -22389,7 +22389,7 @@
+       // 3510s (Aras 3510p): narrower again — the founder and his admins only
+       // (`idDarfHausServer`). A member no longer sets up a node. One code for
+       // every no (a stranger, a member, an unknown house), as before.
+-      if (!idDarfHausServer(String(callerId), String(space_id))) {
++      if (!idIsSpaceInsider(String(callerId), String(space_id))) {
+         res.writeHead(403, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'not_space_admin' }));
+         return;

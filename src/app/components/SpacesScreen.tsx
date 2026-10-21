@@ -19505,12 +19505,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         token_not_found: t('spaces.nodesErrorTokenNotFound'),
                         token_already_claimed: t('spaces.nodesErrorTokenUsed'),
                         token_expired: t('spaces.nodesErrorTokenExpired'),
-                        // 1273 Schritt R: Der Server nimmt einen Knoten nur von
-                        // jemandem an, der zum Haus gehört. Ohne diese Zeile
+                        // 1273 Schritt R / 3510s: Der Server nimmt einen Knoten
+                        // nur vom Gründer und seinen Admins an. Ohne diese Zeile
                         // fiele die Absage auf „Bitte erneut versuchen" — ein
                         // „geht nicht" ohne Grund (P14), und Wiederholen hätte
                         // nie geholfen.
-                        not_space_insider: t('spaces.nodesErrorNotFounder'),
+                        not_space_admin: t('spaces.nodesErrorNotAdmin'),
                         invalid: t('spaces.nodesErrorInvalid'),
                         network: t('spaces.nodesErrorNetwork'),
                       };

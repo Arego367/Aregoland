@@ -48,7 +48,7 @@ const founder = await generateIdentity();   // Gründer + lese-berechtigt
 // created here instead of in the run below.
 const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
 const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
-const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer: Mitglied, aber NICHT lese-berechtigt für ch-mod
+const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer: Admin (3510s), aber NICHT lese-berechtigt für ch-mod
 const openSenderId = await generateIdentity();
 const openSender2Id = await generateIdentity();
 
@@ -275,7 +275,9 @@ async function run() {
     { channel_id: '__call__', reader_ids: [founder.deviceId, readerH.deviceId, guestH.deviceId, guestNodeClaimer.deviceId, openSenderId.deviceId, openSender2Id.deviceId] },
     // 2957 B2: `helper_sub` admits only founder devices and this list. Both
     // helpers stand on it, so the channel gate below is still what is measured.
-    { channel_id: '__helper__', reader_ids: [readerH.deviceId, guestH.deviceId] },
+    // 3510s: only founder and admins pair a node — the guest-claimer is an admin
+    // (on the helper list) who still may not read `ch-mod`.
+    { channel_id: '__helper__', reader_ids: [readerH.deviceId, guestH.deviceId, guestNodeClaimer.deviceId] },
   ], 1);
 
   // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).

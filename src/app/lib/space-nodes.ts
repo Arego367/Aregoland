@@ -73,11 +73,11 @@ export type ClaimError =
   | 'signature_required'
   | 'timestamp_skew'
   | 'invalid_signature'
-  // 1273 Schritt R: Der Server nimmt einen Knoten nur von jemandem an, der dem
-  // Haus nachweislich angehoert (vorher stand die Haus-Kennung dort auf blosse
-  // Behauptung, S17). Denselben Code gibt er auch fuer ein Haus, das er gar
-  // nicht kennt — ein fremdes und ein nicht existierendes Haus sehen gleich aus.
-  | 'not_space_insider'
+  // 1273 Schritt R / 3510s: Der Server nimmt einen Knoten nur vom Gruender und
+  // seinen Admins an (Aras 3510p). Denselben Code gibt er auch fuer ein Haus,
+  // das er gar nicht kennt — ein fremdes und ein nicht existierendes Haus sehen
+  // gleich aus.
+  | 'not_space_admin'
   | 'invalid'
   | 'network';
 
@@ -156,7 +156,7 @@ export async function listSpaceNodes(
  * signed like the removal (`relabel|<node_id>|<label>|<device_id>|<ts>`).
  * The server trims and caps the name (120), so it is signed as it will stand.
  */
-export type RelabelResult = { ok: true; label: string } | { ok: false; error: 'not_node_claimer' | 'invalid' | 'network' };
+export type RelabelResult = { ok: true; label: string } | { ok: false; error: 'not_space_admin' | 'invalid' | 'network' };
 
 export async function relabelSpaceNode(
   nodeId: string,
@@ -176,7 +176,7 @@ export async function relabelSpaceNode(
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && typeof data?.label === 'string') return { ok: true, label: data.label };
-    return { ok: false, error: data?.error === 'not_node_claimer' ? 'not_node_claimer' : 'invalid' };
+    return { ok: false, error: data?.error === 'not_space_admin' ? 'not_space_admin' : 'invalid' };
   } catch {
     return { ok: false, error: 'network' };
   }

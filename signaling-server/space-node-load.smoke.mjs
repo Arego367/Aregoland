@@ -3,9 +3,9 @@
 //  * The daemon's real line (`ws-client.js` with its load meter) reports
 //    `node_status` right after login; the list shows it with the server's
 //    „online since".
-//  * Who sees it: the founder, an admin on the founder's helper list, and the
-//    node's own setter. A plain member gets the list (as before) without the
-//    load; an offline node carries none.
+//  * Who sees it: the founder and an admin on the founder's helper list (since
+//    3510s also the only ones who pair a node). A plain member gets the list
+//    (as before) without the load; an offline node carries none.
 //  * A field that is no count is dropped; a member line cannot report a status.
 //
 // Run: `node signaling-server/space-node-load.smoke.mjs`.
@@ -225,7 +225,7 @@ try {
   }
 
   const K = await knotenKoppeln({ spaceId: HAUS, label: 'Haus-Knoten' });
-  const KM = await knotenKoppeln({ spaceId: HAUS, label: 'Vom Mitglied', by: mitglied });
+  const KM = await knotenKoppeln({ spaceId: HAUS, label: 'Vom Admin', by: admin });
 
   console.log('\n── the daemon line reports ──');
   const meter = createLoadMeter({ dbPath: null });
@@ -256,12 +256,12 @@ try {
   expect(fuerMitglied.find((n) => n.id === K.node.id) && !('load' in fuerMitglied.find((n) => n.id === K.node.id)),
     'a plain member gets the node in the list, without its load');
   expect(fuerMitglied.find((n) => n.id === KM.node.id) && !('load' in fuerMitglied.find((n) => n.id === KM.node.id)),
-    '… and an offline node carries no load, even for its setter');
+    '… and an offline node carries no load');
   const KML = await knotenLeitung(KM);
   KML.ws.send(JSON.stringify({ type: 'node_status', started_at: 'gestern', received: 5, sent: -1, members: 1.5, storage_bytes: '9' }));
-  const vomSetzer = await warteAuf(async () => (await listeVon(mitglied, HAUS)).find((n) => n.id === KM.node.id)?.load?.received === 5);
-  expect(vomSetzer, 'the member who set a node up sees its load');
-  const km = (await listeVon(mitglied, HAUS)).find((n) => n.id === KM.node.id).load;
+  const vomAdmin = await warteAuf(async () => (await listeVon(admin, HAUS)).find((n) => n.id === KM.node.id)?.load?.received === 5);
+  expect(vomAdmin, 'the admin who paired a node sees its load');
+  const km = (await listeVon(admin, HAUS)).find((n) => n.id === KM.node.id).load;
   expect(km.started_at === null && km.sent === null && km.members === null && km.storage_bytes === null,
     'a field that is no count or no time is dropped');
   M.ws.send(JSON.stringify({ type: 'node_status', received: 99 }));

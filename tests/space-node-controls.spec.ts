@@ -26,7 +26,7 @@ test('the founder lets the node moderate the Wünsche, and takes it back', async
   const h = host(page);
   const sw = h.getByRole('switch', { name: 'Wünsche moderieren' });
   await expect(sw).toHaveAttribute('aria-checked', 'false');
-  await expect(h.getByText('Der Knoten kann dann die Wünsche dieses Hauses lesen, beantworten, ausblenden und Sperren setzen. Im Haus steht er dabei als „Knoten: Aregoland KZ“, nicht als Person.')).toBeVisible();
+  await expect(h.getByText('Dann werden die Wünsche dieses Hauses über diesen Knoten moderiert — den Server deines Hauses, kein Mitglied. Was dort ausgeblendet, beantwortet oder gesperrt wird, trägt im Haus den Namen „Knoten: Aregoland KZ“.')).toBeVisible();
   await sw.click();
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   let g = await grants(page);
@@ -74,10 +74,10 @@ test('renaming: the new name at once, and in the grant', async ({ page }) => {
 
 test('renaming refused: the sheet says who may', async ({ page }) => {
   await mount(page, {});
-  await page.route('**/space-node-label', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'not_node_claimer' }) }));
+  await page.route('**/space-node-label', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'not_space_admin' }) }));
   await host(page).getByRole('button', { name: 'Knoten „Aregoland KZ“ umbenennen' }).click();
   const sheet = page.getByRole('dialog', { name: 'Knoten umbenennen' });
   await sheet.getByLabel('Name').fill('Meins');
   await sheet.getByRole('button', { name: 'Speichern' }).click();
-  await expect(sheet.getByText('Umbenennen dürfen nur der Gründer und wer den Knoten verbunden hat.')).toBeVisible();
+  await expect(sheet.getByText('Umbenennen dürfen nur der Gründer und seine Admins.')).toBeVisible();
 });

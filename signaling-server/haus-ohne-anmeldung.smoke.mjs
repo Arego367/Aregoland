@@ -981,7 +981,8 @@ async function run() {
       const { marke } = await knotenAnmelden();
       const r = await knotenBinden(fremd, marke, SPACE);
       assertEq(r.status, 403, 'status');
-      assertEq(r.body.error, 'not_space_insider', 'error');
+      // 3510s: founder and admins only — one code for every no.
+      assertEq(r.body.error, 'not_space_admin', 'error');
       // Und der Knoten ist danach wirklich nicht da — sonst stünde er nur ohne
       // Antwort in der Tabelle und käme über `node_auth` doch noch herein.
       assertTrue(!r.body.node, 'kein Knoten angelegt');

@@ -3,8 +3,8 @@
  * removing it (2702x, Aras 2702ap: „als Gründer will ich selber mein Knoten
  * bearbeiten bzw. den Namen vergeben“; card 6.73 „Knoten“):
  *
- *  - „Umbenennen“ — the setter or the founder (the server decides, as for
- *    removing). A node that moderates the Wünsche gets the new name in the
+ *  - „Umbenennen“ — the founder and his admins (the server decides, 3510s;
+ *    as for removing). A node that moderates the Wünsche gets the new name in the
  *    founder's grant too, so the house reads it as „Knoten: <Name>“.
  *  - „Wünsche moderieren“ — the founder's switch, only for a house-wide node and
  *    only while the house has Wünsche on. The sentence under it says plainly
@@ -65,7 +65,7 @@ export function NodeRenameButton({ space, node, identity, onRenamed }: Omit<Node
       return;
     }
     setBusy(false);
-    setError(r.error === "not_node_claimer" ? t("spaces.nodesRenameNotAllowed")
+    setError(r.error === "not_space_admin" ? t("spaces.nodesRenameNotAdmin")
       : r.error === "network" ? t("spaces.nodesErrorNetwork") : t("spaces.nodesRenameFailed"));
   };
 
