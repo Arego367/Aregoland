@@ -241,7 +241,7 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, ownShareableNameAs, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, buildGroupContentRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, ownShareableNameAs, resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
   registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
@@ -3277,7 +3277,7 @@ export default function App() {
       if (groupMembershipEnded(data.roomId, speaker.deviceId)) return false;
       // 1188: Gruppen-Fanout über die jeweiligen 1:1-Pair-Rooms.
       const members = loadGroupMembers(data.roomId);
-      const recipients = buildGroupRecipients(speaker.deviceId, members);
+      const recipients = buildGroupContentRecipients(speaker.deviceId, members);
       if (recipients.length === 0) return 'delivered'; // niemand außer mir
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-message`.
       // Verhalten unverändert — die Zeile sagt, was hier stand: `anchor-only`
@@ -3368,7 +3368,7 @@ export default function App() {
       if (!speaker) return false;
       if (groupMembershipEnded(data.roomId, speaker.deviceId)) return false; // 2786e, as for text
       const members = loadGroupMembers(data.roomId);
-      const recipients = buildGroupRecipients(speaker.deviceId, members);
+      const recipients = buildGroupContentRecipients(speaker.deviceId, members);
       if (recipients.length === 0) return true;
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-file`. Sie WAR die
       // einzige Sorte, die auf dem eigenen Zweitgerät überhaupt keinen Weg hatte

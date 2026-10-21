@@ -1650,7 +1650,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "group-message": {
     targets: {
       how: "anchor-only",
-      why: "Ein Paar-Raum je MITGLIED (`buildGroupRecipients`). Ein Mitglieds-Eintrag ist die kanonische Kennung einer PERSON, nicht eines Geräts — der Fanout adressiert Menschen, die übrigen Geräte eines Menschen versorgt dieser Mensch sich selbst über seinen eigenen Verteiler. Saubere Arbeitsteilung; sie steht und fällt damit, dass jede Sorte am Verteiler wirklich angemeldet ist.",
+      why: "Ein Paar-Raum je MITGLIED (`buildGroupContentRecipients`). Ein Mitglieds-Eintrag ist die kanonische Kennung einer PERSON, nicht eines Geräts — der Fanout adressiert Menschen, die übrigen Geräte eines Menschen versorgt dieser Mensch sich selbst über seinen eigenen Verteiler. Saubere Arbeitsteilung; sie steht und fällt damit, dass jede Sorte am Verteiler wirklich angemeldet ist. Mein eigener Eintrag fällt darum heraus, wenn er ein anderes meiner Geräte ist (3495): sonst weckte mein PC mein Handy mit „Neue Nachricht“ für meine eigene Nachricht.",
     },
     wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
     // 1758: Feld für Feld die Haltbarkeit der 1:1-Nachricht. Bis dahin stand
@@ -1719,7 +1719,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * derselben wie die 1:1-Datei: die Bytes reisen live oder gar nicht.
    */
   "group-file": {
-    targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
+    targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied, ohne meine eigenen Geräte (3495)." },
     wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
     // 1758: wie die 1:1-Datei, und aus demselben Grund `ack-if-acknowledged`
     // statt `ack` — eine Gegenseite, die Dateien nie quittiert, hielte den

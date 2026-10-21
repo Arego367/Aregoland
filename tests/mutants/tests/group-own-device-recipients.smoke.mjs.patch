@@ -1,0 +1,11 @@
+--- a/src/app/lib/app-helpers.ts
++++ b/src/app/lib/app-helpers.ts
+@@ -474,7 +474,7 @@
+   myDeviceId: string,
+   members: GroupMember[],
+ ): Array<{ deviceId: string; roomId: string }> {
+-  return buildGroupRecipients(myDeviceId, members).filter((r) => !isOwnContactPeer(r.deviceId));
++  return buildGroupRecipients(myDeviceId, members);
+ }
+ 
+ /**

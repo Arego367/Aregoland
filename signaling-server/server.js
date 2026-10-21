@@ -33492,7 +33492,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // request itself was dropped and answered like a delivery
       // (`/contact-request`), so its wake must not ring „Neue Kontakt-Anfrage".
       const refusedRequestWake = !isTest && wakeKind === 'contact' && !acceptsUnknownRequests(target_device_id);
-      const rows = (!isTest && (isContactBanned(target_device_id, device_id) || refusedRequestWake))
+      // 3495: a wake from another device of the SAME person finds no tokens
+      // either. Aras wrote in a group on the Windows app, and his phone rang
+      // „Neue Nachricht" for his own message — the group fan-out addresses
+      // members by the person's entry, which was his phone. What one of my
+      // devices did is never news to my other ones: they catch up through the
+      // own-device sync (`/push/sync-wakeup`, silent). Only the kinds that show
+      // a notice (`WAKEUP_SOUND_POT`); the silent `revoke`/`deliver` still pass.
+      const ownDeviceWake = !isSelf && !isTest && !!WAKEUP_SOUND_POT[wakeKind]
+        && getLinkedDeviceIds(device_id).has(target_device_id);
+      const rows = (!isTest && (isContactBanned(target_device_id, device_id) || refusedRequestWake || ownDeviceWake))
         ? []
         : db.exec(
             `SELECT token, provider FROM push_tokens WHERE device_id = ?`,

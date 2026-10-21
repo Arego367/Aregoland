@@ -152,6 +152,7 @@ async function send(groupId) {
     groupMembershipEnded: ended.groupMembershipEnded,
     loadGroupMembers: groups.loadGroupMembers,
     buildGroupRecipients: helpers.buildGroupRecipients,
+    buildGroupContentRecipients: helpers.buildGroupContentRecipients,
     ownShareableNameAs: helpers.ownShareableNameAs,
     ownShareableName: helpers.ownShareableName,
     ownNameTo: gate.ownNameTo, // 3005e: senderName per member

@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -33501,7 +33501,7 @@
+       // a notice (`WAKEUP_SOUND_POT`); the silent `revoke`/`deliver` still pass.
+       const ownDeviceWake = !isSelf && !isTest && !!WAKEUP_SOUND_POT[wakeKind]
+         && getLinkedDeviceIds(device_id).has(target_device_id);
+-      const rows = (!isTest && (isContactBanned(target_device_id, device_id) || refusedRequestWake || ownDeviceWake))
++      const rows = (!isTest && (isContactBanned(target_device_id, device_id) || refusedRequestWake))
+         ? []
+         : db.exec(
+             `SELECT token, provider FROM push_tokens WHERE device_id = ?`,

@@ -3674,15 +3674,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
         return receiptFromHistory(groupRoomId, alreadyInGroup.id); // 1844/2013: die Kennung liegt hier
       }
+      // 3495: written by me on another of my devices (an app from before
+      // `buildGroupContentRecipients` still sends there when my member entry is
+      // this device). Filed as mine — no unread mark, no toast, no notice: my
+      // own message is no news to me (Aras, 3495a).
+      const fromOwnDevice = !!msg.senderDeviceId && msg.senderDeviceId !== me.deviceId && isOwnContactPeer(msg.senderDeviceId);
       // The time it shows: the sender's send time, clamped as in the 1:1
       // receive — never after this device's now, never before the circle's
       // previous message (`message-time.ts`); without one, the arrival.
       const externalized: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
-        sender: 'them',
+        sender: fromOwnDevice ? 'me' : 'them',
         timestamp: msg.timestamp,
-        status: 'delivered',
+        status: fromOwnDevice ? 'sent' : 'delivered',
         type: (msg.type as StoredMessage['type']) ?? 'text',
         fileData: msg.fileData,
         // 879: Eine große Datei kommt roh als Blob an (gestückelt empfangen).
@@ -3759,6 +3764,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 2013: nicht gespeichert → keine Quittung und auch kein Ungelesen-Punkt,
         // keine Meldung: das Nachsenden bringt sie wieder und meldet sie dann.
         if (filed.filed !== 'yes') return filed;
+        if (fromOwnDevice) {
+          updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`, stored.at);
+          setChatListVersion((v) => v + 1);
+          return filed;
+        }
         incrementChatUnread(groupRoomId);
         setTotalUnread(getTotalUnread());
         const metaNow = loadGroupMeta(groupRoomId);

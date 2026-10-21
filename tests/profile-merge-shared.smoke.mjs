@@ -106,7 +106,7 @@ const sendP2PMessage = drive(appCut.text, {
   activeChatDataRef: { current: { id: "group-schach", isGroup: true, roomId: "group-schach", name: "Schach" } },
   identity: PAGE, loadIdentity: () => PAGE, isGroupId: () => true,
   kreisIdentity: kreis.kreisIdentity, groupMembershipEnded: () => false, loadGroupMembers: groups.loadGroupMembers,
-  buildGroupRecipients: helpers.buildGroupRecipients, ownShareableNameAs: helpers.ownShareableNameAs, groupWireMeta: () => ({}),
+  buildGroupRecipients: helpers.buildGroupRecipients, buildGroupContentRecipients: helpers.buildGroupContentRecipients, ownShareableNameAs: helpers.ownShareableNameAs, groupWireMeta: () => ({}),
   ownNameTo: (await import("../src/app/lib/own-name-gate.ts")).ownNameTo, // 3005e: senderName per member
   deliver: async (_k, req, how) => { for (const d of req.anchors) await how.send({ deviceId: d, room: deriveRoomId(req.fromDeviceId, d), roomId: deriveRoomId(req.fromDeviceId, d) }); return { delivered: true }; },
   manager: { sendGroupText: async (g) => { packets.push(g); return [{ delivered: true }]; }, peerSupportsGroupAck: () => true },

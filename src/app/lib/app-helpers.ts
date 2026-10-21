@@ -22,6 +22,7 @@ import { defaultPushEnabled } from "@/app/lib/notif-settings";
 import { readLocal } from "@/app/lib/local-store";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { getIdentity } from "@/app/lib/identities/registry";
+import { isOwnContactPeer } from "@/app/lib/contact-added-notice";
 
 export function readNotifSettings() {
   try {
@@ -459,6 +460,21 @@ export function buildGroupRecipients(
       deviceId: m.deviceId,
       roomId: deriveRoomId(myDeviceId, m.deviceId),
     }));
+}
+
+/**
+ * 3495: the recipients of what I SAY in a group — a message or a file. As
+ * {@link buildGroupRecipients}, and without my own other devices: a member
+ * entry is the person's id, so my own entry can be my phone while I write on
+ * the PC. Sent there, the phone woke with „Neue Nachricht" for my own message
+ * (Aras, 3495a). My devices get what I said through the own-device mirror
+ * (row `group-message`, pot `chat_message`).
+ */
+export function buildGroupContentRecipients(
+  myDeviceId: string,
+  members: GroupMember[],
+): Array<{ deviceId: string; roomId: string }> {
+  return buildGroupRecipients(myDeviceId, members).filter((r) => !isOwnContactPeer(r.deviceId));
 }
 
 /**
