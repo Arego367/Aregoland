@@ -63,6 +63,9 @@ make it silent — and drop it once Apple grants the filtering entitlement
 and extension share their data (texts, switches, quiet hours, wake key) in the
 keychain group `<team>.eu.aregoland.shared` (`AregolandShared/NotifShared.swift`)
 — not an App Group, which the App Store Connect key may not register.
+While the app is in front nothing is shown, but the wake-up still goes into
+the page as the plugin event `pushWakeup` (`_t`, the opened kind, `test`/`quiet`
+as '1'), the same fields Android's FCM service hands over (3489).
 
 **Calls (3375cm):** `VoipCalls.swift` — PushKit token (to the page in
 `shell_info.voipToken` and the `voipTokenChanged` event), every VoIP push

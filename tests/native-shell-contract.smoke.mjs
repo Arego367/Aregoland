@@ -355,6 +355,9 @@ warnPoint(/"ota_staged_version", "ota_check_now" -> call\.resolve\(null\)/.test(
   'no over-the-air bundle is taken until its signature can be checked (Q5)');
 warnPoint(/plutil -extract app\.security\.csp/.test(read('native/ios/scripts/embed-web-bundle.sh')),
   'the iOS build reads the CSP from tauri.conf.json too');
+const pushWakeSwift = read('native/ios/AregolandShell/PushWake.swift');
+warnPoint(/willPresent[\s\S]*?NotifShared\.openSeal[\s\S]*?payload\["test"\] = "1"[\s\S]*?ShellEvents\.shared\.trigger\("pushWakeup", payload\)[\s\S]*?completionHandler\(\[\]\)/.test(pushWakeSwift),
+  'a wake-up that reaches the iPhone app in front goes into the page as pushWakeup, test as \'1\' like FCM (3489)');
 
 console.log(`native-shell-contract: ${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

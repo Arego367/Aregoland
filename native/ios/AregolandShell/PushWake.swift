@@ -86,8 +86,22 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
 
     /// While the app is in front nothing is shown — the page has the news
     /// already, as on Android (AregolandFcmService: only when not visible).
+    /// 3489: but the wake-up itself goes into the page, as Android's `pushWakeup`
+    /// does — without it the notification self-test (test-notification.ts,
+    /// scenario connection.wake-self) never heard its wake-up come back here.
+    /// The same fields as the FCM data: `_t`, the opened kind, `test` as '1'.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let info = notification.request.content.userInfo
+        if info["_t"] as? String == "wakeup" {
+            var payload: [String: Any] = ["_t": "wakeup"]
+            if let opened = (info["s"] as? String).flatMap(NotifShared.openSeal) {
+                if let kind = opened.kind { payload["kind"] = kind }
+                if opened.test { payload["test"] = "1" }
+                if opened.quiet { payload["quiet"] = "1" }
+            }
+            ShellEvents.shared.trigger("pushWakeup", payload)
+        }
         completionHandler([])
     }
 }
