@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "bell-off" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M10.268 21C10.625 21.619 11.286 22 12 22C12.714 22 13.375 21.619 13.732 21"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M17 17L4 17C3.604 17 3.245 16.767 3.085 16.405C2.925 16.042 2.994 15.62 3.26 15.327C4.59 13.956 6 12.499 6 8C6 7.41 6.087 6.823 6.258 6.258"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M2 2L22 22"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M8.668 3.01C10.509 1.781 12.877 1.665 14.829 2.709C16.781 3.753 18 5.786 18 8C18 10.687 18.77 12.653 19.707 14.05"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

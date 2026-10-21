@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "cloud-upload" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphCloudUpload}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphCloudUpload" FillRule="Nonzero">
+      <PathFigure StartPoint="12,13" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,21" />
+      </PathFigure>
+      <PathFigure StartPoint="4,14.899" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="1.965,12.82" Point2="1.428,9.699" Point3="2.652,7.059" />
+        <BezierSegment Point1="3.875,4.419" Point2="6.604,2.812" Point3="9.506,3.021" />
+        <BezierSegment Point1="12.408,3.23" Point2="14.878,5.212" Point3="15.71,8" />
+        <LineSegment Point="17.5,8" />
+        <BezierSegment Point1="19.482,8" Point2="21.231,9.297" Point3="21.807,11.194" />
+        <BezierSegment Point1="22.382,13.091" Point2="21.648,15.141" Point3="20,16.242" />
+      </PathFigure>
+      <PathFigure StartPoint="8,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,13" />
+        <LineSegment Point="16,17" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

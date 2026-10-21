@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "funnel" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphFunnel}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphFunnel" FillRule="Nonzero">
+      <PathFigure StartPoint="10,20" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="10,20.379" Point2="10.214,20.726" Point3="10.553,20.895" />
+        <LineSegment Point="12.553,21.895" />
+        <BezierSegment Point1="12.863,22.05" Point2="13.231,22.033" Point3="13.526,21.851" />
+        <BezierSegment Point1="13.821,21.669" Point2="14,21.347" Point3="14,21" />
+        <LineSegment Point="14,14" />
+        <BezierSegment Point1="14,13.504" Point2="14.184,13.027" Point3="14.517,12.659" />
+        <LineSegment Point="21.74,4.67" />
+        <BezierSegment Point1="22.004,4.377" Point2="22.072,3.956" Point3="21.912,3.595" />
+        <BezierSegment Point1="21.752,3.234" Point2="21.395,3.001" Point3="21,3" />
+        <LineSegment Point="3,3" />
+        <BezierSegment Point1="2.605,3" Point2="2.247,3.233" Point3="2.087,3.594" />
+        <BezierSegment Point1="1.926,3.955" Point2="1.993,4.377" Point3="2.258,4.67" />
+        <LineSegment Point="9.483,12.659" />
+        <BezierSegment Point1="9.816,13.027" Point2="10,13.504" Point3="10,14" />
+        <LineSegment Point="10,20" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

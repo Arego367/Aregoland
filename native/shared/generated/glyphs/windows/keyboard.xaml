@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "keyboard" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphKeyboard}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphKeyboard" FillRule="Nonzero">
+      <PathFigure StartPoint="10,8" IsClosed="False" IsFilled="False">
+        <LineSegment Point="10.01,8" />
+      </PathFigure>
+      <PathFigure StartPoint="12,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12.01,12" />
+      </PathFigure>
+      <PathFigure StartPoint="14,8" IsClosed="False" IsFilled="False">
+        <LineSegment Point="14.01,8" />
+      </PathFigure>
+      <PathFigure StartPoint="16,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16.01,12" />
+      </PathFigure>
+      <PathFigure StartPoint="18,8" IsClosed="False" IsFilled="False">
+        <LineSegment Point="18.01,8" />
+      </PathFigure>
+      <PathFigure StartPoint="6,8" IsClosed="False" IsFilled="False">
+        <LineSegment Point="6.01,8" />
+      </PathFigure>
+      <PathFigure StartPoint="7,16" IsClosed="False" IsFilled="False">
+        <LineSegment Point="17,16" />
+      </PathFigure>
+      <PathFigure StartPoint="8,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="8.01,12" />
+      </PathFigure>
+      <PathFigure StartPoint="4,4" IsClosed="True" IsFilled="False">
+        <LineSegment Point="20,4" />
+        <BezierSegment Point1="21.105,4" Point2="22,4.895" Point3="22,6" />
+        <LineSegment Point="22,18" />
+        <BezierSegment Point1="22,19.105" Point2="21.105,20" Point3="20,20" />
+        <LineSegment Point="4,20" />
+        <BezierSegment Point1="2.895,20" Point2="2,19.105" Point3="2,18" />
+        <LineSegment Point="2,6" />
+        <BezierSegment Point1="2,4.895" Point2="2.895,4" Point3="4,4" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

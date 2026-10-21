@@ -1,0 +1,65 @@
+{
+  "account": {
+    "accountSecret": "vector-account-secret-0003",
+    "deviceId": "AL-CLOUD-DEVICE-0001",
+    "eudiHash": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "masterKey": "1433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e4"
+  },
+  "backup": {
+    "blob": "424b76312aac8b6b1eb9f22c8d6b04b86edb83fd8ede3c87fac52a6870aec99c63633e811a3f96a6febb833b0168b237750a8244297d8c93facef51c2cd32e8ed259",
+    "note": "BKv1: \"BKv1\" | iv(12) | AES-256-GCM(ciphertext+tag). Key = HKDF-SHA-256(utf8(accountSecret), salt \"aregoland-cloud-backup-key\", info \"v1\").",
+    "plaintext": "7b22706f74223a22636f6e7461637473222c226974656d73223a5b312c322c335d7d"
+  },
+  "file": {
+    "blob": "57437632f8f2797efafc31a2dfa526670030c85d0d3407f37299b2b497dbcd6abae41762457801c90bc8e99a394dd5ea99bd23fc0e9570a292aae2006b39b25fb07f7ec87a976d13603f9ffafadc003078a7b036079804be5fd5f9b769ca41d7fa2bba5b42d6a8769a2cce0080714c2a278f4a1cb6b69c7fe03f781979e620aa4f0350c7cc70eba95c89289d82aa604ae83224220670ec208216c68a2dc3e0b6d1b5c7e9d1e13161242923fcd17543ade81c62b3bb582fc4adb34de5169b8210e20cf77eec2b53d97ae0b722ec04b63e4562fcba6bc40f7ad944ecd97edd1bb33416ea5489319ad84df18aa82d0597793fb6f790bac88327bfeb236ebfc47c8d7d7b582f6d5c055b1a6395053ceb1134c635bbc5c17a81e3cecd3465571dcbacf8aedbadf4d6d060d0cfe9a96575c9acef5d04519ce5d11964108af21cc17d41a598c9410862a8ba621fa86f7582f4665e864646a01ebd510464798cc5e260cddaf927d7a1ab634d20077849d9cb99399920d7b8bee3dc8fdfa73207d317b0350e9436fef4e109b408e191a87a4cf77ec44c3526a650326f9b352705461ee2e1ef77695b2747dbad93c6160cdba03d6fe558fd6bd87f1ba8ec999766062f6455aea2218c84f7d3dbf6fcbe01b637807da5cd088afe0ab75d1bca5ee0a8796cc9ff60623bb9377044f654cbd0874dfd402239ac8b2082eba0a35248eae4d225b37a7bd00beceec880891177131b1d9fd2c796fe87a6673ee9d3def39d505f2c9c5fb3af753e5cd84a0a1a34098fe4a2416c11a5de44bd46a6d6295b12f1135cf43a36492fb7ff836e793b4dec9bbce5f8297ca32684356d2e00bef11f5cbb46c3aaf14e0b76248999a2ab37b8f14f495271dbd13fb5c36246a6c4757a508de90b67d8d0499c7b58e6328ff8ab5c139611",
+    "fileKey": "b5e9323f9e2f8fd20f6a88be3e206bf1e1d8fc1bb47b7c6a0ac7a692ba6cab5a",
+    "note": "WCv2: \"WCv2\" | iv1 | u16be(len) | wrapD = AES-GCM-wrap(fileKey) under the device master key | iv3 | u16be(len) | wrapA = AES-GCM-wrap(fileKey) under HKDF(utf8(accountSecret), salt \"aregoland-cloud-file-wrap\", info \"v1\") | iv2 | AES-GCM(fileKey, iv2, AAD = everything before the ciphertext). Raw wraps are 32+16 bytes.",
+    "plaintext": "1635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4"
+  },
+  "format": "cloud",
+  "name": {
+    "note": "enc:wn1: + base64(iv(12) | AES-GCM(master key, utf8(name)))",
+    "plaintext": "Urlaub 2026.jpg",
+    "stored": "enc:wn1:EsteMWwav/VzEgi5HPFUl/ew4ZkNC08sMjWEBWn6tVdu7Yd7tiKfdXHM6g=="
+  },
+  "pw1Name": {
+    "note": "enc:pw1: + base64(PWv1 blob of utf8(name))",
+    "plaintext": "Vertrag.pdf",
+    "stored": "enc:pw1:UFd2MQScxSbedrHmGe3F9czTelMpCYGyWTceKrJDtQolQrpKLMilQVbjqogu9gvuW/NlNnyHKhwjZxEIESqam9VCDJpAV8kskJjnxapRP6qCA1s+3bsFsqLgAwYkV7kG3bGQfHW9Nqu/uxCr"
+  },
+  "pwcv1": {
+    "blob": "5057763104334e93b4ab711178c491c861a83edc5ad82d4d8212359ea79f9139d9445be2b0c56927ed88052e168aba7e26618bb96c9938f0c0313c533025c3e076a5deb9829dbed1b727610be007f62429a088546e5f6996b4169bc7b18a0876708aaeb152dfc5e37d7fbce11b6c0c759a45b2ad16cb38df99145391710c97a83180adc301ef9759a8ad80539ab58e822234371af1295de9b0ce1f76d3023bc5b7e6e71a397bb2826bdb5a8de97e4b80aa",
+    "ephemeralPrivateJwk": {
+      "crv": "P-256",
+      "d": "CtUkEfRTneavP74DokrLyY2OlkkHMwqdetNsAAAyAok",
+      "ext": true,
+      "kty": "EC",
+      "x": "M06TtKtxEXjEkchhqD7cWtgtTYISNZ6nn5E52URb4rA",
+      "y": "xWkn7YgFLhaKun4mYYu5bJk48MAxPFMwJcPgdqXeuYI"
+    },
+    "note": "PWv1: \"PWv1\" | ephemeral P-256 public key (65, uncompressed) | iv(12) | AES-GCM. Key = HKDF-SHA-256(ECDH(ephemeral, recipient), salt empty, info utf8(\"aregoland/cross-owner/pwcv1|<recipientDeviceId>\")).",
+    "plaintext": "1736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5",
+    "recipient": {
+      "deviceId": "AL-RECIPIENT-0001",
+      "privateJwk": {
+        "crv": "P-256",
+        "d": "FTRTcpGwz-4SMVBvjq3M6w8uTWyLqsnoDCtKaYinxuY",
+        "ext": true,
+        "kty": "EC",
+        "x": "yt2Ax0YkZo3wWDwcQ6_3S0hLm554p5Oc5OX7eXFduOQ",
+        "y": "tkHkNgWIUjEvGVRlXbtdYxg_0NuQfi7aRGXYF-65TKw"
+      },
+      "publicJwk": {
+        "crv": "P-256",
+        "ext": true,
+        "kty": "EC",
+        "x": "yt2Ax0YkZo3wWDwcQ6_3S0hLm554p5Oc5OX7eXFduOQ",
+        "y": "tkHkNgWIUjEvGVRlXbtdYxg_0NuQfi7aRGXYF-65TKw"
+      }
+    }
+  },
+  "sources": [
+    "src/app/lib/cloud-crypto.ts",
+    "src/app/lib/cross-owner-crypto.ts"
+  ]
+}

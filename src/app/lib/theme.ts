@@ -38,6 +38,23 @@ export const ACCENT_HUE: Record<AccentChoice, number> = {
   amber: 70, green: 150, teal: 180, cyan: 215, blue: 252, indigo: 277, violet: 300, pink: 350,
 };
 
+// Accent lightness per hue (0 App Module.md 0.1.2, table "Accent lightness per
+// hue"): one L does not hold AA at all eight hues — chroma 0.15 reaches
+// differently far at each, and amber/green/teal/cyan leave sRGB. Each pair is
+// the tightest at which `text-accent` on `bg-accent-soft` holds 4.5 on all
+// three grounds, both themes, all five background tints. Blue is the default
+// in theme.css and does not move. Whoever adds a hue fits its pair first.
+export const ACCENT_L: Record<AccentChoice, { light: number; dark: number }> = {
+  amber: { light: 0.48, dark: 0.71 },
+  green: { light: 0.45, dark: 0.69 },
+  teal: { light: 0.43, dark: 0.68 },
+  cyan: { light: 0.44, dark: 0.68 },
+  blue: { light: 0.47, dark: 0.70 },
+  indigo: { light: 0.49, dark: 0.72 },
+  violet: { light: 0.49, dark: 0.72 },
+  pink: { light: 0.49, dark: 0.73 },
+};
+
 // Hintergrund-Färbung: neutral (grau, Default) oder eine sehr dezente Tönung.
 // Nur eine winzige Sättigung, damit Flächen ruhig bleiben und der Kontrast hält.
 export type TintChoice = "neutral" | "blue" | "green" | "violet" | "warm";
@@ -267,8 +284,10 @@ export function applyTheme(cfg: ThemeConfig): void {
   if (cfg.mode === "system") followDevice();
 
   const s = html.style;
-  // Akzent-Farbton (Helligkeit/Sättigung bleiben aus der CSS).
+  // Accent hue plus its lightness pair per hue (chroma stays in the CSS).
   s.setProperty("--accent-h", String(ACCENT_HUE[cfg.accent]));
+  s.setProperty("--accent-l-light", String(ACCENT_L[cfg.accent].light));
+  s.setProperty("--accent-l-dark", String(ACCENT_L[cfg.accent].dark));
 
   // Hintergrund-Tönung — nur Sättigung+Farbton, L kommt aus .dark/.light.
   if (cfg.bgTint === "neutral") {

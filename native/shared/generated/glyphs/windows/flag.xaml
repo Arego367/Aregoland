@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "flag" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphFlag}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphFlag" FillRule="Nonzero">
+      <PathFigure StartPoint="4,15" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="4,15" Point2="5,14" Point3="8,14" />
+        <BezierSegment Point1="11,14" Point2="13,16" Point3="16,16" />
+        <BezierSegment Point1="19,16" Point2="20,15" Point3="20,15" />
+        <LineSegment Point="20,3" />
+        <BezierSegment Point1="20,3" Point2="19,4" Point3="16,4" />
+        <BezierSegment Point1="13,4" Point2="11,2" Point3="8,2" />
+        <BezierSegment Point1="5,2" Point2="4,3" Point3="4,3" />
+        <LineSegment Point="4,15" />
+      </PathFigure>
+      <PathFigure StartPoint="4,22" IsClosed="False" IsFilled="False">
+        <LineSegment Point="4,15" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

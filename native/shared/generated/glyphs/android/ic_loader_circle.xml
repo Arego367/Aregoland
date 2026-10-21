@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "loader-circle" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M21 12C21 15.899 18.489 19.354 14.781 20.559C11.073 21.764 7.01 20.444 4.719 17.29C2.427 14.135 2.427 9.864 4.719 6.709C7.011 3.555 11.073 2.235 14.781 3.44"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

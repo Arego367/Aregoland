@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "volume-x" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M11 4.702C11 4.417 10.828 4.161 10.565 4.052C10.301 3.943 9.999 4.003 9.797 4.204L6.413 7.587C6.149 7.852 5.79 8.001 5.416 8L3 8C2.448 8 2 8.448 2 9L2 15C2 15.552 2.448 16 3 16L5.416 16C5.79 15.999 6.149 16.148 6.413 16.413L9.796 19.797C9.998 19.999 10.301 20.06 10.565 19.95C10.829 19.841 11 19.583 11 19.298L11 4.702Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M22 9L16 15"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M16 9L22 15"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

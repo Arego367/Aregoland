@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "zap" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M4 14C3.614 14.001 3.261 13.78 3.095 13.432C2.928 13.083 2.977 12.67 3.22 12.37L13.12 2.17C13.273 1.993 13.528 1.946 13.734 2.057C13.94 2.167 14.042 2.405 13.98 2.63L12.06 8.65C11.945 8.958 11.988 9.302 12.176 9.571C12.364 9.841 12.672 10.001 13 10L20 10C20.386 9.999 20.739 10.22 20.905 10.568C21.072 10.917 21.023 11.33 20.78 11.63L10.88 21.83C10.727 22.007 10.472 22.054 10.266 21.943C10.06 21.833 9.958 21.595 10.02 21.37L11.94 15.35C12.055 15.042 12.012 14.698 11.824 14.429C11.636 14.159 11.328 13.999 11 14L4 14Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

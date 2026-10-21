@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "heart-handshake" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphHeartHandshake}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphHeartHandshake" FillRule="Nonzero">
+      <PathFigure StartPoint="19,14" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="20.49,12.54" Point2="22,10.79" Point3="22,8.5" />
+        <BezierSegment Point1="22,5.462" Point2="19.538,3" Point3="16.5,3" />
+        <BezierSegment Point1="14.74,3" Point2="13.5,3.5" Point3="12,5" />
+        <BezierSegment Point1="10.5,3.5" Point2="9.26,3" Point3="7.5,3" />
+        <BezierSegment Point1="4.462,3" Point2="2,5.462" Point3="2,8.5" />
+        <BezierSegment Point1="2,10.8" Point2="3.5,12.55" Point3="5,14" />
+        <LineSegment Point="12,21" />
+        <LineSegment Point="19,14" />
+      </PathFigure>
+      <PathFigure StartPoint="12,5" IsClosed="False" IsFilled="False">
+        <LineSegment Point="9.04,7.96" />
+        <BezierSegment Point1="8.63,8.367" Point2="8.399,8.922" Point3="8.399,9.5" />
+        <BezierSegment Point1="8.399,10.078" Point2="8.63,10.633" Point3="9.04,11.04" />
+        <BezierSegment Point1="9.86,11.86" Point2="11.17,11.89" Point3="12.04,11.11" />
+        <LineSegment Point="14.11,9.21" />
+        <BezierSegment Point1="15.185,8.235" Point2="16.825,8.235" Point3="17.9,9.21" />
+        <LineSegment Point="20.86,11.87" />
+      </PathFigure>
+      <PathFigure StartPoint="18,15" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16,13" />
+      </PathFigure>
+      <PathFigure StartPoint="15,18" IsClosed="False" IsFilled="False">
+        <LineSegment Point="13,16" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

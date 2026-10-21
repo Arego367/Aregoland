@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "pen-line" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphPenLine}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphPenLine" FillRule="Nonzero">
+      <PathFigure StartPoint="12,20" IsClosed="False" IsFilled="False">
+        <LineSegment Point="21,20" />
+      </PathFigure>
+      <PathFigure StartPoint="16.376,3.622" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="17.205,2.793" Point2="18.549,2.793" Point3="19.378,3.622" />
+        <BezierSegment Point1="20.207,4.451" Point2="20.207,5.795" Point3="19.378,6.624" />
+        <LineSegment Point="7.368,18.635" />
+        <BezierSegment Point1="7.13,18.873" Point2="6.836,19.047" Point3="6.513,19.141" />
+        <LineSegment Point="3.641,19.979" />
+        <BezierSegment Point1="3.466,20.03" Point2="3.277,19.982" Point3="3.147,19.853" />
+        <BezierSegment Point1="3.018,19.723" Point2="2.97,19.534" Point3="3.021,19.359" />
+        <LineSegment Point="3.859,16.487" />
+        <BezierSegment Point1="3.953,16.164" Point2="4.127,15.871" Point3="4.365,15.633" />
+        <LineSegment Point="16.376,3.622" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

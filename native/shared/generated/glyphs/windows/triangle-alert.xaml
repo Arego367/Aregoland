@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "triangle-alert" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphTriangleAlert}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphTriangleAlert" FillRule="Nonzero">
+      <PathFigure StartPoint="21.73,18" IsClosed="False" IsFilled="False">
+        <LineSegment Point="13.73,4" />
+        <BezierSegment Point1="13.375,3.373" Point2="12.71,2.986" Point3="11.99,2.986" />
+        <BezierSegment Point1="11.27,2.986" Point2="10.605,3.373" Point3="10.25,4" />
+        <LineSegment Point="2.25,18" />
+        <BezierSegment Point1="1.891,18.622" Point2="1.893,19.388" Point3="2.254,20.008" />
+        <BezierSegment Point1="2.616,20.628" Point2="3.282,21.006" Point3="4,21" />
+        <LineSegment Point="20,21" />
+        <BezierSegment Point1="20.714,20.999" Point2="21.374,20.618" Point3="21.731,19.999" />
+        <BezierSegment Point1="22.087,19.38" Point2="22.087,18.618" Point3="21.73,18" />
+      </PathFigure>
+      <PathFigure StartPoint="12,9" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,13" />
+      </PathFigure>
+      <PathFigure StartPoint="12,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12.01,17" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "signpost" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M12 13L12 21"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M12 3L12 6"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M18 6C18.517 6 19.014 6.201 19.387 6.56L21.694 8.78C21.89 8.968 22 9.228 22 9.5C22 9.772 21.89 10.032 21.694 10.22L19.387 12.44C19.014 12.799 18.517 13 18 13L6 13C5.483 13 4.986 12.799 4.613 12.44L2.307 10.22C2.111 10.032 2.001 9.772 2.001 9.5C2.001 9.228 2.111 8.968 2.307 8.78L4.613 6.56C4.986 6.201 5.483 6 6 6L18 6Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

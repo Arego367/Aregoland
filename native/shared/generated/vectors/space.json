@@ -1,0 +1,54 @@
+{
+  "fn1": {
+    "note": "enc:fn1:<keyId>: + base64(iv(12) | AES-GCM(folder key, utf8(name)))",
+    "plaintext": "Fotos Sommerfest",
+    "stored": "enc:fn1:fk--cEszkmsCI5zwrFD:wVbDjgQMloLngBpqeA9/mlSOGcgdmyhDjr52olNNjq+tSFrwKFUrluXdZ7Y="
+  },
+  "folderKey": {
+    "keyBytes": "0163d7692887ca463fb41bb2c8616b28ffd02d451c30f4039eeabce808b18492",
+    "keyId": "fk--cEszkmsCI5zwrFD",
+    "note": "keyId = \"fk-\" + base64url(12 random bytes); key = 32 random bytes. Wrapped payload = u8(len(utf8(keyId))) | utf8(keyId) | key, sealed as PWv1 (cloud.json) for the member device, base64.",
+    "recipient": {
+      "deviceId": "AL-RECIPIENT-0001",
+      "privateJwk": {
+        "crv": "P-256",
+        "d": "FTRTcpGwz-4SMVBvjq3M6w8uTWyLqsnoDCtKaYinxuY",
+        "ext": true,
+        "kty": "EC",
+        "x": "yt2Ax0YkZo3wWDwcQ6_3S0hLm554p5Oc5OX7eXFduOQ",
+        "y": "tkHkNgWIUjEvGVRlXbtdYxg_0NuQfi7aRGXYF-65TKw"
+      },
+      "publicJwk": {
+        "crv": "P-256",
+        "ext": true,
+        "kty": "EC",
+        "x": "yt2Ax0YkZo3wWDwcQ6_3S0hLm554p5Oc5OX7eXFduOQ",
+        "y": "tkHkNgWIUjEvGVRlXbtdYxg_0NuQfi7aRGXYF-65TKw"
+      }
+    },
+    "wrapped": "UFd2MQRAvdgDO+OJc8WoFM6zNmgIaRZh7O/p+rZgGnkLFlQDIQw0Pshh2xsGi8vber/USDdAZx+tM3avOxOLAUf3r4hUqtCLRZBlr5rozZWJYJqdwMkdapJC0lJs02+/sGpds08RQ58MvX4l6bMpA+3z84tYvcjDbcMI0qdfxl7N+1deb6QmoNnc0TFr1WBgKtTkH1w="
+  },
+  "format": "space",
+  "sfv1": {
+    "aad": "766563746f722d616164",
+    "blob": "53467631ee7b7df81bf401901a21905cdf2af56f52b48db269d62768786e28c9cb8ef234cb70aa49fb4f357ceb09360d42c555618a57585da9711ef80aac9f064e3fe6cb32317e009aa59d5742729e86546571d10ee70d9e74f0656d2ae8386d55759ca86640f7c03c5f02ac308fe0d5fc5afb0ff331f59d623d5d4fe07f3a6206c91960cc9c4848a611235a952d1f5d11267eb425a37de64a8f97aa8063e8dd47f2d6edab5646b34b3bf76928a0f3fe19d2a4eef58905065681f1b16f76ad23ed012b7e23bdc8476ccbbe7be02103cfdce797a46f3d0a81fcc2abe09b01c1e4e0ec9141f530b626cca1995f99af0c7d58e68ddf44be0e086ce2a95266e721c65966286ab523d05236ad01e00770b40c16181ae4ef3c947563b46feecd788b46279f768671dc16e1246d750dc11905a155c25cb68c074dfd9590b7cf278464069fb66d916c567d9f6e7fc127",
+    "blobWithAad": "53467631c554a1bd61243d1838a9712930ae23f983cf60b9bf26d75f20896c17775f6d8a907eed0b031de86a735666490fffeba13ee87ba45a63317c4b8737ec01fd67db931999fe6eb76f90480a0c064218a74af847f15b6f0c67fab6e1be1903a8f59cfccd968b65bf6bbc209b41e0819927fbb14a17edfb3938ce44f9b431fb2769f4723a69027d7641745f6105dfb63edc4cd99443ca768042554d3c42d284a05e00545a2bb2cf0cdf65bcb75f55deccc70875f8d3dec5a855a2b09dfc7660c800fcfe7ab97981167e574df98ee53cef676d8bbec92cd5a9c41bf7ecbeff8ccced92aed71094f5a8414f53bfaa248e56c564e3b02dca378b07ccdcd520dcecd938dd877f692bdeb70dc947231f948822cf676a65d190ae15eb540968069c96f1fa4b80bd5b7d448b373bf18fb7a614ee65b0d650dc6de3cb79eeed223dc0a4fc31c9b0d219e4bca8ac63",
+    "note": "\"SFv1\" | iv(12) | AES-256-GCM(folder key); AAD optional (given when used).",
+    "plaintext": "1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c"
+  },
+  "sfv2": {
+    "aad": "[\"aregoland/space-cloud/aad/v2\",\"file\",\"space-vector-0001\",\"folder-vector-0001\",\"file-vector-0001\"]",
+    "blob": "5346763275fb4d18a6ad49e680b3e73fcb6f16bb907a32623782e2c2bf7e5d8dd126a4111ad26707a30a53a605a1c4dfba34bc017c9e62f0809be04047558c1955e64620845857342a32fc9df5f7978c00e407860b1c78f1109b2e5a313a54b3d20e4fdb7fb7943f20aa1f739f9e0e4ee99592196536257c3273847f6c3dafb282e3bd69b5c3e801e771c0a48da772cf50e2ed233cf1d02d9c0ed21b2f97bc6a1be1d0606cd7c6e93295790afe6da0a65935d6532cea2f8b25f3f44b6efa8a4ab1497f9a7c62f040b1c8a5d099a5a5862faa1e76a861bac44a0a3ab9f17a21bfde70df3884d7e5a8d8cd06b19d09be4cae8241278b9003199d0eb1cdcf09c8d9177f6be51abf3644e250025f1e2387a02b2b843415a0b2b4bc6ea87d67f7fcb8e159cde948820032ae12bdc9ab81b5ec1e2517b7168e0cd6999cf1d838c508fb298bf8ff7203e18fd2fd1cbe",
+    "fileId": "file-vector-0001",
+    "folderId": "folder-vector-0001",
+    "kind": "file",
+    "note": "\"SFv2\" | iv(12) | AES-256-GCM(folder key, AAD = utf8(JSON.stringify([\"aregoland/space-cloud/aad/v2\", kind, spaceId, folderId, recordId]))). For a file body kind = \"file\", recordId = file id.",
+    "plaintext": "1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c2b4a6988a7c6e50928476685a4c3e20625446382a1c0df032241607f9ebddc001f3e5d7c9bbad9f81c3b5a7998b7d6f51938577695b4d3f21635547392b1d0ef133251708faecdec102f4e6d8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e7d9cbbdaf91d3c5b7a99b8d7f61a39587796b5d4f31736557493b2d1f01433527190afceed11304f6e8daccbea0e2d4c6b8aa9c8e70b2a496887a6c5e40827466584a3c2e10524436281a0bfde0221405f7e9dbcdbfa1e3d5c7b9ab9d8f71b3a597897b6d5f41837567594b3d2f11534537291b0cfee1231506f8eadcceb0f2e4d6c8baac9e80c",
+    "spaceId": "space-vector-0001"
+  },
+  "sources": [
+    "src/app/lib/space-cloud-folder-key.ts",
+    "src/app/lib/space-cloud-crypto.ts",
+    "src/app/lib/cross-owner-crypto.ts"
+  ]
+}

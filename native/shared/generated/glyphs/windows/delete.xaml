@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "delete" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphDelete}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphDelete" FillRule="Nonzero">
+      <PathFigure StartPoint="10,5" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="9.503,5" Point2="9.024,5.185" Point3="8.656,5.519" />
+        <LineSegment Point="2.328,11.259" />
+        <BezierSegment Point1="2.119,11.449" Point2="2,11.717" Point3="2,12" />
+        <BezierSegment Point1="2,12.282" Point2="2.119,12.55" Point3="2.328,12.74" />
+        <LineSegment Point="8.656,18.481" />
+        <BezierSegment Point1="9.024,18.815" Point2="9.503,19" Point3="10,19" />
+        <LineSegment Point="20,19" />
+        <BezierSegment Point1="21.105,19" Point2="22,18.105" Point3="22,17" />
+        <LineSegment Point="22,7" />
+        <BezierSegment Point1="22,5.895" Point2="21.105,5" Point3="20,5" />
+        <LineSegment Point="10,5" />
+      </PathFigure>
+      <PathFigure StartPoint="12,9" IsClosed="False" IsFilled="False">
+        <LineSegment Point="18,15" />
+      </PathFigure>
+      <PathFigure StartPoint="18,9" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,15" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "hourglass" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphHourglass}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphHourglass" FillRule="Nonzero">
+      <PathFigure StartPoint="5,22" IsClosed="False" IsFilled="False">
+        <LineSegment Point="19,22" />
+      </PathFigure>
+      <PathFigure StartPoint="5,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="19,2" />
+      </PathFigure>
+      <PathFigure StartPoint="17,22" IsClosed="False" IsFilled="False">
+        <LineSegment Point="17,17.828" />
+        <BezierSegment Point1="17,17.298" Point2="16.789,16.789" Point3="16.414,16.414" />
+        <LineSegment Point="12,12" />
+        <LineSegment Point="7.586,16.414" />
+        <BezierSegment Point1="7.211,16.789" Point2="7,17.298" Point3="7,17.828" />
+        <LineSegment Point="7,22" />
+      </PathFigure>
+      <PathFigure StartPoint="7,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="7,6.172" />
+        <BezierSegment Point1="7,6.702" Point2="7.211,7.211" Point3="7.586,7.586" />
+        <LineSegment Point="12,12" />
+        <LineSegment Point="16.414,7.586" />
+        <BezierSegment Point1="16.789,7.211" Point2="17,6.702" Point3="17,6.172" />
+        <LineSegment Point="17,2" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

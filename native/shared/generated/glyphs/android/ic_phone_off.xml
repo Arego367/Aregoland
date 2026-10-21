@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "phone-off" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M10.68 13.31C11.695 14.326 12.842 15.2 14.09 15.91L15.36 14.64C15.915 14.091 16.739 13.915 17.47 14.19C18.377 14.529 19.32 14.763 20.28 14.89C21.274 15.03 22.01 15.886 22 16.89L22 19.89C22.002 20.453 21.767 20.991 21.352 21.372C20.937 21.753 20.381 21.941 19.82 21.89C16.743 21.556 13.787 20.504 11.19 18.82C9.985 18.055 8.869 17.16 7.86 16.15M5.19 12.81C3.506 10.213 2.454 7.257 2.12 4.18C2.069 3.621 2.256 3.066 2.635 2.652C3.013 2.237 3.549 2.001 4.11 2L7.11 2C8.114 1.99 8.97 2.726 9.11 3.72C9.237 4.68 9.471 5.623 9.81 6.53C10.085 7.261 9.909 8.085 9.36 8.64L8.09 9.91"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M22 2L2 22"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

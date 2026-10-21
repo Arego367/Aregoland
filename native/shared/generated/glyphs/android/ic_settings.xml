@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "settings" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M12.22 2L11.78 2C10.675 2 9.78 2.895 9.78 4L9.78 4.18C9.779 4.894 9.398 5.553 8.78 5.91L8.35 6.16C7.731 6.517 6.969 6.517 6.35 6.16L6.2 6.08C5.244 5.529 4.023 5.855 3.47 6.81L3.25 7.19C2.699 8.146 3.025 9.367 3.98 9.92L4.13 10.02C4.745 10.375 5.126 11.03 5.13 11.74L5.13 12.25C5.133 12.967 4.751 13.631 4.13 13.99L3.98 14.08C3.025 14.633 2.699 15.854 3.25 16.81L3.47 17.19C4.023 18.145 5.244 18.471 6.2 17.92L6.35 17.84C6.969 17.483 7.731 17.483 8.35 17.84L8.78 18.09C9.398 18.447 9.779 19.106 9.78 19.82L9.78 20C9.78 21.105 10.675 22 11.78 22L12.22 22C13.325 22 14.22 21.105 14.22 20L14.22 19.82C14.221 19.106 14.602 18.447 15.22 18.09L15.65 17.84C16.269 17.483 17.031 17.483 17.65 17.84L17.8 17.92C18.756 18.471 19.977 18.145 20.53 17.19L20.75 16.8C21.301 15.844 20.975 14.623 20.02 14.07L19.87 13.99C19.249 13.631 18.867 12.967 18.87 12.25L18.87 11.75C18.867 11.033 19.249 10.369 19.87 10.01L20.02 9.92C20.975 9.367 21.301 8.146 20.75 7.19L20.53 6.81C19.977 5.855 18.756 5.529 17.8 6.08L17.65 6.16C17.031 6.517 16.269 6.517 15.65 6.16L15.22 5.91C14.602 5.553 14.221 4.894 14.22 4.18L14.22 4C14.22 2.895 13.325 2 12.22 2L12.22 2Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M15 12C15 13.657 13.657 15 12 15C10.343 15 9 13.657 9 12C9 10.343 10.343 9 12 9C13.657 9 15 10.343 15 12Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

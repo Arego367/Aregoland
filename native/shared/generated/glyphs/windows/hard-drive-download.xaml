@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "hard-drive-download" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphHardDriveDownload}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphHardDriveDownload" FillRule="Nonzero">
+      <PathFigure StartPoint="12,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,10" />
+      </PathFigure>
+      <PathFigure StartPoint="16,6" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,10" />
+        <LineSegment Point="8,6" />
+      </PathFigure>
+      <PathFigure StartPoint="4,14" IsClosed="True" IsFilled="False">
+        <LineSegment Point="20,14" />
+        <BezierSegment Point1="21.105,14" Point2="22,14.895" Point3="22,16" />
+        <LineSegment Point="22,20" />
+        <BezierSegment Point1="22,21.105" Point2="21.105,22" Point3="20,22" />
+        <LineSegment Point="4,22" />
+        <BezierSegment Point1="2.895,22" Point2="2,21.105" Point3="2,20" />
+        <LineSegment Point="2,16" />
+        <BezierSegment Point1="2,14.895" Point2="2.895,14" Point3="4,14" />
+      </PathFigure>
+      <PathFigure StartPoint="6,18" IsClosed="False" IsFilled="False">
+        <LineSegment Point="6.01,18" />
+      </PathFigure>
+      <PathFigure StartPoint="10,18" IsClosed="False" IsFilled="False">
+        <LineSegment Point="10.01,18" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

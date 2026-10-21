@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "square-check" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphSquareCheck}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphSquareCheck" FillRule="Nonzero">
+      <PathFigure StartPoint="5,3" IsClosed="True" IsFilled="False">
+        <LineSegment Point="19,3" />
+        <BezierSegment Point1="20.105,3" Point2="21,3.895" Point3="21,5" />
+        <LineSegment Point="21,19" />
+        <BezierSegment Point1="21,20.105" Point2="20.105,21" Point3="19,21" />
+        <LineSegment Point="5,21" />
+        <BezierSegment Point1="3.895,21" Point2="3,20.105" Point3="3,19" />
+        <LineSegment Point="3,5" />
+        <BezierSegment Point1="3,3.895" Point2="3.895,3" Point3="5,3" />
+      </PathFigure>
+      <PathFigure StartPoint="9,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="11,14" />
+        <LineSegment Point="15,10" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

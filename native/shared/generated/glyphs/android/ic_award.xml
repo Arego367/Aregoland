@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "award" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M15.477 12.89L16.992 21.416C17.027 21.622 16.93 21.827 16.75 21.932C16.57 22.036 16.343 22.018 16.182 21.886L12.602 19.199C12.247 18.934 11.76 18.934 11.405 19.199L7.819 21.885C7.658 22.017 7.432 22.035 7.252 21.931C7.071 21.827 6.975 21.621 7.009 21.416L8.523 12.89"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M18 8C18 11.314 15.314 14 12 14C8.686 14 6 11.314 6 8C6 4.686 8.686 2 12 2C15.314 2 18 4.686 18 8Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

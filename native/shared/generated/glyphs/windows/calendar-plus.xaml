@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "calendar-plus" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphCalendarPlus}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphCalendarPlus" FillRule="Nonzero">
+      <PathFigure StartPoint="8,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="8,6" />
+      </PathFigure>
+      <PathFigure StartPoint="16,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16,6" />
+      </PathFigure>
+      <PathFigure StartPoint="21,13" IsClosed="False" IsFilled="False">
+        <LineSegment Point="21,6" />
+        <BezierSegment Point1="21,4.895" Point2="20.105,4" Point3="19,4" />
+        <LineSegment Point="5,4" />
+        <BezierSegment Point1="3.895,4" Point2="3,4.895" Point3="3,6" />
+        <LineSegment Point="3,20" />
+        <BezierSegment Point1="3,21.105" Point2="3.895,22" Point3="5,22" />
+        <LineSegment Point="13,22" />
+      </PathFigure>
+      <PathFigure StartPoint="3,10" IsClosed="False" IsFilled="False">
+        <LineSegment Point="21,10" />
+      </PathFigure>
+      <PathFigure StartPoint="16,19" IsClosed="False" IsFilled="False">
+        <LineSegment Point="22,19" />
+      </PathFigure>
+      <PathFigure StartPoint="19,16" IsClosed="False" IsFilled="False">
+        <LineSegment Point="19,22" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

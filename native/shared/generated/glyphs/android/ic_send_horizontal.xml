@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "send-horizontal" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M3.714 3.048C3.53 2.958 3.31 2.99 3.159 3.129C3.008 3.267 2.957 3.484 3.031 3.675L5.874 11.302C6.042 11.752 6.042 12.248 5.874 12.698L3.032 20.325C2.959 20.516 3.009 20.732 3.16 20.87C3.31 21.009 3.53 21.041 3.714 20.952L21.714 12.452C21.889 12.369 22 12.193 22 12C22 11.807 21.889 11.631 21.714 11.548L3.714 3.048Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M6 12L22 12"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

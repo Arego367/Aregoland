@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "video" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M16 13L21.223 16.482C21.376 16.584 21.574 16.594 21.736 16.507C21.898 16.42 22 16.25 22 16.066L22 7.87C22 7.691 21.904 7.525 21.749 7.436C21.594 7.347 21.403 7.348 21.248 7.438L16 10.5"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M4 6L14 6C15.105 6 16 6.895 16 8L16 16C16 17.105 15.105 18 14 18L4 18C2.895 18 2 17.105 2 16L2 8C2 6.895 2.895 6 4 6Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

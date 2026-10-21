@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated from glyph "arrow-down-up" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. GTK symbolic: the stroke is turned into filled outlines. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+  <path fill="#2e3436" fill-rule="nonzero" d="M3.707 15.293L7.707 19.293L6.293 20.707L2.293 16.707ZM6.293 19.293L10.293 15.293L11.707 16.707L7.707 20.707ZM4 16A1 1 0 0 1 2 16A1 1 0 0 1 4 16ZM8 20A1 1 0 0 1 6 20A1 1 0 0 1 8 20ZM12 16A1 1 0 0 1 10 16A1 1 0 0 1 12 16ZM6 20L6 4L8 4L8 20ZM8 20A1 1 0 0 1 6 20A1 1 0 0 1 8 20ZM8 4A1 1 0 0 1 6 4A1 1 0 0 1 8 4ZM20.293 8.707L16.293 4.707L17.707 3.293L21.707 7.293ZM17.707 4.707L13.707 8.707L12.293 7.293L16.293 3.293ZM22 8A1 1 0 0 1 20 8A1 1 0 0 1 22 8ZM18 4A1 1 0 0 1 16 4A1 1 0 0 1 18 4ZM14 8A1 1 0 0 1 12 8A1 1 0 0 1 14 8ZM18 4L18 20L16 20L16 4ZM18 4A1 1 0 0 1 16 4A1 1 0 0 1 18 4ZM18 20A1 1 0 0 1 16 20A1 1 0 0 1 18 20Z"/>
+</svg>

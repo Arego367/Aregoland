@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "list-filter" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphListFilter}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphListFilter" FillRule="Nonzero">
+      <PathFigure StartPoint="3,6" IsClosed="False" IsFilled="False">
+        <LineSegment Point="21,6" />
+      </PathFigure>
+      <PathFigure StartPoint="7,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="17,12" />
+      </PathFigure>
+      <PathFigure StartPoint="10,18" IsClosed="False" IsFilled="False">
+        <LineSegment Point="14,18" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

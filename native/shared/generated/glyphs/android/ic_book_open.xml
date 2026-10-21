@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "book-open" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M12 7L12 21"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M3 18C2.448 18 2 17.552 2 17L2 4C2 3.448 2.448 3 3 3L8 3C10.209 3 12 4.791 12 7C12 4.791 13.791 3 16 3L21 3C21.552 3 22 3.448 22 4L22 17C22 17.552 21.552 18 21 18L15 18C13.343 18 12 19.343 12 21C12 19.343 10.657 18 9 18L3 18Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

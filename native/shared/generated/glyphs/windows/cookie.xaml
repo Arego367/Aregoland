@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "cookie" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphCookie}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphCookie" FillRule="Nonzero">
+      <PathFigure StartPoint="12,2" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="6.477,2" Point2="2,6.477" Point3="2,12" />
+        <BezierSegment Point1="2,17.523" Point2="6.477,22" Point3="12,22" />
+        <BezierSegment Point1="17.523,22" Point2="22,17.523" Point3="22,12" />
+        <BezierSegment Point1="20.584,12.436" Point2="19.042,12.053" Point3="17.994,11.006" />
+        <BezierSegment Point1="16.947,9.958" Point2="16.564,8.416" Point3="17,7" />
+        <BezierSegment Point1="15.584,7.436" Point2="14.042,7.053" Point3="12.994,6.006" />
+        <BezierSegment Point1="11.947,4.958" Point2="11.564,3.416" Point3="12,2" />
+      </PathFigure>
+      <PathFigure StartPoint="8.5,8.5" IsClosed="False" IsFilled="False">
+        <LineSegment Point="8.5,8.51" />
+      </PathFigure>
+      <PathFigure StartPoint="16,15.5" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16,15.51" />
+      </PathFigure>
+      <PathFigure StartPoint="12,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,12.01" />
+      </PathFigure>
+      <PathFigure StartPoint="11,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="11,17.01" />
+      </PathFigure>
+      <PathFigure StartPoint="7,14" IsClosed="False" IsFilled="False">
+        <LineSegment Point="7,14.01" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

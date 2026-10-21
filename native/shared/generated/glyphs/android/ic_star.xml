@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "star" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M11.525 2.295C11.614 2.114 11.798 2 12 2C12.202 2 12.386 2.114 12.475 2.295L14.785 6.974C15.094 7.599 15.69 8.033 16.38 8.134L21.546 8.89C21.746 8.919 21.912 9.059 21.974 9.251C22.036 9.442 21.984 9.653 21.84 9.794L18.104 13.432C17.604 13.919 17.375 14.622 17.493 15.31L18.375 20.45C18.41 20.65 18.329 20.852 18.165 20.971C18.001 21.09 17.783 21.105 17.604 21.01L12.986 18.582C12.368 18.258 11.631 18.258 11.013 18.582L6.396 21.01C6.217 21.105 6 21.089 5.836 20.97C5.673 20.851 5.591 20.649 5.626 20.45L6.507 15.311C6.625 14.622 6.397 13.92 5.896 13.432L2.16 9.795C2.014 9.654 1.962 9.443 2.024 9.25C2.087 9.058 2.253 8.917 2.454 8.889L7.619 8.134C8.31 8.034 8.907 7.6 9.216 6.974L11.525 2.295Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

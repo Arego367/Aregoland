@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "settings" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphSettings}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphSettings" FillRule="Nonzero">
+      <PathFigure StartPoint="12.22,2" IsClosed="True" IsFilled="False">
+        <LineSegment Point="11.78,2" />
+        <BezierSegment Point1="10.675,2" Point2="9.78,2.895" Point3="9.78,4" />
+        <LineSegment Point="9.78,4.18" />
+        <BezierSegment Point1="9.779,4.894" Point2="9.398,5.553" Point3="8.78,5.91" />
+        <LineSegment Point="8.35,6.16" />
+        <BezierSegment Point1="7.731,6.517" Point2="6.969,6.517" Point3="6.35,6.16" />
+        <LineSegment Point="6.2,6.08" />
+        <BezierSegment Point1="5.244,5.529" Point2="4.023,5.855" Point3="3.47,6.81" />
+        <LineSegment Point="3.25,7.19" />
+        <BezierSegment Point1="2.699,8.146" Point2="3.025,9.367" Point3="3.98,9.92" />
+        <LineSegment Point="4.13,10.02" />
+        <BezierSegment Point1="4.745,10.375" Point2="5.126,11.03" Point3="5.13,11.74" />
+        <LineSegment Point="5.13,12.25" />
+        <BezierSegment Point1="5.133,12.967" Point2="4.751,13.631" Point3="4.13,13.99" />
+        <LineSegment Point="3.98,14.08" />
+        <BezierSegment Point1="3.025,14.633" Point2="2.699,15.854" Point3="3.25,16.81" />
+        <LineSegment Point="3.47,17.19" />
+        <BezierSegment Point1="4.023,18.145" Point2="5.244,18.471" Point3="6.2,17.92" />
+        <LineSegment Point="6.35,17.84" />
+        <BezierSegment Point1="6.969,17.483" Point2="7.731,17.483" Point3="8.35,17.84" />
+        <LineSegment Point="8.78,18.09" />
+        <BezierSegment Point1="9.398,18.447" Point2="9.779,19.106" Point3="9.78,19.82" />
+        <LineSegment Point="9.78,20" />
+        <BezierSegment Point1="9.78,21.105" Point2="10.675,22" Point3="11.78,22" />
+        <LineSegment Point="12.22,22" />
+        <BezierSegment Point1="13.325,22" Point2="14.22,21.105" Point3="14.22,20" />
+        <LineSegment Point="14.22,19.82" />
+        <BezierSegment Point1="14.221,19.106" Point2="14.602,18.447" Point3="15.22,18.09" />
+        <LineSegment Point="15.65,17.84" />
+        <BezierSegment Point1="16.269,17.483" Point2="17.031,17.483" Point3="17.65,17.84" />
+        <LineSegment Point="17.8,17.92" />
+        <BezierSegment Point1="18.756,18.471" Point2="19.977,18.145" Point3="20.53,17.19" />
+        <LineSegment Point="20.75,16.8" />
+        <BezierSegment Point1="21.301,15.844" Point2="20.975,14.623" Point3="20.02,14.07" />
+        <LineSegment Point="19.87,13.99" />
+        <BezierSegment Point1="19.249,13.631" Point2="18.867,12.967" Point3="18.87,12.25" />
+        <LineSegment Point="18.87,11.75" />
+        <BezierSegment Point1="18.867,11.033" Point2="19.249,10.369" Point3="19.87,10.01" />
+        <LineSegment Point="20.02,9.92" />
+        <BezierSegment Point1="20.975,9.367" Point2="21.301,8.146" Point3="20.75,7.19" />
+        <LineSegment Point="20.53,6.81" />
+        <BezierSegment Point1="19.977,5.855" Point2="18.756,5.529" Point3="17.8,6.08" />
+        <LineSegment Point="17.65,6.16" />
+        <BezierSegment Point1="17.031,6.517" Point2="16.269,6.517" Point3="15.65,6.16" />
+        <LineSegment Point="15.22,5.91" />
+        <BezierSegment Point1="14.602,5.553" Point2="14.221,4.894" Point3="14.22,4.18" />
+        <LineSegment Point="14.22,4" />
+        <BezierSegment Point1="14.22,2.895" Point2="13.325,2" Point3="12.22,2" />
+        <LineSegment Point="12.22,2" />
+      </PathFigure>
+      <PathFigure StartPoint="15,12" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="15,13.657" Point2="13.657,15" Point3="12,15" />
+        <BezierSegment Point1="10.343,15" Point2="9,13.657" Point3="9,12" />
+        <BezierSegment Point1="9,10.343" Point2="10.343,9" Point3="12,9" />
+        <BezierSegment Point1="13.657,9" Point2="15,10.343" Point3="15,12" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

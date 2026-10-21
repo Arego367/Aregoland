@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "dumbbell" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M14.4 14.4L9.6 9.6"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M18.657 21.485C17.876 22.266 16.61 22.266 15.829 21.486C15.047 20.705 15.047 19.438 15.828 18.657L14.061 20.425C13.28 21.206 12.013 21.206 11.232 20.425C10.451 19.644 10.451 18.377 11.232 17.596L17.596 11.232C18.377 10.451 19.644 10.451 20.425 11.232C21.206 12.013 21.206 13.28 20.425 14.061L18.657 15.828C19.438 15.047 20.705 15.047 21.486 15.829C22.266 16.61 22.266 17.876 21.485 18.657L18.657 21.485Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M21.5 21.5L20.1 20.1"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M3.9 3.9L2.5 2.5"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M6.404 12.768C5.623 13.549 4.356 13.549 3.575 12.768C2.794 11.987 2.794 10.72 3.575 9.939L5.343 8.172C4.838 8.677 4.101 8.874 3.411 8.689C2.721 8.504 2.182 7.965 1.997 7.275C1.812 6.585 2.01 5.848 2.515 5.343L5.343 2.515C5.848 2.01 6.585 1.812 7.275 1.997C7.965 2.182 8.504 2.721 8.689 3.411C8.874 4.101 8.677 4.838 8.172 5.343L9.939 3.575C10.72 2.794 11.987 2.794 12.768 3.575C13.549 4.356 13.549 5.623 12.768 6.404L6.404 12.768Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

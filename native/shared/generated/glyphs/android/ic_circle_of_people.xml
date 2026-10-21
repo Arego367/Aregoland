@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "circle-of-people" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M9.3 10C9.3 10.828 8.628 11.5 7.8 11.5C6.972 11.5 6.3 10.828 6.3 10C6.3 9.172 6.972 8.5 7.8 8.5C8.628 8.5 9.3 9.172 9.3 10Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M13.6 9.1C13.6 9.984 12.884 10.7 12 10.7C11.116 10.7 10.4 9.984 10.4 9.1C10.4 8.216 11.116 7.5 12 7.5C12.884 7.5 13.6 8.216 13.6 9.1Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M17.7 10C17.7 10.828 17.028 11.5 16.2 11.5C15.372 11.5 14.7 10.828 14.7 10C14.7 9.172 15.372 8.5 16.2 8.5C17.028 8.5 17.7 9.172 17.7 10Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M6 15C6 13.785 6.851 12.8 7.9 12.8C8.949 12.8 9.8 13.785 9.8 15"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M9.9 15C9.9 13.675 10.84 12.6 12 12.6C13.16 12.6 14.1 13.675 14.1 15"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M14.2 15C14.2 13.785 15.051 12.8 16.1 12.8C17.149 12.8 18 13.785 18 15"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M16.47 2.83C19.806 4.455 21.997 7.764 22.19 11.47"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M21.64 15.32C20.709 18.024 18.687 20.213 16.065 21.353C13.443 22.494 10.463 22.482 7.85 21.32"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M4.66 19.09C1.719 16.053 0.956 11.517 2.743 7.685C4.529 3.853 8.493 1.521 12.71 1.82"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M15.69 2.15C15.69 2.73 15.22 3.2 14.64 3.2C14.06 3.2 13.59 2.73 13.59 2.15C13.59 1.57 14.06 1.1 14.64 1.1C15.22 1.1 15.69 1.57 15.69 2.15Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M23.15 13.4C23.15 13.98 22.68 14.45 22.1 14.45C21.52 14.45 21.05 13.98 21.05 13.4C21.05 12.82 21.52 12.35 22.1 12.35C22.68 12.35 23.15 12.82 23.15 13.4Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M7.2 20.35C7.2 20.93 6.73 21.4 6.15 21.4C5.57 21.4 5.1 20.93 5.1 20.35C5.1 19.77 5.57 19.3 6.15 19.3C6.73 19.3 7.2 19.77 7.2 20.35Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

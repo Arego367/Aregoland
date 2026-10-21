@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "crown" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M11.562 3.266C11.65 3.106 11.818 3.007 12 3.007C12.182 3.007 12.35 3.106 12.438 3.266L15.39 8.87C15.533 9.133 15.785 9.318 16.079 9.375C16.372 9.432 16.676 9.354 16.906 9.164L21.183 5.5C21.351 5.363 21.589 5.35 21.771 5.469C21.953 5.587 22.038 5.809 21.981 6.019L19.147 16.265C19.028 16.696 18.638 16.995 18.191 16.999L5.81 16.999C5.363 16.996 4.972 16.696 4.853 16.265L2.02 6.02C1.963 5.81 2.048 5.588 2.23 5.47C2.412 5.351 2.65 5.364 2.818 5.501L7.094 9.165C7.324 9.355 7.628 9.433 7.921 9.376C8.215 9.319 8.467 9.134 8.61 8.871L11.562 3.266Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M5 21L19 21"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

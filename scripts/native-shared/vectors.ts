@@ -1,0 +1,128 @@
+/**
+ * Test-vector writer (Native-Umbau.md sheet N3, cover 3500): our own formats
+ * that do not touch Signal or MLS, written by the web app's real functions so
+ * the native core (N1/N2) can prove it reads and writes the same bytes.
+ *
+ * Every vector is produced by calling the app's own code under a deterministic
+ * stand-in browser (`vectors/env.ts`), so the files are reproducible and the
+ * check (`pnpm build`) fails when a format changes without its vectors.
+ * `verify` additionally opens every vector again with the app's own reader.
+ */
+import type { Output, Part } from './types';
+import * as cloud from './vectors/cloud';
+import * as delivery from './vectors/delivery';
+import * as guardian from './vectors/guardian';
+import * as nest from './vectors/nest';
+import * as sealed from './vectors/sealed';
+import * as space from './vectors/space';
+import * as vault from './vectors/vault';
+
+interface VectorFile {
+  file: string;
+  build(): Promise<unknown>;
+  check(doc: never): Promise<string[]>;
+}
+
+const FILES: VectorFile[] = [
+  { file: 'vault.json', ...vault },
+  { file: 'nest.json', ...nest },
+  { file: 'sealed-store.json', ...sealed },
+  { file: 'cloud.json', ...cloud },
+  { file: 'space.json', ...space },
+  { file: 'guardian.json', ...guardian },
+  { file: 'delivery-rules.json', ...delivery },
+];
+
+/** Keys sorted at every level, two-space indent, trailing newline — stable bytes. */
+function stableJson(value: unknown): string {
+  const sort = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sort);
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort((v as Record<string, unknown>)[k])]));
+    }
+    return v;
+  };
+  return `${JSON.stringify(sort(value), null, 2)}\n`;
+}
+
+const README = `# Test vectors — own formats (generated)
+
+Written by \`scripts/native-shared/vectors.ts\` (\`pnpm native:gen\`); \`pnpm build\`
+fails when a committed file differs from what the app's code writes today.
+Sheet N3 of \`Doku/Operations/Native-Umbau.md\`. Do not edit by hand.
+
+## How they are made
+
+Every value comes out of the web app's own functions (the file and function
+names stand in each file's \`sources\` and \`note\`), run under node with a
+deterministic stand-in for the browser (\`scripts/native-shared/vectors/env.ts\`):
+randomness is a SHA-256 counter stream from a fixed seed per file, the clock is
+fixed at 2026-10-21T12:00:00Z, and the key stores are in memory. The app code is
+not patched. The native core must
+
+* **decrypt** every ciphertext here to the given plaintext with the given keys, and
+* **encrypt** the given plaintext with the given key and IV/nonce to the same bytes
+  (where the IV is part of the output, it is the one the writer drew — feed it in).
+
+**ECDSA signatures** (\`guardian.json\` → \`sealCert\`) are made with a deterministic
+nonce by the writer (WebCrypto would draw a random one): **verify** them, do not
+expect to reproduce them.
+
+## Encodings
+
+\`hex\` = lowercase hex, \`base64\` = standard with padding, \`base64url\` = without
+padding. Strings that the app stores as JavaScript strings with characters
+outside UTF-8's comfort (the vault's dense encoding, U+0800–U+87FF) are given as
+UTF-16LE hex (\`…Utf16le\`). \`pattern(n, salt)\` plaintexts: byte i = (i·31 + salt)
+mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
+
+## Files
+
+| File | Formats |
+| --- | --- |
+| \`vault.json\` | the vault's own ChaCha20-Poly1305 / HKDF / HMAC / SHA-256, the dense encoding, the header MAC and subkeys, a whole sealed \`localStorage\` (header + entries, reopened by the app in a fresh instance), the password feed (channel id, vault key, sealed snapshot) |
+| \`nest.json\` | Nest byte material (channel id, key, auth token), sealed control message, a sealed piece as it goes on the wire, the request signature — every vector also read by the Nest (\`daemon/nest/nest-byte-crypto.js\`) |
+| \`sealed-store.json\` | media/files sealed at rest (small values, one-segment, empty and two-segment blobs), the IndexedDB mirror value encoding |
+| \`cloud.json\` | backup package \`BKv1\`, file \`WCv2\` (both wraps), name \`enc:wn1:\`, the device envelope \`PWv1\` and name \`enc:pw1:\` |
+| \`space.json\` | folder key payload wrapped per member, \`SFv1\` with and without AAD, \`enc:fn1:\` names, the bound upload form \`SFv2\` |
+| \`guardian.json\` | guardian setting to the child, the padded child relay to every guardian device, the seal-key certificate (identity form) |
+| \`delivery-rules.json\` | every \`DELIVERY_RULES\` row (without its \`why\` sentences) and what the door decides from it: who clears the queue entry, receipt ids, wake channels, deadlines, stateless targets |
+
+## Not covered yet, and why
+
+* **Signal and MLS** (1:1 sessions, sender keys, MLS groups, and everything keyed
+  from them: space bodies \`SCv1\`/\`SCv2\`, names \`enc:sn1:\`/\`enc:sn2:\`, the
+  writer of \`enc:fn2:\`, which asks the Signal store first) — wait for the
+  decision N1.
+* **The mirror file's seal** (\`mirror_seal\`, \`{v:2, db, sealed}\`) — done by the
+  native shell with the OS key store; there is no TypeScript side.
+* **Hardware-bound forms** — the account form of the seal certificate and every
+  WebAuthn / Android-keystore signature need the device's key; the formats around
+  them are covered with software keys.
+* **Targets that need the contact book** (\`anchor-fanout\`, \`person-devices\`) —
+  the rule row is written, the device list depends on state a vector cannot carry.
+`;
+
+export const part: Part = {
+  name: 'vectors',
+  dir: 'vectors',
+  committed: true,
+  async generate() {
+    const out: Output[] = [{ path: 'vectors/README.md', data: README }];
+    for (const f of FILES) out.push({ path: `vectors/${f.file}`, data: stableJson(await f.build()) });
+    return out;
+  },
+  async verify(_root, outputs) {
+    const bad: string[] = [];
+    for (const f of FILES) {
+      const o = outputs.find((x) => x.path === `vectors/${f.file}`);
+      if (!o) { bad.push(`${f.file} was not generated`); continue; }
+      try {
+        bad.push(...(await f.check(JSON.parse(String(o.data)) as never)));
+      } catch (e) {
+        bad.push(`${f.file}: the app's reader failed — ${(e as Error).message}`);
+      }
+    }
+    return bad;
+  },
+};

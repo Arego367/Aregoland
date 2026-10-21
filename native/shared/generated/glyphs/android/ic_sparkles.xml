@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "sparkles" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M9.937 15.5C9.755 14.795 9.205 14.245 8.5 14.063L2.365 12.481C2.15 12.42 2.002 12.224 2.002 12C2.002 11.776 2.15 11.58 2.365 11.519L8.5 9.936C9.205 9.754 9.755 9.204 9.937 8.5L11.519 2.365C11.579 2.149 11.776 2 12 2C12.225 2 12.422 2.149 12.482 2.365L14.063 8.5C14.245 9.205 14.795 9.755 15.5 9.937L21.635 11.518C21.852 11.578 22.002 11.775 22.002 12C22.002 12.225 21.852 12.422 21.635 12.482L15.5 14.063C14.795 14.245 14.245 14.795 14.063 15.5L12.481 21.635C12.421 21.851 12.224 22 12 22C11.775 22 11.578 21.851 11.518 21.635L9.937 15.5Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M20 3L20 7"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M22 5L18 5"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M4 17L4 19"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M5 18L3 18"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

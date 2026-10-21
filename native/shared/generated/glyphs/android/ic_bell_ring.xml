@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "bell-ring" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M10.268 21C10.625 21.619 11.286 22 12 22C12.714 22 13.375 21.619 13.732 21"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M22 8C22 5.7 21.2 3.7 20 2"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M3.262 15.326C2.995 15.619 2.926 16.041 3.086 16.403C3.245 16.766 3.604 17 4 17L20 17C20.396 17 20.755 16.767 20.915 16.405C21.075 16.042 21.006 15.62 20.74 15.327C19.41 13.956 18 12.499 18 8C18 4.686 15.314 2 12 2C8.686 2 6 4.686 6 8C6 12.499 4.589 13.956 3.262 15.326"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M4 2C2.8 3.7 2 5.7 2 8"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "folder-lock" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M15 17L21 17C21.552 17 22 17.448 22 18L22 21C22 21.552 21.552 22 21 22L15 22C14.448 22 14 21.552 14 21L14 18C14 17.448 14.448 17 15 17Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M10 20L4 20C2.895 20 2 19.105 2 18L2 5C2 3.895 2.895 3 4 3L7.9 3C8.58 2.993 9.216 3.332 9.59 3.9L10.4 5.1C10.77 5.662 11.397 6 12.07 6L20 6C21.105 6 22 6.895 22 8L22 10.5"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M20 17L20 15C20 13.895 19.105 13 18 13C16.895 13 16 13.895 16 15L16 17"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

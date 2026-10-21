@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated from glyph "arrow-big-left" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. GTK symbolic: the stroke is turned into filled outlines. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+  <path fill="#2e3436" fill-rule="nonzero" d="M18 16L12 16L12 14L18 14ZM13 15L13 19L11 19L11 15ZM11.293 19.707L4.293 12.707L5.707 11.293L12.707 18.293ZM4.293 11.293L11.293 4.293L12.707 5.707L5.707 12.707ZM13 5L13 9L11 9L11 5ZM12 8L18 8L18 10L12 10ZM19 9L19 15L17 15L17 9ZM19 15A1 1 0 0 1 17 15A1 1 0 0 1 19 15ZM13 15A1 1 0 0 1 11 15A1 1 0 0 1 13 15ZM13 19A1 1 0 0 1 11 19A1 1 0 0 1 13 19ZM6 12A1 1 0 0 1 4 12A1 1 0 0 1 6 12ZM13 5A1 1 0 0 1 11 5A1 1 0 0 1 13 5ZM13 9A1 1 0 0 1 11 9A1 1 0 0 1 13 9ZM19 9A1 1 0 0 1 17 9A1 1 0 0 1 19 9Z"/>
+</svg>

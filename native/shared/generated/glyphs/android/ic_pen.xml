@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "pen" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M21.174 6.812C22.275 5.711 22.275 3.926 21.174 2.826C20.074 1.725 18.289 1.724 17.188 2.825L3.842 16.174C3.61 16.406 3.438 16.691 3.342 17.004L2.021 21.356C1.968 21.532 2.017 21.723 2.147 21.853C2.277 21.983 2.468 22.031 2.644 21.978L6.997 20.658C7.31 20.563 7.595 20.392 7.827 20.161L21.174 6.812Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

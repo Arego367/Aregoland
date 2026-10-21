@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "package-open" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M12 22L12 13"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M15.17 2.21C15.676 1.927 16.294 1.927 16.8 2.21L21 4.57C21.606 4.912 21.98 5.554 21.98 6.25C21.98 6.946 21.606 7.588 21 7.93L8.82 14.79C8.312 15.08 7.688 15.08 7.18 14.79L3 12.43C2.394 12.088 2.02 11.446 2.02 10.75C2.02 10.054 2.394 9.412 3 9.07L15.17 2.21Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M20 13L20 16.87C20.001 17.639 19.573 18.345 18.89 18.7L12.89 21.78C12.332 22.07 11.668 22.07 11.11 21.78L5.11 18.7C4.427 18.345 3.999 17.639 4 16.87L4 13"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M21 12.43C21.606 12.088 21.98 11.446 21.98 10.75C21.98 10.054 21.606 9.412 21 9.07L8.83 2.2C8.325 1.911 7.705 1.911 7.2 2.2L3 4.57C2.394 4.912 2.02 5.554 2.02 6.25C2.02 6.946 2.394 7.588 3 7.93L15.18 14.79C15.685 15.08 16.305 15.08 16.81 14.79L21 12.43Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "bold" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphBold}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphBold" FillRule="Nonzero">
+      <PathFigure StartPoint="6,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="15,12" />
+        <BezierSegment Point1="17.209,12" Point2="19,13.791" Point3="19,16" />
+        <BezierSegment Point1="19,18.209" Point2="17.209,20" Point3="15,20" />
+        <LineSegment Point="7,20" />
+        <BezierSegment Point1="6.448,20" Point2="6,19.552" Point3="6,19" />
+        <LineSegment Point="6,5" />
+        <BezierSegment Point1="6,4.448" Point2="6.448,4" Point3="7,4" />
+        <LineSegment Point="14,4" />
+        <BezierSegment Point1="16.209,4" Point2="18,5.791" Point3="18,8" />
+        <BezierSegment Point1="18,10.209" Point2="16.209,12" Point3="14,12" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

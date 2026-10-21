@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "chef-hat" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphChefHat}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphChefHat" FillRule="Nonzero">
+      <PathFigure StartPoint="17,21" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="17.552,21" Point2="18,20.552" Point3="18,20" />
+        <LineSegment Point="18,14.65" />
+        <BezierSegment Point1="18,14.193" Point2="18.316,13.806" Point3="18.727,13.609" />
+        <BezierSegment Point1="20.484,12.771" Point2="21.382,10.79" Point3="20.855,8.916" />
+        <BezierSegment Point1="20.329,7.042" Point2="18.529,5.82" Point3="16.593,6.02" />
+        <BezierSegment Point1="15.804,4.185" Point2="13.998,2.996" Point3="12,2.996" />
+        <BezierSegment Point1="10.002,2.996" Point2="8.196,4.185" Point3="7.407,6.02" />
+        <BezierSegment Point1="5.472,5.821" Point2="3.674,7.043" Point3="3.147,8.916" />
+        <BezierSegment Point1="2.621,10.789" Point2="3.518,12.769" Point3="5.273,13.608" />
+        <BezierSegment Point1="5.684,13.806" Point2="6,14.193" Point3="6,14.649" />
+        <LineSegment Point="6,20" />
+        <BezierSegment Point1="6,20.552" Point2="6.448,21" Point3="7,21" />
+        <LineSegment Point="17,21" />
+      </PathFigure>
+      <PathFigure StartPoint="6,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="18,17" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

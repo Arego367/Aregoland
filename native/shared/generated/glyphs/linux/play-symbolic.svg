@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated from glyph "play" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. GTK symbolic: the stroke is turned into filled outlines. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+  <path fill="#2e3436" fill-rule="nonzero" d="M6.541 2.159L20.541 11.159L19.459 12.841L5.459 3.841ZM20.541 12.841L6.541 21.841L5.459 20.159L19.459 11.159ZM5 21L5 3L7 3L7 21ZM7 3A1 1 0 0 1 5 3A1 1 0 0 1 7 3ZM21 12A1 1 0 0 1 19 12A1 1 0 0 1 21 12ZM7 21A1 1 0 0 1 5 21A1 1 0 0 1 7 21Z"/>
+</svg>

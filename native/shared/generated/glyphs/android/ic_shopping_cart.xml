@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "shopping-cart" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M9 21C9 21.552 8.552 22 8 22C7.448 22 7 21.552 7 21C7 20.448 7.448 20 8 20C8.552 20 9 20.448 9 21Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M20 21C20 21.552 19.552 22 19 22C18.448 22 18 21.552 18 21C18 20.448 18.448 20 19 20C19.552 20 20 20.448 20 21Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M2.05 2.05L4.05 2.05L6.71 14.47C6.911 15.408 7.751 16.071 8.71 16.05L18.49 16.05C19.428 16.048 20.238 15.396 20.44 14.48L22.09 7.05L5.12 7.05"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

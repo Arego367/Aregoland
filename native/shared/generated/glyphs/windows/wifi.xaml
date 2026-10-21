@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "wifi" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphWifi}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphWifi" FillRule="Nonzero">
+      <PathFigure StartPoint="12,20" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12.01,20" />
+      </PathFigure>
+      <PathFigure StartPoint="2,8.82" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="7.694,3.727" Point2="16.306,3.727" Point3="22,8.82" />
+      </PathFigure>
+      <PathFigure StartPoint="5,12.859" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="8.888,9.048" Point2="15.112,9.048" Point3="19,12.859" />
+      </PathFigure>
+      <PathFigure StartPoint="8.5,16.429" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="10.444,14.523" Point2="13.556,14.523" Point3="15.5,16.429" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

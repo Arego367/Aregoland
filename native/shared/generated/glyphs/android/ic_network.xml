@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "network" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M17 16L21 16C21.552 16 22 16.448 22 17L22 21C22 21.552 21.552 22 21 22L17 22C16.448 22 16 21.552 16 21L16 17C16 16.448 16.448 16 17 16Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M3 16L7 16C7.552 16 8 16.448 8 17L8 21C8 21.552 7.552 22 7 22L3 22C2.448 22 2 21.552 2 21L2 17C2 16.448 2.448 16 3 16Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M10 2L14 2C14.552 2 15 2.448 15 3L15 7C15 7.552 14.552 8 14 8L10 8C9.448 8 9 7.552 9 7L9 3C9 2.448 9.448 2 10 2Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M5 16L5 13C5 12.448 5.448 12 6 12L18 12C18.552 12 19 12.448 19 13L19 16"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M12 12L12 8"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "thumbs-up" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M7 10L7 22"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M15 5.88L14 10L19.83 10C20.46 10 21.052 10.296 21.43 10.8C21.808 11.304 21.926 11.956 21.75 12.56L19.42 20.56C19.171 21.413 18.389 22 17.5 22L4 22C2.895 22 2 21.105 2 20L2 12C2 10.895 2.895 10 4 10L6.76 10C7.519 10 8.212 9.57 8.55 8.89L12 2C12.955 2.012 13.853 2.459 14.437 3.215C15.022 3.971 15.229 4.952 15 5.88Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

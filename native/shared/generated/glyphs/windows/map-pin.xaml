@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "map-pin" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphMapPin}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphMapPin" FillRule="Nonzero">
+      <PathFigure StartPoint="20,10" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="20,14.993" Point2="14.461,20.193" Point3="12.601,21.799" />
+        <BezierSegment Point1="12.245,22.067" Point2="11.755,22.067" Point3="11.399,21.799" />
+        <BezierSegment Point1="9.539,20.193" Point2="4,14.993" Point3="4,10" />
+        <BezierSegment Point1="4,5.582" Point2="7.582,2" Point3="12,2" />
+        <BezierSegment Point1="16.418,2" Point2="20,5.582" Point3="20,10" />
+      </PathFigure>
+      <PathFigure StartPoint="15,10" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="15,11.657" Point2="13.657,13" Point3="12,13" />
+        <BezierSegment Point1="10.343,13" Point2="9,11.657" Point3="9,10" />
+        <BezierSegment Point1="9,8.343" Point2="10.343,7" Point3="12,7" />
+        <BezierSegment Point1="13.657,7" Point2="15,8.343" Point3="15,10" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "cloud" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphCloud}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphCloud" FillRule="Nonzero">
+      <PathFigure StartPoint="17.5,19" IsClosed="True" IsFilled="False">
+        <LineSegment Point="9,19" />
+        <BezierSegment Point1="5.396,18.999" Point2="2.381,16.261" Point3="2.034,12.674" />
+        <BezierSegment Point1="1.687,9.086" Point2="4.121,5.822" Point3="7.659,5.13" />
+        <BezierSegment Point1="11.196,4.438" Point2="14.68,6.546" Point3="15.71,10" />
+        <LineSegment Point="17.5,10" />
+        <BezierSegment Point1="19.985,10" Point2="22,12.015" Point3="22,14.5" />
+        <BezierSegment Point1="22,16.985" Point2="19.985,19" Point3="17.5,19" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

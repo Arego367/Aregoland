@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "euro" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphEuro}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphEuro" FillRule="Nonzero">
+      <PathFigure StartPoint="4,10" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16,10" />
+      </PathFigure>
+      <PathFigure StartPoint="4,14" IsClosed="False" IsFilled="False">
+        <LineSegment Point="13,14" />
+      </PathFigure>
+      <PathFigure StartPoint="19,6" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="17.577,4.708" Point2="15.722,3.994" Point3="13.8,4" />
+        <BezierSegment Point1="11.705,4.026" Point2="9.706,4.884" Point3="8.243,6.384" />
+        <BezierSegment Point1="6.78,7.885" Point2="5.973,9.905" Point3="6,12" />
+        <BezierSegment Point1="6,16.4" Point2="9.5,20" Point3="13.8,20" />
+        <BezierSegment Point1="15.8,20" Point2="17.6,19.2" Point3="19,18" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "sparkles" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphSparkles}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphSparkles" FillRule="Nonzero">
+      <PathFigure StartPoint="9.937,15.5" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="9.755,14.795" Point2="9.205,14.245" Point3="8.5,14.063" />
+        <LineSegment Point="2.365,12.481" />
+        <BezierSegment Point1="2.15,12.42" Point2="2.002,12.224" Point3="2.002,12" />
+        <BezierSegment Point1="2.002,11.776" Point2="2.15,11.58" Point3="2.365,11.519" />
+        <LineSegment Point="8.5,9.936" />
+        <BezierSegment Point1="9.205,9.754" Point2="9.755,9.204" Point3="9.937,8.5" />
+        <LineSegment Point="11.519,2.365" />
+        <BezierSegment Point1="11.579,2.149" Point2="11.776,2" Point3="12,2" />
+        <BezierSegment Point1="12.225,2" Point2="12.422,2.149" Point3="12.482,2.365" />
+        <LineSegment Point="14.063,8.5" />
+        <BezierSegment Point1="14.245,9.205" Point2="14.795,9.755" Point3="15.5,9.937" />
+        <LineSegment Point="21.635,11.518" />
+        <BezierSegment Point1="21.852,11.578" Point2="22.002,11.775" Point3="22.002,12" />
+        <BezierSegment Point1="22.002,12.225" Point2="21.852,12.422" Point3="21.635,12.482" />
+        <LineSegment Point="15.5,14.063" />
+        <BezierSegment Point1="14.795,14.245" Point2="14.245,14.795" Point3="14.063,15.5" />
+        <LineSegment Point="12.481,21.635" />
+        <BezierSegment Point1="12.421,21.851" Point2="12.224,22" Point3="12,22" />
+        <BezierSegment Point1="11.775,22" Point2="11.578,21.851" Point3="11.518,21.635" />
+        <LineSegment Point="9.937,15.5" />
+      </PathFigure>
+      <PathFigure StartPoint="20,3" IsClosed="False" IsFilled="False">
+        <LineSegment Point="20,7" />
+      </PathFigure>
+      <PathFigure StartPoint="22,5" IsClosed="False" IsFilled="False">
+        <LineSegment Point="18,5" />
+      </PathFigure>
+      <PathFigure StartPoint="4,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="4,19" />
+      </PathFigure>
+      <PathFigure StartPoint="5,18" IsClosed="False" IsFilled="False">
+        <LineSegment Point="3,18" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

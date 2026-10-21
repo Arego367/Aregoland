@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "moon" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphMoon}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphMoon" FillRule="Nonzero">
+      <PathFigure StartPoint="12,3" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="9.515,5.485" Point2="9.515,9.515" Point3="12,12" />
+        <BezierSegment Point1="14.485,14.485" Point2="18.515,14.485" Point3="21,12" />
+        <BezierSegment Point1="21,16.971" Point2="16.971,21" Point3="12,21" />
+        <BezierSegment Point1="7.029,21" Point2="3,16.971" Point3="3,12" />
+        <BezierSegment Point1="3,7.029" Point2="7.029,3" Point3="12,3" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

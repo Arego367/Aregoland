@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "quote" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M16 3C14.895 3 14 3.895 14 5L14 11C14 12.105 14.895 13 16 13C16.552 13 17 13.448 17 14L17 15C17 16.105 16.105 17 15 17C14.448 17 14 17.448 14 18L14 20C14 20.552 14.448 21 15 21C18.314 21 21 18.314 21 15L21 5C21 3.895 20.105 3 19 3L16 3Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M5 3C3.895 3 3 3.895 3 5L3 11C3 12.105 3.895 13 5 13C5.552 13 6 13.448 6 14L6 15C6 16.105 5.105 17 4 17C3.448 17 3 17.448 3 18L3 20C3 20.552 3.448 21 4 21C7.314 21 10 18.314 10 15L10 5C10 3.895 9.105 3 8 3L5 3Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

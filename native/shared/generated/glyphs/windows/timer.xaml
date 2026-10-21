@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "timer" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphTimer}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphTimer" FillRule="Nonzero">
+      <PathFigure StartPoint="10,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="14,2" />
+      </PathFigure>
+      <PathFigure StartPoint="12,14" IsClosed="False" IsFilled="False">
+        <LineSegment Point="15,11" />
+      </PathFigure>
+      <PathFigure StartPoint="20,14" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="20,18.418" Point2="16.418,22" Point3="12,22" />
+        <BezierSegment Point1="7.582,22" Point2="4,18.418" Point3="4,14" />
+        <BezierSegment Point1="4,9.582" Point2="7.582,6" Point3="12,6" />
+        <BezierSegment Point1="16.418,6" Point2="20,9.582" Point3="20,14" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

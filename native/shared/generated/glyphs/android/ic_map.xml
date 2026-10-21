@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "map" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M14.106 5.553C14.669 5.834 15.331 5.834 15.894 5.553L19.553 3.723C19.863 3.568 20.232 3.585 20.526 3.767C20.821 3.95 21.001 4.272 21 4.619L21 17.383C21 17.762 20.786 18.108 20.447 18.277L15.894 20.554C15.331 20.835 14.669 20.835 14.106 20.554L9.894 18.448C9.331 18.167 8.669 18.167 8.106 18.448L4.447 20.278C4.137 20.433 3.768 20.416 3.473 20.233C3.178 20.051 2.999 19.728 3 19.381L3 6.618C3 6.239 3.214 5.893 3.553 5.724L8.106 3.447C8.669 3.166 9.331 3.166 9.894 3.447L14.106 5.553Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M15 5.764L15 20.764"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M9 3.236L9 18.236"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

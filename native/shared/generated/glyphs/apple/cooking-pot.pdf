@@ -1,0 +1,59 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 24 24] /Resources << >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 355 >>
+stream
+1 0 0 -1 0 24 cm
+2 w
+1 J
+1 j
+0 g
+0 G
+2 12 m
+22 12 l
+S
+20 12 m
+20 20 l
+20 21.105 19.105 22 18 22 c
+6 22 l
+4.895 22 4 21.105 4 20 c
+4 12 l
+S
+4 8 m
+20 4 l
+S
+8.86 6.78 m
+8.41 4.97 l
+8.28 4.455 8.359 3.91 8.631 3.454 c
+8.903 2.999 9.345 2.67 9.86 2.54 c
+11.8 2.06 l
+12.316 1.93 12.862 2.011 13.318 2.285 c
+13.774 2.559 14.102 3.004 14.23 3.52 c
+14.68 5.32 l
+S
+endstream
+endobj
+5 0 obj
+<< /Title (cooking-pot) /Producer (scripts/native-shared/glyphs.ts, lucide-react 0.487.0) >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000217 00000 n 
+0000000622 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R /Info 5 0 R >>
+startxref
+730
+%%EOF

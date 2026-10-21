@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "message-circle" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphMessageCircle}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphMessageCircle" FillRule="Nonzero">
+      <PathFigure StartPoint="7.9,20" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="11.843,22.023" Point2="16.672,20.874" Point3="19.282,17.292" />
+        <BezierSegment Point1="21.892,13.71" Point2="21.505,8.762" Point3="18.372,5.628" />
+        <BezierSegment Point1="15.238,2.495" Point2="10.29,2.108" Point3="6.708,4.718" />
+        <BezierSegment Point1="3.126,7.328" Point2="1.977,12.157" Point3="4,16.1" />
+        <LineSegment Point="2,22" />
+        <LineSegment Point="7.9,20" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "package-check" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphPackageCheck}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphPackageCheck" FillRule="Nonzero">
+      <PathFigure StartPoint="16,16" IsClosed="False" IsFilled="False">
+        <LineSegment Point="18,18" />
+        <LineSegment Point="22,14" />
+      </PathFigure>
+      <PathFigure StartPoint="21,10" IsClosed="False" IsFilled="False">
+        <LineSegment Point="21,8" />
+        <BezierSegment Point1="20.999,7.286" Point2="20.618,6.627" Point3="20,6.27" />
+        <LineSegment Point="13,2.27" />
+        <BezierSegment Point1="12.381,1.913" Point2="11.619,1.913" Point3="11,2.27" />
+        <LineSegment Point="4,6.27" />
+        <BezierSegment Point1="3.382,6.627" Point2="3.001,7.286" Point3="3,8" />
+        <LineSegment Point="3,16" />
+        <BezierSegment Point1="3.001,16.714" Point2="3.382,17.373" Point3="4,17.73" />
+        <LineSegment Point="11,21.73" />
+        <BezierSegment Point1="11.619,22.087" Point2="12.381,22.087" Point3="13,21.73" />
+        <LineSegment Point="15,20.59" />
+      </PathFigure>
+      <PathFigure StartPoint="7.5,4.27" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16.5,9.42" />
+      </PathFigure>
+      <PathFigure StartPoint="3.29,7" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,12" />
+        <LineSegment Point="20.71,7" />
+      </PathFigure>
+      <PathFigure StartPoint="12,22" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,12" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "tags" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M15 5L21.3 11.3C21.752 11.75 22.006 12.362 22.006 13C22.006 13.638 21.752 14.25 21.3 14.7L17 19"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M9.586 5.586C9.211 5.211 8.702 5 8.172 5L3 5C2.448 5 2 5.448 2 6L2 11.172C2 11.702 2.211 12.211 2.586 12.586L8.29 18.29C9.236 19.23 10.764 19.23 11.71 18.29L15.29 14.71C16.23 13.764 16.23 12.236 15.29 11.29L9.586 5.586Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M7 9.5C7 9.776 6.776 10 6.5 10C6.224 10 6 9.776 6 9.5C6 9.224 6.224 9 6.5 9C6.776 9 7 9.224 7 9.5Z"
+      android:fillColor="#FF000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

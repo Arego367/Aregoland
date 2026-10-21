@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "battery-warning" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphBatteryWarning}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphBatteryWarning" FillRule="Nonzero">
+      <PathFigure StartPoint="10,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="10.01,17" />
+      </PathFigure>
+      <PathFigure StartPoint="10,7" IsClosed="False" IsFilled="False">
+        <LineSegment Point="10,13" />
+      </PathFigure>
+      <PathFigure StartPoint="14,7" IsClosed="False" IsFilled="False">
+        <LineSegment Point="16,7" />
+        <BezierSegment Point1="17.105,7" Point2="18,7.895" Point3="18,9" />
+        <LineSegment Point="18,15" />
+        <BezierSegment Point1="18,16.105" Point2="17.105,17" Point3="16,17" />
+        <LineSegment Point="14,17" />
+      </PathFigure>
+      <PathFigure StartPoint="22,11" IsClosed="False" IsFilled="False">
+        <LineSegment Point="22,13" />
+      </PathFigure>
+      <PathFigure StartPoint="6,7" IsClosed="False" IsFilled="False">
+        <LineSegment Point="4,7" />
+        <BezierSegment Point1="2.895,7" Point2="2,7.895" Point3="2,9" />
+        <LineSegment Point="2,15" />
+        <BezierSegment Point1="2,16.105" Point2="2.895,17" Point3="4,17" />
+        <LineSegment Point="6,17" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "sun" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphSun}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphSun" FillRule="Nonzero">
+      <PathFigure StartPoint="16,12" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="16,14.209" Point2="14.209,16" Point3="12,16" />
+        <BezierSegment Point1="9.791,16" Point2="8,14.209" Point3="8,12" />
+        <BezierSegment Point1="8,9.791" Point2="9.791,8" Point3="12,8" />
+        <BezierSegment Point1="14.209,8" Point2="16,9.791" Point3="16,12" />
+      </PathFigure>
+      <PathFigure StartPoint="12,2" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,4" />
+      </PathFigure>
+      <PathFigure StartPoint="12,20" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,22" />
+      </PathFigure>
+      <PathFigure StartPoint="4.93,4.93" IsClosed="False" IsFilled="False">
+        <LineSegment Point="6.34,6.34" />
+      </PathFigure>
+      <PathFigure StartPoint="17.66,17.66" IsClosed="False" IsFilled="False">
+        <LineSegment Point="19.07,19.07" />
+      </PathFigure>
+      <PathFigure StartPoint="2,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="4,12" />
+      </PathFigure>
+      <PathFigure StartPoint="20,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="22,12" />
+      </PathFigure>
+      <PathFigure StartPoint="6.34,17.66" IsClosed="False" IsFilled="False">
+        <LineSegment Point="4.93,19.07" />
+      </PathFigure>
+      <PathFigure StartPoint="19.07,4.93" IsClosed="False" IsFilled="False">
+        <LineSegment Point="17.66,6.34" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

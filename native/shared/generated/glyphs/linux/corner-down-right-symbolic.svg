@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated from glyph "corner-down-right" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. GTK symbolic: the stroke is turned into filled outlines. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+  <path fill="#2e3436" fill-rule="nonzero" d="M15.707 9.293L20.707 14.293L19.293 15.707L14.293 10.707ZM20.707 15.707L15.707 20.707L14.293 19.293L19.293 14.293ZM16 10A1 1 0 0 1 14 10A1 1 0 0 1 16 10ZM21 15A1 1 0 0 1 19 15A1 1 0 0 1 21 15ZM16 20A1 1 0 0 1 14 20A1 1 0 0 1 16 20ZM5 4L5 10.95L5.066 11.606L5.24 12.166L5.516 12.675L5.882 13.118L6.325 13.484L6.834 13.76L7.394 13.934L8.05 14L20 14L20 16L8 16L7.9 15.995L7.094 15.914L6.897 15.874L6.147 15.641L5.966 15.565L5.287 15.196L5.127 15.088L4.535 14.6L4.4 14.465L3.912 13.873L3.804 13.713L3.435 13.034L3.359 12.853L3.126 12.103L3.086 11.906L3.005 11.1L3 11L3 4ZM5 4A1 1 0 0 1 3 4A1 1 0 0 1 5 4ZM21 15A1 1 0 0 1 19 15A1 1 0 0 1 21 15Z"/>
+</svg>

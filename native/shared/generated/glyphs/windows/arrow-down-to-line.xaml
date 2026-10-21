@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "arrow-down-to-line" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphArrowDownToLine}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphArrowDownToLine" FillRule="Nonzero">
+      <PathFigure StartPoint="12,17" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,3" />
+      </PathFigure>
+      <PathFigure StartPoint="6,11" IsClosed="False" IsFilled="False">
+        <LineSegment Point="12,17" />
+        <LineSegment Point="18,11" />
+      </PathFigure>
+      <PathFigure StartPoint="19,21" IsClosed="False" IsFilled="False">
+        <LineSegment Point="5,21" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

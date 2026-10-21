@@ -1,0 +1,53 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 24 24] /Resources << >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 325 >>
+stream
+1 0 0 -1 0 24 cm
+2 w
+1 J
+1 j
+0 g
+0 G
+18 21 m
+18 16.582 14.418 13 10 13 c
+5.582 13 2 16.582 2 21 c
+S
+15 8 m
+15 10.761 12.761 13 10 13 c
+7.239 13 5 10.761 5 8 c
+5 5.239 7.239 3 10 3 c
+12.761 3 15 5.239 15 8 c
+h
+S
+22 20 m
+22 16.63 20 13.5 18 12 c
+19.335 10.998 20.082 9.396 19.992 7.73 c
+19.902 6.063 18.986 4.551 17.55 3.7 c
+S
+endstream
+endobj
+5 0 obj
+<< /Title (users-round) /Producer (scripts/native-shared/glyphs.ts, lucide-react 0.487.0) >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000217 00000 n 
+0000000592 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R /Info 5 0 R >>
+startxref
+700
+%%EOF

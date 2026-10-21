@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "paperclip" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M13.234 20.252L21 12.3"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M16 6L7.586 14.586C6.805 15.367 6.805 16.633 7.586 17.414C8.367 18.195 9.633 18.195 10.414 17.414L18.828 8.828C20.39 7.266 20.39 4.734 18.828 3.172C17.266 1.61 14.734 1.61 13.172 3.172L4.757 11.757C3.241 13.273 2.649 15.482 3.204 17.553C3.759 19.624 5.376 21.241 7.447 21.796C9.518 22.351 11.727 21.759 13.243 20.243"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "globe" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphGlobe}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphGlobe" FillRule="Nonzero">
+      <PathFigure StartPoint="22,12" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="22,17.523" Point2="17.523,22" Point3="12,22" />
+        <BezierSegment Point1="6.477,22" Point2="2,17.523" Point3="2,12" />
+        <BezierSegment Point1="2,6.477" Point2="6.477,2" Point3="12,2" />
+        <BezierSegment Point1="17.523,2" Point2="22,6.477" Point3="22,12" />
+      </PathFigure>
+      <PathFigure StartPoint="12,2" IsClosed="False" IsFilled="False">
+        <BezierSegment Point1="6.667,7.6" Point2="6.667,16.4" Point3="12,22" />
+        <BezierSegment Point1="17.333,16.4" Point2="17.333,7.6" Point3="12,2" />
+      </PathFigure>
+      <PathFigure StartPoint="2,12" IsClosed="False" IsFilled="False">
+        <LineSegment Point="22,12" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>

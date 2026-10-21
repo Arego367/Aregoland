@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "graduation-cap" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M21.42 10.922C21.786 10.761 22.02 10.397 22.016 9.997C22.012 9.597 21.77 9.238 21.401 9.084L12.83 5.18C12.303 4.94 11.697 4.94 11.17 5.18L2.6 9.08C2.236 9.239 2.001 9.599 2.001 9.996C2.001 10.393 2.236 10.753 2.6 10.912L11.17 14.82C11.697 15.06 12.303 15.06 12.83 14.82L21.42 10.922Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M22 10L22 16"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M6 12.5L6 16C6 17.657 8.686 19 12 19C15.314 19 18 17.657 18 16L18 12.5"
+      android:fillColor="#00000000"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>

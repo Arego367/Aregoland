@@ -1,0 +1,2771 @@
+{
+  "format": "delivery-rules",
+  "kinds": [
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "calendar",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "upfront"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "cal_event",
+            "cal_invitation"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "calendar",
+          "onRevoke": "revoke",
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "calendar",
+        "notAcknowledges": "calendar"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "calendar"
+        },
+        "revoke": {
+          "kind": "revoke",
+          "via": "wakeup"
+        },
+        "send": {
+          "kind": "calendar",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "calendar-counter",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "calendar",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "calendar-counter",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "calendar"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "calendar",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "calendar-proposal",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "calendar",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "calendar-proposal",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "calendar"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "calendar",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "calendar-proposal-response",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "calendar",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "calendar-proposal-response",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "calendar"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "calendar",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "calendar-revoke",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "cal_event",
+            "cal_invitation"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "calendar-revoke",
+        "notAcknowledges": "calendar-revoke"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "calendar-rsvp",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "cal_invitation"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "calendar",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "calendar-rsvp",
+        "notAcknowledges": "calendar-rsvp"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "calendar"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "calendar",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "kind": "call",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": null
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": null,
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "parkAt": "none"
+        },
+        "expiry": {
+          "ends": "nothing-waits"
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "drop"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-fanout"
+        },
+        "wake": {
+          "audience": "all",
+          "via": "call-push"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": null
+      },
+      "waitsForReceipt": false,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": true,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": true,
+          "wakeup": null
+        },
+        "revoke": {
+          "via": "call-push"
+        },
+        "send": {
+          "via": "call-push"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "family-reward",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "family_reward"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "moment",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "family-reward",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "moment"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "moment",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "file",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "message-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "upfront"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "while-absent"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "live-bytes-only",
+          "pots": [
+            "chat_message"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-fanout"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "file",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "file",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "file"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "file",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "group-area",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "moment",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "group-area",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "moment"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "moment",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "kind": "group-call",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": null
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": null,
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "parkAt": "none"
+        },
+        "expiry": {
+          "ends": "nothing-waits"
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "drop"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "all",
+          "kind": "message",
+          "via": "call-push+wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": null
+      },
+      "waitsForReceipt": false,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": true,
+          "wakeup": "message"
+        },
+        "channelsSend": {
+          "callPush": true,
+          "wakeup": "message"
+        },
+        "revoke": {
+          "kind": "message",
+          "via": "call-push+wakeup"
+        },
+        "send": {
+          "kind": "message",
+          "via": "call-push+wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "group-file",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "message-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "live-bytes-only",
+          "pots": [
+            "chat_message"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "file",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "group-file",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "file"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "file",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "group-message",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "message-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "chat_message"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "message",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "group-message",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "message"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "message",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "group-moment",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "live-bytes-only",
+          "pots": [
+            "moment"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "moment",
+          "onRevoke": "revoke",
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "group-moment",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "moment"
+        },
+        "revoke": {
+          "kind": "revoke",
+          "via": "wakeup"
+        },
+        "send": {
+          "kind": "moment",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "group-timeline",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "group"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "message",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "group-timeline",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "message"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "message",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "meal-suggestion",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "calendar",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "meal-suggestion",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "calendar"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "calendar",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "message",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "message-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "on-send"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "while-absent"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "chat_message"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "at-first-filed"
+        },
+        "targets": {
+          "how": "anchor-fanout"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "message",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "message",
+        "notAcknowledges": "message"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "message"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "message",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "kind": "space",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": null
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": null,
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "parkAt": "none"
+        },
+        "expiry": {
+          "ends": "nothing-waits"
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "relay-drops"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "server-relay"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "space",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": []
+      },
+      "travellingKind": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": null
+      },
+      "waitsForReceipt": false,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "space"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "space",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "space-leave",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "server-relay"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "space",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": []
+      },
+      "travellingKind": {
+        "acknowledges": "space-leave",
+        "notAcknowledges": "space-leave"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "space"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "space",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "upfront"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "task",
+          "onRevoke": "revoke",
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "task",
+        "notAcknowledges": "task"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "task"
+        },
+        "revoke": {
+          "kind": "revoke",
+          "via": "wakeup"
+        },
+        "send": {
+          "kind": "task",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "task-approval-decision",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "task",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "task-approval-decision",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "task"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "task",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "task-approval-report",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "task",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "task-approval-report",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "task"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "task",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task-decline",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "task-decline",
+        "notAcknowledges": "task-decline"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task-list",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "upfront"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task_list"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "list",
+          "onRevoke": "revoke",
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "task-list",
+        "notAcknowledges": "task-list"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "list"
+        },
+        "revoke": {
+          "kind": "revoke",
+          "via": "wakeup"
+        },
+        "send": {
+          "kind": "list",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task-list-item-status",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "upfront"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task_list"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "list",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "task-list-item-status",
+        "notAcknowledges": "task-list-item-status"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "list"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "list",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task-list-revoke",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task_list"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "task-list-revoke",
+        "notAcknowledges": "task-list-revoke"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task-revoke",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "task-revoke",
+        "notAcknowledges": "task-revoke"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "task-status",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush+delta",
+          "sendHistory": "upfront"
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "task"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "task",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "task-status",
+        "notAcknowledges": "task-status"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "task"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "task",
+          "via": "wakeup"
+        }
+      }
+    }
+  ],
+  "knownKind": [
+    {
+      "input": "message",
+      "result": "message"
+    },
+    {
+      "input": "no-such-kind",
+      "result": null
+    },
+    {
+      "input": "",
+      "result": null
+    },
+    {
+      "input": "__proto__",
+      "result": null
+    },
+    {
+      "input": "constructor",
+      "result": null
+    }
+  ],
+  "longestDeadlineMs": 604800000,
+  "sources": [
+    "src/app/lib/delivery-pipeline.ts"
+  ],
+  "tryingEnded": [
+    {
+      "now": 1792583999999,
+      "result": false,
+      "triesUntil": 1792584000000
+    },
+    {
+      "now": 1792584000000,
+      "result": true,
+      "triesUntil": 1792584000000
+    },
+    {
+      "now": 1792584000000,
+      "result": false,
+      "triesUntil": null
+    }
+  ]
+}

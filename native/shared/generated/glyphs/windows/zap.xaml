@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from glyph "zap" (lucide-react 0.487.0 grid) by scripts/native-shared/glyphs.ts — do not edit.
+     Draw on a 24x24 grid: Path Data="{StaticResource GlyphZap}" with Stroke and Fill = the foreground brush,
+     StrokeThickness="2", StrokeStartLineCap/StrokeEndLineCap="Round", StrokeLineJoin="Round".
+     Only figures with IsFilled="True" take the fill. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <PathGeometry x:Key="GlyphZap" FillRule="Nonzero">
+      <PathFigure StartPoint="4,14" IsClosed="True" IsFilled="False">
+        <BezierSegment Point1="3.614,14.001" Point2="3.261,13.78" Point3="3.095,13.432" />
+        <BezierSegment Point1="2.928,13.083" Point2="2.977,12.67" Point3="3.22,12.37" />
+        <LineSegment Point="13.12,2.17" />
+        <BezierSegment Point1="13.273,1.993" Point2="13.528,1.946" Point3="13.734,2.057" />
+        <BezierSegment Point1="13.94,2.167" Point2="14.042,2.405" Point3="13.98,2.63" />
+        <LineSegment Point="12.06,8.65" />
+        <BezierSegment Point1="11.945,8.958" Point2="11.988,9.302" Point3="12.176,9.571" />
+        <BezierSegment Point1="12.364,9.841" Point2="12.672,10.001" Point3="13,10" />
+        <LineSegment Point="20,10" />
+        <BezierSegment Point1="20.386,9.999" Point2="20.739,10.22" Point3="20.905,10.568" />
+        <BezierSegment Point1="21.072,10.917" Point2="21.023,11.33" Point3="20.78,11.63" />
+        <LineSegment Point="10.88,21.83" />
+        <BezierSegment Point1="10.727,22.007" Point2="10.472,22.054" Point3="10.266,21.943" />
+        <BezierSegment Point1="10.06,21.833" Point2="9.958,21.595" Point3="10.02,21.37" />
+        <LineSegment Point="11.94,15.35" />
+        <BezierSegment Point1="12.055,15.042" Point2="12.012,14.698" Point3="11.824,14.429" />
+        <BezierSegment Point1="11.636,14.159" Point2="11.328,13.999" Point3="11,14" />
+        <LineSegment Point="4,14" />
+      </PathFigure>
+  </PathGeometry>
+</ResourceDictionary>
