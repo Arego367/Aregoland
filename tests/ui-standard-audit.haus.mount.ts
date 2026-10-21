@@ -564,7 +564,10 @@ export const CASES: AuditCases = {
   'haus/webseite': {
     deck: '911',
     // Einstellungen → „Webseite" (3400cx: an der Stelle der früheren
-    // „Öffentliche URL"; die Seite liegt auf einem Knoten des Hauses).
+    // „Öffentliche URL"; die Seite liegt auf einem Knoten des Hauses). Die
+    // Sektion klappt in der Seite auf, kein Dialog — darum gemessen wie eine
+    // Ansicht (3400dr: als Portal-Fall fand die Messung keine Wurzel).
+    modus: 'ansicht',
     open: ['button:has-text("Webseite")'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
     seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_PUBLIC])),
