@@ -3450,7 +3450,6 @@
     "editRole": "Modifier le rôle",
     "selectMember": "Sélectionner un membre...",
     "nodesTitle": "Nœuds",
-    "nodesDesc": "Les nœuds sont de petits programmes propres à Aregoland qui tournent en permanence — sur une Raspberry Pi, un NAS, un serveur ou un VPS que tu installes toi-même. Ils distribuent messages et fichiers pour cet espace sans que tous les appareils aient à être en ligne en même temps.",
     "nodesSearchPlaceholder": "Rechercher des nœuds…",
     "nodesSearchAria": "Rechercher des nœuds dans cette liste",
     "scanInputAria": "Coller le code d'invitation",

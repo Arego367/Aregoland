@@ -3445,7 +3445,6 @@
     "editRole": "Redigera roll",
     "selectMember": "Välj medlem...",
     "nodesTitle": "Noder",
-    "nodesDesc": "Noder är egna små Aregoland-program som alltid körs — på en Raspberry Pi, NAS, server eller VPS som du själv sätter upp. De distribuerar meddelanden och filer för det här huset, utan att alla enheter behöver vara online samtidigt.",
     "nodesSearchPlaceholder": "Sök noder…",
     "nodesSearchAria": "Sök noder i den här listan",
     "scanInputAria": "Klistra in inbjudningskod",

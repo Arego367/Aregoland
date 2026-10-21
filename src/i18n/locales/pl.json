@@ -3445,7 +3445,6 @@
     "editRole": "Edytuj rolę",
     "selectMember": "Wybierz członka...",
     "nodesTitle": "Węzły",
-    "nodesDesc": "Węzły to małe, samodzielne programy Aregoland, które działają bez przerwy — na Raspberry Pi, NAS, serwerze lub VPS, który uruchamiasz samodzielnie. Rozprowadzają wiadomości i pliki dla tego domu, dzięki czemu nie wszystkie urządzenia muszą być online jednocześnie.",
     "nodesSearchPlaceholder": "Szukaj węzła…",
     "nodesSearchAria": "Szukaj węzła na tej liście",
     "scanInputAria": "Wklej kod zaproszenia",

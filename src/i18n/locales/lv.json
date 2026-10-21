@@ -3448,7 +3448,6 @@
     "editRole": "Rediģēt lomu",
     "selectMember": "Izvēlēties dalībnieku...",
     "nodesTitle": "Mezgli",
-    "nodesDesc": "Mezgli ir mazas Aregoland programmas, kas darbojas nepārtraukti — Raspberry Pi, NAS, serverī vai VPS, ko uzstādi pats. Tie izplata šīs mājas ziņas un failus, un visām ierīcēm nav jābūt vienlaikus tiešsaistē.",
     "nodesSearchPlaceholder": "Meklēt mezglus…",
     "nodesSearchAria": "Meklēt mezglus šajā sarakstā",
     "scanInputAria": "Ielīmēt ielūguma kodu",

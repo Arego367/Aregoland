@@ -3450,7 +3450,6 @@
     "editRole": "Szerepkör szerkesztése",
     "selectMember": "Tag kiválasztása...",
     "nodesTitle": "Csomópontok",
-    "nodesDesc": "A csomópontok saját kis Aregoland-programok, amelyek folyamatosan futnak — egy Raspberry Pi-n, NAS-on, szerveren vagy VPS-en, amelyet te magad állítasz fel. Üzeneteket és fájlokat továbbítanak ehhez a térhez, így nem kell minden eszköznek egyszerre online lennie.",
     "nodesSearchPlaceholder": "Csomópont keresése…",
     "nodesSearchAria": "Csomópont keresése ebben a listában",
     "scanInputAria": "Meghívókód beillesztése",

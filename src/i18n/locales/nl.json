@@ -3445,7 +3445,6 @@
     "editRole": "Rol bewerken",
     "selectMember": "Lid selecteren...",
     "nodesTitle": "Knooppunten",
-    "nodesDesc": "Knooppunten zijn kleine eigen Aregoland-programma's die altijd draaien — op een Raspberry Pi, NAS, server of VPS die je zelf opzet. Ze verspreiden berichten en bestanden voor dit huis, zonder dat alle apparaten tegelijk online hoeven te zijn.",
     "nodesSearchPlaceholder": "Knooppunten zoeken…",
     "nodesSearchAria": "Knooppunten in deze lijst zoeken",
     "scanInputAria": "Uitnodigingscode invoegen",

@@ -3450,7 +3450,6 @@
     "editRole": "Editar papel",
     "selectMember": "Selecionar membro...",
     "nodesTitle": "Nós",
-    "nodesDesc": "Os nós são pequenos programas Aregoland próprios que estão sempre a funcionar — num Raspberry Pi, NAS, servidor ou VPS que instalas tu próprio. Distribuem mensagens e ficheiros para este espaço, sem que todos os dispositivos tenham de estar online ao mesmo tempo.",
     "nodesSearchPlaceholder": "Procurar nós…",
     "nodesSearchAria": "Procurar nós nesta lista",
     "scanInputAria": "Colar o código de convite",

@@ -3445,7 +3445,6 @@
     "editRole": "Upraviť rolu",
     "selectMember": "Vybrať člena...",
     "nodesTitle": "Uzly",
-    "nodesDesc": "Uzly sú vlastné malé programy Aregoland, ktoré bežia neustále — na Raspberry Pi, NAS, serveri alebo VPS, ktorý si sám nastavíš. Rozposielajú správy a súbory pre tento dom bez toho, aby museli byť všetky zariadenia online súčasne.",
     "nodesSearchPlaceholder": "Hľadať uzol…",
     "nodesSearchAria": "Hľadať uzol v tomto zozname",
     "scanInputAria": "Vložiť pozývací kód",

@@ -3604,7 +3604,6 @@
     "editRole": "Edit role",
     "selectMember": "Select member...",
     "nodesTitle": "Nodes",
-    "nodesDesc": "Nodes are small Aregoland programs of their own that run all the time — on a Raspberry Pi, NAS, server or VPS that you set up yourself. They pass on messages and files for this Space, so not all devices need to be online at the same time.",
     "nodesSearchPlaceholder": "Search Nodes…",
     "nodesSearchAria": "Search Nodes in this list",
     "scanInputAria": "Paste invite code",

@@ -3449,7 +3449,6 @@
     "editRole": "Muuda rolli",
     "selectMember": "Vali liige...",
     "nodesTitle": "Sõlmed",
-    "nodesDesc": "Sõlmed on väikesed omaette Aregolandi programmid, mis töötavad kogu aeg — Raspberry Pi peal, NAS-is, serveris või VPS-is, mille sa ise paigaldad. Need levitavad selle maja sõnumeid ja faile, ilma et kõik seadmed peaksid korraga võrgus olema.",
     "nodesSearchPlaceholder": "Otsi sõlme…",
     "nodesSearchAria": "Otsi sõlme sellest loendist",
     "scanInputAria": "Kleebi kutsekood",

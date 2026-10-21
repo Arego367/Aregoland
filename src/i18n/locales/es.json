@@ -3450,7 +3450,6 @@
     "editRole": "Editar rol",
     "selectMember": "Seleccionar miembro...",
     "nodesTitle": "Nodos",
-    "nodesDesc": "Los nodos son pequeños programas propios de Aregoland que están siempre en marcha — en una Raspberry Pi, un NAS, un servidor o un VPS que instalas tú mismo. Reparten mensajes y archivos para este espacio sin que todos los dispositivos tengan que estar en línea a la vez.",
     "nodesSearchPlaceholder": "Buscar nodos…",
     "nodesSearchAria": "Buscar nodos en esta lista",
     "scanInputAria": "Pegar el código de invitación",

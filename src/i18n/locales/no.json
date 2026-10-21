@@ -3445,7 +3445,6 @@
     "editRole": "Rediger rolle",
     "selectMember": "Velg medlem...",
     "nodesTitle": "Knutepunkter",
-    "nodesDesc": "Knutepunkter er små Aregoland-programmer som alltid kjører — på en Raspberry Pi, NAS, server eller VPS som du setter opp selv. De fordeler meldinger og filer for dette huset uten at alle enheter må være online samtidig.",
     "nodesSearchPlaceholder": "Søk etter knutepunkt…",
     "nodesSearchAria": "Søk etter knutepunkt i denne listen",
     "scanInputAria": "Lim inn invitasjonskode",

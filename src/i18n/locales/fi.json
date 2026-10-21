@@ -3450,7 +3450,6 @@
     "editRole": "Muokkaa roolia",
     "selectMember": "Valitse jäsen...",
     "nodesTitle": "Solmut",
-    "nodesDesc": "Solmut ovat pieniä omia Aregoland-ohjelmia, jotka toimivat aina — Raspberry Pi:ssä, NAS-laitteessa, palvelimella tai VPS:ssä, jonka pystytät itse. Ne jakavat viestejä ja tiedostoja tälle tilalle ilman, että kaikkien laitteiden täytyy olla yhtä aikaa verkossa.",
     "nodesSearchPlaceholder": "Hae solmuja…",
     "nodesSearchAria": "Hae solmuja tästä listasta",
     "scanInputAria": "Liitä kutsukoodi",

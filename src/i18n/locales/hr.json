@@ -3445,7 +3445,6 @@
     "editRole": "Uredi ulogu",
     "selectMember": "Odaberi člana...",
     "nodesTitle": "Čvorovi",
-    "nodesDesc": "Čvorovi su vlastiti mali Aregoland programi koji rade neprekidno — na Raspberry Piju, NAS-u, poslužitelju ili VPS-u koji sam postaviš. Oni distribuiraju poruke i datoteke za ovu kuću, bez potrebe da svi uređaji budu istovremeno online.",
     "nodesSearchPlaceholder": "Traži čvorove…",
     "nodesSearchAria": "Traži čvorove na ovom popisu",
     "scanInputAria": "Umetni kod pozivnice",

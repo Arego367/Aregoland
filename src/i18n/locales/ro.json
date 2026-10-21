@@ -4024,7 +4024,6 @@
     "editRole": "Editează rolul",
     "selectMember": "Selectează membrul...",
     "nodesTitle": "Noduri",
-    "nodesDesc": "Nodurile sunt mici programe Aregoland proprii, care rulează tot timpul — pe un Raspberry Pi, NAS, server sau VPS, pe care îl configurezi tu însuți. Ele distribuie mesaje și fișiere pentru acest spațiu, fără ca toate dispozitivele să trebuiască să fie online în același timp.",
     "nodesSearchPlaceholder": "Caută noduri…",
     "nodesSearchAria": "Caută noduri în această listă",
     "scanInputAria": "Inserează codul de invitație",

@@ -3445,7 +3445,6 @@
     "editRole": "Uredi vlogo",
     "selectMember": "Izberi člana...",
     "nodesTitle": "Vozlišča",
-    "nodesDesc": "Vozlišča so majhni Aregoland-programi, ki tečejo ves čas — na Raspberry Pi, NAS-u, strežniku ali VPS-u, ki ga postaviš sam. Za to hišo razpošiljajo sporočila in datoteke, ne da bi morale biti vse naprave hkrati povezane.",
     "nodesSearchPlaceholder": "Išči vozlišča …",
     "nodesSearchAria": "Išči vozlišča na tem seznamu",
     "scanInputAria": "Prilepi kodo povabila",
