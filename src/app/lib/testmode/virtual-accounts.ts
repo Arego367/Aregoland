@@ -183,7 +183,7 @@ export async function whoamiOf(server: VirtualServer, acc: VirtualAccount): Prom
   return r.json;
 }
 
-async function ensureLevel(server: VirtualServer, acc: VirtualAccount, level: number): Promise<void> {
+export async function ensureLevel(server: VirtualServer, acc: VirtualAccount, level: number): Promise<void> {
   if ((await whoamiOf(server, acc)).fsk_stufe === level) return;
   const timestamp = new Date().toISOString();
   const r = await postJson(server, '/fsk/self-set', {
@@ -225,6 +225,8 @@ async function linkChild(server: VirtualServer, child: VirtualAccount, guardian:
 export interface OnlineWorld extends VirtualWorld {
   /** The founder's session — the directory answers only a proven session (2945ag). */
   founderToken: string | null;
+  /** 3511: each account's session — an invite code is looked up only by a proven caller (2945t). */
+  tokens: Record<keyof typeof VIRTUAL_ROLES, string | null>;
   close(): void;
 }
 
@@ -238,10 +240,12 @@ export async function bringOnline(server: VirtualServer, world: VirtualWorld): P
   const lines: VirtualLine[] = [];
   const close = () => { for (const l of lines) { try { l.ws.close(); } catch { /* closed */ } } };
   let founderToken: string | null = null;
+  const tokens: OnlineWorld['tokens'] = { guardian: null, child: null, founder: null };
   try {
     for (const [key, role] of Object.entries(VIRTUAL_ROLES) as Array<[keyof typeof VIRTUAL_ROLES, string]>) {
       const line = await goOnline(server, world[key]);
       lines.push(line);
+      tokens[key] = line.token;
       if (key === 'founder') founderToken = line.token;
       await whoamiOf(server, world[key]);
       await holdRole(server, line, role);
@@ -252,7 +256,7 @@ export async function bringOnline(server: VirtualServer, world: VirtualWorld): P
     if (!Array.isArray(linked) || !linked.some((c) => (c as { child_id?: unknown })?.child_id === world.child.id)) {
       await linkChild(server, world.child, world.guardian);
     }
-    return { ...world, founderToken, close };
+    return { ...world, founderToken, tokens, close };
   } catch (err) {
     close();
     throw err;
@@ -363,4 +367,165 @@ export async function checkStrangerHeartbeat(server: VirtualServer, w: OnlineWor
 export async function checkFskHeartbeat(server: VirtualServer, w: OnlineWorld): Promise<void> {
   const r = await fskHeartbeat(server, w.founder, w.spaceId);
   if (r.status !== 404 || r.json?.error !== 'not_approved') throw new Error(`das FSK-Lebenszeichen eines Hauses ohne Freigabe kam durch (${said(r)})`);
+}
+
+// ── 3511: a house of one of our devices, and the family that comes in ──────
+//
+// The device founds the house in its app (house-actions.ts) and answers as its
+// founder through the app (`approveJoinRequestFromStore`); the scenario
+// accounts are the parent (the guardian) and his child knocking at it, and the
+// standing founder of the test house is the stranger who must not answer for
+// somebody else's house. What runs here is the SERVER half of their side —
+// the same requests their app would send (cards 6.7, 6.14, 6.91).
+
+/** Who signs as a house's founder: a device identity in the app, an account here. */
+export interface HouseSigner {
+  id: string;
+  jwk: JsonWebKey;
+  sign(text: string): Promise<string>;
+}
+
+export function signerOf(acc: VirtualAccount): HouseSigner {
+  return { id: acc.id, jwk: acc.jwk, sign: (text) => signAs(acc, text) };
+}
+
+/** `GET /invite/:code` as a proven caller (`lookupHouseInvite`). */
+export async function lookupCode(server: VirtualServer, token: string | null, code: string): Promise<{ status: number; json: Record<string, unknown> | null }> {
+  const r = await fetch(server.url(`/invite/${encodeURIComponent(code)}`), { cache: 'no-store', headers: token ? { 'x-session-token': token } : {} });
+  return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
+}
+
+/** `POST /join-request` as `acc` (as `sendJoinRequest`, nameless). */
+export async function joinAs(server: VirtualServer, acc: VirtualAccount, token: string | null, spaceId: string, founderId: string, code: string) {
+  const timestamp = Date.now();
+  return postJson(server, '/join-request', {
+    user_id: acc.id, space_id: spaceId, gruender_id: founderId, user_name: '', name_kind: 'none', name_verification: 'self',
+    signature: await signAs(acc, `join-request|${acc.id}|${spaceId}|${founderId}|${timestamp}`),
+    timestamp, user_public_key_jwk: acc.jwk, invite_code: code,
+  }, token ? { 'x-session-token': token } : {});
+}
+
+/** `POST /child-settings/approve-space-join` — the guardian's yes (as `approveSpaceJoinForChild`, without names). */
+export async function consentAs(server: VirtualServer, guardian: VirtualAccount, childId: string, spaceId: string, founderId: string) {
+  const timestamp = new Date().toISOString();
+  return postJson(server, '/child-settings/approve-space-join', {
+    parent_id: guardian.id, child_id: childId, space_id: spaceId, gruender_id: founderId, sealed: '', space_name_encrypted: '',
+    parent_public_key_jwk: guardian.jwk, timestamp,
+    signature: await signAs(guardian, `${childId}approve_space_join${spaceId}${founderId}${timestamp}`),
+  });
+}
+
+/** `POST /join-request/respond` signed by `signer` as founder (as `respondJoinRequest`, nameless). */
+export async function respondAs(server: VirtualServer, signer: HouseSigner, userId: string, spaceId: string, action: 'approve' | 'reject') {
+  const timestamp = Date.now();
+  return postJson(server, '/join-request/respond', {
+    user_id: userId, space_id: spaceId, gruender_id: signer.id, action, timestamp, gruender_public_key_jwk: signer.jwk,
+    signature: await signer.sign(`join-respond|${signer.id}|${userId}|${spaceId}|${action}|${timestamp}`),
+    ...(action === 'approve' ? { space_name: '', space_description: '', gruender_name: '' } : {}),
+  });
+}
+
+/** The founder's open requests for `spaceId` (`GET /join-requests/:id`, as `fetchJoinRequests`). */
+export async function pendingFor(server: VirtualServer, signer: HouseSigner, spaceId: string): Promise<Array<Record<string, unknown>>> {
+  const ts = Date.now();
+  const r = await fetch(server.url(`/join-requests/${encodeURIComponent(signer.id)}`), {
+    cache: 'no-store',
+    headers: {
+      'x-aregoland-signature': await signer.sign(`join-requests|${signer.id}|${ts}`),
+      'x-aregoland-timestamp': String(ts),
+      'x-aregoland-pubkey': JSON.stringify(signer.jwk),
+    },
+  });
+  if (!r.ok) throw new Error(`die offenen Anfragen des Gründers kamen nicht (${r.status})`);
+  const rows = ((await r.json()) as { requests?: unknown }).requests;
+  return (Array.isArray(rows) ? rows as Array<Record<string, unknown>> : []).filter((x) => x.space_id === spaceId && x.status === 'pending');
+}
+
+/** What the server holds as the answer to `acc`'s request (`GET /join-requests/mine`, as `fetchOwnJoinRequests`). */
+export async function answerFor(server: VirtualServer, acc: VirtualAccount, spaceId: string): Promise<'approve' | 'reject' | 'open' | null> {
+  const ts = Date.now();
+  const r = await fetch(server.url(`/join-requests/mine/${encodeURIComponent(acc.id)}`), {
+    cache: 'no-store',
+    headers: {
+      'x-aregoland-signature': await signAs(acc, `join-requests-mine|${acc.id}|${ts}`),
+      'x-aregoland-timestamp': String(ts),
+      'x-aregoland-pubkey': JSON.stringify(acc.jwk),
+    },
+  });
+  if (!r.ok) throw new Error(`der eigene Anfrage-Stand kam nicht (${r.status})`);
+  const body = (await r.json()) as { space_ids?: unknown; responses?: unknown };
+  const answered = (Array.isArray(body.responses) ? body.responses as Array<{ space_id?: unknown; action?: unknown }> : []).find((x) => x.space_id === spaceId);
+  if (answered?.action === 'approve' || answered?.action === 'reject') return answered.action;
+  return Array.isArray(body.space_ids) && body.space_ids.includes(spaceId) ? 'open' : null;
+}
+
+/** `POST /join-request/ack` — the answer is taken, the row goes (as `ackJoinResponse`). */
+export async function ackAs(server: VirtualServer, acc: VirtualAccount, spaceId: string) {
+  const timestamp = Date.now();
+  return postJson(server, '/join-request/ack', {
+    user_id: acc.id, space_id: spaceId, timestamp, user_public_key_jwk: acc.jwk,
+    signature: await signAs(acc, `join-request-ack|${acc.id}|${spaceId}|${timestamp}`),
+  });
+}
+
+/** The house a code opens, the way the joining app reads it. */
+export interface CodedHouse { spaceId: string; founderId: string; code: string }
+
+/** 6.14/6.7: the parent (an adult) looks the code up — the house, no guardian — and knocks; the server takes it. */
+export async function checkParentKnocks(server: VirtualServer, w: OnlineWorld, h: CodedHouse): Promise<void> {
+  const look = await lookupCode(server, w.tokens.guardian, h.code);
+  if (look.status !== 200) throw new Error(`der Code öffnete dem Elternteil nichts (${said(look)})`);
+  if (look.json?.spaceId !== h.spaceId || look.json?.founderId !== h.founderId) throw new Error('der Code nannte ein anderes Haus oder einen anderen Gründer');
+  if (look.json?.needsGuardian === true) throw new Error('einem Erwachsenen sagte der Code „über den Verwalter"');
+  const r = await joinAs(server, w.guardian, w.tokens.guardian, h.spaceId, h.founderId, h.code);
+  if (r.status !== 200) throw new Error(`die Beitrittsanfrage des Elternteils wurde abgelehnt (${said(r)})`);
+}
+
+/** 6.7: someone who is not the founder cannot answer a request at this house; it stays open for the founder. */
+export async function checkStrangerAnswers(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+  const r = await respondAs(server, signerOf(w.founder), w.guardian.id, h.spaceId, 'approve');
+  if (r.status === 200) throw new Error('ein Fremder hat eine Beitrittsanfrage an ein fremdes Haus angenommen');
+  if (!(await pendingFor(server, founder, h.spaceId)).some((x) => x.user_id === w.guardian.id)) {
+    throw new Error('nach dem Versuch des Fremden liegt die Anfrage nicht mehr offen beim Gründer');
+  }
+  if ((await answerFor(server, w.guardian, h.spaceId)) !== 'open') throw new Error('nach dem Versuch des Fremden gilt die Anfrage nicht mehr als offen');
+}
+
+/** 6.91: the child (below 12, with its confirmed guardian) gets the house shown „over the guardian" and cannot knock alone — nothing reaches the founder. */
+export async function checkChildAlone(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+  const look = await lookupCode(server, w.tokens.child, h.code);
+  if (look.status !== 200) throw new Error(`der Code öffnete dem Kind nichts, obwohl es einen Verwalter hat (${said(look)})`);
+  if (look.json?.needsGuardian !== true) throw new Error('der Code sagte dem Kind nicht „über den Verwalter"');
+  const r = await joinAs(server, w.child, w.tokens.child, h.spaceId, h.founderId, h.code);
+  if (r.status !== 403 || r.json?.error !== 'join_needs_guardian') throw new Error(`das Kind kam allein durch oder mit falschem Grund (${said(r)})`);
+  if ((await pendingFor(server, founder, h.spaceId)).some((x) => x.user_id === w.child.id)) throw new Error('die Anfrage des Kindes liegt ohne Verwalter beim Gründer');
+}
+
+/** 6.91: the guardian says yes; only then the founder has the child's request — and nothing in it says a guardian asked (R4). */
+export async function checkGuardianConsents(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+  const r = await consentAs(server, w.guardian, w.child.id, h.spaceId, h.founderId);
+  if (r.status !== 200) throw new Error(`die Zustimmung des Verwalters wurde abgelehnt (${said(r)})`);
+  const row = (await pendingFor(server, founder, h.spaceId)).find((x) => x.user_id === w.child.id);
+  if (!row) throw new Error('nach der Zustimmung liegt beim Gründer keine Anfrage des Kindes');
+  if ('via_guardian' in row || row.guardian_path === true) throw new Error('der Gründer erfährt, dass ein Verwalter zugestimmt hat');
+}
+
+/** 6.7: the founder's yes is what the joiner's own question reads; taking it removes the row. */
+export async function checkAdmitted(server: VirtualServer, acc: VirtualAccount, spaceId: string, who: string): Promise<void> {
+  const answer = await answerFor(server, acc, spaceId);
+  if (answer !== 'approve') throw new Error(`${who}: der Server führt als Antwort ${answer ?? 'nichts'} statt der Zusage`);
+  const ack = await ackAs(server, acc, spaceId);
+  if (ack.status !== 200) throw new Error(`${who}: die Quittung wurde abgelehnt (${said(ack)})`);
+  if ((await answerFor(server, acc, spaceId)) !== null) throw new Error(`${who}: nach der Quittung liegt die Antwort noch beim Server`);
+}
+
+/** 6.87/6.7: a closed house's code opens nothing any more (asked until `waitMs` — the teardown runs behind the close). */
+export async function checkCodeDead(server: VirtualServer, w: OnlineWorld, h: CodedHouse, waitMs = 30_000): Promise<void> {
+  const end = Date.now() + waitMs;
+  for (;;) {
+    const look = await lookupCode(server, w.tokens.guardian, h.code);
+    if (look.status === 404) return;
+    if (Date.now() > end) throw new Error(`der Code des geschlossenen Hauses öffnet noch etwas (${said(look)}, ${Math.round(waitMs / 1000)} s gewartet)`);
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
 }

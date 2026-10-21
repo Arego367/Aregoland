@@ -89,6 +89,57 @@ try {
     if (!roles.includes('kind')) throw new Error('shared roles missing');
   });
 
+  // 3511 (house.family): a house of an 18-year-old account, the parent and his
+  // child knocking, the scenario founder as the stranger. On the device the
+  // founder is the app; here a fresh account founds and answers as it would.
+  await check('6 the family at a fresh house: parent, stranger, child alone, guardian, both admitted, code dead after close', async () => {
+    const w = await V.bringOnline(server, await V.loadVirtualWorld(store));
+    const other = await V.loadVirtualWorld(memory());
+    const acc = other.founder;
+    const line = await V.goOnline(server, acc);
+    try {
+      await V.whoamiOf(server, acc);
+      await V.ensureLevel(server, acc, 18);
+      const founder = V.signerOf(acc);
+      const spaceId = other.spaceId;
+      let ts = Date.now();
+      const anchor = await V.postJson(server, `/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+        gruender_id: acc.id, timestamp: ts, gruender_public_key_jwk: acc.jwk,
+        signature: await founder.sign(`space-sub-init|${spaceId}|${acc.id}|${ts}`),
+      });
+      if (anchor.status !== 200) throw new Error(`anchor ${anchor.status} ${JSON.stringify(anchor.json)}`);
+      ts = Date.now();
+      const code = 'HQ' + String(Date.now() % 10000).replace(/[01]/g, '2').padStart(4, '2');
+      const inv = await V.postJson(server, '/invite', {
+        spaceId, founderId: acc.id, role: 'guest', expiresAt: null, singleUse: false, code, sealed: '', joinIdentity: 'none',
+        spaceName: '', founderName: '', timestamp: ts, founder_public_key_jwk: acc.jwk,
+        signature: await founder.sign(`invite-create|${spaceId}|${acc.id}|${ts}`),
+      });
+      if (inv.status !== 200) throw new Error(`invite ${inv.status} ${JSON.stringify(inv.json)}`);
+      const h = { spaceId, founderId: acc.id, code };
+      await V.checkParentKnocks(server, w, h);
+      await V.checkStrangerAnswers(server, w, h, founder);
+      const yes1 = await V.respondAs(server, founder, w.guardian.id, spaceId, 'approve');
+      if (yes1.status !== 200) throw new Error(`founder approve parent ${yes1.status} ${JSON.stringify(yes1.json)}`);
+      await V.checkAdmitted(server, w.guardian, spaceId, 'Elternteil');
+      await V.checkChildAlone(server, w, h, founder);
+      await V.checkGuardianConsents(server, w, h, founder);
+      const yes2 = await V.respondAs(server, founder, w.child.id, spaceId, 'approve');
+      if (yes2.status !== 200) throw new Error(`founder approve child ${yes2.status} ${JSON.stringify(yes2.json)}`);
+      await V.checkAdmitted(server, w.child, spaceId, 'Kind');
+      ts = Date.now();
+      const purge = await V.postJson(server, `/spaces/${encodeURIComponent(spaceId)}/purge`, {
+        gruender_id: acc.id, timestamp: ts, gruender_public_key_jwk: acc.jwk,
+        signature: await founder.sign(`space-purge|${spaceId}|${acc.id}|${ts}`),
+      });
+      if (purge.status !== 200) throw new Error(`purge ${purge.status} ${JSON.stringify(purge.json)}`);
+      await V.checkCodeDead(server, w, h, 5_000);
+    } finally {
+      line.ws.close();
+      w.close();
+    }
+  });
+
   await check('5 keys lost: the role is held by the old account, the error says how to free it', async () => {
     try {
       const lost = await V.bringOnline(server, await V.loadVirtualWorld(memory()));

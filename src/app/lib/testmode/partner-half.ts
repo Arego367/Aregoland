@@ -14,6 +14,8 @@
  *     `calls.reject` (3461bn) → accepted (and hung up after 8 s) or rejected;
  *     an unannounced call is left to ring. A device busy with a call of its own
  *     answers the announcement with `<nonce>b` instead (3483, `callBusy`).
+ *   * the house scenario's invitation, `house.leave`, and the clearing of a
+ *     closed test house (3511) → house-partner.ts.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
@@ -23,7 +25,9 @@ import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitation
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
 import { historyWith, isContact, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
-import { trailText } from '@/app/lib/testmode/test-text';
+import { readHouseInviteText, trailText, TRAIL_PREFIX } from '@/app/lib/testmode/test-text';
+import { clearClosedTestHouses, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
+import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { callDiagnosticsTrail, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
@@ -263,12 +267,26 @@ async function answerTexts(): Promise<void> {
     const mine = new Set(history.filter((m) => m.sender === 'me').map((m) => m.text.trim()));
     for (const m of history.slice(-30)) {
       if (m.sender !== 'them') continue;
+      // 3511: a partner's house invites this device — answered by the receipt
+      // once the house stands here, or by a trail line saying why not.
+      const inv = readHouseInviteText(m.text);
+      if (inv) {
+        if (answered.has(inv.nonce) || mine.has(receiptText(inv.nonce)) || [...mine].some((x) => x.startsWith(`${TRAIL_PREFIX} ${inv.nonce} `))) continue;
+        answered.add(inv.nonce);
+        await joinOnInvite(peer, inv.nonce, inv.code).catch(() => answered.delete(inv.nonce));
+        continue;
+      }
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
       // 3489: a caller whose test call went red asks what this side saw.
       if (t.scenario === 'calls.trail') {
         await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS, Date.now(), peer))).catch(() => answered.delete(t.nonce));
+        continue;
+      }
+      // 3511: the house scenario asks this device to leave the partner's test house.
+      if (t.scenario === 'house.leave') {
+        await leaveTestHouses(peer, t.nonce).catch(() => answered.delete(t.nonce));
         continue;
       }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
@@ -320,6 +338,8 @@ export function startPartnerHalf(): () => void {
   const onRequests = () => { void acceptRequests(); };
   const onChats = () => { void answerTexts(); };
   const onInvitations = () => { void answerInvitations(); };
+  // 3511: a joined test house arrived, or a partner's test house was closed.
+  const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); };
   const onCall = (e: Event) => {
     const d = (e as CustomEvent<{ chatId?: string; roomId?: string }>).detail;
     if (d?.chatId) { try { answerCall(d.chatId, d.roomId); } catch { noteCall(`Anruf von ${short(d.chatId)}: App nicht bereit`, Date.now(), d.chatId); } }
@@ -329,7 +349,8 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(CHATS_CHANGED_EVENT, onChats);
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
   window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
-  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); }, 30_000);
+  window.addEventListener(SPACES_CHANGED_EVENT, onSpaces);
+  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); }, 30_000);
   onRequests();
   onChats();
   onInvitations();
@@ -340,6 +361,7 @@ export function startPartnerHalf(): () => void {
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
     window.removeEventListener(INVITATIONS_EVENT, onInvitations);
     window.removeEventListener(PENDING_SHARES_EVENT, onInvitations);
+    window.removeEventListener(SPACES_CHANGED_EVENT, onSpaces);
     window.removeEventListener(TEST_INCOMING_CALL_EVENT, onCall);
   };
 }

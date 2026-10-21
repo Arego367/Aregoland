@@ -19,7 +19,7 @@ import type { CalendarEvent } from '@/app/types';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
-import { callErrorText, readTrailText } from '@/app/lib/testmode/test-text';
+import { callErrorText, houseInviteText, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
@@ -56,8 +56,16 @@ import { ACCENT_L, loadTheme } from '@/app/lib/theme';
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
-  type OnlineWorld, type VirtualServer,
+  checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead,
+  type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
+import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
+import { getTemplate, loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
+import { fetchJoinRequests, initSpaceSubscription, type JoinRequest } from '@/app/lib/spaces-api';
+import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
+import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
+import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -1413,6 +1421,184 @@ const houseHeartbeat: Scenario = {
   },
 };
 
+/**
+ * 3511 (Aras): one of our devices at 18 founds a house, a parent comes in and
+ * his child too, then another adult — and the house is gone through.
+ *
+ * Founder: this device (the elternteil test device — it keeps the scenario
+ * accounts), through the app's own steps (house-actions.ts) and the founder's
+ * approval the request toast runs (`approveJoinRequestFromStore`). Parent and
+ * child: the scenario guardian and his linked child (below 12), as server
+ * requests their app would send. The other adult: a real partner device
+ * (freund, else grosseltern), whose partner half redeems the code, knocks and
+ * leaves again through its app (house-partner.ts).
+ *
+ * The steps: found (anchored at the server) · code issued · the parent looks
+ * the code up and knocks · a stranger (the standing test house's founder)
+ * cannot answer for this house · the founder takes the parent in, the
+ * server's answer reaches him · the child gets „over the guardian" and is
+ * refused alone · the guardian says yes, the founder gets the request without
+ * learning that (R4) · the founder takes the child in · the adult knocks from
+ * its device · the house stands on its device with it in the roster, the
+ * founder's roster holds all four · the adult leaves, the founder's roster
+ * loses it · the founder closes the house, its code opens nothing.
+ *
+ * Every run ends with the house closed, also a red one. The scenario accounts
+ * run no app and never take the death notice; the founder takes them off its
+ * delivery list instead of resending to nobody for ever. Once an hour: each
+ * run anchors a house at the server and asks the guardian path, which has its
+ * hourly budget (5 consents, 20 guardian actions).
+ */
+const HOUSE_ADULT_ROLES = ['freund', 'grosseltern'] as const;
+
+function founderSigner(identity: UserIdentity): HouseSigner {
+  return { id: identity.deviceId, jwk: identity.publicKeyJwk, sign: (text) => signData(getSigningKey(identity), text) };
+}
+
+/** What the partner said about `nonce` when it could not do it (`[Testlauf-Spur]`), or null. */
+function partnerSaid(peerId: string, nonce: string): string | null {
+  for (const m of historyWith(peerId)) {
+    if (m.sender !== 'them') continue;
+    const t = readTrailText(m.text.trim(), nonce);
+    if (t !== null) return t;
+  }
+  return null;
+}
+
+/** Waits for `userId`'s open request at this house, then approves it as the founder's app does. */
+async function approveWhenAsked(identity: UserIdentity, spaceId: string, userId: string, waitMs: number, signal: AbortSignal, who: string, why?: () => string | null): Promise<void> {
+  let row: JoinRequest | undefined;
+  const asked = await pollFor(async () => {
+    const rows = await fetchJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, getOpeningKey(identity) ?? undefined);
+    row = rows?.find((r) => r.user_id === userId && r.space_id === spaceId && r.status === 'pending');
+    return !!row || !!why?.();
+  }, waitMs, signal);
+  if (!asked || !row) {
+    const said = why?.();
+    throw new Error(`die Beitrittsanfrage von ${who} kam beim Gründer nicht an${said ? `: ${said}` : ` (${Math.round(waitMs / 1000)} s gewartet)`}`);
+  }
+  if (!(await approveJoinRequestFromStore(identity, row))) throw new Error(`der Server nahm die Zusage für ${who} nicht an`);
+  const sp = loadSpaces().find((s) => s.id === spaceId);
+  if (!sp?.members.some((m) => m.deviceId === userId)) throw new Error(`nach der Zusage steht ${who} nicht in der Mitgliederliste des Gründers`);
+}
+
+/** Closes a test house of this device and takes the scenario accounts off its death delivery (they run no app). */
+async function closeTestHouse(identity: UserIdentity, space: Space, w: OnlineWorld): Promise<string> {
+  const r = await closeHouse(identity, space);
+  clearDeathPending(space.id, [w.guardian.id, w.child.id]);
+  return r;
+}
+
+const houseFamily: Scenario = {
+  id: 'house.family',
+  category: 'house',
+  needs: ['partner'],
+  sections: ['6.7', '6.14', '6.53', '6.87', '6.91', '6.98'],
+  steps: ['world', 'found', 'invite', 'parent', 'stranger', 'parentIn', 'childAlone', 'consent', 'childIn', 'adult', 'adultIn', 'leave', 'close'],
+  timeoutMs: 600_000,
+  everyMs: 60 * 60_000,
+  async run(ctx) {
+    const w = await virtualWorld(ctx);
+    if (!w) return;
+    const { identity } = getTestBridge();
+    const founder = founderSigner(identity);
+    let space: Space | null = null;
+    try {
+      // A run cut off before (time up, app restarted) left its house open.
+      for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
+        await closeTestHouse(identity, old, w);
+      }
+      const founded = await ctx.step('found', async () => {
+        const fsk = await serverFsk(identity);
+        if (fsk < 18) throw new Error(`dieses Gerät steht auf Stufe ${fsk} — das Haus gründet ein Gerät der Stufe 18`);
+        const auth = tryOwnerAuth(identity);
+        if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
+        const tmpl = getTemplate('community');
+        const sp = await newHouseRecord({
+          founderId: identity.deviceId, name: testHouseName(newNonce()), description: '', template: 'community',
+          color: tmpl.gradient, tags: [],
+          // Never in the public directory: a test house is found by its code only.
+          features: { ...tmpl.defaultFeatures, publicVisibility: false },
+        });
+        if (!saveSpaces([...loadSpaces(), sp])) throw new Error('das neue Haus ließ sich nicht speichern');
+        space = sp;
+        const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
+        if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
+        return sp;
+      });
+      const h: CodedHouse = await ctx.step('invite', async () => {
+        const r = await issueHouseInvite(identity, founded, 'guest', new Date(Date.now() + 60 * 60_000).toISOString());
+        if (!r.ok) throw new Error(`kein Einladungscode (${r.error})`);
+        if (r.qrOnly) throw new Error('ein Haus der Stufe 18 bekam den Vor-Ort-QR statt des Kurzcodes');
+        return { spaceId: founded.id, founderId: identity.deviceId, code: r.code };
+      });
+      await ctx.step('parent', () => checkParentKnocks(VIRTUAL_SERVER, w, h));
+      await ctx.step('stranger', () => checkStrangerAnswers(VIRTUAL_SERVER, w, h, founder));
+      await ctx.step('parentIn', async () => {
+        await approveWhenAsked(identity, h.spaceId, w.guardian.id, 30_000, ctx.signal, 'dem Elternteil');
+        await checkAdmitted(VIRTUAL_SERVER, w.guardian, h.spaceId, 'Elternteil');
+      });
+      await ctx.step('childAlone', () => checkChildAlone(VIRTUAL_SERVER, w, h, founder));
+      await ctx.step('consent', () => checkGuardianConsents(VIRTUAL_SERVER, w, h, founder));
+      await ctx.step('childIn', async () => {
+        await approveWhenAsked(identity, h.spaceId, w.child.id, 30_000, ctx.signal, 'dem Kind');
+        await checkAdmitted(VIRTUAL_SERVER, w.child, h.spaceId, 'Kind');
+      });
+      const adult = await ctx.step('adult', async () => {
+        const list = await partners();
+        const p = HOUSE_ADULT_ROLES.map((role) => list.find((x) => x.role === role && isContact(x.deviceId))).find(Boolean);
+        if (!p) throw new Error(`kein erwachsenes Partner-Gerät (${HOUSE_ADULT_ROLES.join(', ')}) ist Kontakt`);
+        const nonce = newNonce();
+        await sendText(p.deviceId, houseInviteText(nonce, h.code));
+        await approveWhenAsked(identity, h.spaceId, p.deviceId, 150_000, ctx.signal, p.role, () => partnerSaid(p.deviceId, nonce));
+        return { ...p, nonce };
+      });
+      await ctx.step('adultIn', async () => {
+        try {
+          await waitFor(() => hasReceipt(adult.deviceId, adult.nonce) || partnerSaid(adult.deviceId, adult.nonce) !== null,
+            CHAT_EVENTS, 120_000, ctx.signal, `das Haus kam bei ${adult.role} nicht an`);
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          throw new Error(`das Haus kam bei ${adult.role} nicht an oder es steht dort nicht in der Mitgliederliste (120 s gewartet)`);
+        }
+        const said = partnerSaid(adult.deviceId, adult.nonce);
+        if (!hasReceipt(adult.deviceId, adult.nonce)) throw new Error(`${adult.role}: ${said}`);
+        const ids = loadSpaces().find((s) => s.id === h.spaceId)?.members.map((m) => m.deviceId) ?? [];
+        const missing = [[identity.deviceId, 'Gründer'], [w.guardian.id, 'Elternteil'], [w.child.id, 'Kind'], [adult.deviceId, adult.role]]
+          .filter(([id]) => !ids.includes(id)).map(([, name]) => name);
+        if (missing.length) throw new Error(`in der Mitgliederliste des Gründers fehlt: ${missing.join(', ')}`);
+      });
+      await ctx.step('leave', async () => {
+        const nonce = newNonce();
+        await sendText(adult.deviceId, testText('house.leave', nonce));
+        const gone = () => !loadSpaces().find((s) => s.id === h.spaceId)?.members.some((m) => m.deviceId === adult.deviceId);
+        try {
+          await waitFor(() => (hasReceipt(adult.deviceId, nonce) && gone()) || partnerSaid(adult.deviceId, nonce) !== null,
+            [...CHAT_EVENTS, SPACES_CHANGED_EVENT], 120_000, ctx.signal, 'kein Austritt');
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          throw new Error(hasReceipt(adult.deviceId, nonce)
+            ? `${adult.role} hat das Haus verlassen, beim Gründer steht es noch in der Mitgliederliste (120 s gewartet)`
+            : `${adult.role} hat das Verlassen nicht bestätigt (120 s gewartet)`);
+        }
+        const said = partnerSaid(adult.deviceId, nonce);
+        if (said !== null) throw new Error(`${adult.role}: ${said}`);
+      });
+      await ctx.step('close', async () => {
+        const r = await closeTestHouse(identity, founded, w);
+        if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
+        space = null;
+        if (!isSpaceDead(h.spaceId)) throw new Error('das Haus steht nach dem Schließen nicht als geschlossen da');
+        await checkCodeDead(VIRTUAL_SERVER, w, h, 60_000);
+      });
+    } finally {
+      const open: Space | null = space;
+      if (open) await closeTestHouse(identity, open, w).catch(() => {});
+      w.close();
+    }
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   account,
@@ -1438,6 +1624,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guardianApprove,
   houseHeartbeat,
   houseMirror,
+  houseFamily,
   chatText,
   readMark,
   picture,

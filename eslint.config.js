@@ -650,6 +650,10 @@ export default tseslint.config(
       "src/app/lib/space-helper.ts",
       // The unauthenticated line of a public calendar subscription.
       "src/app/lib/calendar-subscription-socket.ts",
+      // Test mode, dev only: a scenario's own line to see a pair room come up (2955iu).
+      "src/app/lib/testmode/catalog.ts",
+      // Test mode, dev only: the scenario accounts' proven lines (2955iz).
+      "src/app/lib/testmode/virtual-accounts.ts",
     ],
     rules: { "send/no-own-websocket": "off" },
   },
@@ -688,6 +692,7 @@ export default tseslint.config(
       "src/app/lib/testmode/catalog.ts", // test mode (3461e): a scenario's own probe, `/version`
       "src/app/lib/testmode/report.ts", // test mode, dev only: each scenario's result, `/testgeraete/ergebnis` (3461f)
       "src/app/lib/testmode/roles-api.ts", // test mode, dev only: the roles `/testgeraete/rollen`, taking one `/testgeraete/rolle` (3461ac), the partners `/testgeraete/partner` (3461g)
+      "src/app/lib/testmode/virtual-accounts.ts", // test mode, dev only: the scenario accounts' own requests as their app would send them — `/whoami`, `/fsk/self-set`, `/child-link`, `/testgeraete/rolle`, the guardian and house doors of 4.57/4.26/6.22 (2955iz) and the join path of 6.7/6.14/6.91 (3511)
       "src/public-root.ts", // `/public-root`, `/public-space`, `/404.html` (2961h)
       // Contacts and blocks.
       "src/app/lib/contact-bans.ts", // `/contact-ban`

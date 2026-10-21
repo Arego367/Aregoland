@@ -74,3 +74,29 @@ export function readTestFileName(name: string | undefined): { scenario: string; 
 
 /** A 1×1 PNG — the test picture; no camera, no person in it. */
 export const TEST_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/**
+ * 3511: the house scenario's invitation to a partner — the founder device sends
+ * `[Testlauf-Haus] <nonce> <code>`, the partner redeems the code and knocks
+ * (partner-half.ts), and answers `<nonce>` once the house stands on it. The
+ * code is a short code or a children's house on-site token (house-actions.ts).
+ */
+export const HOUSE_INVITE_PREFIX = '[Testlauf-Haus]';
+
+export function houseInviteText(nonce: string, code: string): string {
+  return `${HOUSE_INVITE_PREFIX} ${nonce} ${code}`;
+}
+
+export function readHouseInviteText(text: string): { nonce: string; code: string } | null {
+  const m = /^\[Testlauf-Haus\] ([a-z0-9]{4,16}) ([A-Z2-9]{4,8}|QR[A-Z2-9]{26})$/.exec(text.trim());
+  return m ? { nonce: m[1], code: m[2] } : null;
+}
+
+/** The name of a test house — the partner half leaves and clears only houses named so. */
+export function testHouseName(nonce: string): string {
+  return `Testlauf-Haus ${nonce}`;
+}
+
+export function isTestHouseName(name: string | undefined): boolean {
+  return /^Testlauf-Haus [a-z0-9]{4,16}$/.test(name ?? '');
+}

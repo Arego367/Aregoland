@@ -8914,6 +8914,7 @@
       "chat": "Chat",
       "media": "Bild",
       "calendar": "Kalender",
+      "house": "Haus",
       "calls": "Anruf",
       "location": "Standort"
     },
@@ -9168,6 +9169,26 @@
             "stored": "Erinnerung steht im Plan",
             "cancel": "Erinnerung absagen",
             "gone": "Erinnerung ist aus dem Plan"
+          }
+        }
+      },
+      "house": {
+        "family": {
+          "title": "Familie im Haus",
+          "steps": {
+            "world": "Szenario-Konten anmelden",
+            "found": "Dieses Gerät gründet ein Haus",
+            "invite": "Einladungscode ausstellen",
+            "parent": "Elternteil löst den Code ein und fragt an",
+            "stranger": "Fremder kann die Anfrage nicht annehmen",
+            "parentIn": "Gründer nimmt das Elternteil auf",
+            "childAlone": "Kind allein abgelehnt, Verwalter nötig",
+            "consent": "Verwalter stimmt zu, Anfrage liegt beim Gründer",
+            "childIn": "Gründer nimmt das Kind auf",
+            "adult": "Erwachsenes Partner-Gerät fragt an, Gründer nimmt auf",
+            "adultIn": "Haus steht beim Partner, alle vier in der Mitgliederliste",
+            "leave": "Partner verlässt das Haus",
+            "close": "Gründer schließt das Haus, der Code ist tot"
           }
         }
       },

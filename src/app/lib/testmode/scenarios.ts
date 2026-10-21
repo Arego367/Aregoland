@@ -19,6 +19,7 @@ export const CATEGORIES = [
   'chat',
   'media',
   'calendar',
+  'house',
   'calls',
   'location',
 ] as const;

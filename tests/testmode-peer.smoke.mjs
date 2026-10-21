@@ -4,7 +4,7 @@
 //
 // Runs as:  npx tsx tests/testmode-peer.smoke.mjs
 
-import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64, trailText, readTrailText, callErrorText } from '../src/app/lib/testmode/test-text.ts';
+import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64, trailText, readTrailText, callErrorText, houseInviteText, readHouseInviteText, testHouseName, isTestHouseName } from '../src/app/lib/testmode/test-text.ts';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -52,6 +52,22 @@ ok(readTestText(trailText(n, 'x')) === null, 'an answer is no test text — the 
   ok(long.length === 500 && long.includes('A Ende — Angerufener: Notiz') && long.endsWith('…'), `two long sides share the room: the caller keeps its end, the callee its start — its notes (${long.length}) [core]`);
   const alone = callErrorText('x', 'A'.repeat(900) + ' Ende', null, 500);
   ok(alone.length === 500 && alone.endsWith('Ende') && !alone.includes('Angerufener'), 'no answer from the callee → the caller\'s steps alone, as before');
+}
+
+console.log('\n— the house invitation (3511) —');
+{
+  const inv = readHouseInviteText(houseInviteText(n, 'AB3C9Z'));
+  ok(inv && inv.nonce === n && inv.code === 'AB3C9Z', 'an invitation reads back nonce and short code [core]');
+  const qr = 'QR' + 'A'.repeat(26);
+  ok(readHouseInviteText(houseInviteText(n, qr))?.code === qr, 'a children\'s house on-site token reads back too');
+  for (const other of [`[Testlauf-Haus] ${n}`, `[Testlauf-Haus] ${n} ab3c9z`, `[Testlauf-Haus] ${n} AB3C9Z mehr`, `x [Testlauf-Haus] ${n} AB3C9Z`, `[Testlauf-Haus] ${n} AB1C0Z`, testText('house.family', n)]) {
+    ok(readHouseInviteText(other) === null, `not an invitation: ${JSON.stringify(other)}`);
+  }
+  ok(readTestText(houseInviteText(n, 'AB3C9Z')) === null, 'an invitation is no test text — the plain receipt path never answers it');
+  ok(isTestHouseName(testHouseName(n)), 'a test house is recognised by its name');
+  for (const name of ['Familie Müller', `Testlauf-Haus ${n} privat`, `Mein Testlauf-Haus ${n}`, undefined]) {
+    ok(!isTestHouseName(name), `not a test house: ${JSON.stringify(name)} [core]`);
+  }
 }
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
