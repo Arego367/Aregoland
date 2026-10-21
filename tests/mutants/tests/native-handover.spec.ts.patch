@@ -1,0 +1,12 @@
+--- a/src/app/lib/native/handover.ts
++++ b/src/app/lib/native/handover.ts
+@@ -261,7 +261,8 @@
+   try {
+     r = await shellInvoke<{ dataB64?: string }>(`plugin:${MIRROR_PLUGIN}|mirror_seal`, { dataB64: bytesToB64(plain) });
+   } catch (err) {
+-    throw isMirrorSealUnavailable(err) ? new Unsealable() : new SealRefused();
++    if (!isMirrorSealUnavailable(err)) return plain;
++    throw new Unsealable();
+   }
+   if (typeof r?.dataB64 !== 'string' || !r.dataB64) throw new SealRefused();
+   return b64ToBytes(r.dataB64);

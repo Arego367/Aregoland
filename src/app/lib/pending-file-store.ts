@@ -61,6 +61,15 @@ async function openEntries(roomId: string, stored: StoredPendingFile[]): Promise
   return out;
 }
 
+/**
+ * N4 (cover 3501, card 0.132): one room's stored queue opened for the
+ * handover file — the list of `PendingFile` with `fileData` back in the clear
+ * (an entry that does not open stays, without bytes, as above).
+ */
+export function openPendingFilesForHandover(key: IDBValidKey, stored: unknown): Promise<PendingFile[]> {
+  return openEntries(String(key), Array.isArray(stored) ? (stored as StoredPendingFile[]) : []);
+}
+
 const DB_NAME = 'aregoland-pending-files';
 const DB_VERSION = 1;
 const STORE = 'files';

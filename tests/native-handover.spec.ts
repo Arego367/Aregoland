@@ -1,0 +1,86 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * The handover file (N4, cover 3501; `0 App Module.md` 0.132).
+ *
+ * The old apps write everything that lives only in the WebView's storage into
+ * `app-store/handover/`, sealed with the mirror key, so the native app can
+ * import it. Checked in a real browser (real IndexedDB, real structured
+ * clone) against a stand-in shell (`native-handover.mount.ts`):
+ *
+ *   1. dump → reopen: every record of the test databases comes back byte-equal
+ *      — every value kind IndexedDB holds (binary, Blob/File in parts, Date,
+ *      Map, Set, bigint, NaN/-0, undefined, a lone surrogate, extractable keys
+ *      as JWK, a non-extractable key as a marker without material), keys of
+ *      every kind, schema with indexes; the counts and digests of the index
+ *      hold (readHandover checks them); localStorage is in it.
+ *   2. a chat medium sealed under the non-extractable at-rest key is in the
+ *      handover OPENED (its original bytes).
+ *   3. sealed only: every file is a blob of the shell's key, no plaintext
+ *      marker in any of them.
+ *   4. a change is written again; a deleted database leaves the handover.
+ *   5. a key store that refuses writes nothing — never the plaintext.
+ *   6. a shell without a key store keeps no handover: the files go.
+ *
+ * Mutant (tests/mutants/tests/native-handover.spec.ts.patch): a refusing key
+ * store falls back to the plaintext — 5 goes red.
+ */
+
+async function call<T>(page: Page, fn: string, arg?: unknown): Promise<T> {
+  return page.evaluate(async ([name, a]) => {
+    const m = await import('/tests/native-handover.mount.ts');
+    return (m as unknown as Record<string, (x?: unknown) => Promise<unknown>>)[name as string](a);
+  }, [fn, arg] as const) as Promise<T>;
+}
+
+type Check = { problems: string[]; databases: string[]; records: number; chatMediaOpened: boolean; localStore: Record<string, string>; parts: number };
+type Sealed = { files: number; plaintext: string[]; unopenable: string[] };
+
+test('handover: dump, reopen byte-equal, sealed only, refresh, refusal, no key store', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await call(page, 'setUp');
+  await call(page, 'runHandover');
+
+  // 1 + 2
+  const first = await call<Check>(page, 'checkHandover');
+  expect(first.problems).toEqual([]);
+  expect(first.databases).toEqual(expect.arrayContaining(['handover-test-a', 'handover-test-b', 'aregoland-chat-media']));
+  expect(first.records).toBeGreaterThanOrEqual(10);
+  expect(first.parts).toBeGreaterThanOrEqual(3);
+  expect(first.chatMediaOpened).toBe(true);
+  expect(first.localStore).toEqual({
+    'handover-test-plain': 'HANDOVER-PLAINTEXT-MARKER in localStorage',
+    'handover-test-unicode': 'ä€😀\ud800',
+  });
+  // Nothing of the skipped caches.
+  expect(first.databases).not.toContain('aregoland-at-rest-key');
+
+  // 3
+  const sealed = await call<Sealed>(page, 'sealedOnly');
+  expect(sealed.files).toBeGreaterThan(3);
+  expect(sealed.plaintext).toEqual([]);
+  expect(sealed.unopenable).toEqual([]);
+
+  // 4
+  await call(page, 'writeMore');
+  await call(page, 'runHandover');
+  const second = await call<Check>(page, 'checkHandover');
+  expect(second.problems).toEqual([]);
+  expect(second.databases).not.toContain('handover-test-b');
+
+  // 5
+  const before = await call<string[]>(page, 'fileNames');
+  await call(page, 'setMode', 'refuse');
+  await page.evaluate(async () => {
+    localStorage.setItem('handover-test-plain', 'HANDOVER-PLAINTEXT-MARKER changed');
+  });
+  await call(page, 'runHandover');
+  expect(await call<string[]>(page, 'fileNames')).toEqual(before);
+  expect((await call<Sealed>(page, 'sealedOnly')).plaintext).toEqual([]);
+
+  // 6
+  await call(page, 'setMode', 'none');
+  await call(page, 'runHandover');
+  expect(await call<string[]>(page, 'fileNames')).toEqual([]);
+});

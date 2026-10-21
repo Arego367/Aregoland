@@ -12,6 +12,7 @@ import { signData } from '@/app/auth/crypto';
 import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 import { clearStorageMirror } from '@/app/lib/native/storage-mirror';
 import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
+import { clearHandover } from '@/app/lib/native/handover';
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 import { askAccountTruth } from '@/app/lib/account-truth';
 import { nativeSetWeatherWidgetLocation } from '@/app/lib/native/bridge';
@@ -249,7 +250,9 @@ export async function wipeLocalAccount(): Promise<boolean> {
 async function clearNativeMirrors(): Promise<boolean> {
   const kv = await clearStorageMirror().catch(() => false);
   const idb = await clearIdbMirror().catch(() => false);
-  return kv && idb;
+  // N4 (3501): the handover file holds all of it — it goes too.
+  const handover = await clearHandover().catch(() => false);
+  return kv && idb && handover;
 }
 
 // 1347l: Was hier verschwindet, kann NIEMAND für den Nutzer zurückholen — der

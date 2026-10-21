@@ -242,6 +242,30 @@ async function readRow(row: ReportRow): Promise<SavedReport | null> {
   }
 }
 
+/**
+ * N4 (cover 3501, card 0.132): a `reports` row opened for the handover file —
+ * `{ id, meta }` with `meta` the report's JSON text instead of the sealed bytes.
+ */
+export async function openReportRowForHandover(_key: IDBValidKey, stored: unknown): Promise<{ id: string; meta: string } | null> {
+  const row = stored as ReportRow;
+  try {
+    if (!isSealedBytes(row.meta)) return null;
+    return { id: row.id, meta: await openText(row.meta, aadMeta(row.id)) };
+  } catch {
+    return null;
+  }
+}
+
+/** N4: a `media` row opened for the handover file — the same row, `blob` the original. */
+export async function openReportMediaForHandover(_key: IDBValidKey, stored: unknown): Promise<MediaRow | null> {
+  const row = stored as MediaRow;
+  try {
+    return { ...row, blob: await openBlob(row.blob, aadMedia(row.key), row.mime) };
+  } catch {
+    return null;
+  }
+}
+
 /** Every saved report, newest first. */
 export async function listSavedReports(): Promise<SavedReport[]> {
   const rows = (await tx<ReportRow[]>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).getAll())) ?? [];

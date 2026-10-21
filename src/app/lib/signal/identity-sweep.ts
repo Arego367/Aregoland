@@ -10,6 +10,7 @@
  */
 
 import { dropIdbMirrorFile, listIdbMirrorDbs } from '@/app/lib/native/idb-mirror';
+import { dropHandoverDbs } from '@/app/lib/native/handover';
 import { SIGNAL_META_DB, SIGNAL_STORE_DB, activeSignalIdentityId, signalDbIdentity, signalDbName } from './identity-scope';
 import { listIdentities } from '@/app/lib/identities/registry';
 
@@ -40,11 +41,14 @@ function deleteDb(name: string): Promise<boolean> {
 export async function dropSignalIdentity(identityId: string): Promise<boolean> {
   if (!identityId || identityId === activeSignalIdentityId()) return false;
   const store = signalDbName(SIGNAL_STORE_DB, identityId);
+  const meta = signalDbName(SIGNAL_META_DB, identityId);
   const results = await Promise.all([
     deleteDb(store),
-    deleteDb(signalDbName(SIGNAL_META_DB, identityId)),
+    deleteDb(meta),
     dropIdbMirrorFile(store),
   ]);
+  // N4 (3501): and out of the handover file, once the databases are gone.
+  results.push(await dropHandoverDbs([store, meta]));
   return results.every(Boolean);
 }
 

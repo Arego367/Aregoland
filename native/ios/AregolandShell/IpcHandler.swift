@@ -11,7 +11,8 @@ import WebKit
 /// extension decides by: `set_notif_texts`, `set_quiet_hours`, `set_notif_prefs`
 /// (3375ac), and the call commands of CallKit (3375cm): `set_call_contacts`,
 /// `drain_pending_call_events`, `notify_call_ended`, `notify_call_screen_visible`,
-/// `cancel_incoming_call_notification`, `set_incoming_caller_name`.
+/// `cancel_incoming_call_notification`, `set_incoming_caller_name`; and on both
+/// the mirror seal `mirror_seal`/`mirror_open` (N4, 3501).
 /// Every other name is refused with `command <name> not found` — Tauri's
 /// wording, which the bundle reads as „this shell lacks the command".
 ///
@@ -113,6 +114,12 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             NotifShared.savePrefs(try str(args, "prefsJson"))
             return nil
         #endif
+        // N4 (3501, card 0.13/0.132): the seal of the IndexedDB mirror and the
+        // handover file, a keychain key (MirrorSealKey.swift). Not in the test world.
+        case "plugin:aregolandnative|mirror_seal":
+            return ["dataB64": try MirrorSealKey.seal(try str(args, "dataB64"))]
+        case "plugin:aregolandnative|mirror_open":
+            return ["dataB64": try MirrorSealKey.open(try str(args, "dataB64"))]
         case "app_storage_write":
             try store.write(try str(args, "storageKey"), try decode(try str(args, "dataB64")), append: args["append"] as? Bool ?? false)
             return nil

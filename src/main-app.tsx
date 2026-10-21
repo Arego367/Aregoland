@@ -26,6 +26,7 @@
   import { restoreShelf } from "./app/lib/local-store";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
+  import { initHandover } from "./app/lib/native/handover";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
   import { preloadLandingScreen } from "./app/screen-chunks";
   import { isTileReachable } from "./app/lib/tile-gate";
@@ -107,6 +108,8 @@
     initStorageMirror();
     // Dito für die Signal/MLS-Krypto-Bestände (IndexedDB, Card 0.13).
     initIdbMirror();
+    // N4 (3501, card 0.132): the sealed handover file for the native apps.
+    initHandover();
 
     // Ziel einer angetippten Benachrichtigung annehmen — VOR dem ersten Render,
     // wie die Anruf-/Push-Sonden darüber. Beim Kaltstart („App war ganz zu")

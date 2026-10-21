@@ -199,6 +199,15 @@ async function openChatMedia(r: StoredChatMedia): Promise<ChatMedia | null> {
 }
 
 /**
+ * N4 (cover 3501, card 0.132): a stored record in its opened form for the
+ * handover file — the at-rest key cannot leave this browser, the native app
+ * gets the medium as `ChatMedia` (blob decrypted). `null` = does not open.
+ */
+export function openChatMediaForHandover(_key: IDBValidKey, stored: unknown): Promise<ChatMedia | null> {
+  return openChatMedia(stored as StoredChatMedia);
+}
+
+/**
  * Opened large media, by id: opening a blob means decrypting all of it, and
  * the display asks for the same medium again and again. Cleared on every put
  * and delete of that id in this tab.

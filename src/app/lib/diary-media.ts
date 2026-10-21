@@ -101,6 +101,11 @@ async function openDiaryMedia(r: StoredDiaryMedia): Promise<DiaryMedia | null> {
   }
 }
 
+/** N4 (cover 3501, card 0.132): a stored record opened for the handover file, as `DiaryMedia`. */
+export function openDiaryMediaForHandover(_key: IDBValidKey, stored: unknown): Promise<DiaryMedia | null> {
+  return openDiaryMedia(stored as StoredDiaryMedia);
+}
+
 /** Ids whose legacy record is being re-sealed right now. */
 const resealing = new Set<string>();
 
