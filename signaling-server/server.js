@@ -3284,6 +3284,19 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_ban_anchor_carry_hash ON device_ban_anchor_carry(eudi_hash)`); } catch {}
+  // 3510bg (Aras 3510bf: „Haus soll an Konto gebunden sein, also an EUDI, nicht
+  // an einem Gerät"): a founder device that leaves its account keeps here the
+  // account it belonged to, as long as it still founds a house. Its houses
+  // stay with that account — every device of it keeps the founder's rights
+  // (`gleichesGruenderKonto`), the removed device itself loses them, and the
+  // sweep sends no such house into founder-gone. Back under an account → gone.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS founder_account_carry (
+      device_id   TEXT PRIMARY KEY,
+      eudi_hash   TEXT NOT NULL,
+      since       TEXT NOT NULL
+    )
+  `);
 
   // Aufgabe 182k (Weg C, Teil 1): Server-seitige Zustell-Trennung pro Kanal.
   // Der Gründer veröffentlicht pro beschränktem Kanal die fertige Lese-Allowlist
@@ -4215,7 +4228,11 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
   // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
   // dieser Häuser wären nicht mehr auffindbar.
-  const ownSpaceIds = collectFounderSpaceIds(deviceId);
+  // 3510bg: houses of a founder device that left an account which still has
+  // a person device stay with that account (Aras 3510bf) — no founder-gone,
+  // no dissolve; the carry keeps the account's rights on them.
+  const keptByAccount = carriedAccountLives(founderAccountCarry(deviceId));
+  const ownSpaceIds = keptByAccount ? [] : collectFounderSpaceIds(deviceId);
   const spacesToTransfer = [];
   const spacesToDissolve = [];
   for (const spaceId of ownSpaceIds) {
@@ -6027,6 +6044,18 @@ function gruenderOderVollmacht(spaceId, storedFounder, id) {
 // acting device (the upserts keep it).
 function gleichesGruenderKonto(storedFounder, deviceId) {
   if (!storedFounder || !deviceId) return false;
+  // 3510bg: a founder device that left its account — the house stays with
+  // that account (Aras 3510bf). The device itself has no rights any more; a
+  // device of the account it left has them.
+  const carried = founderAccountCarry(storedFounder);
+  if (carried) {
+    if (String(deviceId) === String(storedFounder)) return false;
+    try {
+      const anchor = findEudiHashForDeviceId(String(deviceId));
+      return !!anchor && anchor === carried
+        && listLinkedIdentities(carried).some((l) => String(l.device_id) === String(deviceId) && !l.is_separated);
+    } catch { return false; }
+  }
   if (String(deviceId) === String(storedFounder)) return true;
   try {
     return collectPermittedAccountDeviceIds(String(deviceId)).some(id => String(id) === String(storedFounder));
@@ -6510,6 +6539,40 @@ function carriedBanAnchor(deviceId) {
     return hash && anchorHasActiveBan(hash) ? hash : null;
   } catch {}
   return null;
+}
+
+/** 3510bg: the account a removed founder device belonged to, or null. */
+function founderAccountCarry(deviceId) {
+  if (!db || !deviceId) return null;
+  try {
+    const rows = db.exec(`SELECT eudi_hash FROM founder_account_carry WHERE device_id = ?`, [String(deviceId)]);
+    return rows.length && rows[0].values.length ? String(rows[0].values[0][0]) : null;
+  } catch { return null; }
+}
+
+/** 3510bg: note it when a device that founds a house leaves its account. */
+function noteFounderAccountCarry(deviceId, hash) {
+  if (!db || !deviceId || !hash) return;
+  if (!collectFounderSpaceIds(String(deviceId)).length) return;
+  try {
+    db.run(
+      `INSERT INTO founder_account_carry (device_id, eudi_hash, since) VALUES (?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET eudi_hash = excluded.eudi_hash, since = excluded.since`,
+      [String(deviceId), String(hash), new Date().toISOString()]
+    );
+  } catch {}
+}
+
+/** 3510bg: back under an account — the device is itself again. */
+function clearFounderAccountCarry(deviceId) {
+  if (!db || !deviceId) return;
+  try { db.run(`DELETE FROM founder_account_carry WHERE device_id = ?`, [String(deviceId)]); } catch {}
+}
+
+/** 3510bg: does the account a removed founder device left still have a person device? */
+function carriedAccountLives(hash) {
+  if (!hash) return false;
+  try { return listLinkedIdentities(hash).some((l) => !l.is_separated && l.device_id && !l.is_storage_device); } catch { return false; }
 }
 
 /** 1162g: Der Satz hat sich erledigt — das Gerät hängt wieder an einem Anker. */
@@ -30496,6 +30559,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // erledigt. (Er kann hier nur der sein, an den es gerade zurückkehrt: an
       // einen anderen hätte `anchorChangeBlockedByBan` es nicht gelassen.)
       clearBanAnchorCarry(device_id);
+      clearFounderAccountCarry(device_id); // 3510bg
 
       // Aufgabe 1212: Hash-Spur löschen — User ist mit neuer ID zurück, der
       // „du hattest hier mal eine ID"-Hinweis hat seinen Zweck erfüllt.
@@ -31066,6 +31130,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           const profileAlId = assignAlIdIfAbsent(id, 'person');
           mirrorAnchorIntoActiveBans(id, normalized);
           clearBanAnchorCarry(id);
+          clearFounderAccountCarry(id); // 3510bg
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             ok: true,
@@ -31210,6 +31275,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Bann-Zeile, die beim Setzen noch keinen Anker hatte.
       mirrorAnchorIntoActiveBans(id, normalized);
       clearBanAnchorCarry(id);  // 1162g, siehe /eudi/register
+      clearFounderAccountCarry(id); // 3510bg
       // 1171: Die Geräte-Liste nur an einen nachgewiesenen Aufrufer, und nur
       // seinen Cluster. Der reine Herzschlag (ohne Nachweis) bekommt sie nicht —
       // sonst wäre dieser Endpunkt die zweite offene Tür neben /identity/list:
@@ -31423,6 +31489,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // gestohlenes Gerät zu entfernen bleibt davon unberührt — der Satz
         // verbietet nichts, er hält nur die Bann-Bindung.
         noteBanAnchorCarry(target_device_id, normalized);
+        // 3510bg: a founder device leaving — its houses stay with this account.
+        noteFounderAccountCarry(target_device_id, normalized);
       }
       // 2941e: Von einem ANDEREN Gerät entfernt → diese ID kommt unter diesen
       // Anker nicht mehr zurück (siehe `eudi_link_removed`). Wer sich selbst

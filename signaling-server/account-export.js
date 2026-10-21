@@ -731,6 +731,10 @@ export const EXPORT_TABELLEN = {
   // gegen den ein Bann läuft — sie sagt über den Menschen nichts, was die
   // Sperre selbst nicht schon sagt, und trägt sonst nur seine eigene Geräte-ID.
   device_ban_anchor_carry: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
+  // 3510bg: the account a removed founder device belonged to, while it still
+  // founds a house — a vermerk about the house's founder rights, not about a
+  // person's data beyond the device id and the anchor's hash.
+  founder_account_carry: { nicht_im_export: 'Vermerk über Haus-Gründerrechte nach dem Entfernen eines Geräts: Geräte-Kennung und Konto-Anker-Hash, keine Inhalte. Er gilt nur, solange das Gerät ein Haus gegründet hat.' },
 
   // ── Nicht im Export, jeweils mit Grund ──────────────────────────────────
   al_id_counters: { nicht_im_export: 'Reiner Zählerstand, nennt keinen Menschen.' },
