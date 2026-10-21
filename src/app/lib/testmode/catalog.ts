@@ -43,6 +43,12 @@ import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
 import { chatPeerId, loadPersistedChats } from '@/app/lib/chats';
 import { deriveRoomId } from '@/app/auth/share';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import {
+  VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
+  checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
+  type OnlineWorld, type VirtualServer,
+} from '@/app/lib/testmode/virtual-accounts';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -981,6 +987,100 @@ const pairRooms: Scenario = {
   },
 };
 
+const VIRTUAL_WORLD_KEY = localKey('aregoland_testwelt_szenario_konten', {
+  stays: 'secret',
+  why: 'Die Schlüssel der drei Szenario-Konten der Testwelt (Verwalter, Kind, Haus-Gründer, 2955iz) — sie gehören zu diesem einen Testgerät, das ihre Szenarien fährt, und zu keinem Menschen.',
+});
+const VIRTUAL_SERVER: VirtualServer = { url: apiUrl, wsUrl: signalingWsUrl };
+
+/**
+ * 2955iz: the scenario accounts online for one scenario — only on the device
+ * that keeps their keys (`VIRTUAL_HOST_ROLE`); elsewhere null, and the
+ * scenario has nothing to run there.
+ */
+async function virtualWorld(ctx: { role: string; step<T>(name: string, fn: () => Promise<T>): Promise<T> }): Promise<OnlineWorld | null> {
+  if (ctx.role !== VIRTUAL_HOST_ROLE) return null;
+  return ctx.step('world', async () => bringOnline(VIRTUAL_SERVER, await loadVirtualWorld({
+    read: () => readLocal(VIRTUAL_WORLD_KEY),
+    write: (v) => writeLocal(VIRTUAL_WORLD_KEY, v),
+  })));
+}
+
+/*
+ * 2955iz (CEO 2955iw/2955iz): the next three run the SERVER half of their
+ * sections only — as scenario accounts no app runs as (virtual-accounts.ts),
+ * so the shared roles stay untouched. Without a scenario, and so with the
+ * days on dev: 4.9 (the child's own app filters its contact list), 4.47 (the
+ * receiving app's gate drops a revoked contact) — both need an app running as
+ * the child — and 4.59 (accepting on a locked screen; a test device runs with
+ * its app open).
+ */
+
+/** 4.57: the server resolves the child's devices for its guardian, and for nobody else. */
+const guardianTargets: Scenario = {
+  id: 'connection.guardian-targets',
+  category: 'connection',
+  needs: [],
+  sections: ['4.57'],
+  steps: ['world', 'guardian', 'stranger'],
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const w = await virtualWorld(ctx);
+    if (!w) return;
+    try {
+      await ctx.step('guardian', () => checkGuardianTargets(VIRTUAL_SERVER, w));
+      await ctx.step('stranger', () => checkStrangerTargets(VIRTUAL_SERVER, w));
+    } finally {
+      w.close();
+    }
+  },
+};
+
+/** 4.26: the guardian's signed insert at the child is taken, nobody else's. */
+const guardianApprove: Scenario = {
+  id: 'connection.guardian-approve',
+  category: 'connection',
+  needs: [],
+  sections: ['4.26'],
+  steps: ['world', 'guardian', 'stranger'],
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const w = await virtualWorld(ctx);
+    if (!w) return;
+    try {
+      await ctx.step('guardian', () => checkApprove(VIRTUAL_SERVER, w));
+      await ctx.step('stranger', () => checkStrangerApprove(VIRTUAL_SERVER, w));
+    } finally {
+      w.close();
+    }
+  },
+};
+
+/**
+ * 6.22: the standing house's founder sends the public heartbeat and the house
+ * stands active in the directory; another signer is refused; the FSK sign of
+ * life of a house without an approval comes back `not_approved`.
+ */
+const houseHeartbeat: Scenario = {
+  id: 'connection.house-heartbeat',
+  category: 'connection',
+  needs: [],
+  sections: ['6.22'],
+  steps: ['world', 'heartbeat', 'stranger', 'fsk'],
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const w = await virtualWorld(ctx);
+    if (!w) return;
+    try {
+      await ctx.step('heartbeat', () => checkHouseHeartbeat(VIRTUAL_SERVER, w));
+      await ctx.step('stranger', () => checkStrangerHeartbeat(VIRTUAL_SERVER, w));
+      await ctx.step('fsk', () => checkFskHeartbeat(VIRTUAL_SERVER, w));
+    } finally {
+      w.close();
+    }
+  },
+};
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   account,
@@ -999,6 +1099,9 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   eudiSandbox,
   contacts,
   pairRooms,
+  guardianTargets,
+  guardianApprove,
+  houseHeartbeat,
   chatText,
   picture,
   calendarInvite,

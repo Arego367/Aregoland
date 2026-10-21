@@ -8,7 +8,8 @@
 // Part 2 (a real dev server): two accounts come online, one takes a role; a
 // second role for the same account and a taken role are refused; the sweep
 // deletes the other account (its whoami answers deleted) and keeps the role
-// account. Part 3: the same routes on a live instance answer 404 — live never
+// account. 2955iz: a hidden scenario role is held like one, but neither the
+// picker nor the partner list shows it. Part 3: the same routes on a live instance answer 404 — live never
 // has a role and never sweeps.
 //
 // Proof: tests/mutants/signaling-server/testgeraete.smoke.mjs.patch lets the
@@ -23,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, takeRole, freeRole, isTestRolePair, TEST_ROLES } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, TEST_ROLES, TEST_SCENARIO_ROLES } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -79,6 +80,14 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(deleted, ['s1', 't1'], 'deleted once per cluster, never the kept one');
     eq(spacesGone, ['h-gone', 'h-orphan'], 'houses without a kept founder go');
     eq(r, { kept: 2, roles: 1, accounts: 2, spaces: 2 }, 'counts');
+  });
+  await check('2955iz: a scenario role is held like a role, but no picker entry and no partner', async () => {
+    const role = TEST_SCENARIO_ROLES[0];
+    eq(takeRole(db, { role, deviceId: 'v1', alId: 'AL-V', deviceLabel: 'Szenario-Konto (elternteil)', now: 8 }).ok, true, 'take');
+    eq(listRoles(db).some((r) => r.role === role), false, 'not in the picker');
+    eq(partnersOf(db, 'AL-K').some((p) => p.role === role), false, 'not a partner');
+    eq(partnersOf(db, 'AL-V').some((p) => p.role === 'kind'), true, 'the shared roles stay partners');
+    freeRole(db, role);
   });
   db.close?.();
   for (const p of [UNIT_DB, UNIT_DB + '-wal', UNIT_DB + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }

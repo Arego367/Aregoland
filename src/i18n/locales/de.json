@@ -9055,6 +9055,31 @@
             "chats": "Chat mit jedem Partner",
             "rooms": "Verbindung zu jedem Partner steht"
           }
+        },
+        "guardian-targets": {
+          "title": "Geräte des Kindes für den Verwalter",
+          "steps": {
+            "world": "Szenario-Konten anmelden",
+            "guardian": "Verwalter bekommt das Gerät des Kindes",
+            "stranger": "Fremder bekommt nichts"
+          }
+        },
+        "guardian-approve": {
+          "title": "Kontakt beim Kind einfügen",
+          "steps": {
+            "world": "Szenario-Konten anmelden",
+            "guardian": "Verwalter fügt einen Kontakt ein",
+            "stranger": "Fremder darf es nicht"
+          }
+        },
+        "house-heartbeat": {
+          "title": "Lebenszeichen des Prüfhauses",
+          "steps": {
+            "world": "Szenario-Konten anmelden",
+            "heartbeat": "Gründer meldet das Haus, es steht im Verzeichnis",
+            "stranger": "Fremder hält das Haus nicht am Leben",
+            "fsk": "FSK-Lebenszeichen ohne Freigabe abgelehnt"
+          }
         }
       },
       "chat": {

@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -34145,7 +34145,7 @@
+         const { v1: tv1, v2: tv2 } = getAccountGuardians(target_device_id);
+         if (isGuardianMatch(device_id, tv1, tv2)) authorized = true;
+       }
+-      if (!authorized) {
++      if (false) { // mutant 2955iz: anyone gets a child's devices
+         // Keine berechtigte Verwalter-Beziehung → keine Auflösung. Normale Kontakte
+         // laufen über den Konto-Schlüssel-Pfad (Schicht 2), nicht hierüber.
+         res.writeHead(403, { 'Content-Type': 'application/json' });

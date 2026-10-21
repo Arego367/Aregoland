@@ -40,6 +40,16 @@ export const TEST_ROLES = Object.freeze([
   { role: 'kind2', label: 'Zweites Kind' },
 ]);
 
+// 2955iz (CEO 2955iw/2955iz): the hidden roles of the scenario accounts — a
+// guardian, its linked child and a house founder that no device runs as an
+// app; one device keeps their keys (src/app/lib/testmode/virtual-accounts.ts)
+// and runs the server half of cards 4.57, 4.26 and 6.22 as them. Held like any
+// role, so the sweep keeps them and the founder's house; never in the role
+// picker (`listRoles`) and never a partner of the scenarios between devices
+// (`partnersOf`) — none of them answers a chat or a call.
+export const TEST_SCENARIO_ROLES = Object.freeze(['szenario-verwalter', 'szenario-kind', 'szenario-haus']);
+const SCENARIO_ROLES_SQL = TEST_SCENARIO_ROLES.map((r) => `'${r}'`).join(', ');
+
 const LABEL_MAX = 60;
 /** At most this many results are kept here; CC keeps its own copy. */
 export const RESULTS_KEPT = 50_000;
@@ -115,7 +125,7 @@ export function listRoles(db) {
 
 /** The caller (a proven account) takes a free role. One role per account. */
 export function takeRole(db, { role, deviceId, alId, deviceLabel, now }) {
-  if (!TEST_ROLES.some((r) => r.role === role)) return { ok: false, status: 400, error: 'unknown_role' };
+  if (!TEST_ROLES.some((r) => r.role === role) && !TEST_SCENARIO_ROLES.includes(role)) return { ok: false, status: 400, error: 'unknown_role' };
   if (!alId) return { ok: false, status: 409, error: 'no_al_id' };
   const label = String(deviceLabel ?? '').trim().slice(0, LABEL_MAX);
   if (!label) return { ok: false, status: 400, error: 'device_label_missing' };
@@ -210,7 +220,7 @@ export function resultsAfter(db, nach) {
 
 /** The other roles' accounts, for the scenarios between devices (3461g). */
 export function partnersOf(db, alId) {
-  return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? ORDER BY role`, [alId])
+  return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY role`, [alId])
     .map(([role, deviceId]) => ({ role, deviceId }));
 }
 
@@ -399,7 +409,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (path === '/admin/testgeraete/freigeben') {
           const body = await readJson(req);
           const role = String(body?.role ?? '');
-          if (!TEST_ROLES.some((r) => r.role === role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
+          if (!TEST_ROLES.some((r) => r.role === role) && !TEST_SCENARIO_ROLES.includes(role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
           reply(res, 200, { freed: freeRole(db, role) });
           return true;
         }
