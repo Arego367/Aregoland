@@ -8949,6 +8949,16 @@
             "read": "Probe lesen"
           }
         },
+        "native-handover": {
+          "title": "Spiegel und Übergabe-Datei",
+          "steps": {
+            "boot": "Start ohne Rückholungs-Fehler",
+            "mirror": "Spiegel des Browser-Speichers liegt",
+            "seal": "Hülle versiegelt oder hat keinen Schlüsselspeicher",
+            "files": "Keine Datei im Klartext",
+            "open": "Übergabe öffnet, Prüfsummen stimmen"
+          }
+        },
         "hardware-key": {
           "title": "Hardware-Schlüssel der Testwelt",
           "steps": {

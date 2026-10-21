@@ -38,6 +38,10 @@ import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import i18n, { knowsLanguage } from '@/i18n/i18n';
 import { loadLocale, loadLocaleFromBundle } from '@/i18n/locale-loader';
 import { getLineProof } from '@/app/auth/ownership-proof';
+import { appStorageGet, appStorageList, isAppStorageAvailable } from '@/app/lib/native/app-storage';
+import { IDB_MIRROR_PREFIX, MIRROR_PLUGIN, isMirrorSealUnavailable } from '@/app/lib/native/idb-mirror';
+import { MIRROR_PREFIX } from '@/app/lib/native/storage-mirror';
+import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, flushHandover, readHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
 import { WAKEUP_SENT_EVENT } from '@/app/lib/signal/push-wakeup';
@@ -554,6 +558,109 @@ const nativeStore: Scenario = {
       const got = await invoke<string | null>('app_storage_read', { storageKey: probe, offset: 0, maxLen: 16 });
       await invoke('app_storage_delete', { storageKey: probe }).catch(() => {});
       if (got !== btoa('ok')) throw new Error(`gelesen: ${String(got)}`);
+    });
+  },
+};
+
+/** Polls `test` every 2 s until it holds or `timeoutMs` passed; the last answer. */
+async function pollFor(test: () => Promise<boolean>, timeoutMs: number, signal: AbortSignal): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    if (await test()) return true;
+    if (Date.now() >= end || signal.aborted) return false;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+/** Does a stored file carry the handover's plaintext (the index's format name, a segment line)? */
+function looksPlain(bytes: Uint8Array): boolean {
+  const text = new TextDecoder('latin1').decode(bytes);
+  return text.includes(`"${HANDOVER_FORMAT}"`) || text.includes('{"k":');
+}
+
+/**
+ * 3501 (cards 0.12, 0.13, 0.91, 0.132): the mirrors and the handover file in
+ * the app's own store. The start brought nothing back with an error (0.12,
+ * 0.13); the localStorage mirror holds files (0.12); the shell answers
+ * `mirror_seal` as the contract says (0.91) — sealed bytes that do not carry
+ * the probe and open back to it, or „no key store" (the test world on the
+ * Kotlin shell, the Linux app); with no key store neither the IndexedDB
+ * mirror nor the handover keeps a file (0.13, 0.132); with one, the handover
+ * index is there, no file of it is plaintext, and it opens with every count
+ * and digest holding. Browser: nothing to check.
+ */
+const nativeHandover: Scenario = {
+  id: 'connection.native-handover',
+  category: 'connection',
+  needs: [],
+  sections: ['0.12', '0.13', '0.91', '0.132'],
+  steps: ['boot', 'mirror', 'seal', 'files', 'open'],
+  timeoutMs: 120_000,
+  async run(ctx) {
+    if (!isTauri() || !isAppStorageAvailable()) return;
+    await ctx.step('boot', async () => {
+      if (window.__aregolandRestoreFailed) throw new Error('Rückholung des Browser-Speichers beim Start fehlgeschlagen');
+      if (window.__aregolandIdbRestoreFailed) throw new Error('Rückholung der Schlüssel-Datenbanken beim Start fehlgeschlagen');
+    });
+    await ctx.step('mirror', async () => {
+      if (localStorage.length === 0) return;
+      const ok = await pollFor(async () => (await appStorageList(MIRROR_PREFIX)).length > 0, 20_000, ctx.signal);
+      if (!ok) throw new Error(`kein Spiegel unter ${MIRROR_PREFIX}/, obwohl der Browser-Speicher ${localStorage.length} Einträge hat`);
+    });
+    const sealed = await ctx.step('seal', async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const probe = `Übergabeprobe ${Date.now()}`;
+      const plain = new TextEncoder().encode(probe);
+      let r: { dataB64?: string } | undefined;
+      try {
+        r = await invoke<{ dataB64?: string }>(`plugin:${MIRROR_PLUGIN}|mirror_seal`, { dataB64: btoa(String.fromCharCode(...plain)) });
+      } catch (err) {
+        if (isMirrorSealUnavailable(err)) return false;
+        throw new Error(`mirror_seal: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      if (typeof r?.dataB64 !== 'string' || !r.dataB64) throw new Error('mirror_seal gab nichts zurück');
+      if (atob(r.dataB64).includes('bergabeprobe')) throw new Error('die versiegelten Bytes tragen den Klartext');
+      const back = await invoke<{ dataB64?: string }>(`plugin:${MIRROR_PLUGIN}|mirror_open`, { dataB64: r.dataB64 });
+      const got = typeof back?.dataB64 === 'string' ? new TextDecoder().decode(Uint8Array.from(atob(back.dataB64), (c) => c.charCodeAt(0))) : null;
+      if (got !== probe) throw new Error(`mirror_open gab ${JSON.stringify(got)} statt der Probe`);
+      return true;
+    });
+    await ctx.step('files', async () => {
+      if (!sealed) {
+        // No key store: no file of either may lie here (3406); the handover sweeps one from before at its first pass.
+        const gone = await pollFor(async () =>
+          (await appStorageList(HANDOVER_PREFIX)).length === 0 && (await appStorageList(IDB_MIRROR_PREFIX)).length === 0, 45_000, ctx.signal);
+        if (!gone) {
+          const left = [...await appStorageList(HANDOVER_PREFIX), ...await appStorageList(IDB_MIRROR_PREFIX)];
+          throw new Error(`ohne Schlüsselspeicher liegen trotzdem ${left.length} Dateien: ${left.slice(0, 5).join(', ')}`);
+        }
+        return;
+      }
+      // The full pass runs 30 s after start.
+      const there = await pollFor(async () => (await appStorageGet(HANDOVER_INDEX_FILE)) !== null, 45_000, ctx.signal);
+      if (!there) throw new Error(`kein ${HANDOVER_INDEX_FILE}, obwohl die Hülle versiegeln kann`);
+      const files = (await appStorageList(HANDOVER_PREFIX)).filter((f) => f === HANDOVER_INDEX_FILE || f.startsWith(`${HANDOVER_PREFIX}/s/`));
+      for (const f of files) {
+        const bytes = await appStorageGet(f);
+        if (bytes && looksPlain(bytes)) throw new Error(`${f} liegt im Klartext`);
+      }
+    });
+    if (!sealed) return;
+    await ctx.step('open', async () => {
+      // A pass running beside the read may sweep a segment it read the index for: once more after it.
+      let content: Awaited<ReturnType<typeof readHandover>> = null;
+      for (let attempt = 0; ; attempt++) {
+        await flushHandover();
+        try {
+          content = await readHandover();
+          break;
+        } catch (err) {
+          if (attempt >= 2) throw new Error(`die Übergabe öffnet nicht: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (!content) throw new Error('die Übergabe ist verschwunden');
+      if (content.databases.length === 0) throw new Error('die Übergabe nennt keine Datenbank');
+      if (localStorage.length > 0 && content.localStore.length === 0) throw new Error('die Übergabe hat den Browser-Speicher nicht');
     });
   },
 };
@@ -1318,6 +1425,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   rootNodePage,
   accentPainted,
   nativeStore,
+  nativeHandover,
   hardwareKey,
   noDirectory,
   requestSwitch,
