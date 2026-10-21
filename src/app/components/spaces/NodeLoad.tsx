@@ -13,6 +13,19 @@ import { isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 
 const when = (iso: string) => formatDateTime(iso, { dateStyle: "short", timeStyle: "short" });
 
+/**
+ * 3510aj: which kind of node this is — the main node holds the house, a
+ * traffic node only passes sealed traffic on (video to many) and reads nothing.
+ */
+export function NodeKind({ node }: { node: SpaceNode }) {
+  const { t } = useTranslation();
+  return (
+    <p className="text-[11px] text-fg-muted">
+      {node.kind === "traffic" ? t("spaces.nodesKindTraffic") : t("spaces.nodesKindMain")}
+    </p>
+  );
+}
+
 export function NodeLoad({ node }: { node: SpaceNode }) {
   const { t } = useTranslation();
   const load = node.load;

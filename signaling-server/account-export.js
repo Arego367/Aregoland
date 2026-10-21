@@ -692,8 +692,9 @@ export const EXPORT_TABELLEN = {
       params: [...ctx.geraete, ...ctx.geraete],
     }),
     // 3400u: `page_url` — where the node serves the house's public page.
+    // 3510aj: `kind` — main node or traffic node.
     spalten: ['id', 'space_id', 'public_key', 'label', 'scoped_rooms', 'status',
-      'registered_at', 'last_seen_at', 'revoked_at', 'page_url'],
+      'registered_at', 'last_seen_at', 'revoked_at', 'page_url', 'kind'],
     weggelassen: {
       claimed_by: 'Kennung — kann ein anderer Mensch sein (nicht jeder Knoten deines Hauses gehört dir). Ob DU ihn beansprucht hast, steht als eigenes Feld dabei.',
       revoked_by: 'Kennung — kann ein anderer Mensch sein. Ob DU ihn zurückgezogen hast, steht als eigenes Feld dabei.',

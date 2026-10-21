@@ -152,6 +152,10 @@ Falls der Knoten hinter einem NAT sitzt (z.B. Raspberry Pi im Heimnetz):
 - Schlüssel werden niemals an die SFU übermittelt. Das API-Secret signiert nur
   die Zugangs-Token, es entschlüsselt keine Medien.
 
+### Verkehrs-Knoten (3510aj)
+
+Ein Knoten mit `NODE_KIND=traffic` in der `.env` ist ein **Verkehrs-Knoten**: er reicht nur Verschlüsseltes weiter (Video an viele über seine SFU), bekommt nichts vom Haus (keine Beiträge, keinen Hausstand, keine Wünsche, keine Seite) und liest nichts. Er braucht kaum Leistung — ein kleiner Server genügt. Ohne `LIVEKIT_URL` hat er nichts zu tun. In der App steht er unter „Knoten“ als „Verkehrs-Knoten“.
+
 ### Datenschutz-Empfehlungen
 
 1. **Keine IP-Adressen aufschreiben (3510ai):** Der Aregoland-Knoten selbst schreibt keine IP-Adressen auf. Die Ausgabe des LiveKit-Containers geht nirgendwohin (`logging: driver: none` in `docker-compose.yml`) — dessen WebRTC-Teil kann sonst Adressen nennen. Schalte auch das Zugriffs-Protokoll deines TLS-Proxys ab (nginx: `access_log off;` im `server`-Block; Caddy: keinen `log`-Block setzen). Solange jemand verbunden ist, sieht der Server seine Adresse trotzdem technisch — nur aufgeschrieben wird sie nicht.

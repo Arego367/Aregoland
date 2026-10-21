@@ -6637,6 +6637,8 @@
     "nodesModerateWishes": "Wünsche moderieren",
     "nodesModerateWishesHint": "Dann werden die Wünsche dieses Hauses über diesen Knoten moderiert — den Server deines Hauses, kein Mitglied. Was dort ausgeblendet, beantwortet oder gesperrt wird, trägt im Haus den Namen „Knoten: {{label}}“.",
     "nodesModerateWishesFailed": "Das hat nicht geklappt. Bitte erneut versuchen.",
+    "nodesKindMain": "Haupt-Knoten",
+    "nodesKindTraffic": "Verkehrs-Knoten — reicht nur Verschlüsseltes weiter, liest nichts",
     "nodesLoadOnlineSince": "Online seit {{time}}",
     "nodesLoadReceived_one": "{{n}} Paket angenommen",
     "nodesLoadReceived_other": "{{n}} Pakete angenommen",

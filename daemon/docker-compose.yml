@@ -20,6 +20,7 @@
 #   LIVEKIT_SFU_THRESHOLD=6                           # Mesh→SFU ab 7 Teilnehmern
 #   PUBLIC_PAGE_PORT=8780                              # 3400t: öffentliche Haus-Seite (leer = aus)
 #   PUBLIC_PAGE_URL=https://www.deine-domain.de        # ihre öffentliche Adresse (TLS-Proxy → 127.0.0.1:8780)
+#   NODE_KIND=traffic                                  # 3510aj: Verkehrs-Knoten — nur Video an viele, hält nichts vom Haus
 #
 # ACHTUNG — livekit.yaml kommt mit ZWEI Platzhaltern, die vor dem ersten Start
 # ersetzt werden MÜSSEN (die Datei liegt im anderen Container, der Daemon sieht
@@ -57,6 +58,8 @@ services:
       # 3400t: the house's public page (card 6.73). Empty port = no page.
       # PUBLIC_PAGE_URL is the https address of the TLS proxy in front of it.
       PUBLIC_PAGE_PORT: ${PUBLIC_PAGE_PORT:-}
+      # 3510aj: `traffic` = a traffic node (video to many, holds nothing of the house).
+      NODE_KIND: ${NODE_KIND:-main}
       PUBLIC_PAGE_URL: ${PUBLIC_PAGE_URL:-}
     ports:
       # Plain HTTP for the TLS proxy on this machine, like the SFU's 7880 —

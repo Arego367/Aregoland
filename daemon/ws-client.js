@@ -27,7 +27,7 @@ const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, load = null, statusEveryMs = STATUS_EVERY_MS }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main' }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -118,6 +118,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       // 3400t: where this node serves the house's public page. Additive like
       // `sfu`; the server takes it in 3400v (short name → this address).
       ...(pageUrl ? { page: { url: pageUrl } } : {}),
+      // 3510aj: what this node is for ('main' | 'traffic') — additive like `sfu`.
+      kind,
     }));
   }
 

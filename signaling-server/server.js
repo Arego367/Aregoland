@@ -3704,6 +3704,10 @@ async function initDb() {
   // https address, `PUBLIC_PAGE_URL`) — named by the node at every `node_auth`.
   // The page itself lies on the node; we keep only this address (Aras 3400q).
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN page_url TEXT`); } catch {}
+  // 3510aj (Aras 3510t): the node's kind — 'main' holds the house, 'traffic'
+  // only passes sealed traffic on (video to many). Named by the node at every
+  // `node_auth`, like its page address.
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'main'`); } catch {}
   // Audit 248b: durable Setzer-Bindung. Der Widerruf darf nur vom ursprünglichen
   // Claimer ausgehen (der Server hält kein Mitglieder-Roster, kann Gründer/Admin
   // also nicht serverseitig prüfen — gleiche Lage wie beim Anhang-Eigentümer,
@@ -5830,15 +5834,17 @@ function spaceNodeRowToPublic(row) {
     // 3400cx: where the node serves the house's page (`page.url` at node_auth) —
     // public anyway (the house search links it); the Webseite section shows it.
     page_url: row[10] ?? null,
+    // 3510aj: 'main' or 'traffic' (a row from before is 'main').
+    kind: row[11] === 'traffic' ? 'traffic' : 'main',
   };
 }
 
 function listNodesForSpace(spaceId, { includeRevoked = false } = {}) {
   if (!db || !spaceId) return [];
   const sql = includeRevoked
-    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url
+    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind
        FROM space_nodes WHERE space_id = ? ORDER BY registered_at DESC`
-    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url
+    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind
        FROM space_nodes WHERE space_id = ? AND status = 'active' ORDER BY registered_at DESC`;
   const res = db.exec(sql, [spaceId]);
   if (!res.length) return [];
@@ -5870,7 +5876,7 @@ function nodeLoadOf(nodeId) {
 function findNodeById(nodeId) {
   if (!db || !nodeId) return null;
   const res = db.exec(
-    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url
+    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind
      FROM space_nodes WHERE id = ?`,
     [nodeId]
   );
@@ -8883,6 +8889,9 @@ function nodeMayReceiveWsRoom(session, parsed, readers) {
   if (!session || !parsed) return false;
   if (String(session.space_id) !== String(parsed.spaceId)) return false;
   if (!nodeSetterStillAllowed(session)) return false;
+  // 3510aj: a traffic node holds nothing of the house — no copy of a house
+  // room reaches it. It carries video (the SFU path does not go through here).
+  if (session.kind === 'traffic') return false;
   if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) return false;
   const rooms = session.scoped_rooms;
   // Haus-weit (leere scoped_rooms) — bekommt alles für dieses Haus.
@@ -9422,6 +9431,7 @@ function getHausWeitNodeSocketsForSpace(spaceId) {
     if (ws.readyState !== 1) continue;
     const session = wsNodeSessions.get(ws);
     if (!session || !nodeSetterStillAllowed(session)) continue; // 3510s
+    if (session.kind === 'traffic') continue; // 3510aj: no house state to a traffic node
     const rooms = session.scoped_rooms;
     if (!Array.isArray(rooms) || rooms.length === 0) result.push(ws);
   }
@@ -9454,6 +9464,11 @@ function parseNodeSfuInserat(raw) {
  * 3400u: the node's public page address (`page.url` at `node_auth`, daemon
  * `PUBLIC_PAGE_URL`) — https, a host, no path, no credentials; else null.
  */
+// 3510aj: the kind a node names at `node_auth`; anything but 'traffic' is 'main'.
+function parseNodeKind(raw) {
+  return raw === 'traffic' ? 'traffic' : 'main';
+}
+
 function parseNodePageUrl(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.url !== 'string' || raw.url.length > 256) return null;
   try {
@@ -22879,7 +22894,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       const node = findNodeById(nodeId);
       const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
-      if (node && node.status === 'active' && node.space_id === spaceId && houseWide) {
+      // 3510aj: Wünsche and the page go to a main node only — a traffic node holds nothing.
+      if (node && node.status === 'active' && node.space_id === spaceId && houseWide && node.kind !== 'traffic') {
         const founderId = getSpaceFounderId(spaceId);
         const fromFounder = !!founderId
           && (callerId === founderId || collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId));
@@ -36687,6 +36703,9 @@ wss.on('connection', (ws, req) => {
           // der Knoten-Signatur nicht gedeckt — nur ein bereits authentifizierter
           // Knoten erreicht diese Stelle, daher vertrauenswürdig.
           sfu: parseNodeSfuInserat(msg.sfu),
+          // 3510aj: what this node is for — a traffic node only passes sealed
+          // traffic on (the SFU); it gets no house copies (`nodeMayReceiveWsRoom`).
+          kind: parseNodeKind(msg.kind),
           // 3510j: the server's own clock for „online since" — not the node's word.
           connected_at: new Date().toISOString(),
           load: null,
@@ -36711,8 +36730,8 @@ wss.on('connection', (ws, req) => {
         // 3400u: and the page address the node names now (null when it serves none).
         try {
           db.run(
-            `UPDATE space_nodes SET last_seen_at = ?, page_url = ? WHERE id = ?`,
-            [new Date().toISOString(), parseNodePageUrl(msg.page), node.id]
+            `UPDATE space_nodes SET last_seen_at = ?, page_url = ?, kind = ? WHERE id = ?`,
+            [new Date().toISOString(), parseNodePageUrl(msg.page), parseNodeKind(msg.kind), node.id]
           );
         } catch {}
         ws.send(JSON.stringify({
@@ -36787,6 +36806,7 @@ wss.on('connection', (ws, req) => {
       const target = typeof msg.target_user_id === 'string' ? msg.target_user_id : '';
       if (!spaceId || !target || typeof msg.enc !== 'string' || !msg.enc) return;
       if (spaceId !== nodeSession.space_id) return;
+      if (nodeSession.kind === 'traffic') return; // 3510aj: a traffic node holds no Wünsche
       const node = findNodeById(nodeSession.node_id);
       if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
       if (!hausGeraetPruefer(spaceId)(target)) return;
@@ -36898,6 +36918,7 @@ wss.on('connection', (ws, req) => {
       const target = typeof msg.target_user_id === 'string' ? msg.target_user_id : '';
       if (!spaceId || !target || typeof msg.enc !== 'string' || !msg.enc || msg.enc.length > 64 * 1024) return;
       if (spaceId !== nodeSession.space_id) return;
+      if (nodeSession.kind === 'traffic') return; // 3510aj: a traffic node serves no page
       const node = findNodeById(nodeSession.node_id);
       if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
       const founderId = getSpaceFounderId(spaceId);

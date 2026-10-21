@@ -40,6 +40,9 @@ export interface SpaceNode {
   // 3400cx: the https address the node serves the house's page at
   // (`PUBLIC_PAGE_URL`, named at node_auth); null without one.
   page_url?: string | null;
+  // 3510aj: 'main' holds the house, 'traffic' only passes sealed traffic on
+  // (video to many). Missing from an older server = 'main'.
+  kind?: 'main' | 'traffic';
   // 3510j: what an online node carries — only for founder/admin devices and the
   // node's setter; anyone else gets no field. `null` counts: the node has not
   // said yet (just connected, or a daemon from before 3510j).

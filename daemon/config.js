@@ -127,5 +127,9 @@ export function loadConfig() {
         tls: tlsCert ? { certFile: resolve(tlsCert), keyFile: resolve(tlsKey) } : null,
       }
     : null;
-  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage };
+  // 3510aj (Aras 3510t): `NODE_KIND=traffic` — this node only passes sealed
+  // traffic on (video to many, a small machine); it holds nothing of the house.
+  // Anything else is a main node.
+  const kind = process.env.NODE_KIND === 'traffic' ? 'traffic' : 'main';
+  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind };
 }

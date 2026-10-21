@@ -73,7 +73,10 @@ async function main() {
   // 2702x: the house's Wünsche, if the founder lets this node moderate them
   // (house-wide nodes only — the server relays nothing to a scoped one).
   let wsClientRef = null;
-  const wishes = pairing.scoped_rooms.length === 0 ? createWishes({
+  // 3510aj: a traffic node holds nothing of the house — no Wünsche, no page.
+  const traffic = cfg.kind === 'traffic';
+  if (traffic) log(`[daemon] Verkehrs-Knoten — reicht nur Verschlüsseltes weiter${cfg.livekit ? '' : ' (WARNUNG: ohne LIVEKIT_URL hat er nichts zu tun)'}`);
+  const wishes = pairing.scoped_rooms.length === 0 && !traffic ? createWishes({
     db: store.db,
     nodeId: pairing.node_id,
     spaceId: pairing.space_id,
@@ -86,7 +89,7 @@ async function main() {
 
   // 3400t: the house's public page — house-wide nodes only, like the Wünsche
   // (a scoped node gets no house content).
-  const publicPage = cfg.publicPage && pairing.scoped_rooms.length === 0 ? createPublicPage({
+  const publicPage = cfg.publicPage && pairing.scoped_rooms.length === 0 && !traffic ? createPublicPage({
     db: store.db,
     nodeId: pairing.node_id,
     spaceId: pairing.space_id,
@@ -114,6 +117,7 @@ async function main() {
     pageUrl: publicPage ? cfg.publicPage.url : null,
     // 3510j: what this node carries, for house settings → „Knoten".
     load: createLoadMeter({ dbPath: store.path }),
+    kind: cfg.kind,
     // 2702x / 3400u: once the line is up, the node asks the founder for what it
     // keeps for him — the Wünsche, and the house's public page.
     onAuthOk: wishes || publicPage

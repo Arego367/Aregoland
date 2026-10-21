@@ -121,7 +121,8 @@ export function NodeWishesSwitch({ space, node, isFounder }: Pick<NodeRowControl
   const [error, setError] = useState<string | null>(null);
   const houseWide = node.scoped_rooms.length === 0;
   const key = nodeKeyOf(node);
-  if (!isFounder || !houseWide || !key || node.status !== "active" || space.features?.wishes !== true) return null;
+  // 3510aj: a traffic node holds nothing of the house — no Wünsche either.
+  if (!isFounder || !houseWide || !key || node.status !== "active" || node.kind === "traffic" || space.features?.wishes !== true) return null;
   const on = !!grant?.moderates;
   const labelText = node.label || t("spaces.nodesUnnamed");
   const switchId = `node-wishes-${node.id}`;

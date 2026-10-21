@@ -1,0 +1,10 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -8888,7 +8888,6 @@
+   if (!nodeSetterStillAllowed(session)) return false;
+   // 3510aj: a traffic node holds nothing of the house — no copy of a house
+   // room reaches it. It carries video (the SFU path does not go through here).
+-  if (session.kind === 'traffic') return false;
+   if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) return false;
+   const rooms = session.scoped_rooms;
+   // Haus-weit (leere scoped_rooms) — bekommt alles für dieses Haus.
