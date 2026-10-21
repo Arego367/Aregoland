@@ -22,6 +22,7 @@
  */
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 import { fetchJoinRequests, joinRequestRole, respondJoinRequest, type JoinRequest } from "@/app/lib/spaces-api";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { clearRemovedMember, isSpaceMemberDevice, SPACES_KEY } from "@/app/lib/spaces-domain";
@@ -45,10 +46,14 @@ function readSpaces(): any[] {
   }
 }
 
-/** Am I the founder of this house in my own store? (1301e: the only source a stranger cannot write.) */
+/**
+ * Am I the founder of this house in my own store? (1301e: the only source a
+ * stranger cannot write.) 3510ab: any device of the founder — the second phone
+ * answers a request asked of the first (`isFounderDevice`).
+ */
 export function isOwnHouseAsFounder(spaceId: unknown, myId: string | undefined): boolean {
   if (typeof spaceId !== "string" || !spaceId || !myId) return false;
-  return readSpaces().some((sp: any) => sp?.id === spaceId && sp?.founderId === myId);
+  return readSpaces().some((sp: any) => sp?.id === spaceId && isFounderDevice(sp, { deviceId: myId }));
 }
 
 /**

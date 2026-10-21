@@ -344,9 +344,9 @@ export function isEligibleBridgeRequester(
   now: number = Date.now(),
 ): boolean {
   if (!requesterId || requesterId === 'aregoland' || requesterId === myDeviceId) return false;
-  // Nur der Gründer antwortet auf Geheimnis-Anfragen.
+  // Nur der Gründer antwortet auf Geheimnis-Anfragen (3510ab: jedes seiner Geräte).
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !space.founderId || space.founderId !== myDeviceId) return false;
+  if (!space || !space.founderId || !isFounderDevice(space, myDeviceId)) return false;
   // Der Anfrager muss ein delegiertes Brücken-Gerät mit noch gültigem Grant sein.
   const policy = loadDelegationPolicy(spaceId);
   if (!policy) return false;

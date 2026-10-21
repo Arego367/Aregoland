@@ -43,6 +43,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { memberHasDevice, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { writeLocal } from "@/app/lib/local-store";
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 /**
  * Takt des Lebenszeichens. Gleich dem Gründer-Heartbeat (Card 6.26): wer sein
@@ -234,7 +235,8 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
   if (!applyLastSeen(spaceId, memberId, lastSeen)) return nothing;
 
   const founderId = space.founderId;
-  if (!founderId || founderId === memberId) return { stamped: true, announcedTo: null };
+  // 3510ab: any founder device only stamps (sendSpaceSync fans out to the founder's siblings, 1221).
+  if (!founderId || isFounderSender(space, memberId)) return { stamped: true, announcedTo: null };
   const message: SpaceMemberSeenMessage = {
     kind: 'space-member-seen',
     space_id: spaceId,

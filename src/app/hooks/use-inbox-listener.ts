@@ -182,6 +182,7 @@ import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 
 /** Last URL-request state shown as a toast per house (`space_url_status`) — once per server state. */
 const urlStatusToastShown2945 = new Map<string, string>();
@@ -642,7 +643,8 @@ export function useInboxListener(args: InboxListenerArgs) {
       try {
         const alle: unknown = JSON.parse(readLocal('aregoland_spaces') ?? '[]');
         if (!Array.isArray(alle)) return false;
-        return alle.some((sp: any) => sp?.id === spaceId && sp?.founderId === myId);
+        // 3510ab: any device of the founder (the server wakes all of them).
+        return alle.some((sp: any) => sp?.id === spaceId && isFounderDevice(sp, { deviceId: myId }));
       } catch {
         return false;
       }

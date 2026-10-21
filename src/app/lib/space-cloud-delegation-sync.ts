@@ -56,6 +56,7 @@ import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
+import { actsForFounder, isFounderSender } from "@/app/lib/founder-acting";
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Grant gecacht wurde — die
  *  offene Wolke-Ansicht prüft dann `loadUsableDelegation` neu (Knöpfe frei). */
@@ -278,8 +279,9 @@ export async function applyIncomingCloudDelegation(
   try {
     const grant = await unwrapGrant(message.wrapped_blob, myPrivateKeyJwk, myDeviceId);
     if (grant.space_id !== message.space_id || grant.grantee_device_id !== myDeviceId) return false;
-    const founderId = loadSpaces().find((s) => s.id === message.space_id)?.founderId;
-    if (!(await verifyDelegationGrant(grant, founderId))) return false;
+    const grantSpace = loadSpaces().find((s) => s.id === message.space_id);
+    // 3510ab: issued by any device of the founder.
+    if (!(await verifyDelegationGrant(grant, grantSpace ? (id) => isFounderSender(grantSpace, id) : null))) return false;
     await cacheDelegation(grant);
     try { window.dispatchEvent(new Event(DELEGATIONS_CHANGED_EVENT)); } catch { /* SSR */ }
     return true;
@@ -300,8 +302,8 @@ export async function requestSpaceCloudDelegation(spaceId: string): Promise<void
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   const founderId = space?.founderId;
-  // Der Gründer braucht keinen Nachweis — er darf immer.
-  if (!founderId || founderId === me || founderId === 'aregoland') return;
+  // Der Gründer braucht keinen Nachweis — er darf immer (3510ab: auf jedem seiner Geräte).
+  if (!founderId || founderId === 'aregoland' || isFounderSender(space, me)) return;
   const message: CloudDelegationRequestMessage = {
     kind: 'cloud-delegation',
     op: 'request',
@@ -333,7 +335,8 @@ async function respondToDelegationRequest(
 ): Promise<void> {
   if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !space.founderId || space.founderId !== myDeviceId) return;
+  // 3510ab: the founder device that acts right now answers — one of them, not each.
+  if (!space || !space.founderId || !actsForFounder(space, hausIdentity(spaceId))) return;
   const requester = (space.members ?? []).find(m => memberHasDevice(m, requesterId));
   if (!requester) return; // kein aktuelles Mitglied — kein Nachweis
   const policy = loadDelegationPolicy(spaceId);

@@ -112,6 +112,7 @@ import {
 } from "@/app/lib/space-download-entitlements";
 import { dropVaultEntry, listVaultEntryIds } from "@/app/lib/space-download-vault";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 /**
  * Der Lösch-Notiz-Topf der Download-Einträge im Wolke-Index
@@ -252,7 +253,7 @@ export async function downloadSealIsValid(
 export function mayPublishDownload(spaceId: string, roomId: string, deviceId: string): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || !roomId || !deviceId) return false;
-  if (space.founderId === deviceId) return true;
+  if (isFounderSender(space, deviceId)) return true; // 3510ab: any founder device
   if (listBridgeDeviceIds(spaceId).includes(deviceId)) return true;
   if (!(space.members ?? []).some(m => memberHasDevice(m, deviceId))) return false;
   return getMemberRoomRights(spaceId, roomId, deviceId)?.canUpload === true;
@@ -262,7 +263,7 @@ export function mayPublishDownload(spaceId: string, roomId: string, deviceId: st
 export function mayRemoveDownload(spaceId: string, roomId: string, deviceId: string): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || !roomId || !deviceId) return false;
-  if (space.founderId === deviceId) return true;
+  if (isFounderSender(space, deviceId)) return true; // 3510ab: any founder device
   if (listBridgeDeviceIds(spaceId).includes(deviceId)) return true;
   if (!(space.members ?? []).some(m => memberHasDevice(m, deviceId))) return false;
   return getMemberRoomRights(spaceId, roomId, deviceId)?.canDelete === true;
@@ -271,7 +272,7 @@ export function mayRemoveDownload(spaceId: string, roomId: string, deviceId: str
 /** Achse 3 gehört allein dem Gründer — hier steht das an EINER Stelle. */
 export function mayListPublicly(spaceId: string, deviceId: string): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  return !!space?.founderId && space.founderId === deviceId;
+  return isFounderSender(space, deviceId); // 3510ab: any founder device
 }
 
 /**

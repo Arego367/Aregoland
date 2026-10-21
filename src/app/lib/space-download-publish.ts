@@ -41,6 +41,7 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
 import {
   getSpaceAttachmentFolder,
@@ -133,10 +134,10 @@ function objectUrlFromConfig(
   return null;
 }
 
-/** Bin ich der Gründer dieses Hauses? Nur er darf pushen. */
+/** Bin ich ein Gerät des Gründers dieses Hauses? Nur er darf pushen (3510ab: von jedem seiner Geräte). */
 function amFounder(spaceId: string, identity: UserIdentity | null): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  return !!space?.founderId && !!identity?.deviceId && space.founderId === identity.deviceId;
+  return isFounderDevice(space, identity);
 }
 
 /** Aus einem Eintrag die Wire-Zeile bauen. */

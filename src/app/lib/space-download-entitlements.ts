@@ -70,6 +70,7 @@ import {
   type SpaceIndexDownloadRecord,
 } from "@/app/lib/space-cloud-index-sync";
 import { placeLocal, readLocal, type LocalKey, type LocalPlacement, localKey } from "@/app/lib/local-store";
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 /**
  * Der Eintrag aus dem Wolke-Index — direkt gelesen, NICHT über `space-downloads`.
@@ -615,7 +616,7 @@ export async function requestDownloadEntitlements(spaceId: string): Promise<void
   // Die Aussteller: der Gründer und die Verwalter-Geräte. Mehr braucht es nicht
   // — nur sie halten Eintrags-Schlüssel und dürfen unterschreiben.
   const targets = new Set<string>();
-  if (space.founderId !== me) targets.add(space.founderId);
+  if (!isFounderSender(space, me)) targets.add(space.founderId); // 3510ab: sendSpaceSync reaches its siblings (1221)
   for (const id of listIssuerDevices(spaceId)) if (id !== me) targets.add(id);
   for (const target of targets) sendSpaceSync(target, message).catch(() => {});
 }

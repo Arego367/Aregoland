@@ -23,7 +23,7 @@ const ok = (cond, label) => {
   else { console.error(`  XX  ${label}`); failed++; }
 };
 
-const names = ["linkHandlers", "markRelay", "linkReachable", "receiveFrame", "onPeerPresent"];
+const names = ["linkHandlers", "markRelay", "linkReachable", "receiveFrame", "onPeerPresent", "setPresent"];
 const cuts = Object.fromEntries(names.map((n) => [n, cut(MESH, n)]));
 ok(names.every((n) => !!cuts[n].node), `stage: ${names.join(", ")} are cut out`);
 

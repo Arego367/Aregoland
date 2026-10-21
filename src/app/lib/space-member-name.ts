@@ -28,6 +28,7 @@ import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domai
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { writeLocal } from '@/app/lib/local-store';
 import { wireName, type ShareableName } from '@/app/lib/shareable-name';
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
 const MAX_NAME_LENGTH = 200;
@@ -114,7 +115,8 @@ export function publishSpaceMemberName(spaceId: string): PublishNameResult {
   const at = new Date().toISOString();
   if (!applyName(spaceId, myId, name, at)) return nothing;
   const founderId = space.founderId;
-  if (!founderId || founderId === myId) return { stamped: true, announcedTo: null };
+  // 3510ab: any founder device only stamps (sendSpaceSync fans out to the founder's siblings, 1221).
+  if (!founderId || isFounderSender(space, myId)) return { stamped: true, announcedTo: null };
   const message: SpaceMemberNameMessage = { kind: 'space-member-name', space_id: spaceId, device_id: myId, display_name: name, name_at: at };
   const sent = sendSpaceSync(founderId, message)
     .then((res) => res.ok === true)

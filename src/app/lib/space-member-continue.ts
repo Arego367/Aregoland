@@ -53,6 +53,7 @@ import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundl
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
 import { signData } from '@/app/auth/crypto';
+import { actsForFounder, isFounderDevice, isFounderSender } from "@/app/lib/founder-acting";
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -316,7 +317,8 @@ export async function startSpaceContinuation(spaceId: string, toIdentityId: stri
   const from = hausIdentity(spaceId);
   const to = ownIdentityOf(toIdentityId);
   if (!space || !from || !to || from.deviceId === to.deviceId) return 'not-possible';
-  if (!space.founderId || space.founderId === from.deviceId) return 'not-possible';
+  // 3510ab: a founder device (any of them) moves as founder, not as member.
+  if (!space.founderId || isFounderSender(space, from.deviceId)) return 'not-possible';
   if (!(space.members ?? []).some((m) => m.deviceId === from.deviceId)) return 'not-possible';
   if (pendingContinuationOf(spaceId) && !pendingContinuationOf(spaceId)?.refused) return 'waiting';
   // The old identity may ask for its own blocks (it is their subject).
@@ -412,7 +414,8 @@ export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMes
 async function applyContinuationOnce(msg: SpaceMemberContinueMessage): Promise<ApplyContinueResult> {
   const space = readRawSpaces().find((s) => s?.id === msg.space_id);
   const me = hausIdentity(msg.space_id);
-  if (!space || !me || space.founderId !== me.deviceId) return 'ignored';
+  // 3510ab: the founder device that acts right now applies it — one of them, not each.
+  if (!space || !me || !actsForFounder(space, me)) return 'ignored';
   const oldId = msg.old.device_id, newId = msg.next.device_id;
   if (wasApplied(msg)) {
     await answer(msg, 'done');
@@ -456,7 +459,7 @@ async function applyContinuationOnce(msg: SpaceMemberContinueMessage): Promise<A
   // a post, another member's change). The re-key is pure, so it is made again
   // on the current state; the grant goes on only if the roles are the same.
   const latest = readRawSpaces().find((s) => s?.id === msg.space_id);
-  if (!latest || latest.founderId !== me.deviceId) return 'ignored';
+  if (!latest || !isFounderDevice(latest, me)) return 'ignored';
   const current = continueMemberInSpace(latest, oldId, newId, { displayName: name || undefined, alId, at });
   if (!current) return 'ignored';
   next = current;

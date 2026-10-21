@@ -29,6 +29,48 @@
  */
 import { loadIdentity, getOwnDeviceOrder, MAIN_DEVICE_CHANGED_EVENT, type UserIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds, getDeviceSync, OWN_DEVICES_PRESENT_EVENT } from "@/app/lib/device-sync";
+import { memberDeviceIds, memberHasDevice, type MemberDeviceRef } from "@/app/lib/spaces-domain";
+
+/** The part of a house these questions read. */
+export interface FounderSpaceRef {
+  founderId?: string | null;
+  members?: readonly MemberDeviceRef[];
+}
+
+/** The founder's member entry — under the founder device's id. */
+function founderEntry(space: FounderSpaceRef | null | undefined): MemberDeviceRef | undefined {
+  const founderId = space?.founderId;
+  return founderId ? space?.members?.find((m) => m.deviceId === founderId) : undefined;
+}
+
+/**
+ * 3510ab: every device of the founder the house knows — the founder device
+ * first, then its siblings from the member entry. For the few paths that
+ * address „the founder" over a line of their own instead of `sendSpaceSync`
+ * (which fans out to siblings itself, 1221): they address each of these, so
+ * the one that is on gets it.
+ */
+export function founderDeviceIds(space: FounderSpaceRef | null | undefined): string[] {
+  const founderId = space?.founderId;
+  if (!founderId) return [];
+  const entry = founderEntry(space);
+  return entry ? memberDeviceIds(entry) : [founderId];
+}
+
+/**
+ * 3510ab — the receiving side: did this come from the founder? The founder
+ * device itself or one of the siblings in the founder's member entry
+ * (`memberDevices`, the account-signed device proof checked on the way in,
+ * 1221). Every check that accepted only `founderId` reads this now, so a
+ * founder duty done on the second device counts for the members.
+ */
+export function isFounderSender(space: FounderSpaceRef | null | undefined, senderId: string | null | undefined): boolean {
+  const founderId = space?.founderId;
+  if (!founderId || !senderId) return false;
+  if (senderId === founderId) return true;
+  const entry = founderEntry(space);
+  return !!entry && memberHasDevice(entry, senderId);
+}
 
 /** Fires when the acting device may have changed (presence or election). */
 export const FOUNDER_ACTING_EVENTS = [OWN_DEVICES_PRESENT_EVENT, MAIN_DEVICE_CHANGED_EVENT] as const;
@@ -46,18 +88,20 @@ export function actingDeviceOf(order: readonly string[], me: string, present: Re
 
 /** Is this device one of the founder's (the founder device or an account sibling)? */
 export function isFounderDevice(
-  space: { founderId?: string | null } | null | undefined,
+  space: FounderSpaceRef | null | undefined,
   identity: Pick<UserIdentity, "deviceId"> | null = loadIdentity(),
   siblings: readonly string[] = loadOwnLinkedDeviceIds(),
 ): boolean {
   const founderId = space?.founderId;
   if (!founderId || !identity?.deviceId) return false;
-  return founderId === identity.deviceId || siblings.includes(founderId);
+  // 3510ab: or this device stands in the founder's member entry — the house's
+  // own word, there before this device's registry list is fetched.
+  return founderId === identity.deviceId || siblings.includes(founderId) || isFounderSender(space, identity.deviceId);
 }
 
 /** Does this device do the founder's automatic duties for this house right now? */
 export function actsForFounder(
-  space: { founderId?: string | null } | null | undefined,
+  space: FounderSpaceRef | null | undefined,
   identity: Pick<UserIdentity, "deviceId" | "isMainDevice"> | null = loadIdentity(),
   opts: { siblings?: readonly string[]; order?: readonly string[]; present?: readonly string[] } = {},
 ): boolean {

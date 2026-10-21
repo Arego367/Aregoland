@@ -51,6 +51,7 @@ import { createSpaceRemoval, removerHoldsRightLocally } from '@/app/lib/space-re
 import { broadcastSpaceRemoval } from '@/app/lib/space-removal-sync';
 import { createSpaceLeave, leaveIsCurrent, leaveTargets, verifySpaceLeave, type SpaceLeave } from '@/app/lib/space-leave';
 import { noteOwnHouseLeft } from '@/app/lib/own-house-mirror';
+import { isFounderDevice } from "@/app/lib/founder-acting";
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -401,7 +402,7 @@ async function afterLeaveApplied(
   me: NonNullable<ReturnType<typeof hausIdentity>>,
   myRow: SpaceMember | null,
 ): Promise<void> {
-  const myRole = updated.founderId === me.deviceId ? 'founder' : (myRow?.role ?? 'guest');
+  const myRole = isFounderDevice(updated, me) ? 'founder' : (myRow?.role ?? 'guest'); // 3510ab: any founder device
   try {
     const { SpaceVersionStore } = await import('@/app/lib/gossip');
     SpaceVersionStore.increment(updated.id, me.deviceId, myRole);
@@ -425,7 +426,7 @@ async function afterLeaveApplied(
       });
     }
   } catch (err) { console.warn('[space-leave] removal notice not sent', err); }
-  if (updated.founderId === me.deviceId) {
+  if (isFounderDevice(updated, me)) { // 3510ab: publishFounderAcls lets only the acting one through
     try {
       const { publishFounderAcls } = await import('@/app/lib/space-acl');
       await publishFounderAcls(updated, me);

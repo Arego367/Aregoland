@@ -62,6 +62,7 @@ import {
   folderKeyForwardAllowed,
   publishFolderSharePoliciesForSpace,
 } from '@/app/lib/space-cloud-folder-share-policy';
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Ordner-Schlüssel gecacht wurde —
  *  die offene Wolke-Ansicht liest dann neu (verschlüsselte Namen erscheinen). */
@@ -149,7 +150,7 @@ export function isFolderKeyAuthority(spaceId: string, deviceId: string): boolean
   if (!spaceId || !deviceId) return false;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return false;
-  if (space.founderId && space.founderId === deviceId) return true;
+  if (isFounderSender(space, deviceId)) return true; // 3510ab: any founder device
   const member = (space.members ?? []).find((m) => memberHasDevice(m, deviceId));
   if (!member) return false;
   if (space.founderId && memberHasDevice(member, space.founderId)) return true;

@@ -48,6 +48,7 @@ import { SPACES_KEY, memberHasDevice, type Space, type SpaceMember } from '@/app
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { adoptRosterAlIdsIntoContacts } from '@/app/lib/space-roster-contact-al-id';
 import { writeLocal } from "@/app/lib/local-store";
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 /** Toleranz für Uhren-Versatz beim Kappen eines Zukunfts-Stempels. Spiegelt
  * `CLOCK_SKEW_TOLERANCE_MS` in `spaces-domain.ts`. */
@@ -263,7 +264,8 @@ export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
   if (!applyAlId(spaceId, myId, myAlId, alIdAt)) return nothing;
 
   const founderId = space.founderId;
-  if (!founderId || founderId === myId) return { stamped: true, announcedTo: null };
+  // 3510ab: any founder device only stamps (sendSpaceSync fans out to the founder's siblings, 1221).
+  if (!founderId || isFounderSender(space, myId)) return { stamped: true, announcedTo: null };
   const message: SpaceMemberAlIdMessage = {
     kind: 'space-member-al-id',
     space_id: spaceId,

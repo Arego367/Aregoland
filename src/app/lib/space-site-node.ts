@@ -23,6 +23,7 @@ import { localKeyFamily, readLocalList, writeLocalList } from "@/app/lib/local-s
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 import { listSpaceNodes } from "@/app/lib/space-nodes";
 import { postToNode } from "@/app/lib/space-wishes-node";
 import { wishNodeRoster } from "@/app/lib/space-wishes";
@@ -49,7 +50,8 @@ export function noteSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>
 function founderOf(spaceId: string): { space: Space; deviceId: string } | null {
   const space = loadSpaces().find((s) => s.id === spaceId);
   const me = hausIdentity(spaceId);
-  if (!space || !me || space.founderId !== me.deviceId) return null;
+  // 3510ab: any device of the founder (the server stamps `from_founder` by account).
+  if (!space || !me || !isFounderDevice(space, me)) return null;
   return { space, deviceId: me.deviceId };
 }
 

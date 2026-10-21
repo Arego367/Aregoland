@@ -36,6 +36,7 @@ import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { memberHasDevice, memberRoleList, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { writeLocal, placeLocal, readLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -690,7 +691,7 @@ export function createAllowed(spaceId: string, userId: string): boolean {
   if (isChildAccount()) return false;
   const space = loadSpace(spaceId);
   if (!space) return false;
-  if (space.founderId === userId) return true;
+  if (isFounderSender(space, userId)) return true; // 3510ab: any founder device
   const me = (space.members ?? []).find(m => memberHasDevice(m, userId));
   if (!me) return false;
   const roles = memberRoleList(me as Parameters<typeof memberRoleList>[0]);

@@ -26,6 +26,7 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
 import type { TFunction } from "@/i18n/lookup";
 
@@ -194,10 +195,10 @@ export function siteBlockBrauchtInhalt(blockId: SiteBlockId): boolean {
   return Object.keys(SITE_LIMITS[blockId]?.felder ?? {}).length > 0;
 }
 
-/** Bin ich der eingetragene Gründer dieses Hauses? */
+/** Bin ich ein Gerät des eingetragenen Gründers dieses Hauses? (3510ab: jedes, nicht nur das eine.) */
 function amFounder(spaceId: string, identity: UserIdentity): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  return !!space && space.founderId === identity.deviceId;
+  return isFounderDevice(space, identity);
 }
 
 /**

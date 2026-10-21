@@ -12,7 +12,7 @@
 // Run: `npx tsx tests/founder-acting.smoke.mjs`.
 
 import { ownDeviceOrder } from '../src/app/auth/identity.ts';
-import { actingDeviceOf, isFounderDevice, actsForFounder } from '../src/app/lib/founder-acting.ts';
+import { actingDeviceOf, isFounderDevice, actsForFounder, isFounderSender, founderDeviceIds } from '../src/app/lib/founder-acting.ts';
 
 let ok = 0, fail = 0;
 function expect(cond, label) {
@@ -59,6 +59,23 @@ expect(actsForFounder(space, { deviceId: 'AC-A', isMainDevice: true }, { sibling
   'no order known: the main-device flag decides (yes) …');
 expect(!actsForFounder(space, { deviceId: 'AC-B', isMainDevice: false }, { siblings: ['AC-A'], order: [], present: [] }),
   '… (no)');
+
+console.log('\n── 3510ab: the receiving side ──');
+const house = {
+  founderId: 'AC-A',
+  members: [
+    { deviceId: 'AC-A', memberDevices: { devices: [{ deviceId: 'AC-B' }, { deviceId: 'AC-C' }] } },
+    { deviceId: 'AC-M', memberDevices: { devices: [{ deviceId: 'AC-M2' }] } },
+  ],
+};
+expect(isFounderSender(house, 'AC-A') && isFounderSender(house, 'AC-B') && isFounderSender(house, 'AC-C'),
+  'from the founder: the founder device and every sibling in its member entry');
+expect(!isFounderSender(house, 'AC-M') && !isFounderSender(house, 'AC-M2') && !isFounderSender(house, 'AC-X'),
+  'not from the founder: a member, a member\'s sibling, a stranger');
+expect(!isFounderSender({ founderId: 'AC-A', members: [] }, 'AC-B'), 'without the founder\'s entry only the founder device itself counts');
+expect(JSON.stringify(founderDeviceIds(house)) === JSON.stringify(['AC-A', 'AC-B', 'AC-C']), 'the founder\'s devices, founder device first');
+expect(JSON.stringify(founderDeviceIds({ founderId: 'AC-A' })) === JSON.stringify(['AC-A']), '… only the founder device when the house lists no entry');
+expect(isFounderDevice(house, { deviceId: 'AC-C' }, []), 'a sibling named in the founder entry is a founder device before its own registry list arrived');
 
 console.log(`\n${ok} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

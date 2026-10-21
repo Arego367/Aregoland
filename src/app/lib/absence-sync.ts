@@ -47,6 +47,7 @@ import {
   replaceAbsencesForSpace,
   notifyAbsenceChanged,
 } from "@/app/lib/member-absence";
+import { actsForFounder, founderDeviceIds, isFounderDevice, isFounderSender } from "@/app/lib/founder-acting";
 
 export { subscribeAbsenceChanged, notifyAbsenceChanged } from "@/app/lib/member-absence";
 
@@ -118,8 +119,9 @@ export async function distributeAbsenceState(spaceId: string): Promise<void> {
   const space = loadSpace(spaceId);
   const identity = hausIdentity(spaceId); // 3301 (H5c): as the identity this Haus knows
   if (!space || !identity) return;
-  // Nur der Gründer ist autoritativ und verteilt.
-  if (space.founderId !== identity.deviceId) return;
+  // Nur der Gründer ist autoritativ und verteilt — 3510ab: das Gründer-Gerät,
+  // das gerade handelt (`actsForFounder`), nicht jedes.
+  if (!actsForFounder(space, identity)) return;
   const all = relevantAbsences(spaceId);
   // Empfänger sind ALLE Mitglieder inkl. des Gründers selbst: der Relay liefert
   // an alle verknüpften Geräte einer ID, so konvergieren auch die weiteren
@@ -148,7 +150,12 @@ export async function requestAbsenceSyncFrom(
   requesterId: string,
 ): Promise<void> {
   if (!founderId || founderId === requesterId) return;
-  relayAbsence(requesterId, founderId, { kind: "request_sync", spaceId, requesterId });
+  // 3510ab: to every founder device the house knows — the one that is on
+  // answers; a founder's second device asks the others too (not itself).
+  const space = loadSpace(spaceId);
+  for (const target of space ? founderDeviceIds(space) : [founderId]) {
+    if (target !== requesterId) relayAbsence(requesterId, target, { kind: "request_sync", spaceId, requesterId });
+  }
 }
 
 // ── Mitglieds-Aktionen (aus der UI gerufen) ──
@@ -167,10 +174,13 @@ export async function reportAbsence(
   const space = loadSpace(record.spaceId);
   const identity = hausIdentity(record.spaceId); // 3301 (H5c)
   if (!space || !identity) return full;
-  if (space.founderId === identity.deviceId) {
+  if (actsForFounder(space, identity)) {
     await distributeAbsenceState(record.spaceId);
   } else {
-    relayAbsence(identity.deviceId, space.founderId, { kind: "report", spaceId: record.spaceId, absence: full });
+    // 3510ab: to every founder device (but this one) — the acting one distributes.
+    for (const target of founderDeviceIds(space)) {
+      if (target !== identity.deviceId) relayAbsence(identity.deviceId, target, { kind: "report", spaceId: record.spaceId, absence: full });
+    }
   }
   return full;
 }
@@ -181,15 +191,19 @@ export async function withdrawAbsence(spaceId: string, absenceId: string): Promi
   const space = loadSpace(spaceId);
   const identity = hausIdentity(spaceId); // 3301 (H5c)
   if (!space || !identity) return;
-  if (space.founderId === identity.deviceId) {
+  if (actsForFounder(space, identity)) {
     await distributeAbsenceState(spaceId);
   } else if (existing) {
-    relayAbsence(identity.deviceId, space.founderId, {
-      kind: "withdraw",
-      spaceId,
-      absenceId,
-      reportedBy: existing.reportedBy,
-    });
+    // 3510ab: to every founder device (but this one), as the report.
+    for (const target of founderDeviceIds(space)) {
+      if (target === identity.deviceId) continue;
+      relayAbsence(identity.deviceId, target, {
+        kind: "withdraw",
+        spaceId,
+        absenceId,
+        reportedBy: existing.reportedBy,
+      });
+    }
   }
 }
 
@@ -243,16 +257,17 @@ export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIden
   // Mitglied-Seite: autoritativen Stand des Hauses übernehmen.
   if (msg.kind === "sync") {
     const space = loadSpace(msg.spaceId);
-    // Nur vom echten Gründer des Hauses akzeptieren (kein Fremd-Overwrite).
-    if (space && space.founderId !== msg.senderId) return;
+    // Nur vom echten Gründer des Hauses akzeptieren (kein Fremd-Overwrite) —
+    // 3510ab: von jedem seiner Geräte.
+    if (space && !isFounderSender(space, msg.senderId)) return;
     replaceAbsencesForSpace(msg.spaceId, msg.absences ?? []);
     return;
   }
 
-  // Alle übrigen Aktionen verarbeite ich nur, wenn ich der autoritative Gründer
-  // des betroffenen Hauses bin.
+  // Alle übrigen Aktionen verarbeite ich nur, wenn ich ein Gerät des
+  // Gründers bin (3510ab: jedes nimmt sie an; verteilen tut das handelnde).
   const space = loadSpace(msg.spaceId);
-  if (!space || space.founderId !== myId) return;
+  if (!space || !isFounderDevice(space, { deviceId: myId })) return;
 
   if (msg.kind === "request_sync") {
     if (!isMember(space, msg.requesterId)) return;

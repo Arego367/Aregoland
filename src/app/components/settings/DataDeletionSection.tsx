@@ -56,6 +56,7 @@ import SectionTile from "../SectionTile";
 import ActionRow from "../ActionRow";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
+import { isFounderDevice } from "@/app/lib/founder-acting";
 
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -157,7 +158,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
     try {
       const me = loadIdentity();
       if (!me?.deviceId) return false;
-      return loadSpaces().some((sp) => sp.founderId === me.deviceId);
+      return loadSpaces().some((sp) => isFounderDevice(sp, me)); // 3510ab: on any founder device
     } catch {
       return false;
     }

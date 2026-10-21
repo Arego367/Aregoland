@@ -144,10 +144,18 @@ const CLOCK_SKEW_MS = 60_000;
  */
 export async function verifyDelegationGrant(
   grant: DelegationGrant | null | undefined,
-  expectedFounderId: string | null | undefined,
+  /**
+   * The founder this device knows for the house — its id, or (3510ab) a check
+   * that takes any device of the founder (`isFounderSender`): a grant issued
+   * on the founder's second device carries that device's id and key.
+   */
+  expectedFounder: string | null | undefined | ((deviceId: string) => boolean),
 ): Promise<boolean> {
-  if (!grant || grant.v !== 1 || !expectedFounderId) return false;
-  if (grant.founder_id !== expectedFounderId) return false;
+  if (!grant || grant.v !== 1 || !expectedFounder) return false;
+  const founderFits = typeof expectedFounder === 'function'
+    ? expectedFounder(grant.founder_id)
+    : grant.founder_id === expectedFounder;
+  if (!founderFits) return false;
   if (!Array.isArray(grant.capabilities)) return false;
   if (typeof grant.signature !== 'string' || !grant.signature) return false;
   if (!(await isKeySelfCertifying(grant.founder_id, grant.founder_public_key_jwk))) return false;

@@ -20,6 +20,7 @@
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { isGrantUsable, verifyDelegationGrant } from '@/app/lib/space-cloud-delegation';
 import { loadSpaces } from '@/app/lib/spaces-domain';
+import { isFounderSender } from "@/app/lib/founder-acting";
 
 const DB_NAME = 'aregoland-space-cloud-delegations';
 const DB_VERSION = 1;
@@ -127,6 +128,7 @@ export async function loadUsableDelegation(
 ): Promise<DelegationGrant | null> {
   const grant = await loadDelegation(spaceId, myDeviceId);
   if (!grant || !isGrantUsable(grant, spaceId, myDeviceId, requiredCap, now)) return null;
-  const founderId = loadSpaces().find((s) => s.id === spaceId)?.founderId;
-  return (await verifyDelegationGrant(grant, founderId)) ? grant : null;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  // 3510ab: issued by any device of the founder.
+  return (await verifyDelegationGrant(grant, space ? (id) => isFounderSender(space, id) : null)) ? grant : null;
 }

@@ -11,6 +11,7 @@
  */
 
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { actsForFounder } from "@/app/lib/founder-acting";
 import { publishSpaceChannelAcl } from '@/app/lib/spaces-api';
 import {
   computeRestrictedChannelAcls, computeCallAcl, computeCallModeratorAcl, computeModerateAcl,
@@ -34,9 +35,13 @@ export function founderAclsOf(space: Space) {
   ];
 }
 
-/** Publish them now, as the founder's main device of this Haus. `false` = not taken. */
+/**
+ * Publish them now, as the device that acts for the founder (3510ab: any
+ * founder device, one at a time — `actsForFounder`; before, only the founder's
+ * main device). `false` = not taken.
+ */
 export async function publishFounderAcls(space: Space, identity: UserIdentity): Promise<boolean> {
-  if (!identity.isMainDevice || space.founderId !== identity.deviceId) return false;
+  if (!actsForFounder(space, identity)) return false;
   try {
     const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     return await publishSpaceChannelAcl(space.id, identity.deviceId, founderAclsOf(space), Date.now(), auth);

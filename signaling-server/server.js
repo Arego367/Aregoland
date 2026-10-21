@@ -15079,9 +15079,13 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
     );
   }
 
-  // Wenn Gründer online → sofort per WebSocket benachrichtigen
-  const founderSockets = onlineUsers.get(gruenderId);
-  if (!founderSockets) return;
+  // Wenn Gründer online → sofort per WebSocket benachrichtigen.
+  // 3510ab: every device of the addressee's account — the founder's second
+  // phone shows the card while the first is off, and answers it (3510aa).
+  const adressaten = (() => {
+    try { return collectPermittedAccountDeviceIds(String(gruenderId)).map(String); } catch { return [String(gruenderId)]; }
+  })();
+  if (!adressaten.some((id) => onlineUsers.get(id))) return;
   const notify = JSON.stringify({
     type: 'join_request', user_id: userId, user_name: '', space_id: spaceId,
     ...(sealed ? { sealed } : {}),
@@ -15092,7 +15096,7 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
   // 2945l: the server's own voice (`attest`), only to proven sessions. The
   // client takes `join_request` as `server-attested` — a frame a stranger
   // relays into `inbox:<founder>` carries no `srv` and is dropped there.
-  sendToProvenSessions(gruenderId, notify, { attest: true });
+  for (const id of adressaten) sendToProvenSessions(id, notify, { attest: true });
 }
 
 // 3382af: The role an invite code was laid for, when it is a live code of
