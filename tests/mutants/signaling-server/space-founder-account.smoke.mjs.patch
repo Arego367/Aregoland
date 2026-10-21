@@ -1,9 +1,9 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -5958,10 +5958,7 @@
- // acting device (the upserts keep it).
- function gleichesGruenderKonto(storedFounder, deviceId) {
-   if (!storedFounder || !deviceId) return false;
+@@ -6056,10 +6056,7 @@
+         && listLinkedIdentities(carried).some((l) => String(l.device_id) === String(deviceId) && !l.is_separated);
+     } catch { return false; }
+   }
 -  if (String(deviceId) === String(storedFounder)) return true;
 -  try {
 -    return collectPermittedAccountDeviceIds(String(deviceId)).some(id => String(id) === String(storedFounder));
