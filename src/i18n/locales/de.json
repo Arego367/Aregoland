@@ -8946,6 +8946,42 @@
             "read": "Probe lesen"
           }
         },
+        "hardware-key": {
+          "title": "Hardware-Schlüssel der Testwelt",
+          "steps": {
+            "offered": "Hülle bietet eigenen Schlüsselbereich",
+            "make": "Probeschlüssel anlegen",
+            "sign": "Unterschreiben und prüfen"
+          }
+        },
+        "no-directory": {
+          "title": "Kein öffentliches Personenverzeichnis",
+          "steps": {
+            "bare": "Verzeichnis-Adresse ist zu",
+            "search": "Suche ist zu"
+          }
+        },
+        "request-switch": {
+          "title": "Schalter „Anfragen erlauben“",
+          "steps": {
+            "read": "Stellung vom Server lesen",
+            "gate": "Server prüft die Stufe"
+          }
+        },
+        "child-anchor-gate": {
+          "title": "Kontoschlüssel eines Kindes nur für Verwalter",
+          "steps": {
+            "partners": "Fremde Konten bestimmen",
+            "refused": "Server gibt nichts heraus"
+          }
+        },
+        "young-join": {
+          "title": "Haus-Beitritt unter 12 nur über Verwalter",
+          "steps": {
+            "level": "Eigene Stufe lesen",
+            "refused": "Server lehnt eigene Anfrage ab"
+          }
+        },
         "account": {
           "title": "Konto auf diesem Gerät",
           "steps": {

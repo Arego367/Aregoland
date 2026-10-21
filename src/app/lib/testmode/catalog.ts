@@ -23,9 +23,13 @@ import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { getShellInfo, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
-import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
+import { signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
+import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { proofHeaders } from '@/app/lib/proof-headers';
+import { fetchChildAccountAnchor } from '@/app/lib/child-account-anchor';
+import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
-import { askAccountTruth } from '@/app/lib/account-truth';
+import { askAccountTruth, askChildStillLinked } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { extractSlug } from '@/public-root';
@@ -456,6 +460,153 @@ const hardwareKey: Scenario = {
   },
 };
 
+/** 2952mz: the account level as the server holds it (the gates below read that one, not the device's). */
+async function serverFsk(identity: UserIdentity): Promise<number> {
+  const t = await askAccountTruth(identity);
+  if (t.status !== 'ok') throw new Error(`der Server nennt die Stufe nicht (${t.status})`);
+  return t.fsk;
+}
+
+/**
+ * 2952mz (card 2.4.6): there is no public people directory — the server
+ * answers `/directory` with 404, for a search as for the bare address.
+ */
+const noDirectory: Scenario = {
+  id: 'connection.no-directory',
+  category: 'connection',
+  needs: [],
+  sections: ['2.4.6'],
+  steps: ['bare', 'search'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    for (const [step, path] of [['bare', '/directory'], ['search', '/directory/search?q=a']] as const) {
+      await ctx.step(step, async () => {
+        const res = await fetch(apiUrl(path), { cache: 'no-store', signal: ctx.signal });
+        if (res.status !== 404) throw new Error(`${path} antwortet HTTP ${res.status} statt 404`);
+      });
+    }
+  },
+};
+
+/**
+ * 2952mz (card 4.30): the switch „Anfragen erlauben" lives on the server. It
+ * reads back; below 12 the server refuses to switch it on (`fsk_zu_niedrig`),
+ * from 12 it takes the value it already holds — the switch is never changed.
+ */
+const requestSwitch: Scenario = {
+  id: 'connection.request-switch',
+  category: 'connection',
+  needs: [],
+  sections: ['4.30'],
+  steps: ['read', 'gate'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const accept = await ctx.step('read', async () => {
+      const timestamp = Date.now();
+      const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${timestamp}`);
+      const res = await fetch(apiUrl(`/contact-request-policy/${encodeURIComponent(identity.deviceId)}`), {
+        headers: proofHeaders({ signature, timestamp, publicKeyJwk: identity.publicKeyJwk }),
+        cache: 'no-store',
+        signal: ctx.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { accept?: unknown };
+      if (typeof data.accept !== 'boolean') throw new Error(`keine Schalterstellung in der Antwort (${JSON.stringify(data.accept ?? null)})`);
+      return data.accept;
+    });
+    await ctx.step('gate', async () => {
+      const young = (await serverFsk(identity)) < SELF_DETERMINATION_FSK;
+      // below 12 the switch is off, and „on" is what the server must refuse
+      const send = young ? true : accept;
+      const timestamp = Date.now();
+      const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${send ? 1 : 0}|${timestamp}`);
+      const res = await fetch(apiUrl('/contact-request-policy'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: identity.deviceId, accept: send, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
+        signal: ctx.signal,
+      });
+      const error = ((await res.json().catch(() => ({}))) as { error?: unknown }).error;
+      if (young) {
+        if (res.ok) throw new Error('unter 12 nahm der Server „Anfragen erlauben: an" an');
+        if (error !== 'fsk_zu_niedrig') throw new Error(`unter 12 abgelehnt, aber mit ${String(error ?? res.status)} statt fsk_zu_niedrig`);
+      } else if (!res.ok) {
+        throw new Error(`die eigene Stellung wurde nicht angenommen (${String(error ?? res.status)})`);
+      }
+    });
+  },
+};
+
+/**
+ * 2952mz (card 2.5.20): the child's account anchor — the key to replacing a
+ * child's phone — opens only for its guardian. Asked for every partner that is
+ * not this account's child, the server refuses; a partner that is this
+ * account's child is not asked (a read would stand in the child's history).
+ */
+const childAnchorGate: Scenario = {
+  id: 'connection.child-anchor-gate',
+  category: 'connection',
+  needs: ['partner'],
+  sections: ['2.5.20'],
+  steps: ['partners', 'refused'],
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const strangers = await ctx.step('partners', async () => {
+      const out: string[] = [];
+      for (const p of await partners()) {
+        const mine = await askChildStillLinked(identity, p.deviceId);
+        if (mine === null) throw new Error('der Server sagt nicht, welche Kinder dieses Konto hat');
+        if (!mine) out.push(p.deviceId);
+      }
+      return out;
+    });
+    await ctx.step('refused', async () => {
+      for (const id of strangers) {
+        const r = await fetchChildAccountAnchor(id);
+        if (r.ok) throw new Error('der Kontoschlüssel eines fremden Kontos wurde herausgegeben');
+        if (r.errorCode === 'network' || r.errorCode === 'no_identity') throw new Error(`keine Antwort (${r.errorCode})`);
+      }
+    });
+  },
+};
+
+/**
+ * 2952mz (card 6.91): below 12 there is no own way into a house — the server
+ * refuses the join request itself (`join_needs_guardian` with a confirmed
+ * guardian, else `join_no_guardian`), and nothing is laid. Asked for a house
+ * the server never heard of, so no founder is woken. From 12 there is nothing
+ * to check here (the request would be a real one).
+ */
+const youngJoin: Scenario = {
+  id: 'connection.young-join',
+  category: 'connection',
+  needs: [],
+  sections: ['6.91'],
+  steps: ['level', 'refused'],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const fsk = await ctx.step('level', () => serverFsk(identity));
+    if (fsk >= SELF_DETERMINATION_FSK) return;
+    await ctx.step('refused', async () => {
+      const spaceId = `testlauf-${newNonce()}`;
+      const timestamp = Date.now();
+      const signature = await signData(getSigningKey(identity), `join-request|${identity.deviceId}|${spaceId}|${identity.deviceId}|${timestamp}`);
+      const res = await fetch(apiUrl('/join-request'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: identity.deviceId, space_id: spaceId, gruender_id: identity.deviceId, user_name: '', signature, timestamp, user_public_key_jwk: identity.publicKeyJwk }),
+        signal: ctx.signal,
+      });
+      const error = ((await res.json().catch(() => ({}))) as { error?: unknown }).error;
+      if (res.ok) throw new Error(`unter 12 (Stufe ${fsk}) nahm der Server eine eigene Beitrittsanfrage an`);
+      if (error !== 'join_needs_guardian' && error !== 'join_no_guardian') throw new Error(`abgelehnt, aber mit ${String(error ?? res.status)}`);
+    });
+  },
+};
+
 /**
  * 3304: the EUDI round trip against the federal sandbox runs on dev (card
  * 2.4.13c). The test world is dev, so its server must say the lever is on and
@@ -613,6 +764,10 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   rootHouse,
   nativeStore,
   hardwareKey,
+  noDirectory,
+  requestSwitch,
+  childAnchorGate,
+  youngJoin,
   eudiSandbox,
   contacts,
   chatText,
