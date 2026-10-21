@@ -12469,7 +12469,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const parent = getRoomAncestors(allRooms, openRoom.id)
                           .find(a => canAccessRoom(allRooms, a, myDeviceId, selectedSpace.members)) ?? null;
                         setOpenRoom(parent);
-                      }} aria-label={t('common.back')} className="p-1.5 text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                      }} aria-label={t('common.back')} data-device-back className="p-1.5 text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                         <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
                       </button>
                       <Layers size={16} className="text-icon-violet" aria-hidden="true" />
