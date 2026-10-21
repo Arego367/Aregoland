@@ -16,6 +16,8 @@
 //   2. no key login, no systemd-creds: SSH left alone with the reason, the
 //      identity stays plain and the installer says so
 //   3. Docker on the server: the firewall is left to Docker, said so
+//   3b. (3510bt) a key only for ANOTHER user than the installing one: SSH is
+//      left as it was; the installing user's own key: locked down
 //   4. a bundle that does not match its published checksum: exit 1, nothing
 //      unpacked
 //   5. a second run on an installed node: no new pairing, the seal unchanged
@@ -50,7 +52,7 @@ try {
     if (found) symlinkSync(found, path.join(realbin, tool));
   }
 
-  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null }) {
+  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null }) {
     const dir = path.join(work, name);
     mkdirSync(dir, { recursive: true });
     const R = root ?? path.join(dir, "root");
@@ -58,8 +60,9 @@ try {
     const log = path.join(dir, "calls.log");
     if (!existsSync(log)) writeFileSync(log, "");
     if (keyLogin) {
-      mkdirSync(path.join(R, "root/.ssh"), { recursive: true });
-      writeFileSync(path.join(R, "root/.ssh/authorized_keys"), "ssh-ed25519 AAAAC3Nza test@pc\n");
+      const home = keysFor ? `home/${keysFor}` : "root";
+      mkdirSync(path.join(R, home, ".ssh"), { recursive: true });
+      writeFileSync(path.join(R, home, ".ssh/authorized_keys"), "ssh-ed25519 AAAAC3Nza test@pc\n");
     }
     const files = path.join(dir, "files");
     mkdirSync(files, { recursive: true });
@@ -111,7 +114,7 @@ exit 0`);
 
     const res = spawnSync(path.join(realbin, "bash"), [path.join(repo, "daemon/install.sh")], {
       encoding: "utf8",
-      env: { PATH: `${stubs}:${realbin}`, AREGOLAND_INSTALL_ROOT: R, AREGOLAND_NODE_BASE_URL: "https://test.invalid/knoten", HOME: dir },
+      env: { PATH: `${stubs}:${realbin}`, AREGOLAND_INSTALL_ROOT: R, AREGOLAND_NODE_BASE_URL: "https://test.invalid/knoten", HOME: dir, ...(sudoUser ? { SUDO_USER: sudoUser } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     return { R, res, out: res.stdout + res.stderr, calls: readFileSync(log, "utf8") };
@@ -144,6 +147,14 @@ exit 0`);
   console.log("3. Docker on the server");
   const c = run({ name: "docker", docker: true });
   ok(c.res.status === 0 && !existsSync(path.join(c.R, "etc/aregoland-node/firewall.nft")) && c.out.includes("Docker verwaltet die Firewall selbst"), "firewall left to Docker, said so");
+
+  console.log("3b. keys only for another user (3510bt)");
+  const k1 = run({ name: "otherkey", keysFor: "anna" });
+  ok(k1.res.status === 0 && !existsSync(path.join(k1.R, "etc/ssh/sshd_config.d/10-aregoland-node.conf")) && k1.out.includes("Für root ist keine Schlüssel-Anmeldung"),
+    "root installs, only anna has a key: password login stays, and why");
+  const k2 = run({ name: "sudokey", keysFor: "anna", sudoUser: "anna" });
+  ok(k2.res.status === 0 && /PasswordAuthentication no/.test(read(path.join(k2.R, "etc/ssh/sshd_config.d/10-aregoland-node.conf"))),
+    "anna installs with sudo and has a key: password login off");
 
   console.log("4. a bundle that does not match");
   const d = run({ name: "badsha", badSha: true });

@@ -171,12 +171,20 @@ mkdir -p "$DATADIR" "$CONFDIR" "$UNIT_DIR"
 chmod 600 "$ENV_FILE"
 
 # ── 3a. SSH ohne Passwort — nur mit vorhandener Schlüssel-Anmeldung ──────────
+# 3510bt: the key must belong to the account that is installing — the one
+# behind sudo, or root when run directly. A key of ANOTHER user does not help
+# whoever runs this: with password login off, they would be locked out.
+INSTALL_USER="${SUDO_USER:-root}"
 has_key_login() {
-  local f
-  for f in "$R"/root/.ssh/authorized_keys "$R"/home/*/.ssh/authorized_keys; do
-    [[ -s "$f" ]] && grep -qE '^(ssh-|ecdsa-|sk-)' "$f" && return 0
-  done
-  return 1
+  local home
+  if [[ "$INSTALL_USER" == "root" ]]; then
+    home="/root"
+  else
+    home="$(getent passwd "$INSTALL_USER" 2>/dev/null | cut -d: -f6)"
+    home="${home:-/home/$INSTALL_USER}"
+  fi
+  local f="$R$home/.ssh/authorized_keys"
+  [[ -s "$f" ]] && grep -qE '^(ssh-|ecdsa-|sk-)' "$f"
 }
 SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
 SSH_PORT="${SSH_PORT:-22}"
@@ -196,7 +204,7 @@ SSHD
     say "SSH: Einstellung nicht übernommen (sshd -t meldet einen Fehler) — Passwort-Anmeldung bleibt, wie sie war."
   fi
 else
-  say "SSH: Es ist keine Schlüssel-Anmeldung eingerichtet — die Passwort-Anmeldung bleibt AN,"
+  say "SSH: Für $INSTALL_USER ist keine Schlüssel-Anmeldung eingerichtet — die Passwort-Anmeldung bleibt AN,"
   say "     sonst sperrtest du dich aus. Richte einen SSH-Schlüssel ein und starte den Installer noch einmal."
 fi
 
