@@ -1,0 +1,10 @@
+--- a/src/app/lib/chat-back.ts
++++ b/src/app/lib/chat-back.ts
+@@ -27,6 +27,6 @@
+ 
+ /** The screen back leads to. A group chat never goes to Menschen — no group stands there. */
+ export function chatBackTarget(isGroup: boolean, origin: ChatOrigin | null): ChatOrigin {
+-  if (isGroup) return origin && origin !== "menschen" ? origin : "kreis";
++  if (isGroup) return origin ?? "menschen"; // mutant 3523: a group chat goes back to Menschen
+   return origin ?? "menschen";
+ }

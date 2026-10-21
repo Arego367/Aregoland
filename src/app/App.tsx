@@ -148,6 +148,7 @@ import {
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
 import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
+import { chatBackTarget, chatOriginOnOpen, type ChatOrigin } from "@/app/lib/chat-back";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -487,6 +488,8 @@ export default function App() {
   // Dieselbe Kennung, aber erst gesetzt, wenn die Rückkehr wirklich ansteht —
   // sonst stünde die Karte auch bei einem ganz normalen Gang in den Kreis offen.
   const [kreisInitialOpenGroupId, setKreisInitialOpenGroupId] = useState<string | null>(null);
+  // 3523: the screen the open chat came from — its back leads there (chat-back.ts).
+  const [chatOrigin, setChatOrigin] = useState<ChatOrigin | null>(null);
   // 0.1.107: Kochen's „In einer Gruppe anbieten" opens the group with the offer sheet.
   const [kreisFoodOffer, setKreisFoodOffer] = useState<OpenFoodOfferDetail | null>(null);
   useEffect(() => {
@@ -1778,6 +1781,7 @@ export default function App() {
     markMissedCallsSeen(chatId);
     setTotalUnread(getTotalUnread());
     setActiveChatData(data);
+    setChatOrigin((prev) => chatOriginOnOpen(currentScreen, prev));
     setCurrentScreen("chatConversation");
     // Verbindung sicherstellen
     if (data.roomId.includes(':')) {
@@ -1815,6 +1819,17 @@ export default function App() {
       return;
     }
     setCurrentScreen(returnTo);
+  };
+
+  /** 3523: back out of the chat — to where it was opened from (chat-back.ts). */
+  const leaveChat = () => {
+    if (!activeChatData) { setCurrentScreen("menschen"); return; }
+    let target = chatBackTarget(activeChatData.isGroup, chatOrigin);
+    if (target === "groupProfile" && !groupProfileData) target = chatBackTarget(activeChatData.isGroup, null);
+    if (!isTileReachable(target)) target = chatBackTarget(activeChatData.isGroup, null);
+    // A group chat returns to its own card in the circle, not a folded list.
+    if (target === "kreis" && activeChatData.isGroup) setKreisInitialOpenGroupId(currentGroupId(activeChatData.id));
+    setCurrentScreen(target);
   };
 
   const handleStartChat = (contact: import("@/app/types").Contact) => {
@@ -4651,7 +4666,7 @@ export default function App() {
                 groupId: activeChatData.id,
               }, onLateReason);
             }}
-            onBack={() => setCurrentScreen("menschen")}
+            onBack={leaveChat}
             onDeleteContact={(contactId) => {
               // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
               // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
