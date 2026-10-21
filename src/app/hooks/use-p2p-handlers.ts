@@ -65,6 +65,7 @@ import { storesChangedBy, isKreisNewsArea, KREIS_NEWS_KIDS } from "@/app/lib/kre
 import { noteAndAnnounceKreisNews } from "@/app/lib/kreis-news-notice";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
+import { noteChatRead } from "@/app/lib/chat-read-sync";
 import { loadContacts, updateContactDisplayName, updateContactAlId, clearContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
@@ -782,6 +783,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Zähler, Vorschau oder Meldung — das Nachsenden des Absenders bringt sie
       // wieder, und dann meldet sie sich einmal, als die Nachricht, die sie ist.
       if (filed.filed !== 'yes') return filed;
+      // 3495j: came into the open chat in front of the person — read here, so
+      // read on the other own devices too.
+      if (isOpen && chatId && appIsVisible()) noteChatRead(chatId);
 
       // 1155d: Offene Mini-Chats in der DayView-Bubble auf neue Diskussions-
       // Kommentare aufmerksam machen — sie reloaden dann ihre History.
@@ -3755,6 +3759,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           filed = receiptFromHistory(groupRoomId, msgId);
         }
         activeChatHandlerRef.current!(stored);
+        // 3495j: read in front of the person — read on the own devices too.
+        if (filed.filed === 'yes' && appIsVisible()) noteChatRead(groupRoomId);
       } else {
         const history = loadHistory(groupRoomId);
         // 664: Doppel-Bremse wie im 1:1-Pfad — seit der Gruppen-Nachsende-Queue
@@ -5357,7 +5363,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ab, bei dem die App aus dem eingefrorenen Hintergrund zurückkommt (Sockets
     // dann oft tot — ensureFreshConnection im Flush zieht sie hoch).
     const onBackOnline = () => flushAllPending('online');
-    const onVisible = () => { if (document.visibilityState === 'visible') flushAllPending('visible'); };
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      flushAllPending('visible');
+      // 3495j: back in front of an open chat — what came in meanwhile is read now.
+      const openChat = activeChatDataRef.current;
+      if (currentScreenRef.current === 'chatConversation' && openChat?.id) noteChatRead(openChat.id);
+    };
     listenEarly(window, 'online', onBackOnline, 'use-p2p-handlers');
     listenEarly(document, 'visibilitychange', onVisible, 'use-p2p-handlers');
 

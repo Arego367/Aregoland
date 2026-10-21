@@ -618,20 +618,25 @@ export async function sendSyncWakeup(
   signingKey: SigningKey,
   targetDeviceId: string,
   publicKeyJwk: JsonWebKey,
+  opts: { seen?: boolean } = {},
 ): Promise<void> {
   const now = Date.now();
-  const last = lastSyncWakeupByTarget.get(targetDeviceId) ?? 0;
+  // 3495j: the „seen" wake has its own throttle and slot — a sync wake a moment
+  // earlier must not swallow it, or the sibling's notice stays.
+  const slot = opts.seen ? `${targetDeviceId}|seen` : targetDeviceId;
+  const last = lastSyncWakeupByTarget.get(slot) ?? 0;
   if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
-  if (syncWakeupInFlight.has(targetDeviceId)) return;
+  if (syncWakeupInFlight.has(slot)) return;
   if (syncWakeupStalled.has(targetDeviceId) && appHidden()) return;
   syncWakeupStalled.delete(targetDeviceId);
-  lastSyncWakeupByTarget.set(targetDeviceId, now);
-  syncWakeupInFlight.add(targetDeviceId);
+  lastSyncWakeupByTarget.set(slot, now);
+  syncWakeupInFlight.add(slot);
   try {
     const sign = async () => {
       const stampedAt = Date.now();
       const timestamp = new Date(stampedAt).toISOString();
-      const dataToSign = pushSignedStringV2('push-sync-wakeup', [deviceId, targetDeviceId, timestamp]);
+      // 3495j: `seen` is signed as a fourth field — every honoured field is (2955).
+      const dataToSign = pushSignedStringV2('push-sync-wakeup', opts.seen ? [deviceId, targetDeviceId, timestamp, 'seen'] : [deviceId, targetDeviceId, timestamp]);
       return { stampedAt, timestamp, signature: await signData(signingKey, dataToSign) };
     };
     let signed = await sign();
@@ -651,6 +656,9 @@ export async function sendSyncWakeup(
         // Self-zertifizierender Public-Key (424l) — Weckruf greift auch, wenn der
         // WS gerade nicht steht (z.B. direkt beim App-Start).
         public_key_jwk: publicKeyJwk,
+        // 3495j: „read here, nothing unread any more" — the sibling's shell
+        // withdraws its message notices without a WebView.
+        ...(opts.seen ? { seen: true } : {}),
       }),
     });
     // 3471: an answer came back — whatever the frozen WebView held is out.
@@ -659,7 +667,7 @@ export async function sendSyncWakeup(
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
     if ((e as { name?: unknown } | null)?.name === "TimeoutError" && appHidden()) syncWakeupStalled.add(targetDeviceId);
   } finally {
-    syncWakeupInFlight.delete(targetDeviceId);
+    syncWakeupInFlight.delete(slot);
   }
 }
 

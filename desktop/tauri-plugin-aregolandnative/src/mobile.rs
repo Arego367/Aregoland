@@ -171,6 +171,12 @@ struct WithdrawWakeupPayload {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ClearReadWakeupPayload {
+    target: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CallAudioModePayload {
     active: bool,
     speaker: bool,
@@ -489,6 +495,14 @@ impl<R: Runtime> AregolandNative<R> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "withdrawWakeup",
             WithdrawWakeupPayload { kind },
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_read_wakeup(&self, target: Option<String>) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "clearReadWakeup",
+            ClearReadWakeupPayload { target },
         )?;
         Ok(())
     }

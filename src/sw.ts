@@ -1151,6 +1151,19 @@ self.addEventListener("push", (event) => {
       return;
     }
 
+    // 3495j: STILL wie 'sync' — ein anderes eigenes Gerät hat gelesen, und dort
+    // ist nichts mehr ungelesen. Die groben Nachrichten-Meldungen dieses Geräts
+    // gehen (Schließen ist von userVisibleOnly ausgenommen, wie beim
+    // `callcancel`); die offene App gleicht ab und räumt ihre eigenen je Chat.
+    if (data.kind === "seen") {
+      for (const tag of ["message", "file"]) {
+        const open = await self.registration.getNotifications({ tag });
+        for (const n of open) n.close();
+      }
+      await notifyOpenClients({ type: "push-device-sync" });
+      return;
+    }
+
     // Test-Benachrichtigung: der Nutzer hat in den Einstellungen „Test senden"
     // gedrückt, und der Server hat den Weckruf ein paar Sekunden später an sein
     // EIGENES Gerät geschickt (nur dorthin erlaubt). Sie läuft denselben Weg wie

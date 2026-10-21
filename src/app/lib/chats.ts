@@ -349,12 +349,39 @@ export function incrementChatUnread(id: string): void {
   notifyChatsChanged();
 }
 
+/**
+ * 3495j: who hears that a chat was opened here — `chat-read-sync.ts` sends its
+ * read mark to the own devices. Set from there, so this file stays below it.
+ */
+let chatReadListener: ((id: string) => void) | null = null;
+
+/** Meldet den Lese-Hörer an (nur `chat-read-sync.ts`). */
+export function setChatReadListener(listener: ((id: string) => void) | null): void {
+  chatReadListener = listener;
+}
+
 /** Ungelesene Nachrichten auf 0 setzen (Chat wurde geöffnet) */
 export function clearChatUnread(id: string): void {
+  // 3495j: also with nothing unread here — another own device may still show it.
+  try { chatReadListener?.(id); } catch { /* the mark must not stop the clearing */ }
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === id);
   if (idx < 0 || all[idx].unreadCount === 0) return;
   all[idx] = { ...all[idx], unreadCount: 0 };
+  writeLocal(CHATS_KEY, JSON.stringify(all));
+  notifyChatsChanged();
+}
+
+/**
+ * 3495j: Read on another own device — at most `count` stay unread (the
+ * contact's messages after the reader's newest). Never raises the count.
+ */
+export function lowerChatUnread(id: string, count: number): void {
+  const all = loadPersistedChats();
+  const idx = all.findIndex((c) => c.id === id);
+  const next = Math.max(0, Math.floor(count));
+  if (idx < 0 || all[idx].unreadCount <= next) return;
+  all[idx] = { ...all[idx], unreadCount: next };
   writeLocal(CHATS_KEY, JSON.stringify(all));
   notifyChatsChanged();
 }

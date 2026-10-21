@@ -92,10 +92,11 @@ export function isDeliveryWake(routing: WakeupRouting | undefined): boolean { //
  *    erscheint.
  *  • `sync`    — der Abgleich zwischen den EIGENEN Geräten läuft über einen
  *    eigenen Weg ohne Paar-Raum-Kennung; hier käme ohnehin nie einer an.
+ *  • `seen`    — dasselbe: „auf einem eigenen Gerät gelesen" (3495j).
  */
 export function shouldWakeBack(routing: WakeupRouting | undefined): boolean {
   const kind = routing?.kind;
-  return kind !== 'deliver' && kind !== 'revoke' && kind !== 'sync';
+  return kind !== 'deliver' && kind !== 'revoke' && kind !== 'sync' && kind !== 'seen';
 }
 
 /**

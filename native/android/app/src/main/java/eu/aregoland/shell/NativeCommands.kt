@@ -422,6 +422,12 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 try { WakeupNotifier.withdraw(ctx, call.optStr("kind")) } catch (t: Throwable) { Log.w(TAG, "withdrawWakeup failed", t) }
                 call.resolve()
             }
+            // 3495j: read on another own device — this chat's notice goes (no
+            // target: nothing is unread, all message notices go).
+            "clear_read_wakeup" -> {
+                try { WakeupNotifier.clearRead(ctx, call.optStr("target")?.takeIf { it.isNotBlank() }) } catch (t: Throwable) { Log.w(TAG, "clearReadWakeup failed", t) }
+                call.resolve()
+            }
             "notify_call_screen_visible" -> { notifyCallScreenVisible(call.optBool("video") ?: false); call.resolve() }
             "notify_call_ended" -> {
                 CallForegroundService.stop(ctx)

@@ -400,6 +400,13 @@ pub(crate) fn withdraw_wakeup<R: Runtime>(app: AppHandle<R>, kind: String) -> Re
     app.aregolandnative().withdraw_wakeup(kind)
 }
 
+/// 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung
+/// dieses Chats (`target`) geht; ohne Ziel alle, es ist nichts mehr ungelesen.
+#[tauri::command]
+pub(crate) fn clear_read_wakeup<R: Runtime>(app: AppHandle<R>, target: Option<String>) -> Result<()> {
+    app.aregolandnative().clear_read_wakeup(target)
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

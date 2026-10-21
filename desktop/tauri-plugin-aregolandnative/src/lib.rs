@@ -115,6 +115,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::notify_missed_call_caller,
             commands::enrich_wakeup,
             commands::withdraw_wakeup,
+            commands::clear_read_wakeup,
             commands::drain_pending_call_events,
             commands::ack_notification_target,
             // Ohne diese beiden schlaegt jede addPluginListener-Anmeldung fehl

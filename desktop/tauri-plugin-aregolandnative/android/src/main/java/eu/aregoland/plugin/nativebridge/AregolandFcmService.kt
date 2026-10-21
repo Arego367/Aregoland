@@ -255,7 +255,11 @@ class AregolandFcmService : FirebaseMessagingService() {
         // 956: 'deliver' ist wie 'sync' STILL — der Rück-Weckruf „ich bin wach,
         // schick jetzt" meldet DIESEM Gerät nichts Neues, er stößt nur seine
         // wartende Sendung an. Eine Meldung dafür wäre schlicht falsch.
-        if (kind != null && kind != "sync" && kind != "deliver"
+        // 3495j: 'seen' — another own device read, and nothing is unread there
+        // any more. Silent like 'sync'; the message notices of this device go
+        // (a swiped-away app has no WebView that could withdraw them).
+        if (kind == "seen") WakeupNotifier.clearRead(applicationContext, null)
+        if (kind != null && kind != "sync" && kind != "deliver" && kind != "seen"
             && !AppVisibility.visible.get()
             && NotifPrefsStore.pushEnabled(applicationContext)
             && !QuietHoursStore.isQuietNow(applicationContext)

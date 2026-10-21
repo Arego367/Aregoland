@@ -125,6 +125,13 @@ object WakeupNotifier {
     private const val WITHDRAWN_REVIVE_MS = 2 * 60_000L
 
     /**
+     * 3495j: the chat an enriched notice of the kind leads to (its encoded
+     * target) — so a read on another own device withdraws exactly the notice
+     * of that chat ([clearRead]).
+     */
+    private val enrichedTarget = java.util.Collections.synchronizedMap(HashMap<String, String>())
+
+    /**
      * Feste Notification-ID der TEST-Meldung. Eigener Platz neben den Typ-IDs
      * (0x7460–0x746A), damit ein Test nie eine echte Meldung überschreibt — und
      * damit ein zweiter Test den ersten ersetzt statt zu stapeln.
@@ -165,7 +172,29 @@ object WakeupNotifier {
         buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
         shownSound[k] = withSound
         enrichedKinds.remove(k)
+        enrichedTarget.remove(k)
         withdrawnAt.remove(k)
+    }
+
+    /**
+     * 3495j: Read on another own device — the message notices go. `target`
+     * null: nothing is unread any more (the „seen" wake of a sibling, or the
+     * WebView counted its own rows) — message and file notices go, coarse or
+     * enriched. With a target: only the notice whose enriched target is that
+     * chat. A withdrawn notice is not revived by a late [enrich] either: it was
+     * read.
+     */
+    fun clearRead(ctx: Context, target: String?) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        for (k in listOf("message", "file")) {
+            val r = resolve(k) ?: continue
+            if (target != null && enrichedTarget[k] != target) continue
+            shownSound.remove(k)
+            enrichedKinds.remove(k)
+            enrichedTarget.remove(k)
+            withdrawnAt.remove(k)
+            nm.cancel(r.notificationId)
+        }
     }
 
     /**
@@ -314,6 +343,7 @@ object WakeupNotifier {
         }
         val withSound = shownSound[k] ?: false
         enrichedKinds.add(k)
+        if (target.isNullOrBlank()) enrichedTarget.remove(k) else enrichedTarget[k] = target
         val safeTitle = title?.takeIf { it.isNotBlank() } ?: NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(
             ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() },

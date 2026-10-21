@@ -177,6 +177,11 @@ class WithdrawWakeupArgs {
 }
 
 @InvokeArg
+class ClearReadWakeupArgs {
+    var target: String? = null
+}
+
+@InvokeArg
 class CallAudioModeArgs {
     var active: Boolean? = null
     var speaker: Boolean? = null
@@ -1435,6 +1440,21 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             WakeupNotifier.withdraw(activity.applicationContext, args.kind)
         } catch (t: Throwable) {
             Log.w(TAG, "withdrawWakeup failed", t)
+        }
+        invoke.resolve()
+    }
+
+    /**
+     * 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung
+     * dieses Chats (`target`) geht; ohne Ziel alle, es ist nichts mehr ungelesen.
+     */
+    @Command
+    fun clearReadWakeup(invoke: Invoke) {
+        val args = invoke.parseArgs(ClearReadWakeupArgs::class.java)
+        try {
+            WakeupNotifier.clearRead(activity.applicationContext, args.target?.takeIf { it.isNotBlank() })
+        } catch (t: Throwable) {
+            Log.w(TAG, "clearReadWakeup failed", t)
         }
         invoke.resolve()
     }

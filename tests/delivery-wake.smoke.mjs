@@ -875,7 +875,7 @@ const kotlinCode = (text) => {
   function wakeupBodyFor(kind) { return swScope.wakeupKindBody?.(kind, swScope.NOTIF_TEXT_DEFAULTS); }
 
   const fcm = kotlinCode(read(`${NATIVE}/AregolandFcmService.kt`));
-  ok(/if \(kind != null && kind != "sync" && kind != "deliver"\s*\n\s*&& !AppVisibility\.visible\.get\(\)/.test(fcm),
+  ok(/if \(kind != null && kind != "sync" && kind != "deliver"(?: && kind != "seen")?\s*\n\s*&& !AppVisibility\.visible\.get\(\)/.test(fcm),
     '21e the native shell shows no notification for the wake-back (the condition, read without comments)');
 }
 

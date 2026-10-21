@@ -81,6 +81,7 @@ enum class ShellWorld(val wire: String) {
             "notify_missed_call_caller",
             "enrich_wakeup",
             "withdraw_wakeup",
+            "clear_read_wakeup",
             "register_listener",
             "remove_listener",
             "set_call_audio_mode",

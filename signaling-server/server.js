@@ -33722,6 +33722,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const body = await readBody(req);
       const syncBody = JSON.parse(body);
       const { device_id, target_device_id, signature, timestamp } = syncBody;
+      // 3495j: `seen` — the sender read, and nothing is unread there any more;
+      // the target's shell withdraws its message notices. Still silent and
+      // content-free: no chat, no count, only the kind (sealed under the wake key).
+      const syncKind = syncBody.seen === true ? 'seen' : 'sync';
       if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -33752,8 +33756,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Key prüft der Server gegen den Schlüssel, dessen Fingerabdruck die
       // device_id IST — unabhängig vom WS-Zustand.
       // 2955 (C): v2 names the route (legacy shares its bytes with /push/wakeup).
+      // 3495j: a `seen` wake signs it as a fourth field — an unsigned one is not honoured.
       const valid = await verifyPushRequest('push-sync-wakeup', syncBody,
-        [device_id, target_device_id, timestamp], device_id + target_device_id + timestamp);
+        syncKind === 'seen' ? [device_id, target_device_id, timestamp, 'seen'] : [device_id, target_device_id, timestamp],
+        device_id + target_device_id + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -33809,15 +33815,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             // keine sichtbare Meldung; die native Hülle weckt nur die WebView, die
             // den device-sync-Kanal neu verbindet.
             // 2912v: count only what Google accepted; clear a dead token.
-            const fr = await sendFcmWakeup(token, 'sync');
+            const fr = await sendFcmWakeup(token, syncKind);
             if (fr.ok) pushed++;
             else if (fr.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           } else if (isApnsProvider(provider)) {
+            // 3495j: the Apple app knows no `seen` — it gets the plain sync wake.
             const ar = await sendApnsWake(provider, token, { kind: 'sync' });
             if (ar.ok) pushed++;
             else if (ar.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           } else if (provider === 'webpush' && vapidKeys) {
-            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'sync' }, vapidKeys);
+            const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: syncKind }, vapidKeys);
             if (r.ok) pushed++;
             else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           }

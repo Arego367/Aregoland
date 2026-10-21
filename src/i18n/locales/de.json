@@ -9090,6 +9090,15 @@
             "send": "Nachricht senden",
             "receipt": "Partner bestätigt"
           }
+        },
+        "read-mark": {
+          "title": "Gelesen auf allen Geräten",
+          "steps": {
+            "partner": "Partner wählen",
+            "answer": "Antwort des Partners abwarten",
+            "read": "Chat lesen",
+            "mark": "Lese-Marke für die eigenen Geräte"
+          }
         }
       },
       "media": {

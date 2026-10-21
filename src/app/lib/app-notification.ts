@@ -81,6 +81,10 @@ export function postAppNotification(
 
   try {
     const notification = new Notification(title, options);
+    if (options.tag) {
+      postedByTag.set(options.tag, notification);
+      notification.onclose = () => { if (postedByTag.get(options.tag!) === notification) postedByTag.delete(options.tag!); };
+    }
     if (!target) return;
     notification.onclick = () => {
       try {
@@ -102,4 +106,25 @@ export function postAppNotification(
   } catch {
     /* Notification nicht verfügbar — der Toast im Aufrufer genügt */
   }
+}
+
+/** 3495j: the last notice posted under each tag — a page notice can only be closed by its object. */
+const postedByTag = new Map<string, Notification>();
+
+/**
+ * 3495j: Closes the notices under `tag` — the one this page posted and those
+ * the service worker shows. Read on another own device: its notice must not
+ * stay here. Never throws.
+ */
+export function closeAppNotifications(tag: string): void {
+  const own = postedByTag.get(tag);
+  if (own) {
+    postedByTag.delete(tag);
+    try { own.close(); } catch { /* already gone */ }
+  }
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  void navigator.serviceWorker.getRegistration()
+    .then((reg) => reg?.getNotifications({ tag }))
+    .then((open) => { for (const n of open ?? []) n.close(); })
+    .catch(() => {});
 }

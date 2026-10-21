@@ -1,0 +1,10 @@
+--- a/src/app/lib/chat-read-sync.ts
++++ b/src/app/lib/chat-read-sync.ts
+@@ -118,7 +118,6 @@
+   if (!row) return;
+   if (row.unreadCount > 0) {
+     const left = unreadAfterMark(loadHistory(row.roomId), mark);
+-    if (left < row.unreadCount) lowerChatUnread(row.id, left);
+   }
+   withdrawNotices(row);
+ }

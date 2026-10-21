@@ -467,6 +467,18 @@ export function nativeWithdrawWakeup(kind: string): void {
 }
 
 /**
+ * 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung, die
+ * in diesen Chat führt (`target`, wie an {@link nativeEnrichWakeup} gegeben),
+ * geht. Ohne Ziel gehen alle Nachrichten-Meldungen: hier ist nichts mehr
+ * ungelesen. No-Op im Browser; eine ältere Hülle kennt den Befehl nicht, das
+ * wird geschluckt (P18).
+ */
+export function nativeClearReadWakeup(target?: string): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('clear_read_wakeup', target ? { target } : {}).catch(() => {});
+}
+
+/**
  * Meldet die aktiven Ruhezeit-Fenster an die native Hülle (Aufgabe 446f).
  * Die Hülle speichert sie und der FCM-Dienst unterdrückt die Nachrichten-
  * Benachrichtigung am gesperrten Gerät, solange ein Fenster läuft. Inhaltsfrei

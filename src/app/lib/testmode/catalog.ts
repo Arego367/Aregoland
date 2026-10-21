@@ -41,7 +41,8 @@ import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } fro
 import { WAKEUP_SENT_EVENT } from '@/app/lib/signal/push-wakeup';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
-import { chatPeerId, loadPersistedChats } from '@/app/lib/chats';
+import { chatPeerId, clearChatUnread, loadPersistedChats } from '@/app/lib/chats';
+import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { deriveRoomId } from '@/app/auth/share';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import {
@@ -49,7 +50,7 @@ import {
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
   type OnlineWorld, type VirtualServer,
 } from '@/app/lib/testmode/virtual-accounts';
-import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partnerContact, partners, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
   id: 'connection.server-version',
@@ -155,6 +156,42 @@ const chatText: Scenario = {
     await ctx.step('send', () => sendText(p.deviceId, testText('chat.text', nonce)));
     await ctx.step('receipt', () =>
       waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 90_000, ctx.signal, `${p.role} hat nicht geantwortet`));
+  },
+};
+
+/**
+ * 3495j: read here — read on the own devices. The partner's answer comes in,
+ * opening the chat writes the read mark with the answer's id and hands it on.
+ * The other half (a sibling of the same account lowers its count, its notice
+ * goes) needs a second device of this account; the test world has none —
+ * card 4.129 P97 runs it on two linked devices.
+ */
+const readMark: Scenario = {
+  id: 'chat.read-mark',
+  category: 'chat',
+  needs: ['partner'],
+  sections: ['4.129'],
+  steps: ['partner', 'answer', 'read', 'mark'],
+  timeoutMs: 150_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const nonce = newNonce();
+    await ctx.step('answer', async () => {
+      await sendText(p.deviceId, testText('chat.read-mark', nonce));
+      await waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 120_000, ctx.signal, `${p.role} hat nicht geantwortet`);
+    });
+    const chatId = await ctx.step('read', async () => {
+      const row = loadPersistedChats().find((c) => !c.isGroup && !c.identityId && chatPeerId(c) === p.deviceId);
+      if (!row) throw new Error(`kein Chat mit ${p.role}`);
+      clearChatUnread(row.id);
+      return row.id;
+    });
+    await ctx.step('mark', async () => {
+      const answer = historyWith(p.deviceId).find((m) => m.sender === 'them' && m.text.trim() === receiptText(nonce));
+      if (!answer) throw new Error('die Antwort steht nicht im Verlauf');
+      await waitFor(() => !!readMarkOf(chatId)?.ids.includes(answer.id), [], 10_000, ctx.signal, 'keine Lese-Marke mit der Antwort');
+      if (!chatReadTravels()) throw new Error('die Lese-Marke bleibt auf diesem Gerät (Topf chat_read reist nicht)');
+    });
   },
 };
 
@@ -1103,6 +1140,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guardianApprove,
   houseHeartbeat,
   chatText,
+  readMark,
   picture,
   calendarInvite,
   reminder,

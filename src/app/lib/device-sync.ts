@@ -737,7 +737,7 @@ class DeviceSyncManager {
   private readonly onSessionToken = () => this.refreshOwnDevices();
   private readonly onNativeWakeup = (ev: Event) => {
     const detail = (ev as CustomEvent<{ kind?: string }>).detail;
-    if (detail?.kind === "sync") this.nudge({ wakeBack: false });
+    if (detail?.kind === "sync" || detail?.kind === "seen") this.nudge({ wakeBack: false });
   };
 
   /** Startet Sync wenn EUDI-Hash + Identität verfügbar sind. Idempotent. */
@@ -1220,6 +1220,24 @@ class DeviceSyncManager {
   // the whole schedule stays inside WAKE_BUDGET_PER_WINDOW per minute, and the
   // sibling waiting longest goes first; what does not fit is sent once the
   // window frees up (a single timer), so the wake-ups spread over time.
+  /**
+   * 3495j: „read here, nothing unread any more" — a silent wake of kind `seen`
+   * to every own sibling. Its shell withdraws the message notices itself: a
+   * swiped-away Android app has no WebView the read marker could reach. Not
+   * counted against the sync budget above; push-wakeup throttles it per sibling
+   * on a slot of its own.
+   */
+  wakeSeen(): void {
+    if (this.stopped || !this.identity || this.knownDevices.size === 0) return;
+    const myId = this.identity.deviceId;
+    let signingKey;
+    try { signingKey = getSigningKey(this.identity); } catch { return; }
+    for (const target of this.knownDevices) {
+      if (target === myId) continue;
+      sendSyncWakeup(myId, signingKey, target, this.identity.publicKeyJwk, { seen: true }).catch(() => {});
+    }
+  }
+
   private wakeOwnDevices(opts: { heal?: boolean } = {}): void {
     if (this.stopped || !this.identity || this.knownDevices.size === 0) return;
     const now = Date.now();
