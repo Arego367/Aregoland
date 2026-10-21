@@ -3,11 +3,11 @@
  * `aregoland.com` (Deckblatt 1420, Card 6.106; Aras 1342bz: „das der
  * Aregoland Haus direkt auf aregoland.de geht").
  *
- * Das Kürzel selbst liegt in nginx (`deploy/nginx/aregoland.conf`,
- * `$aregoland_wurzel_haus`) — an genau der Stelle, die auch entscheidet, ob die
- * Wurzel diese Seite überhaupt ausliefert. Ein Ort, kein zweiter, der davon
- * abweichen könnte. `/public-root` gibt den Wert zurück, wie er dort steht;
- * ohne Eintrag steht dort ein leerer String und die Wurzel bleibt die App.
+ * Das Kürzel nennt der Knoten, der die Seite trägt: `/public-root` am eigenen
+ * Ursprung — auf aregoland.eu reicht nginx es an den Knoten des Hauses auf KZ
+ * weiter (3400br, `deploy/nginx/aregoland.conf`), auf einer eigenen Haus-Adresse
+ * steht es in ihrer nginx-Datei. Ohne Haus steht dort ein leerer String (oder
+ * es kommt keine Antwort) und die Wurzel bleibt die App.
  *
  * Warum danach NOCH einmal gefragt wird: „eingetragen" heißt nicht „lebendig".
  * Eine Haus-Adresse kann ruhen (1421l) oder mit ihrem Haus verschwinden — dann

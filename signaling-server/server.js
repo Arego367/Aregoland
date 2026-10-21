@@ -25638,7 +25638,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   //
   // **Was hier NICHT passiert, und das ist der wichtigste Satz:** Diese Zeile
   // ROUTET nichts. Welches Haus auf der Wurzel steht, entscheidet weiterhin
-  // allein die nginx-Zeile `$aregoland_wurzel_haus` ([[6.106]]) — ein zweiter
+  // allein der Knoten des Hauses über `/public-root` ([[6.106]], 3400br) — ein zweiter
   // Ort dafür wäre genau der Fehler, den 6.106 ausdrücklich ausschliesst. Hier
   // steht nur, WEM die Adresse gehört, damit die Haus-Einstellungen sie nennen
   // können. Laufen die beiden auseinander, zeigt die Oberfläche eine Adresse zu

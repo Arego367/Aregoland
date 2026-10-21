@@ -9005,8 +9005,8 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   #       beim Server. Die Mutation lief so 3 von 3 Laeufen gruen durch.
   # ^ tests/website-section.spec.ts
   # DAS HAUS AUF DER WURZEL (1420, Card 6.106). `aregoland.de`, `.eu` und
-  #       `.com` zeigen nicht mehr pauschal in die App, sondern das Haus, dessen
-  #       Kuerzel in nginx steht (`$aregoland_wurzel_haus`). Damit haengt an
+  #       `.com` zeigen nicht mehr pauschal in die App, sondern das Haus, das
+  #       sein Knoten unter /public-root nennt (3400br). Damit haengt an
   #       diesem Weg das IMPRESSUM und die Datenschutz-Angabe — und das Haus
   #       darunter kann verschwinden: eine Haus-Adresse darf ruhen (1421l), ein
   #       Haus kann aus dem Verzeichnis fallen. Dann antwortet
@@ -9014,8 +9014,8 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   #       Seite existiert nicht" auf DREI Wurzel-Domains. Genau davor steht die
   #       zweite Frage in `rootSpaceSlug()`; sie sieht wie eine doppelte Abfrage
   #       aus und verschwindet ohne Prueflauf beim naechsten Aufraeumen.
-  #       Am Server sieht man davon nichts: /public-root gibt in jedem Fall
-  #       dieselbe Konfigurations-Zeile zurueck. Was daraus wird, entscheidet
+  #       Am Server sieht man davon nichts: /public-root nennt in jedem Fall
+  #       das Haus des Knotens. Was daraus wird, entscheidet
   #       allein die Seite.
   #       Geprueft: ohne Eintrag bleibt die Wurzel die App und es wird NICHTS
   #       nachgeschlagen; ein eingetragenes lebendiges Haus wird gezeigt und

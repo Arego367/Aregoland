@@ -738,9 +738,9 @@ jobs:
                 A_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
                 [ "$A_CODE" = "200" ] || { echo "$H/ answers $A_CODE instead of 200 — does the address not serve the app itself (redirect back)?"; exit 1; }
               done
-              # 1420: Die Wurzel zeigt das Haus, dessen Kürzel in
-              # `$aregoland_wurzel_haus` steht (deploy/nginx/aregoland.conf) —
-              # ohne Eintrag weiter die App. Beide Zustände sind richtig, ein
+              # 1420: Die Wurzel zeigt das Haus, das der Knoten auf KZ unter
+              # /public-root nennt (3400br) — ohne Haus geht die Seite selbst in
+              # die App. Beide Zustände sind richtig, ein
               # DRITTER wäre der Fehler: 404 oder 500 auf der Wurzel-Domain
               # heißt, dass die nginx-Zeile kaputt ist, und dort hängt dann auch
               # das Impressum. Kein Prüflauf deckt das ab, nginx-Verhalten sieht
@@ -784,12 +784,18 @@ jobs:
                   [ "$SL" = "301 https://aregoland.eu/$P" ] || { echo "$H/$P answers \"$SL\" instead of 301 to https://aregoland.eu/$P"; exit 1; }
                 done
               done
-              # Und die Zeile selbst muss lesbar sein: die Seite fragt sie beim
-              # Start ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
-              PR_CT=$(curl -sk -o /dev/null -w "%{content_type}" https://aregoland.eu/public-root)
-              case "$PR_CT" in
-                application/json*) ;;
-                *) echo "aregoland.eu/public-root does not answer as JSON (content-type: $PR_CT) — is the location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
+              # Und /public-root muss lesbar sein: die Seite fragt es beim Start
+              # ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
+              # 3400br: die Antwort kommt vom Knoten auf KZ. Ist KZ nicht
+              # erreichbar (502/504), haelt das KEINEN App-Deploy auf — die
+              # beiden haben nichts miteinander zu tun (wie /al/); die Wurzel
+              # geht dann in die App, und die zweite Frage unten entfaellt.
+              PR=$(curl -sk -o /dev/null -w "%{http_code} %{content_type}" https://aregoland.eu/public-root)
+              KNOTEN_DA=1
+              case "$PR" in
+                "200 application/json"*) ;;
+                502\ *|504\ *) KNOTEN_DA=0; echo "  warn: aregoland.eu/public-root answers $PR — the KZ node is not reachable; the root goes into the app until it is back" ;;
+                *) echo "aregoland.eu/public-root does not answer as JSON ($PR) — is the location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
               esac
               # 1545: Die ZWEITE Frage — traegt das Kuerzel ueberhaupt ein Haus?
               #
@@ -806,12 +812,15 @@ jobs:
               # Es ist dieselbe Frage, die die Seite ohnehin stellt (Card 6.106,
               # Punkte 3 und 4). Drei Faelle, und nur der erste ist ein Fehler:
               #   Kuerzel gesetzt, kein Haus dahinter -> die Wurzel ist tot, melden.
-              #   Zeile leer -> der 302 in die App ist der GEWOLLTE Zustand.
+              #   Knoten nennt kein Haus -> die Seite geht in die App, GEWOLLT.
               #   Ruhende Seite -> zaehlt wie kein Haus; fuer den Besucher ist es
               #     dasselbe, und die Antwort traegt dann `dormant` statt `space`.
-              WURZEL_SLUG=$(curl -sk https://aregoland.eu/public-root | sed -n "s/.*\"slug\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p")
-              if [ -z "$WURZEL_SLUG" ]; then
-                echo "  ok: root line empty — the root goes into the app by 302 (intended state)"
+              WURZEL_SLUG=""
+              [ "$KNOTEN_DA" = 1 ] && WURZEL_SLUG=$(curl -sk https://aregoland.eu/public-root | sed -n "s/.*\"slug\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p")
+              if [ "$KNOTEN_DA" = 0 ]; then
+                :
+              elif [ -z "$WURZEL_SLUG" ]; then
+                echo "  ok: the node names no house — the root page goes into the app (intended state)"
               else
                 WURZEL_PS=$(curl -sk "https://aregoland.eu/public-space/$WURZEL_SLUG")
                 # Auf "space": pruefen, NICHT auf space — ein Kuerzel wie `myspace`
@@ -819,7 +828,7 @@ jobs:
                 # als heil durch.
                 case "$WURZEL_PS" in
                   *\"space\":*) echo "  ok: root short code $WURZEL_SLUG carries a space" ;;
-                  *) echo "Root broken: nginx points at the short code $WURZEL_SLUG, but /public-space/$WURZEL_SLUG carries no space (404, deleted or dormant). All three root domains thus fall silently into the app although they answer 200. Do the nginx line aregoland_wurzel_haus and the space address match?"; exit 1 ;;
+                  *) echo "Root broken: nginx points at the short code $WURZEL_SLUG, but /public-space/$WURZEL_SLUG carries no space (404, deleted or dormant). All three root domains thus fall silently into the app although they answer 200. Does the house on the KZ node still carry its page?"; exit 1 ;;
                 esac
               fi
               echo "dev + app health check passed"
