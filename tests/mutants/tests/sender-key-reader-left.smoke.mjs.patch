@@ -1,0 +1,11 @@
+--- a/src/app/lib/sender-key-distribution.ts
++++ b/src/app/lib/sender-key-distribution.ts
+@@ -313,7 +313,7 @@
+     noteOwnSenderKeyShared(channelId, own.keyBase64, [...readers].filter(id => id !== myDeviceId));
+     return false;
+   }
+-  return own.sharedWith.some(id => !readers.has(id));
++  return false && own.sharedWith.some(id => !readers.has(id));
+ }
+ 
+ /**

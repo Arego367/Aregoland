@@ -27,6 +27,14 @@ export interface OwnSenderKey {
   channelId: string;
   keyBase64: string;
   generatedAt: string;
+  /**
+   * 3510cf: the devices this key went to. A device in here that no longer
+   * reads the channel (removed from its member's device list, from the house,
+   * or from the channel's readers) still holds the key — so the key rotates
+   * (`rotateOwnSenderKeysWhereReadersLeft`). Missing on keys from before:
+   * the first check takes the current readers as the list.
+   */
+  sharedWith?: string[];
 }
 
 export interface ReceivedSenderKey {
@@ -57,6 +65,22 @@ export function loadOwnSenderKey(channelId: string): OwnSenderKey | null {
 export function saveOwnSenderKey(entry: OwnSenderKey): void {
   const map = readOwn();
   map[entry.channelId] = entry;
+  writeOwn(map);
+}
+
+/**
+ * 3510cf: these devices now hold this own key. Only for the key still current
+ * under that channel — a key replaced meanwhile keeps its new list.
+ */
+export function noteOwnSenderKeyShared(channelId: string, keyBase64: string, deviceIds: readonly string[]): void {
+  const map = readOwn();
+  const entry = map[channelId];
+  if (!entry || entry.keyBase64 !== keyBase64) return;
+  const shared = new Set(entry.sharedWith ?? []);
+  const before = shared.size;
+  for (const id of deviceIds) if (id) shared.add(id);
+  if (entry.sharedWith && shared.size === before) return;
+  map[channelId] = { ...entry, sharedWith: [...shared].sort() };
   writeOwn(map);
 }
 

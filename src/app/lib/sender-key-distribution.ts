@@ -48,6 +48,7 @@ import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from '@/app/
 import {
   loadOwnSenderKey,
   saveOwnSenderKey,
+  noteOwnSenderKeyShared,
   saveReceivedSenderKey,
   pruneReceivedSenderKeysOfNonMembers,
   type OwnSenderKey,
@@ -103,6 +104,7 @@ export function getOrCreateOwnSenderKey(channelId: string): OwnSenderKey | null 
     channelId,
     keyBase64: generateSenderKeyBase64(),
     generatedAt: new Date().toISOString(),
+    sharedWith: [],
   };
   saveOwnSenderKey(entry);
   return entry;
@@ -119,6 +121,7 @@ export function freshOwnSenderKey(channelId: string): OwnSenderKey {
     channelId,
     keyBase64: generateSenderKeyBase64(),
     generatedAt: new Date().toISOString(),
+    sharedWith: [],
   };
   saveOwnSenderKey(entry);
   return entry;
@@ -266,6 +269,8 @@ export async function distributeOwnSenderKey(args: {
       result.skipped.push(target);
     }
   }
+  // 3510cf: remember who holds this key — a holder who stops reading makes it rotate.
+  if (result.delivered.length > 0) noteOwnSenderKeyShared(args.channelId, own.keyBase64, result.delivered);
   return result;
 }
 
@@ -285,9 +290,68 @@ export async function rotateAndDistributeOwnSenderKey(args: {
     channelId: args.channelId,
     keyBase64: generateSenderKeyBase64(),
     generatedAt: new Date().toISOString(),
+    sharedWith: [],
   };
   saveOwnSenderKey(fresh);
   await distributeOwnSenderKey(args);
+}
+
+/** 3510cf: the devices that may read this channel — all devices of its reading members. */
+function channelReaderDevices(channel: SenderKeyChannel, members: SenderKeyMember[]): Set<string> {
+  return new Set(spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))));
+}
+
+/**
+ * 3510cf: Did my current key for this channel go to a device that no longer
+ * reads it? A key from before the list existed takes the current readers as
+ * its list (from here on a leave is seen; nothing rotates for it now).
+ */
+function ownKeyHolderLeft(channelId: string, readers: ReadonlySet<string>, myDeviceId: string): boolean {
+  const own = loadOwnSenderKey(channelId);
+  if (!own) return false;
+  if (!own.sharedWith) {
+    noteOwnSenderKeyShared(channelId, own.keyBase64, [...readers].filter(id => id !== myDeviceId));
+    return false;
+  }
+  return own.sharedWith.some(id => !readers.has(id));
+}
+
+/**
+ * 3510cf: ROTATION WHEN A HOLDER STOPS READING. Every path that takes a reader
+ * away on THIS device rotated already (own removal, leave, role edit) — but a
+ * device leaving a member's device list (removed from that member's account:
+ * the member's renewed device proof arrives by sync, or my own account drops a
+ * sibling) took nothing away anywhere, and the removed device kept reading
+ * every new message with the key it held. So each own key remembers whom it
+ * went to (`OwnSenderKey.sharedWith`), and any channel whose key went to a
+ * device that is no longer among its readers gets a fresh key, sent only to
+ * the readers now. Whatever made the reader go — a device proof, a removal, a
+ * role change that arrived from another device — the rule is the same.
+ * Returns the channels that rotated.
+ */
+export async function rotateOwnSenderKeysWhereReadersLeft(args: {
+  myDeviceId: string;
+  spaceId: string;
+  channels: SenderKeyChannel[];
+  members: SenderKeyMember[];
+}): Promise<string[]> {
+  const me = args.members.find(m => memberHasDevice(m, args.myDeviceId));
+  const rotated: string[] = [];
+  for (const ch of args.channels) {
+    if (!me || !memberCanReadChannel(me, ch)) continue;
+    const readers = channelReaderDevices(ch, args.members);
+    if (!ownKeyHolderLeft(ch.id, readers, args.myDeviceId)) continue;
+    // The fresh key is stored before it is sent: a failed send leaves it to
+    // the next channel open or key ask, and the other channels still rotate.
+    await rotateAndDistributeOwnSenderKey({
+      myDeviceId: args.myDeviceId,
+      spaceId: args.spaceId,
+      channelId: ch.id,
+      memberIds: [...readers],
+    }).catch(err => console.warn('[sender-keys] fresh key not sent', ch.id, err));
+    rotated.push(ch.id);
+  }
+  return rotated;
 }
 
 /** Channel-Metadaten, die der Reconciler braucht, um pro Kanal die lese-
@@ -385,8 +449,10 @@ export async function reconcileSpaceSenderKeys(args: {
     // Mitglied den Kanal nur von dem einen Geraet lesen, mit dem es beigetreten
     // ist. Die Sicht-Regel bleibt am Mitglied: wer den Kanal nicht sehen darf,
     // bekommt auf keinem seiner Geraete einen Schluessel.
-    const memberIds = spaceMemberDeviceIds(args.members.filter(m => memberCanReadChannel(m, ch)));
-    if (args.rotate) {
+    const readers = channelReaderDevices(ch, args.members);
+    const memberIds = [...readers];
+    // 3510cf: a former holder of my key no longer reads here → a fresh key.
+    if (args.rotate || ownKeyHolderLeft(ch.id, readers, args.myDeviceId)) {
       await rotateAndDistributeOwnSenderKey({
         myDeviceId: args.myDeviceId,
         spaceId: args.spaceId,
