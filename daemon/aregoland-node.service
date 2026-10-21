@@ -1,0 +1,28 @@
+[Unit]
+# Aregoland-Haus-Knoten — ein Server des Hauses (Card 6.73, Installer 3510bp).
+Description=Aregoland Haus-Knoten
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aregoland-node
+Group=aregoland-node
+# Vom Installer gesetzt: APPDIR = das Knoten-Programm, EnvironmentFile = Konfiguration.
+WorkingDirectory=__APPDIR__
+EnvironmentFile=/etc/aregoland-node.env
+ExecStart=/usr/bin/env node index.js
+Restart=always
+RestartSec=5
+# 3510bp: der Schlüssel des Knotens liegt an diesen Rechner gebunden versiegelt
+# (systemd-creds); systemd entsiegelt ihn beim Start nur für diesen Dienst.
+__CRED_LINE__
+# Härtung: nur die eigene Daten-Ablage bleibt schreibbar.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=__DATADIR__
+
+[Install]
+WantedBy=multi-user.target

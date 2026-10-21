@@ -71,6 +71,12 @@ async function main() {
   } else {
     log(`[daemon] Gepairt als ${pairing.node_id} (Space ${pairing.space_id}, ${pairing.scoped_rooms.length} scoped_rooms)`);
   }
+  // 3510bp: the installer pairs in the foreground and then hands over to the
+  // service — it asks for the pairing only.
+  if (process.env.DAEMON_PAIR_ONLY === '1') {
+    store.close?.();
+    process.exit(0);
+  }
 
   const storage = createStorageAdapter(cfg.storage, log);
   await storage.testConnection();

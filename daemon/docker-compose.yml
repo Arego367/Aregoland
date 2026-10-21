@@ -10,6 +10,8 @@
 #   1. .env anlegen (siehe unten) — Server-URL + ein gemeinsames API-Secret.
 #   2. livekit.yaml: dasselbe Secret unter `keys:` eintragen.
 #   3. docker compose up -d
+#   (Ohne Vorwissen geht es mit dem Installer, 3510bp — ohne Docker:
+#      curl -fsSL https://aregoland.eu/knoten/install | sudo bash )
 #   4. Koppeln (3510al): `docker compose logs daemon` zeigt Code S → in der App
 #      Haus → Einstellungen → Knoten → Hinzufügen eingeben; die App zeigt Code A →
 #      `docker compose exec daemon sh -c 'echo <Code A> > /home/node/app/data/pair-code-a'`.

@@ -22,7 +22,22 @@ async function generateKeyPair() {
   };
 }
 
+/** 3510bp: the name the installer seals the node's identity under (systemd credential). */
+export const SEALED_IDENTITY_NAME = 'node-identity';
+
 export async function loadOrCreateIdentity(dataDir) {
+  // 3510bp: on a node set up by the installer the identity lies sealed to this
+  // machine (`systemd-creds`, LoadCredentialEncrypted=); systemd hands it to the
+  // service unsealed under $CREDENTIALS_DIRECTORY — only to it, only in memory.
+  const credDir = process.env.CREDENTIALS_DIRECTORY;
+  if (credDir) {
+    const sealedPath = resolve(credDir, SEALED_IDENTITY_NAME);
+    if (existsSync(sealedPath)) {
+      const obj = JSON.parse(readFileSync(sealedPath, 'utf8'));
+      if (!obj.privateKeyJwk || !obj.publicKeyJwk) throw new Error(`versiegelte Identität ist kaputt: ${sealedPath}`);
+      return { ...obj, path: sealedPath, sealed: true };
+    }
+  }
   mkdirSync(dataDir, { recursive: true });
   const path = resolve(dataDir, 'identity.json');
   if (existsSync(path)) {

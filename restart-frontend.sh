@@ -356,6 +356,8 @@ JSON
   # names, and the main site is served from that bundle.
   if [[ "$suffix" == "app" ]]; then
     bash "$SCRIPT_DIR/scripts/publish-nest-installer.sh" "$out_dir"
+    # 3510bp: the house node's installer (aregoland.eu/knoten/) the same way.
+    bash "$SCRIPT_DIR/scripts/publish-node-installer.sh" "$out_dir"
   fi
 
   write_signed_checksums "$suffix" "$out_dir"

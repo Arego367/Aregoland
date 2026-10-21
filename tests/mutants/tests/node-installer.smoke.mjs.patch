@@ -1,0 +1,11 @@
+--- a/daemon/install.sh
++++ b/daemon/install.sh
+@@ -180,7 +180,7 @@
+ }
+ SSH_PORT="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
+ SSH_PORT="${SSH_PORT:-22}"
+-if has_key_login; then
++if true; then
+   mkdir -p "$R/etc/ssh/sshd_config.d"
+   cat > "$R/etc/ssh/sshd_config.d/10-aregoland-node.conf" <<'SSHD'
+ # Aregoland-Haus-Knoten (3510bp): Anmeldung nur mit Schlüssel.
