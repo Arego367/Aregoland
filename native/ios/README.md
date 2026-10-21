@@ -73,3 +73,7 @@ reported to CallKit at once, the contact gate on the device (a ring outside it
 is reported and ended in the same moment), the blinded room resolved like
 Android's CallRoomToken, and the plugin events `callIncoming`/`callAccepted`/
 `callRejected`/`pushWakeup` buffered 120 s for `drain_pending_call_events`.
+A ring for a room the visible page already rings itself (`cancel_incoming_call_notification`
+claims it for 8 s, as Android's IncomingCallNotifier) is reported and ended at
+once — before, CallKit's call screen opened over the app and the page went
+hidden mid-call (3489).

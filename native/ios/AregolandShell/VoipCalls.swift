@@ -37,6 +37,13 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         var endedByPage = false
     }
     private var calls: [UUID: Ringing] = [:]
+    /// 538q / 3489: the room the visible page already rings for itself, and when.
+    /// A ring push for it arriving inside the window would open CallKit's call
+    /// screen over the open app (the page went „hidden" mid-call, iOS held its
+    /// camera and microphone). Android's IncomingCallNotifier skips it the same way.
+    private var claimedRoom: String?
+    private var claimedAt = Date.distantPast
+    static let claimWindow: TimeInterval = 8
     private var buffer: [(at: Date, event: String, payload: [String: Any])] = []
     private var nextCid = 1
 
@@ -97,6 +104,12 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
             provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
                 defer { completion() }
                 guard let self, error == nil else { return }
+                if let room, Self.claimed(room: room, claimedRoom: self.claimedRoom, claimedAt: self.claimedAt, now: Date()) {
+                    // Apple demands the report; the open page rings already — end it at once.
+                    self.provider.reportCall(with: uuid, endedAt: nil, reason: .answeredElsewhere)
+                    NSLog("push: VoIP call for a room the visible page rings ended")
+                    return
+                }
                 if !self.mayRing(room) {
                     // Apple demands the report; the gate ends it at once (Android: dropped).
                     self.provider.reportCall(with: uuid, endedAt: nil, reason: .unanswered)
@@ -173,6 +186,10 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
 
     /// The page shows the ring itself (`cancel_incoming_call_notification`): CallKit's ring ends.
     func pageTookRing(room: String?) {
+        if let room, !room.isEmpty {
+            claimedRoom = room
+            claimedAt = Date()
+        }
         for (uuid, call) in calls where !call.answered && (room == nil || call.room == room) {
             calls[uuid] = nil
             provider.reportCall(with: uuid, endedAt: nil, reason: .answeredElsewhere)
@@ -219,6 +236,11 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         if contacts["allowStrangers"] as? Bool == true { return true }
         guard let room else { return false }
         return storedRooms.contains(room)
+    }
+
+    /// 538q: does the visible page ring for `room` itself (claimed inside the window)?
+    static func claimed(room: String, claimedRoom: String?, claimedAt: Date, now: Date) -> Bool {
+        room == claimedRoom && now.timeIntervalSince(claimedAt) < claimWindow
     }
 
     /// CallRoomToken: rt = base64url(SHA-256(rn ‖ U+0000 ‖ room)[0..<16]).

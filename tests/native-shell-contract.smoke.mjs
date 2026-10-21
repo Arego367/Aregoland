@@ -359,5 +359,11 @@ const pushWakeSwift = read('native/ios/AregolandShell/PushWake.swift');
 warnPoint(/willPresent[\s\S]*?NotifShared\.openSeal[\s\S]*?payload\["test"\] = "1"[\s\S]*?ShellEvents\.shared\.trigger\("pushWakeup", payload\)[\s\S]*?completionHandler\(\[\]\)/.test(pushWakeSwift),
   'a wake-up that reaches the iPhone app in front goes into the page as pushWakeup, test as \'1\' like FCM (3489)');
 
+const voipSwift = read('native/ios/AregolandShell/VoipCalls.swift');
+warnPoint(/func pageTookRing[\s\S]*?claimedRoom = room[\s\S]*?claimedAt = Date\(\)/.test(voipSwift)
+  && /reportNewIncomingCall[\s\S]*?Self\.claimed\(room: room[\s\S]*?reason: \.answeredElsewhere/.test(voipSwift)
+  && /static let claimWindow: TimeInterval = 8\b/.test(voipSwift),
+  'a ring push for a room the visible page already rings ends at once on the iPhone instead of opening CallKit over the app — 8 s, as Android (538q, 3489)');
+
 console.log(`native-shell-contract: ${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);
