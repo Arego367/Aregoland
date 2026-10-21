@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-call-reach.ts
++++ b/src/app/lib/group-call-reach.ts
+@@ -20,7 +20,7 @@
+   for (const id of memberDeviceIds) {
+     if (!id || own.has(id) || seen.has(id)) continue;
+     seen.add(id);
+-    if (isUnknownSender(id, asOwnDeviceId)) notContacts.push(id);
++    if (false && isUnknownSender(id, asOwnDeviceId)) notContacts.push(id);
+   }
+   return { notContacts, others: seen.size };
+ }

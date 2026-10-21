@@ -8657,7 +8657,11 @@
     "busy": "Es läuft schon ein Anruf. Beende ihn zuerst, dann geht der neue.",
     "callsDisabled": "Anrufe sind bei dir ausgeschaltet.",
     "fallbackName": "Gruppe",
-    "ringFailed": "Niemand ließ sich anklingeln: Die geschützte Verbindung zu den Geräten kam nicht zustande. Versuch es gleich noch einmal."
+    "ringFailed": "Niemand ließ sich anklingeln: Die geschützte Verbindung zu den Geräten kam nicht zustande. Versuch es gleich noch einmal.",
+    "noTargets": "In dieser Gruppe ist niemand, bei dem es klingeln kann — es fehlen die anderen Mitglieder.",
+    "notContacts_one": "Bei {{count}} Mitglied klingelt es nicht: Es ist nicht in deinen Kontakten.",
+    "notContacts_other": "Bei {{count}} Mitgliedern klingelt es nicht: Sie sind nicht in deinen Kontakten.",
+    "noContacts": "Niemand in dieser Gruppe ist in deinen Kontakten — bei ihnen klingelt es nicht."
   },
   "securityGate": {
     "offlineTitle": "Keine Internet-Verbindung",

@@ -29,6 +29,7 @@ import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
+import NoticeBox from "@/app/components/NoticeBox";
 import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
 import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
 import type {
@@ -56,6 +57,12 @@ interface SpaceCallOverlayProps {
    * wer im Anruf ist, schaut auf das Bild, nicht auf den Bildschirmrand.
    */
   callError?: string | null;
+  /**
+   * 3509d: a state of my own group call — members it cannot ring because they
+   * are not my contacts (their app drops the ring, 11.12). A `warning` box,
+   * not a refusal: the call runs for the others (0.1.12).
+   */
+  callNotice?: string | null;
   /**
    * 3278: Die SFU des Hauses ist weg und es sind mehr da, als das Mesh traegt
    * (`onSfuStrandedChange`) — der Anruf steht ohne Bild und Ton. Die Karte sagt
@@ -375,6 +382,7 @@ export default function SpaceCallOverlay({
   callState, mediaType, spaceName,
   participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
   callError = null,
+  callNotice = null,
   reconnecting = false,
   sfuStranded = false, onRejoin,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
@@ -632,7 +640,12 @@ export default function SpaceCallOverlay({
       {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
           loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
           (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber. */}
-      <LiveRegion tone="polite" className="absolute top-48 inset-x-0 z-30 flex justify-center px-4">
+      <LiveRegion tone="polite" className="absolute top-48 inset-x-0 z-30 flex flex-col items-center gap-2 px-4">
+        {callNotice && callState === 'active' && (
+          <div className="max-w-md w-full rounded-xl bg-surface shadow-lg">
+            <NoticeBox tone="warning">{callNotice}</NoticeBox>
+          </div>
+        )}
         {sfuStranded && (
           <div className="max-w-md w-full rounded-2xl bg-surface shadow-lg">
             <StatusCard
