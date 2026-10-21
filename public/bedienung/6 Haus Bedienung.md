@@ -106,6 +106,8 @@ In den Haus-Einstellungen unter **„Webseite“** (nur Gründer). Deine Webseit
 * **Knoten ohne eigene Adresse:** Richte deine Domain am Knoten ein, dann steht deine Seite darunter.
 * **Knoten mit Adresse:** Oben steht die Adresse, darunter ob der Knoten online ist. Dort schaltest du feste Bausteine an oder aus — zum Beispiel Willkommen, Links, Angebot, Haus beitreten, Kontakt, Neuigkeiten, Termine, Dateien. Ab Werk ist nichts an außer dem **Impressum**, das immer dabei ist. Beim ersten Einschalten fragt die App nach und zählt auf, was dabei öffentlich wird.
 
+Lange Texte (Willkommen, Haus beitreten, Angebot, Neuigkeiten, Datenschutz, AGB, Widerruf) kannst du formatieren: Tippe im Bearbeiten-Blatt rechts neben „Text“ auf **„Formatierung“**. Dann gibt es **Fett**, **Kursiv**, **Überschrift**, **Aufzählung**, **Nummerierte Liste** und den **Hinweis-Kasten** — seine Farbe wählst du unter „Farbe des Kastens“: Gelb, Rot, Grau oder die Farbe deines Hauses. Fügst du Text aus einer Webseite oder aus Word ein, bleiben Überschriften, Listen und Fettdruck erhalten. Auf der Seite bleibt jede Zeile eine Zeile; Links im Text bleiben Text.
+
 Deine Seite nimmst du vom Netz, indem du die Bausteine ausschaltest oder den Knoten entfernst.
 
 ### Persönliche Einstellungen pro Haus
