@@ -34,6 +34,8 @@ keys:
   aregoland: DEIN_GEHEIMER_API_SECRET_HIER
 
 # Datenschutz: minimal loggen, KEINE Teilnehmer-/IP-/Inhalts-Logs.
+# 3510ai: and in docker-compose.yml the container's output goes nowhere
+# (`logging: driver: none`) — the WebRTC layer can name addresses even here.
 logging:
   level: warn
 

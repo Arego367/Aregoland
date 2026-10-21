@@ -1,0 +1,10 @@
+--- a/daemon/nest/byte-server.js
++++ b/daemon/nest/byte-server.js
+@@ -475,6 +475,7 @@
+           catch { sendTooLarge(req, res); return; }
+           const out = await rotationDoor(body);
+           if (out.status === 403 || out.status === 400) throttle.fail(ip);
++          if (out.status === 403) console.warn('[nest] handover refused for', ip);
+           sendJson(res, out.status, out.body);
+           return;
+         }

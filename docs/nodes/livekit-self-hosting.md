@@ -154,7 +154,7 @@ Falls der Knoten hinter einem NAT sitzt (z.B. Raspberry Pi im Heimnetz):
 
 ### Datenschutz-Empfehlungen
 
-1. **Kein Logging von Teilnehmer-Daten:** `logging.level: warn` in `livekit.yaml`.
+1. **Keine IP-Adressen aufschreiben (3510ai):** Der Aregoland-Knoten selbst schreibt keine IP-Adressen auf. Die Ausgabe des LiveKit-Containers geht nirgendwohin (`logging: driver: none` in `docker-compose.yml`) — dessen WebRTC-Teil kann sonst Adressen nennen. Schalte auch das Zugriffs-Protokoll deines TLS-Proxys ab (nginx: `access_log off;` im `server`-Block; Caddy: keinen `log`-Block setzen). Solange jemand verbunden ist, sieht der Server seine Adresse trotzdem technisch — nur aufgeschrieben wird sie nicht.
 2. **Keine Aufzeichnung:** LiveKit Recording/Egress NICHT aktivieren.
 3. **Minimale Retention:** Keine Datenbank-Backups mit Session-Daten.
 4. **Transparenz:** Informiere deine Community, dass du einen Knoten betreibst.

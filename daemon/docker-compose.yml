@@ -86,6 +86,12 @@ services:
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
     command: ["--config", "/etc/livekit.yaml"]
+    # 3510ai (Aras 3510t: „keine IP-Adressen aufschreiben"): the SFU's output
+    # goes nowhere. Its WebRTC layer can name a participant's address even at
+    # `warn` (ICE candidates); with no log driver nothing of it is written.
+    # The daemon above writes no address on its own (daemon/no-ip-logs.smoke.mjs).
+    logging:
+      driver: none
 
 volumes:
   daemon-data:
