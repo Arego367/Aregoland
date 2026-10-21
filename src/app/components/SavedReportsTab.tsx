@@ -547,7 +547,7 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
         messages: next.messages, locale: i18n.language, requestId, proof: next.proof?.fingerprint ?? null,
       });
       if (!r.ok) {
-        setRefusal(r.reason === "too-long" ? t("chat.report.refusalTooLong") : r.reason === "rate-limited" ? t("chat.report.refusalLimit") : t("chat.report.refusalOffline"));
+        setRefusal(r.reason === "too-long" ? t("chat.report.refusalTooLong") : r.reason === "rate-limited" ? t("help.supportWindowRateLimited") : t("chat.report.refusalOffline"));
         setBusy(false);
         return;
       }

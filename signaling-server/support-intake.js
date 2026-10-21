@@ -95,18 +95,16 @@ export const SUPPORT_DIAG_MANUAL_LIMITS = Object.freeze({
  */
 export const SUPPORT_BODY_MAX_BYTES = 36 * 1024 * 1024;
 
-// Brakes. Per proven device: a few in a row, a ceiling per day. Per address: a
-// ceiling per hour (several devices behind one address). Over all: a ceiling
-// per hour, so that a flood never becomes a flood of issues.
+// Flood brakes, not a cap on a person's requests (3504h, Aras: none of those).
+// Per proven device: a few in a row. Per address: a ceiling per hour (several
+// devices behind one address). Over all: a ceiling per hour, so that a flood
+// never becomes a flood of issues.
 export const SUPPORT_LIMITS = Object.freeze({
   perDevice: { max: 3, windowMs: 10 * 60_000 },
-  perDeviceDay: { max: 20, windowMs: 24 * 60 * 60_000 },
   perIp: { max: 10, windowMs: 60 * 60_000 },
   global: { max: 120, windowMs: 60 * 60_000 },
 });
 
-// Per AL-ID (2729u): a few tickets a day, and only so many waiting for an answer.
-export const SUPPORT_TICKET_LIMITS = Object.freeze({ perDay: 3, open: 10 });
 /**
  * 2786d — all attachments of one message share this deadline. With the 30 s
  * for the issue the request stays at ≤ 120 s, inside the 180 s of nginx's

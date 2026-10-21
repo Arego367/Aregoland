@@ -186,7 +186,7 @@ export default function ReportSheet(props: ReportSheetProps) {
   const refusalText = (r: Extract<ReportSendResult, { ok: false }>["reason"]): string => {
     if (r === "too-large") return t("chat.report.refusalTooLarge");
     if (r === "too-long") return t("chat.report.refusalTooLong");
-    if (r === "rate-limited" || r === "daily-limit" || r === "open-limit") return t("chat.report.refusalLimit");
+    if (r === "rate-limited") return t("help.supportWindowRateLimited");
     if (r === "no-session") return t("help.supportWindowNoSession");
     return t("chat.report.refusalOffline");
   };

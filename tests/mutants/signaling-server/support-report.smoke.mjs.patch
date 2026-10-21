@@ -1,20 +1,9 @@
---- a/signaling-server/server.js
-+++ b/signaling-server/server.js
-@@ -23204,7 +23204,7 @@
-       const since = Date.now() - 24 * 60 * 60_000;
-       // 3295n: a row a follow-up laid anew is no request of today.
-       // 3375bi: reports count apart (REPORT_TICKET_LIMITS) — a report must not use up the day of support.
--      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ? AND COALESCE(revived, 0) = 0 AND kind IS NULL`, [...owners.params, since]);
-+      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ? AND COALESCE(revived, 0) = 0`, [...owners.params, since]);
-       if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return refuseFree(429, { error: 'ticket_daily_limit' });
-       const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL AND kind IS NULL`, owners.params);
-       if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
 --- a/signaling-server/report-intake.js
 +++ b/signaling-server/report-intake.js
-@@ -253,7 +253,6 @@
-  */
- export function reportProofLine({ claimed, computed, row, reporterAlId = null }) {
-   if (!claimed) return '';
+@@ -444,7 +444,6 @@
+     const at = new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19);
+     return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… bestätigt seit ${at} UTC${row.alId ? ` für AL-ID ${row.alId}` : ' (ohne Konto)'} (Seiten-Meldung, die Kopie liegt beim Melder)`;
+   }
 -  if (claimed !== computed) return 'Echtheit: weicht vom gespeicherten Stand ab (Prüfwert stimmt nicht)';
    if (!row) return `Echtheit: Prüfwert ${claimed.slice(0, 16)}… ohne Bestätigung bei uns`;
    const since = new Date(row.confirmedAt).toISOString().replace('T', ' ').slice(0, 19);

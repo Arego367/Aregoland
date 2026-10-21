@@ -51,12 +51,9 @@ export const REPORT_MESSAGES_MAX = 500;
 export const REPORT_MEDIA_MAX = 80 * 1024 * 1024;
 /** The body: the zip as base64 (×4/3) plus the messages. nginx allows a little more (120m). */
 export const REPORT_BODY_MAX_BYTES = 112 * 1024 * 1024;
-/** Per AL-ID, apart from support requests: a report must not use up the day of support. */
-export const REPORT_TICKET_LIMITS = Object.freeze({ perDay: 20, open: 50 });
-/** Per device and over all, like the support window's brakes. */
+/** Per device in a row, like the support window's flood brakes — no cap per person (3504h). */
 export const REPORT_LIMITS = Object.freeze({
   perDevice: { max: 10, windowMs: 10 * 60_000 },
-  perDeviceDay: { max: 40, windowMs: 24 * 60 * 60_000 },
 });
 /** The zip's upload to Forgejo — up to 80 MB. */
 export const REPORT_UPLOAD_TIMEOUT_MS = 300_000;

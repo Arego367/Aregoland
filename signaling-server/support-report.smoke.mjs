@@ -205,9 +205,8 @@ try {
       const r = await send('/support/message', me, { text: `Frage ${i}` });
       eq(r.status, 200, `support ${i}`);
     }
-    eq((await send('/support/message', me, { text: 'vierte' })).status, 429, 'support cap');
     const r = await send('/support/report', me, { target: { kind: 'person', name: 'X' } });
-    eq(r.status, 200, 'a report after the support cap');
+    eq(r.status, 200, 'a report after three support requests');
     const db = new Database(TEST_DB, { readonly: true });
     try {
       const kinds = db.prepare(`SELECT kind, COUNT(*) AS n FROM support_tickets GROUP BY kind ORDER BY kind`).all();

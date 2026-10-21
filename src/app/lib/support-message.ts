@@ -51,8 +51,6 @@ export const SUPPORT_FILES_MAX = 10;
  * (0.1.56: the refusal says who can resolve it).
  *   `too-long`    — the input (the field says it);
  *   `rate-limited`— the person sent several just now;
- *   `daily-limit` — three tickets today already (per AL-ID);
- *   `open-limit`  — ten tickets still waiting for an answer;
  *   `no-session`  — the app is not connected to the server yet;
  *   `offline`     — no network to the server;
  *   `unavailable` — it is on us (support not set up, Forgejo down, 5xx);
@@ -65,13 +63,11 @@ export const SUPPORT_FILES_MAX = 10;
  *   `followup-waiting` — 3295n: a follow-up to it already waits for an answer.
  */
 export type SupportSendFailure =
-  | "too-long" | "rate-limited" | "daily-limit" | "open-limit" | "no-session" | "offline" | "unavailable"
+  | "too-long" | "rate-limited" | "no-session" | "offline" | "unavailable"
   | "file-type" | "file-too-large" | "files-too-large" | "file-broken" | "followup-gone" | "followup-waiting";
 /** The sentence of each refusal (0.1.56) — the new request and the follow-up say the same. */
 export const SUPPORT_FAILURE_KEY: Record<Exclude<SupportSendFailure, "too-long">, string> = {
   "rate-limited": "help.supportWindowRateLimited",
-  "daily-limit": "help.supportWindowDailyLimit",
-  "open-limit": "help.supportWindowOpenLimit",
   "no-session": "help.supportWindowNoSession",
   offline: "help.supportWindowOffline",
   unavailable: "help.supportWindowUnavailable",
@@ -133,8 +129,6 @@ export function supportResultFromResponse(
   // 3295 — the recording is cut to the server's limit before it goes; past it is no case a person can resolve.
   if (error === "diagnostics_too_large") return { ok: false, reason: "unavailable" };
   if (error === "text_too_long" || status === 413) return { ok: false, reason: "too-long" };
-  if (error === "ticket_daily_limit") return { ok: false, reason: "daily-limit" };
-  if (error === "ticket_open_limit") return { ok: false, reason: "open-limit" };
   if (status === 429) return { ok: false, reason: "rate-limited" };
   // 403 `no_al_id`: the proven session has no AL-ID yet — it comes with the next login.
   if (status === 401 || error === "no_al_id") return { ok: false, reason: "no-session" };

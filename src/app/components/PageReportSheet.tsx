@@ -127,7 +127,7 @@ export default function PageReportSheet({ open, onClose, start }: PageReportShee
 
   const refusalText = (r: Extract<ReportSendResult, { ok: false }>["reason"] | "page-limit"): string => {
     if (r === "page-limit") return t("pageReport.refusalPageLimit");
-    if (r === "rate-limited" || r === "daily-limit" || r === "open-limit") return t("chat.report.refusalLimit");
+    if (r === "rate-limited") return t("help.supportWindowRateLimited");
     if (r === "no-session") return t("help.supportWindowNoSession");
     return t("chat.report.refusalOffline");
   };

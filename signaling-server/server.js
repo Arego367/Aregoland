@@ -127,7 +127,7 @@ import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
-import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_TICKET_LIMITS, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
+import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
@@ -162,7 +162,7 @@ import {
 // hier wird er nur aufgerufen. `describeAnchorColumns` wanderte mit dorthin.
 import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_EXIT } from './account-export.js';
 import {
-  SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_LIMITS, SUPPORT_TICKET_RETENTION_MS,
+  SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_RETENTION_MS,
   SUPPORT_UPLOAD_BUDGET_MS,
   SUPPORT_DIAG_AUTO_BODY_MAX_BYTES, SUPPORT_DIAG_AUTO_LIMITS, SUPPORT_DIAG_MANUAL_LIMITS, SUPPORT_DIAG_TITLES, SUPPORT_DIAG_NAME,
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
@@ -7844,11 +7844,9 @@ function registrationBrake(req, res, route, key = callerIp(req)) {
 
 const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
 const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
-const supportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
 // 3375bi — „Melden“: its own per-device brakes; the IP and global ones are the support window's.
 const reportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
-const reportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
 const reportProofRateLimit = new Map(); // deviceId → [timestamp, ...] (3375bk)
 // 2166 — the daily diagnostics' own brakes (SUPPORT_DIAG_AUTO_LIMITS): a
 // support message and a daily report never use up each other's slots.
@@ -9626,7 +9624,6 @@ setInterval(() => {
   pruneStampMap(guardianTargetsRateLimit, 60_000, now);
   pruneStampMap(supportIpRateLimit, SUPPORT_LIMITS.perIp.windowMs, now);
   pruneStampMap(supportDeviceRateLimit, SUPPORT_LIMITS.perDevice.windowMs, now);
-  pruneStampMap(supportDeviceDayRateLimit, SUPPORT_LIMITS.perDeviceDay.windowMs, now);
   pruneStampMap(supportGlobalRateLimit, SUPPORT_LIMITS.global.windowMs, now);
   pruneStampMap(diagAutoDeviceRateLimit, SUPPORT_DIAG_AUTO_LIMITS.perDevice.windowMs, now);
   pruneStampMap(diagAutoIpRateLimit, SUPPORT_DIAG_AUTO_LIMITS.perIp.windowMs, now);
@@ -23660,21 +23657,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return refuseFree(first.status, first.body);
       }
     }
-    {
-      const since = Date.now() - 24 * 60 * 60_000;
-      // 3295n: a row a follow-up laid anew is no request of today.
-      // 3375bi: reports count apart (REPORT_TICKET_LIMITS) — a report must not use up the day of support.
-      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ? AND COALESCE(revived, 0) = 0 AND kind IS NULL`, [...owners.params, since]);
-      if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return refuseFree(429, { error: 'ticket_daily_limit' });
-      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL AND kind IS NULL`, owners.params);
-      if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
-    }
+    // 3504h (Aras): no cap on a person's requests — not per day, not on the
+    // unanswered ones. What stays are the flood brakes below (per device in a
+    // row, per address, over all): they guard the server, not the person.
     // Taken in one synchronous turn and given back when the issue did not come
     // about — a Forgejo outage or a refused body must not use up the person's day.
     const slots = [];
     for (const [map, key, lim] of [
       [supportDeviceRateLimit, deviceId, SUPPORT_LIMITS.perDevice],
-      [supportDeviceDayRateLimit, deviceId, SUPPORT_LIMITS.perDeviceDay],
       [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
     ]) {
       const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
@@ -23820,8 +23810,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // originals (report-intake.js). WHO: an app with a proven session; the
   // reporter's AL-ID from that session, the reported AL-IDs resolved here from
   // the device ids the app names (S17: never a body field). Brakes: the support
-  // window's per address and over all, its own per device, and per AL-ID
-  // REPORT_TICKET_LIMITS apart from support requests.
+  // window's per address and over all, its own per device in a row — no cap
+  // per person (3504h).
   if (req.method === 'POST' && req.url === '/support/report') {
     const reply = (status, body) => {
       if (!req.complete) req.resume();
@@ -23851,17 +23841,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return refuseFree(first.status, first.body);
       }
     }
-    {
-      const since = Date.now() - 24 * 60 * 60_000;
-      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ? AND kind = 'report'`, [...owners.params, since]);
-      if ((today[0]?.values[0][0] ?? 0) >= REPORT_TICKET_LIMITS.perDay) return refuseFree(429, { error: 'ticket_daily_limit' });
-      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL AND kind = 'report'`, owners.params);
-      if ((open[0]?.values[0][0] ?? 0) >= REPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
-    }
     const slots = [];
     for (const [map, key, lim] of [
       [reportDeviceRateLimit, deviceId, REPORT_LIMITS.perDevice],
-      [reportDeviceDayRateLimit, deviceId, REPORT_LIMITS.perDeviceDay],
       [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
     ]) {
       const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
@@ -23980,7 +23962,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const slots = [];
     for (const [map, key, lim] of [
       [reportDeviceRateLimit, deviceId, REPORT_LIMITS.perDevice],
-      [reportDeviceDayRateLimit, deviceId, REPORT_LIMITS.perDeviceDay],
       [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
     ]) {
       const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
@@ -24120,12 +24101,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const fremd = db.exec(`SELECT 1 FROM support_tickets WHERE ticket = ?`, [ticket])[0]?.values.length;
       if (fremd) return refuseFree(404, { error: 'followup_unknown' });
     }
-    const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL`, owners.params);
-    if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
     const slots = [];
     for (const [map, key, lim] of [
       [supportDeviceRateLimit, deviceId, SUPPORT_LIMITS.perDevice],
-      [supportDeviceDayRateLimit, deviceId, SUPPORT_LIMITS.perDeviceDay],
       [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
     ]) {
       const slot = takeRateSlot(map, key, lim.max, lim.windowMs);

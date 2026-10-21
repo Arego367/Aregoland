@@ -355,14 +355,22 @@ try {
     truthy(!assets[0].buf.includes('Exif') && !assets[0].buf.includes('GPS') && assets[0].buf.includes('BILDDATEN'), 'the uploaded jpeg kept its metadata');
     truthy(assets[3].buf.includes('%PDF-1.4'), 'the pdf arrived');
   });
-  await check('the daily ticket cap per AL-ID: the 4th is 429 ticket_daily_limit and makes no issue', async () => {
-    const before = received.length;
-    // two stand already (the first message and the one with attachments)
+  await check('no cap per person (3504h): three of today and ten unanswered stand, the next request still goes', async () => {
+    // two stand already for a (the first message and the one with attachments)
     eq((await send(a, { text: 'n0' }, '10.0.1.0')).status, 200, 'message 3');
-    const r = await send(a, { text: 'zu viel' }, '10.0.1.9');
-    eq(r.status, 429, 'status');
-    eq((await r.json()).error, 'ticket_daily_limit', 'error');
+    const g = await makeIdentity();
+    await bring(g);
+    const sdb = new Database(TEST_DB);
+    try {
+      const ins = sdb.prepare(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, answered_at) VALUES (?, ?, ?, ?, NULL)`);
+      for (let i = 0; i < 10; i++) ins.run(`${i}`.padStart(32, 'c'), alIds[g.id], g.id, Date.now());
+    } finally { sdb.close(); }
+    const before = received.length;
+    const r = await send(g, { text: 'die elfte' }, '10.0.1.9');
+    eq(r.status, 200, `status (${JSON.stringify(await r.clone().json())})`);
     eq(received.length, before + 1, 'issues');
+    const sdb2 = new Database(TEST_DB);
+    try { sdb2.prepare(`DELETE FROM support_tickets WHERE device_id = ?`).run(g.id); } finally { sdb2.close(); }
   });
 
   await check('a Forgejo failure → 502 and the slot comes back', async () => {
@@ -407,10 +415,10 @@ try {
     const r = await announceBig(null, '10.0.3.1');
     eq(r.status, 401, 'status');
   });
-  await check('the daily cap per AL-ID: 429 before the body is read (2786d)', async () => {
+  await check('the device brake (3 in a row): 429 before the body is read (2786d)', async () => {
     const r = await announceBig(a, '10.0.3.2');
     eq(r.status, 429, 'status');
-    eq(JSON.parse(r.body).error, 'ticket_daily_limit', 'error');
+    eq(JSON.parse(r.body).error, 'rate_limited', 'error');
   });
   await check('a malformed request id is refused, no issue (2786d)', async () => {
     const before = received.length;
@@ -546,12 +554,6 @@ try {
     eq((await handOver({ ticket: firstTicket, text: 'nach dem Löschen' })).status, 409, 'answered stays answered — no second reply');
   });
 
-  await check('the receipt does not open the daily cap again (2729aa)', async () => {
-    const r = await send(a, { text: 'nach der Quittung' }, '10.0.3.1');
-    eq(r.status, 429, 'status');
-    eq((await r.json()).error, 'ticket_daily_limit', 'error');
-  });
-
   // 2912ab — an AL-ID is freed when its holder changes it and can go to the
   // next person. The ticket belongs to the sending device's account: the old
   // holder keeps the reply, the new holder of the AL-ID sees and gets nothing.
@@ -589,7 +591,7 @@ try {
     const raw = await r.text();
     const d = JSON.parse(raw);
     const heute = d.days?.at(-1);
-    truthy(heute && heute.tickets >= 4 && heute.max_per_al === 3, `today: ${JSON.stringify(d)}`);
+    truthy(heute && heute.tickets >= 4 && Number.isInteger(heute.max_per_al) && heute.max_per_al >= 3, `today: ${JSON.stringify(d)}`);
     truthy(Number.isInteger(d.unanswered), 'unanswered');
     truthy(!raw.includes(alIds[a.id]) && !raw.includes(alIds[b.id]) && !raw.includes(a.id), 'an identity in the stats');
   });
@@ -639,7 +641,7 @@ try {
     eq((await answers(g)).answers?.[0]?.text, 'Zweite Antwort', 'the second answer is listed under the same ticket');
   });
 
-  await check('after the row is gone, the ticket and its issue prove the request; the cap of three a day stays untouched (3295n)', async () => {
+  await check('after the row is gone, the ticket and its issue prove the request (3295n)', async () => {
     const r = await send(h, { text: 'Frage von h' }, '10.0.6.1');
     const { ticket, issue } = await r.json();
     const sdb = new Database(TEST_DB);
@@ -652,17 +654,6 @@ try {
       const row = sdb2.prepare(`SELECT revived, issue, answered_at, device_id FROM support_tickets WHERE ticket = ?`).get(ticket);
       truthy(row && row.revived === 1 && row.issue === issue && row.answered_at === null && row.device_id === h.id, `row: ${JSON.stringify(row)}`);
     } finally { sdb2.close(); }
-    // Two requests of today stand (the first, and one laid here), plus the
-    // revived row: a third request must still go — it would be 429
-    // ticket_daily_limit if the revived row counted. One send only, so the
-    // device brake (3 per 10 minutes) does not decide it.
-    const sdb3 = new Database(TEST_DB);
-    try {
-      sdb3.prepare(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, answered_at) VALUES (?, ?, ?, ?, ?)`)
-        .run('d'.repeat(32), alIds[h.id], h.id, Date.now(), Date.now());
-    } finally { sdb3.close(); }
-    const third = await send(h, { text: 'dritte' }, '10.0.6.5');
-    eq(third.status, 200, `h: the third request of the day — the revived row did not count (${JSON.stringify(await third.clone().json())})`);
   });
 
   // ── 3303o: the writer closes the request ─────────────────────────────────
