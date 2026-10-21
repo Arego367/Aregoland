@@ -74,7 +74,9 @@ ok(sent2.length === 1 && sent2[0].room === pair(K, X) && sent2[0].msg.senderDevi
 // ── 3. ───────────────────────────────────────────────────────────────────────
 const sp = readFileSync("src/app/components/SpacesScreen.tsx", "utf8");
 ok(/user_name = ownShareableNameAs\(identity\.deviceId\);/.test(sp) && !/user_name = ownShareableName\(\);/.test(sp), "3: the join sends the joining identity's name");
-ok(/displayName: ownShareableNameAs\(identity\.deviceId\), \/\/ 3301/.test(sp) && /furtherIdentityOfDevice\(identity\.deviceId\) \? ownShareableNameAs\(identity\.deviceId\)/.test(sp),
+// 3511b: the founding record is built in house-actions.ts, for the founder the screen names.
+const ha = readFileSync("src/app/lib/house-actions.ts", "utf8");
+ok(/displayName: ownShareableNameAs\(o\.founderId\), \/\/ 3301/.test(ha) && /newHouseRecord\(\{\s*founderId: identity\.deviceId,/.test(sp) && /furtherIdentityOfDevice\(identity\.deviceId\) \? ownShareableNameAs\(identity\.deviceId\)/.test(sp),
   "3: founding a Haus and a house-call key name the identity that does it");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
