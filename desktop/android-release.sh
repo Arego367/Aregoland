@@ -425,7 +425,7 @@ fi
 # Die Anker stammen aus dem deterministischen Tauri-Android-Template; bricht der
 # Patch (Anker nicht gefunden), scheitert der Build laut statt unsigniert zu
 # liefern.
-python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" "${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" "${SIGN_IN_GRADLE}" <<'PYEOF'
+python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" "${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" "${SIGN_IN_GRADLE}" "${AREGOLAND_TOOLCHAIN_NDK}" <<'PYEOF'
 import re
 import sys
 path = sys.argv[1]
@@ -433,6 +433,7 @@ required_sdk = int(sys.argv[2])
 required_build_tools = sys.argv[3]
 # 2980c: 0 = unsigned build, the signing account signs afterwards
 sign_in_gradle = sys.argv[4] == "1"
+required_ndk = sys.argv[5]
 src = open(path, encoding="utf-8").read()
 
 # Ziel-API-Level erzwingen (Aufgabe 892). Google Play verlangt ab 31.08.2026,
@@ -487,6 +488,36 @@ def pin_build_tools(text, version):
     return text[:m2.end()] + f"\n{m2.group(1)}buildToolsVersion = \"{version}\"" + text[m2.end():]
 
 src = pin_build_tools(src, required_build_tools)
+
+# 3407aa: strip the shipped .so files. Both lines below kept the full DWARF
+# debug info (CARGO_PROFILE_RELEASE_DEBUG=2) in every APK and AAB since at
+# least 0.0.53: 211 MB per ABI instead of ~20, an 806 MB APK (0.0.63), and no
+# Play symbol file either.
+#
+# 1) The template's `packaging { jniLibs.keepDebugSymbols.add("*/<abi>/*.so") }`
+#    stands inside getByName("debug"), but a build type has no `packaging` —
+#    Kotlin resolves it to the android block, so the keep list holds for
+#    release too. The lines go; nothing of ours is debugged from an APK.
+# Not anchored: the template's `{{~#each` puts the first add on the
+# `packaging {` line itself.
+keep_pat = re.compile(r"[ \t]*jniLibs\.keepDebugSymbols\.add\([^)]*\)[ \t]*\n?")
+src, kept = keep_pat.subn("", src)
+print(f"jniLibs.keepDebugSymbols: {kept} Zeile(n) aus dem Template entfernt")
+
+# 2) Strip and symbol extraction run the NDK's llvm tools, found through
+#    ndkVersion. Unset, AGP 8.11 looks for its own default (27.0.12077973),
+#    which is not in the SDK — then both are skipped without a red line. The
+#    value is the NDK from toolchain.lock, the one cargo builds with.
+if re.search(r"^\s*ndkVersion\s*=", src, re.MULTILINE):
+    src = re.sub(r"^(\s*)ndkVersion\s*=.*$", lambda m: f'{m.group(1)}ndkVersion = "{required_ndk}"',
+                 src, count=1, flags=re.MULTILINE)
+    print(f"ndkVersion -> {required_ndk} (Template-Zeile ersetzt)")
+else:
+    m_ndk = re.search(r"^(\s*)compileSdk\s*=\s*\d+\s*$", src, re.MULTILINE)
+    if not m_ndk:
+        sys.exit("PATCH-FEHLER: 'compileSdk = <zahl>' als Anker für ndkVersion nicht gefunden")
+    src = src[:m_ndk.end()] + f'\n{m_ndk.group(1)}ndkVersion = "{required_ndk}"' + src[m_ndk.end():]
+    print(f"ndkVersion = {required_ndk} eingefügt")
 
 # `Properties()` (java.util.Properties) muss importiert sein — das generierte
 # Tauri-Android-Template importiert es nicht zwangsläufig. Kotlin-DSL verlangt
@@ -587,6 +618,11 @@ for line, wofuer in (("includeInApk = false", "APK ohne Abhängigkeits-Block (na
     if len(re.findall(r"^\s*" + re.escape(line) + r"\s*$", final, re.MULTILINE)) != 1:
         sys.exit(f"PATCH-FEHLER: '{line}' steht nicht genau einmal im generierten "
                  f"app/build.gradle.kts ({wofuer})")
+if "keepDebugSymbols" in final:
+    sys.exit("PATCH-FEHLER: keepDebugSymbols steht noch im generierten app/build.gradle.kts — "
+             "die Bibliotheken gingen ungestrippt (mit Debug-Info) ins APK/AAB")
+if not re.search(r'^\s*ndkVersion\s*=\s*"' + re.escape(required_ndk) + r'"\s*$', final, re.MULTILINE):
+    sys.exit(f"PATCH-FEHLER: ndkVersion steht nach dem Patch nicht auf '{required_ndk}'")
 if not sign_in_gradle and "signingConfig" in final:
     sys.exit("PATCH-FEHLER: unsignierter Bau verlangt, aber im generierten app/build.gradle.kts steht ein signingConfig")
 print(f"signingConfig {'injiziert' if sign_in_gradle else 'weggelassen (Signier-Konto)'}, Ziel-API-Level >= {required_sdk}, "
@@ -696,7 +732,9 @@ stop_gradle_daemons
 # release-Profil hier zur Laufzeit Debug-Info, OHNE Cargo.toml zu ändern — die
 # Desktop-Builds (release.sh) bleiben unverändert schlank. Die Debug-Info landet
 # nur in den Play-Symbol-Dateien (BUNDLE-METADATA), NICHT in der App, die der
-# Nutzer lädt: Gradle streift die .so für die Auslieferung getrennt (strip).
+# Nutzer lädt: Gradle streift die .so für die Auslieferung getrennt (strip) —
+# erst seit 3407aa wirklich (keepDebugSymbols raus, ndkVersion gesetzt; Schritt
+# 6b misst es am fertigen Artefakt).
 # `2` = volle Debug-Info inkl. Inline-Frames — für die schwer fassbaren nativen
 # Anruf-Abstürze (538/550/558) der lesbarste Stacktrace.
 export CARGO_PROFILE_RELEASE_DEBUG=2
@@ -972,8 +1010,22 @@ for art in "${ARTIFACTS[@]}"; do
       (( $((a)) >= 16384 )) \
         || fail "16-KB-Ausrichtung fehlt: ${so#${SO_DIR}/} hat ein LOAD-Segment mit align=${a} (< 0x4000). Der Linker-Schalter aus desktop/src-tauri/.cargo/config.toml ist nicht angekommen — auf 16-KB-Geräten (Android 15+) startet die App damit nicht, und Google Play weist das Artefakt ab."
     done
+    # 3407aa: shipped stripped — the debug info belongs in the Play symbol
+    # file only (see the Gradle patch: keepDebugSymbols, ndkVersion).
+    SECTIONS="$("${READELF}" -SW "${so}" 2>/dev/null || true)"
+    if [[ "${SECTIONS}" == *" .debug_"* ]]; then
+      fail "Ungestrippt: ${so#${SO_DIR}/} in $(basename "${art}") trägt .debug_*-Sektionen ($(stat -c %s "${so}") Bytes). Gradle hat nicht gestrippt — ndkVersion im Gradle-Patch prüfen (NDK ${AREGOLAND_TOOLCHAIN_NDK} unter ${ANDROID_HOME}/ndk?)."
+    fi
   done
-  log "16-KB-Ausrichtung geprüft: ${#SO_FILES[@]} Bibliothek(en) in $(basename "${art}") ok"
+  log "16-KB-Ausrichtung geprüft: ${#SO_FILES[@]} Bibliothek(en) in $(basename "${art}") ok, gestrippt"
+  # The AAB carries the extracted symbols for Play (debugSymbolLevel FULL,
+  # 557/563) — before 3407aa it carried none and nobody saw it.
+  if [[ "${art}" == *.aab ]]; then
+    SYMS="$(unzip -Z1 "${art}" 2>/dev/null | grep -c '^BUNDLE-METADATA/com.android.tools.build.debugsymbols/.*\.so\.dbg$' || true)"
+    (( SYMS >= ${#SO_FILES[@]} )) \
+      || fail "Play-Symbole fehlen: $(basename "${art}") hat ${SYMS} .so.dbg unter BUNDLE-METADATA/com.android.tools.build.debugsymbols/, erwartet ${#SO_FILES[@]} (debugSymbolLevel FULL, ndkVersion)."
+    log "Play-Symbole geprüft: ${SYMS} Symbol-Datei(en) in $(basename "${art}")"
+  fi
   rm -rf "${SO_DIR}"
 done
 
