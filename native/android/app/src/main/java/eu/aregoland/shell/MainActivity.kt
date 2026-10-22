@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -25,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import eu.aregoland.plugin.nativebridge.BootCover
+import eu.aregoland.plugin.nativebridge.CallDiagStore
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.MediaPickerChoice
 import eu.aregoland.shell.core.NativeHttp
@@ -58,6 +60,15 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 3536d: a call died with a fresh page (#105, #102) and the report could
+        // not say why — a new process (killed) or a new activity in the same one.
+        val firstInProcess = !processStarted
+        processStarted = true
+        CallDiagStore.log(
+            this,
+            "activity:create",
+            "prozess=${if (firstInProcess) "neu" else "lief weiter"} gespeichert=${savedInstanceState != null}",
+        )
 
         if (!IpcBridge.isSupported()) {
             setContentView(TextView(this).apply {
@@ -168,6 +179,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // 3536d: the other half — who ended the activity (finish, a config change, or the system).
+        CallDiagStore.log(this, "activity:destroy", "finishing=$isFinishing config=$isChangingConfigurations")
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToPage)
         native?.stop()
         shellWebView?.destroy()
@@ -275,6 +288,25 @@ class MainActivity : Activity() {
             hub.pageStarted()
             nativeCommands.pageStarted()
         }
+
+        /**
+         * 3536d: the system may end the WebView's renderer on its own (memory).
+         * Unhandled, Android then ends the whole app — the call service and every
+         * buffered event with it, and the report shows only a fresh start. Here
+         * it is logged and the activity starts a new page; what ran in the old
+         * one (a call) is gone either way.
+         */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            CallDiagStore.log(this@MainActivity, "webview:renderer-gone", "crash=${detail.didCrash()}")
+            if (view !== shellWebView || isFinishing) return true
+            // A dead renderer's view must leave the hierarchy and not be saved
+            // (onSaveInstanceState skips a missing view; onCreate then loads fresh).
+            (view.parent as? ViewGroup)?.removeView(view)
+            shellWebView = null
+            view.destroy()
+            recreate()
+            return true
+        }
     }
 
     private inner class ShellChrome : WebChromeClient() {
@@ -368,6 +400,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** 3536d: has an activity already started in this process? */
+        @Volatile
+        private var processStarted = false
         private const val FILE_CHOOSER_REQUEST = 1
         private const val FIRST_PERMISSION_REQUEST = 100
         private const val STATE_WORLD = "aregoland.world"

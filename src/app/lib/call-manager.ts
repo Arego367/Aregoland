@@ -1194,6 +1194,11 @@ export class CallManager {
     this.remoteStream = null;
     this.cameraUnavailable = false;
     this.pendingIceCandidates = [];
+    // 3536d: a manager without a call has nothing to end. `destroy()` runs this
+    // on every unmount; from 'idle' it walked idle → ended → idle through every
+    // callback — after a page reload nine managers did so within 140 ms (#105),
+    // and each 'ended' reads as „a call just ended" to whoever listens.
+    if (this.state === 'idle') return;
     this.setState('ended');
     // Sofort zurueck auf idle damit neuer Anruf moeglich
     this.setState('idle');

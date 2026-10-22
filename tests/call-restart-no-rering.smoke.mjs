@@ -26,6 +26,9 @@
 //      never arrived, the reconnect grace ended it) reports the drop moment,
 //      so the call log does not count the 15 s grace as talk time; a call
 //      that recovered or ran to its hangup reports none.
+//   7. 3536d (#105): destroying a manager without a call emits no state — after
+//      a page reload nine idle managers went idle → ended → idle within
+//      140 ms; a manager IN a call still ends through 'ended'.
 //
 // Counter-check: drop the `signal.restart` branch in call-manager.ts handleOffer
 // → 2 goes red (B surfaces 'incoming'); put `this.cleanup()` back for 'failed'
@@ -294,6 +297,28 @@ console.log("\n── 6. duration ends where the media dropped ──");
   const body = src.slice(start, start + 2_000);
   warnPoint(start >= 0 && /getLastMediaLostAt\(\)/.test(body) && /endedAt - meta\.activeAt/.test(body),
     "ChatScreen's call log measures up to the media drop");
+}
+
+// ── 7. 3536d: an idle manager has nothing to end ─────────────────────────────
+console.log("\n── 7. destroy without a call emits nothing ──");
+{
+  const states = [];
+  for (let i = 0; i < 9; i++) {
+    const m = new CallManager();
+    m.setDeviceIds(B_ID, A_ID);
+    m.onStateChange((s) => states.push(s));
+    m.destroy();
+  }
+  ok(states.length === 0, `nine idle managers destroyed: ${states.length} state changes, not 0`);
+  const t = setup();
+  await connectCall(t);
+  t.a.destroy();
+  await settle();
+  ok(t.aStates.slice(-2).join(",") === "ended,idle", "a manager in a call still ends through 'ended'");
+  const after = t.aStates.length;
+  t.a.destroy();
+  ok(t.aStates.length === after, "destroying it again adds nothing");
+  t.b.destroy();
 }
 
 console.log(failed ? `\n✗ ${failed} failed` : "\n✓ all passed");
