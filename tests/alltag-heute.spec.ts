@@ -168,9 +168,14 @@ test('Alltag-Zeile: Umbruch nach 3452g, Datum öffnet die Datumswahl', async ({ 
   await page.setViewportSize({ width: 390, height: 800 });
   await expect.poll(lage).toMatchObject({ heuteOben: true, datumOben: false, heuteRechts: true });
 
-  // Fall 3: große Schrift auf dem kleinen Handy — „Heute" vorn in Zeile 2.
-  await page.setViewportSize({ width: 320, height: 800 });
-  await page.evaluate(() => document.documentElement.style.setProperty('--font-size', '22px'));
+  // Fall 3: „Heute" passt auch nicht mehr in Zeile 1 — vorn in Zeile 2.
+  // Gemessen am 22.10.2026 (3504q): mit der größten Schrift der App (20 px,
+  // `xlarge` in theme.ts) passt bei 320 px noch alles in Zeile 1 — die Regel
+  // lässt „Heute" dann oben stehen, richtig so. Der dritte Fall beginnt bei
+  // 280 px; dort wird er geprüft. (Vorher 320 px mit 22 px — eine Größe, die
+  // die App gar nicht einstellt, und auch dort passt es inzwischen.)
+  await page.setViewportSize({ width: 280, height: 800 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--font-size', '20px'));
   await expect.poll(lage).toMatchObject({ heuteOben: false, datumOben: false, datumNachHeute: true });
   const h = await box(heute);
   const bar = await box(leiste(page));
