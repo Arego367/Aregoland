@@ -8269,6 +8269,10 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   # ANRUF — die Knoten-SFU faellt mitten im Anruf weg (3278): zurueck aufs Mesh
   #         bis 8, darueber die Karte mit „Neu beitreten". Ohne echte SFU.
   # ^ tests/space-call-sfu-lost.spec.ts
+  # KNOTEN — die Vollmacht-Pflicht des Gruenders (3278f): ein unbeantworteter
+  #          Listen-Abruf zaehlt nicht als Lauf, eine neue Vollmacht geht sofort
+  #          mit dem Hausstand an die Mitglieder. Ohne Server, Nachbarn als Stellvertreter.
+  # ^ tests/node-grant-duty.spec.ts
   # ANRUF + CHAT — die Wiederbelebungs-Treppe an ECHTEN Verbindungen (zwei Browser-
   # Kontexte, echter Signaling-Server-Subprozess, echtes WebRTC). Der Smoke-Test in
   # Phase 1 prueft den TAKT, dieser hier prueft, dass der P2PManager ihn wirklich

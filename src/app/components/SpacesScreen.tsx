@@ -7342,20 +7342,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 3510am: the device acting for the founder keeps the house grants of its
   // nodes current (`node-grant-duty.ts`) — a node an admin paired gets its
   // grant, a removed one loses it. On every house change (throttled per house
-  // in the duty) and every ten minutes.
+  // in the duty) and every ten minutes. 3278f: a list the server did not
+  // answer yet (right after the start) is read again after 30 s.
   useEffect(() => {
     if (!pageIdentity) return;
+    let retry: number | undefined;
     const run = () => {
+      retry = undefined;
+      const runs: Promise<{ unread?: true }>[] = [];
       for (const space of spaces) {
         const identity = meIn(space.id);
         if (!identity || !actsForFounder(space, identity)) continue;
-        void maintainNodeGrants(space.id, identity, { force: lineageTick > lineageTickSeen.current }).catch(() => {});
+        runs.push(maintainNodeGrants(space.id, identity, { force: lineageTick > lineageTickSeen.current }).catch(() => ({})));
       }
       lineageTickSeen.current = lineageTick;
+      void Promise.all(runs).then((results) => {
+        if (results.some((r) => r.unread) && retry === undefined && !stopped) retry = window.setTimeout(run, 30 * 1000);
+      });
     };
+    let stopped = false;
     run();
     const handle = window.setInterval(run, 10 * 60 * 1000);
-    return () => clearInterval(handle);
+    return () => { stopped = true; clearInterval(handle); if (retry !== undefined) clearTimeout(retry); };
   }, [pageIdentity, meIn, spaces, founderActingTick, lineageTick]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──

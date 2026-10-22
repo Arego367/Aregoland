@@ -8,6 +8,13 @@
  * them to the server. A grant the server does not hold yet (an earlier post
  * failed) is posted again. Touch-free: without an account-key certificate
  * nothing is signed and the next run tries again.
+ *
+ * 3278f: a new grant goes to the members at once (the house state carries it)
+ * — before, it waited for the next house change, and an admin's node list kept
+ * „Bekommt die Vollmacht …". And a list that could not be read (right after
+ * the start the server may not know this device's login yet) is no run: it
+ * says `unread`, and the caller tries again soon, instead of the throttle and
+ * the ten-minute tick holding the grant back for minutes.
  */
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { actsForFounder } from "@/app/lib/founder-acting";
@@ -17,6 +24,7 @@ import { readSpaceNodes, postNodeGrant } from "@/app/lib/space-nodes";
 import { combineNodeGrants, createNodeGrant, nodeGrantsToSign, type NodeGrant } from "@/app/lib/node-grant";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { retiredKeyRecords } from "@/app/lib/founder-record-currency";
+import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 
 const inFlight = new Set<string>();
 /** A house's node list is read at most this often, unless a run is forced (a node was just paired). */
@@ -27,7 +35,7 @@ export async function maintainNodeGrants(
   spaceId: string,
   identity: UserIdentity,
   opts: { force?: boolean } = {},
-): Promise<{ signed: number; posted: number }> {
+): Promise<{ signed: number; posted: number; unread?: true }> {
   const none = { signed: 0, posted: 0 };
   if (inFlight.has(spaceId)) return none;
   if (!opts.force && Date.now() - (lastRun.get(spaceId) ?? 0) < MIN_GAP_MS) return none;
@@ -39,8 +47,9 @@ export async function maintainNodeGrants(
   lastRun.set(spaceId, Date.now());
   try {
     const nodes = await readSpaceNodes(spaceId, identity.deviceId, signingKey);
-    // No answer is no list — never read it as „every node is gone".
-    if (nodes === null) return none;
+    // No answer is no list — never read it as „every node is gone". Nor as a
+    // run: the next one may come at once (3278f).
+    if (nodes === null) { lastRun.delete(spaceId); return { ...none, unread: true }; }
     const signed: NodeGrant[] = [];
     // 3510cd: grants still signed with an account key since retired are signed anew.
     const retired = new Set((await retiredKeyRecords(space.nodeGrants ?? [])).map((g) => g.node_id));
@@ -58,7 +67,13 @@ export async function maintainNodeGrants(
       if (idx < 0 || all[idx].founderId !== space.founderId) return none;
       grants = combineNodeGrants(all[idx].nodeGrants, signed, spaceId);
       all[idx] = { ...all[idx], nodeGrants: grants };
-      if (saveSpaces(all)) notifySpacesChanged();
+      if (saveSpaces(all)) {
+        notifySpacesChanged();
+        // 3278f: to the members now — the grant travels with the house state.
+        for (const m of all[idx].members ?? []) {
+          if (m.deviceId !== identity.deviceId) void sendSpaceSyncTo(m.deviceId, all[idx]);
+        }
+      }
     }
     // Post what the server does not hold: every newest grant whose stamp
     // differs from the one its node row names.

@@ -374,6 +374,7 @@
     "tests/nest-cors.smoke.mjs": {"gate":"warn","needs":"local server"},
     "tests/nest-pair-code-a-file.smoke.mjs": {"gate":"block","needs":"none","blob":"546be48ba7ca7823583d72458a6a56413b682980"},
     "tests/no-price-claims.smoke.mjs": {"gate":"warn","needs":"none"},
+    "tests/node-grant-duty.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/node-major-guard.sh": {"gate":"block","needs":"host state","blob":"88caf1f0afcdf958c8aaf29617223be9ff1ba193"},
     "tests/notification-open.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/file-start-tap.smoke.mjs": {"gate":"warn","needs":"none"},
