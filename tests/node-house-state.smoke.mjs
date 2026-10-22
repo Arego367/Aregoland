@@ -24,6 +24,9 @@
 
 const env = await import("./olm-test-env.mjs");
 const { ok, finish } = env;
+// sendHouseStateToNodes also hands the folder keys (3510de): the real key cache needs the full IndexedDB stand-in.
+const { installIndexedDbShim } = await import("./indexeddb-shim.mjs");
+installIndexedDbShim();
 
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

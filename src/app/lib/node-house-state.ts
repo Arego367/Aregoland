@@ -74,6 +74,10 @@ export async function sendHouseStateToNodes(spaceId: string): Promise<string[]> 
   for (const nodeId of nodes) {
     if (await sendToNodeOverOlm({ myDeviceId: me.deviceId, spaceId, nodeId, message })) took.push(nodeId);
   }
+  // 3510de: with it the house cloud's folder keys the node does not have yet.
+  if (took.length) {
+    void import("@/app/lib/node-folder-keys").then((m) => m.shareFolderKeysToNodes(spaceId, me.deviceId)).catch(() => {});
+  }
   return took;
 }
 

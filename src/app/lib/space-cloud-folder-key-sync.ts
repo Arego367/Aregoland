@@ -419,7 +419,6 @@ export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void
   }
   targets.delete(me);
   targets.delete('aregoland');
-  if (targets.size === 0) return;
   const message: CloudFolderKeyRequestMessage = {
     kind: 'cloud-folder-key',
     op: 'request',
@@ -430,6 +429,12 @@ export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void
   for (const target of targets) {
     try { await sendSpaceSync(target, message); } catch { /* offline — nächstes Öffnen */ }
   }
+  // 3510de: the house's node holds the keys too and answers under the signed
+  // folder policies (node-folder-keys.ts) — founder and admins may be away.
+  try {
+    const { askNodesForFolderKeys } = await import('@/app/lib/node-folder-keys');
+    await askNodesForFolderKeys(spaceId, me);
+  } catch { /* nächstes Öffnen */ }
 }
 
 /**

@@ -44,6 +44,7 @@ import { createHouseStore } from './house-store.js';
 import { createHouseDb } from './house-db.js';
 import { createHouseSync } from './house-sync.js';
 import { createNodeKeyAnswer } from './node-key-answer.js';
+import { createNodeFolderKeys } from './node-folder-keys.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -227,6 +228,10 @@ async function main() {
   const houseSync = memberLine ? createHouseSync({ houseState, memberLine, log }) : null;
   // 3510ee: … and hands a reader a channel key whose author is away.
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
+  // 3510de: … and the house cloud's folder keys for members who ask.
+  const folderKeys = memberLine
+    ? await createNodeFolderKeys({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
+    : null;
   // 3510dg: the house tables back from the house's S3; what an older node kept
   // of them on this disk moves there once (3510du: dropped from the disk only
   // after the bucket has it); then changes are written as they come.
@@ -252,6 +257,8 @@ async function main() {
       house_state: (x) => houseState.receive(x),
       mls_welcome: (x) => welcomes.receive(x),
       sender_key_ask: (x) => keyAnswer?.receive(x),
+      folder_keys: (x) => folderKeys?.receive(x),
+      folder_key_request: (x) => folderKeys?.answer(x),
     } : {},
     nodeMls,
     houseLists,
