@@ -16,8 +16,9 @@
 //    index (ids and times) so a catch-up reads only the posts it hands back.
 //    Kept as the disk table was (3510k): 7 days, CHAT_POSTS_PER_ROOM per room.
 //
-// The house state and files follow in 3510dg. Without S3 configured the node
-// keeps no house data at all (no posts to hand back) — never on its disk.
+// 3510dg: the node's other house data (house state, Wünsche, public page and
+// its reports) as sealed documents (`docs`), written by house-db.js. Without
+// S3 configured the node keeps no house data at all — never on its disk.
 
 import { CHAT_POSTS_PER_ROOM, MESSAGE_MAX_AGE_MS } from './store.js';
 
@@ -131,8 +132,40 @@ export async function createHouseStore({ objects, identity, nodeId, spaceId, now
     },
   };
 
+  /**
+   * 3510dg: sealed documents (the node's in-memory house tables, house-db.js).
+   * A group is written whole: its parts under a fresh generation
+   * (`<base>/docs/<tag(group)>/<gen>/<n>`), then the sealed head names that
+   * generation, then the old parts go. A write broken off halfway leaves the
+   * head on the previous, complete generation.
+   */
+  const docs = {
+    async putGroup(group, parts) {
+      const dir = `${base}/docs/${await tag(`doc|${group}`)}`;
+      const gen = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString('hex');
+      for (let i = 0; i < parts.length; i++) await objects.put(`${dir}/${gen}/${String(i).padStart(4, '0')}`, await seal({ group, gen, i, part: parts[i] }));
+      await objects.put(`${dir}/head`, await seal({ group, gen, n: parts.length }));
+      for (const k of await objects.list(`${dir}/`)) if (k !== `${dir}/head` && !k.startsWith(`${dir}/${gen}/`)) await objects.delete(k);
+    },
+    async getGroup(group) {
+      const dir = `${base}/docs/${await tag(`doc|${group}`)}`;
+      const raw = await objects.get(`${dir}/head`);
+      const head = raw ? await unseal(raw) : null;
+      if (!head || head.group !== group) return null;
+      const parts = [];
+      for (let i = 0; i < head.n; i++) {
+        const rawPart = await objects.get(`${dir}/${head.gen}/${String(i).padStart(4, '0')}`);
+        const rec = rawPart ? await unseal(rawPart) : null;
+        if (!rec || rec.group !== group || rec.gen !== head.gen || rec.i !== i) return null;
+        parts.push(rec.part);
+      }
+      return parts;
+    },
+  };
+
   return {
     posts,
+    docs,
     /** The prefix of this house in the bucket (for the smoke test and the status). */
     prefix: base,
     /**

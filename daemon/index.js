@@ -41,6 +41,7 @@ import { createNodeMls, createWelcomeTaker } from './node-mls.js';
 import { createMemberLine } from './node-member-line.js';
 import { createHouseLists } from './house-lists.js';
 import { createHouseStore } from './house-store.js';
+import { createHouseDb } from './house-db.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -126,6 +127,10 @@ async function main() {
     }
   }
 
+  // 3510dg: the house's tables (house state, Wünsche, public page) live in
+  // memory, kept sealed in the house's S3 (house-db.js) — never on this disk.
+  const houseDb = createHouseDb({ docs: houseStore?.docs ?? null, log });
+
   // 2702x: the house's Wünsche, if the founder lets this node moderate them
   // (house-wide nodes only — the server relays nothing to a scoped one).
   let wsClientRef = null;
@@ -133,7 +138,7 @@ async function main() {
   const traffic = cfg.kind === 'traffic';
   if (traffic) log(`[daemon] Verkehrs-Knoten — reicht nur Verschlüsseltes weiter${cfg.livekit ? '' : ' (WARNUNG: ohne LIVEKIT_URL hat er nichts zu tun)'}`);
   const wishes = pairing.scoped_rooms.length === 0 && !traffic ? createWishes({
-    db: store.db,
+    db: houseDb.db,
     nodeId: pairing.node_id,
     spaceId: pairing.space_id,
     privateKeyJwk: identity.privateKeyJwk,
@@ -150,7 +155,7 @@ async function main() {
   // 3400t: the house's public page — house-wide nodes only, like the Wünsche
   // (a scoped node gets no house content).
   const publicPage = cfg.publicPage && pairing.scoped_rooms.length === 0 && !traffic ? createPublicPage({
-    db: store.db,
+    db: houseDb.db,
     nodeId: pairing.node_id,
     spaceId: pairing.space_id,
     privateKeyJwk: identity.privateKeyJwk,
@@ -192,7 +197,7 @@ async function main() {
     : null;
   const houseState = nodeOlm
     ? await createHouseState({
-        db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id,
+        db: houseDb.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id,
         lineage: createLineage(store.db), anchor: () => houseAnchor, log,
         onTaken: async (state) => {
           const own = (state.nodeGrants ?? []).find((g) => g.node_id === pairing.node_id);
@@ -214,6 +219,11 @@ async function main() {
     ? createMemberLine({ nodeOlm, houseState, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
     : null;
   memberLineRef = memberLine;
+  // 3510dg: the house tables back from the house's S3; what an older node kept
+  // of them on this disk moves there once; then changes are written as they come.
+  try { await houseDb.restore(); } catch (err) { log(`[store] Haus-Daten nicht gelesen: ${err.message}`); }
+  houseDb.moveFromDisk(store.db);
+  houseDb.start();
   // 3510cz/3510da: the Wünsche list and the page's house fields from the
   // house state the node already holds.
   if (houseState && (wishes || publicPage)) {
@@ -309,8 +319,10 @@ async function main() {
     clearInterval(rotateTimer);
     void wishesSocket?.close();
     pageServer?.close();
-    store.close();
-    setTimeout(() => process.exit(0), 200);
+    // 3510dg: the last changes to the house's S3 first (at most 5 s).
+    const done = () => { store.close(); process.exit(0); };
+    const cap = setTimeout(done, 5000);
+    houseDb.close().finally(() => { clearTimeout(cap); setTimeout(done, 200); });
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
