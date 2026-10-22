@@ -21,7 +21,7 @@
 //   2. Prune at open drops rows past the age.
 //   3. pruneMessages() drops past the row cap, keeps the newest, returns the count.
 //   4. Auto-prune on the 500th insert, not before.
-//   5. sender_keys / room_state survive a prune, however old.
+//   5. sender_keys survive a prune, however old (room_state is gone, 3510ds).
 //   6. upsertMlsGroupState: unknown epoch → null, object blob → JSON.
 //   7. Backoff doubles from the base and caps at 5 min.
 //   8. node_auth_ok resets the backoff to the base.
@@ -115,14 +115,11 @@ try {
   {
     const s = openDaemonStore(freshDir(), { maxAgeMs: 1, maxRows: 0 });
     s.upsertSenderKey('r', 'alice', 'default', { k: 1 });
-    s.upsertRoomState('r', 'call', { roster: [] });
     s.db.prepare(`UPDATE sender_keys SET received_at = ?`).run(ago(365 * 24 * 3600_000));
-    s.db.prepare(`UPDATE room_state SET updated_at = ?`).run(ago(365 * 24 * 3600_000));
     insertRaw(s, ago(10_000));
     s.pruneMessages();
     ok(s.countMessages() === 0, '5a messages emptied');
     ok(s.db.prepare(`SELECT COUNT(*) c FROM sender_keys`).get().c === 1, '5b sender_keys kept');
-    ok(s.getRoomState('r', 'call') !== null, '5c room_state kept');
     s.close();
   }
 

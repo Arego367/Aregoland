@@ -2,7 +2,8 @@
 // eines Test-Pakets. Spinnt Signaling-Server und Daemon-Sub-Prozesse auf
 // freien Ports hoch, simuliert das UI-Claim, lässt den Daemon authentifizieren
 // + einem Raum beitreten, schickt ein Test-Paket vom Server an den Raum, und
-// prüft, dass der Daemon es in den Sqlite-Store geschrieben hat.
+// prüft, dass der Daemon es empfängt — und (3510ds) nichts davon auf seinem
+// Datenträger ablegt.
 
 import { spawn } from 'child_process';
 import { existsSync, unlinkSync, mkdirSync, rmSync, writeFileSync } from 'fs';
@@ -118,18 +119,20 @@ async function waitForDaemonPaired(timeoutMs = 15000) {
   throw new Error('daemon ist nicht rechtzeitig in den paired-Zustand übergegangen');
 }
 
-async function waitForDaemonMessage(daemonDbPath, type, timeoutMs = 8000) {
+// 3510ds: the daemon keeps no house frame on its disk — that it got one is
+// read from its own line naming kind and room (never the content).
+async function waitForDaemonFrame(type, room, timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
+  const needle = `Rahmen „${type}“ @ ${room}`;
   while (Date.now() < deadline) {
-    try {
-      const db = new Database(daemonDbPath, { readonly: true });
-      const row = db.prepare(`SELECT id, room, payload FROM messages WHERE type = ? ORDER BY id DESC LIMIT 1`).get(type);
-      db.close();
-      if (row) return row;
-    } catch {}
+    if (allOutput.some(([tag, text]) => tag === 'daemon:out' && text.includes(needle))) return true;
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`Daemon hat Paket ${type} nicht empfangen`);
+}
+function daemonDbRows(daemonDbPath, type) {
+  const db = new Database(daemonDbPath, { readonly: true });
+  try { return db.prepare(`SELECT COUNT(*) AS c FROM messages WHERE type = ?`).get(type).c; } finally { db.close(); }
 }
 
 async function run() {
@@ -344,11 +347,11 @@ async function run() {
     payload: { ciphertext: 'opaque-blob-AAA' },
   }));
 
-  // 6. Daemon muss das Paket im Store haben
-  const stored = await waitForDaemonMessage(resolve(DAEMON_DATA, 'daemon.db'), 'tasks_update');
-  assertEq(stored.room, ROOMS[0], 'daemon-store: room');
-  const parsed = JSON.parse(stored.payload);
-  assertEq(parsed.payload.ciphertext, 'opaque-blob-AAA', 'daemon-store: payload geschluckt');
+  // 6. Der Daemon bekommt das Paket — und legt nichts davon auf seinem
+  //    Datenträger ab (3510ds: keine Haus-Daten auf der Platte des Knotens).
+  await waitForDaemonFrame('tasks_update', ROOMS[0]);
+  assertEq(daemonDbRows(resolve(DAEMON_DATA, 'daemon.db'), 'tasks_update'), 0, 'daemon-store: nichts davon auf dem Datenträger');
+  assertTrue(!allOutput.some(([, text]) => text.includes('opaque-blob-AAA')), 'daemon-log: der Inhalt steht in keiner Zeile');
 
   // 7. Daemon-Restart — er muss aus identity.json + daemon.db hochfahren und
   //    SOFORT WS authentifizieren (kein zweites Pairing).

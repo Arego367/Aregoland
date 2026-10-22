@@ -1,0 +1,10 @@
+--- a/daemon/handlers.js
++++ b/daemon/handlers.js
+@@ -255,6 +255,7 @@
+       // 3510t: no house data on its disk; the log had no reader).
+       if (type.startsWith('space_call_')) {
+         const spaceId = String(msg.spaceId ?? msg.space_id ?? msg.room ?? 'unknown');
++        store.appendMessage({ room: spaceId, sender: msg.fromId ?? null, type, payload: msg });
+ 
+         if (type === 'space_call_joined') {
+           const participants = Array.isArray(msg.participants) ? msg.participants.map(String) : [];

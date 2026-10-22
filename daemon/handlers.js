@@ -32,20 +32,17 @@ import { removeParticipant, muteParticipantTrack } from './livekit-room.js';
 import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
 import { createChatCatchup } from './chat-catchup.js';
 
-const CALL_ROSTER_KIND = 'call';
-
-function readCallRoster(store, spaceId) {
-  const row = store.getRoomState(spaceId, CALL_ROSTER_KIND);
-  if (!row) return null;
-  try { return JSON.parse(row.payload); } catch { return null; }
-}
-
-function writeCallRoster(store, spaceId, roster) {
-  store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
-}
 
 export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null }) {
   const catchup = createChatCatchup({ posts, log });
+  // 3510ds: the call roster of a live call — in memory only (it matters only
+  // while the call runs); before, it lay in `room_state` on the node's disk.
+  const callRosters = new Map();
+  const readCallRoster = (spaceId) => {
+    const r = callRosters.get(spaceId);
+    return r ? JSON.parse(JSON.stringify(r)) : null;
+  };
+  const writeCallRoster = (spaceId, roster) => { callRosters.set(spaceId, roster); };
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -247,66 +244,21 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         return true;
       }
 
-      // Mitglieder-/Aufgaben-/Termine-Sync — Sub d wird die genauen Typen
-      // festlegen, hier nehmen wir gängige Naming-Konventionen vorweg.
-      if (type === 'space_member_roster' || type === 'space_member_update') {
-        const room = msg.room ?? msg.space_id ?? 'unknown';
-        store.upsertRoomState(room, 'members', msg.payload ?? msg);
-        store.appendMessage({ room, sender: msg.sender, type, payload: msg });
-        return true;
-      }
-      if (type === 'room_tasks_sync' || type === 'tasks_update') {
-        const room = msg.room ?? msg.space_id ?? 'unknown';
-        store.upsertRoomState(room, 'tasks', msg.payload ?? msg);
-        store.appendMessage({ room, sender: msg.sender, type, payload: msg });
-        return true;
-      }
-      if (type === 'calendar_sync' || type === 'calendar_update') {
-        const room = msg.room ?? msg.space_id ?? 'unknown';
-        store.upsertRoomState(room, 'calendar', msg.payload ?? msg);
-        store.appendMessage({ room, sender: msg.sender, type, payload: msg });
-        return true;
-      }
+      // 3510ds: the 1217 sync kinds (`space_member_roster`, `room_tasks_sync`,
+      // `calendar_sync` …) and the attachment notices are gone — nobody sends
+      // them; the node's house state comes over its Olm line (3510cu).
 
-      // Anhang-Benachrichtigungen: der Daemon zieht das Objekt aus dem Quellen-
-      // Storage (Hetzner-S3 als Default) und re-hostet es ggf. lokal. Bei
-      // konfiguriertem Storage prüfen wir Erreichbarkeit, ohne den Inhalt zu
-      // entschlüsseln (Datei ist clientseitig verschlüsselt).
-      if (type === 'attachment_added' || type === 'attachment_announce') {
-        const room = msg.room ?? msg.space_id ?? 'unknown';
-        const key = msg.key ?? msg.attachment_key;
-        if (key) {
-          store.upsertAttachment({
-            key,
-            room,
-            contentType: msg.content_type ?? msg.contentType ?? null,
-            sizeBytes: msg.size_bytes ?? msg.sizeBytes ?? null,
-          });
-          if (storage && msg.fetch_on_receive) {
-            try {
-              const url = await storage.getFileUrl(key);
-              log(`[handlers] Anhang ${key} präsigniert für Replay (${url.slice(0, 80)}…)`);
-            } catch (err) {
-              log(`[handlers] Storage-Lookup für ${key} fehlgeschlagen: ${err.message}`);
-            }
-          }
-        }
-        store.appendMessage({ room, sender: msg.sender, type, payload: msg });
-        return true;
-      }
-
-      // Call-Pakete (Aufgabe 25): Knoten als Replay-Puffer für die Hierarchie
-      // aus Card 6.73. Roster wird in `room_state(kind='call')` aggregiert,
-      // alle Frames zusätzlich roh im messages-Log abgelegt (Audit + Sender-
-      // Reihenfolge). Inhalt (Bild/Ton) sieht der Knoten nicht — die laufen
-      // Mesh-only Peer↔Peer ausserhalb des Knoten-Pfades.
+      // Call-Pakete (Aufgabe 25): der Knoten führt den Roster des laufenden
+      // Calls mit (in memory, 3510ds). Inhalt (Bild/Ton) sieht der Knoten
+      // nicht — die laufen Mesh-only Peer↔Peer ausserhalb des Knoten-Pfades.
+      // 3510ds: no frame goes into a log on the node's disk any more (Aras
+      // 3510t: no house data on its disk; the log had no reader).
       if (type.startsWith('space_call_')) {
         const spaceId = String(msg.spaceId ?? msg.space_id ?? msg.room ?? 'unknown');
-        store.appendMessage({ room: spaceId, sender: msg.fromId ?? msg.deviceId ?? null, type, payload: msg });
 
         if (type === 'space_call_joined') {
           const participants = Array.isArray(msg.participants) ? msg.participants.map(String) : [];
-          writeCallRoster(store, spaceId, {
+          writeCallRoster(spaceId, {
             participants,
             moderatorId: msg.moderatorId ?? null,
             startTime: msg.startTime ?? null,
@@ -317,54 +269,57 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         } else if (type === 'space_call_participant_joined') {
           const deviceId = msg.deviceId == null ? null : String(msg.deviceId);
           if (deviceId) {
-            const roster = readCallRoster(store, spaceId) ?? {
+            const roster = readCallRoster(spaceId) ?? {
               participants: [], moderatorId: null, startTime: null, mode: 'mesh', mutedBy: {},
             };
             if (!roster.participants.includes(deviceId)) roster.participants.push(deviceId);
             roster.mode = msg.mode ?? roster.mode ?? 'mesh';
             roster.updatedAt = new Date().toISOString();
-            writeCallRoster(store, spaceId, roster);
+            writeCallRoster(spaceId, roster);
           }
         } else if (type === 'space_call_participant_left') {
           const deviceId = msg.deviceId == null ? null : String(msg.deviceId);
-          const roster = readCallRoster(store, spaceId);
+          const roster = readCallRoster(spaceId);
           if (roster) {
             roster.participants = (roster.participants ?? []).filter((id) => id !== deviceId);
             if (msg.moderatorId !== undefined) roster.moderatorId = msg.moderatorId;
             if (roster.mutedBy && deviceId) delete roster.mutedBy[deviceId];
             roster.updatedAt = new Date().toISOString();
             if (roster.participants.length === 0) {
-              // Call ist beendet — Roster löschen, messages-Log behält die Spur.
-              store.deleteRoomState(spaceId, CALL_ROSTER_KIND);
+              // Call ist beendet — Roster löschen.
+              callRosters.delete(spaceId);
             } else {
-              writeCallRoster(store, spaceId, roster);
+              writeCallRoster(spaceId, roster);
             }
           }
         } else if (type === 'space_call_muted_by_moderator') {
           const targetId = msg.targetId == null ? null : String(msg.targetId);
           if (targetId) {
-            const roster = readCallRoster(store, spaceId);
+            const roster = readCallRoster(spaceId);
             if (roster) {
               roster.mutedBy = roster.mutedBy ?? {};
               roster.mutedBy[targetId] = msg.track ?? 'audio';
               roster.updatedAt = new Date().toISOString();
-              writeCallRoster(store, spaceId, roster);
+              writeCallRoster(spaceId, roster);
             }
           }
         }
         // `space_call_sdp`/`space_call_ice`/`space_call_kicked` ändern den
         // Roster nicht direkt — `kicked` wird vom nachfolgenden
         // `participant_left`-Broadcast erledigt, SDP/ICE sind Pair-Handshake-
-        // Frames. Alle drei stehen im messages-Log oben.
+        // Frames.
         return true;
       }
 
-      // Default-Pfad: alles, was noch keinen spezifischen Handler hat, wird
-      // im Replikations-Log abgelegt — Sub d sieht beim Hochziehen dort, was
-      // ankommt, und kann darauf basierend konkrete Handler nachziehen.
-      const room = msg.room ?? msg.space_id ?? 'global';
-      store.appendMessage({ room, sender: msg.sender, type, payload: msg });
-      return true;
+      // 3510ds: a frame no handler takes is dropped — before, it went whole
+      // into a log on the node's disk (no reader; Aras 3510t: no house data on
+      // its disk). Its kind and room are said, never its content.
+      const room = String(msg.room ?? msg.space_id ?? 'global').slice(0, 80);
+      log(`[handlers] Rahmen „${type.slice(0, 40)}“ @ ${room} — nicht gehalten`);
+      return false;
     },
+
+    /** 3510ds: the roster of the live call in a house (for the status and the smoke test). */
+    callRoster(spaceId) { return readCallRoster(spaceId); },
   };
 }

@@ -4,12 +4,13 @@
 // (siehe signaling-server/server.js `fanOutSpaceCallToNodes`-Aufrufe).
 //
 // Geprüft:
-//   1. `space_call_joined` → Roster in `room_state(kind='call')` mit der
+//   1. `space_call_joined` → Roster (3510ds: im Speicher, `callRoster`) mit der
 //      mitgeschickten Teilnehmer-Liste + Moderator + Start-Zeit.
 //   2. `space_call_participant_joined` ergänzt den Roster.
 //   3. `space_call_muted_by_moderator` markiert das Ziel in `mutedBy`.
-//   4. `space_call_sdp` + `space_call_ice` landen im messages-Log ohne den
-//      Roster zu mutieren (Pair-Handshake-Frames).
+//   4. `space_call_sdp` + `space_call_ice` mutieren den Roster nicht
+//      (Pair-Handshake-Frames) und landen in KEINEM Log auf dem Datenträger
+//      des Knotens (3510ds).
 //   5. `space_call_participant_left` schrumpft den Roster.
 //   6. Letzter `space_call_participant_left` löscht den Roster vollständig.
 //   7. Frames der ignorierten Klassen (`presence_*`, `auth_*`) lösen keine
@@ -44,8 +45,7 @@ const store = openDaemonStore(DATA_DIR);
 const handlers = createHandlers({ store, storage: null, log: () => {} });
 
 function loadRoster() {
-  const row = store.getRoomState(SPACE, 'call');
-  return row ? JSON.parse(row.payload) : null;
+  return handlers.callRoster(SPACE);
 }
 
 function messageTypeCount(type) {
@@ -99,8 +99,8 @@ async function run() {
   });
   roster = loadRoster();
   assertEq(roster?.participants, [A, B], 'roster nach SDP/ICE unverändert');
-  assertEq(messageTypeCount('space_call_sdp'), 1, 'messages-Log: SDP gespeichert');
-  assertEq(messageTypeCount('space_call_ice'), 1, 'messages-Log: ICE gespeichert');
+  assertEq(messageTypeCount('space_call_sdp'), 0, '3510ds: SDP in keinem Log auf dem Datenträger');
+  assertEq(messageTypeCount('space_call_ice'), 0, '3510ds: ICE in keinem Log auf dem Datenträger');
 
   // 4. Carol joint dazu.
   await handlers.dispatch({
@@ -174,10 +174,11 @@ async function run() {
   roster = loadRoster();
   assertEq(roster, null, 'roster gelöscht nach letztem Leave');
 
-  // 9. messages-Log enthält die Spur sämtlicher Call-Frames (Audit-Trail
-  //    bleibt auch nach Roster-Löschung).
+  // 9. 3510ds: kein Call-Frame liegt auf dem Datenträger des Knotens (früher
+  //    stand jeder roh im messages-Log; es hatte keinen Leser).
   const callMsgs = store.db.prepare(`SELECT type FROM messages WHERE type LIKE 'space_call_%'`).all();
-  assertTrue(callMsgs.length >= 8, `messages-Log hat ${callMsgs.length} Call-Frames (>=8 erwartet)`);
+  assertTrue(callMsgs.length === 0, `messages-Log hat ${callMsgs.length} Call-Frames (0 erwartet)`);
+  assertTrue(store.db.prepare(`SELECT COUNT(*) AS c FROM room_state`).get().c === 0, 'room_state leer (Roster im Speicher)');
 
   // 10. Ignorierte Typen (presence_*, auth_*) lösen keinen messages-Insert
   //     aus und keinen Roster-State.

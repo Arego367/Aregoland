@@ -108,6 +108,11 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
     CREATE INDEX IF NOT EXISTS idx_chat_posts_room_ts ON chat_posts(room, ts);
   `);
 
+  // 3510ds: the call roster (`room_state`) lives in memory now and the
+  // attachment index had no reader — what an older node left there is state
+  // and pointers, no content: it goes. The log ages out (7 days, below).
+  db.exec('DELETE FROM room_state; DELETE FROM attachments;');
+
   let insertsSincePrune = 0;
   function pruneMessages() {
     insertsSincePrune = 0;
@@ -158,6 +163,11 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
       this.setPairing('scoped_rooms', JSON.stringify(node.scoped_rooms ?? []));
       this.setPairing('label', String(node.label ?? ''));
     },
+    /**
+     * 3510ds: no house frame is written here any more (handlers.js) — the
+     * table only ages out what an older node logged (pruned by age at open).
+     * Kept as the table's one writer for that retention's own test.
+     */
     appendMessage({ room, sender, type, payload }) {
       const receivedAt = new Date().toISOString();
       const info = db.prepare(
@@ -202,36 +212,6 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
       const row = db.prepare('SELECT payload FROM sender_keys WHERE room = ? AND sender = ? AND channel_id = ?')
         .get(String(room), String(sender), String(channelId));
       return row ? row.payload : null;
-    },
-    upsertRoomState(room, kind, payload) {
-      db.prepare(
-        `INSERT INTO room_state (room, kind, payload, updated_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(room, kind) DO UPDATE SET
-           payload = excluded.payload,
-           updated_at = excluded.updated_at`
-      ).run(
-        String(room),
-        String(kind),
-        typeof payload === 'string' ? payload : JSON.stringify(payload),
-        new Date().toISOString()
-      );
-    },
-    getRoomState(room, kind) {
-      return db.prepare(
-        `SELECT payload, updated_at FROM room_state WHERE room = ? AND kind = ?`
-      ).get(String(room), String(kind)) ?? null;
-    },
-    deleteRoomState(room, kind) {
-      db.prepare(`DELETE FROM room_state WHERE room = ? AND kind = ?`).run(String(room), String(kind));
-    },
-    upsertAttachment({ key, room, contentType, sizeBytes }) {
-      db.prepare(
-        `INSERT INTO attachments (key, room, content_type, size_bytes, received_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET
-           room = excluded.room,
-           content_type = excluded.content_type,
-           size_bytes = excluded.size_bytes`
-      ).run(String(key), String(room), contentType ?? null, Number.isFinite(sizeBytes) ? Number(sizeBytes) : null, new Date().toISOString());
     },
     /**
      * 3510k → 3510df: the posts this node kept on its disk before the house
