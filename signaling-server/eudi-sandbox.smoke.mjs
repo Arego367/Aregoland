@@ -21,7 +21,8 @@
 //  11. An expired round trip                  → refused.
 //  12. Without an access certificate the round trip does not start.
 //  13. 3304q: `iss` = client_id; the registration certificate rides in
-//      `verifier_info` {format: registration_cert, data: <jwt>}, and only a
+//      `verifier_info` [{format: registration_cert, data: <jwt>}] (3304w: an
+//      array, OpenID4VP 1.0 §5.1), and only a
 //      JWT-shaped value is sent.
 //
 // Run: node signaling-server/eudi-sandbox.smoke.mjs
@@ -162,7 +163,7 @@ try {
   const withReg = createEudiSandboxVerifier({ publicOrigin: 'https://dev.example', accessCertPem: accessCert.toString(), registrationCertJwt: regJwt, loadKey: () => verifierKey, fetchText: async () => '', applyLevel: () => ({}) });
   assertEq(withReg.info().registration, true, '13 info says the registration certificate is in');
   const rp = JSON.parse(Buffer.from(withReg.requestObject(withReg.start('dev-R').transaction_id).split('.')[1], 'base64url'));
-  assertEq(JSON.stringify(rp.verifier_info), JSON.stringify({ format: 'registration_cert', data: regJwt }), '13 verifier_info carries it');
+  assertEq(JSON.stringify(rp.verifier_info), JSON.stringify([{ format: 'registration_cert', data: regJwt }]), '13 verifier_info carries it, as an array (OpenID4VP 1.0 §5.1)');
   const badReg = createEudiSandboxVerifier({ publicOrigin: 'https://dev.example', accessCertPem: accessCert.toString(), registrationCertJwt: 'not a jwt', loadKey: () => verifierKey, fetchText: async () => '', applyLevel: () => ({}) });
   assertEq(badReg.info().registration, false, '13 a value that is no JWT is not sent');
 } catch (e) {

@@ -573,7 +573,11 @@ export function createEudiSandboxVerifier(o) {
         },
         // 3304q: the registration certificate tells the wallet who asks, why,
         // and that these five flags are what was registered.
-        ...(registrationCert ? { verifier_info: { format: 'registration_cert', data: registrationCert } } : {}),
+        // 3304w: an ARRAY of attestations, as OpenID4VP 1.0 (final, §5.1) defines
+        // `verifier_info` — the German guide's examples show a bare object, and
+        // the sandbox wallet (a Kotlin client) fetched such a request three
+        // times and answered nothing (22.10.2026).
+        ...(registrationCert ? { verifier_info: [{ format: 'registration_cert', data: registrationCert }] } : {}),
       };
       const header = { alg: 'ES256', typ: 'oauth-authz-req+jwt', x5c: [acc.der.toString('base64')] };
       return signEs256(header, payload, verifierKey().privateKey);
