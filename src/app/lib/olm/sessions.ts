@@ -289,6 +289,13 @@ export async function olmDecrypt(
   peer: string,
   message: { type: number; body: Uint8Array },
   identityId: string | null = identityFor(),
+  /**
+   * 3510cy: the peer's Olm identity key, checked by the caller — for a house
+   * node, from its bundle checked against the house grant
+   * (`verifyNodeOlmBundle`), which no learned device bundle carries. It
+   * decides a first message like a bundle does.
+   */
+  trustedKey: string | null = null,
 ): Promise<Uint8Array> {
   const id = await initializeOlm(identityId);
   const olm = await loadOlm();
@@ -313,10 +320,10 @@ export async function olmDecrypt(
       return plain;
     }
     const senderKey = olm.preKeyIdentityKey(message.body);
-    const bundle = await bundleOlmKey(peer);
+    const bundleKey = trustedKey ?? (await bundleOlmKey(peer))?.identityKey ?? null;
     const bound = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
     const grants = firstUse.get(memoKey(identityId)) ?? new Map();
-    if (!decideOlmTrust(senderKey, bundle?.identityKey ?? null, bound, firstUseAdmits(grants, peer))) {
+    if (!decideOlmTrust(senderKey, bundleKey, bound, firstUseAdmits(grants, peer))) {
       throw new OlmUntrustedError(peer);
     }
     let inbound;
@@ -385,8 +392,13 @@ export async function olmEncryptText(
   return { t: 'olm', type: out.type, body: bytesToBase64(out.body) };
 }
 
-export async function olmDecryptText(peer: string, msg: OlmTextMessage, identityId: string | null = identityFor()): Promise<string> {
+export async function olmDecryptText(
+  peer: string,
+  msg: OlmTextMessage,
+  identityId: string | null = identityFor(),
+  trustedKey: string | null = null,
+): Promise<string> {
   const binary = atob(msg.body);
   const body = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(await olmDecrypt(peer, { type: msg.type, body }, identityId));
+  return new TextDecoder().decode(await olmDecrypt(peer, { type: msg.type, body }, identityId, trustedKey));
 }

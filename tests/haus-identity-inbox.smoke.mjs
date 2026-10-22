@@ -101,7 +101,7 @@ for (const type of ["auth_ok", "contact_share", "contact_reverse", "child_linked
   ok(!calls(log).includes("routeIdentityFrame"), "3: P's instance does not route again");
   // 3301 (H4d): plus the 1:1 start under the identity — a request to it, a pairing answering it.
   // 2826m: and the knock on its pair room with someone it has not opened.
-  ok(Array.from(IDENTITY_INBOX_TYPES).every((t) => typeof t === "string" && (/^(space_|node_wishes|node_report|join_)/.test(t) || t === "contact_request" || t === "sym_pairing" || t === "pair_knock")),
+  ok(Array.from(IDENTITY_INBOX_TYPES).every((t) => typeof t === "string" && (/^(space_|node_wishes|node_report|node_olm_from|join_)/.test(t) || t === "contact_request" || t === "sym_pairing" || t === "pair_knock")),
     "3: the identity runs Haus frame types and its own 1:1 start only");
 }
 

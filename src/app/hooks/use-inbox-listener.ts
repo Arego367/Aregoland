@@ -2795,6 +2795,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 3510cy: the house's node writes to this device over its Olm line —
+        // opened only through the house's current grant for that node, then
+        // handed to the handler of its kind (`node-member-line.ts`).
+        if (msg.type === 'node_olm_from') {
+          void import('@/app/lib/node-member-line').then((m) => m.applyIncomingNodeOlm(msg as Record<string, unknown>)).catch(() => {});
+          return;
+        }
+
         // 3400: a visitor reported the house's public page — its node sealed the
         // report to this (founder) device; node and house stamped by the server.
         if (msg.type === 'node_report') {

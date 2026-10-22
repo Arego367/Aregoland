@@ -39,6 +39,7 @@
 import {
   computeBestMemberDevices,
 } from './house-keys.js';
+import { memberOlmKeys } from './member-bundle.js';
 import {
   appendFounderTransferChain,
   computeBestGrants,
@@ -64,6 +65,8 @@ export const MAX_MEMBERS = 5000;
 const MAX_ID = 200;
 const MAX_NAME = 200;
 const MAX_ROLES = 32;
+/** Bundles of a member's other devices (the app's MAX_DEVICE_BUNDLES). */
+const MAX_DEVICE_BUNDLES = 16;
 
 async function sealKeyFor(privateKeyJwk, nodeId) {
   const d = Buffer.from(String(privateKeyJwk?.d ?? ''), 'base64url');
@@ -305,6 +308,23 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       removedIds: new Set(roster.removedMembers.map((x) => x.deviceId)),
     });
 
+    // 3510cy: the Olm keys of every device the roster and its verified device
+    // lists name, from the bundles in the state, each checked as the app checks
+    // it (`computeBestMemberBundles` / `computeBestDeviceBundles`: the device id
+    // self-certifies, both signatures hold) — the node writes to them.
+    const olmKeys = {};
+    const incomingById = new Map(p.members.map((m) => [m?.deviceId, m]));
+    for (const m of members) {
+      const ids = [m.deviceId, ...((m.memberDevices?.devices ?? []).map((d) => d?.deviceId).filter(isId))].slice(0, 1 + MAX_DEVICE_BUNDLES);
+      const inc = incomingById.get(m.deviceId);
+      for (const id of ids) {
+        const offer = id === m.deviceId ? inc?.signalBundle : inc?.deviceBundles?.[id];
+        const keys = offer && typeof offer === 'object' ? await memberOlmKeys(id, offer.publicKeyJwk, offer.bundle) : null;
+        const kept = keys ?? local?.olmKeys?.[id] ?? null;
+        if (kept) olmKeys[id] = kept;
+      }
+    }
+
     // 6. the house's own content, from a state not older than the kept one.
     const version = Number.isFinite(p.versionMeta?.version) ? p.versionMeta.version : 0;
     const takeContent = !local || version >= (local.version ?? 0);
@@ -330,6 +350,7 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       ...(fsk.fskGrant ? { fskGrant: fsk.fskGrant } : {}),
       folderSharePolicies: policies,
       nodeGrants,
+      olmKeys,
       content,
       version: takeContent ? version : (local?.version ?? 0),
       takenAt: t,

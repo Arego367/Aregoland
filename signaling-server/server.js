@@ -35523,6 +35523,8 @@ function answerPresenceMetered(ws, idCount, answer) {
 
 // 2943 (step C): frame types only the server builds. See the relay block.
 const RELAY_SERVER_ONLY_TYPES = new Set([
+  // 3510cy: a house node's Olm message to a member — built only by node_olm_send.
+  'node_olm_from',
   'auth_ok', 'auth_error', 'auth_challenge', 'account_deleted', 'account_fsk_synced', 'al_id_changed',
   'child_detached', 'child_unlinked', 'child_guardian_relay', 'child_profile_self_edit',
   'child_action_request', 'child_action_pending', 'child_action_response',
@@ -37487,6 +37489,42 @@ wss.on('connection', (ws, req) => {
       // the app's inbox gate takes `node_wishes` only as a server frame.
       const delivered = sendToProvenSessions(target, out, { attest: true });
       hausRelay.count('node_wishes', out.length, delivered ? 1 : 0); // 3217ce
+      if (!delivered) wakeupTargetDevices(target);
+      return;
+    }
+
+    // ── 3510cy: a node writes to a member device over Olm ───────────────────
+    //
+    // `{ type:'node_olm_send', space_id, target_device_id, olm_message }` from
+    // an authenticated node socket: an Olm message (sealed on the node, this
+    // server cannot read it) to ONE member device. Only from a main node for
+    // the whole house, not revoked, with an active grant (read per frame), for
+    // its own house, to a device the house holds and has not banned
+    // (`hausGeraetPruefer`). The member gets
+    // `{ type:'node_olm_from', space_id, node_id, target_device_id, olm_message }`
+    // — node and house stamped here, as the server's own word, to proven
+    // sessions only; it opens it only through the house's current grant for
+    // that node (src/app/lib/node-member-line.ts). Offline: a wake-up, no buffer.
+    if (msg.type === 'node_olm_send') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked || nodeSession.kind === 'traffic') return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const target = typeof msg.target_device_id === 'string' ? msg.target_device_id : '';
+      const m = msg.olm_message;
+      if (!spaceId || !target || spaceId !== nodeSession.space_id) return;
+      if (!m || (m.type !== 0 && m.type !== 1) || typeof m.body !== 'string' || !m.body || m.body.length > SPACE_SYNC_MAX_BODY_BYTES) return;
+      const node = findNodeById(nodeSession.node_id);
+      if (!node || node.status !== 'active' || node.kind === 'traffic' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
+      let grantActive = false;
+      try {
+        const r = db.exec(`SELECT grant_active FROM space_nodes WHERE id = ?`, [String(nodeSession.node_id)]);
+        grantActive = r[0]?.values?.[0]?.[0] === 1;
+      } catch {}
+      if (!grantActive) return;
+      if (!hausGeraetPruefer(spaceId)(target)) return;
+      const out = JSON.stringify({ type: 'node_olm_from', space_id: spaceId, node_id: nodeSession.node_id, target_device_id: target, olm_message: { type: m.type, body: m.body } });
+      const delivered = sendToProvenSessions(target, out, { attest: true });
+      hausRelay.count('node_olm', out.length, delivered ? 1 : 0);
       if (!delivered) wakeupTargetDevices(target);
       return;
     }

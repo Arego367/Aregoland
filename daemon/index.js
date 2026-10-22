@@ -38,6 +38,7 @@ import { createNodeSenderKeys } from './node-sender-keys.js';
 import { createLineage } from './house-keys.js';
 import { createHouseState } from './house-state.js';
 import { createNodeMls, createWelcomeTaker } from './node-mls.js';
+import { createMemberLine } from './node-member-line.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -178,6 +179,12 @@ async function main() {
     : null;
   welcomes = nodeMls
     ? createWelcomeTaker({ nodeMls, houseState, onJoined: () => publishOlmBundle(), log })
+    : null;
+  // 3510cy: … and the node writes back to member devices over the same Olm
+  // line — the way its house duties reach members (Wünsche 3510cz, admission
+  // 3510dc, MLS Welcomes 3510dd, folder keys 3510de).
+  const memberLine = nodeOlm
+    ? createMemberLine({ nodeOlm, houseState, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
     : null;
 
   const handlers = createHandlers({

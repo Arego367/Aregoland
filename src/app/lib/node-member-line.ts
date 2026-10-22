@@ -1,0 +1,81 @@
+/**
+ * 3510cy — A MESSAGE FROM THE HOUSE'S NODE (card 6.73).
+ *
+ * The house's node does house duties of its own — the first house sync to a
+ * new member, Welcomes, folder keys, the Wünsche (3510cz, dc, dd, de) — and
+ * writes them to member devices over its Olm line (daemon/node-member-line.js).
+ * The server passes such a message only from a main house-wide node with an
+ * active grant, to a device of the house, as its own frame `node_olm_from`
+ * with node and house stamped. Here this device takes it:
+ *
+ *  - only for a house it holds whose CURRENT grant names that node
+ *    (`houseNodeReaders` — active, by the current founder);
+ *  - opened on the Olm store of the identity the frame was meant for, and a
+ *    first message only from the identity key the node's bundle carries —
+ *    the bundle checked against the grant (`verifyNodeOlmBundle`), never on
+ *    the server's word;
+ *  - the content names its house; then it goes to the handler of its `kind`
+ *    ({@link onNodeMessage}). A kind nobody handles is dropped.
+ *
+ * A grant withdrawn, a node removed: nothing it sends is opened any more.
+ */
+import { hausIdentity, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
+import { houseNodeReaders, nodeListFor } from "@/app/lib/node-sender-keys";
+import { verifyNodeOlmBundle } from "@/app/lib/node-olm-bundle";
+import { loadSpaces } from "@/app/lib/spaces-domain";
+
+/** What a node's message carries once opened. */
+export interface NodeMessage {
+  kind: string;
+  spaceId: string;
+  [key: string]: unknown;
+}
+
+export type NodeMessageHandler = (msg: NodeMessage, ctx: { spaceId: string; nodeId: string; myDeviceId: string }) => void | Promise<void>;
+
+const handlers = new Map<string, NodeMessageHandler>();
+
+/** Registers the handler of one kind (one per kind). */
+export function onNodeMessage(kind: string, handler: NodeMessageHandler): () => void {
+  handlers.set(kind, handler);
+  return () => { if (handlers.get(kind) === handler) handlers.delete(kind); };
+}
+
+/** Why a frame was not taken — for the smoke test and the diagnosis, never shown. */
+export type NodeFrameResult = "taken" | "no_house" | "not_house_node" | "no_identity" | "no_bundle" | "not_opened" | "wrong_house" | "no_handler";
+
+/** A `node_olm_from` frame of the server. */
+export async function applyIncomingNodeOlm(frame: {
+  space_id?: unknown; node_id?: unknown; target_device_id?: unknown; olm_message?: unknown;
+}): Promise<NodeFrameResult> {
+  const spaceId = typeof frame?.space_id === "string" ? frame.space_id : "";
+  const nodeId = typeof frame?.node_id === "string" ? frame.node_id : "";
+  const m = frame?.olm_message as { type?: unknown; body?: unknown } | undefined;
+  if (!spaceId || !nodeId || !m || (m.type !== 0 && m.type !== 1) || typeof m.body !== "string") return "not_opened";
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return "no_house";
+  if (!houseNodeReaders(space).includes(nodeId)) return "not_house_node";
+  const target = typeof frame.target_device_id === "string" ? frame.target_device_id : "";
+  const me = (target && ownIdentityForDevice(target)) || hausIdentity(spaceId);
+  if (!me?.deviceId) return "no_identity";
+  let keys: { identityKey: string } | null = null;
+  for (const fresh of [false, true]) {
+    const row = (await nodeListFor(spaceId, me.deviceId, fresh))?.find((n) => n.id === nodeId);
+    keys = row?.olm_bundle ? await verifyNodeOlmBundle(space, row.olm_bundle) : null;
+    if (keys) break;
+  }
+  if (!keys) return "no_bundle";
+  let inner: NodeMessage;
+  try {
+    const { olmDecryptText } = await import("@/app/lib/olm/sessions");
+    const text = await olmDecryptText(nodeId, { t: "olm", type: m.type, body: m.body }, signalStoreScope(me.deviceId), keys.identityKey);
+    inner = JSON.parse(text) as NodeMessage;
+  } catch {
+    return "not_opened";
+  }
+  if (!inner || typeof inner.kind !== "string" || inner.spaceId !== spaceId) return "wrong_house";
+  const handler = handlers.get(inner.kind);
+  if (!handler) return "no_handler";
+  await handler(inner, { spaceId, nodeId, myDeviceId: me.deviceId });
+  return "taken";
+}

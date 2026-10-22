@@ -21,6 +21,8 @@
 //    identity key that the sender's own signed bundle carries
 //    (daemon/member-bundle.js — the app's rule `decideOlmTrust`); a key bound
 //    before keeps counting for later pre-key messages. No first use on trust.
+//  * 3510cy: it also WRITES to member devices (`encrypt`), on their sessions or
+//    on a new outbound one from their checked bundle (house-state.js `olmKeys`).
 //  * Removal (Aras 3510bf): `wipe()` deletes the account and every session —
 //    keys only; daemon/revocation.js calls it.
 
@@ -207,6 +209,29 @@ export async function createNodeOlm({ db, identity, nodeId, now = () => Date.now
         saveSessions(sender, senderKey, [session, ...keep]);
         saveAccount();
         return plain;
+      });
+    },
+
+    /**
+     * 3510cy: seals for a member device — on its newest session, or on a new
+     * outbound one from `keys` (its Olm keys out of its checked bundle in the
+     * house state). Keys naming another identity key than the one bound
+     * re-anchor the device (its old sessions go). Returns { type, body }.
+     */
+    encrypt(peer, plaintext, keys = null) {
+      return serial(peer, async () => {
+        let { bound, sessions } = loadSessions(peer);
+        if (keys && bound && bound !== keys.identityKey) { for (const x of sessions) x.free(); sessions = []; }
+        if (keys) bound = keys.identityKey;
+        if (sessions.length === 0) {
+          if (!keys) throw new OlmNoSessionError(peer);
+          sessions.unshift(account.createOutboundSession(keys.identityKey, keys.fallbackKey));
+        }
+        const out = sessions[0].encrypt(plaintext instanceof Uint8Array ? plaintext : new TextEncoder().encode(String(plaintext)));
+        const result = { type: out.messageType, body: new Uint8Array(out.body) };
+        out.free();
+        saveSessions(peer, bound, sessions);
+        return result;
       });
     },
 

@@ -15,6 +15,8 @@
 //      (a house state) passes only for a sender proven by its session token
 //   3c. (3510cq) the bundle keeps KeyPackages the node key signed (drops
 //      others), and a frame of the house's `space-mls:` room reaches the node
+//   3d. (3510cy) the node writes to a member (`node_olm_send` → `node_olm_from`,
+//      node stamped); not to a stranger, not without the grant
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -215,7 +217,7 @@ let wsClient = null;
 try {
   await mitgliedLeitung(gruender);
   const mitgliedLine = await mitgliedLeitung(mitglied);
-  await mitgliedLeitung(fremd);
+  const fremdLine = await mitgliedLeitung(fremd);
   await ankerSetzen(HAUS);
   await listePublizieren(HAUS, [gruender.id, mitglied.id]);
   const K = await knotenKoppeln(HAUS);
@@ -270,11 +272,24 @@ try {
   r = await senden(mitglied, await olmSeite(mitglied), K.node.id, keys, { kind: 'probe', n: 4 }, { badSignature: true });
   expect(r.status === 401, 'an unproven sender → 401');
 
+  console.log('\n── 3d. the node writes to a member (3510cy) ──');
+  const fromNode = (line, body) => line.frames.find((f) => f.type === 'node_olm_from' && f.olm_message?.body === body);
+  wsClient.send({ type: 'node_olm_send', space_id: HAUS, target_device_id: mitglied.id, olm_message: { type: 0, body: 'Tk9ERS0x' } });
+  expect(await until(() => !!fromNode(mitgliedLine, 'Tk9ERS0x'), 3000)
+    && fromNode(mitgliedLine, 'Tk9ERS0x').node_id === K.node.id && fromNode(mitgliedLine, 'Tk9ERS0x').space_id === HAUS,
+    'the member gets `node_olm_from`, node and house stamped');
+  wsClient.send({ type: 'node_olm_send', space_id: HAUS, target_device_id: fremd.id, olm_message: { type: 0, body: 'Tk9ERS0y' } });
+  await pause(400);
+  expect(!fromNode(fremdLine, 'Tk9ERS0y'), 'a stranger gets nothing');
+
   console.log('\n── 3. only while the house grant holds ──');
   const t0 = Date.now() + 1000;
   aufbau(await grantPosten(K, grantOf(K, false, t0)) === 200, 'grant withdrawn');
   r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 5 });
   expect(r.body.delivered === false, 'withdrawn → not delivered');
+  wsClient.send({ type: 'node_olm_send', space_id: HAUS, target_device_id: mitglied.id, olm_message: { type: 1, body: 'Tk9ERS0z' } });
+  await pause(400);
+  expect(!fromNode(mitgliedLine, 'Tk9ERS0z'), 'withdrawn → the node writes to nobody');
   aufbau(await grantPosten(K, grantOf(K, true, t0 + 1000)) === 200, 'grant again');
   r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 6 });
   expect(r.body.delivered === true, 'granted again → delivered');

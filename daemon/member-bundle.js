@@ -152,6 +152,15 @@ export async function verifyAnyIdentitySignature(publicKeyJwk, signature, data) 
  * check out (wrong id, broken signature, no Olm part).
  */
 export async function memberOlmIdentityKey(deviceId, publicKeyJwk, bundle) {
+  return (await memberOlmKeys(deviceId, publicKeyJwk, bundle))?.identityKey ?? null;
+}
+
+/**
+ * 3510cy: both Olm keys of a member device (identity + fallback) — what the
+ * node needs to open an outbound session — or null when the bundle does not
+ * check out.
+ */
+export async function memberOlmKeys(deviceId, publicKeyJwk, bundle) {
   if (!bundle || bundle.v !== 1 || bundle.deviceId !== deviceId) return null;
   if (!(await isKeySelfCertifying(deviceId, publicKeyJwk))) return null;
   const { accountSig, olm, ...unsigned } = bundle;
@@ -160,5 +169,5 @@ export async function memberOlmIdentityKey(deviceId, publicKeyJwk, bundle) {
     || typeof olm.fallbackKey !== 'string' || typeof olm.sig !== 'string') return null;
   const ok = await verifyAnyIdentitySignature(publicKeyJwk, olm.sig,
     canonicalOlmBundleString(unsigned, { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey }));
-  return ok ? olm.identityKey : null;
+  return ok ? { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
 }

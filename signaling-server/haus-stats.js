@@ -45,6 +45,8 @@ export const HAUS_RELAY_KINDS = Object.freeze({
   sync_request: { content: true, what: 'POST /space-sync-request to the founder' },
   node_send: { content: true, what: 'POST /space-node-send, member to node' },
   node_wishes: { content: true, what: 'node_wishes_send, node to member' },
+  // 3510cy: the node's Olm line to a member device (its house duties).
+  node_olm: { content: true, what: 'node_olm_send, node to member (Olm)' },
   // 3400: a visitor's report about the house's public page, node to founder.
   node_report: { content: true, what: 'node_report_send, node to founder (page report)' },
   // 3510k: sealed house posts a node hands back to a member catching up.
