@@ -22,7 +22,9 @@ import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
-import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { armedForIncomingCall, busyNonce, pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
@@ -1997,6 +1999,130 @@ const housePageText: Scenario = {
   },
 };
 
+/**
+ * 3278k (card 6.25): the house call on the device's own engine, against the
+ * real server. This device founds a test house, joins its call the way the
+ * house screen does (`SpaceCallManager`, the line proof as call auth, its own
+ * microphone), and the server seats it: the joined frame names it, the call
+ * starts as mesh (a test house has no node, so no SFU), and the house's call
+ * info counts one. Then it hangs up — the seat is free again — and closes the
+ * house.
+ *
+ * Alone in the call: no second device joins, so no media flows and no key is
+ * handed on (that is the 1:1 call scenarios' and the rig's part). What it
+ * measures is what only a device can: the house call's join through this
+ * device's WebView — microphone, socket, proof — and its clean hang-up.
+ *
+ * Runs on the founding device of the house scenarios (elternteil, level 18)
+ * once an hour, like `house.family` (each run anchors a house). While the
+ * microphone belongs to a partner's 1:1 call, it waits; during its own call
+ * the partner half answers announcements „busy" (`setOwnCall`).
+ */
+const HOUSE_CALL_WAIT_MS = 300_000;
+
+async function houseCallInfo(spaceId: string): Promise<number | null> {
+  const token = getSessionToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(spaceId)}/info`), { headers: { 'x-session-token': token } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return typeof j?.participantCount === 'number' ? j.participantCount : null;
+  } catch {
+    return null;
+  }
+}
+
+const houseCall: Scenario = {
+  id: 'house.call',
+  category: 'house',
+  needs: ['calls'],
+  sections: ['6.25'],
+  steps: ['found', 'free', 'join', 'seated', 'leave', 'close'],
+  timeoutMs: 420_000,
+  everyMs: 60 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    const { identity, calls } = getTestBridge();
+    let space: Space | null = null;
+    let mgr: SpaceCallManager | null = null;
+    try {
+      // A run cut off before (time up, app restarted) left its house open.
+      for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
+        await closeHouse(identity, old).catch(() => {});
+      }
+      const founded = await ctx.step('found', async () => {
+        const fsk = await serverFsk(identity);
+        if (fsk < 18) throw new Error(`dieses Gerät steht auf Stufe ${fsk} — das Haus gründet ein Gerät der Stufe 18`);
+        const auth = tryOwnerAuth(identity);
+        if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
+        const tmpl = getTemplate('community');
+        const sp = await newHouseRecord({
+          founderId: identity.deviceId, name: testHouseName(newNonce()), description: '', template: 'community',
+          color: tmpl.gradient, tags: [],
+          features: { ...tmpl.defaultFeatures, publicVisibility: false },
+        });
+        if (!saveSpaces([...loadSpaces(), sp])) throw new Error('das neue Haus ließ sich nicht speichern');
+        space = sp;
+        const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
+        if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
+        return sp;
+      });
+      await ctx.step('free', async () => {
+        const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+        while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+          if (Date.now() >= giveUp || ctx.signal.aborted) {
+            throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+          }
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        setOwnCall('calling', null);
+      });
+      const errors: string[] = [];
+      let joinedFrame = false;
+      mgr = new SpaceCallManager({
+        onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+        onError: (e) => { errors.push(e.code); },
+        onModeratorsChange: () => { joinedFrame = true; },
+        onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+      });
+      const m = mgr;
+      await ctx.step('join', async () => {
+        void m.join(founded.id, identity.deviceId, 'audio', undefined,
+          (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
+        const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0 || m.getState() === 'idle', 30_000, ctx.signal);
+        if (errors.length) throw new Error(`der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`);
+        if (!up || m.getState() !== 'active') throw new Error(`der Haus-Anruf kam nicht zustande (Zustand ${m.getState()}, 30 s gewartet)`);
+        if (!m.getLocalStream()?.getAudioTracks().length) throw new Error('im Anruf steht kein Mikrofon');
+      });
+      await ctx.step('seated', async () => {
+        if (!joinedFrame) throw new Error('die Antwort des Servers nannte keine Moderatoren');
+        if (m.getMode() !== 'mesh') throw new Error(`ein Haus ohne Knoten telefoniert über „${m.getMode()}" statt direkt`);
+        const ok = await pollFor(async () => (await houseCallInfo(founded.id)) === 1, 10_000, ctx.signal);
+        if (!ok) throw new Error(`der Server zählt im Anruf ${await houseCallInfo(founded.id) ?? 'keine Angabe'} statt 1`);
+      });
+      await ctx.step('leave', async () => {
+        await m.leave();
+        if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
+        if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
+        const free = await pollFor(async () => (await houseCallInfo(founded.id)) === 0, 15_000, ctx.signal);
+        if (!free) throw new Error(`nach dem Auflegen zählt der Server ${await houseCallInfo(founded.id) ?? 'keine Angabe'} im Anruf`);
+      });
+      await ctx.step('close', async () => {
+        const r = await closeHouse(identity, founded);
+        if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
+        space = null;
+      });
+    } finally {
+      if (mgr && mgr.getState() !== 'idle') await mgr.leave().catch(() => {});
+      mgr?.destroy();
+      setOwnCall(null);
+      const open: Space | null = space;
+      if (open) await closeHouse(identity, open).catch(() => {});
+    }
+  },
+};
+
 const houseFamily: Scenario = {
   id: 'house.family',
   category: 'house',
@@ -2142,6 +2268,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMirror,
   founderDevices,
   houseFamily,
+  houseCall,
   housePageText,
   chatText,
   readMark,

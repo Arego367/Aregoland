@@ -248,3 +248,45 @@ test('3511: founder device and partner device go through the test house', async 
   await a.ctx.close();
   await b.ctx.close();
 });
+
+/**
+ * 3278k: the test mode's house call scenario (`house.call`, card 6.25) as it
+ * runs on the founding test device — the catalog's own object, on a real app
+ * page against a real server: found, join through `SpaceCallManager` with the
+ * line proof, the server seats it (mesh, info counts 1), hang up (info 0),
+ * close.
+ */
+test('3278k: the house call scenario runs green on a founding device', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const a = await neuesGeraet(browser, 'A');
+  await kontoAnlegen(a);
+  const r = await a.page.evaluate(async () => {
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const { setTestBridge } = await import('/src/app/lib/testmode/app-bridge.ts');
+    const { SCENARIO_CATALOG } = await import('/src/app/lib/testmode/catalog.ts');
+    const { isSpaceDead } = await import('/src/app/lib/space-death.ts');
+    const { loadSpaces } = await import('/src/app/lib/spaces-domain.ts');
+    const idle = () => false;
+    setTestBridge({
+      manager: null as never, identity: loadIdentity()!,
+      calls: { start: () => false, accept: () => {}, reject: () => {}, hangup: () => {}, inCall: idle, talking: idle, leave: () => {}, openChat: () => null },
+    });
+    const sc = SCENARIO_CATALOG.find((s) => s.id === 'house.call')!;
+    const done: string[] = [];
+    let failed: string | null = null;
+    const ctl = new AbortController();
+    try {
+      await sc.run({
+        role: 'elternteil', signal: ctl.signal,
+        async step(name, fn) {
+          try { const v = await fn(); done.push(name); return v; } catch (e) { failed = `${name}: ${(e as Error).message}`; throw e; }
+        },
+      });
+    } catch { /* failed holds it */ }
+    const open = loadSpaces().filter((s) => !isSpaceDead(s.id)).length;
+    return { done, failed, steps: [...sc.steps], open };
+  });
+  expect(r.failed, 'no step failed').toBeNull();
+  expect(r.done, 'every step ran').toEqual(r.steps);
+  expect(r.open, 'the test house is closed again').toBe(0);
+});

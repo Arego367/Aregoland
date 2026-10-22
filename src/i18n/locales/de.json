@@ -9185,6 +9185,17 @@
         }
       },
       "house": {
+        "call": {
+          "title": "Haus-Anruf",
+          "steps": {
+            "found": "Dieses Gerät gründet ein Haus",
+            "free": "Warten, bis das Mikrofon frei ist",
+            "join": "Dem Haus-Anruf beitreten",
+            "seated": "Server führt das Gerät im Anruf, direkt verbunden",
+            "leave": "Auflegen, der Platz wird frei",
+            "close": "Gründer schließt das Haus"
+          }
+        },
         "family": {
           "title": "Familie im Haus",
           "steps": {
