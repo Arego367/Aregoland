@@ -482,7 +482,10 @@ export type LocalPlacement = "stored" | "shelved" | "nowhere";
  * den ist `shelved` vorhanden. Eine ERLAUBNIS dagegen liest bewusst am Brett
  * vorbei, direkt am `localStorage` (1409z: Anker-Satz, Konto-Geräte-Liste): ein
  * Satz, den der Speicher nicht angenommen hat, darf nichts freischalten. Für
- * die ist `shelved` so gut wie `nowhere`. Ein einziger Rückgabewert kann das
+ * die ist `shelved` so gut wie `nowhere`. Ebenso der Chat-Verlauf
+ * (`saveHistory`, 3546f): eine Nachricht nur auf dem Brett ist 'unsaved' —
+ * keine Quittung, der Absender sendet nach —, auch wenn `loadHistory` sie
+ * schon zeigt. Gewollt, kein Fehler. Ein einziger Rückgabewert kann das
  * nicht für alle entscheiden — darum sagt die Wurzel den Zustand und nicht das
  * Urteil (**P16**: im Zweifel bleibt der sichere Zustand).
  */

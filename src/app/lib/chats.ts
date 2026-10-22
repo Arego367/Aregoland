@@ -803,6 +803,14 @@ export function saveHistory(
 
   // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
   // also melden: hier geht gerade eine Nachricht verloren.
+  //
+  // Gewollt, kein Fehler (3546f): der abgelehnte Stand liegt da schon auf dem
+  // Nachhol-Brett (`placeLocal` → 1889x), und `loadHistory` liest ihn über
+  // `readLocal` — die Nachricht steht also im Chat, obwohl hier 'unsaved'
+  // steht. Trotzdem bleibt es 'unsaved': keine Quittung, der Absender behält
+  // sie und sendet nach (drüben entdoppelt), und der Hinweis „nicht
+  // gespeichert" warnt ehrlich, dass der Speicher voll ist. Das Brett ist
+  // gedeckelt und kein Beleg der Ablage; abgelegt ist erst der Schlüssel-Speicher.
   noteChatStorageUnsaved(roomId);
   return historyWrite(roomId, 'unsaved', []);
 }
