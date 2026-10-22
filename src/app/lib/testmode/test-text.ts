@@ -72,6 +72,8 @@ export interface AnnounceWaits {
   inCallHere: number;
   /** This page was in the background. */
   hiddenHere: number;
+  /** 3603: the partner answered nothing in 60 s — asked again, not red at once. */
+  unanswered: number;
 }
 
 /**
@@ -79,8 +81,13 @@ export interface AnnounceWaits {
  * the busy side instead of „the partner or this device“.
  */
 export function announceGaveUpText(role: string, minutes: number, w: AnnounceWaits): string {
+  // 3603: only silence, nobody busy — the announcement never came through.
+  if (w.unanswered && !w.partnerBusy && !w.armedHere && !w.inCallHere && !w.hiddenHere) {
+    return `${role} hat den Anruf-Hinweis ${minutes} min lang nicht bestätigt (${w.unanswered}× gefragt, je 60 s gewartet)`;
+  }
   return `${role} oder dieses Gerät war ${minutes} min lang selbst im Anruf oder im Hintergrund`
-    + ` (${role} besetzt ${w.partnerBusy}×; hier: Anruf erwartet ${w.armedHere}×, im Anruf ${w.inCallHere}×, im Hintergrund ${w.hiddenHere}×)`;
+    + ` (${role} besetzt ${w.partnerBusy}×; hier: Anruf erwartet ${w.armedHere}×, im Anruf ${w.inCallHere}×, im Hintergrund ${w.hiddenHere}×)`
+    + (w.unanswered ? `; ${role} unbeantwortet ${w.unanswered}×` : '');
 }
 
 /** The file name a test picture carries: `testlauf-<scenario>-<nonce>.png` (3461bl). */

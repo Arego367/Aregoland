@@ -485,7 +485,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
         await ctx.step('announce', async () => {
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
           // 3592: whose side kept the call back, for the red's error.
-          const waits: AnnounceWaits = { partnerBusy: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0 };
+          const waits: AnnounceWaits = { partnerBusy: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 0 };
           // 3595: once busy here as a callee, this device holds its place in its own line (`waiting`).
           let placed = false;
           for (;;) {
@@ -496,12 +496,19 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               const nonce = newNonce();
               setOwnCall('announcing', p.deviceId);
               await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
-              await waitFor(() => hasReceipt(p.deviceId, nonce) || hasReceipt(p.deviceId, busyNonce(nonce)),
-                CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
+              try {
+                await waitFor(() => hasReceipt(p.deviceId, nonce) || hasReceipt(p.deviceId, busyNonce(nonce)),
+                  CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
+              } catch (err) {
+                // 3603: one announcement lost or late (the partner amid its own call) is
+                // asked again inside the same wait, not red at once; silence till the end is red.
+                if (ctx.signal.aborted) throw err;
+                waits.unanswered++;
+              }
               // Took the partner's call meanwhile (it announced to us first): ours waits.
               if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
               if (hasReceipt(p.deviceId, busyNonce(nonce))) waits.partnerBusy++;
-              else { waits.armedHere++; placed = true; }
+              else if (hasReceipt(p.deviceId, nonce)) { waits.armedHere++; placed = true; }
               setOwnCall(placed ? 'waiting' : null, p.deviceId);
             } else {
               if (armed) waits.armedHere++;

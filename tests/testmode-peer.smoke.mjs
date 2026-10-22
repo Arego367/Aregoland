@@ -56,9 +56,14 @@ ok(readTestText(trailText(n, 'x')) === null, 'an answer is no test text — the 
 
 console.log('\n— whose side kept a call back (3592) —');
 {
-  const e = announceGaveUpText('kind', 3, { partnerBusy: 4, armedHere: 1, inCallHere: 0, hiddenHere: 2 });
+  const e = announceGaveUpText('kind', 3, { partnerBusy: 4, armedHere: 1, inCallHere: 0, hiddenHere: 2, unanswered: 0 });
   ok(e.startsWith('kind oder dieses Gerät war 3 min lang') && e.includes('kind besetzt 4×') && e.includes('Anruf erwartet 1×') && e.includes('im Hintergrund 2×'), 'the red names how often the partner and this device were busy [core]');
   ok(e.length <= 500, 'it fits the error room');
+  // 3603: an announcement nobody answered is asked again; only silence to the end is red.
+  const q = announceGaveUpText('kind', 5, { partnerBusy: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 4 });
+  ok(q.startsWith('kind hat den Anruf-Hinweis 5 min lang nicht bestätigt') && q.includes('4× gefragt'), 'silence alone is named as silence, with its tries [core]');
+  const m = announceGaveUpText('kind', 5, { partnerBusy: 2, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 1 });
+  ok(m.includes('kind besetzt 2×') && m.includes('unbeantwortet 1×'), 'busy and silence together are both counted');
 }
 
 console.log('\n— the house invitation (3511) —');
