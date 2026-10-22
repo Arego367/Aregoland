@@ -25,7 +25,8 @@
 #      (systemd-creds): kein Passwort beim Neustart — aber wer den GANZEN Rechner
 #      hat (Platte samt System), kann ihn entsiegeln. Das sagt er am Ende.
 #
-# `--update` (der tägliche Lauf): nur Schritt 1 + Dienst neu starten.
+# `--update` (der tägliche Lauf): nur Schritt 1 + Dienst neu starten — außer der
+# Knoten wurde aus seinem Haus entfernt: dann fällt sein versiegelter Schlüssel (3510cn).
 #
 # Prüflauf: `AREGOLAND_INSTALL_ROOT=<Ordner>` legt alle Dateien darunter ab und
 # lässt die root-Prüfung weg (tests/node-installer.smoke.mjs, mit Stummel-
@@ -147,6 +148,16 @@ command -v sha256sum >/dev/null 2>&1 || { say "sha256sum fehlt (Paket coreutils)
 ensure_node
 
 if [[ "$MODE" == "update" ]]; then
+  # 3510cn: the house took this node off and it deleted its keys (the mark
+  # `revoked`, daemon/revocation.js) — all but the sealed copy of its identity,
+  # which lies here where only root may write. That goes now, and the service
+  # stays off: a removed node gets no new program either.
+  if [[ -f "$DATADIR/revoked" ]]; then
+    rm -f "$CRED_FILE"
+    systemctl disable --now "$SERVICE" 2>/dev/null || true
+    say "Dieser Knoten wurde aus seinem Haus entfernt — der versiegelte Schlüssel ist gelöscht, der Dienst bleibt aus."
+    exit 0
+  fi
   fetch_program
   systemctl start "$SERVICE"
   say "Knoten aktualisiert und neu gestartet."

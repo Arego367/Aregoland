@@ -1,0 +1,11 @@
+# 3510cn: the build context is the repository root (docker-compose.yml) —
+# only what the Dockerfile copies goes in.
+*
+!daemon/package.json
+!daemon/package-lock.json
+!daemon/*.js
+!daemon/nest/account-crypto.js
+!daemon/nest/account-pairing.js
+!src/app/lib/olm/wasm/aregoland_core.js
+!src/app/lib/olm/wasm/aregoland_core_bg.wasm
+!src/app/lib/olm/wasm/THIRD-PARTY.md

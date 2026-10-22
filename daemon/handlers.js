@@ -12,10 +12,11 @@
 // für Spätzünder-Rekonstruktion bei Server-Restart.
 //
 // Strikt ignoriert: 1:1-libsignal-Sessions, Presence-Pings, Auth-Acks. Keinen
-// Speicherpfad — werden im Default-Branch geschluckt.
+// Speicherpfad — werden im Default-Branch geschluckt. 3510cn: the members' 1:1
+// Olm messages TO this node (`node_olm`) are opened by node-olm.js.
 
 const IGNORED_TYPES = new Set([
-  // 1:1-Inbox/-Presence — Knoten haben keine privaten Sessions.
+  // Presence — a node has no presence of its own (its 1:1 Olm line: `node_olm`, 3510cn).
   'presence_subscribe',
   'presence_update',
   'update_presence',
@@ -43,7 +44,7 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {} }) {
   const catchup = createChatCatchup({ store, log });
   return {
     /**
@@ -64,6 +65,32 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // 2702x: a sealed Wünsche packet for this node — never into the log.
       if (type === 'node_wishes') {
         if (wishes) await wishes.handleFrame(msg);
+        return true;
+      }
+
+      // 3510cn: a member's 1:1 Olm message to this node (the server proved the
+      // sender and that it belongs to the house). Opened here, its content goes
+      // to the handler of its `kind` — never into the log, sealed or open.
+      if (type === 'node_olm') {
+        if (!nodeOlm) return true;
+        const sender = String(msg.sender_device_id ?? '');
+        const m = msg.olm_message;
+        if (!sender || !m || typeof m.body !== 'string' || (m.type !== 0 && m.type !== 1)) return true;
+        let inner;
+        try {
+          const plain = await nodeOlm.decrypt({
+            sender, type: m.type, body: new Uint8Array(Buffer.from(m.body, 'base64')),
+            senderPublicKeyJwk: msg.sender_public_key_jwk ?? null, senderBundle: msg.sender_bundle ?? null,
+          });
+          inner = JSON.parse(new TextDecoder().decode(plain));
+        } catch (err) {
+          log(`[olm] Nachricht von ${sender.slice(0, 8)}… nicht geöffnet: ${err.name === 'Error' ? err.message : err.name}`);
+          return true;
+        }
+        const kind = String(inner?.kind ?? '');
+        const handle = olmKinds[kind];
+        if (typeof handle === 'function') await handle({ sender, spaceId: String(msg.space_id ?? ''), message: inner, send });
+        else log(`[olm] unbekannte Art „${kind.slice(0, 40)}“ von ${sender.slice(0, 8)}… — verworfen`);
         return true;
       }
 

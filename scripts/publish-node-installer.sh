@@ -18,6 +18,8 @@
 #     package.json            — nur better-sqlite3
 #     *.js                    — alle Laufzeit-Dateien aus daemon/
 #     nest/account-crypto.js, nest/account-pairing.js — die Kopplung (3510al)
+#     olm/aregoland_core.js, olm/aregoland_core_bg.wasm, olm/THIRD-PARTY.md —
+#                             der Olm-Kern der Web-App (3510cn, daemon/olm-core.js)
 #     aregoland-node.service  — die Dienst-Vorlage für den Installer
 # Prüflauf-Dateien (`*.smoke.mjs`, `smoke.mjs`) bleiben draußen — sie sind .mjs.
 
@@ -29,7 +31,7 @@ DAEMON="$REPO/daemon"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 ROOT="$STAGE/aregoland-node"
-mkdir -p "$ROOT/nest"
+mkdir -p "$ROOT/nest" "$ROOT/olm"
 
 shopt -s nullglob
 JS=("$DAEMON"/*.js)
@@ -37,6 +39,13 @@ shopt -u nullglob
 [[ ${#JS[@]} -gt 0 ]] || { echo "FEHLER: keine .js in $DAEMON gefunden." >&2; exit 1; }
 for f in "${JS[@]}"; do cp "$f" "$ROOT/$(basename "$f")"; done
 cp "$DAEMON/nest/account-crypto.js" "$DAEMON/nest/account-pairing.js" "$ROOT/nest/"
+# 3510cn: the Olm core — the web app's committed build, loaded by olm-core.js
+# from ./olm/ (a path, not an import: the import check below cannot see it).
+OLM_SRC="$REPO/src/app/lib/olm/wasm"
+for f in aregoland_core.js aregoland_core_bg.wasm THIRD-PARTY.md; do
+  [[ -f "$OLM_SRC/$f" ]] || { echo "FEHLER: Olm-Kern fehlt: $OLM_SRC/$f" >&2; exit 1; }
+  cp "$OLM_SRC/$f" "$ROOT/olm/$f"
+done
 cp "$DAEMON/aregoland-node.service" "$ROOT/aregoland-node.service"
 
 # Jeder relative Import jeder Datei im Bundle muss im Bundle liegen — statisch

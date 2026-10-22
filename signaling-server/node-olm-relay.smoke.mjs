@@ -1,0 +1,301 @@
+// 3510cn — a member's 1:1 Olm line to the house's node, and the node cut off
+// when the house removes it (POST /space-node/olm, `node_olm_bundle`,
+// DELETE /space-node → `space_node_revoked`; card 6.73).
+//
+// The node is the real daemon on a real line: createWsClient + createHandlers
+// + its Olm account (daemon/node-olm.js) + the removal (daemon/revocation.js),
+// against this server in-process. Measured:
+//   1. after login the node's bundle is on its row and GET /space-nodes serves
+//      it; a bundle its node key did not sign is not taken
+//   2. a member's message reaches the node and opens there (its own signed
+//      bundle travels along); a stranger's gets `delivered:false` and nothing
+//      arrives; an unproven sender gets 401
+//   3. only while the house grant holds: withdrawn → not delivered
+//   4. DELETE: the node is told on its line and deletes every key (Olm,
+//      identity file, mark), the list shows no bundle any more, nothing is
+//      delivered, and the daemon does not log in again
+//
+// Run: `node signaling-server/node-olm-relay.smoke.mjs`.
+
+import { confirmNodeClaim } from './test-node-confirm.mjs';
+import { unlinkSync, existsSync, mkdtempSync, rmSync } from 'fs';
+import { randomBytes, webcrypto } from 'crypto';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { WebSocket } from './websocket-client.js';
+import { makeIdentity, lineProof } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
+import { loadOrCreateIdentity, importPrivateKey } from '../daemon/identity.js';
+import { openDaemonStore } from '../daemon/store.js';
+import { createHandlers } from '../daemon/handlers.js';
+import { createWsClient } from '../daemon/ws-client.js';
+import { createNodeOlm } from '../daemon/node-olm.js';
+import { wipeNodeKeys, revokedMark } from '../daemon/revocation.js';
+import { loadOlmCore } from '../daemon/olm-core.js';
+import { canonicalBundleString, canonicalOlmBundleString } from '../daemon/member-bundle.js';
+
+const { subtle } = webcrypto;
+
+const TEST_DB = smokeDbPath('node-olm-relay.db');
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+const JSON_H = { 'Content-Type': 'application/json' };
+
+let ok = 0, fail = 0;
+function expect(cond, label) {
+  if (cond) { ok++; console.log(`✓ ${label}`); }
+  else { fail++; console.error(`✗ ${label}`); }
+}
+function aufbau(cond, label) {
+  expect(cond, `AUFBAU ${label}`);
+  if (!cond) { console.log(`\n${ok} ok, ${fail} failed (setup failed — stop)`); process.exit(1); }
+}
+
+const gruender = await makeIdentity();
+const mitglied = await makeIdentity();
+const fremd = await makeIdentity();
+const alle = [gruender, mitglied, fremd];
+
+process.env.DB_PATH = TEST_DB;
+process.env.PORT = String(TEST_PORT);
+process.env.NODE_ENV = 'test';
+process.env.S3_BUCKET = '';
+process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify(Object.fromEntries(alle.map((x) => [x.id, 18])));
+
+await import('./server.js');
+{
+  const deadline = Date.now() + 8000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) { ready = true; break; } } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!ready) { console.error('server not listening — stop'); process.exit(1); }
+}
+
+const HAUS = gebundeneHausKennung(gruender.id, '3510cn-haus');
+const offen = [];
+const dirs = [];
+const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await pause(50); } return false; };
+const sign = async (priv, text) => Buffer.from(await subtle.sign(
+  { name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(text),
+)).toString('base64');
+
+async function aclsHashHex(acls) {
+  const norm = acls
+    .map(e => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
+    .filter(e => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(norm)));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function listePublizieren(spaceId, leserIds) {
+  const acls = [{ channel_id: '__call__', reader_ids: leserIds }];
+  const version = Date.now();
+  const ts = Date.now();
+  const r = await fetch(`${BASE}/space-channel-acl`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      space_id: spaceId, gruender_id: gruender.id, version, timestamp: ts, acls,
+      signature: await sign(gruender.priv, `space-channel-acl|${spaceId}|${gruender.id}|${version}|${await aclsHashHex(acls)}|${ts}`),
+      gruender_public_key_jwk: gruender.jwk,
+    }),
+  });
+  aufbau(r.status === 200, 'house list published');
+}
+async function ankerSetzen(spaceId) {
+  const ts = Date.now();
+  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      gruender_id: gruender.id, timestamp: ts,
+      signature: await sign(gruender.priv, `space-sub-init|${spaceId}|${gruender.id}|${ts}`),
+      gruender_public_key_jwk: gruender.jwk,
+    }),
+  });
+  aufbau(r.status === 200, 'anchor');
+}
+async function mitgliedLeitung(who) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  const key = randomBytes(32).toString('hex');
+  const frames = [];
+  ws.on('message', (m) => { try { frames.push(JSON.parse(m.toString())); } catch {} });
+  const proof = await lineProof(ws, who, 'auth', { frameKey: key });
+  ws.send(JSON.stringify({ type: 'auth', ...proof, frame_key: key, watchIds: [], fsk_stufe: 18 }));
+  await until(() => frames.some((f) => f.type === 'auth_ok'), 5000);
+  offen.push(ws);
+  return { ws, frames };
+}
+async function knotenKoppeln(spaceId) {
+  const dir = mkdtempSync(join(tmpdir(), 'node-olm-relay-'));
+  dirs.push(dir);
+  const full = await loadOrCreateIdentity(dir);
+  const priv = await importPrivateKey(full.privateKeyJwk);
+  const token = ('tok' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+    + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, 'x').slice(0, 40);
+  const aTs = Date.now();
+  let r = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ token, public_key: full.publicKeyJwk, label: 'Haupt', signature: await sign(priv, `announce|${token}|${aTs}`), timestamp: aTs }),
+  });
+  aufbau(r.status === 200, 'announce');
+  const cTs = Date.now();
+  r = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': gruender.id },
+    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: [], label: 'Haupt', claimed_by: gruender.id,
+      signature: await sign(gruender.priv, `claim|${token}|${spaceId}|${gruender.id}|${cTs}`), timestamp: cTs }),
+  });
+  aufbau(r.status === 200, 'claim');
+  const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: priv })).json();
+  return { dir, full, priv, node };
+}
+const grantOf = (k, active, issuedAt) => ({
+  v: 1, space_id: HAUS, node_id: k.node.id, node_key_jwk: { kty: 'EC', crv: 'P-256', x: k.full.publicKeyJwk.x, y: k.full.publicKeyJwk.y },
+  active, issued_at: issuedAt, founder_id: gruender.id,
+  founder_identity_public_key_jwk: gruender.jwk, founder_account_key_jwk: gruender.jwk, founder_account_key_cert: 'c', account_signature: 's',
+});
+async function grantPosten(k, grant) {
+  const ts = Date.now();
+  const r = await fetch(`${BASE}/space-node/grant`, {
+    method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': gruender.id },
+    body: JSON.stringify({ space_id: HAUS, node_id: k.node.id, grant, granted_by: gruender.id, timestamp: ts,
+      signature: await sign(gruender.priv, `space-node-grant|${HAUS}|${k.node.id}|${gruender.id}|${grant.issued_at}|${grant.active ? 1 : 0}|${ts}`) }),
+  });
+  return r.status;
+}
+async function knotenListe(who, { includeRevoked = false } = {}) {
+  const ts = Date.now();
+  const r = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(HAUS)}${includeRevoked ? '&include_revoked=1' : ''}`, {
+    headers: { 'x-aregoland-id': who.id, 'x-aregoland-signature': await sign(who.priv, `list-nodes|${HAUS}|${who.id}|${ts}`), 'x-aregoland-timestamp': String(ts) },
+  });
+  return (await r.json()).nodes ?? [];
+}
+
+// A member device's Olm side, with its own signed bundle (the app's form).
+const core = await loadOlmCore();
+async function olmSeite(who) {
+  const account = new core.OlmAccount();
+  account.generateFallbackKey();
+  const unsigned = { v: 1, deviceId: who.id, signalIdentityKey: 'sigid', registrationId: 7, signedPreKeyId: 1, signedPreKey: 'spk', signedPreKeySignature: 'spks' };
+  const olm = { identityKey: account.curve25519Key(), fallbackKey: account.fallbackKey() };
+  const bundle = { ...unsigned, accountSig: await sign(who.priv, canonicalBundleString(unsigned)),
+    olm: { ...olm, sig: await sign(who.priv, canonicalOlmBundleString(unsigned, olm)) } };
+  return { account, bundle, session: null };
+}
+async function senden(who, seite, nodeId, keys, payload, { badSignature = false } = {}) {
+  seite.session ??= seite.account.createOutboundSession(keys.identityKey, keys.fallbackKey);
+  const e = seite.session.encrypt(new TextEncoder().encode(JSON.stringify(payload)));
+  const olm_message = { type: e.messageType, body: Buffer.from(e.body).toString('base64') };
+  e.free();
+  const ts = Date.now();
+  const signature = await sign(who.priv, `space-node-olm|${HAUS}|${who.id}|${nodeId}|${badSignature ? ts + 1 : ts}`);
+  const r = await fetch(`${BASE}/space-node/olm`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ space_id: HAUS, node_id: nodeId, sender_device_id: who.id, olm_message,
+      sender_public_key_jwk: who.jwk, sender_bundle: seite.bundle, signature, timestamp: ts }),
+  });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+
+let wsClient = null;
+try {
+  await mitgliedLeitung(gruender);
+  await mitgliedLeitung(mitglied);
+  await mitgliedLeitung(fremd);
+  await ankerSetzen(HAUS);
+  await listePublizieren(HAUS, [gruender.id, mitglied.id]);
+  const K = await knotenKoppeln(HAUS);
+  aufbau(!!K.node?.id, 'node paired');
+  aufbau(await grantPosten(K, grantOf(K, true, Date.now())) === 200, 'house grant');
+
+  // The daemon, as index.js wires it.
+  const store = openDaemonStore(K.dir);
+  const nodeOlm = await createNodeOlm({ db: store.db, identity: K.full, nodeId: K.node.id });
+  const angekommen = [];
+  const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: HAUS, nodeOlm,
+    olmKinds: { probe: async (x) => { angekommen.push(x); } } });
+  let revoked = 0;
+  let logins = 0;
+  wsClient = createWsClient({
+    wsUrl: WS_URL, identity: K.full, pairing: { node_id: K.node.id, space_id: HAUS, scoped_rooms: [] }, handlers,
+    reconnectDelayMs: 200, log: () => {},
+    onAuthOk: async () => { logins++; wsClient.send({ type: 'node_olm_bundle', bundle: await nodeOlm.bundle() }); },
+    onRevoked: () => { revoked++; wsClient.stop(); wipeNodeKeys({ db: store.db, dataDir: K.dir, identity: K.full, nodeId: K.node.id, nodeOlm }); },
+  });
+  wsClient.start();
+  aufbau(await until(() => logins === 1), 'node logged in');
+
+  console.log('\n── 1. the node\'s bundle ──');
+  let bundleImList = null;
+  await until(async () => { bundleImList = (await knotenListe(mitglied)).find((n) => n.id === K.node.id)?.olm_bundle; return !!bundleImList; });
+  expect(bundleImList?.olm?.identityKey === nodeOlm.identityKey() && bundleImList?.olm?.fallbackKey === nodeOlm.fallbackKey(),
+    'its bundle is on its row and in GET /space-nodes');
+  const echt = await nodeOlm.bundle();
+  wsClient.send({ type: 'node_olm_bundle', bundle: { ...echt, olm: { ...echt.olm, identityKey: new core.OlmAccount().curve25519Key() } } });
+  await pause(400);
+  expect((await knotenListe(mitglied)).find((n) => n.id === K.node.id)?.olm_bundle?.olm?.identityKey === nodeOlm.identityKey(),
+    'a bundle its node key did not sign is not taken');
+
+  console.log('\n── 2. a member writes to the node ──');
+  const keys = bundleImList.olm;
+  const M = await olmSeite(mitglied);
+  let r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 1 });
+  expect(r.status === 200 && r.body.delivered === true, 'delivered to the node\'s line');
+  expect(await until(() => angekommen.some((x) => x.message.n === 1 && x.sender === mitglied.id)), '… and opened there, from the member');
+  r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 2 });
+  expect(r.body.delivered === true && await until(() => angekommen.some((x) => x.message.n === 2)), 'the next one follows on the session');
+  const F = await olmSeite(fremd);
+  const vorher = angekommen.length;
+  r = await senden(fremd, F, K.node.id, keys, { kind: 'probe', n: 3 });
+  await pause(300);
+  expect(r.status === 200 && r.body.delivered === false && angekommen.length === vorher,
+    'a stranger: `delivered:false`, nothing arrives (the same answer as an offline node)');
+  r = await senden(mitglied, await olmSeite(mitglied), K.node.id, keys, { kind: 'probe', n: 4 }, { badSignature: true });
+  expect(r.status === 401, 'an unproven sender → 401');
+
+  console.log('\n── 3. only while the house grant holds ──');
+  const t0 = Date.now() + 1000;
+  aufbau(await grantPosten(K, grantOf(K, false, t0)) === 200, 'grant withdrawn');
+  r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 5 });
+  expect(r.body.delivered === false, 'withdrawn → not delivered');
+  aufbau(await grantPosten(K, grantOf(K, true, t0 + 1000)) === 200, 'grant again');
+  r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 6 });
+  expect(r.body.delivered === true, 'granted again → delivered');
+
+  console.log('\n── 4. the house removes the node ──');
+  const ts = Date.now();
+  r = await fetch(`${BASE}/space-node/${K.node.id}`, {
+    method: 'DELETE', headers: { ...JSON_H, 'x-aregoland-id': gruender.id },
+    body: JSON.stringify({ revoked_by: gruender.id, timestamp: ts, signature: await sign(gruender.priv, `revoke|${K.node.id}|${gruender.id}|${ts}`) }),
+  });
+  expect(r.status === 200, 'removed');
+  expect(await until(() => revoked === 1), 'the node is told on its line');
+  const count = (t) => store.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+  expect(count('node_olm') === 0 && count('node_olm_sessions') === 0 && !existsSync(join(K.dir, 'identity.json')) && !!revokedMark(K.dir),
+    '… and deletes every key: Olm account, sessions, its identity; the mark is set');
+  const zeile = (await knotenListe(gruender, { includeRevoked: true })).find((n) => n.id === K.node.id);
+  expect(zeile?.status === 'revoked' && !zeile.olm_bundle, 'the list shows it revoked, without a bundle');
+  r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 7 });
+  expect(r.body.delivered === false, 'nothing is delivered any more');
+  await pause(800);
+  expect(logins === 1, 'the daemon does not log in again');
+  store.close();
+} catch (err) {
+  fail++;
+  console.error('✗ run aborted:', err);
+} finally {
+  try { wsClient?.stop(); } catch {}
+  for (const ws of offen) { try { ws.close(); } catch {} }
+  for (const d of dirs) { try { rmSync(d, { recursive: true, force: true }); } catch {} }
+}
+
+console.log(`\n${ok} ok, ${fail} failed`);
+process.exit(fail ? 1 : 0);

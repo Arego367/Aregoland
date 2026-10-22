@@ -12,7 +12,7 @@
 //      in scoped_rooms beitreten, Handler-Stack hochfahren.
 //   6. SIGINT/SIGTERM → sauberer Shutdown.
 //
-// Kein UI, keine privaten 1:1-Sessions. Der Daemon verarbeitet selbst keine
+// Kein UI. 1:1-Sessions nur als Empfänger: Mitglieder schreiben dem Knoten über Olm (node-olm.js, 3510cn). Der Daemon verarbeitet selbst keine
 // Audio/Video-Frames: Klein-Calls laufen Mesh-only P2P, und ab dem Mesh→SFU-
 // Übergang (Aufgabe 529) übernimmt ein mit-gehosteter LiveKit-SFU-Container die
 // Medien-Verteilung — E2E-verschlüsselt, der Container sieht nur Ciphertext.
@@ -33,6 +33,8 @@ import { startWishesSocket } from './wishes-socket.js';
 import { createPublicPage, startPublicPageServer } from './public-page.js';
 import { openSync, closeSync } from 'fs';
 import { startUpkeep, UPKEEP_EVERY_MS } from './upkeep.js';
+import { createNodeOlm } from './node-olm.js';
+import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
 function envUpkeepMs() {
@@ -52,6 +54,15 @@ const log = (...args) => console.log(...args);
 async function main() {
   const cfg = loadConfig();
   log(`[daemon] Start — server=${cfg.serverUrl}, ws=${cfg.wsUrl}, data=${cfg.dataDir}`);
+
+  // 3510cn: a node the house took off has deleted its keys — it does nothing
+  // more, and does not log in again (no restart loop either: it just waits).
+  const mark = revokedMark(cfg.dataDir);
+  if (mark) {
+    log(`[daemon] Dieser Knoten wurde aus dem Haus entfernt (${mark.revoked_at ?? 'Zeit unbekannt'}) — seine Schlüssel sind gelöscht, er tut nichts mehr. Neu einrichten: Datenordner löschen und neu koppeln.`);
+    setInterval(() => {}, 24 * 60 * 60 * 1000);
+    return;
+  }
 
   const identity = await loadOrCreateIdentity(cfg.dataDir);
   log(`[daemon] Identität geladen (Public-Key x=${identity.publicKeyJwk.x.slice(0, 12)}…)`);
@@ -129,7 +140,34 @@ async function main() {
     ? await startPublicPageServer({ publicPage, port: cfg.publicPage.port, host: cfg.publicPage.host, assetsDir: cfg.publicPage.assetsDir, tls: cfg.publicPage.tls, log })
     : null;
 
-  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id });
+  // 3510cn: a main node for the whole house gets its own Olm account — the
+  // members' 1:1 line to it (they verify its bundle against the house grant).
+  const nodeOlm = !traffic && pairing.scoped_rooms.length === 0
+    ? await createNodeOlm({ db: store.db, identity, nodeId: pairing.node_id, log })
+    : null;
+
+  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm });
+
+  let stopUpkeep = null;
+  let rotateTimer = null;
+  let revoked = false;
+  // 3510cn: the house took this node off — every key goes (revocation.js).
+  const onRevoked = () => {
+    if (revoked) return;
+    revoked = true;
+    wsClientRef?.stop();
+    stopUpkeep?.();
+    clearInterval(rotateTimer);
+    wipeNodeKeys({ db: store.db, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, nodeOlm, log });
+  };
+  const publishOlmBundle = async () => {
+    if (!nodeOlm || revoked) return;
+    try {
+      wsClientRef?.send({ type: 'node_olm_bundle', bundle: await nodeOlm.bundle() });
+    } catch (err) {
+      log(`[olm] Bündel nicht veröffentlicht: ${err.message}`);
+    }
+  };
 
   const wsClient = createWsClient({
     wsUrl: cfg.wsUrl,
@@ -145,19 +183,27 @@ async function main() {
     kind: cfg.kind,
     // 2702x / 3400u: once the line is up, the node asks the founder for what it
     // keeps for him — the Wünsche, and the house's public page.
-    onAuthOk: wishes || publicPage
+    onAuthOk: wishes || publicPage || nodeOlm
       ? async () => {
+          await publishOlmBundle();
           if (wishes) await wishes.requestFromFounder();
           if (publicPage) await publicPage.requestFromFounder();
         }
       : null,
+    onRevoked,
   });
   wsClientRef = wsClient;
   wsClient.start();
 
   // 3510as: a main node for the whole house keeps the house's listing and FSK
   // approval alive (daemon/upkeep.js) — not the founder's own sign of life.
-  const stopUpkeep = !traffic && pairing.scoped_rooms.length === 0
+  // 3510cn: the fallback key turns over weekly; the members get the new bundle.
+  if (nodeOlm) {
+    rotateTimer = setInterval(() => { if (nodeOlm.rotateIfDue()) void publishOlmBundle(); }, 6 * 60 * 60 * 1000);
+    rotateTimer.unref?.();
+  }
+
+  stopUpkeep = !traffic && pairing.scoped_rooms.length === 0
     ? startUpkeep({
         serverUrl: cfg.serverUrl, nodeId: pairing.node_id, spaceId: pairing.space_id,
         privateKey: await importPrivateKey(identity.privateKeyJwk), log,
@@ -169,6 +215,7 @@ async function main() {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
     stopUpkeep?.();
+    clearInterval(rotateTimer);
     void wishesSocket?.close();
     pageServer?.close();
     store.close();

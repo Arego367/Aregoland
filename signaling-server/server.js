@@ -3748,6 +3748,9 @@ async function initDb() {
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_json TEXT`); } catch {}
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_active INTEGER NOT NULL DEFAULT 0`); } catch {}
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_issued_at INTEGER`); } catch {}
+  // 3510cn: the node's Olm bundle (its public 1:1 keys, signed by the node key),
+  // as the node posts it on its line. Members check it against the house grant.
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN olm_bundle TEXT`); } catch {}
 
   // SSH-Style-Pairing (Card 6.73, Sub b): der Daemon zeigt beim Erststart einen
   // hoch-entropischen Token in der Konsole und meldet sich gleichzeitig hier als
@@ -5955,6 +5958,40 @@ function listNodesForSpace(spaceId, { includeRevoked = false } = {}) {
   const res = db.exec(sql, [spaceId]);
   if (!res.length) return [];
   return res[0].values.map(spaceNodeRowToPublic);
+}
+
+// 3510cn: the node's Olm bundle — public keys only. The server checks the node
+// key's signature to keep junk out; members trust it only through the founder-
+// signed house grant (src/app/lib/node-olm-bundle.ts), never on this word.
+const NODE_OLM_KEY_RE = /^[A-Za-z0-9+/]{43}$/;
+function canonicalNodeOlmBundleString(nodeId, identityKey, fallbackKey) {
+  return [nodeId, 'node-olm-bundle:v1', identityKey, fallbackKey].join(':');
+}
+function parseNodeOlmBundle(raw, nodeId) {
+  const olm = raw?.olm;
+  if (!raw || typeof raw !== 'object' || raw.v !== 1 || raw.node_id !== nodeId || !olm || typeof olm !== 'object') return null;
+  if (!NODE_OLM_KEY_RE.test(String(olm.identityKey)) || !NODE_OLM_KEY_RE.test(String(olm.fallbackKey))) return null;
+  if (typeof olm.sig !== 'string' || olm.sig.length > 200) return null;
+  return { v: 1, node_id: nodeId, olm: { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey, sig: olm.sig } };
+}
+function nodeOlmBundleOf(nodeId) {
+  try {
+    const r = db.exec(`SELECT olm_bundle FROM space_nodes WHERE id = ? AND status = 'active'`, [String(nodeId)]);
+    const raw = r[0]?.values?.[0]?.[0];
+    return raw ? parseNodeOlmBundle(JSON.parse(raw), String(nodeId)) : null;
+  } catch { return null; }
+}
+
+// 3510cn: the house took a node off — it is told on its line (and deletes its
+// keys, daemon/revocation.js), the line closes, and from this moment nothing of
+// the house reaches it (`nodeMayReceiveWsRoom` reads `revoked`).
+function cutRevokedNodeLines(nodeId) {
+  for (const nodeWs of nodeSocketsByNodeId.get(String(nodeId)) ?? []) {
+    const session = wsNodeSessions.get(nodeWs);
+    if (session) session.revoked = true;
+    try { if (nodeWs.readyState === 1) nodeWs.send(JSON.stringify({ type: 'space_node_revoked', node_id: String(nodeId) })); } catch {}
+    try { nodeWs.close(4004, 'Node revoked'); } catch {}
+  }
 }
 
 // 3510j: what an online node carries — the newest line's status plus the
@@ -9091,6 +9128,8 @@ function nodeSetterStillAllowed(session) {
 
 function nodeMayReceiveWsRoom(session, parsed, readers) {
   if (!session || !parsed) return false;
+  // 3510cn: revoked — its line is closing, nothing more goes out on it.
+  if (session.revoked) return false;
   if (String(session.space_id) !== String(parsed.spaceId)) return false;
   if (!nodeSetterStillAllowed(session)) return false;
   // 3510aj: a traffic node holds nothing of the house — no copy of a house
@@ -23023,7 +23062,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const enriched = listNodesForSpace(spaceId, { includeRevoked }).map((n) => {
         const online = n.status === 'active' && nodeSocketsByNodeId.has(n.id);
         const zeigtLast = online && darfLast;
-        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}) };
+        // 3510cn: its Olm bundle (public keys) — members open their line to it with this.
+        const olmBundle = n.status === 'active' ? nodeOlmBundleOf(n.id) : null;
+        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}), ...(olmBundle ? { olm_bundle: olmBundle } : {}) };
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ nodes: enriched }));
@@ -23031,6 +23072,81 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       console.error('[Node-1217a] GET /space-nodes fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── POST /space-node/olm (3510cn) — a member's 1:1 Olm message to a node ───
+  //
+  // Body: { space_id, node_id, sender_device_id, olm_message:{type,body},
+  //   sender_public_key_jwk?, sender_bundle?, signature?, timestamp? }.
+  // The node's line is no member line (nodes are not in `onlineUsers`), so a
+  // message for it goes through here: the sender proves itself
+  // (`callerIsDevice`, session or signature over
+  // `space-node-olm|<space>|<sender>|<node>|<ts>`), must belong to the house
+  // (`hausGeraetPruefer`), and the node must be the house's active main node
+  // for the whole house with an active grant. The node opens the message only
+  // from the identity key the sender's own signed bundle carries — the bundle
+  // and key travel along for that (daemon/node-olm.js); this server cannot
+  // read or swap anything in it.
+  // Answer: `{ ok:true, delivered }` — delivered=false also when the sender is
+  // no member (the same answer as an offline node: nothing about the house).
+  if (req.method === 'POST' && req.url === '/space-node/olm') {
+    try {
+      const body = JSON.parse(await readBody(req, 64 * 1024));
+      const spaceId = typeof body?.space_id === 'string' ? body.space_id : '';
+      const nodeId = typeof body?.node_id === 'string' ? body.node_id : '';
+      const sender = typeof body?.sender_device_id === 'string' ? body.sender_device_id : '';
+      const m = body?.olm_message;
+      if (!spaceId || !nodeId || !sender || !m || (m.type !== 0 && m.type !== 1)
+        || typeof m.body !== 'string' || m.body.length > 48 * 1024) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'bad_request' }));
+        return;
+      }
+      const canonical = `space-node-olm|${spaceId}|${sender}|${nodeId}|${body.timestamp}`;
+      if (!(await callerIsDevice(req, sender, canonical, { signature: body.signature, timestamp: body.timestamp, public_key_jwk: body.sender_public_key_jwk }))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'sender_proof_required' }));
+        return;
+      }
+      let member = false;
+      try { member = hausGeraetPruefer(spaceId)(sender); } catch {}
+      let delivered = false;
+      if (member) {
+        const node = findNodeById(nodeId);
+        let grantActive = false;
+        try {
+          const r = db.exec(`SELECT grant_active FROM space_nodes WHERE id = ?`, [nodeId]);
+          grantActive = r[0]?.values?.[0]?.[0] === 1;
+        } catch {}
+        const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
+        if (node && node.status === 'active' && node.space_id === spaceId && houseWide && node.kind !== 'traffic' && grantActive) {
+          const frame = JSON.stringify({
+            type: 'node_olm',
+            space_id: spaceId,
+            sender_device_id: sender,
+            olm_message: { type: m.type, body: m.body },
+            ...(body.sender_public_key_jwk && typeof body.sender_public_key_jwk === 'object' ? { sender_public_key_jwk: body.sender_public_key_jwk } : {}),
+            ...(body.sender_bundle && typeof body.sender_bundle === 'object' ? { sender_bundle: body.sender_bundle } : {}),
+          });
+          for (const nodeWs of nodeSocketsByNodeId.get(nodeId) ?? []) {
+            const session = wsNodeSessions.get(nodeWs);
+            if (!session || session.revoked || nodeWs.readyState !== 1) continue;
+            try { nodeWs.send(frame); delivered = true; } catch {}
+          }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, delivered }));
+    } catch (err) {
+      if (err && err.code === 'body_too_large') {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'body_too_large' }));
+        return;
+      }
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
     }
     return;
   }
@@ -23131,9 +23247,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       const nowIso = new Date().toISOString();
       db.run(
-        `UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
+        `UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = ?, olm_bundle = NULL WHERE id = ?`,
         [nowIso, String(revokedBy), nodeId]
       );
+      cutRevokedNodeLines(nodeId);
       // Live-Update für den Setzer: UI in den Haus-Einstellungen zieht die
       // Liste sofort nach. Anderen Admins ihres Haus reicht der nächste Tab-
       // Open — Haus-weiter Broadcast kostet zu viel Last für so eine seltene
@@ -35364,6 +35481,8 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'node_report',
   // 3301 (F6): the answers to a second identity's proof on a line.
   'auth_identity_ok', 'auth_identity_error',
+  // 3510cn: a member's Olm message to a node — built only by POST /space-node/olm.
+  'node_olm',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -37172,7 +37291,7 @@ wss.on('connection', (ws, req) => {
             const endgueltig = !setter || loadChannelReaderSet(node.space_id, HELPER_ACL_CHANNEL) !== null;
             if (endgueltig) {
               try {
-                db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL WHERE id = ? AND status = 'active'`,
+                db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL, olm_bundle = NULL WHERE id = ? AND status = 'active'`,
                   [new Date().toISOString(), node.id]);
               } catch {}
               ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
@@ -37321,6 +37440,28 @@ wss.on('connection', (ws, req) => {
     // keeps only the latest one on the node's line (RAM, gone with the line —
     // nothing is stored) and shows it in `GET /space-nodes` to whoever runs the
     // house (`nodeLoadOf` below). A field that is no count is dropped.
+    // ── 3510cn: a node posts its Olm bundle ─────────────────────────────────
+    //
+    // `{ type:'node_olm_bundle', bundle }` from an authenticated node socket,
+    // after its login and when its fallback key turned over. Kept on the node's
+    // row and served with `GET /space-nodes`; a bundle the node key did not sign
+    // is dropped. Only a main node for the whole house gets a 1:1 line.
+    if (msg.type === 'node_olm_bundle') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked || nodeSession.kind === 'traffic') return;
+      if (Array.isArray(nodeSession.scoped_rooms) && nodeSession.scoped_rooms.length > 0) return;
+      const bundle = parseNodeOlmBundle(msg.bundle, String(nodeSession.node_id));
+      if (!bundle) return;
+      const data = canonicalNodeOlmBundleString(bundle.node_id, bundle.olm.identityKey, bundle.olm.fallbackKey);
+      verifyNodeSignature(bundle.node_id, bundle.olm.sig, data).then((valid) => {
+        if (!valid) return;
+        try {
+          db.run(`UPDATE space_nodes SET olm_bundle = ? WHERE id = ? AND status = 'active'`, [JSON.stringify(bundle), bundle.node_id]);
+        } catch {}
+      }).catch(() => {});
+      return;
+    }
+
     if (msg.type === 'node_status') {
       const nodeSession = wsNodeSessions.get(ws);
       if (!nodeSession) return;

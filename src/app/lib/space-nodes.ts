@@ -18,6 +18,7 @@
  * Knoten aus der Zeit davor unentfernbar stehen.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import type { NodeOlmBundle } from '@/app/lib/node-olm-bundle';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -49,6 +50,10 @@ export interface SpaceNode {
   // node's setter; anyone else gets no field. `null` counts: the node has not
   // said yet (just connected, or a daemon from before 3510j).
   load?: SpaceNodeLoad | null;
+  // 3510cn: the node's Olm bundle (its public 1:1 keys), as the node posted it.
+  // Worth nothing before `verifyNodeOlmBundle` (node-olm-bundle.ts) checked it
+  // against the house grant.
+  olm_bundle?: NodeOlmBundle | null;
 }
 
 /** 3510j: a node's load, counts since its daemon started (server.js `nodeLoadOf`). */

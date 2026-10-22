@@ -27,7 +27,7 @@ const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main' }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main' }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -151,6 +151,14 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       authErrors += 1;
       log(`[ws] node_auth_error: ${msg.error ?? 'unbekannt'} — Verbindung wird geschlossen`);
       try { ws.close(); } catch {}
+      // 3510cn: the house took this node off while it was away — its keys go.
+      if (msg.error === 'node_revoked' && typeof onRevoked === 'function') onRevoked();
+      return;
+    }
+    // 3510cn: … or right now, on this line (DELETE /space-node).
+    if (msg.type === 'space_node_revoked' && msg.node_id === pairing.node_id) {
+      log('[ws] Knoten wurde aus dem Haus entfernt');
+      if (typeof onRevoked === 'function') onRevoked();
       return;
     }
     if (msg.type === 'node_auth_ok') {

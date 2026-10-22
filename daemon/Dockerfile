@@ -1,9 +1,12 @@
 # Aregoland-Daemon (Card 6.73 — Haus-Knoten). Headless, ohne Frontend.
+# 3510cn: built from the repository root (docker-compose.yml: context ..), so
+# the image can take the Olm core the web app ships (src/app/lib/olm/wasm/);
+# Dockerfile.dockerignore next to this file lets in only what is copied below.
 # Stage 1: better-sqlite3 nativ kompilieren (Alpine/musl ohne Prebuilds).
 FROM node:22-alpine AS builder
 WORKDIR /build
 RUN apk add --no-cache python3 make g++
-COPY package.json package-lock.json* ./
+COPY daemon/package.json daemon/package-lock.json* ./
 RUN npm install --omit=dev
 
 # Stage 2: schlankes Laufzeit-Image, libstdc++ für better-sqlite3.
@@ -14,10 +17,12 @@ USER node
 WORKDIR /home/node/app
 
 COPY --from=builder --chown=node:node /build/node_modules ./node_modules
-COPY --chown=node:node package.json ./
-COPY --chown=node:node index.js config.js identity.js pairing.js store.js ws-client.js websocket-client.js storage.js s3-client.js handlers.js livekit-token.js livekit-room.js admission.js wishes.js wishes-socket.js wishes-crypto.js wishes-moderation.js public-page.js public-site.js chat-catchup.js load.js upkeep.js ./
+COPY --chown=node:node daemon/package.json ./
+COPY --chown=node:node daemon/index.js daemon/config.js daemon/identity.js daemon/pairing.js daemon/store.js daemon/ws-client.js daemon/websocket-client.js daemon/storage.js daemon/s3-client.js daemon/handlers.js daemon/livekit-token.js daemon/livekit-room.js daemon/admission.js daemon/wishes.js daemon/wishes-socket.js daemon/wishes-crypto.js daemon/wishes-moderation.js daemon/public-page.js daemon/public-site.js daemon/chat-catchup.js daemon/load.js daemon/upkeep.js daemon/olm-core.js daemon/node-olm.js daemon/member-bundle.js daemon/revocation.js ./
+# 3510cn: the Olm core (vodozemac as WebAssembly) — the web app's committed build.
+COPY --chown=node:node src/app/lib/olm/wasm/aregoland_core.js src/app/lib/olm/wasm/aregoland_core_bg.wasm src/app/lib/olm/wasm/THIRD-PARTY.md ./olm/
 # 3510al: the pairing with proof both ways reuses the Nest's code pieces.
-COPY --chown=node:node nest/account-crypto.js nest/account-pairing.js ./nest/
+COPY --chown=node:node daemon/nest/account-crypto.js daemon/nest/account-pairing.js ./nest/
 
 # Persistentes Volume — identity.json, daemon.db (Pairing + Replikations-Log).
 # Das Verzeichnis vorab als node-User anlegen, BEVOR es zum VOLUME wird: sonst

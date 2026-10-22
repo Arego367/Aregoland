@@ -707,9 +707,10 @@ export const EXPORT_TABELLEN = {
     // 3510aj: `kind` — main node or traffic node.
     // 3510am: the founder's house grant for it (signed in the app), whether it
     // holds and its stamp.
+    // 3510cn: `olm_bundle` — the node's public 1:1 keys, signed by its node key.
     spalten: ['id', 'space_id', 'public_key', 'label', 'scoped_rooms', 'status',
       'registered_at', 'last_seen_at', 'revoked_at', 'page_url', 'kind',
-      'grant_json', 'grant_active', 'grant_issued_at'],
+      'grant_json', 'grant_active', 'grant_issued_at', 'olm_bundle'],
     weggelassen: {
       claimed_by: 'Kennung — kann ein anderer Mensch sein (nicht jeder Knoten deines Hauses gehört dir). Ob DU ihn beansprucht hast, steht als eigenes Feld dabei.',
       revoked_by: 'Kennung — kann ein anderer Mensch sein. Ob DU ihn zurückgezogen hast, steht als eigenes Feld dabei.',

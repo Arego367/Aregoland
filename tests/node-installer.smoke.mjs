@@ -23,6 +23,9 @@
 //   5. a second run on an installed node: no new pairing, the seal unchanged
 //   6. the daemon reads the sealed identity systemd hands it
 //      ($CREDENTIALS_DIRECTORY) and writes no plain one
+//   7. (3510cn) the daily update on a node the house removed (its mark
+//      `revoked`): the sealed key is deleted, the service switched off, no new
+//      program fetched
 //
 // Runs as:  node tests/node-installer.smoke.mjs
 import { spawnSync } from "node:child_process";
@@ -52,7 +55,7 @@ try {
     if (found) symlinkSync(found, path.join(realbin, tool));
   }
 
-  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null }) {
+  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [] }) {
     const dir = path.join(work, name);
     mkdirSync(dir, { recursive: true });
     const R = root ?? path.join(dir, "root");
@@ -112,7 +115,7 @@ exit 0`);
     if (creds) stub("systemd-creds", `[ "$1" = encrypt ] || exit 1; { echo SEALED; cat "$3"; } > "$4"`);
     if (docker) stub("docker", "exit 0");
 
-    const res = spawnSync(path.join(realbin, "bash"), [path.join(repo, "daemon/install.sh")], {
+    const res = spawnSync(path.join(realbin, "bash"), [path.join(repo, "daemon/install.sh"), ...args], {
       encoding: "utf8",
       env: { PATH: `${stubs}:${realbin}`, AREGOLAND_INSTALL_ROOT: R, AREGOLAND_NODE_BASE_URL: "https://test.invalid/knoten", HOME: dir, ...(sudoUser ? { SUDO_USER: sudoUser } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
@@ -177,6 +180,13 @@ exit 0`);
   ok(sealed.sealed === true && sealed.publicKeyJwk.x === "sealed-x", "the sealed identity is used");
   ok(!existsSync(path.join(dataDir, "identity.json")), "and no plain identity is written beside it");
   delete process.env.CREDENTIALS_DIRECTORY;
+
+  console.log("7. the daily update on a removed node");
+  writeFileSync(path.join(a.R, "var/lib/aregoland-node/revoked"), JSON.stringify({ node_id: "node-x", revoked_at: "2026-10-22T00:00:00.000Z" }));
+  const u = run({ name: "revoked", root: a.R, args: ["--update"] });
+  ok(u.res.status === 0 && !existsSync(path.join(a.R, "etc/aregoland-node/identity.cred")), "the sealed key is deleted");
+  ok(/systemctl disable --now aregoland-node$/m.test(u.calls) && !/knoten-bundle/.test(u.calls) && u.out.includes("aus seinem Haus entfernt"),
+    "the service is switched off, no new program fetched, and it says why");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

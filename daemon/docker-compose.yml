@@ -50,7 +50,10 @@
 
 services:
   daemon:
-    build: .
+    # 3510cn: the repository root, for the Olm core (see Dockerfile).
+    build:
+      context: ..
+      dockerfile: daemon/Dockerfile
     restart: unless-stopped
     environment:
       AREGOLAND_SERVER_URL: ${AREGOLAND_SERVER_URL}
