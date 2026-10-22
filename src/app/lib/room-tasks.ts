@@ -742,6 +742,9 @@ export function loadRoomMemberIds(spaceId: string): string[] {
  * verteilt werden als nötig.
  */
 export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
+  // 3510ef: the full task to the house's node too, which keeps it for members
+  // who are away (node-room-tasks.ts); it strips the proof per recipient itself.
+  void import('@/app/lib/node-room-tasks').then((m) => m.handRoomTaskToNodes(spaceId, { op: 'upsert', task })).catch(() => {});
   const allMembers = loadRoomMemberIds(spaceId);
   const restricted =
     !!task.proofAttachment && task.proofVisibility === 'requester_and_assignee';

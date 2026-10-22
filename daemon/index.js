@@ -46,6 +46,7 @@ import { createHouseSync } from './house-sync.js';
 import { createNodeKeyAnswer } from './node-key-answer.js';
 import { createNodeFolderKeys } from './node-folder-keys.js';
 import { createNodeAdmission } from './node-admission.js';
+import { createNodeRoomTasks } from './node-room-tasks.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -226,7 +227,11 @@ async function main() {
   memberLineRef = memberLine;
   // 3510dn: … and with it the node answers a member's sync request when no
   // founder device is there (house-sync.js).
-  const houseSync = memberLine ? createHouseSync({ houseState, memberLine, log }) : null;
+  // 3510ef: … and keeps the house's tasks for members who were away.
+  const roomTasks = memberLine
+    ? await createNodeRoomTasks({ db: houseDb.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
+    : null;
+  const houseSync = memberLine ? createHouseSync({ houseState, memberLine, afterAnswer: (id) => roomTasks?.sendTo(id), log }) : null;
   // 3510ee: … and hands a reader a channel key whose author is away.
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
   // 3510do: … and carries out a founder's invite when no founder device is on.
@@ -266,6 +271,7 @@ async function main() {
       folder_key_request: (x) => folderKeys?.answer(x),
       join_name: (x) => admission?.receiveName(x),
       join_decision: (x) => admission?.receiveDecision(x),
+      room_task: (x) => roomTasks?.receive(x),
     } : {},
     nodeMls,
     houseLists,

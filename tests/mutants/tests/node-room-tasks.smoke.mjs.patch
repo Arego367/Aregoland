@@ -1,0 +1,11 @@
+--- a/daemon/node-room-tasks.js
++++ b/daemon/node-room-tasks.js
+@@ -167,7 +167,7 @@
+     } else if (isAssignee) {
+       const anchorFill = !local.recurrenceStart && !!local.recurrence && incoming.recurrenceStart === local.dueDate;
+       const fields = anchorFill ? [...ASSIGNEE_FIELDS, 'recurrenceStart'] : ASSIGNEE_FIELDS;
+-      if (canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
++      if (false && canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
+       if (incoming.dueDate !== local.dueDate) {
+         if (!local.recurrence || !incoming.dueDate || !local.dueDate || incoming.dueDate <= local.dueDate) return false;
+       }

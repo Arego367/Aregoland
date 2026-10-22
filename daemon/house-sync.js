@@ -17,7 +17,7 @@
 import { memberViewOf } from './house-view.js';
 import { houseDevicesOf } from './node-member-line.js';
 
-export function createHouseSync({ houseState, memberLine, log = () => {} }) {
+export function createHouseSync({ houseState, memberLine, afterAnswer = async () => {}, log = () => {} }) {
   async function sendView(state, deviceId) {
     const view = memberViewOf(state, deviceId);
     if (!view) return { sent: false, reason: 'no_view' };
@@ -32,7 +32,11 @@ export function createHouseSync({ houseState, memberLine, log = () => {} }) {
       if (!state) return { sent: false, reason: 'no_house_state' };
       if (msg.space_id !== state.spaceId) return { sent: false, reason: 'wrong_house' };
       const r = await sendView(state, requester);
-      if (r.sent) log(`[sync] Haus-Stand an ${requester.slice(0, 8)}… (Anfrage, kein Gründer-Gerät da)`);
+      if (r.sent) {
+        log(`[sync] Haus-Stand an ${requester.slice(0, 8)}… (Anfrage, kein Gründer-Gerät da)`);
+        // 3510ef: and what it missed of the house's tasks (node-room-tasks.js).
+        try { await afterAnswer(requester); } catch (err) { log(`[sync] Nachreichen: ${err.message}`); }
+      }
       return r;
     },
     /** Every device of the house gets its view (after a change the node made). */

@@ -17,7 +17,8 @@
 import Database from 'better-sqlite3';
 
 /** The node's house tables (house data, never keys). */
-export const HOUSE_TABLES = ['node_house_state', 'wish_records', 'wish_roster', 'public_page', 'public_page_reports'];
+// 3510ef: `node_room_tasks` — the house's tasks the node keeps for who was away.
+export const HOUSE_TABLES = ['node_house_state', 'wish_records', 'wish_roster', 'public_page', 'public_page_reports', 'node_room_tasks'];
 export const FLUSH_EVERY_MS = 5000;
 const PART_BYTES = 1024 * 1024;
 

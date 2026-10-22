@@ -1,4 +1,5 @@
 import { listenEarly } from "@/app/lib/early-events";
+import { handRoomTaskToNodes } from "@/app/lib/node-room-tasks";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
@@ -913,6 +914,8 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
       const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
       if (!side) return;
+      // 3510ef: the house's node keeps the removal for members who are away.
+      void handRoomTaskToNodes(detail.msg.spaceId, { op: 'remove', taskId: detail.msg.taskId, removedAt: detail.msg.removedAt }).catch(() => {});
       const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
@@ -947,6 +950,8 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
       const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
       if (!side) return;
+      // 3510ef: … and the comment.
+      void handRoomTaskToNodes(detail.msg.spaceId, { op: 'comment', comment: detail.msg.comment }).catch(() => {});
       const { myDeviceId, wakePeer } = side;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
