@@ -56,10 +56,13 @@
 #   shot <name>            screenshot into the result (<name>-<serial>.png)
 #   screen                 list the texts on the screen and the focused window
 #   shade                  list the app's notifications (id, title, text)
-#   expect-none <s>        no message notice of the app at any moment for <s> seconds
-#   expect-some <s>        a message notice appears within <s> seconds (prints it)
-#   expect-gone <s>        every message notice is gone within <s> seconds
-#   open-notice            pull the shade down and tap the app's message notice
+#   mark                   notices standing now count as OLD for the expectations
+#                          below (`logcat-start` and `clear-shade` set it too)
+#   expect-none <s>        no NEW message notice of the app for <s> seconds
+#   expect-some <s>        a NEW message notice appears within <s> seconds (prints it)
+#   expect-gone <s>        the NEW message notices are gone within <s> seconds
+#   open-notice            pull the shade down and tap the newest message notice
+#   clear-shade            pull the shade and press its clear-all, then `mark`
 #   net off [s] | net on   Wi-Fi and mobile data off / back as they were (3526m).
 #                          Comes back by itself: at `net on`, at the end of the
 #                          run, on a failure, and after [s] seconds (default 300,
@@ -70,7 +73,7 @@
 #                          = ACCESS_COARSE_LOCATION (all the app asks for) and
 #                          location switched on; what it switched on goes back
 #                          off at the end of the run
-#   logcat-start           clear the device log
+#   logcat-start           clear the device log (and `mark`)
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
 #
@@ -368,18 +371,46 @@ function Shade {
 		if ($line -match 'NotificationRecord\(.*pkg=(\S+) .*id=(-?\d+)') {
 			if ($Matches[1] -eq $script:pkg) {
 				$cur = $Matches[2]
-				if (-not $recs.ContainsKey($cur)) { $recs[$cur] = [pscustomobject]@{ id = $cur; title = ''; text = '' } }
+				if (-not $recs.ContainsKey($cur)) { $recs[$cur] = [pscustomobject]@{ id = $cur; title = ''; text = ''; t = [long]0 } }
 			} else { $cur = $null }
 			continue
 		}
 		if (-not $cur) { continue }
+		# When it was (re)posted - a notice of the same kind replaces the old one
+		# under the same id, so its time tells a fresh notice from a stale one.
+		if ($line -match '(?:mUpdateTimeMs|postTime|mCreationTimeMs)=(\d{12,})') { $tv = [long]$Matches[1]; if ($tv -gt $recs[$cur].t) { $recs[$cur].t = $tv } }
 		if ($line -match 'android\.title=\S+ \((.*)\)\s*$' -and -not $recs[$cur].title) { $recs[$cur].title = $Matches[1] }
 		elseif ($line -match 'android\.text=\S+ \((.*)\)\s*$' -and -not $recs[$cur].text) { $recs[$cur].text = $Matches[1] }
 	}
 	return @($recs.Values)
 }
 function Msg-Notices { return @(Shade | Where-Object { $MSG_IDS -contains $_.id }) }
-function Show-Notices($list) { if ($list.Count -eq 0) { return '(none)' } return (($list | ForEach-Object { "id=$($_.id) '$($_.title)' $($_.text)" }) -join '; ') }
+
+# Fresh = posted after the last `mark` (set by `mark`, `logcat-start` and
+# `clear-shade`). A device whose own test loop leaves its notices standing
+# (the Galaxy as role Kind: 'Neue Nachricht' 22:35, 'Neue Datei' 23:27) made
+# `expect-some` pass at once (3495bb). Without a time in the dump, a notice
+# counts as fresh when it differs from what stood at the mark.
+$script:markOf = @{}
+$script:markSeen = @{}
+function Device-Ms { $sec = (Adb shell date +%s).Trim(); if ($sec -match '^\d+$') { return [long]$sec * 1000 } return [long]0 }
+function Set-Mark {
+	$script:markOf[$script:dev] = (Device-Ms) - 1000
+	$script:markSeen[$script:dev] = @(Msg-Notices | ForEach-Object { "$($_.id)|$($_.title)|$($_.text)|$($_.t)" })
+}
+function Fresh-Notices {
+	$all = Msg-Notices
+	if (-not $script:markOf.ContainsKey($script:dev)) { return $all }
+	$mk = $script:markOf[$script:dev]; $seen = $script:markSeen[$script:dev]
+	return @($all | Where-Object { if ($_.t -gt 0) { $_.t -ge $mk } else { $seen -notcontains "$($_.id)|$($_.title)|$($_.text)|$($_.t)" } })
+}
+function Show-Notices($list) {
+	if ($list.Count -eq 0) { return '(none)' }
+	return (($list | ForEach-Object {
+		$at = ''; if ($_.t -gt 0) { $at = ' posted ' + [DateTimeOffset]::FromUnixTimeMilliseconds($_.t).ToLocalTime().ToString('HH:mm:ss') }
+		"id=$($_.id) '$($_.title)' $($_.text)$at"
+	}) -join '; ')
+}
 
 # What `net off` / `grant location` changed, per device - put back by Restore-All.
 $script:netBack = @{}
@@ -760,41 +791,71 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			$until = (Get-Date).AddSeconds([int]$rest)
 			while ((Get-Date) -lt $until) {
-				$m = Msg-Notices
-				if ($m.Count -gt 0) { Fail "a message notice stood: $(Show-Notices $m)" }
+				$m = Fresh-Notices
+				if ($m.Count -gt 0) { Fail "a message notice came: $(Show-Notices $m)" }
 				Start-Sleep -Seconds 3
 			}
-			Say "  no message notice for $rest s"
+			$old = @(Msg-Notices).Count
+			$note = ''; if ($old) { $note = " ($old older one(s) still stand, not from this run)" }
+			Say "  no new message notice for $rest s$note"
 		}
 		'expect-some' {
 			Need-Dev
 			$until = (Get-Date).AddSeconds([int]$rest)
 			$m = @()
-			while ((Get-Date) -lt $until -and $m.Count -eq 0) { $m = Msg-Notices; if ($m.Count -eq 0) { Start-Sleep -Seconds 3 } }
-			if ($m.Count -eq 0) { Fail "no message notice within $rest s" }
-			Say "  notice: $(Show-Notices $m)"
+			while ((Get-Date) -lt $until -and $m.Count -eq 0) { $m = Fresh-Notices; if ($m.Count -eq 0) { Start-Sleep -Seconds 3 } }
+			if ($m.Count -eq 0) { Fail "no new message notice within $rest s (standing: $(Show-Notices (Msg-Notices)))" }
+			Say "  new notice: $(Show-Notices $m)"
 		}
 		'expect-gone' {
+			# The notices that came since the mark must go; older ones may stay.
 			Need-Dev
 			$start = Get-Date
 			$until = $start.AddSeconds([int]$rest)
-			$m = Msg-Notices
-			while ((Get-Date) -lt $until -and $m.Count -gt 0) { Start-Sleep -Seconds 3; $m = Msg-Notices }
+			$m = Fresh-Notices
+			while ((Get-Date) -lt $until -and $m.Count -gt 0) { Start-Sleep -Seconds 3; $m = Fresh-Notices }
 			if ($m.Count -gt 0) { Fail "the message notice stayed $rest s: $(Show-Notices $m)" }
-			Say "  message notices gone after $([int]((Get-Date) - $start).TotalSeconds) s"
+			Say "  the new message notices are gone after $([int]((Get-Date) - $start).TotalSeconds) s"
 		}
-		'open-notice' {
+		'mark' { Need-Dev; Set-Mark; Say "  mark set ($(@(Msg-Notices).Count) notice(s) standing count as old)" }
+		'clear-shade' {
+			# Pull the shade and press its clear-all: what the app cannot withdraw
+			# itself is gone then. Samsung names it "Alle loeschen" / "Loeschen".
 			Need-Dev
-			$m = Msg-Notices
-			if ($m.Count -eq 0) { Fail 'no message notice to open' }
 			Adb shell cmd statusbar expand-notifications | Out-Null
 			Start-Sleep -Seconds 2
-			$want = $m[0].title
-			$node = Find-Node $want $false
-			if (-not $node) { $node = Find-Node $want $true }
-			if (-not $node) { Fail "the notice '$want' is not in the opened shade" }
+			$btn = $null
+			foreach ($lbl in @('Alle l' + [char]0x00F6 + 'schen', 'L' + [char]0x00F6 + 'schen', 'Clear all', 'Clear')) { $btn = Find-Node $lbl $false $true; if ($btn) { break } }
+			if ($btn) { Adb shell input tap $btn.x $btn.y | Out-Null; Start-Sleep -Seconds 2; Say '  shade cleared' } else { Say '  no clear-all button in the shade' }
+			Adb shell cmd statusbar collapse | Out-Null
+			Start-Sleep -Seconds 1
+			Set-Mark
+		}
+		'open-notice' {
+			# The newest of the run's notices (else the newest standing): pull the
+			# shade, tap it where it stands (no scroll - a swipe in the shade
+			# drags the shade), and say so when the shade stayed open.
+			Need-Dev
+			$m = @(Fresh-Notices)
+			if ($m.Count -eq 0) { $m = @(Msg-Notices) }
+			if ($m.Count -eq 0) { Fail 'no message notice to open' }
+			$n = $m | Sort-Object { $_.t } -Descending | Select-Object -First 1
+			Adb shell cmd statusbar expand-notifications | Out-Null
+			Start-Sleep -Seconds 2
+			$node = $null
+			$until = (Get-Date).AddSeconds(8)
+			while (-not $node -and (Get-Date) -lt $until) {
+				if ($n.text) { $node = Find-Node $n.text $true $true }
+				if (-not $node) { $node = Find-Node $n.title $false $true }
+				if (-not $node) { Start-Sleep -Milliseconds 700 }
+			}
+			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' is not in the opened shade" }
 			Adb shell input tap $node.x $node.y | Out-Null
 			Start-Sleep -Seconds 5
+			if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*NotificationShade') {
+				Adb shell cmd statusbar collapse | Out-Null
+				Fail "the tap on '$($n.title)' did not open the app (the shade stayed open)"
+			}
 		}
 		'net' {
 			Need-Dev
@@ -831,7 +892,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($out) { Fail "pm grant $($script:pkg) ${perm}: $out" }
 			Say "  granted $perm to $($script:pkg)"
 		}
-		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null }
+		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark }
 		'logcat-dump' {
 			Need-Dev
 			$lc = Adb logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*'
