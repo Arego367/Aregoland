@@ -35,12 +35,22 @@ export interface DevPhaseWindowProps {
   onContinue: () => void;
   /** X, Esc, Klick daneben — und der Sprung in den Geld-Bereich. */
   onClose: () => void;
+  /**
+   * 3527: Wer das Fenster SCHON im Geld-Bereich öffnet (der „Kaufen“-Knopf der
+   * Preise), springt nicht noch einmal auf denselben Schirm, sondern öffnet
+   * dort die Spenden-Karte. Ohne: der Sprung in den Geld-Bereich.
+   */
+  onOpenSupport?: () => void;
 }
 
-export default function DevPhaseWindow({ open, onContinue, onClose }: DevPhaseWindowProps) {
+export default function DevPhaseWindow({ open, onContinue, onClose, onOpenSupport }: DevPhaseWindowProps) {
   const { t } = useTranslation();
   const openMoney = () => {
     onClose();
+    if (onOpenSupport) {
+      onOpenSupport();
+      return;
+    }
     // App.tsx hört darauf und wechselt in den Geld-Bereich.
     window.dispatchEvent(new CustomEvent("aregoland-open-money"));
   };

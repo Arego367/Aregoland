@@ -29,6 +29,8 @@ async function openMoney(page: Page, mode: Mode) {
     await mod.mountMoney(m);
   }, mode);
   const host = page.locator('#copy-refused-host');
+  // 3527: die Spende steht in der Karte „Spenden", beim Betreten zu.
+  await host.getByRole('button', { name: 'Spenden' }).click();
   await expect(host.getByRole('button', { name: 'Kontonummer kopieren' })).toBeVisible();
   return host;
 }

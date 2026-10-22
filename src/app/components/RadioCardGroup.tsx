@@ -19,6 +19,12 @@ export interface RadioCardOption<V extends string> {
    * bleibt sie als gewählt sichtbar.
    */
   disabled?: boolean;
+  /** 3527: Nur `layout="tiles"` — der Wert, über den verglichen wird (z.B. „8,00 €"). */
+  amount?: string;
+  /** 3527: Nur `layout="tiles"` — Schildchen über dem Namen (z.B. „Bestpreis"). */
+  badgeTop?: ReactNode;
+  /** 3527: Nur `layout="tiles"` — Schildchen unter der Zweitzeile (z.B. „−33 %"). */
+  badgeBottom?: ReactNode;
 }
 
 interface RadioCardGroupProps<V extends string> {
@@ -36,6 +42,13 @@ interface RadioCardGroupProps<V extends string> {
    * mitbekommen wie das Auge.
    */
   disabled?: boolean;
+  /**
+   * 3527: `list` (Standard) — gestapelte Karten mit Kreis. `tiles` — 2–3
+   * Angebote nebeneinander, die über EINE Zahl verglichen werden (0.1.16
+   * „Second form"). Gleiche Semantik, nur das Aussehen wechselt; kein Kreis,
+   * der Rahmen der Kachel zeigt die Wahl.
+   */
+  layout?: "list" | "tiles";
 }
 
 /**
@@ -50,7 +63,45 @@ export default function RadioCardGroup<V extends string>({
   ariaLabel,
   className,
   disabled = false,
+  layout = "list",
 }: RadioCardGroupProps<V>) {
+  if (layout === "tiles") {
+    return (
+      <div
+        role="radiogroup"
+        aria-label={ariaLabel}
+        aria-disabled={disabled || undefined}
+        className={`grid grid-cols-3 gap-2 ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
+      >
+        {options.map((opt) => {
+          const active = opt.value === value;
+          const off = disabled || !!opt.disabled;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={off}
+              onClick={() => onChange(opt.value)}
+              className={`flex flex-col items-center gap-1 rounded-2xl border p-3 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                active ? "bg-accent/10 border-accent ring-1 ring-accent" : `bg-surface border-line ${off ? "" : "hover:bg-surface-2"}`
+              } ${off ? "cursor-not-allowed" : ""} ${opt.disabled && !disabled ? "opacity-60" : ""}`}
+            >
+              {/* Beide Schildchen-Reihen behalten leer ihre Höhe — so stehen die
+                  Werte aller Kacheln auf einer Linie. */}
+              <span className="h-5 flex items-center">{opt.badgeTop}</span>
+              <span className={`text-xs font-semibold ${active ? "text-accent" : "text-fg"}`}>{opt.label}</span>
+              {opt.amount && <span className="text-xl font-bold tabular-nums text-fg">{opt.amount}</span>}
+              {opt.description && <span className="text-xs text-fg-muted">{opt.description}</span>}
+              <span className="h-5 flex items-center">{opt.badgeBottom}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
       role="radiogroup"

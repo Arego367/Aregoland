@@ -5,14 +5,17 @@
  * Standard-Überweisung per GiroCode/EPC-QR + Copy-Paste von Empfänger, IBAN
  * und Verwendungszweck, damit jeder Euro zu 100 % ankommt.
  *
- * Der Bildschirm sagt NICHTS darüber, was Aregoland kostet: hier ist nichts zu
- * kaufen, es gibt also keinen Betrag zu nennen. Sobald doch, stünde er nach P15
- * in Euro dabei. Was P15 hier weiterhin verbietet, ist die Zusage in die
- * Zukunft und die pauschale Gratis-Behauptung. Der Schirm zeigt nur die
- * Kontonummer und den freiwilligen Weg
- * dorthin. Es gibt keine Sperre und keine Lastschrift; nichts wird von hier
- * aus abgebucht: der Nutzer überweist selbst in seiner Banking-App, oder er
- * lässt es. IBAN und QR-Code sind echt.
+ * 3527: Zwei Aufklapp-Karten, beide beim Betreten zu, immer nur eine offen.
+ * „Preise" zeigt, was Aregoland kosten wird (Card 9.9) — ALS BEISPIEL: nichts
+ * wird gekauft, nichts abgebucht, kein Server-Aufruf, nichts gespeichert; der
+ * „Kaufen"-Knopf öffnet das Entwicklungs-Fenster (9.7). Die Beträge stehen
+ * nach P15 in Euro da (`lib/money-prices.ts`). Was P15 weiterhin verbietet,
+ * ist die Zusage in die Zukunft und die pauschale Gratis-Behauptung.
+ *
+ * „Spenden" zeigt die Kontonummer und den freiwilligen Weg dorthin. Es gibt
+ * keine Sperre und keine Lastschrift; nichts wird von hier aus abgebucht: der
+ * Nutzer überweist selbst in seiner Banking-App, oder er lässt es. IBAN und
+ * QR-Code sind echt.
  *
  * KEINE Personen-Kennung im Verwendungszweck. Früher stand dort die AL-ID des
  * Spenders — ein Rest aus der Zeit, als eine Einzahlung einem Konto zugeordnet
@@ -33,15 +36,23 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Euro, Copy, Check, Server, Info } from "lucide-react";
+import { Euro, Copy, Check, Server, Info, Calendar } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import Badge from "./Badge";
 import QrCodeTile from "./QrCodeTile";
 import NoticeBox from "./NoticeBox";
+import CollapsibleSection from "./CollapsibleSection";
+import SectionTile from "./SectionTile";
+import RadioCardGroup, { type RadioCardOption } from "./RadioCardGroup";
+import DevPhaseWindow from "./DevPhaseWindow";
 import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
 import { moduleColor } from "@/app/lib/module-colors";
 import { buildEpcPayload } from "@/app/lib/epc-code";
 import { DONATION_IBAN, DONATION_RECIPIENT } from "@/app/lib/donation";
+import {
+  BEST_PRICE_PLAN, DEFAULT_PRICE_PLAN, PRICE_PLANS, centsPerMonth, discountPercent, formatEuro, type PricePlanId,
+} from "@/app/lib/money-prices";
 
 interface MoneyScreenProps {
   onBack: () => void;
@@ -64,7 +75,6 @@ interface MoneyScreenProps {
 
 interface CopyFieldProps {
   label: string;
-  hint?: string;
   value: string;
   /** Screenreader-Name des Copy-Knopfs (z.B. „IBAN kopieren"). */
   copyAriaLabel: string;
@@ -75,7 +85,7 @@ interface CopyFieldProps {
 }
 
 /** Ein beschriftetes, mono-gesetztes Feld mit Copy-Knopf rechts. */
-function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied, failed }: CopyFieldProps) {
+function CopyField({ label, value, copyAriaLabel, onCopy, copied, failed }: CopyFieldProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
@@ -99,7 +109,6 @@ function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied, failed }
         </Button>
       </div>
       {failed && <p className="text-xs text-fg-muted leading-relaxed ms-0.5">{t("money.copyFailed")}</p>}
-      {hint && <p className="text-xs text-fg-muted leading-relaxed ms-0.5">{hint}</p>}
     </div>
   );
 }
@@ -151,6 +160,31 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setLiveMsg("");
     }, ok ? 2000 : 6000);
   };
+  // 3527: Aufklapp-Karten wie überall in der App — beim Betreten beide zu,
+  // eine geöffnet schließt die andere (Aras: „zugeklappt, alle wenn eine
+  // angeschaut wird").
+  type Card = "prices" | "donate";
+  const [openCard, setOpenCard] = useState<Card | null>(null);
+  const toggle = (card: Card) => setOpenCard((cur) => (cur === card ? null : card));
+
+  // Preise: nur Anzeige. Die Wahl lebt im Schirm und geht mit ihm.
+  const [plan, setPlan] = useState<PricePlanId>(DEFAULT_PRICE_PLAN);
+  const [devWindowOpen, setDevWindowOpen] = useState(false);
+  const period = (months: number) => t("money.pricesMonths", { count: months });
+  const planOptions: RadioCardOption<PricePlanId>[] = PRICE_PLANS.map((p) => {
+    const discount = discountPercent(p);
+    return {
+      value: p.id,
+      label: period(p.months),
+      amount: formatEuro(p.cents),
+      description: t("money.pricesPerMonth", { price: formatEuro(centsPerMonth(p)) }),
+      badgeTop: p.id === BEST_PRICE_PLAN ? <Badge tone="accent">{t("money.pricesBest")}</Badge> : undefined,
+      badgeBottom: discount > 0 ? <Badge tone="green">{t("money.pricesDiscount", { percent: discount })}</Badge> : undefined,
+    };
+  });
+  const chosen = PRICE_PLANS.find((p) => p.id === plan) ?? PRICE_PLANS[PRICE_PLANS.length - 1];
+  const howLines = ["money.pricesHowOnce", "money.pricesHowNoSubscription", "money.pricesHowNoDebit"] as const;
+
   const copiedOk = (field: Field) => copyResult?.field === field && copyResult.ok;
   const copyFailed = (field: Field) => copyResult?.field === field && !copyResult.ok;
 
@@ -184,73 +218,107 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               bestätigten Gerät sitzt. */}
           <DeviceConfirmBanner />
 
-          {/* Freiwilligkeit ganz oben — niemand muss hier etwas tun. */}
-          <NoticeBox tone="accent">
-            {t("money.voluntaryNotice")}
-          </NoticeBox>
-
-          {/* Direkt darunter, woran der Bereich ist: hier wird gerade nicht
-              weitergebaut. Neutraler Ton — eine Einordnung, kein Hinweis, den
-              man befolgen müsste. Reihenfolge wie in der Anleitung
-              (`9 Geld Bedienung.md`): erst freiwillig, dann der Stand. */}
-          <NoticeBox tone="info" icon={<Info size={14} />}>
-            {t("money.devPausedNotice")}
-          </NoticeBox>
-
-          {/* Leitsatz in einfachem Deutsch. */}
-          <div className="bg-surface border border-line rounded-2xl p-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl ${green.bgSoft} ${green.text}`}>
-                <Server size={20} aria-hidden="true" />
-              </span>
-              <h2 className="text-base font-bold text-fg">{t("money.introTitle")}</h2>
+          <CollapsibleSection
+            variant="card"
+            title={t("money.pricesTitle")}
+            leading={<SectionTile icon={Calendar} tone="violet" />}
+            isOpen={openCard === "prices"}
+            onToggle={() => toggle("prices")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-sm text-fg-muted leading-relaxed">{t("money.pricesIntro")}</p>
+              <NoticeBox tone="info" icon={<Info size={14} />}>
+                {t("money.pricesExample")}
+              </NoticeBox>
+              <RadioCardGroup
+                layout="tiles"
+                options={planOptions}
+                value={plan}
+                onChange={setPlan}
+                ariaLabel={t("money.pricesChooseAria")}
+              />
+              <h3 className="text-sm font-semibold text-fg">{t("money.pricesHowTitle")}</h3>
+              <ul className="space-y-2">
+                {howLines.map((key) => (
+                  <li key={key} className="flex items-start gap-2 text-sm text-fg">
+                    <Check size={16} className="text-icon-green shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{t(key)}</span>
+                  </li>
+                ))}
+              </ul>
+              {/* Der Bezahl-Knopf, für den das Entwicklungs-Fenster gebaut ist
+                  (0.1.67): hier läuft keine Bezahlung, das Fenster sagt warum. */}
+              <Button block onClick={() => setDevWindowOpen(true)}>
+                {t("money.pricesBuy", { price: formatEuro(chosen.cents), period: period(chosen.months) })}
+              </Button>
             </div>
-            <p className="text-sm text-fg-muted leading-relaxed">{t("money.intro")}</p>
-          </div>
+          </CollapsibleSection>
 
-          {/* Überweisungs-QR im GiroCode-Format (eigener Generator). */}
-          <div className="flex flex-col items-center gap-3">
-            <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
-            <p className="text-xs text-fg-muted text-center max-w-[260px] leading-relaxed">
-              {t("money.qrCaption")}
-            </p>
-          </div>
+          <CollapsibleSection
+            variant="card"
+            title={t("money.donateTitle")}
+            leading={<SectionTile icon={Server} tone="green" />}
+            isOpen={openCard === "donate"}
+            onToggle={() => toggle("donate")}
+          >
+            <div className="p-3 space-y-5">
+              {/* Leitsatz in einfachem Deutsch. */}
+              <div className="bg-surface border border-line rounded-2xl p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl ${green.bgSoft} ${green.text}`}>
+                    <Server size={20} aria-hidden="true" />
+                  </span>
+                  <h2 className="text-base font-bold text-fg">{t("money.introTitle")}</h2>
+                </div>
+                <p className="text-sm text-fg-muted leading-relaxed">{t("money.intro")}</p>
+              </div>
 
-          {/* Kopierbare Felder. */}
-          <div className="bg-surface border border-line rounded-2xl p-4 space-y-4">
-            {/* Empfänger zuerst: wer von Hand überweist, braucht ihn — und die
-                Bank vergleicht den Namen mit dem Kontoinhaber und warnt sonst. */}
-            <CopyField
-              label={t("money.recipientLabel")}
-              hint={t("money.recipientHint")}
-              value={DONATION_RECIPIENT}
-              copyAriaLabel={t("money.copyRecipientAria")}
-              onCopy={() => copy("recipient", DONATION_RECIPIENT, t("money.copiedRecipient"))}
-              copied={copiedOk("recipient")}
-              failed={copyFailed("recipient")}
-            />
-            <CopyField
-              label={t("money.ibanLabel")}
-              hint={t("money.ibanHint")}
-              value={DONATION_IBAN}
-              copyAriaLabel={t("money.copyIbanAria")}
-              onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
-              copied={copiedOk("iban")}
-              failed={copyFailed("iban")}
-            />
-            <CopyField
-              label={t("money.purposeLabel")}
-              hint={t("money.purposeHint")}
-              value={donationPurpose}
-              copyAriaLabel={t("money.copyPurposeAria")}
-              onCopy={() => copy("purpose", donationPurpose, t("money.copiedPurpose"))}
-              copied={copiedOk("purpose")}
-              failed={copyFailed("purpose")}
-            />
-          </div>
+              {/* Überweisungs-QR im GiroCode-Format (eigener Generator). */}
+              <div className="flex flex-col items-center gap-3">
+                <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
+              </div>
+
+              {/* Kopierbare Felder. */}
+              <div className="bg-surface border border-line rounded-2xl p-4 space-y-4">
+                {/* Empfänger zuerst: wer von Hand überweist, braucht ihn — und die
+                    Bank vergleicht den Namen mit dem Kontoinhaber und warnt sonst. */}
+                <CopyField
+                  label={t("money.recipientLabel")}
+                  value={DONATION_RECIPIENT}
+                  copyAriaLabel={t("money.copyRecipientAria")}
+                  onCopy={() => copy("recipient", DONATION_RECIPIENT, t("money.copiedRecipient"))}
+                  copied={copiedOk("recipient")}
+                  failed={copyFailed("recipient")}
+                />
+                <CopyField
+                  label={t("money.ibanLabel")}
+                  value={DONATION_IBAN}
+                  copyAriaLabel={t("money.copyIbanAria")}
+                  onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
+                  copied={copiedOk("iban")}
+                  failed={copyFailed("iban")}
+                />
+                <CopyField
+                  label={t("money.purposeLabel")}
+                  value={donationPurpose}
+                  copyAriaLabel={t("money.copyPurposeAria")}
+                  onCopy={() => copy("purpose", donationPurpose, t("money.copiedPurpose"))}
+                  copied={copiedOk("purpose")}
+                  failed={copyFailed("purpose")}
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
 
         </div>
       </div>
+
+      <DevPhaseWindow
+        open={devWindowOpen}
+        onContinue={() => setDevWindowOpen(false)}
+        onClose={() => setDevWindowOpen(false)}
+        onOpenSupport={() => setOpenCard("donate")}
+      />
     </div>
   );
 }

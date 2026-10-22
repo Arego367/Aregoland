@@ -6,7 +6,9 @@
  *
  * Mountet das Entwicklungs-Fenster (Card 9.7) offen auf einer wählbaren
  * FSK-Stufe und schreibt mit, was es auslöst: „Weiter", Schließen und den
- * Sprung in den Geld-Bereich.
+ * Sprung in den Geld-Bereich. Mit `inMoney` steht das Fenster so, wie der
+ * „Kaufen"-Knopf der Preise es öffnet (3527): der Verweis öffnet dort die
+ * Spenden-Karte, statt noch einmal in den Geld-Bereich zu springen.
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -16,10 +18,10 @@ import i18n from '@/i18n/i18n';
 const FSK_KEY = 'aregoland_fsk';
 
 declare global {
-  interface Window { __devWindow: { continued: number; closed: number; openMoney: number } }
+  interface Window { __devWindow: { continued: number; closed: number; openMoney: number; openSupport: number } }
 }
 
-export async function mountDevPhaseWindow(fskLevel: number): Promise<void> {
+export async function mountDevPhaseWindow(fskLevel: number, inMoney = false): Promise<void> {
   await i18n.changeLanguage('de');
   localStorage.setItem(FSK_KEY, JSON.stringify({
     level: fskLevel,
@@ -28,7 +30,7 @@ export async function mountDevPhaseWindow(fskLevel: number): Promise<void> {
     method: 'self',
   }));
 
-  window.__devWindow = { continued: 0, closed: 0, openMoney: 0 };
+  window.__devWindow = { continued: 0, closed: 0, openMoney: 0, openSupport: 0 };
   window.addEventListener('aregoland-open-money', () => { window.__devWindow.openMoney++; });
 
   const host = document.createElement('div');
@@ -38,6 +40,7 @@ export async function mountDevPhaseWindow(fskLevel: number): Promise<void> {
     open: true,
     onContinue: () => { window.__devWindow.continued++; },
     onClose: () => { window.__devWindow.closed++; },
+    onOpenSupport: inMoney ? () => { window.__devWindow.openSupport++; } : undefined,
   }));
   await new Promise((r) => setTimeout(r, 150));
 }

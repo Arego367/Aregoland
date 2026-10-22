@@ -1,0 +1,11 @@
+--- a/src/app/components/MoneyScreen.tsx
++++ b/src/app/components/MoneyScreen.tsx
+@@ -317,7 +317,7 @@
+         open={devWindowOpen}
+         onContinue={() => setDevWindowOpen(false)}
+         onClose={() => setDevWindowOpen(false)}
+-        onOpenSupport={() => setOpenCard("donate")}
++        onOpenSupport={undefined /* mutant 3527: the link re-dispatches onto the screen it stands on */}
+       />
+     </div>
+   );

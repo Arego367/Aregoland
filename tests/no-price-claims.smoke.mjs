@@ -210,7 +210,11 @@ const sammle = (rel) => {
     // reparieren. Einmal gemessen (08.09.2026, gegen 233 285 Zeichen): unter
     // den drei Regeln oben null Verstoesse. Ein P15-Verstoss dort ist eine
     // Aufgabe an den CEO, kein rotes Gate.
-    else if (/\.(ts|tsx)$/.test(e) && !/\.generated\.ts$/.test(e)) quellDateien.push(p);
+    // Ebenso draussen: `passwords/public-suffix-data.ts` (3005aa) — die
+    // Public Suffix List als eine Zeichenkette aus Domain-Namen, erzeugt von
+    // `scripts/update-public-suffix-list.mjs`. Kein Text der App; ihre Zeilen
+    // fielen als „Zusage in die Zukunft" an (gemessen 22.10.2026, 3527).
+    else if (/\.(ts|tsx)$/.test(e) && !/\.generated\.ts$/.test(e) && p !== "src/app/lib/passwords/public-suffix-data.ts") quellDateien.push(p);
   }
 };
 sammle("src");
@@ -280,9 +284,11 @@ ok(
 // Teilstring-Vergleich haelt auch dann, wenn jemand den Schluessel zu
 // `money.devPausedNoticeX` umbenennt — gemessen, der Mutant blieb 5 von 5
 // gruen, bis diese Zeile exakt fragte.
+// 3527f: Aras hat den Hinweis vom Geld-Bildschirm genommen; er steht weiter
+// auf der Einstellungsseite des Moduls (Card 9.5).
 ok(
-  /money\.devPausedNotice['"`\s,)]/.test(read("src/app/components/MoneyScreen.tsx")),
-  "Geld-Bildschirm zeigt money.devPausedNotice",
+  /money\.devPausedNotice['"`\s,)]/.test(read("src/app/components/settings/ModulePlaceholderTab.tsx")),
+  "Einstellungsseite des Geld-Moduls zeigt money.devPausedNotice",
 );
 
 console.log(`\n${fail === 0 ? "OK" : "FEHLER"}: ${pass} bestanden, ${fail} fehlgeschlagen`);

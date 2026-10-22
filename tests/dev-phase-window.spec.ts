@@ -20,12 +20,12 @@ import { DONATION_IBAN, DONATION_RECIPIENT } from '../src/app/lib/donation';
 
 const TEXT = 'Aregoland ist in der Entwicklungsphase, und solange sie läuft, ist alles kostenlos.';
 
-async function openWindow(page: Page, level: number) {
+async function openWindow(page: Page, level: number, inMoney = false) {
   await page.goto('/');
-  await page.evaluate(async (lvl) => {
+  await page.evaluate(async ([lvl, money]) => {
     const m = await import('/tests/dev-phase-window.mount.ts');
-    await m.mountDevPhaseWindow(lvl);
-  }, level);
+    await m.mountDevPhaseWindow(lvl, money);
+  }, [level, inMoney] as const);
   const dialog = page.getByRole('dialog', { name: 'Zurzeit kostet es nichts' });
   // Anker vor jedem „steht nicht da": ohne ihn wäre jede Abwesenheit an einem
   // noch leeren Schirm trivial wahr.
@@ -59,12 +59,19 @@ test('„Weiter" lässt die Sache weiterlaufen', async ({ page }) => {
   const dialog = await openWindow(page, 6);
   await dialog.getByRole('button', { name: 'Weiter', exact: true }).click();
   expect(await page.evaluate(() => window.__devWindow))
-    .toEqual({ continued: 1, closed: 0, openMoney: 0 });
+    .toEqual({ continued: 1, closed: 0, openMoney: 0, openSupport: 0 });
 });
 
 test('der Verweis schließt das Fenster und springt in den Geld-Bereich', async ({ page }) => {
   const dialog = await openWindow(page, 6);
   await dialog.getByRole('button', { name: 'Aregoland unterstützen' }).click();
   expect(await page.evaluate(() => window.__devWindow))
-    .toEqual({ continued: 0, closed: 1, openMoney: 1 });
+    .toEqual({ continued: 0, closed: 1, openMoney: 1, openSupport: 0 });
+});
+
+test('im Geld-Bereich öffnet der Verweis die Spenden-Karte, kein zweiter Sprung (3527)', async ({ page }) => {
+  const dialog = await openWindow(page, 6, true);
+  await dialog.getByRole('button', { name: 'Aregoland unterstützen' }).click();
+  expect(await page.evaluate(() => window.__devWindow))
+    .toEqual({ continued: 0, closed: 1, openMoney: 0, openSupport: 1 });
 });
