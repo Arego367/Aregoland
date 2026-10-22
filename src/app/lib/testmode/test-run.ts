@@ -13,7 +13,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmode/capabilities';
-import { probeDevice } from '@/app/lib/testmode/device-probe';
+import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe';
 import { CATEGORIES, orderRound, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
@@ -72,6 +72,8 @@ export interface RunState {
 let state: RunState = { role: null, running: false, pausedAt: null, current: null, next: null, caps: null, results: {} };
 const listeners = new Set<() => void>();
 let loop: TestLoop | null = null;
+/** 3621: what the device probe left unanswered (device-probe.ts) — asked again before each scenario. */
+let unanswered: readonly ProbeQuestion[] = [];
 
 function set(patch: Partial<RunState>): void {
   state = { ...state, ...patch };
@@ -111,11 +113,18 @@ async function partnerCount(): Promise<number | null> {
  */
 function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () => Promise<readonly Scenario[]> {
   let first = true;
+  let measured = probed;
   return async () => {
     // 3483: dev has a newer build → load it before the next scenario, not after days.
     // 3489: not while a partner's call is due or runs here.
     if (await reloadForNewCode(servingPartnerCall)) return [];
-    const caps = withPartner(probed, await partnerCount());
+    // 3621: what the device left unanswered at the start is asked again here.
+    if (unanswered.length) {
+      const again = await probeDevice();
+      measured = capabilitiesFrom(again.probe);
+      unanswered = again.unanswered;
+    }
+    const caps = withPartner(measured, await partnerCount());
     set({ caps: [...caps] });
     const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, lastRunAt);
     if (first && startWith) {
@@ -150,7 +159,9 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
 /** Starts this device's run (once; a second call while it runs does nothing). */
 export async function startTestRun(role: string): Promise<void> {
   if (state.running && state.role === role) return;
-  const caps = capabilitiesFrom(await probeDevice());
+  const first = await probeDevice();
+  unanswered = first.unanswered;
+  const caps = capabilitiesFrom(first.probe);
   set({ caps: [...caps] });
   go(role, caps, null);
 }

@@ -1,0 +1,5 @@
+--- a/src/app/lib/testmode/device-probe.ts
++++ b/src/app/lib/testmode/device-probe.ts
+@@ -48,1 +48,1 @@
+-    const devices = await answeredWithin(Promise.resolve(navigator.mediaDevices?.enumerateDevices?.() ?? []), waitMs);
++    const devices = await (navigator.mediaDevices?.enumerateDevices?.() ?? []);
