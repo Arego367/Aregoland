@@ -36,6 +36,47 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   autoGainControl: false,
 };
 
+/** 3572 — how long getUserMedia may stay pending before the trail names it. */
+export const MEDIA_PENDING_NOTE_MS = 8000;
+
+/**
+ * 3572 — a getUserMedia that hangs is almost always the browser's own
+ * permission prompt that nobody answers (Safari asks per site; Chromium test
+ * roles never ask). If `pending` has not settled after `waitMs`, one call-trail
+ * line says so, with the microphone permission state the browser reports —
+ * the red scenario then names the prompt instead of ending at „anfordern".
+ */
+export function notePendingMedia(
+  pending: Promise<unknown>,
+  waitMs: number = MEDIA_PENDING_NOTE_MS,
+  query: () => Promise<string> = micPermissionState,
+): void {
+  let settled = false;
+  const done = () => { settled = true; clearTimeout(timer); };
+  pending.then(done, done);
+  const timer = setTimeout(() => {
+    if (settled) return;
+    void query().catch(() => 'unbekannt').then((state) => {
+      if (settled) return;
+      logCallDiag('getUserMedia wartet', `seit ${Math.round(waitMs / 1000)} s, Mikrofon-Freigabe=${state}${state === 'prompt' ? ' (Browser-Abfrage offen)' : ''}`);
+    });
+  }, waitMs);
+}
+
+async function micPermissionState(): Promise<string> {
+  const perms = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
+  if (!perms?.query) return 'unbekannt';
+  const status = await perms.query({ name: 'microphone' as PermissionName });
+  return status.state;
+}
+
+/** Wraps one getUserMedia call so a hang shows in the call trail (3572). */
+function getUserMediaNoted(constraints: MediaStreamConstraints): Promise<MediaStream> {
+  const pending = navigator.mediaDevices.getUserMedia(constraints);
+  notePendingMedia(pending);
+  return pending;
+}
+
 /** 2943 — acquire() was overtaken by cleanup(); the late stream is already stopped. */
 export class MediaAcquireCancelledError extends Error {
   constructor() {
@@ -69,7 +110,7 @@ export class MediaStreamManager {
     if (kind === 'video') {
       try {
         console.log('[MediaStreamManager] getUserMedia — audio + video');
-        stream = await navigator.mediaDevices.getUserMedia({
+        stream = await getUserMediaNoted({
           audio: AUDIO_CONSTRAINTS,
           video: { facingMode: this.currentFacingMode },
         });
@@ -79,13 +120,13 @@ export class MediaStreamManager {
         if (this.gen !== myGen) throw new MediaAcquireCancelledError();
         console.warn('[MediaStreamManager] Kamera nicht verfügbar, Fallback auf Audio:', videoErr);
         logCallDiag('Kamera nicht verfügbar — Fallback auf nur Ton', String(videoErr));
-        stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+        stream = await getUserMediaNoted({ audio: AUDIO_CONSTRAINTS });
         cameraUnavailable = true;
         logDiag('sensors', 'mic on (call, no camera)');
       }
     } else {
       console.log('[MediaStreamManager] getUserMedia — audio only');
-      stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+      stream = await getUserMediaNoted({ audio: AUDIO_CONSTRAINTS });
       logDiag('sensors', 'mic on (call)');
     }
 

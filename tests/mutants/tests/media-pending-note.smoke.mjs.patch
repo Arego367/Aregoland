@@ -1,0 +1,11 @@
+--- a/src/app/lib/media-stream-manager.ts
++++ b/src/app/lib/media-stream-manager.ts
+@@ -55,7 +55,7 @@
+   const done = () => { settled = true; clearTimeout(timer); };
+   pending.then(done, done);
+   const timer = setTimeout(() => {
+-    if (settled) return;
++    return; // mutant 3572: a hanging request leaves no line
+     void query().catch(() => 'unbekannt').then((state) => {
+       if (settled) return;
+       logCallDiag('getUserMedia wartet', `seit ${Math.round(waitMs / 1000)} s, Mikrofon-Freigabe=${state}${state === 'prompt' ? ' (Browser-Abfrage offen)' : ''}`);
