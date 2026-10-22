@@ -263,6 +263,16 @@ export const EXPORT_TABELLEN = {
     spalten: ['device_id', 'removed_at'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
+  // 3510bg/3510cl: a removed device that still founds a house keeps that house
+  // with this account. Account-wide via the anchor, like the removal note
+  // above: the removed device no longer stands under it.
+  founder_account_carry: {
+    gruppe: 'geraete_entfernt_haeuser',
+    beschreibung: 'Aus deinem Konto entfernte Geräte, die noch ein Haus gegründet haben — das Haus bleibt bei deinem Konto: Geräte-Kennung und seit wann. Der Vermerk fällt, sobald das Gerät kein Haus mehr gegründet hat.',
+    wo: (ctx) => ({ sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['device_id', 'since'],
+    weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
+  },
 
   // ── AL-ID ───────────────────────────────────────────────────────────────
   al_id_registry: {
@@ -733,10 +743,6 @@ export const EXPORT_TABELLEN = {
   // gegen den ein Bann läuft — sie sagt über den Menschen nichts, was die
   // Sperre selbst nicht schon sagt, und trägt sonst nur seine eigene Geräte-ID.
   device_ban_anchor_carry: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
-  // 3510bg: the account a removed founder device belonged to, while it still
-  // founds a house — a vermerk about the house's founder rights, not about a
-  // person's data beyond the device id and the anchor's hash.
-  founder_account_carry: { nicht_im_export: 'Vermerk über Haus-Gründerrechte nach dem Entfernen eines Geräts: Geräte-Kennung und Konto-Anker-Hash, keine Inhalte. Er gilt nur, solange das Gerät ein Haus gegründet hat.' },
 
   // ── Nicht im Export, jeweils mit Grund ──────────────────────────────────
   al_id_counters: { nicht_im_export: 'Reiner Zählerstand, nennt keinen Menschen.' },

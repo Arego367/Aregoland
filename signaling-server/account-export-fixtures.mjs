@@ -101,6 +101,12 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO eudi_link_removed
       (eudi_hash, device_id, removed_at) VALUES (?, ?, ?)`).run(k.anker, k.marke, jetzt()),
   },
+  founder_account_carry: {
+    markeIn: 'device_id',
+    // 3510cl: the removed device that still founds a house — through the anchor too.
+    anlegen: (db, k) => db.prepare(`INSERT INTO founder_account_carry
+      (device_id, eudi_hash, since) VALUES (?, ?, ?)`).run(k.marke, k.anker, jetzt()),
+  },
   child_device_holds: {
     markeIn: 'device_name',
     // The waiting device is not the account's own `k.geraet` (that one is

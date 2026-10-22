@@ -4150,103 +4150,14 @@ function dropDoneSwapOrdersOf(sql, param) {
   } catch {}
 }
 
-// Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
-export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
-  // 2912v: tombstone, bearer and live sockets go FIRST, synchronously. The S3
-  // deletes below are awaited one by one; while they ran, the still-online
-  // device could re-register push tokens or directory rows that this purge had
-  // already deleted.
-  const now = new Date().toISOString();
-  try {
-    db.run(
-      `INSERT INTO deleted_device_ids (device_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
-       ON CONFLICT(device_id) DO UPDATE SET
-         deleted_at = excluded.deleted_at,
-         deletion_reason = excluded.deletion_reason`,
-      [deviceId, now, reason]
-    );
-  } catch {}
-  revokeSessionToken(deviceId);
-  pushAccountDeletedAndClose(deviceId);
-
-  // DB-Cleanup — alle Tabellen mit device_id-Bezug
-  // 374: Den flüchtigen In-Speicher-Identitäts-Schlüssel mit-entfernen (der Server
-  // hält keinen dauerhaften Schlüssel mehr; der frühere identity_key_anchors-
-  // Eintrag entfällt). Der Tombstone verhindert Resurrection.
-  try { onlineIdentityKeys.delete(deviceId); } catch {}
-  try { lastProvenIdentityKeys.delete(deviceId); } catch {} // 2943 (B MED 12)
-  try { onlineSealCerts.delete(deviceId); forgetLastProvenSealCert(deviceId); } catch {} // 2952c
-  try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM reminder_sync_state WHERE device_id = ?`, [deviceId]); } catch {}
-  // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
-  // Eine wartende Geräte-Freigabe (`child_device_holds`, 2.7.10) fällt mit, egal
-  // welche ihrer Kennungen hier geht: das wartende Gerät, das Gerät, das gefragt
-  // hat (Kind-Gerät oder der Verwalter beim „Kind-Gerät ersetzen"), der Verwalter,
-  // der Ja gesagt hat, oder das Konto, auf das es wartet. Mit dem Konto des
-  // Verwalters geht auch sein Ja — das Kind fragt dann neu. Sonst stünden Konto-Anker und Kennung bis zu 7 Tage
-  // weiter da, nachdem jemand „lösch mich" gesagt hat (R6). Der Anker muss VOR
-  // der Zeile in `eudi_identity_link` gelesen werden — danach ist er weg.
-  try {
-    const holdAnchor = findEudiHashForDeviceId(deviceId);
-    db.run(
-      `DELETE FROM child_device_holds WHERE device_id = ? OR requested_by = ? OR approved_by = ?${holdAnchor ? ' OR eudi_hash = ?' : ''}`,
-      holdAnchor ? [deviceId, deviceId, deviceId, holdAnchor] : [deviceId, deviceId, deviceId]
-    );
-  } catch {}
-  // 3299: the anchors a house ban may hold against this account — read before
-  // the link row goes (see the house-ban line further down).
-  const purgeBanAnchors = banAnchorsForDevice(deviceId);
-  // 3301 (F2): the profile this row belongs to — its anchor goes with its last device.
-  const purgeProfile = findProfileOfDevice(deviceId);
-  // 3301 (F7): the profile rows this (main) device carried on its install.
-  const carried = purgeProfile ? [] : profileRowsCarriedBy(deviceId);
-  try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
-  if (purgeProfile) dropProfileAnchorIfEmpty(purgeProfile.eudiHash, purgeProfile.profileRoot);
-  for (const id of carried) {
-    try { await purgeSingleDeviceId(id, { reason }); } catch {}
-  }
-  // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
-  // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
-  // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
-  // 550a: pending_call_permits ist entfernt — nichts mehr zu löschen.
-  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
-  // Was mit den Häusern des Gründers passiert, entscheidet die Einstellung AM
-  // HAUS — nicht mehr der Löschgrund. Ob das Konto über `manual` (Konto
-  // zurücksetzen), `auto_cleanup` (Inaktivität) oder `unpaid` verschwindet,
-  // spielt keine Rolle (Aras: „Grund egal").
-  //   * `transfer` (Standard, auch für Bestands-Häuser): das Haus bleibt die
-  //     zugesagten 60 Tage stehen und fällt dann. Seit 1617 rückt in dieser
-  //     Zeit NIEMAND nach — es gibt keine Erbfolge, kein Fenster, keinen Index.
-  //
-  //     Und seit Schritt AF Punkt 1 auch keine Übertragung mehr: Antrag UND
-  //     Annahme antworten in der Frist mit 409 `founder_gone`. Hier stand bis
-  //     dahin das Gegenteil („was in der Frist noch geschehen kann, ist die
-  //     Annahme einer schon freigegebenen Übertragung") samt einer Begründung,
-  //     die schon damals nicht trug: nicht das weggefallene Konto hielt einen
-  //     neuen Antrag auf, sondern nichts — der Riegel ist ausdrücklich, weil
-  //     eine Übernahme dem Grundsatz nach vor dem Wegfall abgeschlossen sein
-  //     muss (Aras, 1617c: bei uns beantragen, nicht selber machen).
-  //
-  //     Die 60 Tage sind seitdem eine Frist zum SICHERN, nicht zum Übernehmen —
-  //     die Mitglieder sollen ihre Sachen herausholen können, statt dass ihr
-  //     Haus mit einem fremden Konto in derselben Sekunde verschwindet.
-  //
-  //     Schritt AF Punkt 5: Die Kennung des gelöschten Gründers steht in dieser
-  //     Zeit nirgends mehr — sie geht direkt nach der Standzeit-Meldung aus
-  //     `space_subscriptions` UND `public_spaces` heraus (siehe unten). Der
-  //     Server kennt für dieses Haus also keinen Gründer, und das ist der
-  //     richtige Zustand: es hat keinen.
-  //   * `dissolve`: das Haus geht mit dem Konto weg, wie bisher.
-  // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
-  // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
-  // dieser Häuser wären nicht mehr auffindbar.
-  // 3510bg: houses of a founder device that left an account which still has
-  // a person device stay with that account (Aras 3510bf) — no founder-gone,
-  // no dissolve; the carry keeps the account's rights on them.
-  const keptByAccount = carriedAccountLives(founderAccountCarry(deviceId));
-  const ownSpaceIds = keptByAccount ? [] : collectFounderSpaceIds(deviceId);
+/**
+ * The houses a founder id leaves behind when it goes: each with a founder-
+ * gone deadline when its setting says `transfer` and it has a subscription
+ * row, dissolved otherwise. Out of `purgeSingleDeviceId`; 3510cl calls it for
+ * the houses an account kept through `founder_account_carry` when the
+ * account itself is deleted.
+ */
+function endFounderHouses(ownSpaceIds) {
   const spacesToTransfer = [];
   const spacesToDissolve = [];
   for (const spaceId of ownSpaceIds) {
@@ -4383,6 +4294,108 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
       try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
     }
   }
+}
+
+// Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
+export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
+  // 2912v: tombstone, bearer and live sockets go FIRST, synchronously. The S3
+  // deletes below are awaited one by one; while they ran, the still-online
+  // device could re-register push tokens or directory rows that this purge had
+  // already deleted.
+  const now = new Date().toISOString();
+  try {
+    db.run(
+      `INSERT INTO deleted_device_ids (device_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET
+         deleted_at = excluded.deleted_at,
+         deletion_reason = excluded.deletion_reason`,
+      [deviceId, now, reason]
+    );
+  } catch {}
+  revokeSessionToken(deviceId);
+  pushAccountDeletedAndClose(deviceId);
+
+  // DB-Cleanup — alle Tabellen mit device_id-Bezug
+  // 374: Den flüchtigen In-Speicher-Identitäts-Schlüssel mit-entfernen (der Server
+  // hält keinen dauerhaften Schlüssel mehr; der frühere identity_key_anchors-
+  // Eintrag entfällt). Der Tombstone verhindert Resurrection.
+  try { onlineIdentityKeys.delete(deviceId); } catch {}
+  try { lastProvenIdentityKeys.delete(deviceId); } catch {} // 2943 (B MED 12)
+  try { onlineSealCerts.delete(deviceId); forgetLastProvenSealCert(deviceId); } catch {} // 2952c
+  try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM reminder_sync_state WHERE device_id = ?`, [deviceId]); } catch {}
+  // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
+  // Eine wartende Geräte-Freigabe (`child_device_holds`, 2.7.10) fällt mit, egal
+  // welche ihrer Kennungen hier geht: das wartende Gerät, das Gerät, das gefragt
+  // hat (Kind-Gerät oder der Verwalter beim „Kind-Gerät ersetzen"), der Verwalter,
+  // der Ja gesagt hat, oder das Konto, auf das es wartet. Mit dem Konto des
+  // Verwalters geht auch sein Ja — das Kind fragt dann neu. Sonst stünden Konto-Anker und Kennung bis zu 7 Tage
+  // weiter da, nachdem jemand „lösch mich" gesagt hat (R6). Der Anker muss VOR
+  // der Zeile in `eudi_identity_link` gelesen werden — danach ist er weg.
+  try {
+    const holdAnchor = findEudiHashForDeviceId(deviceId);
+    db.run(
+      `DELETE FROM child_device_holds WHERE device_id = ? OR requested_by = ? OR approved_by = ?${holdAnchor ? ' OR eudi_hash = ?' : ''}`,
+      holdAnchor ? [deviceId, deviceId, deviceId, holdAnchor] : [deviceId, deviceId, deviceId]
+    );
+  } catch {}
+  // 3299: the anchors a house ban may hold against this account — read before
+  // the link row goes (see the house-ban line further down).
+  const purgeBanAnchors = banAnchorsForDevice(deviceId);
+  // 3301 (F2): the profile this row belongs to — its anchor goes with its last device.
+  const purgeProfile = findProfileOfDevice(deviceId);
+  // 3301 (F7): the profile rows this (main) device carried on its install.
+  const carried = purgeProfile ? [] : profileRowsCarriedBy(deviceId);
+  try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
+  if (purgeProfile) dropProfileAnchorIfEmpty(purgeProfile.eudiHash, purgeProfile.profileRoot);
+  for (const id of carried) {
+    try { await purgeSingleDeviceId(id, { reason }); } catch {}
+  }
+  // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
+  // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
+  // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
+  // 550a: pending_call_permits ist entfernt — nichts mehr zu löschen.
+  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
+  // Was mit den Häusern des Gründers passiert, entscheidet die Einstellung AM
+  // HAUS — nicht mehr der Löschgrund. Ob das Konto über `manual` (Konto
+  // zurücksetzen), `auto_cleanup` (Inaktivität) oder `unpaid` verschwindet,
+  // spielt keine Rolle (Aras: „Grund egal").
+  //   * `transfer` (Standard, auch für Bestands-Häuser): das Haus bleibt die
+  //     zugesagten 60 Tage stehen und fällt dann. Seit 1617 rückt in dieser
+  //     Zeit NIEMAND nach — es gibt keine Erbfolge, kein Fenster, keinen Index.
+  //
+  //     Und seit Schritt AF Punkt 1 auch keine Übertragung mehr: Antrag UND
+  //     Annahme antworten in der Frist mit 409 `founder_gone`. Hier stand bis
+  //     dahin das Gegenteil („was in der Frist noch geschehen kann, ist die
+  //     Annahme einer schon freigegebenen Übertragung") samt einer Begründung,
+  //     die schon damals nicht trug: nicht das weggefallene Konto hielt einen
+  //     neuen Antrag auf, sondern nichts — der Riegel ist ausdrücklich, weil
+  //     eine Übernahme dem Grundsatz nach vor dem Wegfall abgeschlossen sein
+  //     muss (Aras, 1617c: bei uns beantragen, nicht selber machen).
+  //
+  //     Die 60 Tage sind seitdem eine Frist zum SICHERN, nicht zum Übernehmen —
+  //     die Mitglieder sollen ihre Sachen herausholen können, statt dass ihr
+  //     Haus mit einem fremden Konto in derselben Sekunde verschwindet.
+  //
+  //     Schritt AF Punkt 5: Die Kennung des gelöschten Gründers steht in dieser
+  //     Zeit nirgends mehr — sie geht direkt nach der Standzeit-Meldung aus
+  //     `space_subscriptions` UND `public_spaces` heraus (siehe unten). Der
+  //     Server kennt für dieses Haus also keinen Gründer, und das ist der
+  //     richtige Zustand: es hat keinen.
+  //   * `dissolve`: das Haus geht mit dem Konto weg, wie bisher.
+  // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
+  // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
+  // dieser Häuser wären nicht mehr auffindbar.
+  // 3510bg: houses of a founder device that left an account which still has
+  // a person device stay with that account (Aras 3510bf) — no founder-gone,
+  // no dissolve; the carry keeps the account's rights on them.
+  const keptByAccount = carriedAccountLives(founderAccountCarry(deviceId));
+  const ownSpaceIds = keptByAccount ? [] : collectFounderSpaceIds(deviceId);
+  endFounderHouses(ownSpaceIds);
+  // 3510cl: its carry goes once it founds nothing any more (see dropFounderCarryIfNoHouse).
+  dropFounderCarryIfNoHouse(deviceId);
   // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
   // wenn Eltern-Konto gelöscht wird).
   try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [deviceId]); } catch {}
@@ -4537,6 +4550,15 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
     // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
     // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    // 3510cl: houses the account kept through a removed founder device are the
+    // account's houses — they end as its own did (founder-gone or dissolve),
+    // then the rows go. Dropping only the rows would give the removed device
+    // its founder rights back (it is the stored founder).
+    try {
+      const carried = db.exec(`SELECT device_id FROM founder_account_carry WHERE eudi_hash = ?`, [eudiHash]);
+      for (const [carriedId] of carried[0]?.values ?? []) endFounderHouses(collectFounderSpaceIds(String(carriedId)));
+      db.run(`DELETE FROM founder_account_carry WHERE eudi_hash = ?`, [eudiHash]);
+    } catch {}
   }
   return { deleted_count: ids.length };
 }
@@ -5096,6 +5118,8 @@ function swingFounderAnchor(spaceId, newFounderId, oldFounderId, { samePerson = 
       db.run(`UPDATE join_requests SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
         [newFounderId, spaceId, oldFounderId]);
     } catch {}
+    // 3510cl: the seat moved (3510bh) — a removed device's carry goes with its last house.
+    dropFounderCarryIfNoHouse(oldFounderId);
   }
   // 3301 (U1b): the SAME person continues under another of its identities
   // (`POST /space-founder-continue`, both identities under one person anchor).
@@ -6583,6 +6607,19 @@ function clearFounderAccountCarry(deviceId) {
   try { db.run(`DELETE FROM founder_account_carry WHERE device_id = ?`, [String(deviceId)]); } catch {}
 }
 
+/**
+ * 3510cl: the carry holds „only while it still founds a house" — the moment
+ * the device founds none (its seat moved, its houses dissolved or handed on),
+ * the row has no purpose left (GDPR Art. 5(1)(e)). While a house still names
+ * it, the row stays: it is that house's only tie to the account, and without
+ * it the removed device would match the stored founder again.
+ */
+function dropFounderCarryIfNoHouse(deviceId) {
+  if (!db || !deviceId) return;
+  if (collectFounderSpaceIds(String(deviceId)).length) return;
+  clearFounderAccountCarry(deviceId);
+}
+
 /** 3510bg: does the account a removed founder device left still have a person device? */
 function carriedAccountLives(hash) {
   if (!hash) return false;
@@ -7470,6 +7507,12 @@ export function runMaintenanceTick() {
           AND eudi_hash NOT IN (SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_eudi_hash IS NOT NULL AND status = 'active')`,
       [new Date().toISOString()]
     );
+  } catch {}
+  // 3510cl: a carry whose device founds no house any more (a house dissolved
+  // by the sweep above, handed on, or its seat moved while a swing missed it).
+  try {
+    const carries = db.exec(`SELECT device_id FROM founder_account_carry`);
+    for (const [carriedId] of carries[0]?.values ?? []) dropFounderCarryIfNoHouse(carriedId);
   } catch {}
   // ── Invite-Registry: gelöscht wird am Ablauf des CODES, nicht am Schweigen
   // des Ausstellers (1150) ────────────────────────────────────────────────────

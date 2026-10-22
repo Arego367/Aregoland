@@ -17,6 +17,13 @@
 //   G4  card 6.73 — node rows: `claimed_by` becomes '' (not NULL — NULL is the
 //       fail-open legacy state), `revoked_by` NULL; another claimer's node stays.
 //   (G5, the proof files and their sweep, went with the platform bucket — 3475.)
+//   G6  card 6.73 (3510cl) — `founder_account_carry` (a removed device that
+//       still founds a house keeps that house with its account) holds only
+//       while the device founds a house: at the deleted account's end its
+//       carried houses end like its own (founder-gone) and the row goes; a
+//       carried device of a dead account purged for silence takes its row
+//       along; the sweep drops a row whose device founds nothing; the row of a
+//       living account whose device still founds a house stays.
 //
 // Setup: server in-process on a test DB (like account-delete-leftovers).
 //
@@ -28,6 +35,8 @@
 //   M5 stripDeviceFromReadLists call taken out ................ G3a/G3b
 //   M6 list filter by substring instead of equality ........... G3c
 //   M7 space_nodes claimed_by UPDATE taken out ................ G4a
+//   M8 account-end carry DELETE + endFounderHouses taken out . G6a/G6b
+//   M9 maintenance carry sweep taken out ...................... G6d
 // The gate replays M5 (tests/mutants/signaling-server/deletion-gaps.smoke.mjs.patch).
 //
 // Run: node signaling-server/deletion-gaps.smoke.mjs
@@ -153,6 +162,29 @@ const seedNode = (id, claimedBy, revokedBy) => db.run(
 seedNode('node-dg-1', X, X);
 seedNode('node-dg-2', Y, null);
 
+// ── G6: founder_account_carry ───────────────────────────────────────────────
+const seedHouse = (spaceId, founder) => db.run(
+  `INSERT INTO space_subscriptions (space_id, gruender_id, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+  [spaceId, founder, NOW_ISO, NOW_ISO]);
+const seedFounderCarry = (id, hash) => db.run(
+  `INSERT INTO founder_account_carry (device_id, eudi_hash, since) VALUES (?, ?, ?)`, [id, hash, iso(20 * D)]);
+const F_ACC = 'AL-DG-F-ACC';     // removed from EUDI_G (deleted below), still founds a house
+seedHouse('haus_carry_acc', F_ACC);
+seedFounderCarry(F_ACC, EUDI_G);
+const EUDI_L = 'l'.repeat(64);   // a living account
+const L1 = 'AL-DG-L1';
+seedAuth(L1, 1 * D, EUDI_L);
+seedLink(EUDI_L, L1);
+const F_KEEP = 'AL-DG-F-KEEP';   // removed from the living account, still founds → stays
+seedHouse('haus_carry_keep', F_KEEP);
+seedFounderCarry(F_KEEP, EUDI_L);
+const F_MOVED = 'AL-DG-F-MOVED'; // removed from the living account, founds nothing any more → swept
+seedFounderCarry(F_MOVED, EUDI_L);
+const F_DEAD = 'AL-DG-F-DEAD';   // carried for an account with no device left, 200 days silent → purged
+seedAuth(F_DEAD, 200 * D);
+seedHouse('haus_carry_dead', F_DEAD);
+seedFounderCarry(F_DEAD, 'd'.repeat(64));
+
 // ── Run ─────────────────────────────────────────────────────────────────────
 const res = await runAutoCleanup1137c();
 console.log('--- runAutoCleanup1137c ---', res);
@@ -195,6 +227,17 @@ expect(one(`SELECT claimed_by FROM space_nodes WHERE id = 'node-dg-1'`) === '',
   'G4a claimer becomes \'\' — names nobody, and is not the fail-open NULL');
 expect(one(`SELECT revoked_by FROM space_nodes WHERE id = 'node-dg-1'`) === null, 'G4b revoker becomes NULL');
 expect(one(`SELECT claimed_by FROM space_nodes WHERE id = 'node-dg-2'`) === Y, 'G4c another claimer\'s node stays');
+
+console.log('\n--- G6: founder_account_carry ---');
+const fCarry = (id) => has(`SELECT 1 FROM founder_account_carry WHERE device_id = ?`, [id]);
+const houseFounder = (sid) => one(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [sid]);
+expect(!fCarry(F_ACC), 'G6a account end: the carry of a device removed from it is gone');
+expect(houseFounder('haus_carry_acc') !== F_ACC,
+  'G6b … and its house ended like the account\'s own (no longer names the removed device, which would be founder again)');
+expect(fCarry(F_KEEP) && houseFounder('haus_carry_keep') === F_KEEP, 'G6c a living account, the device still founds a house: stays');
+expect(!fCarry(F_MOVED), 'G6d the device founds nothing any more: the sweep drops the row');
+expect(!fCarry(F_DEAD) && houseFounder('haus_carry_dead') !== F_DEAD,
+  'G6e a carried device of a dead account purged for silence: its house ended, its row gone');
 
 const zweiter = await runAutoCleanup1137c();
 expect(zweiter.deleted === 0, 'second run: nothing left to delete (idempotent)');
