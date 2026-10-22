@@ -21,6 +21,8 @@
 #     olm/aregoland_core.js, olm/aregoland_core_bg.wasm, olm/THIRD-PARTY.md —
 #                             der Olm-Kern der Web-App (3510cn, daemon/olm-core.js)
 #     aregoland-node.service  — die Dienst-Vorlage für den Installer
+#     lk-forward-amd64, lk-forward-arm64, forwarder-THIRD-PARTY.md — der
+#                             Weiterleiter (3510fx, daemon/forwarder/), wo Go da ist
 # Prüflauf-Dateien (`*.smoke.mjs`, `smoke.mjs`) bleiben draußen — sie sind .mjs.
 
 set -euo pipefail
@@ -65,6 +67,23 @@ if [[ -n "$FEHLEND" ]]; then
   exit 1
 fi
 echo "✓ Knoten-Programm vollständig: jeder relative Import ist enthalten."
+
+# 3510fx: the forwarder (daemon/forwarder/, Go) for both kinds of server the
+# installer serves; the installer keeps the one of its machine as lk-forward.
+# Built static from the pinned modules (go.sum). Without Go here the bundle
+# goes out without it — an installer node then carries video but splits no
+# call over servers (sfu.forward: false) — and says so.
+if command -v go >/dev/null 2>&1; then
+  for arch in amd64 arm64; do
+    ( cd "$DAEMON/forwarder" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOFLAGS=-mod=readonly \
+        go build -trimpath -ldflags='-s -w' -o "$ROOT/lk-forward-$arch" . ) \
+      || { echo "FEHLER: der Weiterleiter (daemon/forwarder) baut nicht für $arch." >&2; exit 1; }
+  done
+  cp "$DAEMON/forwarder/THIRD-PARTY.md" "$ROOT/forwarder-THIRD-PARTY.md"
+  echo "✓ Weiterleiter gebaut (amd64, arm64)."
+else
+  echo "WARNUNG: kein Go auf diesem Rechner — das Knoten-Programm geht ohne Weiterleiter hinaus." >&2
+fi
 
 cat > "$ROOT/package.json" <<'JSON'
 {

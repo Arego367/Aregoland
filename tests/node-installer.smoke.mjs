@@ -26,6 +26,19 @@
 //   7. (3510cn) the daily update on a node the house removed (its mark
 //      `revoked`): the sealed key is deleted, the service switched off, no new
 //      program fetched
+//   8. (3510fx) video: a name given that points here → the certificate asked
+//      of Let's Encrypt without an e-mail address, the pinned video server
+//      checked and set up (its output nowhere), its API on this machine only,
+//      the name's address announced, the TLS front on 443, the capacity from
+//      the cores, the forwarder of this machine's kind next to index.js, the
+//      secret on no command line, both services on, the libraries named; a
+//      second run keeps it all and asks nothing anew; the daily update keeps
+//      the forwarder and restarts the video server
+//   8b. a name that points elsewhere → no video, the address to set said,
+//      no certificate asked; a video server not matching its pinned checksum
+//      → no video; no name → said that video is off
+//   8c. a bundle built without Go carries no forwarder, and the installer
+//      says so
 //
 // Runs as:  node tests/node-installer.smoke.mjs
 import { spawnSync } from "node:child_process";
@@ -42,20 +55,41 @@ try {
   // The real bundle, as the build publishes it.
   const pub = path.join(work, "pub");
   mkdirSync(pub);
-  const built = spawnSync("bash", [path.join(repo, "scripts/publish-node-installer.sh"), pub], { encoding: "utf8" });
+  // 3510fx: a stand-in Go (the build server may have none): `go build -o X`
+  // writes a small program X; the bundle then carries lk-forward-amd64/-arm64.
+  const gostub = path.join(work, "gostub");
+  mkdirSync(gostub);
+  writeFileSync(path.join(gostub, "go"), `#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && { printf '#!/bin/sh\\necho forwarder-%s\\n' "$GOARCH" > "$2"; chmod 755 "$2"; }; shift; done\n`);
+  chmodSync(path.join(gostub, "go"), 0o755);
+  const built = spawnSync("bash", [path.join(repo, "scripts/publish-node-installer.sh"), pub], { encoding: "utf8", env: { ...process.env, PATH: `${gostub}:${process.env.PATH}` } });
   if (built.status !== 0) throw new Error(`publish failed: ${built.stderr}`);
   const fixture = path.join(pub, "knoten");
+  // … and one built where there is no Go at all.
+  const pubNoGo = path.join(work, "pubnogo");
+  mkdirSync(pubNoGo);
+  const pathNoGo = (process.env.PATH ?? "").split(":").filter((d) => !existsSync(path.join(d, "go"))).join(":");
+  const builtNoGo = spawnSync("bash", [path.join(repo, "scripts/publish-node-installer.sh"), pubNoGo], { encoding: "utf8", env: { ...process.env, PATH: pathNoGo } });
+  if (builtNoGo.status !== 0) throw new Error(`publish without Go failed: ${builtNoGo.stderr}`);
+
+  // 3510fx: a stand-in release of the video server, and its checksum.
+  const lkStage = path.join(work, "lkstage");
+  mkdirSync(lkStage);
+  const lkTar = path.join(work, "livekit_1.13.10_linux_amd64.tar.gz");
+  writeFileSync(path.join(lkStage, "livekit-server"), "#!/bin/sh\nexit 0\n");
+  writeFileSync(path.join(lkStage, "LICENSE"), "Apache-2.0\n");
+  spawnSync("python3", ["-c", "import sys,tarfile\nwith tarfile.open(sys.argv[1],'w:gz') as t:\n  t.add(sys.argv[2]+'/livekit-server','livekit-server'); t.add(sys.argv[2]+'/LICENSE','LICENSE')", lkTar, lkStage]);
+  const lkSha = spawnSync("sha256sum", [lkTar], { encoding: "utf8" }).stdout.split(" ")[0];
 
   // Real tools the installer may use, nothing else.
   const realbin = path.join(work, "realbin");
   mkdirSync(realbin);
   for (const tool of ["bash", "cat", "rm", "mkdir", "cp", "mv", "chmod", "grep", "awk", "sed", "gzip", "sha256sum", "python3",
-    "mktemp", "head", "tr", "stat", "sort", "env", "dirname", "basename", "ls", "cut", "find", "true", "false", "sleep", "tail", "wc"]) {
+    "mktemp", "head", "tr", "stat", "sort", "env", "dirname", "basename", "ls", "cut", "find", "true", "false", "sleep", "tail", "wc", "ln"]) {
     const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
     if (found) symlinkSync(found, path.join(realbin, tool));
   }
 
-  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {} }) {
+  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {}, from = fixture, nameCheck = "OK 198.51.100.7" }) {
     const dir = path.join(work, name);
     mkdirSync(dir, { recursive: true });
     const R = root ?? path.join(dir, "root");
@@ -69,7 +103,8 @@ try {
     }
     const files = path.join(dir, "files");
     mkdirSync(files, { recursive: true });
-    for (const f of readdirSync(fixture)) writeFileSync(path.join(files, f), readFileSync(path.join(fixture, f)));
+    for (const f of readdirSync(from)) writeFileSync(path.join(files, f), readFileSync(path.join(from, f)));
+    writeFileSync(path.join(files, path.basename(lkTar)), readFileSync(lkTar));
     if (badSha) writeFileSync(path.join(files, "knoten-bundle.tar.gz.sha256"), `${"0".repeat(64)}  knoten-bundle.tar.gz\n`);
 
     const stubs = path.join(dir, "stubs");
@@ -109,7 +144,13 @@ with tarfile.open(f, "r:gz") as t:
     stub("apt-get", "exit 0");
     stub("unattended-upgrade", "exit 0");
     stub("npm", "exit 0");
+    stub("uname", "echo x86_64");
+    stub("nproc", "echo 2");
+    // certbot: the certificate as Let's Encrypt leaves it, for the -d name.
+    stub("certbot", `d=""; while [ $# -gt 0 ]; do [ "$1" = -d ] && d="$2"; shift; done
+mkdir -p "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d"; echo CERT > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/fullchain.pem"; echo KEY > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/privkey.pem"`);
     stub("node", `if [ "$1" = "-p" ]; then echo 22; exit 0; fi
+if [ "$1" = "name-check.js" ]; then echo "${nameCheck}"; exit 0; fi
 if [ "\${DAEMON_PAIR_ONLY:-}" = "1" ]; then echo pair >> "${log}"; [ -f "$DAEMON_DATA_DIR/identity.json" ] || echo '{"publicKeyJwk":{},"privateKeyJwk":{"d":"x"}}' > "$DAEMON_DATA_DIR/identity.json"; exit 0; fi
 exit 0`);
     if (creds) stub("systemd-creds", `[ "$1" = encrypt ] || exit 1; { echo SEALED; cat "$3"; } > "$4"`);
@@ -201,6 +242,50 @@ exit 0`);
   ok(u.res.status === 0 && !existsSync(path.join(a.R, "etc/aregoland-node/identity.cred")), "the sealed key is deleted");
   ok(/systemctl disable --now aregoland-node$/m.test(u.calls) && !/knoten-bundle/.test(u.calls) && u.out.includes("aus seinem Haus entfernt"),
     "the service is switched off, no new program fetched, and it says why");
+
+  console.log("8. video (3510fx)");
+  const venv = { AREGOLAND_VIDEO_DOMAIN: "Video.Example.org", AREGOLAND_TEST_LIVEKIT_SHA256: lkSha };
+  const v = run({ name: "video", env: venv });
+  const venvFile = read(path.join(v.R, "etc/aregoland-node.env"));
+  const secret = (venvFile.match(/^LIVEKIT_API_SECRET=([0-9a-f]{64})$/m) ?? [])[1];
+  ok(v.res.status === 0 && /^LIVEKIT_URL=wss:\/\/video\.example\.org$/m.test(venvFile) && /^LIVEKIT_API_URL=http:\/\/127\.0\.0\.1:7880$/m.test(venvFile)
+    && /^LIVEKIT_API_KEY=aregoland$/m.test(venvFile) && !!secret && /^LIVEKIT_CAPACITY=24$/m.test(venvFile), `the node's settings: wss address, local API, a fresh secret, capacity 2 cores × 12 ${v.res.status ? v.out.slice(-600) : ""}`);
+  ok(/^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --preferred-challenges http -d video\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-cert$/m.test(v.calls),
+    "the certificate asked of Let's Encrypt for the name, without an e-mail address, renewed through the hook");
+  ok(read(path.join(v.R, "etc/aregoland-node/tls/cert.pem")) === "CERT\n" && read(path.join(v.R, "etc/aregoland-node/tls/key.pem")) === "KEY\n", "the hook put the certificate where the TLS front reads it");
+  const lkconf = read(path.join(v.R, "etc/aregoland-node/livekit.yaml"));
+  ok(/bind_addresses:\n  - 127\.0\.0\.1/.test(lkconf) && /node_ip: 198\.51\.100\.7/.test(lkconf) && lkconf.includes(`aregoland: ${secret}`) && /port_range_start: 7881/.test(lkconf),
+    "the video server: its API on this machine only, the name's address announced, the same secret, WebRTC on 7881");
+  ok(existsSync(path.join(v.R, "opt/aregoland-livekit/1.13.10/livekit-server")) && existsSync(path.join(v.R, "opt/aregoland-livekit/current")), "the pinned release unpacked after its check");
+  const lkunit = read(path.join(v.R, "etc/systemd/system/aregoland-livekit.service"));
+  const tlsunit = read(path.join(v.R, "etc/systemd/system/aregoland-node-tls.service"));
+  ok(/StandardOutput=null/.test(lkunit) && /StandardError=null/.test(lkunit) && /User=aregoland-node/.test(lkunit), "the video server runs as the node's user, its output nowhere");
+  ok(/tls-proxy\.js/.test(tlsunit) && /TLS_PORT=443/.test(tlsunit) && /AmbientCapabilities=CAP_NET_BIND_SERVICE/.test(tlsunit), "the TLS front on 443, with only the right to bind it");
+  ok(/systemctl enable --now aregoland-livekit\.service$/m.test(v.calls) && /systemctl enable --now aregoland-node-tls\.service$/m.test(v.calls), "both services on");
+  ok(read(path.join(v.R, "opt/aregoland-node/lk-forward")).includes("forwarder-amd64") && !readdirSync(path.join(v.R, "opt/aregoland-node")).some((f) => f.startsWith("lk-forward-")),
+    "the forwarder of this machine's kind next to index.js, the other gone");
+  ok(!v.calls.includes(secret), "the secret on no command line");
+  ok(v.out.includes("Video: läuft unter wss://video.example.org") && v.out.includes("Apache 2.0, und Pion, MIT"), "said: video on, its address, the two libraries");
+  const v2 = run({ name: "video", root: v.R, env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha } });
+  ok(v2.res.status === 0 && read(path.join(v.R, "etc/aregoland-node.env")).includes(`LIVEKIT_API_SECRET=${secret}`) && (v2.calls.match(/^certbot /gm) ?? []).length === 1,
+    "a second run keeps it all, asks for no new certificate");
+  const vu = run({ name: "video", root: v.R, args: ["--update"], env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha } });
+  ok(vu.res.status === 0 && read(path.join(v.R, "opt/aregoland-node/lk-forward")).includes("forwarder-amd64") && /systemctl restart aregoland-livekit$/m.test(vu.calls),
+    "the daily update keeps the forwarder and restarts the video server");
+
+  console.log("8b. no video");
+  const ve = run({ name: "videoelse", env: venv, nameCheck: "NO elsewhere 203.0.113.9" });
+  ok(ve.res.status === 0 && !/^LIVEKIT_/m.test(read(path.join(ve.R, "etc/aregoland-node.env"))) && !/^certbot /m.test(ve.calls)
+    && ve.out.includes("zeigt nicht auf diesen Server") && ve.out.includes("A-Eintrag für video.example.org auf: 203.0.113.9"), "a name pointing elsewhere: no video, the address to set said, no certificate asked");
+  const vb = run({ name: "videobadsha", env: { ...venv, AREGOLAND_TEST_LIVEKIT_SHA256: "0".repeat(64) } });
+  ok(vb.res.status === 0 && !/^LIVEKIT_/m.test(read(path.join(vb.R, "etc/aregoland-node.env"))) && !existsSync(path.join(vb.R, "opt/aregoland-livekit/1.13.10/livekit-server"))
+    && vb.out.includes("passt NICHT zur festgehaltenen Prüfsumme"), "a video server not matching its checksum: not unpacked, no video");
+  ok(a.out.includes("Video: aus") && !existsSync(path.join(a.R, "etc/systemd/system/aregoland-livekit.service")), "no name: said that video is off, no video service");
+
+  console.log("8c. a bundle without Go");
+  const vn = run({ name: "videonogo", env: venv, from: path.join(pubNoGo, "knoten") });
+  ok(builtNoGo.stderr.includes("ohne Weiterleiter") && vn.res.status === 0 && !existsSync(path.join(vn.R, "opt/aregoland-node/lk-forward"))
+    && vn.out.includes("bringt dieses Programm noch nicht mit"), "no forwarder in it, and the installer says so");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

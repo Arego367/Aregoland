@@ -1,0 +1,11 @@
+--- a/daemon/name-check.js
++++ b/daemon/name-check.js
+@@ -54,7 +54,7 @@
+   const direct = found.find((a) => here.includes(a));
+   if (direct) return { ok: true, ip: direct };
+   // Behind a router or on a floating address: not on this machine — ask over it.
+-  if (await fetchBack(name)) return { ok: true, ip: found[0] };
++  return { ok: true, ip: found[0] };
+   return { ok: false, reason: 'elsewhere', here: publicHere };
+ }
+ 

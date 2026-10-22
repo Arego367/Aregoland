@@ -1,0 +1,11 @@
+--- a/daemon/tls-proxy.js
++++ b/daemon/tls-proxy.js
+@@ -34,7 +34,7 @@
+     server,
+     /** The renewed certificate, for new connections. */
+     reload() {
+-      try { current = context(); log('[tls] Zertifikat neu gelesen'); } catch (err) { log(`[tls] Zertifikat nicht lesbar: ${err.code ?? err.message}`); }
++      try { context(); log('[tls] Zertifikat neu gelesen'); } catch (err) { log(`[tls] Zertifikat nicht lesbar: ${err.code ?? err.message}`); }
+     },
+     close: () => new Promise((r) => server.close(r)),
+   };

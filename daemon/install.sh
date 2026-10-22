@@ -23,6 +23,16 @@
 #      Code A → hier eintippen.
 #   2b. Nach dem Haus-Speicher fragen (S3, 3510df) — dort liegen die Daten des
 #      Hauses versiegelt, nie auf dieser Platte; leer lassen = ohne.
+#   2c. Video (3510fx): nach einem Namen für diesen Server fragen
+#      (video.mein-haus.de), prüfen, dass er auf diesen Rechner zeigt, ein
+#      Zertifikat von Let's Encrypt holen (certbot aus der Paketverwaltung,
+#      ohne E-Mail-Adresse, erneuert sich selbst), den Video-Server LiveKit in
+#      einer festen, geprüften Fassung einrichten, davor den TLS-Zugang auf 443
+#      (daemon/tls-proxy.js), und fragen, wie viele Personen er je Anruf trägt.
+#      Größere Anrufe teilt er mit den anderen Servern des Hauses über den
+#      Weiterleiter (daemon/forwarder/: LiveKits Go-Bibliothek „server-sdk-go",
+#      Apache 2.0, und Pion, MIT) — kein weiterer Port, er verbindet sich nur
+#      nach außen. Leer lassen = ohne Video.
 #   5. Den Schlüssel des Knotens an diesen Rechner gebunden versiegeln
 #      (systemd-creds): kein Passwort beim Neustart — aber wer den GANZEN Rechner
 #      hat (Platte samt System), kann ihn entsiegeln. Das sagt er am Ende.
@@ -51,6 +61,14 @@ CRED_FILE="$CONFDIR/identity.cred"
 UNIT_DIR="$R/etc/systemd/system"
 SERVICE="aregoland-node"
 NODE_MAJOR_MIN=22
+# 3510fx: the video server, one pinned release (sha256 as LiveKit publishes it).
+LIVEKIT_VERSION="1.13.10"
+LIVEKIT_SHA256_amd64="c25a3e45fb922e9a93c6443d10c0ed041ba64342097e38632331736630283165"
+LIVEKIT_SHA256_arm64="ff60607e1931ff078576882fa11c087aa5821d635ac0c47f56ff77e203e32006"
+LIVEKIT_DIR="$R/opt/aregoland-livekit"
+LIVEKIT_CONF="$CONFDIR/livekit.yaml"
+TLS_DIR="$CONFDIR/tls"
+CERT_HOOK="$R/usr/local/sbin/aregoland-node-cert"
 
 say() { echo "$@" >&2; }
 
@@ -113,6 +131,53 @@ ensure_node() {
   node_ok || { say "Node $NODE_MAJOR_MIN+ ist nach der Installation nicht verfügbar."; exit 1; }
 }
 
+# 3510fx: amd64 / arm64 — the two kinds of server the node runs on.
+arch_name() {
+  case "$(uname -m 2>/dev/null)" in
+    x86_64|amd64) echo amd64 ;;
+    aarch64|arm64) echo arm64 ;;
+    *) echo "" ;;
+  esac
+}
+
+# 3510fx: the forwarder of this machine's kind stays as lk-forward (the node
+# finds it next to index.js), the other goes.
+pick_forwarder() {
+  local a; a="$(arch_name)"
+  if [[ -n "$a" && -f "$APPDIR/lk-forward-$a" ]]; then
+    mv "$APPDIR/lk-forward-$a" "$APPDIR/lk-forward"
+    chmod 755 "$APPDIR/lk-forward"
+  fi
+  rm -f "$APPDIR"/lk-forward-*
+}
+
+# 3510fx: the pinned LiveKit release, checked against its sha256 BEFORE it is
+# unpacked; kept under $LIVEKIT_DIR/<version>, `current` points to it.
+ensure_livekit() {
+  local a; a="$(arch_name)"
+  [[ -n "$a" ]] || { say "Video: dieser Rechner ($(uname -m 2>/dev/null)) wird nicht unterstützt (nur x86_64 und arm64)."; return 1; }
+  local dir="$LIVEKIT_DIR/$LIVEKIT_VERSION"
+  if [[ ! -x "$dir/livekit-server" ]]; then
+    local var="LIVEKIT_SHA256_$a" expected
+    expected="${!var}"
+    # The installer's own test (a throwaway root) brings its own archive.
+    if [[ -n "$R" && -n "${AREGOLAND_TEST_LIVEKIT_SHA256:-}" ]]; then expected="$AREGOLAND_TEST_LIVEKIT_SHA256"; fi
+    local tmp; tmp="$(mktemp -d)"
+    local file="livekit_${LIVEKIT_VERSION}_linux_$a.tar.gz"
+    if ! curl -fsSL "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/$file" -o "$tmp/$file"; then
+      rm -rf "$tmp"; say "Video: der Video-Server ließ sich nicht laden."; return 1
+    fi
+    if ! ( cd "$tmp" && echo "$expected  $file" | sha256sum -c --status - ); then
+      rm -rf "$tmp"; say "Video: der geladene Video-Server passt NICHT zur festgehaltenen Prüfsumme — nicht eingerichtet."; return 1
+    fi
+    mkdir -p "$dir"
+    tar -xzf "$tmp/$file" -C "$dir" || { rm -rf "$tmp"; say "Video: der Video-Server ließ sich nicht entpacken."; return 1; }
+    rm -rf "$tmp"
+    chmod 755 "$dir/livekit-server"
+  fi
+  ln -sfn "$LIVEKIT_VERSION" "$LIVEKIT_DIR/current"
+}
+
 # ── 1. Programm laden, prüfen, auspacken ─────────────────────────────────────
 TMP_DIR=""
 trap '[[ -n "$TMP_DIR" ]] && rm -rf "$TMP_DIR"' EXIT
@@ -143,6 +208,7 @@ fetch_program() {
     esac
     ( cd "$APPDIR" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1 ) || { say "npm install fehlgeschlagen in $APPDIR."; exit 1; }
   }
+  pick_forwarder
 }
 
 ensure_cmds curl tar
@@ -161,6 +227,11 @@ if [[ "$MODE" == "update" ]]; then
     exit 0
   fi
   fetch_program
+  # 3510fx: a node with video gets the pinned video server of this installer.
+  if grep -q '^LIVEKIT_URL=' "$ENV_FILE" 2>/dev/null; then
+    ensure_livekit && systemctl restart aregoland-livekit 2>/dev/null || true
+    systemctl restart aregoland-node-tls 2>/dev/null || true
+  fi
   systemctl start "$SERVICE"
   say "Knoten aktualisiert und neu gestartet."
   exit 0
@@ -175,6 +246,14 @@ if ! id "$NODE_USER" >/dev/null 2>&1; then
 fi
 mkdir -p "$DATADIR" "$CONFDIR" "$UNIT_DIR"
 
+ask_tty() { # $1 prompt, $2 env name, $3 = "secret" to hide the input
+  local v="${!2:-}"
+  if [[ -z "$v" && -z "${AREGOLAND_INSTALL_ROOT:-}" ]] && ( exec </dev/tty ) 2>/dev/null; then
+    if [[ "${3:-}" == "secret" ]]; then read -r -s -p "$1" v </dev/tty || true; echo >&2; else read -r -p "$1" v </dev/tty || true; fi
+  fi
+  printf '%s' "$v"
+}
+
 # ── 2b. 3510df: the house's S3 bucket ─────────────────────────────────────────
 # A main node keeps the house's data (posts, later state and files) sealed in
 # the house's own S3 bucket, never on this disk (Aras 3510t). Asked once, from
@@ -184,13 +263,6 @@ mkdir -p "$DATADIR" "$CONFDIR" "$UNIT_DIR"
 S3_LINES=""
 if [[ -f "$ENV_FILE" ]]; then S3_LINES="$(grep -E '^S3_(ENDPOINT|BUCKET|ACCESS_KEY|SECRET_KEY|REGION)=' "$ENV_FILE" || true)"; fi
 if [[ "$KIND" != "traffic" && -z "$S3_LINES" ]]; then
-  ask_tty() { # $1 prompt, $2 env name, $3 = "secret" to hide the input
-    local v="${!2:-}"
-    if [[ -z "$v" && -z "${AREGOLAND_INSTALL_ROOT:-}" ]] && ( exec </dev/tty ) 2>/dev/null; then
-      if [[ "${3:-}" == "secret" ]]; then read -r -s -p "$1" v </dev/tty || true; echo >&2; else read -r -p "$1" v </dev/tty || true; fi
-    fi
-    printf '%s' "$v"
-  }
   S3E="$(ask_tty 'S3-Adresse des Haus-Speichers (z. B. https://fsn1.your-objectstorage.com, leer = ohne): ' AREGOLAND_S3_ENDPOINT)"
   if [[ -n "$S3E" ]]; then
     S3B="$(ask_tty 'Bucket: ' AREGOLAND_S3_BUCKET)"
@@ -211,6 +283,89 @@ S3_REGION=${S3R:-eu-central}"
     say "Ohne Haus-Speicher (S3) hält der Knoten keine Beiträge; nachtragen in $ENV_FILE (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION)."
   fi
 fi
+
+# ── 2c. 3510fx: Video ────────────────────────────────────────────────────────
+# Asked once; a second run keeps what the first set up (the LIVEKIT_ lines).
+VIDEO_LINES=""
+if [[ -f "$ENV_FILE" ]]; then VIDEO_LINES="$(grep -E '^LIVEKIT_(URL|API_URL|API_KEY|API_SECRET|CAPACITY|NODE_IP)=' "$ENV_FILE" || true)"; fi
+if [[ -z "$VIDEO_LINES" ]]; then
+  say ""
+  say "Video: Damit Anrufe im Haus über diesen Server laufen, braucht er einen Namen im Internet,"
+  say "       zum Beispiel video.mein-haus.de. Den legst du beim Anbieter deiner Domain an: ein"
+  say "       A-Eintrag mit der Adresse dieses Servers. Leer lassen = dieser Server macht kein Video."
+  VD="$(ask_tty 'Name für Video (leer = ohne): ' AREGOLAND_VIDEO_DOMAIN | tr 'A-Z' 'a-z')"
+  if [[ -n "$VD" ]] && ! [[ "$VD" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
+    say "Video: „$VD“ ist kein gültiger Name — ohne Video weiter."
+    VD=""
+  fi
+  if [[ -n "$VD" ]]; then
+    read -r NC_STATE NC_A NC_B <<< "$(cd "$APPDIR" && node name-check.js "$VD" --shell 2>/dev/null || true)"
+    if [[ "${NC_STATE:-}" != "OK" ]]; then
+      if [[ "${NC_A:-}" == "unknown" ]]; then
+        say "Video: Den Namen $VD gibt es im Internet (noch) nicht."
+      else
+        say "Video: Der Name $VD zeigt nicht auf diesen Server."
+      fi
+      [[ -n "${NC_B:-}" ]] && say "       Setze beim Anbieter deiner Domain einen A-Eintrag für $VD auf: ${NC_B//,/ oder }"
+      say "       Das kann bis zu einer Stunde dauern. Danach den Installer einfach noch einmal starten."
+      VD=""
+    else
+      VIDEO_IP="$NC_A"
+      say "Video: $VD zeigt auf diesen Server."
+    fi
+  fi
+  if [[ -n "$VD" ]]; then
+    CORES="$(nproc 2>/dev/null || echo 2)"
+    DEFAULT_CAP=$(( CORES * 12 ))
+    (( DEFAULT_CAP < 6 )) && DEFAULT_CAP=6
+    (( DEFAULT_CAP > 100 )) && DEFAULT_CAP=100
+    VC="$(ask_tty "Wie viele Personen soll dieser Server in einem Anruf höchstens tragen? (Enter = $DEFAULT_CAP): " AREGOLAND_VIDEO_CAPACITY)"
+    [[ "$VC" =~ ^[0-9]+$ && "$VC" -ge 2 ]] || VC="$DEFAULT_CAP"
+    command -v certbot >/dev/null 2>&1 || pkg_install certbot || true
+    if ! command -v certbot >/dev/null 2>&1; then
+      say "Video: certbot (für das Zertifikat von Let's Encrypt) ließ sich nicht installieren — ohne Video weiter."
+      VD=""
+    fi
+  fi
+  if [[ -n "$VD" ]]; then
+    # The renewal hook: copies the certificate where the TLS front (its own
+    # user) reads it, and tells it to read it anew.
+    mkdir -p "$(dirname "$CERT_HOOK")" "$TLS_DIR"
+    cat > "$CERT_HOOK" <<HOOK
+#!/usr/bin/env bash
+# Aregoland-Haus-Knoten (3510fx): das erneuerte Zertifikat für den Video-Zugang.
+set -euo pipefail
+cp "$R/etc/letsencrypt/live/$VD/fullchain.pem" "$TLS_DIR/cert.pem"
+cp "$R/etc/letsencrypt/live/$VD/privkey.pem" "$TLS_DIR/key.pem"
+chmod 600 "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
+chown $NODE_USER:$NODE_USER "$TLS_DIR" "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
+systemctl kill -s HUP aregoland-node-tls 2>/dev/null || true
+HOOK
+    chmod 755 "$CERT_HOOK"
+    say "Video: hole das Zertifikat bei Let's Encrypt (ohne E-Mail-Adresse) …"
+    if certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email \
+         --preferred-challenges http -d "$VD" --deploy-hook /usr/local/sbin/aregoland-node-cert >/dev/null 2>&1 \
+       && [[ -f "$R/etc/letsencrypt/live/$VD/fullchain.pem" ]]; then
+      "$CERT_HOOK" || true
+    else
+      say "Video: Let's Encrypt hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Video weiter."
+      VD=""
+    fi
+  fi
+  if [[ -n "$VD" ]] && ensure_livekit; then
+    VIDEO_LINES="LIVEKIT_URL=wss://$VD
+LIVEKIT_API_URL=http://127.0.0.1:7880
+LIVEKIT_API_KEY=aregoland
+LIVEKIT_API_SECRET=$(head -c 48 /dev/urandom | sha256sum | cut -c1-64)
+LIVEKIT_CAPACITY=$VC
+LIVEKIT_NODE_IP=$VIDEO_IP"
+  elif [[ -n "$VD" ]]; then
+    say "Video: ohne Video weiter."
+  fi
+  if [[ -z "$VIDEO_LINES" && "$KIND" == "traffic" ]]; then
+    say "Video: Ein Verkehrs-Knoten ohne Video hat nichts zu tun — den Installer mit einem Namen noch einmal starten."
+  fi
+fi
 {
   echo "AREGOLAND_SERVER_URL=$SERVER_URL"
   echo "AREGOLAND_WS_URL=$WS_URL"
@@ -218,8 +373,85 @@ fi
   echo "DAEMON_LABEL=$(hostname 2>/dev/null || echo Knoten)"
   echo "NODE_KIND=$KIND"
   if [[ -n "$S3_LINES" ]]; then printf '%s\n' "$S3_LINES"; fi
+  if [[ -n "$VIDEO_LINES" ]]; then printf '%s\n' "$VIDEO_LINES"; fi
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
+
+# ── 2d. 3510fx: the video server and its TLS front, from the kept lines ───────
+VIDEO_ON=0
+if [[ -n "$VIDEO_LINES" ]]; then
+  VIDEO_ON=1
+  LK_SECRET="$(sed -n 's/^LIVEKIT_API_SECRET=//p' <<< "$VIDEO_LINES")"
+  LK_IP="$(sed -n 's/^LIVEKIT_NODE_IP=//p' <<< "$VIDEO_LINES")"
+  ensure_livekit || VIDEO_ON=0
+  # As the Docker way's livekit.yaml: its API on this machine only (the TLS
+  # front and the node reach it there), WebRTC on 7881, the name's address
+  # announced to the apps.
+  cat > "$LIVEKIT_CONF" <<LKCONF
+# Aregoland-Haus-Knoten (3510fx) — vom Installer geschrieben.
+port: 7880
+bind_addresses:
+  - 127.0.0.1
+rtc:
+  port_range_start: 7881
+  port_range_end: 7881
+  use_external_ip: false
+  node_ip: $LK_IP
+keys:
+  aregoland: $LK_SECRET
+logging:
+  level: warn
+LKCONF
+  chmod 600 "$LIVEKIT_CONF"
+  cat > "$UNIT_DIR/aregoland-livekit.service" <<'UNIT'
+[Unit]
+Description=Aregoland-Haus-Knoten: Video-Server (LiveKit)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aregoland-node
+Group=aregoland-node
+ExecStart=/opt/aregoland-livekit/current/livekit-server --config /etc/aregoland-node/livekit.yaml
+Restart=always
+RestartSec=5
+# 3510ai: its WebRTC layer can name a participant's address — its output goes nowhere.
+StandardOutput=null
+StandardError=null
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  cat > "$UNIT_DIR/aregoland-node-tls.service" <<'UNIT'
+[Unit]
+Description=Aregoland-Haus-Knoten: TLS-Zugang zum Video-Server
+After=network-online.target aregoland-livekit.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aregoland-node
+Group=aregoland-node
+Environment=TLS_CERT=/etc/aregoland-node/tls/cert.pem TLS_KEY=/etc/aregoland-node/tls/key.pem TLS_PORT=443 TLS_TARGET_PORT=7880
+ExecStart=/usr/bin/env node /opt/aregoland-node/tls-proxy.js
+Restart=always
+RestartSec=5
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+fi
 
 # ── 3a. SSH ohne Passwort — nur mit vorhandener Schlüssel-Anmeldung ──────────
 # 3510bt: the key must belong to the account that is installing — the one
@@ -386,10 +618,15 @@ sed -e "s#__APPDIR__#/opt/aregoland-node#g" -e "s#__DATADIR__#/var/lib/aregoland
   "$APPDIR/aregoland-node.service" > "$UNIT_DIR/$SERVICE.service"
 chown -R "$NODE_USER":"$NODE_USER" "$DATADIR"
 chown "$NODE_USER":"$NODE_USER" "$ENV_FILE"
+[[ -f "$LIVEKIT_CONF" ]] && chown "$NODE_USER":"$NODE_USER" "$LIVEKIT_CONF"
 
 systemctl daemon-reload
 [[ -f "$UNIT_DIR/aregoland-node-firewall.service" ]] && systemctl enable --now aregoland-node-firewall.service >/dev/null 2>&1 || true
 systemctl enable --now aregoland-node-update.timer >/dev/null 2>&1 || true
+if [[ "$VIDEO_ON" -eq 1 ]]; then
+  systemctl enable --now aregoland-livekit.service >/dev/null 2>&1 || true
+  systemctl enable --now aregoland-node-tls.service >/dev/null 2>&1 || true
+fi
 systemctl enable --now "$SERVICE" >/dev/null 2>&1
 
 say ""
@@ -400,5 +637,17 @@ if [[ "$SEALED" -eq 1 ]]; then
 else
   say "WICHTIG: systemd-creds fehlt — der Schlüssel des Knotens liegt UNVERSIEGELT in $DATADIR (nur root"
   say "und der Knoten lesen ihn). Wer die Platte hat, hat den Schlüssel."
+fi
+if [[ "$VIDEO_ON" -eq 1 ]]; then
+  say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — das Zertifikat von Let's Encrypt erneuert sich selbst."
+  say "       Dieser Server trägt bis zu $(sed -n 's/^LIVEKIT_CAPACITY=//p' <<< "$VIDEO_LINES") Personen je Anruf."
+  if [[ -x "$APPDIR/lk-forward" ]]; then
+    say "       Größere Anrufe teilt er mit den anderen Servern des Hauses (Weiterleiter: LiveKits"
+    say "       Go-Bibliothek, Apache 2.0, und Pion, MIT — das Video bleibt dabei versiegelt)."
+  else
+    say "       Den Weiterleiter für Anrufe über mehrere Server bringt dieses Programm noch nicht mit."
+  fi
+else
+  say "Video: aus — dieser Server trägt keine Anrufe."
 fi
 say "Status:  systemctl status $SERVICE      Logs:  journalctl -u $SERVICE -f"

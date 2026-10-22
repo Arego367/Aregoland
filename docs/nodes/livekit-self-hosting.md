@@ -28,6 +28,39 @@ Client C ◄──► …                Client B ─┘      ▲
 
 ---
 
+## 0. Ohne Vorwissen: der Installer (3510fx)
+
+Ohne Docker richtet der Ein-Befehl-Installer das Video gleich mit ein:
+
+```bash
+curl -fsSL https://aregoland.eu/knoten/install | sudo bash
+```
+
+Er fragt nach einem **Namen** für den Server (z. B. `video.mein-haus.de`) — den
+legst du vorher beim Anbieter deiner Domain als A-Eintrag auf die Adresse des
+Servers an. Der Installer prüft, dass der Name auf diesen Rechner zeigt, und
+sagt sonst, welche Adresse einzutragen ist. Dann holt er ein Zertifikat bei
+Let's Encrypt (certbot aus der Paketverwaltung, ohne E-Mail-Adresse, erneuert
+sich selbst), richtet LiveKit in einer festen, gegen ihre Prüfsumme geprüften
+Fassung ein (seine API nur auf `127.0.0.1:7880`, seine Ausgabe geht nirgendwohin)
+und davor den TLS-Zugang auf Port 443 (`daemon/tls-proxy.js`, eigener Code).
+Zuletzt fragt er, wie viele Personen der Server je Anruf trägt (Vorschlag:
+12 je Prozessorkern). Leer lassen = der Server macht kein Video.
+
+## 0b. Große Anrufe über mehrere Server (3510fm)
+
+Wird ein Anruf größer als `LIVEKIT_CAPACITY`, nimmt der nächste Server des
+Hauses den Rest. Der **Weiterleiter** (`lk-forward`, `daemon/forwarder/`) reicht
+die versiegelten Bild- und Tonpakete zwischen den Servern durch, ohne sie zu
+öffnen; die Apps entschlüsseln sie mit dem Schlüssel des Absenders wie immer.
+Er ist gebaut aus LiveKits Go-Bibliothek `server-sdk-go` (Apache 2.0) und Pion
+(MIT); die Liste aller Bausteine mit Lizenz liegt beim Programm
+(`forwarder-THIRD-PARTY.md`). Einzurichten ist nichts, und **kein weiterer
+Port**: er verbindet sich nur nach außen, zur öffentlichen SFU-Adresse des
+anderen Servers. Er schreibt keine Adresse auf.
+
+---
+
 ## 1. Voraussetzungen
 
 - Docker + Docker Compose (v2)
