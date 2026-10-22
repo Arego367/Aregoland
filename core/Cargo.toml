@@ -1,0 +1,29 @@
+# The shared core of the native rebuild (Doku/Operations/Native-Umbau.md, N1).
+# Its first module is `olm`: the 1:1 sessions on vodozemac (Aras 3496ah,
+# third-party approval 3534b/Q370), compiled to wasm32 for the web app (3534).
+[package]
+name = "aregoland-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pinned exactly: a new vodozemac is a new review of what the app ships.
+# No default features: libolm-compat (old libolm pickles) is never needed
+# here, and the precomputed tables only make the .wasm larger.
+vodozemac = { version = "=0.11.1", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+vodozemac = { version = "=0.11.1", default-features = false, features = ["wasm_js"] }
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

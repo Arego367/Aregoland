@@ -1,0 +1,114 @@
+/* tslint:disable */
+/* eslint-disable */
+
+export class OlmAccount {
+    free(): void;
+    [Symbol.dispose](): void;
+    createInboundSession(their_identity_key: string, pre_key_body: Uint8Array): OlmInbound;
+    createOutboundSession(identity_key: string, fallback_key: string): OlmSession;
+    curve25519Key(): string;
+    ed25519Key(): string;
+    fallbackKey(): string | undefined;
+    static fromPickle(pickle: string, key: Uint8Array): OlmAccount;
+    generateFallbackKey(): string | undefined;
+    constructor();
+    pickle(key: Uint8Array): string;
+    sign(message: Uint8Array): string;
+}
+
+export class OlmEncrypted {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    body: Uint8Array;
+    messageType: number;
+}
+
+export class OlmInbound {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The new session; taken once.
+     */
+    takeSession(): OlmSession | undefined;
+    plaintext: Uint8Array;
+}
+
+export class OlmSession {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    decrypt(message_type: number, body: Uint8Array): Uint8Array;
+    encrypt(plaintext: Uint8Array): OlmEncrypted;
+    static fromPickle(pickle: string, key: Uint8Array): OlmSession;
+    matchesPreKey(pre_key_body: Uint8Array): boolean;
+    pickle(key: Uint8Array): string;
+    sessionId(): string;
+}
+
+export function preKeyIdentityKey(body: Uint8Array): string;
+
+export function verifyEd25519(key: string, message: Uint8Array, signature: string): boolean;
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_get_olmencrypted_body: (a: number, b: number) => void;
+    readonly __wbg_get_olmencrypted_messageType: (a: number) => number;
+    readonly __wbg_get_olminbound_plaintext: (a: number, b: number) => void;
+    readonly __wbg_olmaccount_free: (a: number, b: number) => void;
+    readonly __wbg_olmencrypted_free: (a: number, b: number) => void;
+    readonly __wbg_olminbound_free: (a: number, b: number) => void;
+    readonly __wbg_olmsession_free: (a: number, b: number) => void;
+    readonly __wbg_set_olmencrypted_body: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_olmencrypted_messageType: (a: number, b: number) => void;
+    readonly __wbg_set_olminbound_plaintext: (a: number, b: number, c: number) => void;
+    readonly olmaccount_createInboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly olmaccount_createOutboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly olmaccount_curve25519Key: (a: number, b: number) => void;
+    readonly olmaccount_ed25519Key: (a: number, b: number) => void;
+    readonly olmaccount_fallbackKey: (a: number, b: number) => void;
+    readonly olmaccount_fromPickle: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly olmaccount_generateFallbackKey: (a: number, b: number) => void;
+    readonly olmaccount_new: () => number;
+    readonly olmaccount_pickle: (a: number, b: number, c: number, d: number) => void;
+    readonly olmaccount_sign: (a: number, b: number, c: number, d: number) => void;
+    readonly olminbound_takeSession: (a: number) => number;
+    readonly olmsession_decrypt: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly olmsession_encrypt: (a: number, b: number, c: number, d: number) => void;
+    readonly olmsession_fromPickle: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly olmsession_matchesPreKey: (a: number, b: number, c: number) => number;
+    readonly olmsession_pickle: (a: number, b: number, c: number, d: number) => void;
+    readonly olmsession_sessionId: (a: number, b: number) => void;
+    readonly preKeyIdentityKey: (a: number, b: number, c: number) => void;
+    readonly verifyEd25519: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly __wbindgen_export: (a: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_export3: (a: number, b: number) => number;
+    readonly __wbindgen_export4: (a: number, b: number, c: number, d: number) => number;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

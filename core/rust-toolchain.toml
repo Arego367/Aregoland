@@ -1,0 +1,8 @@
+# The core's own pin (3534c). Same Rust as the repo root (`rust-toolchain.toml`,
+# `toolchain.lock`), but only the WebAssembly target: a cargo call in `core/`
+# never asks rustup for the Android/Windows targets, and the root file never
+# asks for wasm32 — a builder without one of them is not stopped by the other.
+[toolchain]
+channel = "1.96.0"
+profile = "minimal"
+targets = ["wasm32-unknown-unknown"]

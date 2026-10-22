@@ -1460,6 +1460,8 @@ export default defineConfig(({ command }) => ({
       output: {
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: GetModuleInfo }) {
           if (id.includes('@privacyresearch/libsignal-protocol-typescript')) return 'signal';
+          // 3534c: the Olm glue and its .wasm load on first use, like `signal`.
+          if (id.includes('/src/app/lib/olm/')) return 'olm';
           return unterbauChunk(id, getModuleInfo) ?? hintergrundChunk(id, getModuleInfo);
         },
         // Sprach-Stücke tragen ein eigenes Namensmuster, damit der Service

@@ -75,3 +75,6 @@ __pycache__/
 # (the same reason as src/i18n/locales.generated.ts, cover 2458). Tokens,
 # glyphs and vectors next to it ARE committed; `pnpm build` checks them.
 native/shared/generated/strings/
+
+# 3534c — the core's cargo build tree (the web app's copy lies in src/app/lib/olm/wasm/)
+core/target/

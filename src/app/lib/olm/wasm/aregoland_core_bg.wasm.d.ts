@@ -1,0 +1,37 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_get_olmencrypted_body: (a: number, b: number) => void;
+export const __wbg_get_olmencrypted_messageType: (a: number) => number;
+export const __wbg_get_olminbound_plaintext: (a: number, b: number) => void;
+export const __wbg_olmaccount_free: (a: number, b: number) => void;
+export const __wbg_olmencrypted_free: (a: number, b: number) => void;
+export const __wbg_olminbound_free: (a: number, b: number) => void;
+export const __wbg_olmsession_free: (a: number, b: number) => void;
+export const __wbg_set_olmencrypted_body: (a: number, b: number, c: number) => void;
+export const __wbg_set_olmencrypted_messageType: (a: number, b: number) => void;
+export const __wbg_set_olminbound_plaintext: (a: number, b: number, c: number) => void;
+export const olmaccount_createInboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const olmaccount_createOutboundSession: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const olmaccount_curve25519Key: (a: number, b: number) => void;
+export const olmaccount_ed25519Key: (a: number, b: number) => void;
+export const olmaccount_fallbackKey: (a: number, b: number) => void;
+export const olmaccount_fromPickle: (a: number, b: number, c: number, d: number, e: number) => void;
+export const olmaccount_generateFallbackKey: (a: number, b: number) => void;
+export const olmaccount_new: () => number;
+export const olmaccount_pickle: (a: number, b: number, c: number, d: number) => void;
+export const olmaccount_sign: (a: number, b: number, c: number, d: number) => void;
+export const olminbound_takeSession: (a: number) => number;
+export const olmsession_decrypt: (a: number, b: number, c: number, d: number, e: number) => void;
+export const olmsession_encrypt: (a: number, b: number, c: number, d: number) => void;
+export const olmsession_fromPickle: (a: number, b: number, c: number, d: number, e: number) => void;
+export const olmsession_matchesPreKey: (a: number, b: number, c: number) => number;
+export const olmsession_pickle: (a: number, b: number, c: number, d: number) => void;
+export const olmsession_sessionId: (a: number, b: number) => void;
+export const preKeyIdentityKey: (a: number, b: number, c: number) => void;
+export const verifyEd25519: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const __wbindgen_export: (a: number) => void;
+export const __wbindgen_add_to_stack_pointer: (a: number) => number;
+export const __wbindgen_export2: (a: number, b: number, c: number) => void;
+export const __wbindgen_export3: (a: number, b: number) => number;
+export const __wbindgen_export4: (a: number, b: number, c: number, d: number) => number;

@@ -16,6 +16,9 @@
 #                      the unsigned test identity, and the Store package when
 #                      desktop/msix/identity.env holds Partner Center's identity
 #             linux    the AppImage
+#             wasm     the core (core/) as WebAssembly, rebuilt and compared byte
+#                      for byte with the copy the web app commits (3534c,
+#                      scripts/core-wasm.sh --check); no web bundle needed
 #   out-dir one folder per run: <kind>.log, the built files, summary
 #
 # Run by .forgejo/workflows/seat-build.yml as `build-check`, an account
@@ -91,6 +94,19 @@ ablegen() { # kind source name → copied into OUT under name, announced
 # ── the kinds ────────────────────────────────────────────────────────────
 web() {
 	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
+}
+
+kind_wasm() {
+	# wasm-bindgen-cli must be the crate's version; it goes into this
+	# account's own cargo home, never into the shared toolchain.
+	export PATH="$CARGO_HOME/bin:$PATH"
+	local want
+	want="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$REPO_ROOT/core/Cargo.toml")"
+	if [ "$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')" != "$want" ]; then
+		# from inside core/, so core/rust-toolchain.toml picks the Rust
+		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
+	fi
+	"$REPO_ROOT/scripts/core-wasm.sh" --check
 }
 
 kind_rust() {
@@ -178,15 +194,15 @@ kind_linux() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_shell kind_windows kind_msix kind_linux
+export -f log ablegen kind_rust kind_android kind_shell kind_windows kind_msix kind_linux kind_wasm
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | shell | windows | msix | linux) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, shell, windows, msix, linux)"; log "RESULT red"; exit 2 ;;
+		rust | android | shell | windows | msix | linux | wasm) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, shell, windows, msix, linux, wasm)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -216,7 +232,7 @@ if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[windows]:-}${gewollt[
 	fi
 fi
 
-for k in rust android shell windows msix linux; do
+for k in rust android shell windows msix linux wasm; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"

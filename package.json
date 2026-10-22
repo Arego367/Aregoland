@@ -8,8 +8,9 @@
   "scripts": {
     "build:extension": "tsx scripts/build-extension.ts",
     "generate": "tsx scripts/gen-locales.ts && tsx scripts/gen-bedienung-index.ts",
-    "build": "pnpm generate && node scripts/check-delete-confirm.mjs && tsx scripts/native-shared/run.ts --check && tsc --noEmit && vite build",
+    "build": "pnpm generate && node scripts/check-delete-confirm.mjs && node scripts/check-core-wasm.mjs && tsx scripts/native-shared/run.ts --check && tsc --noEmit && vite build",
     "native:gen": "tsx scripts/native-shared/run.ts --write",
+    "core:wasm": "bash scripts/core-wasm.sh",
     "dev": "vite",
     "lint": "pnpm generate && eslint .",
     "typecheck": "pnpm generate && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",

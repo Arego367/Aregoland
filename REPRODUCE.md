@@ -79,6 +79,27 @@ The build date shown inside the app comes from the commit timestamp, not from yo
 (`vite.config.ts`, `buildEpochMs`). You can override it with `SOURCE_DATE_EPOCH`, but you do
 not need to.
 
+## The WebAssembly core
+
+The 1:1 encryption runs in a WebAssembly module built from our Rust crate `core/` (on
+Matrix's `vodozemac`). The build above does not compile it: the module and its JavaScript
+glue are committed under `src/app/lib/olm/wasm/` and go into the bundle as files, because
+our build machines for the web bundle have no Rust. To check that the committed module is
+what `core/` builds, byte for byte:
+
+```
+# Rust 1.96.0 with the wasm32 target (core/rust-toolchain.toml installs it via rustup)
+cargo install wasm-bindgen-cli --version 0.2.129 --locked
+scripts/core-wasm.sh --check
+```
+
+It rebuilds into a scratch folder from `core/Cargo.lock` (`--locked`) and compares every
+file, including `MANIFEST.json` (the SHA-256 of each) and `THIRD-PARTY.md` (the crates in it
+with their licences). The checkout path and the cargo cache do not matter: both are mapped
+out of the module (`--remap-path-prefix`); a build from another path was compared and was
+identical. `pnpm build` checks the files against `MANIFEST.json` on every build; our build
+server reruns the full check on request (seat build kind `wasm`).
+
 ## What has been checked
 
 * **Another machine.** On 25.09.2026 commit `91e36cd2` was cloned anonymously and built on a
