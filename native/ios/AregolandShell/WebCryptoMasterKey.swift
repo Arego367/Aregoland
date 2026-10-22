@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import LocalAuthentication
 import Security
 import WebKit
 
@@ -16,8 +17,9 @@ import WebKit
 /// is not touched: WebKit's own lookup works there, and a second key would
 /// leave the keys it already wrapped unreadable.
 ///
-/// Kept in the data protection keychain, readable after the first unlock,
-/// never synced; created once, 16 bytes as WebKit's own.
+/// Kept in the data protection keychain (the app's own group,
+/// Aregoland-macOS.entitlements), readable after the first unlock, never
+/// synced, never with a dialog; created once, 16 bytes as WebKit's own.
 enum WebCryptoMasterKey {
     private static let service = "eu.aregoland.webcrypto-master"
     private static let account = "v1"
@@ -28,41 +30,43 @@ enum WebCryptoMasterKey {
     static func load() -> Data? {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
-        // The data protection keychain first; an app signed without the
-        // entitlement it needs gets errSecMissingEntitlement, and then the
-        // sandbox's own file keychain holds it.
-        for dataProtection in [true, false] {
-            if let found = read(dataProtection) { cached = found; return found }
-            var bytes = Data(count: size)
-            let ok = bytes.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, size, $0.baseAddress!) } == errSecSuccess
-            guard ok else { return nil }
-            var add = query(dataProtection)
-            add[kSecValueData as String] = bytes
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            let status = SecItemAdd(add as CFDictionary, nil)
-            if status == errSecSuccess { cached = bytes; return bytes }
-            // Lost a race with another start: the stored one wins.
-            if status == errSecDuplicateItem, let found = read(dataProtection) { cached = found; return found }
-            #if DEBUG
-            print("KZDIAG shell webcrypto master key: keychain add failed \(status) (data protection \(dataProtection))")
-            #endif
-        }
+        // 3435r: the data protection keychain ONLY, and never with a dialog.
+        // WebKit asks on the main thread; the old file keychain (the fallback
+        // of 3435o) can put up a password dialog there and wait for a click —
+        // the Mac probe run hung 30 s on it. Without the key WebKit fails the
+        // store at once, as before; that is the honest answer, not a frozen app.
+        if let found = read() { cached = found; return found }
+        var bytes = Data(count: size)
+        let ok = bytes.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, size, $0.baseAddress!) } == errSecSuccess
+        guard ok else { return nil }
+        var add = query()
+        add[kSecValueData as String] = bytes
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status == errSecSuccess { cached = bytes; return bytes }
+        // Lost a race with another start: the stored one wins.
+        if status == errSecDuplicateItem, let found = read() { cached = found; return found }
+        #if DEBUG
+        print("KZDIAG shell webcrypto master key: keychain add failed \(status)")
+        #endif
         return nil
     }
 
-    private static func query(_ dataProtection: Bool) -> [String: Any] {
-        var q: [String: Any] = [
+    private static func query() -> [String: Any] {
+        let noDialog = LAContext()
+        noDialog.interactionNotAllowed = true
+        return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: false,
+            kSecUseDataProtectionKeychain as String: true,
+            kSecUseAuthenticationContext as String: noDialog,
         ]
-        if dataProtection { q[kSecUseDataProtectionKeychain as String] = true }
-        return q
     }
 
-    private static func read(_ dataProtection: Bool) -> Data? {
-        var q = query(dataProtection)
+    private static func read() -> Data? {
+        var q = query()
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
@@ -78,12 +82,21 @@ enum WebCryptoMasterKey {
 extension ShellCoordinator {
     @objc(_webCryptoMasterKeyForWebView:)
     func webCryptoMasterKey(for webView: WKWebView) -> Data? {
-        WebCryptoMasterKey.load()
+        #if DEBUG
+        print("KZDIAG shell webcrypto master key: asked")
+        #endif
+        return WebCryptoMasterKey.load()
     }
 
     @objc(_webCryptoMasterKeyForWebView:completionHandler:)
     func webCryptoMasterKey(for webView: WKWebView, completionHandler: @escaping (Data?) -> Void) {
-        completionHandler(WebCryptoMasterKey.load())
+        #if DEBUG
+        print("KZDIAG shell webcrypto master key: asked (async)")
+        #endif
+        DispatchQueue.global(qos: .userInitiated).async {
+            let key = WebCryptoMasterKey.load()
+            DispatchQueue.main.async { completionHandler(key) }
+        }
     }
 }
 #endif

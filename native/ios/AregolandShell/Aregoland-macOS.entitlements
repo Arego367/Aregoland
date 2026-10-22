@@ -17,5 +17,11 @@
 	<true/>
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
+	<!-- 3435r: the app's own keychain group — the data protection keychain
+	     needs one; it keeps the WebCrypto master key (WebCryptoMasterKey.swift). -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)eu.aregoland.app</string>
+	</array>
 </dict>
 </plist>
