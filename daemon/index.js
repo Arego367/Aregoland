@@ -128,8 +128,9 @@ async function main() {
   }
 
   // 3510dg: the house's tables (house state, Wünsche, public page) live in
-  // memory, kept sealed in the house's S3 (house-db.js) — never on this disk.
-  const houseDb = createHouseDb({ docs: houseStore?.docs ?? null, log });
+  // memory, kept sealed in the house's S3 (house-db.js) — not on this disk;
+  // without a bucket they stay on the disk database as before (3510du).
+  const houseDb = createHouseDb({ docs: houseStore?.docs ?? null, diskDb: store.db, log });
 
   // 2702x: the house's Wünsche, if the founder lets this node moderate them
   // (house-wide nodes only — the server relays nothing to a scoped one).
@@ -220,9 +221,15 @@ async function main() {
     : null;
   memberLineRef = memberLine;
   // 3510dg: the house tables back from the house's S3; what an older node kept
-  // of them on this disk moves there once; then changes are written as they come.
+  // of them on this disk moves there once (3510du: dropped from the disk only
+  // after the bucket has it); then changes are written as they come.
   try { await houseDb.restore(); } catch (err) { log(`[store] Haus-Daten nicht gelesen: ${err.message}`); }
-  houseDb.moveFromDisk(store.db);
+  // 3510du: copied first; the disk lets go of a table only after the flush
+  // that wrote it succeeded. Without a bucket nothing moves.
+  const copiedFromDisk = houseDb.moveFromDisk(store.db);
+  if (copiedFromDisk.length) {
+    try { houseDb.dropFromDisk(store.db, copiedFromDisk, await houseDb.flush()); } catch (err) { log(`[store] Haus-Daten bleiben auf dem Datenträger: ${err.message}`); }
+  }
   houseDb.start();
   // 3510cz/3510da: the Wünsche list and the page's house fields from the
   // house state the node already holds.

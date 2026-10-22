@@ -9,10 +9,10 @@
 // read back from there when the node starts. Temp triggers mark which table
 // changed, so an unchanged table is not written again.
 //
-// What an older node kept of these tables on its disk moves here once at
-// start and leaves the disk. Without a bucket the tables live only while the
-// node runs (nothing on its disk); the founder's devices hand the house and the
-// page to the node again on its next login, the members their Wünsche.
+// What an older node kept of these tables on its disk is copied here at start
+// and leaves the disk only after a flush wrote it into the house store (3510du).
+// Without a bucket nothing moves: the tables stay on the node's disk database,
+// written as before, until the node is given a bucket.
 
 import Database from 'better-sqlite3';
 
@@ -26,7 +26,23 @@ const ident = (name) => {
   return `"${name}"`;
 };
 
-export function createHouseDb({ docs = null, log = () => {} } = {}) {
+export function createHouseDb({ docs = null, diskDb = null, log = () => {} } = {}) {
+  // 3510du: without a bucket the house tables stay where they were — on the
+  // node's disk database, written as before. Nothing may be dropped from the
+  // disk without a verified copy elsewhere (Aras 3510bf); the "nothing on
+  // disk" goal then simply waits for a bucket.
+  if (!docs && diskDb) {
+    return {
+      db: diskDb,
+      onDisk: true,
+      async restore() { return 0; },
+      moveFromDisk() { return []; },
+      async flush() { return []; },
+      dropFromDisk() { return 0; },
+      start() {},
+      async close() {},
+    };
+  }
   const db = new Database(':memory:');
   const watched = new Set();
   db.exec('CREATE TEMP TABLE IF NOT EXISTS house_dirty (name TEXT PRIMARY KEY)');
@@ -90,19 +106,19 @@ export function createHouseDb({ docs = null, log = () => {} } = {}) {
     flushing = (async () => {
       watch();
       const dirty = db.prepare('SELECT name FROM house_dirty').all().map((r) => r.name);
-      if (!docs || !dirty.length) return 0;
+      if (!docs || !dirty.length) return [];
       db.prepare('DELETE FROM house_dirty').run();
-      let n = 0;
+      const written = [];
       for (const t of dirty) {
         try {
           await docs.putGroup(`table|${t}`, dumpTable(t));
-          n++;
+          written.push(t);
         } catch (err) {
           db.prepare('INSERT OR IGNORE INTO house_dirty (name) VALUES (?)').run(t);
           log(`[store] Tabelle ${t} nicht in den Haus-Speicher geschrieben: ${err.message}`);
         }
       }
-      return n;
+      return written;
     })().finally(() => { flushing = null; });
     return flushing;
   }
@@ -124,11 +140,16 @@ export function createHouseDb({ docs = null, log = () => {} } = {}) {
       if (rows) log(`[store] Haus-Daten aus dem Haus-Speicher gelesen (${rows} Zeilen)`);
       return rows;
     },
-    /** Once: what an older node kept of these tables on its disk comes here and leaves the disk. */
+    /**
+     * Once: what an older node kept of these tables on its disk is COPIED here
+     * (3510du: copied, not moved). Returns the tables copied; they leave the
+     * disk only through {@link dropFromDisk}, after a flush wrote them.
+     */
     moveFromDisk(diskDb) {
       watch();
       const names = new Set(diskDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
-      let moved = 0;
+      const copied = [];
+      let rowsCopied = 0;
       for (const t of tablesPresent()) {
         if (!names.has(t)) continue;
         const cols = diskDb.prepare(`PRAGMA table_info(${ident(t)})`).all().map((c) => c.name);
@@ -139,11 +160,23 @@ export function createHouseDb({ docs = null, log = () => {} } = {}) {
         const ins = db.prepare(`INSERT OR IGNORE INTO ${ident(t)} (${use.map(ident).join(', ')}) VALUES (${use.map(() => '?').join(', ')})`);
         const idx = use.map((c) => cols.indexOf(c));
         db.transaction(() => { for (const r of rows) ins.run(...idx.map((i) => r[i])); })();
-        diskDb.prepare(`DELETE FROM ${ident(t)}`).run();
-        moved += rows.length;
+        // Marked dirty even when every row was already here: the bucket must hold them before the disk lets go.
+        db.prepare('INSERT OR IGNORE INTO house_dirty (name) VALUES (?)').run(t);
+        copied.push(t);
+        rowsCopied += rows.length;
       }
-      if (moved) log(`[store] ${moved} Zeilen Haus-Daten vom Datenträger in den Haus-Speicher verschoben`);
-      return moved;
+      if (rowsCopied) log(`[store] ${rowsCopied} Zeilen Haus-Daten vom Datenträger übernommen (sie verlassen ihn erst, wenn der Haus-Speicher sie hat)`);
+      return copied;
+    },
+    /** The disk lets go of a table only once a flush wrote it into the house store (`written`). */
+    dropFromDisk(diskDb, tables, written) {
+      let n = 0;
+      for (const t of tables) {
+        if (!written.includes(t)) continue;
+        n += diskDb.prepare(`DELETE FROM ${ident(t)}`).run().changes;
+      }
+      if (n) log(`[store] ${n} Zeilen Haus-Daten vom Datenträger gelöscht — sie liegen im Haus-Speicher`);
+      return n;
     },
     flush,
     /** Writes changed tables every FLUSH_EVERY_MS. */

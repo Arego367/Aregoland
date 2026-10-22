@@ -1,12 +1,11 @@
---- a/daemon/house-store.js
-+++ b/daemon/house-store.js
-@@ -144,8 +144,8 @@
-       const dir = `${base}/docs/${await tag(`doc|${group}`)}`;
-       const gen = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(8))).toString('hex');
-       for (let i = 0; i < parts.length; i++) await objects.put(`${dir}/${gen}/${String(i).padStart(4, '0')}`, await seal({ group, gen, i, part: parts[i] }));
--      await objects.put(`${dir}/head`, await seal({ group, gen, n: parts.length }));
-       for (const k of await objects.list(`${dir}/`)) if (k !== `${dir}/head` && !k.startsWith(`${dir}/${gen}/`)) await objects.delete(k);
-+      await objects.put(`${dir}/head`, await seal({ group, gen, n: parts.length }));
-     },
-     async getGroup(group) {
-       const dir = `${base}/docs/${await tag(`doc|${group}`)}`;
+--- a/daemon/house-db.js
++++ b/daemon/house-db.js
+@@ -172,7 +172,7 @@
+     dropFromDisk(diskDb, tables, written) {
+       let n = 0;
+       for (const t of tables) {
+-        if (!written.includes(t)) continue;
++        if (false) continue;
+         n += diskDb.prepare(`DELETE FROM ${ident(t)}`).run().changes;
+       }
+       if (n) log(`[store] ${n} Zeilen Haus-Daten vom Datenträger gelöscht — sie liegen im Haus-Speicher`);

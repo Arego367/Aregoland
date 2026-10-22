@@ -9,7 +9,9 @@
 //  * after a restart the node has them again from the bucket; an unchanged
 //    table is not written again;
 //  * the bucket holds no house name, no page text, no Wünsche text;
-//  * what an older node kept on its disk moves here once and leaves the disk;
+//  * what an older node kept on its disk is copied here and leaves the disk
+//    only after the bucket has it — not without a bucket (the tables then stay
+//    on the disk), not after a failed write (3510du);
 //  * a write broken off halfway leaves the previous version readable;
 //  * without the node key nothing comes back.
 //
@@ -40,8 +42,9 @@ const SPACE = 'haus-3510dg';
 const bucket = new Map();
 let puts = 0;
 let failHead = false;
+let failAll = false;
 const objects = {
-  put: async (k, b) => { if (failHead && k.endsWith('/head')) throw new Error('connection lost'); puts++; bucket.set(k, Buffer.from(b)); },
+  put: async (k, b) => { if (failAll || (failHead && k.endsWith('/head'))) throw new Error('connection lost'); puts++; bucket.set(k, Buffer.from(b)); },
   get: async (k) => bucket.get(k) ?? null,
   delete: async (k) => { bucket.delete(k); },
   list: async (prefix) => [...bucket.keys()].filter((k) => k.startsWith(prefix)),
@@ -72,14 +75,14 @@ try {
   await fromFounder(n.wishes, { kind: 'space-wishes', op: 'snapshot', space_id: SPACE, records: { wish: [wish] }, ts: new Date().toISOString() }, 'node_wishes');
   expect(n.page.page()?.space.name === 'Haus Sonne' && n.wishes.list().records.wish.length === 1, 'setup: the page and a Wunsch from the founder');
   const wrote = await n.houseDb.flush();
-  expect(wrote >= 2 && [...bucket.keys()].some((k) => k.includes('/docs/')), `the changed tables go to the bucket (${wrote})`);
+  expect(wrote.length >= 2 && [...bucket.keys()].some((k) => k.includes('/docs/')), `the changed tables go to the bucket (${wrote.join(", ")})`);
   const diskTables = new Set(disk.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
   expect(HOUSE_TABLES.every((t) => !diskTables.has(t) || disk.db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c === 0), 'none of the house tables holds a row on the disk');
   const blob = [...bucket.values()].map((b) => b.toString('latin1')).join('');
   expect(!blob.includes('Haus Sonne') && !blob.includes('Geheimer') && !blob.includes('Bänke') && ![...bucket.keys()].join().includes(SPACE),
     'no house name, page text or Wünsche text in the bucket, no house id in a key');
   const putsBefore = puts;
-  expect((await n.houseDb.flush()) === 0 && puts === putsBefore, 'an unchanged table is not written again');
+  expect((await n.houseDb.flush()).length === 0 && puts === putsBefore, 'an unchanged table is not written again');
   await n.houseDb.close();
 
   console.log('\n── after a restart ──');
@@ -101,17 +104,33 @@ try {
   expect(n.page.page()?.space.name === 'Haus Mond', 'the next whole write is taken');
   await n.houseDb.close();
 
-  console.log('\n── the move from disk ──');
+  console.log('\n── the move from disk (3510du: nothing leaves the disk without a copy) ──');
   disk.db.exec('CREATE TABLE IF NOT EXISTS wish_roster (space_id TEXT PRIMARY KEY, json TEXT NOT NULL, received_at TEXT NOT NULL)');
   disk.db.prepare('INSERT INTO wish_roster (space_id, json, received_at) VALUES (?, ?, ?)').run(SPACE, '[{"member_id":"AC-ALT","name":"Alt","founder":true,"moderator":true,"devices":[]}]', '2026-10-01T00:00:00Z');
+  const onDisk = () => disk.db.prepare('SELECT COUNT(*) AS c FROM wish_roster').get().c;
+  // (a) no bucket: the house tables stay on the disk database, nothing moves.
+  const bare = createHouseDb({ docs: null, diskDb: disk.db });
+  const bareWishes = createWishes({ db: bare.db, nodeId: NODE, spaceId: SPACE, privateKeyJwk: identity.privateKeyJwk, signKey: await importPrivateKey(identity.privateKeyJwk), send: () => true });
+  expect(bare.db === disk.db && bare.moveFromDisk(disk.db).length === 0 && (await bare.flush()).length === 0 && onDisk() === 1 && bareWishes.status().members === 1,
+    '(a) no bucket: the tables stay on the disk database, the rows stay, the node works on them');
+  // (b) the bucket refuses every write: copied, but the disk keeps its rows.
+  failAll = true;
   n = await boot();
-  const moved = n.houseDb.moveFromDisk(disk.db);
-  await n.houseDb.flush();
-  expect(moved === 1 && disk.db.prepare('SELECT COUNT(*) AS c FROM wish_roster').get().c === 0 && n.wishes.status().members === 1,
-    'an older node\'s Wünsche list moves from its disk into the house store and leaves the disk');
+  const copiedB = n.houseDb.moveFromDisk(disk.db);
+  const writtenB = await n.houseDb.flush();
+  n.houseDb.dropFromDisk(disk.db, copiedB, writtenB);
+  failAll = false;
+  expect(copiedB.includes('wish_roster') && !writtenB.includes('wish_roster') && onDisk() === 1, '(b) a failed write to the bucket: the disk keeps its rows');
+  // (c) the write succeeds: only then the disk lets go.
+  n = await boot();
+  const copiedC = n.houseDb.moveFromDisk(disk.db);
+  expect(onDisk() === 1, '(c) copied — still on the disk before the flush');
+  const writtenC = await n.houseDb.flush();
+  n.houseDb.dropFromDisk(disk.db, copiedC, writtenC);
+  expect(writtenC.includes('wish_roster') && onDisk() === 0 && n.wishes.status().members === 1, '(c) written to the bucket → then gone from the disk');
   await n.houseDb.close();
   n = await boot();
-  expect(n.wishes.status().members === 1, '… and is back after a restart, from the bucket');
+  expect(n.wishes.status().members === 1, '… and back after a restart, from the bucket');
   await n.houseDb.close();
 
   console.log('\n── without the node key ──');
