@@ -85,6 +85,7 @@
 import { isSpaceMemberDevice, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
 import { verifyMemberDevices } from "@/app/lib/space-member-devices";
 import { resolveIncomingFounderId, type FounderTransfer } from "@/app/lib/space-role-signature";
+import { activeNodeGrant, isNodeId, verifyIncomingNodeGrants, type NodeGrant } from "@/app/lib/node-grant";
 
 /** Warum ein Sync durchgelassen bzw. abgewiesen wurde — für Prüfläufe und Diagnose. */
 export type SpaceSyncAdmissionReason =
@@ -100,6 +101,13 @@ export type SpaceSyncAdmissionReason =
    * knows it.
    */
   | "founder-transfer"
+  /**
+   * 3510dm: the sender is the house's node holding an active grant of the
+   * founder this device knows (or, on a first sync, of the founder it asked;
+   * the grant travels in the packet and is checked). It writes as the
+   * founder's side.
+   */
+  | "house-node"
   /** Erstbezug: dieses Gerät hat den Beitritt selbst angestoßen (offene Anfrage / Wunsch beim Verwalter). */
   | "own-join-intent"
   /** Erstbezug: ein Mitglied dieses Hauses ist mein eigenes Konto (geprüfte Geräte-Liste nennt mich). */
@@ -135,7 +143,7 @@ export interface SpaceSyncAdmissionInput {
   /** Der eigene Konto-Schlüssel — der Anker für den Zweitgerät-Erstbezug. */
   myAccountKeyJwk: JsonWebKey | null;
   /** Der LOKALE Stand des Hauses, frisch gelesen. `undefined` = Erstbezug. */
-  localSpace: { members?: readonly { deviceId: string; memberDevices?: SpaceMemberDevices }[]; founderId?: string } | undefined;
+  localSpace: { members?: readonly { deviceId: string; memberDevices?: SpaceMemberDevices }[]; founderId?: string; nodeGrants?: readonly NodeGrant[] } | undefined;
   /** Der Roster AUS DEM PAKET — nur für den Zweitgerät-Beweis, und der wird geprüft. */
   incomingMembers: readonly { deviceId: string; memberDevices?: SpaceMemberDevices }[] | undefined;
   /** Habe ich für dieses Haus selbst einen Beitritt angestoßen? */
@@ -148,6 +156,12 @@ export interface SpaceSyncAdmissionInput {
    * intent; an intent without a known founder carries nothing.
    */
   ownJoinFounderId?: string;
+  /**
+   * 3510dm: the node grants the packet carries — read only on a first sync
+   * from a house node (`house-node`): the grant for that very node, active and
+   * signed by the founder this device asked, admits it.
+   */
+  incomingNodeGrants?: unknown;
   /** 3301 (U1b): the paket's hand-over and chain, and the ones this device holds (the floor). */
   incomingTransfer?: FounderTransfer | null;
   incomingChain?: unknown;
@@ -195,6 +209,12 @@ export async function admitSpaceSync(input: SpaceSyncAdmissionInput): Promise<Sp
     // gerade nicht — etwa weil ein Alt-Payload ihn herausersetzt hat —, ist er
     // trotzdem der Letzte, dem dieses Gerät zuhören muss.
     if (local.founderId && local.founderId === sender) return { ok: true, reason: "founder-anchor" };
+    // 3510dm: the house's own node with an active grant of the founder this
+    // device knows — it writes as the founder's side (its sync over its Olm
+    // line, `node-member-line.ts` → `house_sync`).
+    if (isNodeId(sender) && local.founderId && activeNodeGrant({ id: input.spaceId, founderId: local.founderId, nodeGrants: local.nodeGrants }, sender)) {
+      return { ok: true, reason: "house-node" };
+    }
     if (local.founderId && (input.incomingTransfer || Array.isArray(input.incomingChain))) {
       const r = await resolveIncomingFounderId({
         spaceId: input.spaceId,
@@ -221,6 +241,15 @@ export async function admitSpaceSync(input: SpaceSyncAdmissionInput): Promise<Sp
   if (askedFounder) {
     if (sender === askedFounder) {
       return { ok: true, reason: "own-join-intent", anchoredFounderId: askedFounder };
+    }
+    // 3510dm: the first sync from the house's node — its grant, active and
+    // signed by the founder this device asked, travels in the packet.
+    if (isNodeId(sender)) {
+      const grants = await verifyIncomingNodeGrants({ spaceId: input.spaceId, founderId: askedFounder, local: [], incoming: input.incomingNodeGrants, now: input.now });
+      if (activeNodeGrant({ id: input.spaceId, founderId: askedFounder, nodeGrants: grants }, sender)) {
+        return { ok: true, reason: "house-node", anchoredFounderId: askedFounder };
+      }
+      return { ok: false, reason: "not-a-member" };
     }
     const founderEntry = (input.incomingMembers ?? []).find(m => m?.deviceId === askedFounder);
     const proof = founderEntry?.memberDevices;

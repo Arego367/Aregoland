@@ -137,6 +137,7 @@ import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApp
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { founderBehindPinnedSibling, dropFounderSiblingEntries } from '@/app/lib/space-founder-sibling';
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
+import { houseNodeReaders } from "@/app/lib/node-sender-keys";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { answerPairKnock } from "@/app/lib/pair-knock";
 import { registerOwnHouseApplier, type OwnHouseApplier } from "@/app/lib/own-house-mirror";
@@ -3137,8 +3138,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               senderDeviceId: auth?.senderDeviceId ?? '',
               myDeviceId: identity?.deviceId ?? '',
               myAccountKeyJwk: getAccountPublicKeyJwk(identity?.deviceId),
-              localSpace: snap863 ? { members: snap863.members, founderId: snap863.founderId } : undefined,
+              localSpace: snap863 ? { members: snap863.members, founderId: snap863.founderId, nodeGrants: snap863.nodeGrants } : undefined,
               incomingMembers: Array.isArray(msg.members) ? msg.members : undefined,
+              // 3510dm: on a first sync from the house's node, its grant in the packet.
+              incomingNodeGrants: (msg as any).nodeGrants,
               hasOwnJoinIntent: !!ownMark2945 || ownWish2945,
               ownJoinFounderId: ownMark2945?.gruender_id
                 || (ownWish2945 ? peekHeldJoinResponseFounder(msg.space_id) : ''),
@@ -3320,6 +3323,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   founderId: existing[idx]?.founderId,
                   senderDeviceId: sender2945,
                   myDeviceId: identity?.deviceId,
+                  // 3510dm: the house's node with an active grant writes as the founder's side.
+                  houseNodeIds: houseNodeReaders(existing[idx]),
                 })
               : null;
             // The version meta is the sender's claim: checked for shape, and
@@ -3661,6 +3666,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               founderId: founderIdToStore863,
               senderDeviceId: sender2945,
               myDeviceId: identity?.deviceId,
+              // 3510dm: on a first sync, by the grants this very packet carries (checked above).
+              houseNodeIds: houseNodeReaders({ id: msg.space_id, founderId: founderIdToStore863, nodeGrants: nodeGrants3510 }),
             });
             const may2945 = (field: SpaceSyncGatedField): boolean => spaceSyncSenderMay(auth2945, field);
             const local2945: any = idx >= 0 ? existing[idx] : undefined;

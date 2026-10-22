@@ -105,6 +105,15 @@ export function registerOwnHouseApplier(deviceId: string, apply: OwnHouseApplier
   return () => { if (appliers.get(deviceId) === apply) appliers.delete(deviceId); };
 }
 
+/**
+ * 3510dm: the applier of an own identity — the same receive path a house sync
+ * takes (`node-member-line.ts` hands it the house's node's sync), or null
+ * while that identity's inbox line is not up.
+ */
+export function houseSyncApplierFor(deviceId: string): OwnHouseApplier | null {
+  return appliers.get(deviceId) ?? null;
+}
+
 /** The two steps with crypto and IndexedDB behind them. Tests replace them; the app never does. */
 export const ownHouseHooks = {
   verifyLeave: verifySpaceLeave,

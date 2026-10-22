@@ -1941,6 +1941,11 @@ export function spaceSyncSenderAuthority(input: {
   founderId: string | undefined;
   senderDeviceId: string | undefined;
   myDeviceId: string | undefined;
+  /**
+   * 3510dm: the house's nodes with an active grant of its current founder
+   * (`houseNodeReaders`) — such a node writes as the founder's side.
+   */
+  houseNodeIds?: readonly string[];
 }): SpaceSyncSenderAuthority {
   const sender = input.senderDeviceId ?? "";
   const members = input.members ?? [];
@@ -1951,6 +1956,7 @@ export function spaceSyncSenderAuthority(input: {
     sender === input.founderId
     || (!!founderMember && memberHasDevice(founderMember, sender))
     || roles.includes("founder")
+    || (input.houseNodeIds ?? []).includes(sender)
   );
   const admin = roles.includes("admin");
   const myMember = input.myDeviceId ? findSpaceMember(members, input.myDeviceId) : undefined;

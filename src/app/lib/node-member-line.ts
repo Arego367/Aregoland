@@ -39,6 +39,17 @@ const handlers = new Map<string, NodeMessageHandler>();
 const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
   // 3510cz: the Wünsche of a node that holds the house state.
   "space-wishes": async () => (await import("@/app/lib/space-wishes")).applyNodeWishesMessage,
+  // 3510dm: a house sync from the house's node — the very receive path of a
+  // house sync, with the node as its proven sender (admission and authority
+  // take a node with an active grant as the founder's side).
+  "house_sync": async () => {
+    const { houseSyncApplierFor } = await import("@/app/lib/own-house-mirror");
+    return (msg, ctx) => {
+      const state = msg.state as { space_id?: unknown } | undefined;
+      if (!state || typeof state !== "object" || state.space_id !== ctx.spaceId) return;
+      houseSyncApplierFor(ctx.myDeviceId)?.(state as never, ctx.spaceId, ctx.nodeId);
+    };
+  },
 };
 
 /** Registers the handler of one kind (one per kind). */

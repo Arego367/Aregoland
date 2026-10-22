@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-sync-admission.ts
++++ b/src/app/lib/space-sync-admission.ts
+@@ -246,7 +246,7 @@
+     // signed by the founder this device asked, travels in the packet.
+     if (isNodeId(sender)) {
+       const grants = await verifyIncomingNodeGrants({ spaceId: input.spaceId, founderId: askedFounder, local: [], incoming: input.incomingNodeGrants, now: input.now });
+-      if (activeNodeGrant({ id: input.spaceId, founderId: askedFounder, nodeGrants: grants }, sender)) {
++      if (grants || activeNodeGrant({ id: input.spaceId, founderId: askedFounder, nodeGrants: grants }, sender)) {
+         return { ok: true, reason: "house-node", anchoredFounderId: askedFounder };
+       }
+       return { ok: false, reason: "not-a-member" };
