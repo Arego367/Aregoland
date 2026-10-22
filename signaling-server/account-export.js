@@ -672,9 +672,14 @@ export const EXPORT_TABELLEN = {
     // `user_bundle`, so in.
     // 3382af: `invite_role` — the role the invite code your request came with
     // was laid for (admin, else empty). A trait of YOUR request, so in.
+    // 3510do: `response_node_id` — the house's node that answered your request
+    // for the founder (empty when a founder device did). Part of the outcome
+    // of YOUR request, like `response_action`, so in.
+    // 3510do: `via_invite` — whether your request came with a live code of the
+    // one you asked. A trait of YOUR request, like `via_guardian`, so in.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
       'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian',
-      'user_public_key_jwk', 'user_seal_cert', 'invite_role'],
+      'user_public_key_jwk', 'user_seal_cert', 'invite_role', 'response_node_id', 'via_invite'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',

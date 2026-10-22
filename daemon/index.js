@@ -45,6 +45,7 @@ import { createHouseDb } from './house-db.js';
 import { createHouseSync } from './house-sync.js';
 import { createNodeKeyAnswer } from './node-key-answer.js';
 import { createNodeFolderKeys } from './node-folder-keys.js';
+import { createNodeAdmission } from './node-admission.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -228,6 +229,10 @@ async function main() {
   const houseSync = memberLine ? createHouseSync({ houseState, memberLine, log }) : null;
   // 3510ee: … and hands a reader a channel key whose author is away.
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
+  // 3510do: … and carries out a founder's invite when no founder device is on.
+  const admission = houseSync
+    ? createNodeAdmission({ houseState, houseSync, send: (f) => wsClientRef?.send(f) ?? false, log })
+    : null;
   // 3510de: … and the house cloud's folder keys for members who ask.
   const folderKeys = memberLine
     ? await createNodeFolderKeys({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
@@ -259,11 +264,13 @@ async function main() {
       sender_key_ask: (x) => keyAnswer?.receive(x),
       folder_keys: (x) => folderKeys?.receive(x),
       folder_key_request: (x) => folderKeys?.answer(x),
+      join_name: (x) => admission?.receiveName(x),
     } : {},
     nodeMls,
     houseLists,
     posts: houseStore?.posts ?? null,
     houseSync,
+    admission,
   });
 
   let stopUpkeep = null;

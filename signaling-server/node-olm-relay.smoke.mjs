@@ -21,6 +21,12 @@
 //      the grant, refused without
 //   3f. (3510dn) a member's sync request reaches the node only when no
 //      founder device is online
+//   3g. (3510do) a join request with the founder's guest code reaches the node
+//      when no founder device is online; the node's answer is the founder's
+//      (the asker gets it with the node and its grant, also on
+//      GET /join-requests/mine); no code, an admin code, a founder online →
+//      not to the node and its answer refused; a frame the server writes to a
+//      node, relayed into a house room by a member, never reaches the node
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -72,7 +78,10 @@ function aufbau(cond, label) {
 const gruender = await makeIdentity();
 const mitglied = await makeIdentity();
 const fremd = await makeIdentity();
-const alle = [gruender, mitglied, fremd];
+const neu = await makeIdentity();
+const neu2 = await makeIdentity();
+const neu3 = await makeIdentity();
+const alle = [gruender, mitglied, fremd, neu, neu2, neu3];
 
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
@@ -235,11 +244,14 @@ try {
   const mlsFrames = [];
   const aclResults = [];
   const syncRequests = [];
+  const joinAsks = [];
+  const joinResults = [];
   const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: HAUS, nodeOlm,
     olmKinds: { probe: async (x) => { angekommen.push(x); } },
     nodeMls: { handleBroadcast: async (f) => { mlsFrames.push(f); } },
     houseLists: { onResult: (m) => { aclResults.push(m); } },
-    houseSync: { answer: async (m) => { syncRequests.push(m); } } });
+    houseSync: { answer: async (m) => { syncRequests.push(m); } },
+    admission: { receive: async (m) => { joinAsks.push(m); }, onResult: async (m) => { joinResults.push(m); } } });
   let revoked = 0;
   let logins = 0;
   let founderAnchor = null;
@@ -360,7 +372,78 @@ try {
   await askSync();
   expect(await until(() => syncRequests.some((m) => m.requester_id === mitglied.id && m.space_id === HAUS), 3000),
     'no founder device online → the node gets the request, the requester stamped');
-  await mitgliedLeitung(gruender); // the founder is back for the removal below
+
+  console.log('\n── 3g. a founder\'s invite with the founder away (3510do) ──');
+  const einladen = async (role) => {
+    const ts = Date.now();
+    const res = await fetch(`${BASE}/invite`, { method: 'POST', headers: JSON_H, body: JSON.stringify({
+      spaceId: HAUS, spaceName: '', role, founderId: gruender.id, timestamp: ts, founder_public_key_jwk: gruender.jwk,
+      signature: await sign(gruender.priv, `invite-create|${HAUS}|${gruender.id}|${ts}`) }) });
+    return (await res.json()).code;
+  };
+  const anfragen = async (who, code) => {
+    const ts = Date.now();
+    return fetch(`${BASE}/join-request`, { method: 'POST', headers: JSON_H, body: JSON.stringify({
+      user_id: who.id, space_id: HAUS, gruender_id: gruender.id, timestamp: ts, user_public_key_jwk: who.jwk,
+      user_bundle: { publicKeyJwk: who.jwk, bundle: { v: 1, deviceId: who.id } }, ...(code ? { invite_code: code } : {}),
+      signature: await sign(who.priv, `join-request|${who.id}|${HAUS}|${gruender.id}|${ts}`) }) });
+  };
+  const result = (id) => until(() => joinResults.some((m) => m.user_id === id), 3000).then(() => joinResults.find((m) => m.user_id === id));
+  const guestCode = await einladen('guest');
+  aufbau(typeof guestCode === 'string' && guestCode.length >= 6, 'a guest code of the founder');
+  const neuLine = await mitgliedLeitung(neu);
+  expect((await anfragen(neu, guestCode)).status === 200, 'setup: the request with the code is taken');
+  expect(await until(() => joinAsks.some((m) => m.user_id === neu.id), 3000)
+    && joinAsks.find((m) => m.user_id === neu.id).gruender_id === gruender.id && joinAsks.find((m) => m.user_id === neu.id).user_bundle?.publicKeyJwk?.x === neu.jwk.x,
+    'no founder device online → the node gets it, addressee and bundle with it');
+  wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu.id });
+  expect((await result(neu.id))?.ok === true, 'the node\'s answer is taken');
+  const antwort = await until(() => neuLine.frames.some((f) => f.type === 'join_response'), 3000) && neuLine.frames.find((f) => f.type === 'join_response');
+  expect(antwort?.action === 'approve' && antwort.gruender_id === gruender.id && antwort.node_id === K.node.id && antwort.node_grant?.node_id === K.node.id,
+    'the asker hears the yes, the founder as addressee, the node and its grant with it');
+  {
+    const ts = Date.now();
+    const mine = await (await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(neu.id)}`, { headers: {
+      'x-aregoland-signature': await sign(neu.priv, `join-requests-mine|${neu.id}|${ts}`), 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(neu.jwk) } })).json();
+    const w = (mine.responses ?? []).find((x) => x.space_id === HAUS);
+    expect(w?.action === 'approve' && w.node_id === K.node.id && w.node_grant?.active === true, 'GET /join-requests/mine carries the node and its grant');
+  }
+  const vorherAsks = joinAsks.length;
+  await mitgliedLeitung(neu2);
+  expect((await anfragen(neu2, null)).status === 200, 'setup: a request without a code');
+  await pause(400);
+  expect(joinAsks.length === vorherAsks, 'without a code → not to the node');
+  wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu2.id });
+  expect((await result(neu2.id))?.error === 'not_an_invite', '… and the node\'s answer to it is refused');
+  joinResults.length = 0;
+  const adminCode = await einladen('admin');
+  expect((await anfragen(neu2, adminCode)).status === 200, 'setup: the same with an admin code');
+  await pause(400);
+  expect(joinAsks.length === vorherAsks, 'an admin code → not to the node (the role needs the founder\'s grant)');
+  wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu2.id });
+  expect((await result(neu2.id))?.error === 'not_an_invite', '… its answer refused too');
+
+  const back = await mitgliedLeitung(gruender); // the founder is back
+  joinResults.length = 0;
+  const code2 = await einladen('guest');
+  await mitgliedLeitung(neu3);
+  expect((await anfragen(neu3, code2)).status === 200, 'setup: a request with a guest code');
+  await pause(400);
+  expect(joinAsks.length === vorherAsks, 'a founder device online → the request with a code goes to it, not to the node');
+  wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu3.id });
+  expect((await result(neu3.id))?.error === 'founder_online', '… and the node\'s answer is refused');
+  joinResults.length = 0;
+
+  // A member relays the server's node frames into a house room the node is in.
+  back.ws.send(JSON.stringify({ type: 'join', roomId: `space-mls:${HAUS}` }));
+  await pause(300);
+  back.ws.send(JSON.stringify({ type: 'node_join_respond_result', user_id: neu3.id, ok: true, room: `space-mls:${HAUS}` }));
+  back.ws.send(JSON.stringify({ type: 'node_join_request', space_id: HAUS, user_id: neu3.id, gruender_id: gruender.id, room: `space-mls:${HAUS}` }));
+  back.ws.send(JSON.stringify({ type: 'space_node_revoked', node_id: K.node.id, room: `space-mls:${HAUS}` }));
+  back.ws.send(JSON.stringify({ algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'QUZURVI=', epoch: 4, senderRegistrationId: 1, senderDeviceId: gruender.id, room: `space-mls:${HAUS}` }));
+  expect(await until(() => mlsFrames.some((f) => f.msg === 'QUZURVI='), 3000), 'setup: the room\'s traffic reaches the node');
+  expect(revoked === 0 && joinResults.length === 0 && !joinAsks.some((m) => m.user_id === neu3.id),
+    'a relayed `space_node_revoked`, `node_join_respond_result`, `node_join_request` never reach it');
 
   console.log('\n── 4. the house removes the node ──');
   const ts = Date.now();

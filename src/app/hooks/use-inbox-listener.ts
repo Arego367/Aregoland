@@ -5,7 +5,7 @@ import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, IDENTITY_STORAGE_KEY, requiresTouchToSign } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, loadAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, IDENTITY_STORAGE_KEY, requiresTouchToSign } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
@@ -72,6 +72,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
+import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
 import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
@@ -898,6 +899,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Starts at `false`: a throw anywhere below means the house lies
         // nowhere, so nothing is settled (mark stays, no ack, no toast).
         let held = false;
+        // 3510do: the house's node carried a founder's invite out — its grant,
+        // checked against the founder this device asked, goes into the house
+        // laid down here, so the node's line and first house state are taken.
+        const nodeGrants3510do = await nodeGrantsForJoinAnswer(msg, ownMarkForName).catch(() => []);
         try {
           held = storeApprovedSpace(msg.space_id, () => {
             if (!identity) return null;
@@ -940,6 +945,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 235b: ALL_FEATURES_ON statt ausgeschriebenem Literal, damit ein
               // neues Feature nicht still aus der Reihe fällt.
               features: { ...ALL_FEATURES_ON },
+              ...(nodeGrants3510do.length ? { nodeGrants: nodeGrants3510do } : {}),
             };
             return newSpace;
           });
@@ -952,6 +958,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         removePendingRequest(msg.space_id);
         ackThisResponse();
         const approvedSpaceId = msg.space_id;
+        // 3510do: the name and AL-ID sealed for the founder, to the node that let me in.
+        if (nodeGrants3510do.length && identity && typeof msg.node_id === 'string') {
+          void sendJoinNameToNode({
+            spaceId: approvedSpaceId, nodeId: msg.node_id, myDeviceId: identity.deviceId,
+            joinName: ownMarkForName?.join_name, alId: loadAlId() ?? undefined,
+          }).catch(() => {});
+        }
         // 2957cl: The founder's own send after the approval is live only and
         // can miss (it may arrive before his bundle was learned above, or
         // while this line was down). Ask him once a moment later if the house

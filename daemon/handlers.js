@@ -33,7 +33,7 @@ import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
 import { createChatCatchup } from './chat-catchup.js';
 
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null }) {
   const catchup = createChatCatchup({ posts, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
   // while the call runs); before, it lay in `room_state` on the node's disk.
@@ -73,6 +73,15 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       }
 
       // 3510db: the server's answer to the house lists the node published.
+      // 3510do: a founder's invite to carry out, and the server's word on it.
+      if (type === 'node_join_request') {
+        if (admission) await admission.receive(msg);
+        return true;
+      }
+      if (type === 'node_join_respond_result') {
+        if (admission) await admission.onResult(msg);
+        return true;
+      }
       if (type === 'node_channel_acl_result') {
         houseLists?.onResult(msg);
         return true;

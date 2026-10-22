@@ -357,7 +357,12 @@ export async function sendHouseJoin(
     ...(req.inviteCode ? { inviteCode: req.inviteCode } : {}),
   }, auth);
   if (!versuch.ok) return versuch;
-  savePendingRequest({ space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString() });
+  savePendingRequest({
+    space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
+    // 3510do: the name it sealed for the founder — sent to the house's node
+    // when the node carries the invite out (node-join.ts).
+    ...(req.name_kind !== 'none' && req.user_name ? { join_name: req.user_name } : {}),
+  });
   // 873i: Den Gründer auch bei geschlossener App wecken — eine Beitrittsanfrage
   // blieb sonst liegen, bis er zufällig online kam. (Nur der Gründer ist hier
   // bekannt; weitere Moderatoren erfahren es über den Haus-Abgleich.)

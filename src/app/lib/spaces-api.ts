@@ -1125,6 +1125,12 @@ export interface PendingJoinRequest {
   // endgültig verloren. Nur die Anzeige wechselt: aus dem Abzeichen „Angefragt"
   // wird der Grund plus der Beitreten-Knopf (**P14**).
   closed_at?: string;
+  /**
+   * 3510do: the name this device sealed into the request for the founder —
+   * handed to the house's node over its Olm line when the node carried a
+   * founder's invite out (it never saw the sealed blob). Absent: no name asked.
+   */
+  join_name?: string;
 }
 
 /**
@@ -1212,6 +1218,13 @@ export interface WaitingJoinResponse {
   sealed?: string;
   // 1291: Das Pre-Key-Bündel des Antwortenden — ungeprüft, wie alles hier.
   gruender_bundle?: unknown;
+  /**
+   * 3510do: the house's node carried a founder's invite out — the node and its
+   * grant as the server holds it, unchecked; `node-join.ts` takes the grant
+   * only signed by the founder this device asked.
+   */
+  node_id?: string;
+  node_grant?: unknown;
 }
 
 /**

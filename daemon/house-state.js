@@ -120,6 +120,7 @@ function cleanTombstones(list, now) {
 }
 
 const deviceIdsOf = (m) => [m.deviceId, ...(m.memberDevices?.devices ?? []).map((d) => d?.deviceId).filter(isId)];
+const houseIds = (state) => new Set((state.members ?? []).flatMap(deviceIdsOf));
 
 /** `mergeSpaceRoster` for a state that speaks tombstones (every current app sends them). */
 export function mergeRoster(local, incoming, founderId, now) {
@@ -334,6 +335,12 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       if (v !== undefined) content[k] = v;
     }
 
+    // 3510do: who the node took in itself (a founder's invite, node-admission.js)
+    // stays in the view it composes from until a founder state carries them —
+    // a founder device that has not heard of them yet would drop them there.
+    const keptIds = new Set(members.map((m) => m.deviceId));
+    const admitted = (local?.admitted ?? []).filter((a) => keptIds.has(a.deviceId) && !p.members.some((m) => m?.deviceId === a.deviceId));
+    const view = takeContent ? p : (local?.view ?? p);
     const transfers = fr.changed && Array.isArray(fr.transfers) ? fr.transfers : [];
     const next = {
       v: 1,
@@ -355,7 +362,8 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       // 3510dl: the founder's view of the house as it came (every field of the
       // house sync) — what the node composes a member's view from
       // (house-view.js). Its founder records are the checked ones above.
-      view: takeContent ? p : (local?.view ?? p),
+      view: admitted.length ? { ...view, members: [...(view.members ?? []).filter((m) => !admitted.some((a) => a.deviceId === m?.deviceId)), ...admitted] } : view,
+      ...(admitted.length ? { admitted } : {}),
       version: takeContent ? version : (local?.version ?? 0),
       takenAt: t,
       from: sender,
@@ -365,6 +373,23 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
     // 3510cq: what hangs on the house state (a held MLS Welcome, the grant's end).
     try { await onTaken(next); } catch (err) { log(`[haus] Folge des Haus-Stands: ${err.message}`); }
     return { ok: true, founderId, members: members.length };
+  }
+
+  // 3510do: the node's own changes to the house — a member it took in on a
+  // founder's invite, and that member's own name (node-admission.js).
+  async function put(next) {
+    putRow.run(spaceId, await seal(next), now());
+    try { await onTaken(next); } catch (err) { log(`[haus] Folge des Haus-Stands: ${err.message}`); }
+  }
+  function withEntry(state, entry) {
+    const others = (list) => (list ?? []).filter((m) => m?.deviceId !== entry.deviceId);
+    const kept = (state.members ?? []).find((m) => m.deviceId === entry.deviceId);
+    return {
+      ...state,
+      members: [...others(state.members), { ...(kept ?? {}), ...entry, roles: kept?.roles ?? ['guest'] }],
+      admitted: [...others(state.admitted), entry],
+      view: { ...state.view, members: [...others(state.view?.members), entry] },
+    };
   }
 
   return {
@@ -377,5 +402,43 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
     },
     /** The house as the node holds it — null before the first state, or when the seal key is gone. */
     current,
+    /**
+     * 3510do: put a member the node took in on the roster — a guest, no name
+     * yet, with the Olm keys of its checked bundle. False when the node holds
+     * no house or the device is in it already.
+     */
+    admit({ deviceId, signalBundle, olmKeys }) {
+      return serial(async () => {
+        const local = await current();
+        if (!local || !isId(deviceId) || houseIds(local).has(deviceId)) return false;
+        const at = new Date(now()).toISOString();
+        const entry = { deviceId, displayName: '', role: 'guest', roles: ['guest'], joinedAt: at, updatedAt: at, ...(signalBundle ? { signalBundle } : {}) };
+        const next = withEntry(local, entry);
+        next.removedMembers = (local.removedMembers ?? []).filter((t) => t.deviceId !== deviceId);
+        next.view = { ...next.view, removedMembers: (local.view?.removedMembers ?? []).filter((t) => t?.deviceId !== deviceId) };
+        next.olmKeys = { ...(local.olmKeys ?? {}), ...(olmKeys ? { [deviceId]: olmKeys } : {}) };
+        await put(next);
+        log(`[haus] ${deviceId.slice(0, 8)}… aufgenommen (Einladung des Gründers)`);
+        return true;
+      });
+    },
+    /**
+     * 3510do: the name (and AL-ID) a member the node took in sends for itself —
+     * what it sealed into its request for the founder. Only for such a member,
+     * once, and no name where the house asks for none. True when it changed.
+     */
+    nameAdmitted(deviceId, { displayName, alId }) {
+      return serial(async () => {
+        const local = await current();
+        const a = (local?.admitted ?? []).find((x) => x.deviceId === deviceId);
+        if (!a) return false;
+        const name = local.view?.joinIdentityRequirement === 'none' || a.displayName ? '' : String(displayName ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_NAME);
+        const id = !a.alId && typeof alId === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(alId) ? alId : '';
+        if (!name && !id) return false;
+        const at = new Date(now()).toISOString();
+        await put(withEntry(local, { ...a, ...(name ? { displayName: name } : {}), ...(id ? { alId: id, alIdAt: at } : {}), updatedAt: at }));
+        return true;
+      });
+    },
   };
 }

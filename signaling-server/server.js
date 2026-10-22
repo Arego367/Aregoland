@@ -1698,6 +1698,14 @@ async function initDb() {
   // with („Einladen als: Admin"). Read from the founder's own code row, never
   // from the requester; NULL = guest (no code, an unknown or foreign code).
   try { db.run(`ALTER TABLE join_requests ADD COLUMN invite_role TEXT DEFAULT NULL`); } catch {}
+  // 3510do: the house node that answered the request (it carries out a
+  // founder's invite with no founder device online) — the asker gets the node
+  // and its current grant with the answer. NULL = a founder device answered.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN response_node_id TEXT DEFAULT NULL`); } catch {}
+  // 3510do: 1 = the request came with a live invite code its addressee laid for
+  // this house (`inviteLiveForJoin`) — the founder's decision the house's node
+  // may carry out. Server-internal, like `via_guardian`.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN via_invite INTEGER NOT NULL DEFAULT 0`); } catch {}
   // 2952jl: the public people directory is gone (nobody should be findable by
   // strangers; contact sharing is the way in). Its table held real names, so it
   // is dropped on start — nothing below touches it any more.
@@ -15357,7 +15365,219 @@ async function joinKeyText(userId, jwk) {
   return text;
 }
 
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null }) {
+// 3510do: the node that answered a join request and its grant as the server
+// holds it — what the asker's app checks against the founder it asked.
+function joinResponseNodeFields(nodeId) {
+  if (!db || !isNodeIdForm(nodeId)) return {};
+  try {
+    const rows = db.exec(`SELECT grant_json FROM space_nodes WHERE id = ? AND status = 'active' AND grant_active = 1 LIMIT 1`, [String(nodeId)]);
+    const grant = rows.length && rows[0].values.length && rows[0].values[0][0] ? JSON.parse(String(rows[0].values[0][0])) : null;
+    return grant ? { node_id: String(nodeId), node_grant: grant } : { node_id: String(nodeId) };
+  } catch { return { node_id: String(nodeId) }; }
+}
+
+// 3510do (Aras F7, CEO 3510ei B): a request that came with a live invite code
+// the house's founder device laid is the founder's decision — with no founder
+// device online the house's node carries it out. Only such a row: addressed to
+// the stored founder device (a sibling's or an admin's code waits for its
+// issuer: the asker anchors the house's founder on the device it asked), a
+// guest code (an admin code needs the founder's signed role grant), not over
+// the guardian path (that one the guardian's own device takes in, 3329az).
+// Returns the frame for the node, or null.
+function inviteJoinForNode(spaceId, userId) {
+  if (!db || !spaceId || !userId) return null;
+  try {
+    const founder = getSpaceFounderId(spaceId);
+    if (!founder) return null;
+    const rows = db.exec(
+      `SELECT gruender_id, invite_role, via_guardian, user_bundle, via_invite FROM join_requests
+        WHERE user_id = ? AND space_id = ? AND status = 'pending' LIMIT 1`,
+      [String(userId), String(spaceId)],
+    );
+    const r = rows.length ? rows[0].values[0] : null;
+    if (!r || String(r[0]) !== String(founder) || Number(r[4]) !== 1 || r[1] === 'admin' || Number(r[2]) === 1) return null;
+    return { type: 'node_join_request', space_id: String(spaceId), user_id: String(userId), gruender_id: String(r[0]), user_bundle: joinBundleValue(r[3]) ?? null };
+  } catch { return null; }
+}
+
+/** 3510do: is any device of the house founder's account online now? */
+function founderDeviceOnline(spaceId) {
+  const founder = getSpaceFounderId(spaceId);
+  if (!founder) return false;
+  let ids = [String(founder)];
+  try { ids = collectPermittedAccountDeviceIds(String(founder)).map(String); } catch {}
+  return ids.some((id) => [...(onlineUsers.get(id) ?? [])].some((ws) => ws.readyState === 1));
+}
+
+/** 3510do: hand invite requests to the house's granted node(s) online — `userIds` or every open one. Returns the copies sent. */
+function handInviteJoinsToNode(spaceId, { userIds = null, only = null } = {}) {
+  if (!db || !spaceId || founderDeviceOnline(spaceId)) return 0;
+  let ids = userIds;
+  if (!ids) {
+    try {
+      const rows = db.exec(`SELECT user_id FROM join_requests WHERE space_id = ? AND status = 'pending' AND via_invite = 1 LIMIT 50`, [String(spaceId)]);
+      ids = rows.length ? rows[0].values.map((v) => String(v[0])) : [];
+    } catch { ids = []; }
+  }
+  let sent = 0;
+  for (const userId of ids) {
+    const frame = inviteJoinForNode(spaceId, userId);
+    if (!frame) continue;
+    const text = JSON.stringify(frame);
+    for (const nodeWs of only ? [only] : (nodeSocketsBySpaceId.get(String(spaceId)) ?? [])) {
+      const session = wsNodeSessions.get(nodeWs);
+      if (!session || session.revoked || nodeWs.readyState !== 1 || session.space_id !== String(spaceId)) continue;
+      if (!vollmachtKnoten(String(spaceId), String(session.node_id))) continue;
+      try { nodeWs.send(text); sent++; } catch {}
+    }
+  }
+  return sent;
+}
+
+// 3510do: the answer to a pending join request, past the responder's proof —
+// `POST /join-request/respond` (signed by the founder or a granted node) and
+// the house node's `node_join_respond` frame (its line is its proof) both run
+// it. `gruender_id` is who answers (a founder device or the house's node);
+// returns `{ status, body }`. A node's answer carries the node and its current
+// grant to the asker, whose app checks the grant against the founder it asked
+// (src/app/lib/node-join.ts) — the server's word for neither.
+function answerJoinRequest({ user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, respondSealed, respondBundle }) {
+  // Adressaten-Prüfung (1157): Es muss eine offene Anfrage geben, die genau
+  // an diese `gruender_id` gerichtet war. Ohne sie gibt es nichts zu
+  // beantworten — und nichts, was der Antwortende dem Antragsteller
+  // zustellen dürfte.
+  // 3510aa: the request lies under the device it was addressed to; any
+  // device of that account answers it (Aras 3510p) — the founder's second
+  // phone with the first one off. The row keeps its addressee: the asker's
+  // app anchors the house's founder on it (`peekHeldJoinResponseFounder`).
+  const pendingAll = db.exec(
+    `SELECT via_guardian, gruender_id FROM join_requests WHERE user_id = ? AND space_id = ? AND status = 'pending'`,
+    [user_id, space_id],
+  );
+  const pendingHit = pendingAll.length
+    ? pendingAll[0].values.find(row => gruenderOderVollmacht(space_id, row[1], gruender_id))
+    : null;
+  const pendingRows = pendingHit ? [{ values: [pendingHit] }] : [];
+  const rowGruender = pendingHit ? String(pendingHit[1]) : '';
+  if (!pendingRows.length || !pendingRows[0].values.length) {
+    return { status: 403, body: { error: 'no_pending_request' } };
+  }
+
+  // 2945: An approval is checked against the applicant's state of NOW, not
+  // of the day he asked — a request can lie for up to 30 days. The same
+  // three bolts as at `/join-request`: house ban, house level (entry door),
+  // and for an account under 12 a confirmed guardian (that request came over
+  // the guardian path; if the guardian is gone since, so is the way in).
+  // A refused approval leaves the row pending, so it can still be rejected.
+  // A rejection is never refused — but see `respondFskBlind` below.
+  if (action === 'approve') {
+    if (findActiveSpaceBan(space_id, user_id)) {
+      return { status: 403, body: { error: 'space_banned', space_id } };
+    }
+    // 2945ak: a request the guardian brought passes the level downward.
+    // 3404o (Aras 3404f): the founder learns THAT the approval did not go
+    // through, never why — `fsk_zu_niedrig` (with the house level) and
+    // `join_no_guardian` told him the applicant's age. One neutral code;
+    // the app only reads ok / not ok (`respondJoinRequest`).
+    const approveFskDenial = joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
+    if (approveFskDenial || (getAccountFsk(user_id) < SELF_DETERMINATION_FSK && !hasConfirmedGuardian(user_id))) {
+      return { status: 403, body: { error: 'join_not_possible' } };
+    }
+  }
+
+  // 1220: Die Antwort bleibt LIEGEN, statt die Zeile zu löschen. Vorher
+  // stand hier ein `DELETE` — war der Antragsteller in diesem Moment
+  // offline, ging nur ein Weck-Ruf raus (379a puffert nichts mehr) und die
+  // Zusage war für immer weg. Der Rückweg über den Gründer war mit
+  // derselben Zeile zu: seine Liste kommt aus ihr, und ein Antwort-Versuch
+  // von Hand prallt an der Adressaten-Prüfung darüber ab. Jetzt holt der
+  // Antragsteller sie beim nächsten Vorbeikommen selbst ab
+  // (`GET /join-requests/mine`) und quittiert (`POST /join-request/ack`) —
+  // erst die Quittung löscht. Abgeholt heißt weg.
+  //
+  // Bedingung wie beim früheren `DELETE` inklusive `gruender_id` (1157): es
+  // gibt je (user_id, space_id) genau eine Zeile (UNIQUE), sie kann aber an
+  // einen ANDEREN Gründer adressiert sein. Ohne diese Bedingung
+  // überschriebe die Antwort eines Fremden die echte Anfrage, bevor der
+  // richtige Gründer sie je gesehen hätte.
+  //
+  // `sealed` (der für den GRÜNDER verschlüsselte Name des Anfragenden)
+  // bleibt stehen, bis die Zeile ganz verschwindet: der Gründer sieht den
+  // Eintrag weiter in seiner Liste, solange die Antwort nicht abgeholt ist,
+  // und ohne den Blob stünde dort statt des Namens nur noch eine Kennung.
+  // Kein zusätzliches Wissen für den Server — derselbe Ciphertext, der beim
+  // Anfragen schon lag, jetzt mit einer Frist darüber.
+  //
+  // Gespeichert wird sonst nur `response_sealed` (für den Antragsteller
+  // verschlüsselt) und die nackte Entscheidung; die Klartext-Felder der
+  // `join_response` bleiben reine Durchreiche (**S1**/366u).
+  //
+  // 2945t: a rejection to an applicant who is (by now) below the house's
+  // FSK floor still carries the decision, but none of the house's content:
+  // no name, description, template, sealed blob or bundle. Content marked
+  // for a higher FSK must not even be loaded by a lower-FSK account. (An
+  // approval in that state never gets here — refused above.)
+  const respondFskBlind = action === 'reject'
+    && !!joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
+  const byNode = isNodeIdForm(gruender_id) && vollmachtKnoten(space_id, gruender_id);
+  db.run(
+    `UPDATE join_requests
+        SET status = 'answered', response_action = ?, response_sealed = ?,
+            response_bundle = ?, beantwortet_am = ?, response_node_id = ?
+      WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
+    // 3510aa: a sibling's own bundle never rides under the addressee's id —
+    // the asker binds the offer to the device it asked (`learnPeerBundleOffer`
+    // with its own mark), and a foreign key there would break its session
+    // with the founder. The first sync from the sibling needs no offer.
+    [action, respondFskBlind ? null : respondSealed,
+      respondFskBlind || rowGruender !== String(gruender_id) ? null : respondBundle,
+      new Date().toISOString(), byNode ? String(gruender_id) : null, user_id, space_id, rowGruender],
+  );
+
+  // 1670: Mit der Zusage steht der Aufgenommene sofort in der Mitglieder-
+  // Liste — ohne dass das Gründer-Gerät dafür laufen muss (Begründung bei
+  // `zusageInListeEintragen`). An der Antwort ändert das nichts: sie sagt
+  // nicht, ob der Zusagende zum Haus gehört.
+  // 3510do: a node answers for the founder the row was addressed to.
+  if (action === 'approve') zusageInListeEintragen(space_id, user_id, byNode ? rowGruender : gruender_id);
+
+  // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
+  // 3510aa: the addressee's id, as in the row, also when a sibling answered.
+  const notify = JSON.stringify(respondFskBlind ? {
+    type: 'join_response', space_id, action, gruender_id: rowGruender,
+  } : {
+    type: 'join_response', space_id, action,
+    space_name: space_name ?? '', space_template: space_template ?? 'community',
+    space_description: space_description ?? '',
+    gruender_id: rowGruender, gruender_name: gruender_name ?? '',
+    ...(respondSealed ? { sealed: respondSealed } : {}),
+    // 1291: Das Bündel des Antwortenden reist mit der Antwort — und liegt in
+    // der Zeile, bis der Antragsteller quittiert (1220). Genau daran hängt,
+    // dass der Beitritt OHNE Gleichzeitigkeit trägt: war der Antragsteller
+    // beim Zusagen zu, holt er beides später zusammen ab.
+    ...(respondBundle && rowGruender === String(gruender_id) ? { gruender_bundle: joinBundleValue(respondBundle) } : {}),
+    ...(byNode ? joinResponseNodeFields(String(gruender_id)) : {}),
+  });
+  const userSockets = onlineUsers.get(user_id);
+  let delivered = false;
+  if (userSockets) {
+    for (const ws of userSockets) {
+      if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+    }
+  }
+  // 3382ag: a requester who asked as a further identity (a Haus profile,
+  // `auth_identity`) is not in `onlineUsers` — its line gets the wake-up
+  // tagged `for_identity`. Without it the profile never pulled the answer
+  // while online and the house never arrived.
+  if (sendToIdentityLines(user_id, notify) > 0) delivered = true;
+  // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Gründer
+  // beantwortet bei Bedarf erneut, sobald der Antragsteller wieder online ist.
+  if (!delivered) wakeupTargetDevices(user_id);
+
+  return { status: 200, body: { ok: true } };
+}
+
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null, viaInvite = false }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -15384,10 +15604,12 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
   // bundle and date, and the new addressee is woken below. The old addressee
   // can no longer answer it (`/join-request/respond` checks the addressee).
   // Same addressee: still ignored, a second knock must not wake him twice.
+  // 3510do: the old addressee's invite role and code go with him — the new
+  // request's own code sets them again below.
   const via = viaGuardian ? 1 : 0;
   db.run(
     `UPDATE join_requests
-        SET gruender_id = ?, sealed = ?, user_bundle = ?, erstellt_am = ?, via_guardian = ?
+        SET gruender_id = ?, sealed = ?, user_bundle = ?, erstellt_am = ?, via_guardian = ?, invite_role = NULL, via_invite = 0
       WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id <> ?`,
     [gruenderId, sealed ?? null, userBundle ?? null, now, via, userId, spaceId, gruenderId],
   );
@@ -15413,6 +15635,13 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
       `UPDATE join_requests SET user_public_key_jwk = ?, user_seal_cert = COALESCE(?, user_seal_cert)
         WHERE user_id = ? AND space_id = ? AND status = 'pending'`,
       [userKey, userSealCert ?? null, userId, spaceId],
+    );
+  }
+  // 3510do: a knock with a live code of the addressee marks the row.
+  if (viaInvite) {
+    db.run(
+      `UPDATE join_requests SET via_invite = 1 WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id = ?`,
+      [userId, spaceId, gruenderId],
     );
   }
   // 3382af: the invite's role on the pending row — a second knock with an
@@ -15447,6 +15676,21 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
 // 3382af: The role an invite code was laid for, when it is a live code of
 // exactly this house and addressee — else null (= guest). Only 'admin' is
 // carried: a member role is given in the house, not by a code.
+// 3510do: is this a live code its addressee laid for this house (any role)?
+function inviteLiveForJoin(inviteCode, spaceId, gruenderId) {
+  if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return false;
+  try {
+    const r = db.exec(
+      `SELECT 1 FROM invite_registry
+        WHERE short_code = ? AND space_id = ? AND founder_id = ? AND (expires_at IS NULL OR expires_at > ?) LIMIT 1`,
+      [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId), new Date().toISOString()],
+    );
+    return !!(r.length && r[0].values.length);
+  } catch {
+    return false;
+  }
+}
+
 function inviteRoleForJoin(inviteCode, spaceId, gruenderId) {
   if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return null;
   try {
@@ -20752,6 +20996,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         userKey: joinKey, userSealCert: joinSealCert,
         // 3382af: read before the single-use code is used up below.
         inviteRole: inviteRoleForJoin(invite_code, space_id, gruender_id),
+        viaInvite: inviteLiveForJoin(invite_code, space_id, gruender_id),
         // 3329au: marked as the guardian's consent would mark it (2945ak — the
         // founder's approval then passes a level the guardian lifted).
         ...(viaGuardianInvite ? { viaGuardian: true } : {}),
@@ -20764,6 +21009,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         user_id,
         resolveSessionToken(req.headers['x-session-token'], req)?.deviceId,
       ]);
+      // 3510do: a founder's invite with no founder device online — the house's
+      // node carries it out (`inviteJoinForNode`); a node that is away gets it
+      // at its next login.
+      handInviteJoinsToNode(String(space_id), { userIds: [String(user_id)] });
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -20851,7 +21100,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // der Gründer, der sie getroffen hat, und der für IHN verschlüsselte
       // Blob. Klartext-Namen hat der Server hier nie gesehen (**S1**/366u).
       const answered = db.exec(
-        `SELECT space_id, response_action, gruender_id, response_sealed, response_bundle, via_guardian
+        `SELECT space_id, response_action, gruender_id, response_sealed, response_bundle, via_guardian, response_node_id
            FROM join_requests
           WHERE user_id = ? AND status = 'answered' AND response_action IS NOT NULL`,
         [userId],
@@ -20867,6 +21116,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             // es käme der Beitritt an und die erste Roster-Änderung danach
             // wieder nicht — der abgeholte Weg muss dasselbe tragen wie der live.
             ...(joinBundleValue(r[4]) ? { gruender_bundle: joinBundleValue(r[4]) } : {}),
+            // 3510do: answered by the house's node — the node and its grant.
+            ...(r[6] ? joinResponseNodeFields(String(r[6])) : {}),
           }))
         : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -21095,143 +21346,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      // Adressaten-Prüfung (1157): Es muss eine offene Anfrage geben, die genau
-      // an diese `gruender_id` gerichtet war. Ohne sie gibt es nichts zu
-      // beantworten — und nichts, was der Antwortende dem Antragsteller
-      // zustellen dürfte.
-      // 3510aa: the request lies under the device it was addressed to; any
-      // device of that account answers it (Aras 3510p) — the founder's second
-      // phone with the first one off. The row keeps its addressee: the asker's
-      // app anchors the house's founder on it (`peekHeldJoinResponseFounder`).
-      const pendingAll = db.exec(
-        `SELECT via_guardian, gruender_id FROM join_requests WHERE user_id = ? AND space_id = ? AND status = 'pending'`,
-        [user_id, space_id],
-      );
-      const pendingHit = pendingAll.length
-        ? pendingAll[0].values.find(row => gruenderOderVollmacht(space_id, row[1], gruender_id))
-        : null;
-      const pendingRows = pendingHit ? [{ values: [pendingHit] }] : [];
-      const rowGruender = pendingHit ? String(pendingHit[1]) : '';
-      if (!pendingRows.length || !pendingRows[0].values.length) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_pending_request' }));
-        return;
-      }
-
-      // 2945: An approval is checked against the applicant's state of NOW, not
-      // of the day he asked — a request can lie for up to 30 days. The same
-      // three bolts as at `/join-request`: house ban, house level (entry door),
-      // and for an account under 12 a confirmed guardian (that request came over
-      // the guardian path; if the guardian is gone since, so is the way in).
-      // A refused approval leaves the row pending, so it can still be rejected.
-      // A rejection is never refused — but see `respondFskBlind` below.
-      if (action === 'approve') {
-        if (findActiveSpaceBan(space_id, user_id)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'space_banned', space_id }));
-          return;
-        }
-        // 2945ak: a request the guardian brought passes the level downward.
-        // 3404o (Aras 3404f): the founder learns THAT the approval did not go
-        // through, never why — `fsk_zu_niedrig` (with the house level) and
-        // `join_no_guardian` told him the applicant's age. One neutral code;
-        // the app only reads ok / not ok (`respondJoinRequest`).
-        const approveFskDenial = joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
-        if (approveFskDenial || (getAccountFsk(user_id) < SELF_DETERMINATION_FSK && !hasConfirmedGuardian(user_id))) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'join_not_possible' }));
-          return;
-        }
-      }
-
-      // 1220: Die Antwort bleibt LIEGEN, statt die Zeile zu löschen. Vorher
-      // stand hier ein `DELETE` — war der Antragsteller in diesem Moment
-      // offline, ging nur ein Weck-Ruf raus (379a puffert nichts mehr) und die
-      // Zusage war für immer weg. Der Rückweg über den Gründer war mit
-      // derselben Zeile zu: seine Liste kommt aus ihr, und ein Antwort-Versuch
-      // von Hand prallt an der Adressaten-Prüfung darüber ab. Jetzt holt der
-      // Antragsteller sie beim nächsten Vorbeikommen selbst ab
-      // (`GET /join-requests/mine`) und quittiert (`POST /join-request/ack`) —
-      // erst die Quittung löscht. Abgeholt heißt weg.
-      //
-      // Bedingung wie beim früheren `DELETE` inklusive `gruender_id` (1157): es
-      // gibt je (user_id, space_id) genau eine Zeile (UNIQUE), sie kann aber an
-      // einen ANDEREN Gründer adressiert sein. Ohne diese Bedingung
-      // überschriebe die Antwort eines Fremden die echte Anfrage, bevor der
-      // richtige Gründer sie je gesehen hätte.
-      //
-      // `sealed` (der für den GRÜNDER verschlüsselte Name des Anfragenden)
-      // bleibt stehen, bis die Zeile ganz verschwindet: der Gründer sieht den
-      // Eintrag weiter in seiner Liste, solange die Antwort nicht abgeholt ist,
-      // und ohne den Blob stünde dort statt des Namens nur noch eine Kennung.
-      // Kein zusätzliches Wissen für den Server — derselbe Ciphertext, der beim
-      // Anfragen schon lag, jetzt mit einer Frist darüber.
-      //
-      // Gespeichert wird sonst nur `response_sealed` (für den Antragsteller
-      // verschlüsselt) und die nackte Entscheidung; die Klartext-Felder der
-      // `join_response` bleiben reine Durchreiche (**S1**/366u).
-      //
-      // 2945t: a rejection to an applicant who is (by now) below the house's
-      // FSK floor still carries the decision, but none of the house's content:
-      // no name, description, template, sealed blob or bundle. Content marked
-      // for a higher FSK must not even be loaded by a lower-FSK account. (An
-      // approval in that state never gets here — refused above.)
-      const respondFskBlind = action === 'reject'
-        && !!joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
-      db.run(
-        `UPDATE join_requests
-            SET status = 'answered', response_action = ?, response_sealed = ?,
-                response_bundle = ?, beantwortet_am = ?
-          WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
-        // 3510aa: a sibling's own bundle never rides under the addressee's id —
-        // the asker binds the offer to the device it asked (`learnPeerBundleOffer`
-        // with its own mark), and a foreign key there would break its session
-        // with the founder. The first sync from the sibling needs no offer.
-        [action, respondFskBlind ? null : respondSealed,
-          respondFskBlind || rowGruender !== String(gruender_id) ? null : respondBundle,
-          new Date().toISOString(), user_id, space_id, rowGruender],
-      );
-
-      // 1670: Mit der Zusage steht der Aufgenommene sofort in der Mitglieder-
-      // Liste — ohne dass das Gründer-Gerät dafür laufen muss (Begründung bei
-      // `zusageInListeEintragen`). An der Antwort ändert das nichts: sie sagt
-      // nicht, ob der Zusagende zum Haus gehört.
-      if (action === 'approve') zusageInListeEintragen(space_id, user_id, gruender_id);
-
-      // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
-      // 3510aa: the addressee's id, as in the row, also when a sibling answered.
-      const notify = JSON.stringify(respondFskBlind ? {
-        type: 'join_response', space_id, action, gruender_id: rowGruender,
-      } : {
-        type: 'join_response', space_id, action,
-        space_name: space_name ?? '', space_template: space_template ?? 'community',
-        space_description: space_description ?? '',
-        gruender_id: rowGruender, gruender_name: gruender_name ?? '',
-        ...(respondSealed ? { sealed: respondSealed } : {}),
-        // 1291: Das Bündel des Antwortenden reist mit der Antwort — und liegt in
-        // der Zeile, bis der Antragsteller quittiert (1220). Genau daran hängt,
-        // dass der Beitritt OHNE Gleichzeitigkeit trägt: war der Antragsteller
-        // beim Zusagen zu, holt er beides später zusammen ab.
-        ...(respondBundle && rowGruender === String(gruender_id) ? { gruender_bundle: joinBundleValue(respondBundle) } : {}),
-      });
-      const userSockets = onlineUsers.get(user_id);
-      let delivered = false;
-      if (userSockets) {
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
-        }
-      }
-      // 3382ag: a requester who asked as a further identity (a Haus profile,
-      // `auth_identity`) is not in `onlineUsers` — its line gets the wake-up
-      // tagged `for_identity`. Without it the profile never pulled the answer
-      // while online and the house never arrived.
-      if (sendToIdentityLines(user_id, notify) > 0) delivered = true;
-      // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Gründer
-      // beantwortet bei Bedarf erneut, sobald der Antragsteller wieder online ist.
-      if (!delivered) wakeupTargetDevices(user_id);
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      const answered = answerJoinRequest({ user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, respondSealed, respondBundle });
+      res.writeHead(answered.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(answered.body));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -35557,6 +35674,18 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'node_olm',
 ]);
 
+// 3510do: the frames this server writes to a NODE on its line. A node is in
+// the house's rooms and gets their relayed traffic raw on the same line — a
+// member who relayed one of these into a house room spoke as this server to
+// the node (`space_node_revoked` deleted its keys, a forged
+// `node_join_respond_result` would have admitted someone, `node_wishes` came
+// with a `from_founder` of the sender's choosing). Never relayed, into no room.
+const NODE_LINE_SERVER_TYPES = new Set([
+  'node_auth_ok', 'node_auth_error', 'space_node_revoked', 'space_node_registered',
+  'node_sync_request', 'node_channel_acl_result', 'node_join_request', 'node_join_respond_result',
+  'node_olm', 'node_wishes', 'node_site',
+]);
+
 function refillBucket(ws, key, burst, perSecond, now) {
   const at = `${key}At`;
   if (ws[key] === undefined) { ws[key] = burst; ws[at] = now; return; }
@@ -37430,6 +37559,8 @@ wss.on('connection', (ws, req) => {
           // signatures itself, daemon/house-state.js).
           founder_id: getSpaceFounderId(node.space_id) || null,
         }));
+        // 3510do: founder invites that came while it was away.
+        handInviteJoinsToNode(String(node.space_id), { only: ws });
         // 379a: kein Puffer-Replay beim Knoten-Connect mehr — der Server hält
         // keine Raum-Pakete vor. Der Knoten bekommt ab jetzt nur den live
         // laufenden Verkehr; offline verpasste Pakete holt er über den
@@ -37537,6 +37668,37 @@ wss.on('connection', (ws, req) => {
       } catch (err) {
         console.error('[Channel-ACL-3510db] node publish error:', err.message);
         answer({ ok: false, error: 'store_failed' });
+      }
+      return;
+    }
+
+    // ── 3510do: the house's node carries out a founder's invite ─────────────
+    //
+    // `{ type:'node_join_respond', space_id, user_id }` from an authenticated
+    // node socket, after `node_join_request`: the node approves that request
+    // for the founder. Only while it holds the house's grant (`vollmachtKnoten`,
+    // read per frame) and only a row `inviteJoinForNode` hands it (a founder
+    // device's live guest code, not the guardian path) with no founder device
+    // online — every other request waits for the founder. Then the answer runs
+    // as the founder's (`answerJoinRequest`: ban, level and guardian bolts of
+    // now). Answer: `{ type:'node_join_respond_result', user_id, ok, error? }`.
+    if (msg.type === 'node_join_respond') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const userId = typeof msg.user_id === 'string' ? msg.user_id : '';
+      const answer = (o) => { try { ws.send(JSON.stringify({ type: 'node_join_respond_result', user_id: userId, ...o })); } catch {} };
+      if (!spaceId || spaceId !== nodeSession.space_id || !userId || userId.length > 200) { answer({ ok: false, error: 'bad_request' }); return; }
+      const nodeId = String(nodeSession.node_id);
+      if (!vollmachtKnoten(spaceId, nodeId)) { answer({ ok: false, error: 'no_grant' }); return; }
+      if (!inviteJoinForNode(spaceId, userId)) { answer({ ok: false, error: 'not_an_invite' }); return; }
+      if (founderDeviceOnline(spaceId)) { answer({ ok: false, error: 'founder_online' }); return; }
+      try {
+        const r = answerJoinRequest({ user_id: userId, space_id: spaceId, gruender_id: nodeId, action: 'approve', respondSealed: null, respondBundle: null });
+        answer(r.status === 200 ? { ok: true } : { ok: false, error: r.body?.error ?? 'refused' });
+      } catch (err) {
+        console.error('[Join-3510do] node answer error:', err.message);
+        answer({ ok: false, error: 'failed' });
       }
       return;
     }
@@ -38593,6 +38755,8 @@ wss.on('connection', (ws, req) => {
     // (attested where the client must rely on them); on the relay they are
     // dropped silently (S10).
     if (relayRoom.startsWith('inbox:') && RELAY_SERVER_ONLY_TYPES.has(msg.type)) return;
+    // 3510do: … nor the frames it writes to a node, into any room.
+    if (NODE_LINE_SERVER_TYPES.has(msg.type)) return;
     // 2943 (MED 8): what one line may push into ONE inbox — a few largest
     // frames in a row cut a mobile receiver's line (1013, too slow a reader).
     if (relayRoom.startsWith('inbox:') && !takeInboxRelayBytes(ws, relayRoom, rawText.length)) {
