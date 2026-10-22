@@ -1,0 +1,5 @@
+--- a/devices/adb-steps.ps1
++++ b/devices/adb-steps.ps1
+@@ -204,1 +204,1 @@
+-		'reach' {
++		'reach-gone' {

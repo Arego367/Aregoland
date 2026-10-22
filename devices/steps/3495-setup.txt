@@ -1,0 +1,14 @@
+# 3495 world, once: group {group} with A and B, made on A's phone (3495b wants
+# the group made on the PHONE). Then optionally 3495-mute.txt.
+#   adb-steps devices/steps/3495-setup.txt a=RZGL618P50X toB=<B's name at A> group=<new group name>
+# A and B must already be contacts (short code, or the test world's partners).
+on {a}
+reach Kreis|Circle
+tap Kreis|Circle
+tap Gruppe erstellen|Create group
+tap Gruppenname|Group name
+type {group}
+tap {toB}
+tap Gruppe anlegen|Create group
+wait~ {group} 30
+shot group-made

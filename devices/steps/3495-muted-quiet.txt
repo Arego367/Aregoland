@@ -1,0 +1,29 @@
+# 3495c rerun (3495r, card 4 P95): chat with B and group {group} muted on A
+# (3495-mute.txt first). A's app swiped away, screen locked; B writes A one
+# message, then one in {group}. EXPECT: no message notice on A for 90 s.
+#   adb-steps devices/steps/3495-muted-quiet.txt a=RZGL618P50X b=emulator-5554 toA=<A's name at B> group=<group>
+on {b}
+reach Menschen|People
+on {a}
+launch
+close
+lock
+logcat-start
+on {b}
+tap Menschen|People
+tap {toA}
+tap Nachricht schreiben|Write a message
+type kz{n} stumm eins
+tap Senden|Send
+reach Kreis|Circle
+tap Kreis|Circle
+tap~ {group}
+tap Nachricht schreiben|Write a message
+type kz{n} stumm zwei
+tap Senden|Send
+on {a}
+expect-none 90
+logcat-dump
+unlock
+launch
+shot after-open

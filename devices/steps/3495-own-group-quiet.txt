@@ -1,0 +1,26 @@
+# 3495b rerun (3495q) part 1: A's SECOND device ({a2}: an emulator linked to A,
+# or the Windows app driven apart) writes in {group}. A's phone, app swiped
+# away and locked, shows no notice; opened, the message stands as A's own.
+#   adb-steps devices/steps/3495-own-group-quiet.txt a=RZGL618P50X a2=emulator-5556 group=<group>
+on {a2}
+reach Kreis|Circle
+on {a}
+launch
+close
+lock
+logcat-start
+on {a2}
+tap Kreis|Circle
+tap~ {group}
+tap Nachricht schreiben|Write a message
+type kz{n} eigene
+tap Senden|Send
+on {a}
+expect-none 120
+logcat-dump
+unlock
+reach Kreis|Circle
+tap Kreis|Circle
+tap~ {group}
+wait~ kz{n} eigene 30
+shot own-message

@@ -1,0 +1,14 @@
+# 3495c / P95: A mutes the chat with B and the group {group}.
+#   adb-steps devices/steps/3495-mute.txt a=RZGL618P50X toB=<B's name at A> group=<group>
+on {a}
+reach Menschen|People
+tap Menschen|People
+tap {toB}
+tap Menü|Menu
+tap Stummschalten|Mute
+reach Kreis|Circle
+tap Kreis|Circle
+tap~ {group}
+tap Menü|Menu
+tap Stummschalten|Mute
+shot muted
