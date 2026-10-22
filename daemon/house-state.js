@@ -404,15 +404,18 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
     current,
     /**
      * 3510do: put a member the node took in on the roster — a guest, no name
-     * yet, with the Olm keys of its checked bundle. False when the node holds
+     * yet (3510eo: or the one it sealed for the node), with the Olm keys of its checked bundle. False when the node holds
      * no house or the device is in it already.
      */
-    admit({ deviceId, signalBundle, olmKeys }) {
+    admit({ deviceId, signalBundle, olmKeys, displayName = '', alId = '' }) {
       return serial(async () => {
         const local = await current();
         if (!local || !isId(deviceId) || houseIds(local).has(deviceId)) return false;
         const at = new Date(now()).toISOString();
-        const entry = { deviceId, displayName: '', role: 'guest', roles: ['guest'], joinedAt: at, updatedAt: at, ...(signalBundle ? { signalBundle } : {}) };
+        // 3510eo: an admin's decision carries the name the asker sealed for the node.
+        const name = typeof displayName === 'string' ? displayName.slice(0, MAX_NAME) : '';
+        const entry = { deviceId, displayName: name, role: 'guest', roles: ['guest'], joinedAt: at, updatedAt: at,
+          ...(typeof alId === 'string' && alId ? { alId, alIdAt: at } : {}), ...(signalBundle ? { signalBundle } : {}) };
         const next = withEntry(local, entry);
         next.removedMembers = (local.removedMembers ?? []).filter((t) => t.deviceId !== deviceId);
         next.view = { ...next.view, removedMembers: (local.view?.removedMembers ?? []).filter((t) => t?.deviceId !== deviceId) };

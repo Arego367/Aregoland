@@ -39,6 +39,11 @@ const handlers = new Map<string, NodeMessageHandler>();
 const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
   // 3510cz: the Wünsche of a node that holds the house state.
   "space-wishes": async () => (await import("@/app/lib/space-wishes")).applyNodeWishesMessage,
+  // 3510eo: the requests waiting for an admin's decision (only an admin's device gets them).
+  "join_requests": async () => {
+    const { applyNodeJoinRequests } = await import("@/app/lib/node-join");
+    return async (msg, ctx) => { applyNodeJoinRequests(msg, ctx); };
+  },
   // 3510de: folder keys of the house cloud the node hands on.
   "folder_keys_from_node": async () => {
     const { applyNodeFolderKeys } = await import("@/app/lib/node-folder-keys");

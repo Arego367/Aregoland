@@ -27,12 +27,23 @@
 //    sealed into its request for the founder (kind `join_name`) — taken once,
 //    only from that device, none where the house asks for no name.
 //
+// 3510eo (CEO 3510ei A): a request WITHOUT a live code reaches the node too
+// (`invite: false`), with the copy the asker sealed for this node (name, AL-ID,
+// `node_sealed`). The node does not decide it: it shows the open requests to
+// the house's admins and holders of `inviteMembers` over its Olm line (kind
+// `join_requests`, the whole list each time; a plain member never gets one,
+// nor the name in it). Such a device's „Annehmen"/„Ablehnen" comes back over
+// the line (kind `join_decision`), the node checks the sender's role in its
+// house state and answers for the founder naming the admin (`decided_by`); on
+// the server's yes the newcomer goes in with the name it sealed.
+//
 // A role above guest (an „Einladen als: Admin" code) needs the founder's
 // signed role grant and stays with the founder; so does a code of the
 // founder's second device (the newcomer anchors the house's founder on the
 // device it asked) and one whose issuer may not invite (any more).
 
 import { memberOlmKeys } from './member-bundle.js';
+import { openSealed } from './wishes-crypto.js';
 import { founderSideOf } from './node-mls.js';
 import { houseDevicesOf } from './node-member-line.js';
 import { findSpaceMember, memberRoleList } from './house-view.js';
@@ -55,9 +66,40 @@ export function mayInvite(state, issuerId) {
 
 export const ANSWER_WAIT_MS = 60_000;
 const MAX_PENDING = 64;
+const MAX_OPEN = 50;
 
-export function createNodeAdmission({ houseState, houseSync, send, now = () => Date.now(), log = () => {} }) {
-  const pending = new Map(); // user id → { offer, keys, at }
+export function createNodeAdmission({ houseState, houseSync, send, identity = null, nodeId = '', memberLine = null, now = () => Date.now(), log = () => {} }) {
+  const pending = new Map(); // user id → { offer, keys, at, name?, alId?, action }
+  const open = new Map(); // 3510eo: user id → { offer, keys, displayName, nameKind, alId, at } — waits for an admin
+
+  /** 3510eo: the devices that decide — admins and holders of `inviteMembers`, not the founder's side (its devices are away, or the request would not be here). */
+  function decidersOf(state) {
+    const side = new Set(founderSideOf(state));
+    return [...houseDevicesOf(state)].filter((id) => !side.has(id) && mayInvite(state, id));
+  }
+  /** 3510eo: every decider gets the whole open list (also an empty one — it clears theirs). */
+  async function pushOpen() {
+    const state = await houseState.current();
+    if (!state || !memberLine) return 0;
+    const requests = [...open.entries()].map(([userId, o]) => ({
+      user_id: userId, ...(o.displayName ? { user_name: o.displayName, name_kind: o.nameKind } : {}), ...(o.alId ? { al_id: o.alId } : {}), at: o.at,
+    }));
+    let n = 0;
+    for (const d of decidersOf(state)) if ((await memberLine.sendTo(d, { kind: 'join_requests', requests })).sent) n++;
+    return n;
+  }
+  async function checkedBundle(userId, frame) {
+    const offer = frame.user_bundle && typeof frame.user_bundle === 'object' ? frame.user_bundle : null;
+    const keys = offer ? await memberOlmKeys(userId, offer.publicKeyJwk, offer.bundle) : null;
+    return keys ? { offer: { publicKeyJwk: offer.publicKeyJwk, bundle: offer.bundle }, keys } : null;
+  }
+  function respond(state, userId, held, extra = {}) {
+    if (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value);
+    pending.set(userId, held);
+    if (send({ type: 'node_join_respond', space_id: state.spaceId, user_id: userId, ...extra })) return true;
+    pending.delete(userId);
+    return false;
+  }
 
   return {
     /** The server's `node_join_request`. Returns why it did or did not answer. */
@@ -67,24 +109,45 @@ export function createNodeAdmission({ houseState, houseSync, send, now = () => D
       const state = await houseState.current();
       if (!state || frame.space_id !== state.spaceId) return 'wrong_house';
       if (!founderSideOf(state).includes(frame.gruender_id)) return 'not_to_founder';
-      if (!mayInvite(state, typeof frame.issuer_id === 'string' && frame.issuer_id ? frame.issuer_id : frame.gruender_id)) return 'issuer_not_admin';
+      const invite = frame.invite !== false;
+      if (invite && !mayInvite(state, typeof frame.issuer_id === 'string' && frame.issuer_id ? frame.issuer_id : frame.gruender_id)) return 'issuer_not_admin';
       if (houseDevicesOf(state).has(userId)) return 'already_member';
       const t = now();
       const held = pending.get(userId);
       if (held && t - held.at < ANSWER_WAIT_MS) return 'answering';
-      const offer = frame.user_bundle && typeof frame.user_bundle === 'object' ? frame.user_bundle : null;
-      const keys = offer ? await memberOlmKeys(userId, offer.publicKeyJwk, offer.bundle) : null;
-      if (!keys) {
+      const bundle = await checkedBundle(userId, frame);
+      if (!bundle) {
         log(`[haus] Beitritt von ${userId.slice(0, 8)}… ohne gültiges Bündel — wartet auf den Gründer`);
         return 'no_bundle';
       }
-      if (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value);
-      pending.set(userId, { offer: { publicKeyJwk: offer.publicKeyJwk, bundle: offer.bundle }, keys, at: t });
-      if (!send({ type: 'node_join_respond', space_id: state.spaceId, user_id: userId })) {
-        pending.delete(userId);
-        return 'no_line';
+      if (!invite) {
+        // 3510eo: the name and AL-ID the asker sealed for this node — nobody else reads them.
+        const sealed = identity && typeof frame.node_sealed === 'string' ? await openSealed(identity.privateKeyJwk, nodeId, frame.node_sealed) : null;
+        const nameKind = sealed?.name_kind === 'fullName' ? 'fullName' : 'displayName';
+        const displayName = state.view?.joinIdentityRequirement === 'none' || typeof sealed?.displayName !== 'string' ? ''
+          : sealed.displayName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200);
+        const alId = typeof sealed?.al_id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(sealed.al_id) ? sealed.al_id : '';
+        if (!open.has(userId) && open.size >= MAX_OPEN) open.delete(open.keys().next().value);
+        open.set(userId, { ...bundle, displayName, nameKind, alId, at: new Date(t).toISOString() });
+        await pushOpen();
+        return 'shown_to_admins';
       }
-      return 'answered';
+      return respond(state, userId, { ...bundle, at: t, action: 'approve' }) ? 'answered' : 'no_line';
+    },
+
+    /** 3510eo: Olm kind `join_decision` from a device of the house — only one that may admit. */
+    async receiveDecision({ sender, message }) {
+      const decider = String(sender ?? '');
+      const userId = typeof message?.user_id === 'string' ? message.user_id : '';
+      const action = message?.action === 'reject' ? 'reject' : message?.action === 'approve' ? 'approve' : '';
+      const state = await houseState.current();
+      if (!state || !action || !open.has(userId)) return 'not_open';
+      if (!decidersOf(state).includes(decider)) {
+        log(`[haus] Entscheidung über einen Beitritt von ${decider.slice(0, 8)}… ohne das Recht — verworfen`);
+        return 'not_allowed';
+      }
+      const o = open.get(userId);
+      return respond(state, userId, { ...o, at: now(), action }, { action, decided_by: decider }) ? 'answered' : 'no_line';
     },
 
     /** The server's `node_join_respond_result`: only a taken answer puts the newcomer in. */
@@ -95,10 +158,18 @@ export function createNodeAdmission({ houseState, houseSync, send, now = () => D
       pending.delete(userId);
       if (frame.ok !== true) {
         log(`[haus] Beitritt von ${userId.slice(0, 8)}… nicht ausgeführt: ${String(frame.error ?? 'abgelehnt').slice(0, 40)}`);
+        // An answer the server no longer takes (already answered, gone) leaves the list.
+        if (frame.error === 'not_for_node' && open.delete(userId)) await pushOpen();
         return false;
       }
-      if (!(await houseState.admit({ deviceId: userId, signalBundle: held.offer, olmKeys: held.keys }))) return false;
+      const wasOpen = open.delete(userId);
+      if (held.action === 'reject') {
+        if (wasOpen) await pushOpen();
+        return true;
+      }
+      if (!(await houseState.admit({ deviceId: userId, signalBundle: held.offer, olmKeys: held.keys, displayName: held.displayName, alId: held.alId }))) return false;
       await houseSync?.sendToAll();
+      if (wasOpen) await pushOpen();
       return true;
     },
 
@@ -111,5 +182,8 @@ export function createNodeAdmission({ houseState, houseSync, send, now = () => D
       if (changed) await houseSync?.sendToAll();
       return changed;
     },
+
+    /** 3510eo: the requests waiting for an admin (for the status and the smoke test). */
+    openRequests: () => [...open.keys()],
   };
 }

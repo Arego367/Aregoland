@@ -637,11 +637,13 @@ export const EXPORT_TABELLEN = {
     gruppe: 'einladungen',
     beschreibung: 'Einladungs-Codes, die du ausgestellt hast.',
     // 3510en: the codes you laid — an admin's code names the house's founder
-    // as `founder_id` (the addressee) and you as `issuer_id`; both in.
+    // as `founder_id` (the addressee, another person's id: out) and you as
+    // `issuer_id` (in).
     wo: (ctx) => ({ sql: inListe('COALESCE(issuer_id, founder_id)', ctx.geraete), params: ctx.geraete }),
-    spalten: ['space_id', 'space_name', 'role', 'founder_id', 'founder_name',
+    spalten: ['space_id', 'space_name', 'role', 'founder_name',
       'created_at', 'last_heartbeat', 'expires_at', 'single_use', 'join_identity', 'issuer_id'],
     weggelassen: {
+      founder_id: 'An wen eine Anfrage mit dem Code geht — bei deinem eigenen Code du selbst, bei einem Code als Admin der Gründer des Hauses, also die Kennung eines anderen Menschen. Für welches Haus der Code gilt, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen, sie sagt dir also nichts, was nicht schon danebensteht.',
       // 2912ab: the code alone opens the house (`GET /invite/:code` hands out
       // house, role and the sealed names, the key comes from the code itself) —
@@ -680,14 +682,16 @@ export const EXPORT_TABELLEN = {
     // of YOUR request, like `response_action`, so in.
     // 3510do: `via_invite` — whether your request came with a live code of the
     // one you asked. A trait of YOUR request, like `via_guardian`, so in.
-    // 3510en: `invite_issuer` — who laid that code (the one who invited you).
-    // Part of how YOUR request came, so in.
+    // 3510en: `invite_issuer` — who laid that code: another person's id, like
+    // `gruender_id`, so out. 3510eo: `node_sealed` — ciphertext, like `sealed`.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
       'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian',
-      'user_public_key_jwk', 'user_seal_cert', 'invite_role', 'response_node_id', 'via_invite', 'invite_issuer'],
+      'user_public_key_jwk', 'user_seal_cert', 'invite_role', 'response_node_id', 'via_invite'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',
+      node_sealed: 'Verschlüsselte Hülle für den Knoten des Hauses — der Server kann sie nicht lesen.',
+      invite_issuer: 'Kennung des Menschen, der dir den Einladungs-Code gegeben hat — die Kennung eines anderen Menschen. Dass deine Anfrage mit einem Code kam, steht dabei.',
       response_sealed: 'Verschlüsselte Hülle mit der Antwort — der Server kann sie nicht lesen. Darin stehen Name und Beschreibung des Hauses und der Name des Gründers; das ist deren Datum, und die Entscheidung selbst steht daneben.',
       response_bundle: 'Das öffentliche Schlüssel-Bündel des Gründers — es rechnet sich auf die Kennung SEINES Geräts, ist also die Kennung eines anderen Menschen. Dass deine Anfrage beantwortet wurde und wie, steht als eigenes Feld dabei.',
     },

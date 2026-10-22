@@ -537,7 +537,8 @@ export async function maybeHeartbeat(data: {
 // ── Beitrittsanfragen ────────────────────────────────────────────────────────
 
 export interface JoinRequest {
-  id: number;
+  /** The server row's id; 3510eo: `node:<node>:<user>` for a request a node showed. */
+  id: number | string;
   user_id: string;
   user_name: string;
   space_id: string;
@@ -592,6 +593,11 @@ export interface JoinRequest {
    * code row. `null`/absent = guest. See {@link joinRequestRole}.
    */
   invite_role?: string | null;
+  /**
+   * 3510eo: a request the house's node showed this admin device (no founder
+   * device on) — answered through that node (`decideJoinViaNode`), not the server.
+   */
+  via_node?: string;
 }
 
 /** 3382af: the role a request is taken in with — admin only when its invite said so, else guest. */
@@ -639,27 +645,35 @@ function stripJoinMeta(d: { user_id: string; user_name: string; space_id: string
  * Leerer String, wenn nichts zu sealen ist oder der Schlüssel des Gründers noch
  * nicht gelernt wurde — der Gründer sieht dann nur die Kennung.
  */
+/** What a join request seals — for the founder, and since 3510eo for the house's node too. `null` = nothing to seal. */
+export function joinSealedContent(data: {
+  user_name: string;
+  name_kind?: 'none' | 'displayName' | 'fullName';
+  name_verification?: 'self' | 'eudi';
+}): Record<string, unknown> | null {
+  const kind = data.name_kind ?? 'displayName';
+  const verification = data.name_verification ?? 'self';
+  const ownAlId = loadAlId();
+  const sealName = kind !== 'none' && !!data.user_name;
+  if (!sealName && !ownAlId) return null;
+  return {
+    ...(sealName ? { displayName: data.user_name, name_kind: kind, name_verification: verification } : {}),
+    ...(ownAlId ? { al_id: ownAlId } : {}),
+  };
+}
+
 export async function buildJoinSealed(data: {
   user_name: string;
   gruender_id: string;
   name_kind?: 'none' | 'displayName' | 'fullName';
   name_verification?: 'self' | 'eudi';
 }): Promise<string> {
-  const kind = data.name_kind ?? 'displayName';
-  const verification = data.name_verification ?? 'self';
-  const ownAlId = loadAlId();
-  const sealName = kind !== 'none' && !!data.user_name;
-  if (!sealName && !ownAlId) return '';
+  const content = joinSealedContent(data);
+  if (!content) return '';
   const founderPubkey = getLearnedIdentityKey(data.gruender_id);
   if (!founderPubkey) return '';
   try {
-    return await encryptStringForRecipient(
-      data.gruender_id, founderPubkey,
-      JSON.stringify({
-        ...(sealName ? { displayName: data.user_name, name_kind: kind, name_verification: verification } : {}),
-        ...(ownAlId ? { al_id: ownAlId } : {}),
-      }),
-    );
+    return await encryptStringForRecipient(data.gruender_id, founderPubkey, JSON.stringify(content));
   } catch {
     return ''; // Sealen fehlgeschlagen → namenlos; der Gründer sieht nur die Kennung.
   }
@@ -768,12 +782,19 @@ export async function sendJoinRequest(data: {
     // 3301 (H2b): never under a profile's id — its key is a software key that
     // needs none, and the page's cert there would link the two.
     const ownSealCert = furtherIdentityOfDevice(data.user_id) ? null : getOwnSealCert();
+    // 3510eo: the same, sealed for the house's node — its admins decide while
+    // no founder device is on. Only to a node the founder asked granted.
+    const nodeContent = joinSealedContent(data);
+    const nodeSealed = nodeContent
+      ? await import('@/app/lib/node-join').then((m) => m.sealJoinForHouseNodes({ spaceId: data.space_id, founderId: data.gruender_id, myDeviceId: data.user_id, content: nodeContent })).catch(() => [])
+      : [];
     const body = JSON.stringify({
       ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
       signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
       ...(ownSealCert ? { user_seal_cert: ownSealCert } : {}),
       ...(ownBundle ? { user_bundle: ownBundle } : {}),
       ...(data.inviteCode ? { invite_code: data.inviteCode } : {}),
+      ...(nodeSealed.length ? { node_sealed: nodeSealed } : {}),
     });
     // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
     // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem

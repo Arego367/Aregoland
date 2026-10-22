@@ -1710,6 +1710,10 @@ async function initDb() {
   // node carries an admin's code out only while its house state shows the
   // issuer as an admin. Server-internal.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN invite_issuer TEXT DEFAULT NULL`); } catch {}
+  // 3510eo: the request sealed for the house's node(s) as well (name, AL-ID;
+  // JSON list of { node_id, sealed }) — the node shows it to the house's admins
+  // while no founder device is on. Ciphertext only, like `sealed`.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN node_sealed TEXT DEFAULT NULL`); } catch {}
   // 2952jl: the public people directory is gone (nobody should be findable by
   // strangers; contact sharing is the way in). Its table held real names, so it
   // is dropped on start — nothing below touches it any more.
@@ -15397,22 +15401,40 @@ function joinResponseNodeFields(nodeId) {
 // founder's second device waits — the asker anchors the house's founder on the
 // device it asked), a guest code (an admin code needs the founder's signed role grant), not over
 // the guardian path (that one the guardian's own device takes in, 3329az).
-// Returns the frame for the node, or null.
-function inviteJoinForNode(spaceId, userId) {
+// 3510eo (CEO 3510ei A): a request WITHOUT such a code goes to the node too,
+// marked `invite: false` — the node does not carry it out, it shows it to the
+// house's admins (their decision, F7) with the copy sealed for it.
+// Returns `{ frame, nodeSealed }` (frame without the sealed copy, one per node), or null.
+function joinForNode(spaceId, userId) {
   if (!db || !spaceId || !userId) return null;
   try {
     const founder = getSpaceFounderId(spaceId);
     if (!founder) return null;
     const rows = db.exec(
-      `SELECT gruender_id, invite_role, via_guardian, user_bundle, via_invite, invite_issuer FROM join_requests
+      `SELECT gruender_id, invite_role, via_guardian, user_bundle, via_invite, invite_issuer, node_sealed FROM join_requests
         WHERE user_id = ? AND space_id = ? AND status = 'pending' LIMIT 1`,
       [String(userId), String(spaceId)],
     );
     const r = rows.length ? rows[0].values[0] : null;
-    if (!r || String(r[0]) !== String(founder) || Number(r[4]) !== 1 || r[1] === 'admin' || Number(r[2]) === 1) return null;
+    if (!r || String(r[0]) !== String(founder) || r[1] === 'admin' || Number(r[2]) === 1) return null;
+    let nodeSealed = [];
+    try { nodeSealed = r[6] ? JSON.parse(String(r[6])) : []; } catch {}
+    const invite = Number(r[4]) === 1;
     // 3510en: who laid the code — the node checks that one's right (an admin) itself.
-    return { type: 'node_join_request', space_id: String(spaceId), user_id: String(userId), gruender_id: String(r[0]), issuer_id: String(r[5] || r[0]), user_bundle: joinBundleValue(r[3]) ?? null };
+    return {
+      frame: { type: 'node_join_request', space_id: String(spaceId), user_id: String(userId), gruender_id: String(r[0]), invite,
+        ...(invite ? { issuer_id: String(r[5] || r[0]) } : {}), user_bundle: joinBundleValue(r[3]) ?? null },
+      nodeSealed: Array.isArray(nodeSealed) ? nodeSealed : [],
+    };
   } catch { return null; }
+}
+
+/** 3510eo: the request's copies sealed for nodes — at most 3, each a node id and a sealed blob of the usual size. */
+function joinNodeSealedText(value) {
+  if (!Array.isArray(value)) return null;
+  const out = value.filter((x) => x && isNodeIdForm(x.node_id) && typeof x.sealed === 'string' && x.sealed && x.sealed.length <= 8192)
+    .slice(0, 3).map((x) => ({ node_id: String(x.node_id), sealed: x.sealed }));
+  return out.length ? JSON.stringify(out) : null;
 }
 
 /** 3510do: is any device of the house founder's account online now? */
@@ -15424,26 +15446,27 @@ function founderDeviceOnline(spaceId) {
   return ids.some((id) => [...(onlineUsers.get(id) ?? [])].some((ws) => ws.readyState === 1));
 }
 
-/** 3510do: hand invite requests to the house's granted node(s) online — `userIds` or every open one. Returns the copies sent. */
+/** 3510do: hand open requests to the house's granted node(s) online — `userIds` or every open one. Returns the copies sent. */
 function handInviteJoinsToNode(spaceId, { userIds = null, only = null } = {}) {
   if (!db || !spaceId || founderDeviceOnline(spaceId)) return 0;
   let ids = userIds;
   if (!ids) {
     try {
-      const rows = db.exec(`SELECT user_id FROM join_requests WHERE space_id = ? AND status = 'pending' AND via_invite = 1 LIMIT 50`, [String(spaceId)]);
+      const rows = db.exec(`SELECT user_id FROM join_requests WHERE space_id = ? AND status = 'pending' ORDER BY erstellt_am DESC LIMIT 50`, [String(spaceId)]);
       ids = rows.length ? rows[0].values.map((v) => String(v[0])) : [];
     } catch { ids = []; }
   }
   let sent = 0;
   for (const userId of ids) {
-    const frame = inviteJoinForNode(spaceId, userId);
-    if (!frame) continue;
-    const text = JSON.stringify(frame);
+    const found = joinForNode(spaceId, userId);
+    if (!found) continue;
     for (const nodeWs of only ? [only] : (nodeSocketsBySpaceId.get(String(spaceId)) ?? [])) {
       const session = wsNodeSessions.get(nodeWs);
       if (!session || session.revoked || nodeWs.readyState !== 1 || session.space_id !== String(spaceId)) continue;
       if (!vollmachtKnoten(String(spaceId), String(session.node_id))) continue;
-      try { nodeWs.send(text); sent++; } catch {}
+      // 3510eo: each node gets only the copy sealed for it.
+      const own = found.nodeSealed.find((x) => x?.node_id === String(session.node_id));
+      try { nodeWs.send(JSON.stringify({ ...found.frame, ...(own ? { node_sealed: own.sealed } : {}) })); sent++; } catch {}
     }
   }
   return sent;
@@ -15592,7 +15615,7 @@ function answerJoinRequest({ user_id, space_id, gruender_id, action, space_name,
   return { status: 200, body: { ok: true } };
 }
 
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null, viaInvite = false, inviteIssuer = null }) {
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null, viaInvite = false, inviteIssuer = null, nodeSealed = null }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -15650,6 +15673,13 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
       `UPDATE join_requests SET user_public_key_jwk = ?, user_seal_cert = COALESCE(?, user_seal_cert)
         WHERE user_id = ? AND space_id = ? AND status = 'pending'`,
       [userKey, userSealCert ?? null, userId, spaceId],
+    );
+  }
+  // 3510eo: the copy sealed for the house's node — a newer knock replaces it.
+  if (nodeSealed) {
+    db.run(
+      `UPDATE join_requests SET node_sealed = ? WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id = ?`,
+      [nodeSealed, userId, spaceId, gruenderId],
     );
   }
   // 3510do: a knock with a live code of the addressee marks the row.
@@ -20874,7 +20904,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
       const body = await readBody(req, JOIN_MAX_BODY_BYTES);
-      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_seal_cert, user_bundle, invite_code } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_seal_cert, user_bundle, invite_code, node_sealed } = JSON.parse(body);
       // 1291: das Pre-Key-Bündel des Anfragenden — opak, gedeckelt, ungeprüft.
       const joinBundle = joinBundleText(user_bundle);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
@@ -21028,6 +21058,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         inviteRole: inviteRoleForJoin(invite_code, space_id, gruender_id),
         viaInvite: inviteLiveForJoin(invite_code, space_id, gruender_id),
         inviteIssuer: inviteIssuerForJoin(invite_code, space_id, gruender_id),
+        nodeSealed: joinNodeSealedText(node_sealed),
         // 3329au: marked as the guardian's consent would mark it (2945ak — the
         // founder's approval then passes a level the guardian lifted).
         ...(viaGuardianInvite ? { viaGuardian: true } : {}),
@@ -21041,7 +21072,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         resolveSessionToken(req.headers['x-session-token'], req)?.deviceId,
       ]);
       // 3510do: a founder's invite with no founder device online — the house's
-      // node carries it out (`inviteJoinForNode`); a node that is away gets it
+      // node carries it out (`joinForNode`; 3510eo: without a code its admins decide); a node that is away gets it
       // at its next login.
       handInviteJoinsToNode(String(space_id), { userIds: [String(user_id)] });
 
@@ -23287,7 +23318,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const zeigtLast = online && darfLast;
         // 3510cn: its Olm bundle (public keys) — members open their line to it with this.
         const olmBundle = n.status === 'active' ? nodeOlmBundleOf(n.id) : null;
-        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}), ...(olmBundle ? { olm_bundle: olmBundle } : {}) };
+        // 3510eo: its founder-signed grant (public, it travels in every house
+        // sync) — someone who asks to join seals the request for the node with
+        // the key the grant names, checked against the founder it asks.
+        const grant = n.status === 'active' ? joinResponseNodeFields(n.id).node_grant : null;
+        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}), ...(olmBundle ? { olm_bundle: olmBundle } : {}), ...(grant ? { grant } : {}) };
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ nodes: enriched }));
@@ -37737,27 +37772,34 @@ wss.on('connection', (ws, req) => {
 
     // ── 3510do: the house's node carries out a founder's invite ─────────────
     //
-    // `{ type:'node_join_respond', space_id, user_id }` from an authenticated
-    // node socket, after `node_join_request`: the node approves that request
-    // for the founder. Only while it holds the house's grant (`vollmachtKnoten`,
-    // read per frame) and only a row `inviteJoinForNode` hands it (a founder
-    // device's live guest code, not the guardian path) with no founder device
-    // online — every other request waits for the founder. Then the answer runs
-    // as the founder's (`answerJoinRequest`: ban, level and guardian bolts of
-    // now). Answer: `{ type:'node_join_respond_result', user_id, ok, error? }`.
+    // `{ type:'node_join_respond', space_id, user_id, action?, decided_by? }`
+    // from an authenticated node socket, after `node_join_request`: the node
+    // answers that request for the founder. Only while it holds the house's
+    // grant (`vollmachtKnoten`, read per frame), only a row `joinForNode` hands
+    // it (addressed to the founder, not the guardian path, no admin role) and
+    // with no founder device online. A row with a live code may be approved as
+    // it is (the code is the decision); any other answer — and every rejection —
+    // names the admin who decided it (`decided_by`, 3510eo: the node checked
+    // that one's role, F7; the server knows no roles). Then the answer runs as
+    // the founder's (`answerJoinRequest`: ban, level and guardian bolts of now).
+    // Answer: `{ type:'node_join_respond_result', user_id, action, ok, error? }`.
     if (msg.type === 'node_join_respond') {
       const nodeSession = wsNodeSessions.get(ws);
       if (!nodeSession || nodeSession.revoked) return;
       const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
       const userId = typeof msg.user_id === 'string' ? msg.user_id : '';
-      const answer = (o) => { try { ws.send(JSON.stringify({ type: 'node_join_respond_result', user_id: userId, ...o })); } catch {} };
+      const action = msg.action === 'reject' ? 'reject' : 'approve';
+      const decidedBy = typeof msg.decided_by === 'string' && msg.decided_by && msg.decided_by.length <= 200 ? msg.decided_by : '';
+      const answer = (o) => { try { ws.send(JSON.stringify({ type: 'node_join_respond_result', user_id: userId, action, ...o })); } catch {} };
       if (!spaceId || spaceId !== nodeSession.space_id || !userId || userId.length > 200) { answer({ ok: false, error: 'bad_request' }); return; }
       const nodeId = String(nodeSession.node_id);
       if (!vollmachtKnoten(spaceId, nodeId)) { answer({ ok: false, error: 'no_grant' }); return; }
-      if (!inviteJoinForNode(spaceId, userId)) { answer({ ok: false, error: 'not_an_invite' }); return; }
+      const found = joinForNode(spaceId, userId);
+      if (!found) { answer({ ok: false, error: 'not_for_node' }); return; }
+      if (!decidedBy && (!found.frame.invite || action !== 'approve')) { answer({ ok: false, error: 'not_an_invite' }); return; }
       if (founderDeviceOnline(spaceId)) { answer({ ok: false, error: 'founder_online' }); return; }
       try {
-        const r = answerJoinRequest({ user_id: userId, space_id: spaceId, gruender_id: nodeId, action: 'approve', respondSealed: null, respondBundle: null });
+        const r = answerJoinRequest({ user_id: userId, space_id: spaceId, gruender_id: nodeId, action, respondSealed: null, respondBundle: null });
         answer(r.status === 200 ? { ok: true } : { ok: false, error: r.body?.error ?? 'refused' });
       } catch (err) {
         console.error('[Join-3510do] node answer error:', err.message);

@@ -54,6 +54,9 @@ export interface SpaceNode {
   // Worth nothing before `verifyNodeOlmBundle` (node-olm-bundle.ts) checked it
   // against the house grant.
   olm_bundle?: NodeOlmBundle | null;
+  // 3510eo: its founder-signed house grant as the server holds it — unchecked;
+  // a joiner takes its key only after `verifyIncomingNodeGrants` (node-join.ts).
+  grant?: unknown;
 }
 
 /** 3510j: a node's load, counts since its daemon started (server.js `nodeLoadOf`). */

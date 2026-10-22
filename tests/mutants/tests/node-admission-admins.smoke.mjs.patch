@@ -1,0 +1,11 @@
+--- a/daemon/node-admission.js
++++ b/daemon/node-admission.js
+@@ -142,7 +142,7 @@
+       const action = message?.action === 'reject' ? 'reject' : message?.action === 'approve' ? 'approve' : '';
+       const state = await houseState.current();
+       if (!state || !action || !open.has(userId)) return 'not_open';
+-      if (!decidersOf(state).includes(decider)) {
++      if (false && !decidersOf(state).includes(decider)) {
+         log(`[haus] Entscheidung über einen Beitritt von ${decider.slice(0, 8)}… ohne das Recht — verworfen`);
+         return 'not_allowed';
+       }

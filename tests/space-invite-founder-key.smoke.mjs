@@ -121,9 +121,11 @@ saveAlId("AL-1234X");
   const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8")
     .replace(/\/\/.*$/gm, "");
   // 3005ai: the founder name in it follows the new-contact rule (group-own-name-gate §14).
-  ok(/const sealedContent = inviteSealedContent\(space\.name, ownNameToNewContacts\(ownShareableNameAs\(identity\.deviceId\), identity\.deviceId\), identity\.publicKeyJwk\)/.test(src)
+  // 3510en: an admin's code seals the founder's key instead (tests/invite-admin-addressee.smoke.mjs).
+  ok(/inviteSealedContent\(space\.name, ownNameToNewContacts\(ownShareableNameAs\(identity\.deviceId\), identity\.deviceId\), identity\.publicKeyJwk\)/.test(src)
+     && /inviteSealedContent\(space\.name, '', founderKey\)/.test(src)
      && screen.includes("await issueHouseInvite(identity, space, role, expiresAt)"),
-     "5 the invite blob is built with the inviter's key");
+     "5 the invite blob is built with the inviter's key (an admin's: the founder's)");
   const lookup = src.slice(src.indexOf("export async function lookupHouseInvite"), src.indexOf("export async function sendHouseJoin"));
   const redeem = screen.slice(screen.indexOf("const redeemInviteCode = useCallback"), screen.indexOf("const joinFromCode = useCallback"));
   const learnAt = lookup.indexOf("await learnFounderKeyFromInvite(data.founderId, parsed.founderKey)");

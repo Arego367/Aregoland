@@ -231,7 +231,7 @@ async function main() {
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
   // 3510do: … and carries out a founder's invite when no founder device is on.
   const admission = houseSync
-    ? createNodeAdmission({ houseState, houseSync, send: (f) => wsClientRef?.send(f) ?? false, log })
+    ? createNodeAdmission({ houseState, houseSync, send: (f) => wsClientRef?.send(f) ?? false, identity, nodeId: pairing.node_id, memberLine, log })
     : null;
   // 3510de: … and the house cloud's folder keys for members who ask.
   const folderKeys = memberLine
@@ -265,6 +265,7 @@ async function main() {
       folder_keys: (x) => folderKeys?.receive(x),
       folder_key_request: (x) => folderKeys?.answer(x),
       join_name: (x) => admission?.receiveName(x),
+      join_decision: (x) => admission?.receiveDecision(x),
     } : {},
     nodeMls,
     houseLists,

@@ -92,6 +92,7 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
+import { decideJoinViaNode, nodeJoinRequestsFor, NODE_JOIN_REQUESTS_EVENT } from "@/app/lib/node-join";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
@@ -3610,6 +3611,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (joinRequestsReloadRef.current === lesen) joinRequestsReloadRef.current = null;
     };
   }, [activeTab, selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
+
+  // 3510eo (CEO 3510ei A): on an admin's device the house's node shows the
+  // requests waiting while no founder device is on (node-join.ts) — in the same
+  // list the founder sees his; the founder's own device reads the server above.
+  useEffect(() => {
+    if (!selectedSpace || !identity || isFounderDevice(selectedSpace, identity)) return;
+    const spaceId = selectedSpace.id;
+    const take = () => setJoinRequests((prev) => [
+      ...prev.filter((r) => !(r.via_node && r.space_id === spaceId) || r.status === "answered"),
+      ...nodeJoinRequestsFor(spaceId).filter((n) => !prev.some((r) => r.id === n.id && r.status === "answered")),
+    ]);
+    take();
+    window.addEventListener(NODE_JOIN_REQUESTS_EVENT, take);
+    return () => window.removeEventListener(NODE_JOIN_REQUESTS_EVENT, take);
+  }, [selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
 
   const loadDiscoverSpaces = useCallback(async () => {
     const seq = ++discoverRequestSeq.current;
@@ -13294,6 +13310,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onClick={async () => {
                                   if (!identity) return;
                                   setJoinRespondErrorId(null);
+                                  // 3510eo: a request the node showed — the decision goes to the node,
+                                  // which carries it out and sends every member the house.
+                                  if (req.via_node) {
+                                    if (!(await decideJoinViaNode(req, 'approve', identity.deviceId))) { setJoinRespondErrorId(req.id); return; }
+                                    setJoinRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'answered', response_action: 'approve' as const } : r));
+                                    return;
+                                  }
                                   const ok = await respondJoinRequest({
                                     user_id: req.user_id,
                                     space_id: req.space_id,
@@ -13416,6 +13439,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onClick={async () => {
                                   if (!identity) return;
                                   setJoinRespondErrorId(null);
+                                  if (req.via_node) {
+                                    if (!(await decideJoinViaNode(req, 'reject', identity.deviceId))) { setJoinRespondErrorId(req.id); return; }
+                                    setJoinRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'answered', response_action: 'reject' as const } : r));
+                                    return;
+                                  }
                                   const ok = await respondJoinRequest({
                                     user_id: req.user_id,
                                     space_id: req.space_id,

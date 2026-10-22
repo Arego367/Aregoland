@@ -27,6 +27,9 @@
 //      GET /join-requests/mine); no code, an admin code, a founder online →
 //      not to the node and its answer refused; a frame the server writes to a
 //      node, relayed into a house room by a member, never reaches the node
+//   3h. (3510eo) a request without a code reaches the node too (`invite:
+//      false`, with the copy sealed for it); its answer needs the admin who
+//      decided — a rejection too; the node list carries the node's grant
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -81,7 +84,8 @@ const fremd = await makeIdentity();
 const neu = await makeIdentity();
 const neu2 = await makeIdentity();
 const neu3 = await makeIdentity();
-const alle = [gruender, mitglied, fremd, neu, neu2, neu3];
+const neu4 = await makeIdentity();
+const alle = [gruender, mitglied, fremd, neu, neu2, neu3, neu4];
 
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
@@ -381,10 +385,10 @@ try {
       signature: await sign(gruender.priv, `invite-create|${HAUS}|${gruender.id}|${ts}`) }) });
     return (await res.json()).code;
   };
-  const anfragen = async (who, code) => {
+  const anfragen = async (who, code, extra = {}) => {
     const ts = Date.now();
     return fetch(`${BASE}/join-request`, { method: 'POST', headers: JSON_H, body: JSON.stringify({
-      user_id: who.id, space_id: HAUS, gruender_id: gruender.id, timestamp: ts, user_public_key_jwk: who.jwk,
+      user_id: who.id, space_id: HAUS, gruender_id: gruender.id, timestamp: ts, user_public_key_jwk: who.jwk, ...extra,
       user_bundle: { publicKeyJwk: who.jwk, bundle: { v: 1, deviceId: who.id } }, ...(code ? { invite_code: code } : {}),
       signature: await sign(who.priv, `join-request|${who.id}|${HAUS}|${gruender.id}|${ts}`) }) });
   };
@@ -408,20 +412,26 @@ try {
     const w = (mine.responses ?? []).find((x) => x.space_id === HAUS);
     expect(w?.action === 'approve' && w.node_id === K.node.id && w.node_grant?.active === true, 'GET /join-requests/mine carries the node and its grant');
   }
-  const vorherAsks = joinAsks.length;
   await mitgliedLeitung(neu2);
-  expect((await anfragen(neu2, null)).status === 200, 'setup: a request without a code');
-  await pause(400);
-  expect(joinAsks.length === vorherAsks, 'without a code → not to the node');
+  expect((await anfragen(neu2, null, { node_sealed: [{ node_id: K.node.id, sealed: 'Tk9ERS1DT1BZ' }] })).status === 200, 'setup: a request without a code, a copy sealed for the node');
+  expect(await until(() => joinAsks.some((m) => m.user_id === neu2.id), 3000)
+    && joinAsks.find((m) => m.user_id === neu2.id).invite === false && joinAsks.find((m) => m.user_id === neu2.id).node_sealed === 'Tk9ERS1DT1BZ',
+    '3h without a code → to the node too, marked for its admins, with its sealed copy');
   wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu2.id });
-  expect((await result(neu2.id))?.error === 'not_an_invite', '… and the node\'s answer to it is refused');
+  expect((await result(neu2.id))?.error === 'not_an_invite', '3h … the node\'s answer without the admin who decided is refused');
   joinResults.length = 0;
+  wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu2.id, action: 'reject', decided_by: mitglied.id });
+  const abgelehnt = await result(neu2.id);
+  expect(abgelehnt?.ok === true && abgelehnt.action === 'reject', '3h … with the deciding admin a rejection is taken');
+  expect((await knotenListe(mitglied)).find((n) => n.id === K.node.id)?.grant?.node_id === K.node.id, '3h the node list carries the node\'s grant');
+  joinResults.length = 0;
+  const vorherAsks = joinAsks.length;
   const adminCode = await einladen('admin');
   expect((await anfragen(neu2, adminCode)).status === 200, 'setup: the same with an admin code');
   await pause(400);
   expect(joinAsks.length === vorherAsks, 'an admin code → not to the node (the role needs the founder\'s grant)');
   wsClient.send({ type: 'node_join_respond', space_id: HAUS, user_id: neu2.id });
-  expect((await result(neu2.id))?.error === 'not_an_invite', '… its answer refused too');
+  expect((await result(neu2.id))?.error === 'not_for_node', '… its answer refused too');
 
   const back = await mitgliedLeitung(gruender); // the founder is back
   joinResults.length = 0;
