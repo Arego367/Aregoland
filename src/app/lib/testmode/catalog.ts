@@ -470,6 +470,8 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
           // 3592: whose side kept the call back, for the red's error.
           const waits: AnnounceWaits = { partnerBusy: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0 };
+          // 3595: once busy here as a callee, this device holds its place in its own line (`waiting`).
+          let placed = false;
           for (;;) {
             // 3483bt: nor while a call still runs here (a partner's, being talked or hung up).
             // 3489: nor while the app is in the background — no microphone there on iOS.
@@ -483,12 +485,14 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               // Took the partner's call meanwhile (it announced to us first): ours waits.
               if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
               if (hasReceipt(p.deviceId, busyNonce(nonce))) waits.partnerBusy++;
-              else waits.armedHere++;
-              setOwnCall(null);
+              else { waits.armedHere++; placed = true; }
+              setOwnCall(placed ? 'waiting' : null, p.deviceId);
             } else {
               if (armed) waits.armedHere++;
               if (inCall) waits.inCallHere++;
               if (hidden) waits.hiddenHere++;
+              if (armed || inCall) placed = true;
+              setOwnCall(placed ? 'waiting' : null, p.deviceId);
             }
             if (Date.now() > giveUp) throw new Error(announceGaveUpText(p.role, Math.round(CALL_BUSY_WAIT_MS / 60_000), waits));
             await pause(15_000 + Math.random() * 30_000, ctx.signal);

@@ -47,6 +47,14 @@ ok(aBusy && !bBusy, 'both announcing to each other → the lower id says busy an
 ok(ask({ own: 'announcing', target: 'other', myId: 'z' }), 'waiting for another partner’s answer → busy, whatever the ids');
 // 3483au: between two tries a device is no longer „announcing“, so a ring of devices asking each other does not lock up.
 ok(!ask({ own: null, target: null }), 'waiting to ask again → takes the call [core]');
+// 3595: kind, everyone's callee, was armed by one caller after another and never got its own call through.
+ok(ask({ own: 'waiting', target: 'other', ownSince: now - 10_000 }), 'waiting for its own turn after being busy here → turns a new caller away [core]');
+ok(!ask({ own: 'waiting', target: 'other', ownSince: now - 10_000, waiting: [['x', { since: now - 60_000, last: now - 5_000 }]] }),
+  'a caller that waited longer than this device itself → still gets its turn first [core]');
+ok(ask({ own: 'waiting', target: 'other', ownSince: now - 60_000, waiting: [['x', { since: now - 10_000, last: now - 5_000 }]] }),
+  'this device waited longer than the caller → the caller waits behind it [core]');
+ok(callBusy({ own: 'waiting', target: 'b', myId: 'a', from: 'b', armed: [], now }) !== callBusy({ own: 'waiting', target: 'a', myId: 'b', from: 'a', armed: [], now }),
+  'two waiting for each other → exactly one takes the other\'s call');
 // 3489: in the background (iOS holds getUserMedia there) a test call is neither taken nor started.
 ok(ask({ hidden: true }), 'page in the background → busy, the caller asks again later [core]');
 ok(!ask({ hidden: false }), 'page in front → takes the call');

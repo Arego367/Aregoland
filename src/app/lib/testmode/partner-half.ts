@@ -146,7 +146,7 @@ export async function leaveStrayChat(
   calls: { openChat(): string | null; inCall(): boolean; leave(): void } = getTestBridge().calls,
   ids?: Set<string>,
 ): Promise<boolean> {
-  if (serving || ownCall || calls.inCall()) return false;
+  if (serving || holdsChat(ownCall) || calls.inCall()) return false;
   const open = calls.openChat();
   if (!open) return false;
   if (!(ids ?? await partnerIds()).has(open)) return false;
@@ -232,17 +232,35 @@ export function hangUpWhenTalked(
  * other at the same moment: each side's partner half took the other's call
  * while its own was ringing, and both went red.
  */
-export type OwnCall = 'announcing' | 'calling' | null;
+export type OwnCall = 'announcing' | 'calling' | 'waiting' | null;
 let ownCall: OwnCall = null;
 let ownTarget: string | null = null;
+/** 3595: since when this device waits for its own turn — its place in its own line. */
+let ownSince: number | null = null;
 /**
  * `announcing` only while the device waits for its partner's answer — not
  * while it waits to ask again, or devices asking each other in a ring would
  * all stay busy until each gave up.
+ * 3595: `waiting` — it waits to ask again because it was busy HERE (another
+ * partner's call due or running). Every role calls the same first contact
+ * (kind); the line of 3594 only orders its callers, so kind, as a caller
+ * itself, was armed by one of them after another and never got its own call
+ * through. Its own wish now sits on the same line, by when it first waited:
+ * callers waiting longer still go first, newer ones wait behind it. A device
+ * that only met a busy partner takes no place, so no ring forms. The place
+ * holds through its own tries (`announcing`) and ends with its call or its
+ * giving up.
  */
-export function setOwnCall(phase: OwnCall, target: string | null = null): void {
+export function setOwnCall(phase: OwnCall, target: string | null = null, now = Date.now()): void {
   ownCall = phase;
   ownTarget = phase ? target : null;
+  if (phase === 'waiting') ownSince ??= now;
+  else if (phase !== 'announcing') ownSince = null;
+}
+
+/** Does this device's own call hold the chat with its target (a `waiting` place does not)? */
+function holdsChat(own: OwnCall): boolean {
+  return own === 'announcing' || own === 'calling';
 }
 
 /** Is another partner's call announced to this device and still due? */
@@ -270,8 +288,8 @@ export function servingPartnerCall(): boolean {
  * Must the announcement of `from` be answered „busy“? Yes while the page is
  * in the background (3489), while a partner's call taken here still runs (3489),
  * while this device calls, while another partner's call is due here, while a partner answered busy before
- * still waits its turn (3594), and while it waits for the
- * answer to its own announcement — except when that went to `from` itself:
+ * still waits its turn (3594), while this device itself waits its turn and came first (3595), and while it
+ * waits for the answer to its own announcement — except when that went to `from` itself:
  * both announced at once, then the lower device id calls first and the other
  * takes the call.
  */
@@ -287,13 +305,16 @@ export function callBusy(o: {
   serving?: boolean;
   /** 3594: partners answered busy before; one waiting longer than `from` goes first. */
   waiting?: Iterable<[string, Waiting]>;
+  /** 3595: since when this device waits for its own turn (`own: 'waiting'`). */
+  ownSince?: number | null;
 }): boolean {
   if (o.hidden || o.serving || o.own === 'calling') return true;
   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
   const list = [...(o.waiting ?? [])];
   const mine = list.find(([peer]) => peer === o.from)?.[1].since ?? o.now;
   for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine) return true;
-  if (o.own !== 'announcing') return false;
+  if (o.own === 'waiting' && o.target !== o.from) return (o.ownSince ?? o.now) <= mine;
+  if (o.own !== 'announcing' && o.own !== 'waiting') return false;
   return o.target !== o.from || o.myId < o.from;
 }
 
@@ -364,11 +385,11 @@ async function answerTexts(): Promise<void> {
       }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving, waiting: waitingCallers })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving, waiting: waitingCallers, ownSince })) {
           noteWaiting(waitingCallers, peer, Date.now());
           noteCall(`Ankündigung von ${short(peer)}: besetzt`, Date.now(), peer);
           // Its next try must ring on the banner too — unless our own call to it holds that chat.
-          if (!(ownCall && ownTarget === peer)) leaveChatWith(peer);
+          if (!(holdsChat(ownCall) && ownTarget === peer)) leaveChatWith(peer);
           await sendText(peer, receiptText(busyNonce(t.nonce))).catch(() => retryLater(t.nonce));
           continue;
         }
