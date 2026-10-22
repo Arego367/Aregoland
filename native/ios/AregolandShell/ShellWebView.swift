@@ -103,7 +103,8 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
             decisionHandler(.allow)
             return
         }
-        if let url, ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
+        // 3304q: `openid4vp` hands the EU-wallet request to the wallet app.
+        if let url, ["https", "http", "mailto", "tel", "openid4vp"].contains(url.scheme ?? "") {
             #if os(iOS)
             UIApplication.shared.open(url)
             #else

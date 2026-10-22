@@ -180,7 +180,7 @@ import {
 } from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
 import { createLinkListsProxy } from './link-lists-proxy.js';
-import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM, fskForAge } from './eudi-sandbox.js';
+import { createEudiSandboxVerifier, SANDBOX_ACCESS_CERT_PEM, SANDBOX_REGISTRATION_CERT_JWT, fskForAge } from './eudi-sandbox.js';
 import {
   ensureVaultTable, findVaultDevice, findVaultEudiHash, listVaultDevices, addVaultDevice,
   removeVaultDevice, removeAllVaultDevices, vaultPeerIds, VAULT_ROOM_PREFIX,
@@ -17545,6 +17545,7 @@ const EUDI_SANDBOX_TEST_WORLD = process.env.AREGOLAND_EUDI_SANDBOX_TEST_CERT
   ? (ACCOUNT_FSK_ENV_OVERRIDE_ALLOWED
     ? {
       cert: process.env.AREGOLAND_EUDI_SANDBOX_TEST_CERT,
+      registration: process.env.AREGOLAND_EUDI_SANDBOX_TEST_REGISTRATION ?? '',
       trustListUrl: process.env.AREGOLAND_EUDI_SANDBOX_TEST_TRUST_LIST_URL,
       signer: process.env.AREGOLAND_EUDI_SANDBOX_TEST_TRUST_LIST_SIGNER,
     }
@@ -17555,6 +17556,7 @@ const eudiSandbox = createEudiSandboxVerifier({
   // shells load and trust only it); the wallet is sent there too.
   publicOrigin: process.env.AREGOLAND_EUDI_SANDBOX_ORIGIN || 'https://dev.aregoland.eu',
   accessCertPem: EUDI_SANDBOX_TEST_WORLD?.cert ?? SANDBOX_ACCESS_CERT_PEM,
+  registrationCertJwt: EUDI_SANDBOX_TEST_WORLD ? EUDI_SANDBOX_TEST_WORLD.registration : SANDBOX_REGISTRATION_CERT_JWT,
   trustListUrl: EUDI_SANDBOX_TEST_WORLD?.trustListUrl,
   trustListSignerSha256: EUDI_SANDBOX_TEST_WORLD?.signer,
   loadKey: () => {
@@ -30370,7 +30372,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       res.end(JSON.stringify(body));
     };
     if (req.method === 'GET' && path === '/eudi/sandbox/info') {
-      json(200, { enabled: EUDI_SANDBOX_ENABLED, ready: EUDI_SANDBOX_ENABLED && eudiSandbox.info().ready });
+      const sandboxInfo = eudiSandbox.info();
+      json(200, {
+        enabled: EUDI_SANDBOX_ENABLED,
+        ready: EUDI_SANDBOX_ENABLED && sandboxInfo.ready,
+        // 3304q: whether the registration certificate goes along (verifier_info).
+        registration: EUDI_SANDBOX_ENABLED && sandboxInfo.registration,
+      });
       return;
     }
     if (!EUDI_SANDBOX_ENABLED) { json(404, { error: 'eudi_sandbox_off' }); return; }
@@ -30403,7 +30411,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const known = db && db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [device_id]);
         if (!known || !known.length || !known[0].values.length) { json(404, { error: 'account_not_found' }); return; }
         const started = eudiSandbox.start(device_id);
-        if (started.error) { json(started.error === 'no_access_certificate' ? 503 : 429, { error: started.error }); return; }
+        if (started.error) {
+          console.log(`[eudi-sandbox] start refused: ${started.error}`);
+          json(started.error === 'no_access_certificate' ? 503 : 429, { error: started.error });
+          return;
+        }
+        // 3304q: one line per step of a round trip, named by the first 6
+        // characters of its id — no device, no account, nothing of the PID.
+        console.log(`[eudi-sandbox] started tx=${started.transaction_id.slice(0, 6)}`);
         json(200, started);
       } catch {
         json(400, { error: 'bad_request' });
@@ -30413,6 +30428,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const m = path.match(/^\/eudi\/sandbox\/(request|response|status)\/([A-Za-z0-9_-]{16,40})$/);
     if (m && req.method === 'GET' && m[1] === 'request') {
       const jar = eudiSandbox.requestObject(m[2]);
+      const ua = String(req.headers['user-agent'] || '-').replace(/[^\x20-\x7e]/g, '').slice(0, 120);
+      console.log(`[eudi-sandbox] request fetched tx=${m[2].slice(0, 6)} ${jar ? 'served' : 'unknown/closed'} ua=${ua}`);
       if (!jar) { json(404, { error: 'transaction_unknown' }); return; }
       res.writeHead(200, { 'Content-Type': 'application/oauth-authz-req+jwt', 'Cache-Control': 'no-store' });
       res.end(jar);
@@ -30421,7 +30438,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     if (m && req.method === 'POST' && m[1] === 'response') {
       let body;
       try { body = await readBody(req, 256 * 1024); } catch { json(413, { error: 'too_large' }); return; }
-      const out = await eudiSandbox.response(m[2], new URLSearchParams(body));
+      const form = new URLSearchParams(body);
+      const out = await eudiSandbox.response(m[2], form);
+      const st = eudiSandbox.status(m[2]);
+      // The wallet's own error (`error`, `error_description`) when it refused — a protocol word, no person.
+      const walletError = form.get('error') ? ` wallet_error=${String(form.get('error')).slice(0, 40)} ${String(form.get('error_description') || '').replace(/[^\x20-\x7e]/g, '').slice(0, 160)}` : '';
+      console.log(`[eudi-sandbox] response tx=${m[2].slice(0, 6)} -> ${out.status} ${st?.state ?? '-'}${st?.reason ? ` reason=${st.reason}` : ''}${walletError}`);
       json(out.status, out.status === 200 ? {} : { error: out.error });
       return;
     }

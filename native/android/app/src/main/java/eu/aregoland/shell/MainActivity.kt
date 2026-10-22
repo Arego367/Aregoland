@@ -277,7 +277,10 @@ class MainActivity : Activity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             if (isOwnPage(url.scheme, url.host, url.port)) return false
-            if (url.scheme == "https" || url.scheme == "http" || url.scheme == "mailto" || url.scheme == "tel") {
+            // 3304q: `openid4vp` hands the EU-wallet request to the wallet app
+            // (FSK page, „Wallet auf diesem Gerät öffnen"); swallowed before.
+            if (url.scheme == "https" || url.scheme == "http" || url.scheme == "mailto" || url.scheme == "tel" ||
+                url.scheme == "openid4vp") {
                 openOutside(url)
             }
             return true

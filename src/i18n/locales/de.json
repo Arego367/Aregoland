@@ -4041,7 +4041,7 @@
     "eudiWalletTitle": "Alter mit EU-Wallet bestätigen",
     "eudiWalletSandboxNote": "Testumgebung des Bundes – geht nur mit der Sandbox-Wallet und Testdaten. Die Wallet sagt nur, ob du mindestens 12, 14, 16, 18 oder 21 bist. Gespeichert werden allein dieses Alter und deine Stufe.",
     "eudiWalletStart": "Mit EU-Wallet bestätigen",
-    "eudiWalletScanHint": "Scanne den Code mit der Wallet auf deinem Handy.",
+    "eudiWalletScanHint": "Ist die Wallet auf einem anderen Gerät? Dann scanne diesen Code damit.",
     "eudiWalletQrLabel": "Code für die EU-Wallet",
     "eudiWalletOpenHere": "Wallet auf diesem Gerät öffnen",
     "eudiWalletWaiting": "Warte auf die Wallet …",

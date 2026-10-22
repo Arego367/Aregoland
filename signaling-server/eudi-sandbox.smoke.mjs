@@ -20,6 +20,9 @@
 //  10. A trust list signed by another key     → refused (pinned signer).
 //  11. An expired round trip                  → refused.
 //  12. Without an access certificate the round trip does not start.
+//  13. 3304q: `iss` = client_id; the registration certificate rides in
+//      `verifier_info` {format: registration_cert, data: <jwt>}, and only a
+//      JWT-shaped value is sent.
 //
 // Run: node signaling-server/eudi-sandbox.smoke.mjs
 
@@ -82,6 +85,8 @@ try {
   const asked = first.p.dcql_query.credentials.flatMap((c) => c.claims.map((cl) => cl.path.join('.')));
   assertEq(JSON.stringify(asked), JSON.stringify(['age_equal_or_over.12', 'age_equal_or_over.14', 'age_equal_or_over.16', 'age_equal_or_over.18', 'age_equal_or_over.21']), '1 asks for the five age flags and nothing else');
   assertEq(first.p.dcql_query.credentials.length, 1, '1 one credential only');
+  assertEq(first.p.iss, expectedClientId, '13 iss is the client id');
+  assertEq('verifier_info' in first.p, false, '13 no registration certificate given → no verifier_info');
 
   // ── 2) / 3) The proof and the one answer ─────────────────────────────────
   assertEq(first.r1.status, 200, '2 correct presentation accepted');
@@ -151,6 +156,15 @@ try {
   assertEq(bare.start('dev-E').error, 'no_access_certificate', '12 without certificate: start refused');
   const foreign = createEudiSandboxVerifier({ publicOrigin: 'https://dev.example', accessCertPem: accessCert.toString(), loadKey: () => ec(), fetchText: async () => '', applyLevel: () => ({}) });
   assertEq(foreign.info().ready, false, '12 a certificate over another key: not ready');
+
+  // ── 13) verifier_info ────────────────────────────────────────────────────
+  const regJwt = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJBcmVnb2xhbmQifQ.c2lnbmF0dXJl';
+  const withReg = createEudiSandboxVerifier({ publicOrigin: 'https://dev.example', accessCertPem: accessCert.toString(), registrationCertJwt: regJwt, loadKey: () => verifierKey, fetchText: async () => '', applyLevel: () => ({}) });
+  assertEq(withReg.info().registration, true, '13 info says the registration certificate is in');
+  const rp = JSON.parse(Buffer.from(withReg.requestObject(withReg.start('dev-R').transaction_id).split('.')[1], 'base64url'));
+  assertEq(JSON.stringify(rp.verifier_info), JSON.stringify({ format: 'registration_cert', data: regJwt }), '13 verifier_info carries it');
+  const badReg = createEudiSandboxVerifier({ publicOrigin: 'https://dev.example', accessCertPem: accessCert.toString(), registrationCertJwt: 'not a jwt', loadKey: () => verifierKey, fetchText: async () => '', applyLevel: () => ({}) });
+  assertEq(badReg.info().registration, false, '13 a value that is no JWT is not sent');
 } catch (e) {
   console.error('FAIL (exception):', e);
   failed = true;

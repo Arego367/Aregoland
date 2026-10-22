@@ -82,6 +82,18 @@ p9KM9Q==
 -----END CERTIFICATE-----`;
 
 /**
+ * 3304q: the REGISTRATION certificate (a JWT the registrar signs) for the
+ * registration „Aregoland age check" — PID `urn:eudi:pid:de:1`, the five age
+ * flags. It goes into every request as `verifier_info`; the first real try
+ * (22.10.2026) ended in the wallet's „Invalid request", and the sandbox's own
+ * checker ERICA refuses a PID request without it (and without `iss`). Public
+ * like the access certificate — it is shown to every wallet — so it lives
+ * here, in git. Empty until Aras has downloaded it from the registrar; while
+ * empty, `info` says `registration: false` and the request goes out without it.
+ */
+export const SANDBOX_REGISTRATION_CERT_JWT = ``;
+
+/**
  * Our five questions (3304i, Aras 20.10.2026: 14 and 21 beside 12/16/18 —
  * exactly what the sandbox registration of „Aregoland" names). The answer is an
  * AGE; the FSK step follows from it (`fskForAge`). 6 and 65 are not asked.
@@ -407,6 +419,7 @@ export function readStatusList(token, uri, anchors, nowMs) {
  * @param {object} o
  * @param {() => {privateKey, publicKey}} o.loadKey   the verifier key (server_keys)
  * @param {string} o.accessCertPem                    the registrar's certificate, or ''
+ * @param {string} [o.registrationCertJwt]            the registrar's registration certificate (JWT), or ''
  * @param {string} o.publicOrigin                     e.g. https://dev.aregoland.de
  * @param {(url: string, accept: string) => Promise<string>} o.fetchText
  * @param {(deviceId: string, age: number) => {raised: boolean, level: number}} o.applyLevel   age 12/14/16/18/21 → FSK step written
@@ -421,6 +434,17 @@ export function createEudiSandboxVerifier(o) {
   const statusCache = new Map();
   let keyPair = null;
   let access = null;
+  // 3304q: relayed as it is (the wallet checks the registrar's signature);
+  // here only its shape, so a pasted fragment does not go out as a request.
+  const registrationCert = (() => {
+    const jwt = String(o.registrationCertJwt || '').trim();
+    if (!jwt) return null;
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt)) {
+      console.error('[eudi-sandbox] registration certificate is not a JWT — sent without it');
+      return null;
+    }
+    return jwt;
+  })();
 
   function accessCert() {
     if (access !== null) return access;
@@ -477,7 +501,7 @@ export function createEudiSandboxVerifier(o) {
   return {
     /** What the app needs to decide whether to offer the round trip. */
     info() {
-      return { ready: !!accessCert() };
+      return { ready: !!accessCert(), registration: !!registrationCert };
     },
 
     csr(organisation) {
@@ -518,6 +542,9 @@ export function createEudiSandboxVerifier(o) {
       const payload = {
         response_type: 'vp_token',
         client_id: acc.clientId,
+        // 3304q: the verifier names itself — the same value as client_id (ERICA,
+        // „PID Presentation requires iss claim"; the guide's checklist).
+        iss: acc.clientId,
         response_uri: `${o.publicOrigin}/eudi/sandbox/response/${id}`,
         response_mode: 'direct_post.jwt',
         nonce: tx.nonce,
@@ -534,10 +561,14 @@ export function createEudiSandboxVerifier(o) {
           }],
         },
         client_metadata: {
-          jwks: { keys: [{ ...tx.ephemeralJwk, use: 'enc', alg: 'ECDH-ES', kid: tx.kid }] },
+          // 3304q: exactly the key form of the guide's example (no `use`).
+          jwks: { keys: [{ ...tx.ephemeralJwk, alg: 'ECDH-ES', kid: tx.kid }] },
           vp_formats_supported: { 'dc+sd-jwt': { 'sd-jwt_alg_values': ['ES256'], 'kb-jwt_alg_values': ['ES256'] } },
           encrypted_response_enc_values_supported: ['A128GCM'],
         },
+        // 3304q: the registration certificate tells the wallet who asks, why,
+        // and that these five flags are what was registered.
+        ...(registrationCert ? { verifier_info: { format: 'registration_cert', data: registrationCert } } : {}),
       };
       const header = { alg: 'ES256', typ: 'oauth-authz-req+jwt', x5c: [acc.der.toString('base64')] };
       return signEs256(header, payload, verifierKey().privateKey);

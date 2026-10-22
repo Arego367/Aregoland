@@ -110,16 +110,18 @@ export default function EudiWalletCard({ t, isOpen, onToggle }: EudiWalletCardPr
 
         {phase.kind === "waiting" && (
           <div className="space-y-3">
-            <p className="text-sm text-fg-muted text-center">{t("settings.eudiWalletScanHint")}</p>
-            <QrCodeTile value={phase.walletUrl} ariaLabel={t("settings.eudiWalletQrLabel")} className="mx-auto" />
+            {/* 3304q: the wallet on THIS phone is the usual case — the button
+                comes first; the code is for a wallet on another device. */}
             <Button
-              variant="secondary"
               block
               aria-label={t("settings.eudiWalletOpenHere")}
               onClick={() => { window.location.href = phase.walletUrl; }}
             >
+              <Wallet size={18} aria-hidden="true" />
               {t("settings.eudiWalletOpenHere")}
             </Button>
+            <p className="text-sm text-fg-muted text-center">{t("settings.eudiWalletScanHint")}</p>
+            <QrCodeTile value={phase.walletUrl} ariaLabel={t("settings.eudiWalletQrLabel")} className="mx-auto" />
             <p className="text-xs text-fg-muted text-center">{t("settings.eudiWalletWaiting")}</p>
           </div>
         )}
