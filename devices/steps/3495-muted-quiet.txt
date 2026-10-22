@@ -11,7 +11,13 @@ lock
 logcat-start
 on {b}
 tap Menschen|People
-tap {toA}
+# the list shows only who had activity - find {toA} by the search (3495ay)
+tap-end @ Menschen|People
+tap Suchen|Search
+tap-field *
+type {toA}
+back
+tap~ {toA}
 tap-field *
 type kz{n} stumm eins
 tap Senden|Send

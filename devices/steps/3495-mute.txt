@@ -3,7 +3,13 @@
 on {a}
 reach Menschen|People
 tap Menschen|People
-tap {toB}
+# the list shows only who had activity - find {toB} by the search (3495ay)
+tap-end @ Menschen|People
+tap Suchen|Search
+tap-field *
+type {toB}
+back
+tap~ {toB}
 tap-end @ {toB}
 tap Stummschalten|Mute
 reach Kreis|Circle

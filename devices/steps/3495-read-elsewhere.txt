@@ -12,7 +12,13 @@ lock
 logcat-start
 on {b}
 tap Menschen|People
-tap {toA}
+# the list shows only who had activity - find {toA} by the search (3495ay)
+tap-end @ Menschen|People
+tap Suchen|Search
+tap-field *
+type {toA}
+back
+tap~ {toA}
 tap-field *
 type kz{n} gelesen
 tap Senden|Send
@@ -20,7 +26,13 @@ on {a}
 expect-some 120
 on {a2}
 tap Menschen|People
-tap {toB}
+# the list shows only who had activity - find {toB} by the search (3495ay)
+tap-end @ Menschen|People
+tap Suchen|Search
+tap-field *
+type {toB}
+back
+tap~ {toB}
 wait~ kz{n} gelesen 60
 on {a}
 expect-gone 90

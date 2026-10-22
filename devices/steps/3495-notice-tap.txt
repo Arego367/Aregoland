@@ -30,7 +30,13 @@ logcat-start
 on {b}
 reach Menschen|People
 tap Menschen|People
-tap {toA}
+# the list shows only who had activity - find {toA} by the search (3495ay)
+tap-end @ Menschen|People
+tap Suchen|Search
+tap-field *
+type {toA}
+back
+tap~ {toA}
 tap-field *
 type kz{n} direkt
 tap Senden|Send

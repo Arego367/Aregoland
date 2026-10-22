@@ -1,0 +1,14 @@
+# Add B to an existing group on A (A is its founder) - for Notif3495, made
+# with one member only (3495ay: the pick in "Neue Gruppe" did not take).
+#   adb-steps devices/steps/3495-add-member.txt a=RZGL618P50X group=Notif3495 toB=<a part of B's name at A, no spaces>
+on {a}
+reach Kreis|Circle
+tap Kreis|Circle
+tap~ {group}
+tap Mitglied hinzufügen|Add member
+tap-field~ Kontakt suchen|Search contacts
+type {toB}
+back
+tap! {toB}
+wait~ 2 Mitglieder|2 Members 30
+shot member-added

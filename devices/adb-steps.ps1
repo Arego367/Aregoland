@@ -28,6 +28,8 @@
 #                          once it holds still.
 #                          `a|b` names the same label in two languages
 #                          (German|English), whichever the device shows
+#   tap! <text>            where it stands, no scrolling or centring (rows in a sheet
+#                          or picker - a swipe there drags the sheet itself)
 #   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
@@ -646,6 +648,23 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$is = if ($isTest) { 'test' } else { 'live' }
 			Say "  world: $is"
 			if ($rest -and $rest -ne $is) { Fail "$($script:dev) is in the $is world, the step file wants $rest" }
+		}
+		'tap!' {
+			# tap! <text>: where it stands - no scrolling, no centring. For a row
+			# in a bottom sheet or picker: a centring swipe there drags the sheet
+			# itself, and the pick was lost (3495ay, "Neue Gruppe" - the contact
+			# stayed unpicked). Only the navigation bar is still kept clear.
+			Need-Dev
+			$node = $null
+			$until = (Get-Date).AddSeconds(20)
+			while (-not $node -and (Get-Date) -lt $until) { $node = Find-Node $rest $false $true; if (-not $node) { $node = Find-Node $rest $true $true }; if (-not $node) { Start-Sleep -Milliseconds 800 } }
+			if (-not $node) { Fail "no '$rest' in view (tap! does not scroll)" }
+			$sb = Safe-Bottom
+			$ty = $node.y
+			if ($ty -gt $sb) { $ty = [Math]::Max($node.top + 6, $sb - 10) }
+			if ($ty -gt $sb) { Fail "'$rest' sits under the navigation bar - tap! does not scroll; use tap" }
+			Adb shell input tap $node.x $ty | Out-Null
+			Start-Sleep -Milliseconds 1200
 		}
 		'require' {
 			# require <name> <value>: stop unless {name} was given as exactly that

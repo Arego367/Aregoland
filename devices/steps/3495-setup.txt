@@ -8,7 +8,9 @@ tap Kreis|Circle
 tap Gruppe erstellen|Create group
 tap Gruppenname|Group name
 type {group}
-tap {toB}
+# a toggle row in the sheet: tap where it stands, then check the count
+tap! {toB}
+wait~ (1) 10
 tap Gruppe anlegen|Create group
 wait~ {group} 30
 shot group-made

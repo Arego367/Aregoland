@@ -21,8 +21,8 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL
 
 const runner = read("devices/adb-steps.ps1");
 const known = new Set();
-for (const m of runner.matchAll(/^\t\t'([a-z~?-]+)' \{/gm)) known.add(m[1]);
-for (const m of runner.matchAll(/\$_ -eq '([a-z~?-]+)'/g)) known.add(m[1]);
+for (const m of runner.matchAll(/^\t\t'([a-z~?!-]+)' \{/gm)) known.add(m[1]);
+for (const m of runner.matchAll(/\$_ -eq '([a-z~?!-]+)'/g)) known.add(m[1]);
 ok(known.size >= 20, `the runner's steps are read (${[...known].join(", ")})`);
 
 const files = readdirSync(new URL("devices/steps/", root)).filter((f) => f.endsWith(".txt"));
