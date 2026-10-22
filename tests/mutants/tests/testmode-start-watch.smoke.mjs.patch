@@ -1,0 +1,5 @@
+--- a/src/app/lib/testmode/test-run.ts
++++ b/src/app/lib/testmode/test-run.ts
+@@ -123,1 +123,1 @@
+-    if (startStage !== 'started') void send(startResult(false, at));
++    if (startStage === 'account') void send(startResult(false, at));

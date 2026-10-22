@@ -75,6 +75,56 @@ let loop: TestLoop | null = null;
 /** 3621: what the device probe left unanswered (device-probe.ts) — asked again before each scenario. */
 let unanswered: readonly ProbeQuestion[] = [];
 
+/**
+ * 3621: where this page's start stands. The iPhone's page reloaded for a new
+ * dev build stood at „Angehalten“ without a role for hours and sent nothing —
+ * a silent role nobody could read from a distance. `watchStart` names the
+ * stage when the run has not come up `START_WATCH_MS` after the page loaded
+ * (red `connection.run-start`), and the start that came up says so (green), so
+ * the KZ's red closes again.
+ */
+export type StartStage = 'account' | 'role-check' | 'probe' | 'started';
+let startStage: StartStage = 'account';
+/** The start's own error, when it threw. */
+let startFailure: string | null = null;
+export const START_WATCH_MS = 120_000;
+const START_STAGE_TEXT: Record<StartStage, string> = {
+  account: 'wartet auf das Konto (Anmeldung, Willkommen)',
+  'role-check': 'fragt den Testserver nach der Rolle',
+  probe: 'misst das Gerät (Kamera und Mikrofon, Benachrichtigungen)',
+  started: 'läuft',
+};
+
+export function setStartStage(stage: StartStage): void {
+  if (startStage !== 'started') startStage = stage;
+}
+
+export function getStartStage(): StartStage {
+  return startStage;
+}
+
+function startResult(ok: boolean, at: number): ScenarioResult {
+  return {
+    scenario: 'connection.run-start',
+    category: 'connection',
+    sections: ['0.130'],
+    ok,
+    failedStep: ok ? null : startStage,
+    error: ok ? null : `Der Testlauf ist ${Math.round(START_WATCH_MS / 1000)} s nach dem Laden nicht gestartet — er steht bei: ${START_STAGE_TEXT[startStage]}${startFailure ? ` (Fehler: ${startFailure})` : ''}`,
+    durationMs: Math.max(0, Date.now() - at),
+    at,
+  };
+}
+
+/** Starts the watch over this page's start; the returned function ends it. */
+export function watchStart(send: (r: ScenarioResult) => Promise<unknown> = reportResult): () => void {
+  const at = Date.now();
+  const timer = setTimeout(() => {
+    if (startStage !== 'started') void send(startResult(false, at));
+  }, START_WATCH_MS);
+  return () => clearTimeout(timer);
+}
+
 function set(patch: Partial<RunState>): void {
   state = { ...state, ...patch };
   for (const l of listeners) l();
@@ -142,6 +192,10 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () 
 function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | null): void {
   loop?.stop();
   set({ role, running: true, pausedAt: null, next: null });
+  if (startStage !== 'started') {
+    startStage = 'started';
+    void reportResult(startResult(true, PAGE_LOADED_AT));
+  }
   loop = startTestLoop({
     role,
     pauseMs: PAUSE_MS,
@@ -159,11 +213,17 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
 /** Starts this device's run (once; a second call while it runs does nothing). */
 export async function startTestRun(role: string): Promise<void> {
   if (state.running && state.role === role) return;
-  const first = await probeDevice();
-  unanswered = first.unanswered;
-  const caps = capabilitiesFrom(first.probe);
-  set({ caps: [...caps] });
-  go(role, caps, null);
+  setStartStage('probe');
+  try {
+    const first = await probeDevice();
+    unanswered = first.unanswered;
+    const caps = capabilitiesFrom(first.probe);
+    set({ caps: [...caps] });
+    go(role, caps, null);
+  } catch (err) {
+    startFailure = err instanceof Error ? err.message : String(err);
+    throw err;
+  }
 }
 
 export function pauseTestRun(now = Date.now()): void {

@@ -4,7 +4,7 @@ import TestRunScreen from "./TestRunScreen";
 import { initTestWorld } from "@/app/lib/testmode/test-world";
 import { forgetLostRole, heldRole, isRunScreenOpen, isTestMode, rememberRole, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
 import { checkHeldRole } from "@/app/lib/testmode/roles-api";
-import { startTestRun } from "@/app/lib/testmode/test-run";
+import { setStartStage, startTestRun, watchStart } from "@/app/lib/testmode/test-run";
 import { applyArrivingCopy } from "@/app/lib/testmode/world-switch";
 import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
 
@@ -34,9 +34,12 @@ export default function TestModeHost({ ready, navigateTo }: {
   const on = isTestMode();
   const role = heldRole();
   const openedAtStart = useRef(false);
+  // 3621: a run that does not come up names where it stands (test-run.ts watchStart).
+  useEffect(() => (on && role ? watchStart() : undefined), [on, role]);
   useEffect(() => {
     if (!on || !ready || !role) return;
     let cancelled = false;
+    setStartStage("role-check");
     void checkHeldRole(role).then((check) => {
       if (cancelled) return;
       if (check.state === "lost") {
@@ -44,7 +47,7 @@ export default function TestModeHost({ ready, navigateTo }: {
         else forgetLostRole(role);
         return;
       }
-      void startTestRun(role);
+      startTestRun(role).catch(() => {}); // 3621: its error is kept for the start watch
       // 3461g: this device answers the other roles' scenarios as long as it holds a role.
       startPartnerHalf();
       // A device that holds its role opens on the test run (it is read from a distance).
