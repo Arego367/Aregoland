@@ -21,6 +21,8 @@
 #   4. Koppeln mit Beweis in beide Richtungen (3510al): er zeigt Code S → in der
 #      App Haus → Einstellungen → Knoten → Hinzufügen eingeben; die App zeigt
 #      Code A → hier eintippen.
+#   2b. Nach dem Haus-Speicher fragen (S3, 3510df) — dort liegen die Daten des
+#      Hauses versiegelt, nie auf dieser Platte; leer lassen = ohne.
 #   5. Den Schlüssel des Knotens an diesen Rechner gebunden versiegeln
 #      (systemd-creds): kein Passwort beim Neustart — aber wer den GANZEN Rechner
 #      hat (Platte samt System), kann ihn entsiegeln. Das sagt er am Ende.
@@ -172,12 +174,50 @@ if ! id "$NODE_USER" >/dev/null 2>&1; then
   useradd --system --home "$DATADIR" --shell /usr/sbin/nologin "$NODE_USER"
 fi
 mkdir -p "$DATADIR" "$CONFDIR" "$UNIT_DIR"
+
+# ── 2b. 3510df: the house's S3 bucket ─────────────────────────────────────────
+# A main node keeps the house's data (posts, later state and files) sealed in
+# the house's own S3 bucket, never on this disk (Aras 3510t). Asked once, from
+# the terminal or from AREGOLAND_S3_* (unattended runs); kept on a second run.
+# Without a bucket the node keeps no posts — members then catch up from each
+# other only.
+S3_LINES=""
+if [[ -f "$ENV_FILE" ]]; then S3_LINES="$(grep -E '^S3_(ENDPOINT|BUCKET|ACCESS_KEY|SECRET_KEY|REGION)=' "$ENV_FILE" || true)"; fi
+if [[ "$KIND" != "traffic" && -z "$S3_LINES" ]]; then
+  ask_tty() { # $1 prompt, $2 env name, $3 = "secret" to hide the input
+    local v="${!2:-}"
+    if [[ -z "$v" && -z "${AREGOLAND_INSTALL_ROOT:-}" ]] && ( exec </dev/tty ) 2>/dev/null; then
+      if [[ "${3:-}" == "secret" ]]; then read -r -s -p "$1" v </dev/tty || true; echo >&2; else read -r -p "$1" v </dev/tty || true; fi
+    fi
+    printf '%s' "$v"
+  }
+  S3E="$(ask_tty 'S3-Adresse des Haus-Speichers (z. B. https://fsn1.your-objectstorage.com, leer = ohne): ' AREGOLAND_S3_ENDPOINT)"
+  if [[ -n "$S3E" ]]; then
+    S3B="$(ask_tty 'Bucket: ' AREGOLAND_S3_BUCKET)"
+    S3K="$(ask_tty 'Zugangsschlüssel (Access Key): ' AREGOLAND_S3_ACCESS_KEY)"
+    S3S="$(ask_tty 'Geheimer Schlüssel (Secret Key): ' AREGOLAND_S3_SECRET_KEY secret)"
+    S3R="$(ask_tty 'Region (leer = eu-central): ' AREGOLAND_S3_REGION)"
+    if [[ -n "$S3B" && -n "$S3K" && -n "$S3S" ]]; then
+      S3_LINES="S3_ENDPOINT=$S3E
+S3_BUCKET=$S3B
+S3_ACCESS_KEY=$S3K
+S3_SECRET_KEY=$S3S
+S3_REGION=${S3R:-eu-central}"
+    else
+      say "S3-Angaben unvollständig — der Knoten läuft ohne Haus-Speicher."
+    fi
+  fi
+  if [[ -z "$S3_LINES" ]]; then
+    say "Ohne Haus-Speicher (S3) hält der Knoten keine Beiträge; nachtragen in $ENV_FILE (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY, S3_REGION)."
+  fi
+fi
 {
   echo "AREGOLAND_SERVER_URL=$SERVER_URL"
   echo "AREGOLAND_WS_URL=$WS_URL"
   echo "DAEMON_DATA_DIR=/var/lib/aregoland-node"
   echo "DAEMON_LABEL=$(hostname 2>/dev/null || echo Knoten)"
   echo "NODE_KIND=$KIND"
+  if [[ -n "$S3_LINES" ]]; then printf '%s\n' "$S3_LINES"; fi
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 

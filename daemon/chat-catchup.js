@@ -17,6 +17,9 @@
 // The answer goes as `node_backfill` to the server, which hands it only to the
 // asking member's line in that room, if it may still read it (server.js).
 //
+// 3510df: the posts lie in the house's S3, sealed (house-store.js), not on the
+// node's disk.
+//
 // The selection is the app's own (`src/app/lib/gossip.ts`: `haveFingerprint`,
 // `parseHaveSketch`, `computeGapAnswer`, `computeBackfill`), written again
 // here because the daemon is its own package. `daemon/chat-catchup.smoke.mjs`
@@ -103,7 +106,12 @@ function postOf(wire, channelId) {
   return { id, ts: timestamp, text };
 }
 
-export function createChatCatchup({ store, log = () => {}, now = () => Date.now() }) {
+/**
+ * `posts` is where the node keeps them — since 3510df the house's S3
+ * (house-store.js `posts`: put / meta / wire); null = the node keeps none
+ * (no S3 configured: nothing of the house on its disk) and answers nothing.
+ */
+export function createChatCatchup({ posts = null, log = () => {}, now = () => Date.now() }) {
   const lastAsked = new Map();
 
   function mayAnswer(asker) {
@@ -123,16 +131,16 @@ export function createChatCatchup({ store, log = () => {}, now = () => Date.now(
     },
 
     /** Keep the sealed posts of a post frame. Returns how many were new. */
-    keep(msg) {
+    async keep(msg) {
       const channelId = channelOfRoom(msg.room);
-      if (!channelId) return 0;
+      if (!channelId || !posts) return 0;
       const wires = msg.type === 'space-chat-backfill'
         ? (Array.isArray(msg.messages) ? msg.messages.slice(0, BACKFILL_MAX) : [])
         : [msg.msg];
       let added = 0;
       for (const wire of wires) {
         const post = postOf(wire, channelId);
-        if (post && store.putChatPost(msg.room, post.id, post.ts, post.text)) added++;
+        if (post && await posts.put(msg.room, post.id, post.ts, post.text)) added++;
       }
       return added;
     },
@@ -141,20 +149,21 @@ export function createChatCatchup({ store, log = () => {}, now = () => Date.now(
      * Answer a member's `space-chat-digest` with what it misses. `send` goes
      * to the server as `node_backfill`. Returns how many posts went out.
      */
-    answer(msg, send) {
+    async answer(msg, send) {
       const channelId = channelOfRoom(msg.room);
       const asker = typeof msg.requesterId === 'string' && msg.requesterId.length <= 200 ? msg.requesterId : '';
-      if (!channelId || !asker || !send) return 0;
+      if (!channelId || !asker || !send || !posts) return 0;
       if (!mayAnswer(asker)) return 0;
-      const mine = store.listChatPosts(msg.room);
+      const mine = await posts.meta(msg.room);
       const have = parseHaveSketch(msg.have);
       const picked = have
         ? computeGapAnswer(mine, have, parseWantFrom(msg.wantFrom), BACKFILL_MAX)
         : { send: computeBackfill(mine, parseWantFrom(msg.lastMessageTimestamp)), beyond: null };
       let sent = 0;
       for (const post of picked.send) {
+        const text = await posts.wire(msg.room, post.id);
         let wire;
-        try { wire = JSON.parse(post.wire); } catch { continue; }
+        try { wire = JSON.parse(text); } catch { continue; }
         send({ type: 'node_backfill', room: msg.room, targetId: asker, messages: [wire] });
         sent++;
       }

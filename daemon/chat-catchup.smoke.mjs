@@ -11,6 +11,9 @@
 //    and no verdict; the same asker within the cooldown gets nothing;
 //  * past CHAT_POSTS_PER_ROOM the oldest posts go.
 //
+// 3510df: the posts lie in the house's S3 (house-store.js) — here an in-memory
+// bucket with the same four calls; the store itself is house-store.smoke.mjs.
+//
 // Run: `node daemon/chat-catchup.smoke.mjs`.
 
 import { mkdtempSync, rmSync } from 'fs';
@@ -19,6 +22,8 @@ import { join } from 'path';
 import { openDaemonStore, CHAT_POSTS_PER_ROOM } from './store.js';
 import { createHandlers } from './handlers.js';
 import { haveFingerprint, ASK_COOLDOWN_MS } from './chat-catchup.js';
+import { createHouseStore } from './house-store.js';
+import { loadOrCreateIdentity } from './identity.js';
 
 let ok = 0, fail = 0;
 function expect(cond, label) {
@@ -28,9 +33,27 @@ function expect(cond, label) {
 
 const dir = mkdtempSync(join(tmpdir(), 'chat-catchup-'));
 const store = openDaemonStore(dir);
-const handlers = createHandlers({ store, storage: null, log: () => {} });
+const identity = await loadOrCreateIdentity(dir);
+/** The house's bucket as the store sees it — in memory, the same four calls. */
+const bucket = new Map();
+const objects = {
+  put: async (k, b) => { bucket.set(k, Buffer.from(b)); },
+  get: async (k) => bucket.get(k) ?? null,
+  delete: async (k) => { bucket.delete(k); },
+  list: async (prefix) => [...bucket.keys()].filter((k) => k.startsWith(prefix)),
+};
+const NODE = 'node-CATCHUPCATCHUP01';
+const HOUSE = 'haus-1';
+const house = await createHouseStore({ objects, identity, nodeId: NODE, spaceId: HOUSE });
+const posts = house.posts;
+const handlers = createHandlers({ store, storage: null, log: () => {}, posts });
 const RAUM = 'space-chat:haus-1:kanal-1';
 const ANDERER = 'space-chat:haus-1:kanal-2';
+const list = async (room) => {
+  const out = [];
+  for (const m of await posts.meta(room)) out.push({ ...m, wire: await posts.wire(room, m.id) });
+  return out;
+};
 
 const post = (n, channelId = 'kanal-1') => ({
   id: `p-${String(n).padStart(4, '0')}`,
@@ -52,19 +75,19 @@ try {
   await handlers.dispatch({ type: 'space-chat-gossip', room: RAUM, msg: post(11), hopCount: 1 });
   await handlers.dispatch({ type: 'space-chat-backfill', room: RAUM, channelId: 'kanal-1', targetId: 'AC-X', messages: [post(12), post(3)] });
   await handlers.dispatch({ type: 'space-chat-msg', room: RAUM, msg: { ...post(1), enc: { iv: 'b3RoZXI=', ct: 'bmV1' } } });
-  expect(store.listChatPosts(RAUM).length === 12, 'posts from msg, gossip and a peer backfill are kept, each id once');
-  expect(store.listChatPosts(RAUM)[0].wire === JSON.stringify(post(1)), 'the first copy of an id stays, untouched');
+  expect((await list(RAUM)).length === 12, 'posts from msg, gossip and a peer backfill are kept, each id once');
+  expect((await list(RAUM))[0].wire === JSON.stringify(post(1)), 'the first copy of an id stays, untouched');
   expect(store.countMessages() === logBefore, 'and none of them goes into the log as well');
 
   await handlers.dispatch({ type: 'space-chat-msg', room: RAUM, msg: post(50, 'kanal-2') });
   await handlers.dispatch({ type: 'space-chat-msg', room: RAUM, msg: { ...post(51), id: '' } });
   await handlers.dispatch({ type: 'space-chat-msg', room: RAUM, msg: { ...post(52), timestamp: 7 } });
   await handlers.dispatch({ type: 'space-chat-msg', msg: post(53) });
-  expect(store.listChatPosts(RAUM).length === 12 && store.listChatPosts(ANDERER).length === 0,
+  expect((await list(RAUM)).length === 12 && (await list(ANDERER)).length === 0,
     'a post naming another channel than its room, one without id or time, a frame without room → not kept');
 
   console.log('\n── answering ──');
-  const all = store.listChatPosts(RAUM);
+  const all = await list(RAUM);
   const have = all.filter((p, i) => i % 2 === 0).map((p) => haveFingerprint(p.id)).join('');
   let out = await ask({ requesterId: nextAsker(), have, wantFrom: null });
   const sentIds = out.filter((f) => f.messages).map((f) => f.messages[0].id);
@@ -95,12 +118,14 @@ try {
 
   console.log('\n── the cap ──');
   for (let n = 1000; n < 1000 + CHAT_POSTS_PER_ROOM; n++) {
-    store.putChatPost(ANDERER, `q-${n}`, new Date(Date.UTC(2026, 9, 21, 12, 0, 0, n)).toISOString(), '{}');
+    await posts.put(ANDERER, `q-${n}`, new Date(Date.UTC(2026, 9, 21, 12, 0, 0, n)).toISOString(), '{}');
   }
-  store.putChatPost(ANDERER, 'q-neu', '2026-10-22T00:00:00.000Z', '{}');
-  const left = store.listChatPosts(ANDERER);
+  await posts.put(ANDERER, 'q-neu', '2026-10-22T00:00:00.000Z', '{}');
+  const left = await posts.meta(ANDERER);
   expect(left.length === CHAT_POSTS_PER_ROOM && left[0].id === 'q-1001' && left.at(-1).id === 'q-neu',
     `past ${CHAT_POSTS_PER_ROOM} posts of a room the oldest goes`);
+  expect(await posts.wire(ANDERER, 'q-1000') === null, 'the dropped post is gone from the bucket');
+
 } catch (err) {
   fail++;
   console.error('✗ run aborted:', err);

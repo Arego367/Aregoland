@@ -40,6 +40,7 @@ import { createHouseState } from './house-state.js';
 import { createNodeMls, createWelcomeTaker } from './node-mls.js';
 import { createMemberLine } from './node-member-line.js';
 import { createHouseLists } from './house-lists.js';
+import { createHouseStore } from './house-store.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -104,6 +105,19 @@ async function main() {
 
   const storage = createStorageAdapter(cfg.storage, log);
   await storage.testConnection();
+
+  // 3510df: the house's data lies in the house's S3, sealed (house-store.js) —
+  // never on the node's disk; without a bucket it keeps none. A traffic node
+  // holds nothing of the house.
+  const houseStoreOn = cfg.kind !== 'traffic' && !!storage.objects;
+  const houseStore = houseStoreOn
+    ? await createHouseStore({ objects: storage.objects, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
+    : null;
+  if (houseStore) {
+    try { await houseStore.moveFromDisk(store); } catch (err) { log(`[store] Beiträge nicht verschoben: ${err.message}`); }
+  } else if (cfg.kind !== 'traffic') {
+    log('[store] kein Haus-Speicher (S3) eingerichtet — der Knoten hält keine Beiträge');
+  }
 
   if (cfg.livekit) {
     log(`[daemon] SFU aktiv — LiveKit-URL ${cfg.livekit.url}, Mesh→SFU ab ${cfg.livekit.sfuThreshold} Teilnehmern`);
@@ -216,6 +230,7 @@ async function main() {
     } : {},
     nodeMls,
     houseLists,
+    posts: houseStore?.posts ?? null,
   });
 
   let stopUpkeep = null;

@@ -11,6 +11,7 @@
 
 // S3 spricht seit 992a unser eigener Client (s3-client.js) statt des AWS-SDK.
 import { createS3Client } from './s3-client.js';
+import { s3Objects } from './house-store.js';
 
 function createNullAdapter(log) {
   return {
@@ -23,6 +24,8 @@ function createNullAdapter(log) {
       log('[storage] keine S3-Konfiguration — Null-Adapter aktiv');
       return false;
     },
+    // 3510df: no bucket, no house store — the node keeps no house data.
+    objects: null,
   };
 }
 
@@ -40,6 +43,8 @@ export function createStorageAdapter(cfg, log) {
   const BUCKET = cfg.bucket;
   return {
     kind: 's3',
+    // 3510df: the house store's view of the bucket (house-store.js).
+    objects: s3Objects(s3),
     async uploadFile(key, buffer, contentType) {
       await s3.putObject(key, buffer, contentType);
     },

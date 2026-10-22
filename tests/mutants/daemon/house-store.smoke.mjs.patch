@@ -1,0 +1,11 @@
+--- a/daemon/house-store.js
++++ b/daemon/house-store.js
+@@ -80,7 +80,7 @@
+   const base = `${STORE_ROOT}/${await tag(`house|${spaceId}`)}`;
+   const roomBase = async (room) => `${base}/posts/${await tag(`room|${room}`)}`;
+   const indexKey = async (room) => `${await roomBase(room)}/index`;
+-  const postKey = async (room, id) => `${await roomBase(room)}/p-${await tag(`post|${room}|${id}`)}`;
++  const postKey = async (room, id) => `${await roomBase(room)}/p-${id}`;
+ 
+   // One operation per room at a time (index read, changed, written back).
+   const chains = new Map();

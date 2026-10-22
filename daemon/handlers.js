@@ -44,8 +44,8 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null }) {
-  const catchup = createChatCatchup({ store, log });
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null }) {
+  const catchup = createChatCatchup({ posts, log });
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -115,10 +115,11 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
 
       // 3510k: the house's channel posts — kept sealed per channel, handed
       // back when a member's line asks what it misses (chat-catchup.js).
-      // Not into the log as well: one copy of a post on disk is enough.
+      // 3510df: in the house's S3 (house-store.js), never on the node's disk —
+      // and not into the log either.
       if (catchup.handles(type)) {
-        if (type === 'space-chat-digest') catchup.answer(msg, send);
-        else catchup.keep(msg);
+        if (type === 'space-chat-digest') await catchup.answer(msg, send);
+        else await catchup.keep(msg);
         return true;
       }
 

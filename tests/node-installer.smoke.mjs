@@ -55,7 +55,7 @@ try {
     if (found) symlinkSync(found, path.join(realbin, tool));
   }
 
-  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [] }) {
+  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {} }) {
     const dir = path.join(work, name);
     mkdirSync(dir, { recursive: true });
     const R = root ?? path.join(dir, "root");
@@ -117,7 +117,7 @@ exit 0`);
 
     const res = spawnSync(path.join(realbin, "bash"), [path.join(repo, "daemon/install.sh"), ...args], {
       encoding: "utf8",
-      env: { PATH: `${stubs}:${realbin}`, AREGOLAND_INSTALL_ROOT: R, AREGOLAND_NODE_BASE_URL: "https://test.invalid/knoten", HOME: dir, ...(sudoUser ? { SUDO_USER: sudoUser } : {}) },
+      env: { PATH: `${stubs}:${realbin}`, AREGOLAND_INSTALL_ROOT: R, AREGOLAND_NODE_BASE_URL: "https://test.invalid/knoten", HOME: dir, ...(sudoUser ? { SUDO_USER: sudoUser } : {}), ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     return { R, res, out: res.stdout + res.stderr, calls: readFileSync(log, "utf8") };
@@ -139,6 +139,20 @@ exit 0`);
   ok(/systemctl enable --now aregoland-node$/m.test(a.calls), "the service is enabled and started");
   ok(a.out.includes("Wer aber den GANZEN Rechner hat (Platte samt System), kann ihn entsiegeln."), "the warning about the seal is said");
   ok(read(path.join(a.R, "etc/aregoland-node.env")).includes("NODE_KIND=main"), "a main node by default");
+
+  ok(!/^S3_/m.test(read(path.join(a.R, "etc/aregoland-node.env"))) && a.out.includes("Ohne Haus-Speicher (S3) hält der Knoten keine Beiträge"),
+    "3510df: no bucket given → none in the settings, and the installer says what that means");
+
+  console.log("1b. the house's S3 bucket (3510df)");
+  const s3env = { AREGOLAND_S3_ENDPOINT: "https://s3.example.org", AREGOLAND_S3_BUCKET: "haus", AREGOLAND_S3_ACCESS_KEY: "AK", AREGOLAND_S3_SECRET_KEY: "SK" };
+  const s3 = run({ name: "s3", env: s3env });
+  const s3file = read(path.join(s3.R, "etc/aregoland-node.env"));
+  ok(s3.res.status === 0 && /^S3_ENDPOINT=https:\/\/s3\.example\.org$/m.test(s3file) && /^S3_BUCKET=haus$/m.test(s3file)
+    && /^S3_SECRET_KEY=SK$/m.test(s3file) && /^S3_REGION=eu-central$/m.test(s3file), "a bucket given → its settings in the node's settings file");
+  const s3again = run({ name: "s3", root: s3.R });
+  ok(s3again.res.status === 0 && /^S3_BUCKET=haus$/m.test(read(path.join(s3.R, "etc/aregoland-node.env"))), "a second run keeps them");
+  const trafficS3 = run({ name: "s3traffic", args: ["--traffic"], env: s3env });
+  ok(!/^S3_/m.test(read(path.join(trafficS3.R, "etc/aregoland-node.env"))), "a traffic node gets no house store");
 
   console.log("2. no key login, no systemd-creds");
   const b = run({ name: "bare", keyLogin: false, creds: false });
