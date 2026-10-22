@@ -1,0 +1,36 @@
+# Link {a2} to A's account as a further device, unattended.
+# WIPES the app on {a2} first (its own account there is gone) - only with
+# wipe=yes on the command line, so nobody runs it by accident.
+#   adb-steps devices/steps/3495-link-device.txt a=RZGL618P50X a2=emulator-5556 wipe=yes
+# The fresh app on {a2} starts in the live world: if A is in the test world,
+# switch {a2} into it before linking (Hilfe -> Diagnose -> Testumgebung).
+on {a2}
+require wipe yes
+wipe-app
+launch
+# first-run screens: language, privacy consent (each only if it shows)
+tap? Deutsch
+tap? Weiter|Continue
+tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.|I have read the privacy policy and agree to my data being processed as described there.
+tap? Weiter|Continue
+tap? Erlauben|Allow
+tap~ Vorhandenes Konto hinzufügen|Assign this device to an account
+read (AG1d:[A-Za-z0-9:_-]{20,}) into devcode
+shot a2-code
+on {a}
+reach Wolke|Cloud
+tap Wolke|Cloud
+tap Geräte|Devices
+tap Gerät verbinden|Add a device by QR
+tap Code einfügen statt scannen|Paste a code instead
+tap~ Code hier einfügen|Paste pairing code here
+type {devcode}
+tap-last Gerät verbinden|Connect device
+read ^([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6})$ into pair
+shot a-pair
+on {a2}
+tap~ Code vom anderen Gerät
+type {pair}
+tap Verbinden|Connect
+wait~ Menschen|People 90
+shot a2-linked

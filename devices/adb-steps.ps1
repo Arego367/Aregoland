@@ -11,8 +11,9 @@
 #
 # Steps:
 #   on <serial>            the device the next steps act on (RZGL618P50X, emulator-5554, ...)
-#   pkg <package>          the app (default: the first installed of
-#                          eu.aregoland.app.kotlin, eu.aregoland.app)
+#   pkg <package>          the app (default: the Aregoland app in front, else the
+#                          first installed of eu.aregoland.app.kotlin, eu.aregoland.app;
+#                          when a launch hands over to the other app, the steps follow it)
 #   launch                 start the app (monkey, launcher intent)
 #   reach <text>           back out (relaunching if needed) until <text> shows - e.g. `reach Menschen`
 #   close                  like swiping it away: HOME, then `am kill` - never
@@ -23,6 +24,14 @@
 #                          scrolling down up to 3 times, and tap its centre.
 #                          `a|b` names the same label in two languages
 #                          (German|English), whichever the device shows
+#   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
+#   require <name> <value> stop unless name=value was given (guard for wipe-app)
+#   tap-last <text>        the last node with the label (a title repeating its button)
+#   read <regex> into <x>  the first screen text matching <regex> (group 1 if any),
+#                          spaces removed, becomes {x} for the following lines -
+#                          so a code shown on one device is typed on the next
+#   wipe-app               pm clear: DESTROYS the app's data and account on that
+#                          device - only for a device to be linked afresh
 #   wait <text> [s]        wait for it (default 20 s);  gone <text> [s]: until it is not there
 #                          (`wait~` / `gone~`: any text containing it, e.g. a message bubble)
 #   type <text>            adb input text (ASCII; spaces allowed)
@@ -77,6 +86,20 @@ function Pick-Pkg {
 	return $null
 }
 
+# The Aregoland app in front, if any. A device can carry two (the Galaxy:
+# the Kotlin preview and the store app), and launching one may hand over to
+# the other (3501) - the steps then act on the one the person would see.
+function Front-Pkg {
+	$w = Adb shell dumpsys window
+	if ($w -match 'mCurrentFocus=Window\{\S+ \S+ (eu\.aregoland[A-Za-z0-9_.]*)/') { return $Matches[1] }
+	return $null
+}
+function Follow-Front {
+	if ($script:pkgFixed) { return }
+	$f = Front-Pkg
+	if ($f -and $f -ne $script:pkg) { Say "  $($script:pkg) handed over to $f - the steps follow $f"; $script:pkg = $f }
+}
+
 function Screen-Size {
 	$s = Adb shell wm size
 	if ($s -match '(\d+)x(\d+)\s*$') { return @([int]$Matches[1], [int]$Matches[2]) }
@@ -84,19 +107,37 @@ function Screen-Size {
 	return @(1080, 2400)
 }
 
+# The screen's nodes from `uiautomator dump`. Read with a regex, not [xml]: a
+# chat or the Hilfe screen can carry characters XML 1.0 refuses (a lone half
+# of an emoji), [xml] threw, and the screen came back EMPTY without a word
+# (3495w, the Galaxy). A dump that fails is retried and then said.
 function Ui-Nodes {
-	Adb shell uiautomator dump /sdcard/kz-ui.xml | Out-Null
-	$raw = & $adb -s $script:dev exec-out cat /sdcard/kz-ui.xml 2>$null | Out-String
-	$i = $raw.IndexOf('<?xml')
-	if ($i -lt 0) { return @() }
-	try { $x = [xml]$raw.Substring($i) } catch { return @() }
+	$raw = ''
+	for ($try = 1; $try -le 3; $try++) {
+		$msg = (Adb shell uiautomator dump /sdcard/kz-ui.xml).Trim()
+		if ($msg -match 'dumped to') {
+			$raw = & $adb -s $script:dev exec-out cat /sdcard/kz-ui.xml 2>$null | Out-String
+			if ($raw.Contains('<node')) { break }
+		}
+		Start-Sleep -Milliseconds 700
+	}
+	# Not said from here: what a function writes is returned with its nodes.
+	if (-not $raw.Contains('<node')) { $script:dumpError = $msg; return @() }
+	$script:dumpError = $null
 	$out = @()
-	foreach ($n in $x.SelectNodes('//node')) {
-		$t = ([string]$n.text).Trim()
-		$d = ([string]$n.'content-desc').Trim()
+	foreach ($m in [regex]::Matches($raw, '<node\b[^>]*>')) {
+		$tag = $m.Value
+		$t = ''; $d = ''
+		# Whitespace made one space: a badge sits on its own line in the tile
+		# ("195 ungelesene Nachrichten<br>Menschen"), often with a no-break space.
+		if ($tag -match '\stext="([^"]*)"') { $t = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
+		if ($tag -match '\scontent-desc="([^"]*)"') { $d = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
 		if (-not $t -and -not $d) { continue }
-		if ([string]$n.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
-			$out += [pscustomobject]@{ text = $t; desc = $d; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2) }
+		if ($tag -match 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') {
+			# vis: the node has an area on screen. A tile scrolled out of view
+			# stays in the dump with bounds [0,0][0,0] - tapping that hits nothing.
+			$vis = (([int]$Matches[3] - [int]$Matches[1]) -gt 4) -and (([int]$Matches[4] - [int]$Matches[2]) -gt 4)
+			$out += [pscustomobject]@{ text = $t; desc = $d; vis = $vis; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2) }
 		}
 	}
 	return $out
@@ -110,9 +151,9 @@ function Label-Forms([string]$want) { return @($want -split '\|' | ForEach-Objec
 
 # Exact first; then a text that ENDS with the label (a badge reads
 # "1 unread message Circle"); `contains` takes any text holding it.
-function Find-Node([string]$want, [bool]$contains) {
+function Find-Node([string]$want, [bool]$contains, [bool]$visible = $false) {
 	$forms = Label-Forms $want
-	$nodes = Ui-Nodes
+	$nodes = @(Ui-Nodes | Where-Object { -not $visible -or $_.vis })
 	foreach ($pass in 1, 2) {
 		foreach ($n in $nodes) {
 			foreach ($v in @($n.text, $n.desc)) {
@@ -128,12 +169,28 @@ function Find-Node([string]$want, [bool]$contains) {
 	return $null
 }
 
+function Find-AllNodes([string]$want, [bool]$contains) {
+	$forms = Label-Forms $want
+	$hits = @()
+	foreach ($n in (Ui-Nodes)) {
+		foreach ($v in @($n.text, $n.desc)) {
+			if (-not $v) { continue }
+			$hit = $false
+			foreach ($f in $forms) { if ($v -eq $f -or $v -like "* $f" -or ($contains -and $v -like "*$f*")) { $hit = $true } }
+			if ($hit) { $hits += $n; break }
+		}
+	}
+	return $hits
+}
+
 function Screen-Texts {
 	$seen = @()
 	foreach ($n in (Ui-Nodes)) {
 		$v = $n.text; if (-not $v) { $v = "[$($n.desc)]" }
 		if ($seen -notcontains $v) { $seen += $v }
 	}
+	if ($seen.Count -eq 0 -and $script:dumpError) { return "(no screen dump: $($script:dumpError))" }
+	if ($seen.Count -eq 0) { return '(the dump holds no text)' }
 	return ($seen | Select-Object -First 40) -join ' | '
 }
 
@@ -186,7 +243,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 	$line = $rawLine.Trim()
 	if (-not $line -or $line.StartsWith('#')) { continue }
 	foreach ($k in $vars.Keys) { $line = $line.Replace("{$k}", $vars[$k]) }
-	if ($line -match '\{[a-z0-9]+\}') { Fail "line ${nr}: $line - no value for $($Matches[0]) (give it as name=value)" }
+	if ($line -match '\{[a-z][a-z0-9]*\}') { Fail "line ${nr}: $line - no value for $($Matches[0]) (give it as name=value)" }
 	$sp = $line.IndexOf(' ')
 	if ($sp -lt 0) { $cmd = $line; $rest = '' } else { $cmd = $line.Substring(0, $sp); $rest = $line.Substring($sp + 1).Trim() }
 	if ($rest.Length -ge 2 -and $rest.StartsWith('"') -and $rest.EndsWith('"')) { $rest = $rest.Substring(1, $rest.Length - 2) }
@@ -197,19 +254,23 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$script:dev = $rest
 			$script:pkg = Pick-Pkg
 			if (-not $script:pkg) { Fail "no Aregoland app on $rest" }
-			Say "  app $($script:pkg)"
+			$front = Front-Pkg
+			if ($front -and -not $script:pkgFixed) { $script:pkg = $front }
+			$all = ((Adb shell pm list packages aregoland) -split "`r?`n" | ForEach-Object { $_ -replace '^package:', '' } | Where-Object { $_ }) -join ', '
+			Say "  app $($script:pkg) (installed: $all)"
 		}
 		'pkg' { $script:pkgFixed = $rest; if ($script:dev) { $script:pkg = $rest } }
-		'launch' { Need-Dev; Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null; Start-Sleep -Seconds 4 }
+		'launch' { Need-Dev; Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null; Start-Sleep -Seconds 4; Follow-Front }
 		'reach' {
 			# Back out of whatever screen the app stands on until <text> shows
 			# (e.g. a dashboard tile); relaunch when back left the app.
 			Need-Dev
 			$found = $false
 			for ($i = 0; $i -lt 8 -and -not $found; $i++) {
-				if ((Adb shell dumpsys window) -notmatch "mCurrentFocus=.*$([regex]::Escape($script:pkg))") {
+				if ((Front-Pkg) -ne $script:pkg) {
 					Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null
 					Start-Sleep -Seconds 4
+					Follow-Front
 				}
 				if (Find-Node $rest $false) { $found = $true; break }
 				Adb shell input keyevent 4 | Out-Null
@@ -238,23 +299,45 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Adb shell wm dismiss-keyguard | Out-Null
 			Start-Sleep -Seconds 1
 		}
-		{ $_ -eq 'tap' -or $_ -eq 'tap~' } {
+		{ $_ -eq 'tap' -or $_ -eq 'tap~' -or $_ -eq 'tap?' } {
 			Need-Dev
 			$contains = ($cmd -eq 'tap~')
+			$optional = ($cmd -eq 'tap?')
 			$node = $null
 			$size = Screen-Size
-			for ($s = 0; $s -le 3 -and -not $node; $s++) {
-				$until = (Get-Date).AddSeconds($(if ($s -eq 0) { 20 } else { 3 }))
-				while (-not $node -and (Get-Date) -lt $until) { $node = Find-Node $rest $contains; if (-not $node) { Start-Sleep -Milliseconds 800 } }
-				if (-not $node -and $s -lt 3) {
+			# First where it stands, then 3 swipes down, then up again past the
+			# start (a screen may be scrolled down already).
+			$moves = @('down', 'down', 'down', 'up', 'up', 'up', 'up', 'up', 'up')
+			for ($s = 0; $s -le $moves.Count -and -not $node; $s++) {
+				$until = (Get-Date).AddSeconds($(if ($optional) { 6 } elseif ($s -eq 0) { 20 } else { 2 }))
+				while (-not $node -and (Get-Date) -lt $until) { $node = Find-Node $rest $contains $true; if (-not $node) { Start-Sleep -Milliseconds 800 } }
+				if (-not $node -and $s -lt $moves.Count -and -not ($optional -and -not (Find-Node $rest $contains))) {
 					$x = [int]($size[0] / 2)
-					Adb shell input swipe $x ([int]($size[1] * 0.75)) $x ([int]($size[1] * 0.3)) 300 | Out-Null
+					$hi = [int]($size[1] * 0.3); $lo = [int]($size[1] * 0.75)
+					if ($moves[$s] -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
 					Start-Sleep -Milliseconds 700
-				}
+				} elseif (-not $node) { break }
 			}
+			# `break` here ends the switch clause, not the loop over the lines.
+			if (-not $node -and $optional) { Say "  not there - skipped"; break }
 			if (-not $node) { Fail "no '$rest' on the screen" }
+			# The screen must hold still: a badge or a toast that moves the page
+			# between the dump and the tap sent the finger onto the next button
+			# (3495w, the dashboard tapped "Testlauf ansehen" for "Menschen").
+			for ($k = 0; $k -lt 5; $k++) {
+				Start-Sleep -Milliseconds 400
+				$again = Find-Node $rest $contains $true
+				if ($again -and $again.x -eq $node.x -and $again.y -eq $node.y) { break }
+				if ($again) { $node = $again }
+			}
 			Adb shell input tap $node.x $node.y | Out-Null
 			Start-Sleep -Milliseconds 1200
+		}
+		'require' {
+			# require <name> <value>: stop unless {name} was given as exactly that
+			# (a guard for a destructive step file: wipe=yes).
+			if ($rest -notmatch '^([a-z0-9]+)\s+(\S+)$') { Fail 'require wants: require <name> <value>' }
+			if ($vars[$Matches[1]] -ne $Matches[2]) { Fail "this step file needs $($Matches[1])=$($Matches[2]) on the command line" }
 		}
 		{ $_ -eq 'wait' -or $_ -eq 'gone' -or $_ -eq 'wait~' -or $_ -eq 'gone~' } {
 			Need-Dev
@@ -270,6 +353,48 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				Start-Sleep -Seconds 1
 			}
 			if (-not $ok) { Fail "'$rest' $(if ($cmd -eq 'wait') { 'did not appear' } else { 'stayed' }) within $secs s" }
+		}
+		'tap-last' {
+			# The LAST node with the label - a screen whose title repeats its
+			# button (`Kontakt hinzufuegen` as title and as button).
+			Need-Dev
+			$hits = @()
+			$until = (Get-Date).AddSeconds(20)
+			while ($hits.Count -eq 0 -and (Get-Date) -lt $until) { $hits = @(Find-AllNodes $rest $false); if ($hits.Count -eq 0) { Start-Sleep -Milliseconds 800 } }
+			if ($hits.Count -eq 0) { Fail "no '$rest' on the screen" }
+			$node = $hits[$hits.Count - 1]
+			Adb shell input tap $node.x $node.y | Out-Null
+			Start-Sleep -Milliseconds 1200
+		}
+		'read' {
+			# read <regex> into <name>: the first screen text matching <regex>
+			# (its group 1 if it has one), spaces taken out, becomes {name}
+			# for the following lines - on any device.
+			Need-Dev
+			if ($rest -notmatch '^(.+)\s+into\s+([a-z0-9]+)$') { Fail "read wants: read <pattern> into <name>" }
+			$pat = $Matches[1]; $name = $Matches[2]
+			$val = $null
+			$until = (Get-Date).AddSeconds(30)
+			while (-not $val -and (Get-Date) -lt $until) {
+				foreach ($n in (Ui-Nodes)) {
+					foreach ($v in @($n.text, $n.desc)) {
+						if ($v -and $v -match $pat) { if ($Matches.Count -gt 1 -and $Matches[1]) { $val = $Matches[1] } else { $val = $Matches[0] }; break }
+					}
+					if ($val) { break }
+				}
+				if (-not $val) { Start-Sleep -Seconds 1 }
+			}
+			if (-not $val) { Fail "no text matching '$pat' on the screen" }
+			$vars[$name] = ($val -replace '\s', '')
+			Say "  {$name} = $($vars[$name])"
+		}
+		'wipe-app' {
+			# DESTROYS the app's data on this device - its account is gone
+			# there. Only in a step file meant for it (a device to be linked
+			# afresh); never by default.
+			Need-Dev
+			Say "  pm clear $($script:pkg): $((Adb shell pm clear $script:pkg).Trim())"
+			Start-Sleep -Seconds 2
 		}
 		'type' { Need-Dev; Adb shell input text ($rest -replace ' ', '%s') | Out-Null; Start-Sleep -Milliseconds 600 }
 		'back' { Need-Dev; Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 1 }

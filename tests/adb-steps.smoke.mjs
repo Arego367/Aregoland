@@ -21,22 +21,24 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL
 
 const runner = read("devices/adb-steps.ps1");
 const known = new Set();
-for (const m of runner.matchAll(/^\t\t'([a-z~-]+)' \{/gm)) known.add(m[1]);
-for (const m of runner.matchAll(/\$_ -eq '([a-z~-]+)'/g)) known.add(m[1]);
+for (const m of runner.matchAll(/^\t\t'([a-z~?-]+)' \{/gm)) known.add(m[1]);
+for (const m of runner.matchAll(/\$_ -eq '([a-z~?-]+)'/g)) known.add(m[1]);
 ok(known.size >= 20, `the runner's steps are read (${[...known].join(", ")})`);
 
 const files = readdirSync(new URL("devices/steps/", root)).filter((f) => f.endsWith(".txt"));
-ok(files.length >= 6, `step files found: ${files.length}`);
+ok(files.length >= 8, `step files found: ${files.length}`);
 for (const f of files) {
   const lines = read(`devices/steps/${f}`).split(/\r?\n/);
   const head = lines.filter((l) => l.trim().startsWith("#")).join("\n");
+  // A value read off a screen (`read <pattern> into <name>`) needs no head entry.
+  const readInto = new Set(lines.flatMap((l) => { const m = /^read .+\s+into\s+([a-z0-9]+)$/i.exec(l.trim()); return m ? [m[1]] : []; }));
   for (const [i, raw] of lines.entries()) {
     const l = raw.trim();
     if (!l || l.startsWith("#")) continue;
     const cmd = l.split(" ")[0];
     ok(known.has(cmd), `${f}:${i + 1} step '${cmd}' is known to the runner`);
-    for (const v of l.matchAll(/\{([a-z0-9]+)\}/gi)) {
-      if (v[1] === "n") continue;
+    for (const v of l.matchAll(/\{([a-z][a-z0-9]*)\}/gi)) {
+      if (v[1] === "n" || readInto.has(v[1])) continue;
       ok(new RegExp(`\\b${v[1]}=`).test(head), `${f}:${i + 1} {${v[1]}} is named in the file's head`);
     }
   }
