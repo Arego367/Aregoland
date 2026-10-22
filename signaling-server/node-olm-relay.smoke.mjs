@@ -19,6 +19,8 @@
 //      node stamped); not to a stranger, not without the grant
 //   3e. (3510db) the node publishes the house's lists on its line: taken with
 //      the grant, refused without
+//   3f. (3510dn) a member's sync request reaches the node only when no
+//      founder device is online
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -217,7 +219,7 @@ async function senden(who, seite, nodeId, keys, payload, { badSignature = false,
 
 let wsClient = null;
 try {
-  await mitgliedLeitung(gruender);
+  const gruenderLine = await mitgliedLeitung(gruender);
   const mitgliedLine = await mitgliedLeitung(mitglied);
   const fremdLine = await mitgliedLeitung(fremd);
   await ankerSetzen(HAUS);
@@ -232,10 +234,12 @@ try {
   const angekommen = [];
   const mlsFrames = [];
   const aclResults = [];
+  const syncRequests = [];
   const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: HAUS, nodeOlm,
     olmKinds: { probe: async (x) => { angekommen.push(x); } },
     nodeMls: { handleBroadcast: async (f) => { mlsFrames.push(f); } },
-    houseLists: { onResult: (m) => { aclResults.push(m); } } });
+    houseLists: { onResult: (m) => { aclResults.push(m); } },
+    houseSync: { answer: async (m) => { syncRequests.push(m); } } });
   let revoked = 0;
   let logins = 0;
   let founderAnchor = null;
@@ -339,6 +343,24 @@ try {
   mlsLine.ws.send(JSON.stringify({ algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'Q09NTUlU', epoch: 3, senderRegistrationId: 1, senderDeviceId: gruender.id, room: `space-mls:${HAUS}` }));
   expect(await until(() => mlsFrames.some((f) => f.msg === 'Q09NTUlU' && f.room === `space-mls:${HAUS}`), 3000),
     'a frame of the house\'s space-mls: room reaches the node, its room named');
+
+  console.log('\n── 3f. a sync request with the founder away (3510dn) ──');
+  const askSync = async () => {
+    const ts = Date.now();
+    return fetch(`${BASE}/space-sync-request`, { method: 'POST', headers: JSON_H, body: JSON.stringify({
+      founder_id: gruender.id, requester_id: mitglied.id, space_id: HAUS, timestamp: ts, requester_public_key_jwk: mitglied.jwk,
+      signature: await sign(mitglied.priv, `space-sync-request|${HAUS}|${mitglied.id}|${ts}`) }) });
+  };
+  expect((await askSync()).status === 200, 'setup: the request is taken');
+  await pause(400);
+  expect(syncRequests.length === 0, 'a founder device is online → the request goes to it, not to the node');
+  gruenderLine.ws.close();
+  mlsLine.ws.close();
+  await pause(400);
+  await askSync();
+  expect(await until(() => syncRequests.some((m) => m.requester_id === mitglied.id && m.space_id === HAUS), 3000),
+    'no founder device online → the node gets the request, the requester stamped');
+  await mitgliedLeitung(gruender); // the founder is back for the removal below
 
   console.log('\n── 4. the house removes the node ──');
   const ts = Date.now();

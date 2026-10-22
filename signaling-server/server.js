@@ -23857,6 +23857,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 2957dn: a founder carried as a Haus profile gets the ask tagged for it.
         anfrageKopien += sendToIdentityLines(ziel, msg);
       }
+      // 3510dn: no founder device is there — the house's node with the house
+      // grant answers (it composes the requester's view from the house state
+      // it holds, daemon/house-sync.js). The requester is proven above; the
+      // node writes only to devices of the house.
+      if (anfrageKopien === 0) {
+        const nodeMsg = JSON.stringify({ type: 'node_sync_request', space_id: String(space_id), requester_id: String(requester_id) });
+        for (const nodeWs of nodeSocketsBySpaceId.get(String(space_id)) ?? []) {
+          const session = wsNodeSessions.get(nodeWs);
+          if (!session || session.revoked || nodeWs.readyState !== 1) continue;
+          if (!vollmachtKnoten(String(space_id), String(session.node_id))) continue;
+          try { nodeWs.send(nodeMsg); anfrageKopien++; } catch {}
+        }
+      }
       hausRelay.count('sync_request', msg.length, anfrageKopien); // 3217ce
       // Nicht puffern — Sync-Requests nur wenn Founder online
 
