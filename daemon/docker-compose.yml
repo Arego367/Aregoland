@@ -22,10 +22,22 @@
 #   LIVEKIT_API_KEY=aregoland
 #   LIVEKIT_API_SECRET=<openssl rand -base64 32>     # MUSS = keys-Wert in livekit.yaml
 #   LIVEKIT_SFU_THRESHOLD=6                           # Mesh→SFU ab 7 Teilnehmern
-#   LIVEKIT_CAPACITY=25                               # 3510fl: so viele trägt dieser Server, der Rest geht auf den nächsten (leer = keine Grenze)
+#   LIVEKIT_CAPACITY=25                               # 3510fl: so viele trägt dieser Server, der Rest geht auf den nächsten (0 = keine Grenze; 25 passt für 2 Kerne/4 GB)
 #   PUBLIC_PAGE_PORT=8780                              # 3400t: öffentliche Haus-Seite (leer = aus)
 #   PUBLIC_PAGE_URL=https://www.deine-domain.de        # ihre öffentliche Adresse (TLS-Proxy → 127.0.0.1:8780)
 #   NODE_KIND=traffic                                  # 3510aj: Verkehrs-Knoten — nur Video an viele, hält nichts vom Haus
+#
+# Große Anrufe über mehrere Server (3510fm/3510fp): Das Abbild des Daemons
+# bringt den Weiterleiter mit (`lk-forward`, gebaut aus daemon/forwarder/ mit
+# LiveKits Go-Bibliothek „server-sdk-go" (Apache 2.0) und Pion (MIT) — Liste
+# aller Bausteine samt Lizenz im Abbild unter forwarder-THIRD-PARTY.md). Wird
+# ein Anruf größer als LIVEKIT_CAPACITY, nimmt der nächste Server des Hauses
+# den Rest, und der Weiterleiter reicht die versiegelten Bild- und Tonpakete
+# zwischen beiden durch, ohne sie zu öffnen. Dafür ist NICHTS einzurichten und
+# KEIN neuer Port zu öffnen: er verbindet sich nur nach außen, zur öffentlichen
+# SFU-Adresse des anderen Servers (LIVEKIT_URL dort), und hierher zum
+# eigenen livekit-Container. Er schreibt keine Adresse auf (seine Ausgabe geht
+# nirgendwohin, wie die der SFU).
 #
 # ACHTUNG — livekit.yaml kommt mit ZWEI Platzhaltern, die vor dem ersten Start
 # ersetzt werden MÜSSEN (die Datei liegt im anderen Container, der Daemon sieht
