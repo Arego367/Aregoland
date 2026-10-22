@@ -1532,6 +1532,8 @@ export default function CalendarScreen({
   useEffect(() => subscribeBirthdaySources(() => setBirthdays(shownBirthdays())), []);
   // Deep-Link aus einer Gesamt-Liste in die DayView-Bearbeiten-Maske (842).
   const [pendingOpenTaskId, setPendingOpenTaskId] = useState<string | null>(null);
+  // The task just made in the form (3576): Alltag shows it even behind „+N weitere".
+  const [createdTaskId, setCreatedTaskId] = useState<string | undefined>(undefined);
   const [pendingOpenListId, setPendingOpenListId] = useState<string | null>(null);
   const isChild = useMemo(() => isChildAccount(), []);
   // 3023: Nur ein Kind UNTER 12 schlägt seine Termine dem Verwalter vor (1190).
@@ -2272,6 +2274,7 @@ export default function CalendarScreen({
       requiresApproval:
         invitedMembers ? patch.requiresApproval : undefined,
     });
+    setCreatedTaskId(created.id);
     if (invitedMembers && allMemberIds.length > 0) {
       const recipients = allMemberIds.filter((id) => id !== myDeviceId);
       if (recipients.length > 0) {
@@ -3524,6 +3527,7 @@ export default function CalendarScreen({
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
           onCreateTask={() => openNewTaskForm()}
+          revealTaskId={createdTaskId}
           onCreateEvent={() => openNewEventForm()}
           onCreateList={() => openNewListForm()}
           onCreateTaskList={handleCreateList}

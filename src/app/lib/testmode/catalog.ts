@@ -38,6 +38,7 @@ import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth, askChildStillLinked, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
+import { includesTask, splitAtCap } from '@/app/lib/day-task-cap';
 import { extractSlug } from '@/public-root';
 import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import { parseText } from '@/app/lib/text-format';
@@ -617,6 +618,38 @@ const reminder: Scenario = {
     } finally {
       await cancelReminder(id).catch(() => {});
     }
+  },
+};
+
+/**
+ * 3576 (card 5.59): a task behind the cap of the „Aufgaben" card is reachable —
+ * the „+N weitere" row names how many stand behind it, and a task just made
+ * that falls behind it is found there, so the row opens by itself (Support
+ * #115: a fourth task was saved and showed nowhere). Example tasks only:
+ * nothing is saved, nothing leaves the device.
+ */
+const taskBehindCap: Scenario = {
+  id: 'calendar.task-behind-cap',
+  category: 'calendar',
+  needs: [],
+  sections: ['5.59'],
+  steps: ['split', 'reveal'],
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const open = ['alt-a', 'alt-b', 'alt-c', 'neu'].map((id) => ({ id }));
+    const { shown, behind } = splitAtCap(open, 3);
+    await ctx.step('split', async () => {
+      if (shown.map((t) => t.id).join() !== 'alt-a,alt-b,alt-c' || behind.map((t) => t.id).join() !== 'neu') {
+        throw new Error(`shown ${shown.map((t) => t.id).join()} · behind ${behind.map((t) => t.id).join()}`);
+      }
+      const row = i18n.t('day.bubbleMoreOpen', { count: behind.length });
+      if (row.startsWith('day.') || !row.includes('1')) throw new Error(`row: ${row}`);
+    });
+    await ctx.step('reveal', async () => {
+      if (!includesTask(behind, 'neu')) throw new Error('the new task is not found behind the row');
+      if (includesTask(shown, 'neu')) throw new Error('the new task is counted as shown');
+      if (!includesTask([{ id: 'serie@2026-10-22' }], 'serie')) throw new Error('a series is not found by its day');
+    });
   },
 };
 
@@ -2080,6 +2113,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   pictures,
   calendarInvite,
   reminder,
+  taskBehindCap,
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),

@@ -138,6 +138,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
+import { splitAtCap, includesTask } from "@/app/lib/day-task-cap";
 import TextField from "./TextField";
 import { PALETTE_BORDER_CLASS, PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import { spaceTextClass } from "@/app/lib/space-text-color";
@@ -350,6 +351,8 @@ interface DayViewProps {
    * Topf-Objekt zum Bearbeiten gibt.
    */
   onCreateTask?: () => void;
+  /** The task `onCreateTask` just made (3576) — shown even behind the cap. */
+  revealTaskId?: string;
   /**
    * Legt einen NEUEN Termin an (öffnet die Termin-Erstellungs-Maske direkt).
    * Gerufen vom „+ Neuer Termin"-Knopf unter der Termine-Bubble — kein
@@ -405,6 +408,7 @@ export default function DayView({
   onOpenContainerChat,
   onOpenSpaceTasks,
   onCreateTask,
+  revealTaskId,
   onCreateEvent,
   onCreateList,
   onCreateTaskList,
@@ -1672,6 +1676,7 @@ export default function DayView({
                   // (dayTaskItems), der Rest steht in der „+N weitere"-Zeile. Sind
                   // weniger da, werden alle gezeigt.
                   maxOpenItems={3}
+                  revealItemId={revealTaskId}
                   allTasks={tasks}
                   calendarEvents={events}
                   subsByParentId={subsByParentId}
@@ -2666,6 +2671,7 @@ function ContainerBubble({
   subtitleOverride,
   emptyLabel,
   maxOpenItems,
+  revealItemId,
   miniChatDeepLink,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
@@ -2710,8 +2716,11 @@ function ContainerBubble({
    *  Items gerendert (die Items kommen vorsortiert nach Priorität, siehe
    *  `dayTaskItems`); die übrigen fasst eine „+N weitere"-Zeile zusammen.
    *  Erledigte und blockierte Items zählen nicht gegen den Deckel. Ohne Prop
-   *  wird alles gezeigt (Listen). */
+   *  wird alles gezeigt (Listen). Die Zeile klappt die übrigen auf (3576). */
   maxOpenItems?: number;
+  /** The task just created here (3576): falls it behind the cap, the
+   *  „+N weitere" row opens by itself — a new task never vanishes into a count. */
+  revealItemId?: string;
   allTasks: Task[];
   /** Termine für die Blocker-Auswertung (805) — Termin-Quellen in `dependsOn`
    *  („wartet auf Termin X") und den Termin-Picker im Item-Editor. */
@@ -2881,18 +2890,29 @@ function ContainerBubble({
     .map((mark) => ({ mark, item: finishedItems.find((i) => i.id === mark.id) }))
     .filter((r): r is { mark: FinishedMark; item: Task } => !!r.item);
 
-  const { displayItems, displayTrailingDone, cappedOpenCount } = useMemo(() => {
+  const { displayItems, displayTrailingDone, cappedItems } = useMemo(() => {
     if (maxOpenItems == null || maxOpenItems < 0) {
-      return { displayItems: activeItems, displayTrailingDone: [] as Task[], cappedOpenCount: 0 };
+      return { displayItems: activeItems, displayTrailingDone: [] as Task[], cappedItems: [] as Task[] };
     }
     const open = activeItems.filter((item) => cardMode || effectiveStatus(item, myDeviceId, ownIds) !== 'done');
     const done = cardMode ? [] : activeItems.filter((item) => effectiveStatus(item, myDeviceId, ownIds) === 'done');
-    return {
-      displayItems: open.slice(0, maxOpenItems),
-      displayTrailingDone: done,
-      cappedOpenCount: Math.max(0, open.length - maxOpenItems),
-    };
+    const { shown, behind } = splitAtCap(open, maxOpenItems);
+    return { displayItems: shown, displayTrailingDone: done, cappedItems: behind };
   }, [activeItems, maxOpenItems, myDeviceId, ownIds, cardMode]);
+  const cappedOpenCount = cappedItems.length;
+
+  // „+N weitere" unfolds the rest (3576): until then a task behind the cap was
+  // reachable nowhere in Alltag — a freshly made one looked as if it had never
+  // been saved („Ich kann keine Aufgabe erstellen", Support #115). Folded again
+  // on another day, like the undo rows.
+  const [moreOpenOn, setMoreOpenOn] = useState<string | null>(null);
+  const moreOpen = moreOpenOn === day;
+  const revealedRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!revealItemId || revealedRef.current === revealItemId) return;
+    if (includesTask(displayItems, revealItemId)) { revealedRef.current = revealItemId; return; }
+    if (includesTask(cappedItems, revealItemId)) { revealedRef.current = revealItemId; setMoreOpenOn(day); }
+  }, [revealItemId, displayItems, cappedItems, day]);
 
   /** Remember a card finished by a tap: its place among the shown cards and its height. */
   const markFinished = (id: string, height?: number) => {
@@ -3022,9 +3042,16 @@ function ContainerBubble({
               {cardMode ? cardsWithUndo() : displayItems.map(renderItemRow)}
 
               {cappedOpenCount > 0 && (
-                <div className="text-xs text-fg-muted italic px-2 py-1.5">
-                  {t("day.bubbleMoreOpen", { count: cappedOpenCount })}
-                </div>
+                <CollapsibleSection
+                  variant="inline"
+                  title={t("day.bubbleMoreOpen", { count: cappedOpenCount })}
+                  isOpen={moreOpen}
+                  onToggle={() => setMoreOpenOn(moreOpen ? null : day)}
+                >
+                  <div className={cardMode ? "space-y-2" : "space-y-1"}>
+                    {cappedItems.map(cardMode ? renderTaskCard : renderItemRow)}
+                  </div>
+                </CollapsibleSection>
               )}
 
               {displayTrailingDone.map(renderItemRow)}

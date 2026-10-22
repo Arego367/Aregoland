@@ -9175,6 +9175,13 @@
             "cancel": "Erinnerung absagen",
             "gone": "Erinnerung ist aus dem Plan"
           }
+        },
+        "task-behind-cap": {
+          "title": "Aufgabe hinter „weitere“",
+          "steps": {
+            "split": "Drei Aufgaben stehen, eine dahinter",
+            "reveal": "Neue Aufgabe wird hinter der Zeile gefunden"
+          }
         }
       },
       "house": {
