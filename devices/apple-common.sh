@@ -8,7 +8,8 @@
 #                     the one icon source of every shell (icon/README.md)
 #   xcode_project     native/ios/Aregoland.xcodeproj from native/ios/project.yml
 #   signing_keychain  a keychain of the jobs' own, unlocked: a job runs over
-#                     ssh, where the login keychain stays locked for codesign
+#                     ssh, where the login keychain stays locked for codesign;
+#                     the default only until the job ends (EXIT trap)
 #   ASC_AUTH          the -authentication* flags for xcodebuild, from $KZ_CONFIG
 #   APPLE_VERSION     versions.json → .apple; APPLE_BUILD the UTC minute
 #   debug_builds      both Debug apps (iPhone, Mac) built, the iPhone's installed
@@ -77,9 +78,25 @@ signing_keychain() {
 	fi
 	security unlock-keychain -p "$(cat "$pass_file")" "$kc"
 	security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"' | grep -v signing.keychain)
+	# Default only while the job runs: Xcode puts the private key of a
+	# certificate it makes itself into the default keychain, and over ssh the
+	# login keychain stays locked. Left as the default, every app on the Mac
+	# stored its items here and macOS asked Aras for a password he has not
+	# (arego-ki 3489gc) — so the old default comes back when the job ends.
+	SIGNING_PREV_DEFAULT=$(security default-keychain -d user | tr -d '" ' || true)
+	case "$SIGNING_PREV_DEFAULT" in
+	'' | *signing.keychain*) SIGNING_PREV_DEFAULT=$HOME/Library/Keychains/login.keychain-db ;;
+	esac
+	trap restore_default_keychain EXIT
 	security default-keychain -d user -s "$kc"
 	# keys Xcode created here may be used by codesign without a dialog
 	security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$(cat "$pass_file")" "$kc" >/dev/null 2>&1 || true
+}
+
+# Hands the default back that signing_keychain took over; a job with an EXIT
+# trap of its own calls it from there.
+restore_default_keychain() {
+	[ -n "${SIGNING_PREV_DEFAULT:-}" ] && security default-keychain -d user -s "$SIGNING_PREV_DEFAULT" || true
 }
 
 # The id of the plugged-in iPhone (devicectl), or nothing.

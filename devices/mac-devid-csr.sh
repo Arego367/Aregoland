@@ -13,7 +13,7 @@ signing_keychain
 if security find-identity -v -p codesigning | grep -q 'Developer ID Application'; then
 	echo "a Developer ID identity is already in the keychain — nothing to do"; exit 0
 fi
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"; restore_default_keychain' EXIT
 openssl req -new -newkey rsa:2048 -nodes -keyout "$tmp/key.pem" -out "$KZ_RESULT/developer-id.csr" \
 	-subj "/emailAddress=info@aregoland.de/CN=Aregoland Developer ID/C=DE" 2>/dev/null
 # `security` reads the classic RSA form only (BEGIN RSA PRIVATE KEY); OpenSSL 3

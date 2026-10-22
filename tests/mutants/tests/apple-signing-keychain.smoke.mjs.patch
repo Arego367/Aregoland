@@ -1,0 +1,11 @@
+--- a/devices/apple-common.sh
++++ b/devices/apple-common.sh
+@@ -87,7 +87,7 @@
+ 	case "$SIGNING_PREV_DEFAULT" in
+ 	'' | *signing.keychain*) SIGNING_PREV_DEFAULT=$HOME/Library/Keychains/login.keychain-db ;;
+ 	esac
+-	trap restore_default_keychain EXIT
++	: # mutant 3489gc: the signing keychain stays the default
+ 	security default-keychain -d user -s "$kc"
+ 	# keys Xcode created here may be used by codesign without a dialog
+ 	security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$(cat "$pass_file")" "$kc" >/dev/null 2>&1 || true
