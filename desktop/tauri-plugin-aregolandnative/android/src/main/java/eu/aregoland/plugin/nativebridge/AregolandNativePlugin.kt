@@ -525,7 +525,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // 558m: native Diagnose — die WebView (re)lädt gerade. Sehen wir das am
         // Sperrbildschirm NACH einem callAccepted, lebt die WebView wieder; bleibt es
         // aus, blieb sie tot und das gepufferte „Annehmen" konnte nie greifen.
-        CallDiagStore.log(activity.applicationContext, "webview:load", null)
+        // 3536m: and WHY it loads. A call died with a fresh page (#105, #102) and
+        // the report could not say whether the process had been ended (then: how)
+        // or only the activity was new in a running process.
+        val firstInProcess = !processStarted
+        processStarted = true
+        CallDiagStore.log(
+            activity.applicationContext,
+            "webview:load",
+            if (firstInProcess) "prozess=neu${lastProcessExit()}" else "prozess=lief weiter",
+        )
 
         LocalBroadcastManager.getInstance(activity.applicationContext).registerReceiver(
             fcmReceiver,
@@ -2336,6 +2345,12 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             override fun onActivitySaveInstanceState(a: Activity, s: Bundle) {}
             override fun onActivityDestroyed(a: Activity) {
                 if (a === self) {
+                    // 3536m: who ended the activity — finish, a config change, or the system.
+                    CallDiagStore.log(
+                        a.applicationContext,
+                        "activity:destroy",
+                        "finishing=${a.isFinishing} config=${a.isChangingConfigurations}",
+                    )
                     isAppVisible.set(false)
                     unfreezeWebView("destroyed")
                     lifecycleCallbacks?.let { app.unregisterActivityLifecycleCallbacks(it) }
@@ -2361,8 +2376,45 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         if (resumedNow || activity.hasWindowFocus()) isAppVisible.set(true)
     }
 
+    /**
+     * 3536m: how the previous process of this app ended, as Android recorded it
+     * (API 30+): ` ende=<reason>` — a closed set of words, no text of the app.
+     * Empty below API 30 or when nothing is recorded.
+     */
+    private fun lastProcessExit(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
+        return try {
+            val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return ""
+            val last = am.getHistoricalProcessExitReasons(activity.packageName, 0, 1).firstOrNull() ?: return ""
+            val reason = when (last.reason) {
+                android.app.ApplicationExitInfo.REASON_ANR -> "anr"
+                android.app.ApplicationExitInfo.REASON_CRASH -> "absturz"
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "absturz-nativ"
+                android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "abhaengigkeit"
+                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "zu-viel-verbrauch"
+                android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "selbst"
+                android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "startfehler"
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "speicher"
+                android.app.ApplicationExitInfo.REASON_OTHER -> "anderes"
+                android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "rechte"
+                android.app.ApplicationExitInfo.REASON_SIGNALED -> "signal"
+                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "nutzer"
+                android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "gestoppt"
+                else -> "unbekannt"
+            }
+            val ago = (System.currentTimeMillis() - last.timestamp) / 1000
+            " ende=$reason vor=${ago}s"
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
     companion object {
         private const val TAG = "AregoNativePlugin"
+
+        /** 3536m: has a WebView already loaded in this process? */
+        @Volatile
+        private var processStarted = false
 
         /** Permission-Alias für die Foto-Sicherung (Aufgabe 497ap). */
         const val MEDIA_PERMISSION_ALIAS = "media"
