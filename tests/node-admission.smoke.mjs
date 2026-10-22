@@ -32,6 +32,7 @@ const { exportKeyPairAsJWK, deriveDeviceIdFromJwk, generateIdentityKeyPair } = a
 const { initializeKeyManager } = await import("../src/app/lib/signal/key-manager.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { createNodeGrant } = await import("../src/app/lib/node-grant.ts");
+const { createRoleGrant } = await import("../src/app/lib/space-role-signature.ts");
 const { houseStateForNode } = await import("../src/app/lib/node-house-state.ts");
 const { saveLocalSignalBundle, loadLocalSignalBundle } = await import("../src/app/lib/signal/local-bundle-mirror.ts");
 const { ownBundleOffer } = await import("../src/app/lib/space-bundle-exchange.ts");
@@ -59,6 +60,7 @@ const asDevice = (d) => localStorage.setItem("aregoland_identity", JSON.stringif
 const F = await device("Fritz");
 const N = await device("Nora");
 const G = await device("Gerda"); // another member
+const Ad = await device("Adam"); // an admin
 asDevice(N);
 saveLocalSignalBundle((await initializeKeyManager(N.deviceId, { privateKeyJwk: N.privateKeyJwk }, null)).bundle);
 const offerN = ownBundleOffer({ deviceId: N.deviceId, publicKeyJwk: N.publicKeyJwk }, loadLocalSignalBundle(N.deviceId));
@@ -104,9 +106,10 @@ const sent = (from) => onLine.slice(from);
 localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: SPACE, founderId: F.deviceId, members: [{ deviceId: F.deviceId, role: "founder" }] }]));
 const grant = await createNodeGrant({ spaceId: SPACE, founderId: F.deviceId, nodeId: NODE, nodeKeyJwk: nodeKey, active: true });
 const entry = (d, r, extra = {}) => ({ deviceId: d.deviceId, displayName: d.displayName, role: r, roles: [r], joinedAt: new Date(Date.now() - 60_000).toISOString(), ...extra });
+const gAd = await createRoleGrant({ spaceId: SPACE, targetDeviceId: Ad.deviceId, roles: ["admin"], now: Date.now() - 30_000 });
 const space = { id: SPACE, founderId: F.deviceId, name: "Haus Sonne", channels: [{ id: "ch-1", name: "Allgemein", isGlobal: true }], rooms: [], removedMembers: [], nodeGrants: [grant],
   joinIdentityRequirement: "displayName",
-  members: [entry(F, "founder", { signalBundle: offerF }), entry(G, "guest")] };
+  members: [entry(F, "founder", { signalBundle: offerF }), entry(G, "guest"), entry(Ad, "admin", { roleGrant: gAd })] };
 localStorage.setItem("aregoland_spaces", JSON.stringify([space]));
 ok((await house.receive({ sender: F.deviceId, message: houseStateForNode(space) })).ok, "setup: the node holds the house");
 const appliedF = [];
@@ -145,7 +148,10 @@ ok((await admission.receive({ ...ask, user_id: S.deviceId, user_bundle: offerN }
 ok((await admission.receive({ ...ask, user_id: S.deviceId, user_bundle: null })) === "no_bundle", "no bundle");
 ok((await admission.receive(ask)) === "already_member", "a device already in");
 ok((await admission.receive({ ...ask, space_id: "another-house", user_id: S.deviceId, user_bundle: offerS })) === "wrong_house", "another house");
+ok((await admission.receive({ ...ask, user_id: S.deviceId, user_bundle: offerS, issuer_id: G.deviceId })) === "issuer_not_admin", "3510en: a code a plain member laid (the founder as addressee)");
 ok(sent(mark).length === 0, "no answer went out for any of them");
+ok((await admission.receive({ ...ask, user_id: S.deviceId, user_bundle: offerS, issuer_id: Ad.deviceId })) === "answered", "3510en: a code an admin laid for the founder is carried out");
+await admission.onResult({ user_id: S.deviceId, ok: false, error: "test" });
 ok((await admission.receive({ ...ask, user_id: S.deviceId, user_bundle: offerS })) === "answered", "setup: a valid one is answered");
 ok(!(await admission.onResult({ user_id: S.deviceId, ok: false, error: "space_banned" })) && !(await house.current()).members.some((m) => m.deviceId === S.deviceId), "the server's no → not in");
 ok(!(await admission.onResult({ user_id: S.deviceId, ok: true })) && !(await house.current()).members.some((m) => m.deviceId === S.deviceId), "a yes nobody asked for → not in");

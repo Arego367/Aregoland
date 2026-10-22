@@ -1,0 +1,11 @@
+--- a/src/app/lib/house-actions.ts
++++ b/src/app/lib/house-actions.ts
+@@ -189,7 +189,7 @@
+     // then: the founder's own key (public, self-certifying — the joiner seals
+     // its name for him) and no founder name (his name to a stranger is his
+     // choice, `ownNameToNewContacts`, not the admin's).
+-    const forFounder = !!space.founderId && !isFounderDevice(space, identity);
++    const forFounder = false && !!space.founderId && !isFounderDevice(space, identity);
+     const founderKey = forFounder
+       ? (space.members.find((m) => m.deviceId === space.founderId)?.signalBundle?.publicKeyJwk ?? getLearnedIdentityKey(space.founderId) ?? null)
+       : identity.publicKeyJwk;

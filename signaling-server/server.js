@@ -131,7 +131,7 @@ import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_LI
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
-import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable } from './testgeraete.js';
+import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -1706,6 +1706,10 @@ async function initDb() {
   // this house (`inviteLiveForJoin`) — the founder's decision the house's node
   // may carry out. Server-internal, like `via_guardian`.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN via_invite INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 3510en: who laid that code (the founder's device or an admin) — the house's
+  // node carries an admin's code out only while its house state shows the
+  // issuer as an admin. Server-internal.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN invite_issuer TEXT DEFAULT NULL`); } catch {}
   // 2952jl: the public people directory is gone (nobody should be findable by
   // strangers; contact sharing is the way in). Its table held real names, so it
   // is dropped on start — nothing below touches it any more.
@@ -2159,6 +2163,11 @@ async function initDb() {
   // Aufgabe 415: Beitritts-Anforderung des Hauses am Kurzcode mitführen, damit
   // der Einlöser sie VOR dem Beitritt sieht. Alt-Codes erben 'displayName'.
   try { db.run(`ALTER TABLE invite_registry ADD COLUMN join_identity TEXT NOT NULL DEFAULT 'displayName'`); } catch {}
+  // 3510en (CEO 3510em): who laid the code when it is not the addressee — an
+  // admin's code names the house's founder as `founder_id` (the request goes
+  // to him, the newcomer anchors him) and the admin here. NULL = the addressee
+  // laid it. The issuer refreshes, withdraws and is counted for its codes.
+  try { db.run(`ALTER TABLE invite_registry ADD COLUMN issuer_id TEXT DEFAULT NULL`); } catch {}
   // 3005: a single-use code belongs to the first proven account that reads it
   // (`GET /invite/:code`); every other caller gets `not_found`. Before, it was
   // used up only by a join request that chose to name it — a client leaving
@@ -3417,6 +3426,9 @@ async function initDb() {
   ensureTestgeraeteTables(db);
   ensureTestgeraeteResultTable(db);
   ensureTestgeraeteProfileTable(db);
+  // 3510en: with the others, before the export check at start — created only
+  // with the routes it stood there sometimes and sometimes not (3550e).
+  ensureTestgeraeteVorrangTable(db);
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -4367,7 +4379,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
   // 550a: pending_call_permits ist entfernt — nichts mehr zu löschen.
-  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM invite_registry WHERE founder_id = ? OR issuer_id = ?`, [deviceId, deviceId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
   // Was mit den Häusern des Gründers passiert, entscheidet die Einstellung AM
   // HAUS — nicht mehr der Löschgrund. Ob das Konto über `manual` (Konto
@@ -15294,7 +15306,8 @@ function joinViaOwnGuardianInvite(inviteCode, spaceId, gruenderId, childId) {
   let row;
   try {
     row = db.exec(
-      `SELECT expires_at FROM invite_registry WHERE short_code = ? AND space_id = ? AND founder_id = ?`,
+      // 3510en: the founder's OWN code — one an admin laid for him is not his consent.
+      `SELECT expires_at FROM invite_registry WHERE short_code = ? AND space_id = ? AND founder_id = ? AND issuer_id IS NULL`,
       [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId)],
     )[0]?.values[0];
   } catch { return false; }
@@ -15379,9 +15392,10 @@ function joinResponseNodeFields(nodeId) {
 // 3510do (Aras F7, CEO 3510ei B): a request that came with a live invite code
 // the house's founder device laid is the founder's decision — with no founder
 // device online the house's node carries it out. Only such a row: addressed to
-// the stored founder device (a sibling's or an admin's code waits for its
-// issuer: the asker anchors the house's founder on the device it asked), a
-// guest code (an admin code needs the founder's signed role grant), not over
+// the stored founder device (an admin's code names him too since 3510en, its
+// issuer travels along and the node checks that one's role; a code of the
+// founder's second device waits — the asker anchors the house's founder on the
+// device it asked), a guest code (an admin code needs the founder's signed role grant), not over
 // the guardian path (that one the guardian's own device takes in, 3329az).
 // Returns the frame for the node, or null.
 function inviteJoinForNode(spaceId, userId) {
@@ -15390,13 +15404,14 @@ function inviteJoinForNode(spaceId, userId) {
     const founder = getSpaceFounderId(spaceId);
     if (!founder) return null;
     const rows = db.exec(
-      `SELECT gruender_id, invite_role, via_guardian, user_bundle, via_invite FROM join_requests
+      `SELECT gruender_id, invite_role, via_guardian, user_bundle, via_invite, invite_issuer FROM join_requests
         WHERE user_id = ? AND space_id = ? AND status = 'pending' LIMIT 1`,
       [String(userId), String(spaceId)],
     );
     const r = rows.length ? rows[0].values[0] : null;
     if (!r || String(r[0]) !== String(founder) || Number(r[4]) !== 1 || r[1] === 'admin' || Number(r[2]) === 1) return null;
-    return { type: 'node_join_request', space_id: String(spaceId), user_id: String(userId), gruender_id: String(r[0]), user_bundle: joinBundleValue(r[3]) ?? null };
+    // 3510en: who laid the code — the node checks that one's right (an admin) itself.
+    return { type: 'node_join_request', space_id: String(spaceId), user_id: String(userId), gruender_id: String(r[0]), issuer_id: String(r[5] || r[0]), user_bundle: joinBundleValue(r[3]) ?? null };
   } catch { return null; }
 }
 
@@ -15577,7 +15592,7 @@ function answerJoinRequest({ user_id, space_id, gruender_id, action, space_name,
   return { status: 200, body: { ok: true } };
 }
 
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null, viaInvite = false }) {
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false, inviteRole = null, viaInvite = false, inviteIssuer = null }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -15609,7 +15624,7 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
   const via = viaGuardian ? 1 : 0;
   db.run(
     `UPDATE join_requests
-        SET gruender_id = ?, sealed = ?, user_bundle = ?, erstellt_am = ?, via_guardian = ?, invite_role = NULL, via_invite = 0
+        SET gruender_id = ?, sealed = ?, user_bundle = ?, erstellt_am = ?, via_guardian = ?, invite_role = NULL, via_invite = 0, invite_issuer = NULL
       WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id <> ?`,
     [gruenderId, sealed ?? null, userBundle ?? null, now, via, userId, spaceId, gruenderId],
   );
@@ -15640,8 +15655,8 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, us
   // 3510do: a knock with a live code of the addressee marks the row.
   if (viaInvite) {
     db.run(
-      `UPDATE join_requests SET via_invite = 1 WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id = ?`,
-      [userId, spaceId, gruenderId],
+      `UPDATE join_requests SET via_invite = 1, invite_issuer = ? WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id = ?`,
+      [inviteIssuer ?? String(gruenderId), userId, spaceId, gruenderId],
     );
   }
   // 3382af: the invite's role on the pending row — a second knock with an
@@ -15688,6 +15703,21 @@ function inviteLiveForJoin(inviteCode, spaceId, gruenderId) {
     return !!(r.length && r[0].values.length);
   } catch {
     return false;
+  }
+}
+
+// 3510en: who laid the live code — its issuer, or the addressee itself.
+function inviteIssuerForJoin(inviteCode, spaceId, gruenderId) {
+  if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return null;
+  try {
+    const r = db.exec(
+      `SELECT COALESCE(issuer_id, founder_id) FROM invite_registry
+        WHERE short_code = ? AND space_id = ? AND founder_id = ? AND (expires_at IS NULL OR expires_at > ?) LIMIT 1`,
+      [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId), new Date().toISOString()],
+    );
+    return r.length && r[0].values.length ? String(r[0].values[0][0]) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -20997,6 +21027,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 3382af: read before the single-use code is used up below.
         inviteRole: inviteRoleForJoin(invite_code, space_id, gruender_id),
         viaInvite: inviteLiveForJoin(invite_code, space_id, gruender_id),
+        inviteIssuer: inviteIssuerForJoin(invite_code, space_id, gruender_id),
         // 3329au: marked as the guardian's consent would mark it (2945ak — the
         // founder's approval then passes a level the guardian lifted).
         ...(viaGuardianInvite ? { viaGuardian: true } : {}),
@@ -24049,7 +24080,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/invite') {
     try {
       const body = await readBody(req);
-      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, joinIdentity, code: clientCode, signature, timestamp, founder_public_key_jwk } = JSON.parse(body);
+      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, joinIdentity, code: clientCode, signature, timestamp, founder_public_key_jwk, addresseeId } = JSON.parse(body);
       if (!spaceId || !founderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'spaceId, founderId erforderlich' }));
@@ -24081,6 +24112,26 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // (Admins schicken hier ihre EIGENE Geräte-ID als `founderId`) — dieselbe
       // Stufe für dasselbe Risiko.
       if (denyIfFskTooLow(res, founderId, 'space:create')) return;
+      // 3510en (CEO 3510em): an admin's code names the house's founder as its
+      // addressee — the request goes to him and the newcomer anchors him, not
+      // the admin (before, the request lay with the admin, whose app shows no
+      // join request, and the newcomer's copy named the admin as founder).
+      // Only the house's stored founder account may stand there; the signer
+      // (`founderId`, proven above) is kept as the issuer. Whether the issuer
+      // may invite the server does not know (it knows no roles) — the founder
+      // decides as always, the house's node checks the issuer's role (3510do).
+      let inviteAddressee = String(founderId);
+      let inviteIssuer = null;
+      if (typeof addresseeId === 'string' && addresseeId && addresseeId !== founderId) {
+        const storedFounder = getSpaceFounderId(spaceId);
+        if (!storedFounder || !gleichesGruenderKonto(storedFounder, addresseeId)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'addressee_not_founder' }));
+          return;
+        }
+        inviteAddressee = String(addresseeId);
+        inviteIssuer = String(founderId);
+      }
       // 1133i: Haus unter FSK 16 → nur der Vor-Ort-QR. Ein Kurzcode wird hier gar
       // nicht erst ausgestellt; wer einen schickt, bekommt `qr_only` zurück und
       // die App zeigt stattdessen den QR. Der Riegel steht am Server, nicht in
@@ -24157,7 +24208,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // `sealed`, and nothing but the expiry bounded the table.
       {
         const open = db.exec(
-          `SELECT COUNT(*) FROM invite_registry WHERE founder_id = ? AND (expires_at IS NULL OR expires_at > ?)`,
+          `SELECT COUNT(*) FROM invite_registry WHERE COALESCE(issuer_id, founder_id) = ? AND (expires_at IS NULL OR expires_at > ?)`,
           [founderId, now],
         );
         if (Number(open[0]?.values[0]?.[0] ?? 0) >= INVITE_OPEN_CODES_MAX) {
@@ -24167,9 +24218,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         }
       }
       db.run(
-        `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed, join_identity)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, inviteExpiresAt, inviteSingleUse, inviteSealed, inviteJoinIdentity]
+        `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed, join_identity, issuer_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [code, spaceId, spaceName ?? '', role ?? 'member', inviteAddressee, founderName ?? '', now, now, inviteExpiresAt, inviteSingleUse, inviteSealed, inviteJoinIdentity, inviteIssuer]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, code }));
@@ -24211,6 +24262,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const r = rows[0].values[0];
+      // 3510en: a code an admin laid before 3510en names the admin as its
+      // addressee. Read now, it goes to the house's founder like every admin
+      // code from here on — the admin stays its issuer.
+      {
+        const storedFounder = getSpaceFounderId(r[0]);
+        if (storedFounder && r[3] && !gleichesGruenderKonto(storedFounder, String(r[3]))) {
+          db.run(`UPDATE invite_registry SET issuer_id = founder_id, founder_id = ? WHERE short_code = ? AND issuer_id IS NULL`, [storedFounder, code]);
+          r[3] = storedFounder;
+        }
+      }
       // 1133i: Der Riegel gilt für den ganzen Bestand, nicht nur fürs Ausstellen.
       // Wird ein Haus erst nachträglich zum Kinder-Haus (Hand-Freigabe kommt
       // später dazu), lägen sonst noch abtippbare Kurzcodes von vorher herum und
@@ -24339,7 +24400,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 403 hier sauber statt zu verschleiern. 2945t: `GET /invite/:code` is no
       // longer open — it needs a proven session and passes the FSK entry door;
       // here the caller has already proven to be the issuer, so 404/403 stay.
-      const owner = db.exec(`SELECT founder_id FROM invite_registry WHERE short_code = ?`, [code]);
+      // 3510en: the issuer — an admin's code names the founder as addressee.
+      const owner = db.exec(`SELECT COALESCE(issuer_id, founder_id) FROM invite_registry WHERE short_code = ?`, [code]);
       if (!owner[0]?.values?.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
@@ -24406,7 +24468,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // nicht durch, seine Codes bleiben unsichtbar und laufen aus.
       if (denyIfFskTooLow(res, founderId, 'space:create')) return;
       const now = new Date().toISOString();
-      db.run(`UPDATE invite_registry SET last_heartbeat = ? WHERE founder_id = ?`, [now, founderId]);
+      // 3510en: the codes this device laid — an admin's name the founder as addressee.
+      db.run(`UPDATE invite_registry SET last_heartbeat = ? WHERE COALESCE(issuer_id, founder_id) = ?`, [now, founderId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

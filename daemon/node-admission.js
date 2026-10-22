@@ -10,7 +10,9 @@
 // decides; it checks and carries out:
 //
 //  * the request is addressed to the founder's side of the house state it
-//    holds; the asker is not in the house yet; the asker's bundle self-certifies
+//    holds; the code's issuer is that side, an admin or a holder of a role
+//    with `inviteMembers` (such a code names the founder as addressee since
+//    3510en — roles from founder-signed grants, `mayInvite`); the asker is not in the house yet; the asker's bundle self-certifies
 //    for its id and both signatures hold (`memberOlmKeys`) — without it the node
 //    could not write to the newcomer, and the request waits for the founder;
 //  * it answers the request for the founder on its line (`node_join_respond`);
@@ -25,14 +27,31 @@
 //    sealed into its request for the founder (kind `join_name`) — taken once,
 //    only from that device, none where the house asks for no name.
 //
-// A role above guest (an admin code) needs the founder's signed role grant and
-// stays with the founder; so does a request from the founder's second device's
-// or an admin's code (the newcomer anchors the house's founder on the device
-// it asked).
+// A role above guest (an „Einladen als: Admin" code) needs the founder's
+// signed role grant and stays with the founder; so does a code of the
+// founder's second device (the newcomer anchors the house's founder on the
+// device it asked) and one whose issuer may not invite (any more).
 
 import { memberOlmKeys } from './member-bundle.js';
 import { founderSideOf } from './node-mls.js';
 import { houseDevicesOf } from './node-member-line.js';
+import { findSpaceMember, memberRoleList } from './house-view.js';
+
+/**
+ * May `issuerId` invite into the house — the founder's side, an admin, or a
+ * holder of a role with `inviteMembers` (the app's `memberGrantsPerm`), its
+ * roles from founder-signed grants and the custom roles from the signed matrix?
+ */
+export function mayInvite(state, issuerId) {
+  if (!issuerId) return false;
+  if (founderSideOf(state).includes(issuerId)) return true;
+  const m = findSpaceMember(state.members ?? [], issuerId);
+  if (!m) return false;
+  const roles = memberRoleList(m);
+  if (roles.includes('admin')) return true;
+  const custom = Array.isArray(state.customRoles) ? state.customRoles : [];
+  return roles.some((r) => custom.find((cr) => cr?.name === r)?.permissions?.inviteMembers === true);
+}
 
 export const ANSWER_WAIT_MS = 60_000;
 const MAX_PENDING = 64;
@@ -48,6 +67,7 @@ export function createNodeAdmission({ houseState, houseSync, send, now = () => D
       const state = await houseState.current();
       if (!state || frame.space_id !== state.spaceId) return 'wrong_house';
       if (!founderSideOf(state).includes(frame.gruender_id)) return 'not_to_founder';
+      if (!mayInvite(state, typeof frame.issuer_id === 'string' && frame.issuer_id ? frame.issuer_id : frame.gruender_id)) return 'issuer_not_admin';
       if (houseDevicesOf(state).has(userId)) return 'already_member';
       const t = now();
       const held = pending.get(userId);

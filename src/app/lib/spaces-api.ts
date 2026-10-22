@@ -976,6 +976,8 @@ export async function respondJoinRequest(data: {
 // immer die Geräte-ID des Aufrufers — beim Gründer wie bei einem Admin mit dem
 // Recht `inviteMembers`. Der Server kennt keine Rollen; ein Gründer-Zwang nähme
 // dem Admin sein gebautes Recht. Begründung in Card 6.14.
+// 3510en: an admin's code names the house's founder as `addresseeId` — the
+// request goes to him, the joiner anchors him; the admin stays the issuer.
 // `GET /invite/:code` braucht seit 2945t einen bewiesenen Aufrufer
 // (`x-session-token`) und antwortet nur einem Konto, dessen Stufe das Haus
 // zulässt; es läuft weiterhin direkt in `SpacesScreen.redeemInviteCode`.
@@ -990,6 +992,8 @@ export async function respondJoinRequest(data: {
 export async function postInviteCode(data: {
   spaceId: string;
   founderId: string;
+  /** 3510en: an admin's code — the house's founder, to whom the request goes. */
+  addresseeId?: string;
   role: string;
   expiresAt: string | null;
   singleUse: boolean;

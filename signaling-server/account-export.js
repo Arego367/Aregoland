@@ -326,6 +326,7 @@ export const EXPORT_TABELLEN = {
   // 3400 — a copy of a report saved WITHOUT an account: only its fingerprint and the time.
   evidence_stamps: { nicht_im_export: 'Prüfwerte von Meldungen, die jemand ohne Konto als Datei gespeichert hat, mit der Zeit — ohne jede Kennung und ohne Inhalt; hier steht nichts über einen Menschen (3400).' },
   // 2729aa — per day the number of tickets and the most from one person, without any identity.
+  testgeraete_vorrang: { nicht_im_export: 'Welche Karten-Abschnitte zuletzt geändert wurden und wann — damit unsere Testgeräte sie zuerst prüfen; ohne jede Kennung, hier steht nichts über einen Menschen (3550).' },
   bedienung_feedback: { nicht_im_export: 'Zahlen je Tag, Kapitel, Suchwort und Ja/Nein auf „Hast du gefunden, was du suchst?“ ohne jede Kennung — hier steht nichts über einen Menschen (3295o).' },
   // 3480 — „Schreib uns“ without the app: a sealed envelope we cannot open, and blocks — neither hangs on an account.
   support_outside_inbox: { nicht_im_export: 'Versiegelte Nachrichten von Menschen ohne Konto an unseren Support (aregoland.eu/support), bis unser Support sie abholt — wir können sie hier nicht lesen, und sie hängen an keinem Konto (3480).' },
@@ -635,9 +636,11 @@ export const EXPORT_TABELLEN = {
   invite_registry: {
     gruppe: 'einladungen',
     beschreibung: 'Einladungs-Codes, die du ausgestellt hast.',
-    wo: (ctx) => ({ sql: inListe('founder_id', ctx.geraete), params: ctx.geraete }),
+    // 3510en: the codes you laid — an admin's code names the house's founder
+    // as `founder_id` (the addressee) and you as `issuer_id`; both in.
+    wo: (ctx) => ({ sql: inListe('COALESCE(issuer_id, founder_id)', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'space_name', 'role', 'founder_id', 'founder_name',
-      'created_at', 'last_heartbeat', 'expires_at', 'single_use', 'join_identity'],
+      'created_at', 'last_heartbeat', 'expires_at', 'single_use', 'join_identity', 'issuer_id'],
     weggelassen: {
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen, sie sagt dir also nichts, was nicht schon danebensteht.',
       // 2912ab: the code alone opens the house (`GET /invite/:code` hands out
@@ -677,9 +680,11 @@ export const EXPORT_TABELLEN = {
     // of YOUR request, like `response_action`, so in.
     // 3510do: `via_invite` — whether your request came with a live code of the
     // one you asked. A trait of YOUR request, like `via_guardian`, so in.
+    // 3510en: `invite_issuer` — who laid that code (the one who invited you).
+    // Part of how YOUR request came, so in.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
       'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian',
-      'user_public_key_jwk', 'user_seal_cert', 'invite_role', 'response_node_id', 'via_invite'],
+      'user_public_key_jwk', 'user_seal_cert', 'invite_role', 'response_node_id', 'via_invite', 'invite_issuer'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',

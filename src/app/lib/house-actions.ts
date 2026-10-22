@@ -16,6 +16,8 @@ import { makeInitialSpacePayState } from "@/app/auth/space-subscription";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { ownNameToNewContacts } from "@/app/lib/own-name-gate";
+import { isFounderDevice } from "@/app/lib/founder-acting";
+import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { decryptStringWithCode, encryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { spaceBanNoticeFrom, type SpaceBanNotice } from "@/app/lib/space-bans";
 import { createSpaceDeath, isSpaceDead, recordSpaceDeath, rememberClosedSpace, setPurgePending } from "@/app/lib/space-death";
@@ -182,7 +184,18 @@ export async function issueHouseInvite(identity: UserIdentity, space: Space, rol
     // 2957ac: and this device's public identity key, so the joiner can seal
     // its name and AL-ID for the inviter (`inviteSealedContent`).
     // 3005ai: whoever holds the code is nobody I know yet — the new-contact rule.
-    const sealedContent = inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk);
+    // 3510en (CEO 3510em): an admin's code names the house's founder as its
+    // addressee — the request goes to him and the joiner anchors him. Sealed
+    // then: the founder's own key (public, self-certifying — the joiner seals
+    // its name for him) and no founder name (his name to a stranger is his
+    // choice, `ownNameToNewContacts`, not the admin's).
+    const forFounder = !!space.founderId && !isFounderDevice(space, identity);
+    const founderKey = forFounder
+      ? (space.members.find((m) => m.deviceId === space.founderId)?.signalBundle?.publicKeyJwk ?? getLearnedIdentityKey(space.founderId) ?? null)
+      : identity.publicKeyJwk;
+    const sealedContent = forFounder
+      ? inviteSealedContent(space.name, '', founderKey)
+      : inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk);
     // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
     // losläuft — der Code steht bewusst nicht im Signier-String, sonst
     // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen
@@ -211,6 +224,7 @@ export async function issueHouseInvite(identity: UserIdentity, space: Space, rol
         spaceId: space.id,
         role,
         founderId: identity.deviceId,
+        ...(forFounder ? { addresseeId: space.founderId } : {}),
         expiresAt,
         // 1133i: Beim Vor-Ort-QR ist die Einmal-Verwendung Pflicht — der Server
         // erzwingt sie ohnehin, hier steht sie, damit die Anfrage die Wahrheit sagt.
