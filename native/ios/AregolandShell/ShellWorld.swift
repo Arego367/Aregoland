@@ -34,7 +34,10 @@ enum ShellWorld: String {
         // and the fresh run's scenarios start at the language choice of the
         // embedded bundle — so this start reads live, and the stored word stays
         // for the device's next normal start.
-        if DebugDriver.fresh { return .live }
+        // 3435x: the same for the page probe (`-KZProbe`, ProbeTests): it measures
+        // the embedded bundle, and a test device's stored word sent it into the
+        // test run instead — no probe line, the check red.
+        if DebugDriver.fresh || DebugProbe.wanted { return .live }
         #endif
         return ShellWorld(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .live
     }()
