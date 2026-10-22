@@ -2409,8 +2409,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let result: SpaceAnchorResult;
     try {
       // 2942bb: a house with its AL-H id is anchored already — this is a renewal.
-      const anchoredBefore = !!loadSpaces().find(s => s.id === spaceId)?.alId;
-      result = await initSpaceSubscription(spaceId, identity.deviceId, anchorOwnerAuth, spaceName, { anchoredBefore });
+      const stored = loadSpaces().find(s => s.id === spaceId);
+      const anchoredBefore = !!stored?.alId;
+      // 3278e: on the founder's second device the server names the founder
+      // device it stores — that is this account's own house, not a foreign one.
+      const founderOf = stored?.founderId && isFounderDevice(stored, identity) ? stored.founderId : undefined;
+      result = await initSpaceSubscription(spaceId, identity.deviceId, anchorOwnerAuth, spaceName, { anchoredBefore, founderOf });
     } finally {
       anchorInFlight.current.delete(spaceId);
     }

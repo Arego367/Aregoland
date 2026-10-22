@@ -436,6 +436,112 @@ test('3510ae: the founder\'s first device off — the second admits a member, wh
 });
 
 /**
+ * 3278e: as 3510ae, but the way the tester went — the second device B issues
+ * the invite code (so C asks B, not A) and accepts. Before the fix C's copy
+ * named B the founder and kept an entry for B, which later syncs turned into a
+ * second „Prüf-A" as „Gast"; and B's own anchor read the server's answer
+ * (founder A) as „belongs to someone else".
+ */
+test('3278e: the second device invites and admits — one founder entry, the founder\'s, and B anchors as founder', async ({ browser }) => {
+  test.setTimeout(500_000);
+  const { a, b } = await kontoMitHaus(browser);
+  await koppeln(a, b);
+  const c = await neuesGeraet(browser, 'C');
+  await kontoAnlegen(c);
+  const idOf = (g: Geraet) => g.page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId as string);
+  await serverMitStufen([await idOf(a), await idOf(b), await idOf(c)]);
+  for (const g of [a, b, c]) await adultAtServer(g);
+  const spaceId = await hausAnlegen(a);
+  await a.page.evaluate(async (id) => {
+    const m = await import('/src/app/lib/space-member-devices-sync.ts');
+    await m.reconcileOwnMemberDevicesForSpace(id);
+  }, spaceId);
+  const anchored = await a.page.evaluate(async (id) => {
+    const { initSpaceSubscription } = await import('/src/app/lib/spaces-api.ts');
+    const { tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const me = loadIdentity()!;
+    return JSON.stringify(await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus'));
+  }, spaceId);
+  expect(JSON.parse(anchored).ok, 'house anchored by A').toBe(true);
+  await hausKommtAn(b, spaceId);
+  await expect.poll(() => b.page.evaluate((id) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    const me = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId;
+    return !!sp?.members?.find((m: any) => m.deviceId === sp.founderId)?.memberDevices?.devices?.some((d: any) => d.deviceId === me);
+  }, spaceId), { message: 'B in the founder entry on B', timeout: ARRIVAL_MS, intervals: [500] }).toBe(true);
+  const aId = await idOf(a);
+  const bId = await idOf(b);
+  await a.ctx.close();
+
+  // B's anchor: the server takes B as the founder's account and names A.
+  const bAnchor = await b.page.evaluate(async ({ id, aId }) => {
+    const { initSpaceSubscription } = await import('/src/app/lib/spaces-api.ts');
+    const { tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const me = loadIdentity()!;
+    const plain = await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus', { anchoredBefore: true });
+    const asSibling = await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus', { anchoredBefore: true, founderOf: aId });
+    return { plain: plain.ok ? 'ok' : plain.reason, asSibling: asSibling.ok ? 'ok' : asSibling.reason };
+  }, { id: spaceId, aId });
+  expect(bAnchor.plain, 'without knowing it is the founder\'s, the answer names someone else').toBe('fremd');
+  expect(bAnchor.asSibling, 'B anchors as the founder\'s device').toBe('ok');
+
+  const code = await b.page.evaluate(async (id) => {
+    const { issueHouseInvite } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    const r = await issueHouseInvite(loadIdentity()!, sp, 'guest', null);
+    return r.ok ? r.code : `error ${r.error}`;
+  }, spaceId);
+  expect(code, 'B issues a code').toMatch(/^[A-Z2-9]{6}$/);
+
+  await c.page.reload();
+  await c.page.waitForFunction(() => !!localStorage.getItem('aregoland_eudi_hash'), undefined, { timeout: 30_000 });
+  await expect.poll(() => c.page.evaluate(async () => !!(await import('/src/app/auth/session-token.ts')).getSessionToken()),
+    { timeout: 30_000 }).toBe(true);
+  const cId = await idOf(c);
+  const asked = await c.page.evaluate(async (code) => {
+    const { lookupHouseInvite, sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const found = await lookupHouseInvite(code);
+    if (!found.ok) return { r: `lookup ${found.reason}`, founderId: '' };
+    const me = loadIdentity()!;
+    const inv = found.invite;
+    const r = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: inv.spaceId, spaceName: inv.spaceName ?? 'P43 Haus', founderId: inv.founderId ?? '', user_name: 'C', name_kind: 'displayName', inviteCode: inv.inviteCode });
+    return { r: r.ok ? 'ok' : r.reason, founderId: inv.founderId ?? '' };
+  }, code);
+  expect(asked.r, 'C asks with B\'s code').toBe('ok');
+  expect(asked.founderId, 'the code names B (its issuer)').toBe(bId);
+
+  const approved = await b.page.evaluate(async ({ id, cId }) => {
+    const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
+    const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
+    const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
+    const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
+    const me = loadIdentity()!;
+    for (let i = 0; i < 40; i++) {
+      const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
+      const row = rows?.find((r: any) => r.user_id === cId && r.space_id === id && r.status === 'pending');
+      if (row) return (await approveJoinRequestFromStore(me, row)) ? 'approved' : 'refused';
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return 'not seen';
+  }, { id: spaceId, cId });
+  expect(approved, 'B approves').toBe('approved');
+
+  await hausKommtAn(c, spaceId);
+  const cView = () => c.page.evaluate(({ id }) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    return { founderId: sp?.founderId ?? '', members: (sp?.members ?? []).map((m: any) => `${m.deviceId}:${m.role}`).sort() };
+  }, { id: spaceId });
+  // The full sync from B carries A's signed device list naming B.
+  await expect.poll(async () => (await cView()).founderId, { message: 'C\'s founder is A', timeout: ARRIVAL_MS, intervals: [500] }).toBe(aId);
+  const view = await cView();
+  expect(view.members, 'one founder entry (A), C as guest, no entry for B').toEqual([`${aId}:founder`, `${cId}:guest`].sort());
+});
+
+/**
  * 3510bh/3510cg: a run brings its own approval key pair for founder seat
  * moves (see `testApproval`), and drops it afterwards.
  */

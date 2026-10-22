@@ -2128,7 +2128,16 @@ export async function initSpaceSubscription(
   auth: SpaceOwnerAuth,
   spaceName?: string,
   /** 2942bb: the house already carries its AL-H id, i.e. this call is a renewal. */
-  opts: { anchoredBefore?: boolean } = {},
+  opts: {
+    anchoredBefore?: boolean;
+    /**
+     * 3278e: the founder device this device acts for — set when this device is
+     * one of the founder's (an account sibling, 3510ab). The server takes the
+     * sibling as the founder's account and answers with the founder device it
+     * stores, which is then no foreign founder.
+     */
+    founderOf?: string;
+  } = {},
 ): Promise<SpaceAnchorResult> {
   try {
     const timestamp = Date.now();
@@ -2178,7 +2187,8 @@ export async function initSpaceSubscription(
     // `typeof`-Wache, weil ein Alt-Server das Feld weglassen könnte: fehlt es,
     // bleibt es beim bisherigen Verhalten statt in einen falschen `fremd`-Alarm
     // zu laufen (**A17**: ableiten ja, raten nie).
-    if (typeof json.gruender_id === 'string' && json.gruender_id !== gruenderId) {
+    if (typeof json.gruender_id === 'string' && json.gruender_id !== gruenderId
+        && !(opts.founderOf && json.gruender_id === opts.founderOf)) {
       noteSpaceAnchorFailure(spaceId, spaceName, 'fremd', res.status);
       return { ok: false, reason: 'fremd', status: res.status };
     }

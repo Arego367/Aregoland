@@ -135,6 +135,7 @@ import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-me
 import { computeBestMemberBundles, computeBestDeviceBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
 import { approveJoinRequestFromStore, approveOwnChildrenJoinRequests, mayAutoApproveOwnChild } from "@/app/lib/space-join-approve";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
+import { founderBehindPinnedSibling, dropFounderSiblingEntries } from '@/app/lib/space-founder-sibling';
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { answerPairKnock } from "@/app/lib/pair-knock";
@@ -3142,12 +3143,23 @@ export function useInboxListener(args: InboxListenerArgs) {
               now: Date.now(),
             });
             if (!admission1536.ok) return;
+            // 3278e: the device this copy pinned as founder (the one asked, e.g.
+            // the issuer of the invite code) may be the founder's second device —
+            // then its founder device's signed device list names it, and the
+            // copy moves its founder there (`space-founder-sibling.ts`).
+            const siblingOf3278 = await founderBehindPinnedSibling({
+              spaceId: msg.space_id,
+              pinnedFounderId: snap863?.founderId || admission1536.anchoredFounderId,
+              incomingFounderId: msg.founderId,
+              incomingMembers: msg.members,
+              now: Date.now(),
+            });
             const founderRes863 = await resolveIncomingFounderId({
               spaceId: msg.space_id,
-              localFounderId: snap863?.founderId,
+              localFounderId: siblingOf3278 ?? snap863?.founderId,
               // First sync on my own join intent: the founder is the one this
               // device asked, never the `founderId` the body names.
-              incomingFounderId: admission1536.anchoredFounderId ?? msg.founderId,
+              incomingFounderId: siblingOf3278 ?? admission1536.anchoredFounderId ?? msg.founderId,
               incomingTransfer: (msg as any).founderTransfer,
               // 2957: the sender's hand-over chain — lets this device follow
               // later hand-overs even when it missed one in between.
@@ -3439,11 +3451,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const bypassFounderId863 = localSpace.founderId;
                 const bypassGrants863 = resolvedFounderId863 === bypassFounderId863 ? bestGrants863 : new Map();
                 const bypassLocalById863 = new Map<string, any>((localSpace.members ?? []).map((m: any) => [m.deviceId, m]));
-                const authedMembers863 = applyMemberBundles(applyMemberDevices(
+                const authedMembers863 = dropFounderSiblingEntries(applyMemberBundles(applyMemberDevices(
                   applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 }),
                   bestDevices1221,
                   new Set(roster.removedMembers.map(t => t.deviceId)),
-                ), bestBundles1291, bestDeviceBundles3510);
+                ), bestBundles1291, bestDeviceBundles3510), bypassFounderId863);
                 // Substanz-Signatur: entscheidet, ob der Bypass speichert. Erfasst
                 // alle rettens-werten Änderungen — Mitglieder-Menge, Rollen, Name,
                 // `joinedAt` (Re-Join-Anker), Reward-IDs, Tombstone-Menge UND deren
@@ -3609,10 +3621,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             // (via unchanged/rejected) diesen Fremd-Wechsel zurücksetzen. Darum nur
             // bei einem BERECHTIGTEN Wechsel (transfer/succession) den aufgelösten
             // Gründer durchsetzen; sonst den frisch gelesenen lokalen behalten.
-            const founderIdToStore863 = founderRes863.changed
+            const founderIdToStore863 = founderRes863.changed || siblingOf3278
               ? resolvedFounderId863
               : (existing[idx]?.founderId ?? resolvedFounderId863);
-            const mergedMembers = applyMemberBundles(applyMemberDevices(
+            // 3278e: no member entry for a device of the founder's own list.
+            const mergedMembers = dropFounderSiblingEntries(applyMemberBundles(applyMemberDevices(
               applyRosterRoles(roster.members, {
                 founderId: founderIdToStore863,
                 oldFounderId: oldFounderId863,
@@ -3628,7 +3641,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               new Set(roster.removedMembers.map(t => t.deviceId)),
               // 1291: und die geprüften Bündel — der Erstkontakt-Schlüssel, mit
               // dem dieses Gerät den anderen Mitgliedern überhaupt antworten kann.
-            ), bestBundles1291, bestDeviceBundles3510);
+            ), bestBundles1291, bestDeviceBundles3510), founderIdToStore863);
             // Field authority (see `spaceSyncSenderMay`): a field the sender
             // may not change keeps its LOCAL value; posts, reports and the
             // roster union still apply from every member.
