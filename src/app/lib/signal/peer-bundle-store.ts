@@ -65,6 +65,21 @@ export async function storeLearnedBundle(peerDeviceId: string, bundle: LocalSign
   });
 }
 
+/**
+ * 3534f: forgets the bundle of a device that is no longer one of the own
+ * account's (`forgetAccountDevice`). Without it, a first message from the
+ * removed device would still be admitted on its old account-signed bundle.
+ */
+export async function forgetLearnedBundle(peerDeviceId: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(peerDeviceId);
+    tx.oncomplete = () => { bundleCache.set(peerDeviceId, null); resolve(); };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /** Liest das gelernte Bundle einer Geräte-ID (oder `null`). */
 export async function getLearnedBundle(peerDeviceId: string): Promise<LocalSignalBundle | null> {
   if (bundleCache.has(peerDeviceId)) {

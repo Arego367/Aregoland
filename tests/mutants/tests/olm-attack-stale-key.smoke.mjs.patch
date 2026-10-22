@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
+--- a/src/app/lib/olm/sessions.ts
++++ b/src/app/lib/olm/sessions.ts
+@@ -320,7 +320,7 @@
+       const text = String((err as Error)?.message ?? err);
+       // vodozemac: „The pre-key message contained an unknown one-time key" —
+       // with fallback keys only, that is a key rotated away.
+-      if (/one-time key/i.test(text)) throw new OlmStaleKeyError(peer, text);
++      if (/never-matches/i.test(text)) throw new OlmStaleKeyError(peer, text);
+       throw err;
+     }
+     grants.delete(addressNameOf(peer)); // a grant is spent by the session it allowed

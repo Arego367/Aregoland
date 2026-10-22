@@ -161,7 +161,7 @@ async function saveSessions(id: OlmIdentity, peer: string, sessions: OlmSession[
   await olmPut(id.dbName, OLM_STORES.sessions, peer, rec);
 }
 
-async function dropSessions(id: OlmIdentity, peer: string): Promise<void> {
+async function dropSessions(id: Pick<OlmIdentity, 'dbName'>, peer: string): Promise<void> {
   const key = `${id.dbName}\u0000${peer}`;
   for (const s of live.get(key) ?? []) s.free();
   live.delete(key);
@@ -343,12 +343,20 @@ export async function olmPreKeyIdentityKey(body: Uint8Array): Promise<string | n
   try { return olm.preKeyIdentityKey(body); } catch { return null; }
 }
 
-/** Forgets the peer's sessions and bound key (a removed device, a re-anchor from outside). */
+/**
+ * Forgets the peer's sessions and bound key — 3534f: called when the person
+ * is removed as a contact (`contacts.ts`) and when an own device is forgotten
+ * (`account-devices.ts`). A message on the removed device's old session can
+ * no longer be read; a new first message from it is judged afresh by its
+ * account-signed bundle, and its content by the gates above (stranger, roster),
+ * as for any device. Needs no WebAssembly: it only deletes what is stored.
+ */
 export async function dropOlmPeer(peer: string, identityId: string | null = identityFor()): Promise<void> {
-  const id = await initializeOlm(identityId);
-  await serial(`${id.dbName}\u0000${peer}`, async () => {
-    await dropSessions(id, peer);
-    await olmDelete(id.dbName, OLM_STORES.trusted, peer);
+  if (!peer) return;
+  const dbName = olmDbName(identityId);
+  await serial(`${dbName}\u0000${peer}`, async () => {
+    await dropSessions({ dbName }, peer);
+    await olmDelete(dbName, OLM_STORES.trusted, peer);
   });
 }
 

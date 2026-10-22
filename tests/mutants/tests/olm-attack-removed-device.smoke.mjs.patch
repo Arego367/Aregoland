@@ -1,0 +1,12 @@
+diff --git a/src/app/auth/contacts.ts b/src/app/auth/contacts.ts
+--- a/src/app/auth/contacts.ts
++++ b/src/app/auth/contacts.ts
+@@ -407,7 +407,7 @@
+   forgetPersonQueues(deviceId);
+   // 3534f: and the 1:1 sessions with that device (Olm) — what it still sends on
+   // its old session is not read any more. Lazy: no WebAssembly, no cycle.
+-  void import('@/app/lib/olm/sessions').then((m) => m.dropOlmPeer(deviceId)).catch(() => {});
++
+   const all = loadContacts();
+   const filtered = all.filter((c) => c.deviceId !== deviceId);
+   if (filtered.length === all.length) return false;

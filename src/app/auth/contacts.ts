@@ -405,6 +405,9 @@ function internalRemoveContact(deviceId: string, via: ContactRemovalPath = 'loca
   // Kontakte). Eine Warteschlange endet mit der Beziehung, der sie dient.
   forgetTarget(deviceId, isCircleOrder);
   forgetPersonQueues(deviceId);
+  // 3534f: and the 1:1 sessions with that device (Olm) — what it still sends on
+  // its old session is not read any more. Lazy: no WebAssembly, no cycle.
+  void import('@/app/lib/olm/sessions').then((m) => m.dropOlmPeer(deviceId)).catch(() => {});
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);
   if (filtered.length === all.length) return false;

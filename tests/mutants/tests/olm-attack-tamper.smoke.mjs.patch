@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
+--- a/src/app/lib/olm/sessions.ts
++++ b/src/app/lib/olm/sessions.ts
+@@ -291,7 +291,7 @@
+     if (message.type === OLM_NORMAL) {
+       for (let i = 0; i < sessions.length; i++) {
+         let plain: Uint8Array;
+-        try { plain = sessions[i].decrypt(OLM_NORMAL, message.body); } catch { continue; }
++        try { plain = sessions[i].decrypt(OLM_NORMAL, message.body); } catch { sessions.splice(i--, 1); continue; }
+         if (i > 0) sessions.unshift(...sessions.splice(i, 1));
+         await saveSessions(id, peer, sessions);
+         return plain;

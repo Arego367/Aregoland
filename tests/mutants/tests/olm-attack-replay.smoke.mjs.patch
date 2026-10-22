@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
+--- a/src/app/lib/olm/sessions.ts
++++ b/src/app/lib/olm/sessions.ts
+@@ -300,7 +300,7 @@
+     }
+     if (message.type !== OLM_PRE_KEY) throw new Error(`olm_message_type ${message.type}`);
+     for (let i = 0; i < sessions.length; i++) {
+-      if (!sessions[i].matchesPreKey(message.body)) continue;
++      continue;
+       const plain = sessions[i].decrypt(OLM_PRE_KEY, message.body);
+       if (i > 0) sessions.unshift(...sessions.splice(i, 1));
+       await saveSessions(id, peer, sessions);

@@ -624,6 +624,11 @@ export function forgetAccountDevice(deviceId: string): boolean {
   // selbst zurück, und bis zum nächsten Start stünde es wieder unter den
   // Empfängern der Kinderschutz-Meldungen.
   forgottenDevices.add(deviceId);
+  // 3534f: the removed device's 1:1 sessions go with it (Olm, `dropOlmPeer`),
+  // and its bundle: it is no device of this account any more, so not even a
+  // first message of it may open a new session on its old signed keys.
+  void import("@/app/lib/olm/sessions").then((m) => m.dropOlmPeer(deviceId)).catch(() => {});
+  void import("@/app/lib/signal/peer-bundle-store").then((m) => m.forgetLearnedBundle(deviceId)).catch(() => {});
   const map = loadRoster();
   if (!(deviceId in map)) return false;
   delete map[deviceId];

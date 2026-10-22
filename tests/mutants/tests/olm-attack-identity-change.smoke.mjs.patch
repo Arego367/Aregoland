@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
+--- a/src/app/lib/olm/sessions.ts
++++ b/src/app/lib/olm/sessions.ts
+@@ -210,7 +210,7 @@
+ async function bind(id: OlmIdentity, peer: string, key: string): Promise<void> {
+   const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
+   if (before === key) return;
+-  if (before) await dropSessions(id, peer);
++  void dropSessions;
+   await olmPut(id.dbName, OLM_STORES.trusted, peer, key);
+ }
+ 
