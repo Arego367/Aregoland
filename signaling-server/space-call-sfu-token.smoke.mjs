@@ -23,6 +23,9 @@
 //     every token request of the call goes to it alone (the other nodes get
 //     none, so none can answer for it); when it goes, the next
 //     eligible node takes the call's requests; the scoped node never.
+//  8. 3510ex: the call's server goes mid-call → the participants are told
+//     the call moved (`space_call_sfu_moved`, the next server's address); the
+//     last eligible server goes → nothing is said (the app falls back).
 //
 // Lauf: `node signaling-server/space-call-sfu-token.smoke.mjs`.
 
@@ -451,6 +454,17 @@ async function run() {
       await sleep(400);
       assertTrue(daemon.relayedRequests.length - before.main === 1 && scoped.relayedRequests.length === before.scoped,
         `die Anfrage am Haupt-Knoten erwartet (${daemon.relayedRequests.length - before.main}), keine am Raum-Knoten (${scoped.relayedRequests.length - before.scoped})`);
+    });
+    await check('3510ex: the call\'s server went → the participants hear it moved, to the next server', async () => {
+      const moved = calls.map((c) => c.log.find((m) => m.type === 'space_call_sfu_moved'));
+      assertTrue(moved.every((m) => m && m.spaceId === SFU_SPACE && m.sfuUrl === SFU.url), `space_call_sfu_moved mit der Adresse des Haupt-Knotens bei beiden erwartet, war ${JSON.stringify(moved)}`);
+    });
+    await check('3510ex: the last eligible server goes → no move is announced', async () => {
+      const before = calls.map((c) => c.log.filter((m) => m.type === 'space_call_sfu_moved').length);
+      daemon.close();
+      await sleep(400);
+      const after = calls.map((c) => c.log.filter((m) => m.type === 'space_call_sfu_moved').length);
+      assertTrue(JSON.stringify(before) === JSON.stringify(after), `keine neue Umzugs-Meldung erwartet (${before} → ${after})`);
     });
     for (const c of calls) c.close();
     scoped.close();

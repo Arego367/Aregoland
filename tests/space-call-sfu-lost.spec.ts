@@ -16,6 +16,12 @@ import { test, expect, type Page } from '@playwright/test';
  * and `SpaceCallManager` run on top of it. The signaling socket is a mock as in
  * `space-call-reconnect.spec.ts`. Outgoing mesh offers are the measure: an
  * offer to a peer is the mesh being built.
+ *
+ * 3510ex: before the mesh, the call asks once for a token of the house's next
+ * server (the server pins one when the call's server went, 3510ew). With none
+ * the server answers `sfu_unavailable` and the fallback runs as before; with
+ * one the call moves over and stays on the SFU — also when the server says so
+ * first (`space_call_sfu_moved`).
  */
 
 const FAKE_LIVEKIT = `
@@ -56,7 +62,7 @@ async function serveFakeLivekit(page: Page) {
  * the SFU threshold (2) and connects to the stand-in room; then `scenario`
  * runs. Returns what the scenario recorded.
  */
-async function runCall(page: Page, participants: string[], scenario: 'drop' | 'drop-then-shrink' | 'leave' | 'refused' | 'drop-then-ninth') {
+async function runCall(page: Page, participants: string[], scenario: 'drop' | 'drop-then-shrink' | 'leave' | 'refused' | 'drop-then-ninth' | 'move' | 'moved-frame') {
   await page.goto('/');
   return page.evaluate(async ({ participants, scenario }) => {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -135,7 +141,33 @@ async function runCall(page: Page, participants: string[], scenario: 'drop' | 'd
       return out;
     }
 
+    // 3510ex: the server's answer to the token request a move asks for.
+    const answerNextToken = async (answer: Record<string, unknown>) => {
+      const n = tokenRequests();
+      await until(() => tokenRequests() > n, 2000);
+      const next = frames(ws).filter((m: any) => m.type === 'space_call_sfu_token_request').at(-1);
+      ws.onmessage?.({ data: JSON.stringify({ type: 'space_call_sfu_token', requestId: next.requestId, ...answer }) });
+    };
+    if (scenario === 'move' || scenario === 'moved-frame') {
+      const roomsBefore = (window as any).__fakeRooms.length;
+      const asked = answerNextToken({ url: 'wss://traffic.example/sfu', token: 't2' });
+      if (scenario === 'move') room.dropFromServer();
+      else ws.onmessage?.({ data: JSON.stringify({ type: 'space_call_sfu_moved', spaceId: 'space-1', sfuUrl: 'wss://traffic.example/sfu' }) });
+      await asked;
+      await until(() => (window as any).__fakeRooms.length > roomsBefore && (window as any).__fakeRooms.at(-1).state === 'connected', 2000);
+      await sleep(200);
+      out.modeAfterMove = mgr.getMode();
+      out.newRoom = (window as any).__fakeRooms.length > roomsBefore;
+      out.oldRoomState = room.state;
+      out.offersAfterMove = offersTo();
+      out.tokenRequestsAfterMove = tokenRequests();
+      out.strandedAfterMove = [...stranded];
+      mgr.destroy();
+      return out;
+    }
+    const noOther = answerNextToken({ error: 'sfu_unavailable' });
     room.dropFromServer();
+    await noOther;
     await until(() => offersTo().length > 0, 2000);
     await sleep(200);
     out.modeAfterDrop = mgr.getMode();
@@ -186,8 +218,8 @@ test('SFU dies mid-call with 3 participants: the call goes back to mesh', async 
   // AC-A has the smaller id towards both — it offers to both (shouldInitiateTo).
   expect(r.offersAfterDrop).toEqual(['AC-B', 'AC-C']);
   expect(r.participantsAfterDrop).toEqual(['AC-B', 'AC-C']);
-  // No second attempt at the SFU that just died.
-  expect(r.tokenRequestsAfterDrop).toBe(1);
+  // 3510ex: one ask for the house's next server (none here), no more.
+  expect(r.tokenRequestsAfterDrop).toBe(2);
   expect(r.strandedAfterDrop).toEqual([]);
   // 3397: told once, at the switch; going back to the mesh says nothing more.
   expect(r.sfuJoinedAtSwitch).toBe(1);
@@ -204,7 +236,7 @@ test('SFU dies mid-call with 10 participants: told plainly, mesh once it fits', 
   // Ten do not fit the mesh of eight: no offers, the notice instead.
   expect(r.offersAfterDrop).toEqual([]);
   expect(r.strandedAfterDrop).toEqual([true]);
-  expect(r.tokenRequestsAfterDrop).toBe(1);
+  expect(r.tokenRequestsAfterDrop).toBe(2);
   // Two left → eight → the mesh is built and the notice goes.
   expect(r.offersAfterShrink).toEqual(['AC-B', 'AC-C', 'AC-D', 'AC-E', 'AC-F', 'AC-G', 'AC-H']);
   expect(r.strandedAfterShrink).toEqual([true, false]);
@@ -260,4 +292,24 @@ test('after the fallback a ninth gets no mesh of nine, but their link once one l
   // The eight keep their mesh and get no card; only the ninth's own device would.
   expect(r.strandedAfterNinth).toEqual([]);
   expect(r.offersAfterLeave).toEqual(['AC-Z']);
+});
+
+test('3510ex: the server dies, the house has another — the call moves over and stays on the SFU', async ({ page }) => {
+  await serveFakeLivekit(page);
+  const r: any = await runCall(page, ['AC-A', 'AC-B', 'AC-C'], 'move');
+  expect(r.reachedSfu).toBe(true);
+  expect(r.modeAfterMove).toBe('sfu');
+  expect(r.newRoom).toBe(true);
+  expect(r.offersAfterMove).toEqual([]);
+  expect(r.tokenRequestsAfterMove).toBe(2);
+  expect(r.strandedAfterMove).toEqual([]);
+});
+
+test('3510ex: the server says the call moved — the call goes to the new server, the old line is closed', async ({ page }) => {
+  await serveFakeLivekit(page);
+  const r: any = await runCall(page, ['AC-A', 'AC-B', 'AC-C'], 'moved-frame');
+  expect(r.modeAfterMove).toBe('sfu');
+  expect(r.newRoom).toBe(true);
+  expect(r.oldRoomState).toBe('disconnected');
+  expect(r.offersAfterMove).toEqual([]);
 });

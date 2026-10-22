@@ -9872,6 +9872,26 @@ function callSfuNode(spaceId, { pin = false } = {}) {
   return first;
 }
 
+// 3510ex (3510at part 2): the pinned server of a running call went (its line
+// closed). The next eligible one is pinned and the call's participants are
+// told (`space_call_sfu_moved`) — their app fetches a token for it and moves
+// over instead of losing the SFU for the whole call. No other server: nothing
+// is sent; the participants' LiveKit loses the server, their token request is
+// answered `sfu_unavailable` and the call falls back to the mesh as before.
+function moveSpaceCallOffNode(spaceId, nodeId) {
+  if (!spaceId || spaceCallSfuPins.get(spaceId) !== nodeId) return false;
+  spaceCallSfuPins.delete(spaceId);
+  const callRoom = rooms.get(`space-call:${spaceId}`);
+  if (!callRoom || callRoom.size === 0) return false;
+  const next = callSfuNode(spaceId, { pin: true });
+  if (!next) return false;
+  const text = JSON.stringify({ type: 'space_call_sfu_moved', spaceId, sfuUrl: next.session.sfu.url });
+  for (const peer of callRoom) {
+    if (peer.readyState === 1) { try { peer.send(text); } catch {} }
+  }
+  return true;
+}
+
 // Liefert das SFU-Inserat des Anrufs eines Space (3510ew: der festgelegte oder
 // bevorzugte Knoten), sonst null. Da die Knoten-Session beim WS-close aus
 // `nodeSocketsBySpaceId` fällt, spiegelt das automatisch den Online-Stand.
@@ -39445,6 +39465,8 @@ wss.on('connection', (ws, req) => {
         if (spSet.size === 0) nodeSocketsBySpaceId.delete(nodeSession.space_id);
       }
       wsNodeSessions.delete(ws);
+      // 3510ex: the server of a running house call went — the call moves on.
+      moveSpaceCallOffNode(String(nodeSession.space_id), String(nodeSession.node_id));
     }
 
     // Helfer-Session aufräumen (Aufgabe 50, Card 2.4.22)

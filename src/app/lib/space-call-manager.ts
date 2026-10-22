@@ -294,6 +294,8 @@ export class SpaceCallManager {
   private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void }>();
   /** Schuetzt vor parallelen/ueberlappenden Moduswechseln. */
   private sfuTransitioning = false;
+  /** 3510ex: a move to the call's next server is running. */
+  private sfuMoving = false;
   /** 3278: Die SFU dieses Calls ist weggefallen oder war beim Wechsel nicht zu erreichen. */
   private sfuLost = false;
   /** 3278: Seit dem Verlust steht das Mesh noch aus. */
@@ -761,6 +763,10 @@ export class SpaceCallManager {
       case 'space_call_sfu_token':
         this.handleSfuToken(msg);
         break;
+      case 'space_call_sfu_moved':
+        // 3510ex: the call's server went — the server pinned the next one.
+        if (this.mode === 'sfu' && this.livekit) void this.moveOrMesh(this.livekit);
+        break;
       default:
         // 556: everything about the call's questions goes to its own module.
         if (typeof msg.type === 'string' && msg.type.startsWith('space_call_qa_')) this.questions?.handleFrame(msg);
@@ -969,9 +975,56 @@ export class SpaceCallManager {
    */
   private handleSfuLost(livekit: LiveKitManager): void {
     if (this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
-    console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.participantIds.size, ')');
-    this.markSfuLost();
-    this.reconcileMode();
+    void this.moveOrMesh(livekit);
+  }
+
+  /**
+   * 3510ex: the call's server is gone (LiveKit lost, or the server says the
+   * call moved). First a token for the server the call is pinned to now — the
+   * house may have another one (3510ew) — and over to it; only when that fails
+   * the SFU is lost for this call and the mesh takes over as before (3278).
+   */
+  private async moveOrMesh(livekit: LiveKitManager): Promise<void> {
+    if (this.sfuMoving || this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
+    this.sfuMoving = true;
+    try {
+      if (await this.moveSfu(livekit)) return;
+      if (this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
+      console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.participantIds.size, ')');
+      this.markSfuLost();
+      this.reconcileMode();
+    } finally {
+      this.sfuMoving = false;
+    }
+  }
+
+  /** 3510ex: a token for the call's (new) server, connect, keys and tracks over; the old connection goes. `true` on success. */
+  private async moveSfu(old: LiveKitManager): Promise<boolean> {
+    let next: LiveKitManager | null = null;
+    try {
+      const { url, token } = await this.requestSfuToken();
+      next = await this.newLiveKit();
+      await next.connect(url, token);
+      if (this.livekit !== old || this.state !== 'active' || this.shuttingDown) { next.disconnect(); return false; }
+      try { old.disconnect(); } catch { /* ok */ }
+      this.livekit = next;
+      this.sfuRemoteStreams.clear();
+      this.remoteScreenStreams.clear();
+      await this.refreshSfuKeys();
+      const localStream = this.media.getStream();
+      if (localStream) await next.publishTracks(localStream);
+      if (this.screenSharing && this.screenStream) {
+        const screenTrack = this.screenStream.getVideoTracks()[0];
+        if (screenTrack) { try { await next.publishScreenTrack(screenTrack); } catch { /* ok */ } }
+      }
+      console.log('[SpaceCallManager] SFU-Server gewechselt (Teilnehmer:', this.participantIds.size, ')');
+      this.emitParticipants();
+      return true;
+    } catch (err) {
+      console.warn('[SpaceCallManager] kein anderer SFU-Server', err);
+      try { next?.disconnect(); } catch { /* ok */ }
+      return false;
+    }
   }
 
   /** 3278: Traegt das Mesh die Teilnehmerzahl? Ohne SFU-Verlust gilt die Schwelle wie bisher. */
@@ -992,6 +1045,40 @@ export class SpaceCallManager {
     this.callbacks.onSfuStrandedChange?.(stranded);
   }
 
+  /** One LiveKit connection with this call's callbacks (3510ex: also for a move to the next server). */
+  private async newLiveKit(): Promise<LiveKitManager> {
+    // Die SFU-Bibliothek wird erst hier geholt statt beim App-Start: sie ist
+    // das groesste Fremd-Paket der App und wird nur gebraucht, wenn ein
+    // Gruppen-Anruf ueber die Schwelle waechst (DEFAULT_SFU_THRESHOLD). Der
+    // Normal-Anruf laeuft im Mesh und fasst sie nie an.
+    const { LiveKitManager } = await import('@/app/lib/livekit-manager');
+    let made: LiveKitManager | null = null;
+    made = new LiveKitManager({
+      onStatusChange: (status) => {
+        // SFU-Reconnect auf die bestehende „Verbindung wackelt"-Pille mappen.
+        if (status === 'reconnecting') this.callbacks.onReconnectingChange?.(true);
+        else if (status === 'connected') this.callbacks.onReconnectingChange?.(false);
+      },
+      onParticipantStream: (identity, stream) => {
+        if (stream) this.sfuRemoteStreams.set(identity, stream);
+        else this.sfuRemoteStreams.delete(identity);
+        this.emitParticipants();
+      },
+      onParticipantScreenShare: (identity, stream) => {
+        if (stream) this.remoteScreenStreams.set(identity, stream);
+        else this.remoteScreenStreams.delete(identity);
+        this.callbacks.onScreenShareChange(!!stream, identity);
+        this.emitParticipants();
+      },
+      onParticipantLeft: (identity) => {
+        this.sfuRemoteStreams.delete(identity);
+        this.emitParticipants();
+      },
+      onLost: () => { if (made) this.handleSfuLost(made); },
+    });
+    return made;
+  }
+
   /**
    * Mesh → SFU: Token vom eigenen Knoten holen, LiveKit verbinden, eigenen +
    * bekannte Fremd-Sender-Keys setzen, lokale Tracks publishen, danach das Mesh
@@ -1002,36 +1089,8 @@ export class SpaceCallManager {
     this.sfuTransitioning = true;
     let livekit: LiveKitManager | null = null;
     try {
-      // Die SFU-Bibliothek wird erst hier geholt statt beim App-Start: sie ist
-      // das groesste Fremd-Paket der App und wird nur gebraucht, wenn ein
-      // Gruppen-Anruf ueber die Schwelle waechst (DEFAULT_SFU_THRESHOLD). Der
-      // Normal-Anruf laeuft im Mesh und fasst sie nie an.
-      const { LiveKitManager } = await import('@/app/lib/livekit-manager');
       const { url, token } = await this.requestSfuToken();
-
-      livekit = new LiveKitManager({
-        onStatusChange: (status) => {
-          // SFU-Reconnect auf die bestehende „Verbindung wackelt"-Pille mappen.
-          if (status === 'reconnecting') this.callbacks.onReconnectingChange?.(true);
-          else if (status === 'connected') this.callbacks.onReconnectingChange?.(false);
-        },
-        onParticipantStream: (identity, stream) => {
-          if (stream) this.sfuRemoteStreams.set(identity, stream);
-          else this.sfuRemoteStreams.delete(identity);
-          this.emitParticipants();
-        },
-        onParticipantScreenShare: (identity, stream) => {
-          if (stream) this.remoteScreenStreams.set(identity, stream);
-          else this.remoteScreenStreams.delete(identity);
-          this.callbacks.onScreenShareChange(!!stream, identity);
-          this.emitParticipants();
-        },
-        onParticipantLeft: (identity) => {
-          this.sfuRemoteStreams.delete(identity);
-          this.emitParticipants();
-        },
-        onLost: () => { if (livekit) this.handleSfuLost(livekit); },
-      });
+      livekit = await this.newLiveKit();
 
       await livekit.connect(url, token);
 
