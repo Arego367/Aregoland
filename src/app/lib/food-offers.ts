@@ -20,7 +20,7 @@
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { foodOfferWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
@@ -269,7 +269,7 @@ function cleanEaters(v: unknown): FoodEater[] {
     seen.add(e.deviceId);
     out.push({
       deviceId: e.deviceId,
-      ...(typeof e.name === "string" ? { name: e.name.slice(0, NAME_MAX) as ShareableName } : {}),
+      ...(typeof e.name === "string" ? { name: wireName(e.name.slice(0, NAME_MAX)) } : {}),
       on: e.on === true,
       updatedAt: e.updatedAt,
     });
@@ -294,11 +294,11 @@ function mergeIncomingFoodOffer(incoming: FoodOffer, sender?: string): boolean {
     ...(cleanRecipe(incoming.recipe) ? { recipe: cleanRecipe(incoming.recipe) } : {}),
     contentUpdatedAt: isAcceptableAreaStamp(incoming.contentUpdatedAt) ? incoming.contentUpdatedAt : "",
     ...(cookId ? { cookDeviceId: cookId } : {}),
-    ...(cookId && typeof incoming.cookName === "string" ? { cookName: incoming.cookName.slice(0, NAME_MAX) as ShareableName } : {}),
+    ...(cookId && typeof incoming.cookName === "string" ? { cookName: wireName(incoming.cookName.slice(0, NAME_MAX)) } : {}),
     cookUpdatedAt: isAcceptableAreaStamp(incoming.cookUpdatedAt) ? incoming.cookUpdatedAt : "",
     eaters: cleanEaters(incoming.eaters),
     createdBy: typeof incoming.createdBy === "string" ? incoming.createdBy : "",
-    ...(typeof incoming.createdByName === "string" ? { createdByName: incoming.createdByName.slice(0, NAME_MAX) as ShareableName } : {}),
+    ...(typeof incoming.createdByName === "string" ? { createdByName: wireName(incoming.createdByName.slice(0, NAME_MAX)) } : {}),
     createdAt: isAcceptableAreaStamp(incoming.createdAt) ? incoming.createdAt : new Date().toISOString(),
     ...(incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? { deleted: true, deletedAt: incoming.deletedAt } : {}),
   };

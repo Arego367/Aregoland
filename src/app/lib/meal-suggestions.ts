@@ -14,7 +14,7 @@
  */
 import { announceCirclePending, stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
@@ -181,7 +181,7 @@ function merge(incoming: MealSuggestion, sender?: string): boolean {
   const clean: MealSuggestion = {
     id: incoming.id,
     fromDeviceId: incoming.fromDeviceId,
-    ...(typeof incoming.fromName === "string" ? { fromName: incoming.fromName.slice(0, NAME_MAX) as ShareableName } : {}),
+    ...(typeof incoming.fromName === "string" ? { fromName: wireName(incoming.fromName.slice(0, NAME_MAX)) } : {}),
     meals,
     sentAt: incoming.sentAt,
     ...(!fromSender && (incoming.decision === "taken" || incoming.decision === "left") && isAcceptableAreaStamp(incoming.decidedAt)

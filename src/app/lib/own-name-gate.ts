@@ -49,7 +49,7 @@ export function withOwnNameField<T, K extends keyof T>(
   recipientIds: readonly string[],
   speakerDeviceId?: string | null,
 ): T {
-  const name = msg[field] as unknown as ShareableName;
+  const name = msg[field];
   if (!name || ownNameMayReach(recipientIds, speakerDeviceId)) return msg;
   return { ...msg, [field]: NO_NAME };
 }

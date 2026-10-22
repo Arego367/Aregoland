@@ -6815,7 +6815,7 @@ function useMomentLabelsTick(): number {
 
 /** The name a marked person shows: a contact by the label the app gives it, a free name as written. */
 function personLabel(p: MomentPerson): string {
-  return p.deviceId ? momentAuthorLabel(p.deviceId, p.name as ShareableName) : p.name;
+  return p.deviceId ? momentAuthorLabel(p.deviceId, p.name) : p.name;
 }
 
 /**
@@ -7000,7 +7000,7 @@ function MomentPeopleSheet({ open, onClose, onPick }: { open: boolean; onClose: 
         {contacts.length > 0 && (
           <div className="grid grid-cols-3 gap-2">
             {contacts.map((c) => {
-              const label = momentAuthorLabel(c.deviceId, c.displayName as ShareableName);
+              const label = momentAuthorLabel(c.deviceId, c.displayName);
               return (
                 <button
                   key={c.deviceId}

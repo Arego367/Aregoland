@@ -14,6 +14,7 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { getSessionToken, waitForSessionToken } from "@/app/auth/session-token";
 import { makeInitialSpacePayState } from "@/app/auth/space-subscription";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { ownNameToNewContacts } from "@/app/lib/own-name-gate";
 import { decryptStringWithCode, encryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { spaceBanNoticeFrom, type SpaceBanNotice } from "@/app/lib/space-bans";
@@ -248,7 +249,7 @@ export interface HouseInvite {
   spaceId: string;
   /** Unsealed with the code; absent for a blob this code does not open. */
   spaceName?: string;
-  founderName?: string;
+  founderName?: ShareableName;
   founderId?: string;
   joinIdentity?: JoinIdentityRequirement;
   /** 2945ak: above the own level — the request goes to the guardian. */
@@ -293,7 +294,7 @@ export async function lookupHouseInvite(code: string): Promise<LookupInviteResul
     }
     const data = (res.json ?? {}) as Record<string, unknown>;
     let spaceName = typeof data.spaceName === 'string' && data.spaceName ? data.spaceName : undefined;
-    let founderName = typeof data.founderName === 'string' && data.founderName ? data.founderName : undefined;
+    let founderName = typeof data.founderName === 'string' && data.founderName ? wireName(data.founderName) : undefined;
     // 366u: Haus-Name + Gründer-Name aus dem mit dem Code abgeleiteten Schlüssel
     // entsiegeln (`enc:sc1:`). Alt-Codes ohne `sealed` tragen die Namen weiter
     // im Klartext (`data.spaceName`/`data.founderName`).
@@ -301,7 +302,7 @@ export async function lookupHouseInvite(code: string): Promise<LookupInviteResul
       try {
         const parsed = JSON.parse(await decryptStringWithCode(clean, data.sealed)) as { spaceName?: unknown; founderName?: unknown; founderKey?: unknown };
         if (typeof parsed.spaceName === 'string' && parsed.spaceName) spaceName = parsed.spaceName;
-        if (typeof parsed.founderName === 'string' && parsed.founderName) founderName = parsed.founderName;
+        if (typeof parsed.founderName === 'string' && parsed.founderName) founderName = wireName(parsed.founderName);
         // 2957ac: the inviter's key, checked against the founder id the
         // request goes to — then the join request carries name and AL-ID
         // sealed for the founder instead of nothing.

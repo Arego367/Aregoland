@@ -16,7 +16,7 @@ import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
 import { loadContactRequests } from '@/app/lib/contact-requests';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
 import type { CalendarEvent } from '@/app/types';
-import type { ShareableName } from '@/app/lib/shareable-name';
+import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
 import { callErrorText, houseInviteText, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
@@ -362,7 +362,7 @@ const calendarInvite: Scenario = {
       reminders: [],
       color: 'blue',
       organizerDeviceId: identity.deviceId,
-      invitees: [{ deviceId: p.deviceId, displayName: p.role as ShareableName, status: 'pending' }],
+      invitees: [{ deviceId: p.deviceId, displayName: resolvePeerName(p.deviceId), status: 'pending' }],
       updatedAt: new Date().toISOString(),
     } as CalendarEvent;
     const removeOwn = () => saveCalendarEvents(loadCalendarEvents().filter((e) => e.id !== id));

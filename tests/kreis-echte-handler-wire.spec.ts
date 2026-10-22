@@ -344,6 +344,15 @@ const imVerlauf = (b: Geraet, gid: string, id: string) => b.page.evaluate(async 
   const { loadHistory } = await import('/src/app/lib/chats.ts');
   return loadHistory(gid).filter((m: any) => m.id === id).length;
 }, { gid, id });
+/**
+ * What the key store itself holds — not `loadHistory`, which also reads the
+ * catch shelf (1889x): a write the full store refused stays visible there, so
+ * „nicht abgelegt" is measured at `localStorage`, where the verdict is made.
+ */
+const imSchluessel = (b: Geraet, gid: string, id: string) => b.page.evaluate(({ gid, id }) => {
+  const raw = localStorage.getItem(`aregoland_msg_${gid}`);
+  return raw ? (JSON.parse(raw) as { id: string }[]).filter((m) => m.id === id).length : 0;
+}, { gid, id });
 const aufDerPinnwand = (b: Geraet, gid: string, id: string) => b.page.evaluate(async ({ gid, id }) => {
   const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
   return loadPinboardEntries(gid).filter((e: any) => e.id === id).length;
@@ -547,10 +556,10 @@ test('2013b Speicher voll (1976b): kein Speichern, keine Quittung, der Eintrag b
   const { a, b, raum, gid } = await baueAufbau(browser, 'voll');
   await spiegel(b, gid, [[a.deviceId, 'owner'], [b.deviceId, 'member']]);
 
-  // Fill the receiver's storage with the real API until less than 64 bytes are left.
+  // Fill the receiver's storage with the real API down to single characters, so not even 64 fit.
   const gefuellt = await b.page.evaluate(() => {
     let n = 0;
-    for (let size = 1 << 20; size >= 64; size >>= 1) {
+    for (let size = 1 << 20; size >= 1; size >>= 1) {
       const s = 'x'.repeat(size);
       for (;;) {
         try { localStorage.setItem(`__fuell_${n}`, s); n++; } catch { break; }
@@ -569,12 +578,12 @@ test('2013b Speicher voll (1976b): kein Speichern, keine Quittung, der Eintrag b
     const { loadChatStorageState } = await import('/src/app/lib/chat-storage-state.ts');
     return loadChatStorageState(gid);
   }, gid);
-  log(`Speicher voll: Notiz=${notiz} Urteil=${l.urteil.filed} Quittungen=${l.quittungen} liegt=${l.liegt} Verlauf=${await imVerlauf(b, gid, 'txt-voll')}`);
+  log(`Speicher voll: Notiz=${notiz} Urteil=${l.urteil.filed} Quittungen=${l.quittungen} liegt=${l.liegt} Schluessel=${await imSchluessel(b, gid, 'txt-voll')} Brett=${await imVerlauf(b, gid, 'txt-voll')}`);
   expect(notiz).toBe('unsaved');
   expect(l.urteil.filed, `nicht abgelegt (${l.urteil.why ?? ''})`).toBe('not-yet');
   expect(l.quittungen, 'keine Quittung fuer eine nicht gespeicherte Nachricht').toBe(0);
   expect(l.liegt, 'der Absender behaelt sie').toBe(true);
-  expect(await imVerlauf(b, gid, 'txt-voll')).toBe(0);
+  expect(await imSchluessel(b, gid, 'txt-voll'), 'nicht im Schluessel-Speicher').toBe(0);
 
   // Room again, and the resend (the same msgId through the door) files it.
   await b.page.evaluate((n) => { for (let i = 0; i < n; i++) localStorage.removeItem(`__fuell_${i}`); }, gefuellt.schluessel);
@@ -659,10 +668,10 @@ async function sendePaar(a: Geraet, peer: string, msgId: string, text: string) {
   }, { peer, msgId, text });
 }
 
-/** Fill the receiver's storage with the real API until 64 bytes no longer fit. */
+/** Fill the receiver's storage with the real API down to single characters, so 64 no longer fit. */
 const fuelle = (b: Geraet) => b.page.evaluate(() => {
   let n = 0;
-  for (let size = 1 << 20; size >= 64; size >>= 1) {
+  for (let size = 1 << 20; size >= 1; size >>= 1) {
     const s = 'x'.repeat(size);
     for (;;) { try { localStorage.setItem(`__f_${n}`, s); n++; } catch { break; } }
   }
@@ -688,7 +697,7 @@ async function paarLage(b: Geraet, a: Geraet, raum: string, id: string, text: st
     urteil,
     quittungen: (await quittFuer(b, id)) - quittVorher,
     liegt: await liegtText(a, raum, id),
-    verlauf: await imVerlauf(b, raum, id),
+    verlauf: await imSchluessel(b, raum, id),
   };
 }
 

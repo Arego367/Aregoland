@@ -149,7 +149,7 @@ ok("call window takes its state from the helper",
   chat.includes("callState={dialOverlayState(callState, outgoingDialing, peerRinging)}"));
 
 const offerBranch = between(p2p, "if (signal.action === 'offer') {\n        const chat = loadPersistedChats()", "} else if (signal.action === 'ice' && pendingCallOfferRef.current)");
-const gateAt = offerBranch.indexOf("if (!decision.enabled) return;");
+const gateAt = offerBranch.indexOf("if (!decision.enabled) {");
 const bannerAt = offerBranch.indexOf("setIncomingCall({");
 const sendAt = offerBranch.indexOf("action: 'ringing'");
 ok("banner path sends 'ringing' only after the banner is shown",

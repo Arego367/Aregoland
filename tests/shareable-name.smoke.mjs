@@ -264,6 +264,12 @@ const STAYS = {
     "Name eines GERÄTS, kein Mensch.",
   "src/app/lib/menschen.ts|guardianBitteEntry.displayName":
     "Eingabe der Anzeige-Kaskade (`resolvePeerLabel`) für die eigene Menschen-Zeile einer Kontakt-Bitte (2758).",
+  "src/app/lib/node-pairing.ts|NodePairInfo.name":
+    "Name eines GERÄTS (Haus-Knoten), kein Mensch.",
+  "src/app/lib/moment-labels.ts|MomentPerson.name":
+    "„Nur bei dir“ (1490bg) — wer auf einem Moment ist, bleibt auf diesem Gerät (`aregoland_moments_labels`, `stays: device`). Reist es je, gehört das Feld auf die Marke.",
+  "src/app/lib/moment-hidden.ts|HiddenPerson.name":
+    "ausgeblendete Personen der Momente, eine Ansicht dieses Geräts (`aregoland_moments_hidden`, `stays: device`).",
   "src/app/lib/nest-pairing.ts|NestPairInfo.name":
     "Name eines GERÄTS (Speicher-Nest), kein Mensch.",
   "src/app/lib/p2p-manager.ts|peerProfiles.name":
