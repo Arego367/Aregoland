@@ -63,6 +63,22 @@ git clone -q --no-checkout "$repo" "$stufe/src"
 git -C "$stufe/src" checkout -q --detach "$commit"
 [[ "$(git -C "$stufe/src" rev-parse HEAD)" == "$commit" ]] || { echo "Checkout steht nicht auf $commit." >&2; exit 1; }
 
+# 2981: commits before 43cdfef9 refuse `--build-only` without root unless a
+# signer is named. A rebuild never signs and never publishes, so in this
+# throwaway copy only that one refusal is switched off — the build itself, and
+# so the fingerprint, stays exactly the commit's. Exactly one line or none
+# (newer commits allow it themselves); anything else is a stop.
+if [[ $EUID -ne 0 ]]; then
+  alt='^if \[\[ \$EUID -ne 0 \]\] && ! \[\[ "\$MODE" == "build" && -n "\$\{AREGOLAND_SIGNER:-\}" \]\]; then$'
+  n="$(grep -cE "$alt" "$stufe/src/restart-frontend.sh" || true)"
+  case "$n" in
+    0) ;;
+    1) sed -i -E "s/$alt/if false; then  # nachbau.sh: build-only without root (2981)/" "$stufe/src/restart-frontend.sh"
+       echo "→ Alter Stand: Root-Sperre von --build-only in der Wegwerf-Kopie abgeschaltet (2981)." ;;
+    *) echo "restart-frontend.sh traegt die alte Root-Sperre ${n}-mal — nicht eindeutig." >&2; exit 1 ;;
+  esac
+fi
+
 if [[ "$variieren" == "--variieren" ]]; then
   # Die Vorlade-Datei liegt NEBEN dem Checkout, nicht darin — sie darf nicht ins
   # Buendel geraten und den Vergleich selbst verfaelschen.
