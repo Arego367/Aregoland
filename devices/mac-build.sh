@@ -17,6 +17,15 @@ app_icon
 xcode_project
 signing_keychain
 cd "$KZ_SRC/native/ios"
+# 3435aa: the Mac is a test device — the door resumes its test-world app after
+# every job (3461). The UI tests launch the same bundle id, and with that app
+# still running they met it instead of their own start: the probe saw a
+# Testlauf window and never its line (3435p hung 30 s, 3435y 120 s). Stop every
+# instance first, as apple-pair does; the door resumes it after this job.
+pkill -x Aregoland 2>/dev/null || true
+for _ in $(seq 1 20); do pgrep -x Aregoland >/dev/null || break; sleep 0.5; done
+pkill -9 -x Aregoland 2>/dev/null || true
+echo "test app stopped: $(pgrep -x Aregoland >/dev/null && echo NO || echo yes)"
 set +e
 xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	-destination "platform=macOS" -derivedDataPath "$DERIVED/mac" \
