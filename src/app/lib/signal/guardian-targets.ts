@@ -177,7 +177,13 @@ async function resolveOnce(
     // as an error in every cold start's diagnose (#15/#20/#21). The probe stays
     // for a touch key, where it spares the touch when there is no network.
     const token = getSessionToken();
-    const signsFree = !!signingKey && signingKey.keyType !== 'webauthn' && signingKey.keyType !== 'android-keystore';
+    // 3536j: the Android hardware key signs without a prompt too
+    // (`setUserAuthenticationRequired(false)`, HardwareKeyStore.kt) — counted as
+    // a touch key, every Android start sent the unsigned probe first and got the
+    // 401 before the signed ask (#100, #105, #107, #108). Only a passkey touches.
+    // A locked phone cannot sign at all; the probe would not have helped there
+    // either (its 401 asks for the same signature).
+    const signsFree = !!signingKey && signingKey.keyType !== 'webauthn';
     let resp = token || !signsFree
       ? await askServer(deviceId, contactDeviceId, publicKeyJwk, token, null)
       : null;

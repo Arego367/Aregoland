@@ -11,7 +11,8 @@
 //      the line to log in again; the same token handed back counts again;
 //   4. the token-only callers send nothing without a token, and drop it on 401;
 //   5. guardian targets without a token sign at once on a key that signs for
-//      free (no unsigned probe that can only be refused).
+//      free (no unsigned probe that can only be refused) — 3536j: the Android
+//      hardware key is one of them (no prompt); only a passkey keeps the probe.
 //
 // Runs as:  npx tsx tests/session-token-start.smoke.mjs
 
@@ -127,6 +128,13 @@ before = calls.length;
 await resolveGuardianTargets(ME, { keyType: "webauthn", credentialId: "c" }, "peer-2", publicKeyJwk);
 const gtTouch = calls.slice(before).filter((c) => c.path === "/call/guardian-targets");
 ok(gtTouch.length === 1 && !gtTouch[0].body?.signature, "5 no token, touch key → the unsigned probe stays (no touch on no network)");
+// 3536j (#100, #105, #107, #108): the Android hardware key signs silently. No
+// native bridge here, so its signing fails — what matters is that no unsigned
+// probe went out first (it could only come back 401 `caller_unproven`).
+before = calls.length;
+await resolveGuardianTargets(ME, { keyType: "android-keystore", keystoreAlias: "a" }, "peer-4", publicKeyJwk);
+const gtKs = calls.slice(before).filter((c) => c.path === "/call/guardian-targets");
+ok(gtKs.every((c) => !!c.body?.signature), `5 no token, Android hardware key → no unsigned probe (${gtKs.length} calls, all signed)`);
 st.setSessionToken("tok-3");
 refuse = new Set(["/call/guardian-targets"]);
 await resolveGuardianTargets(ME, { keyType: "jwk", privateKeyJwk }, "peer-3", publicKeyJwk);
