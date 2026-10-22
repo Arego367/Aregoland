@@ -169,7 +169,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       startStatus(ws);
       // 2702x: the Wünsche module asks the founder for what it missed while away.
       if (typeof onAuthOk === 'function') {
-        try { await onAuthOk(); } catch (err) { log(`[ws] onAuthOk-Fehler: ${err.message}`); }
+        try { await onAuthOk(msg); } catch (err) { log(`[ws] onAuthOk-Fehler: ${err.message}`); }
       }
       return;
     }

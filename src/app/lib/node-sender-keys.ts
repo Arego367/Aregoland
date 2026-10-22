@@ -75,17 +75,16 @@ async function proofFor(spaceId: string, myDeviceId: string, nodeId: string): Pr
 }
 
 /**
- * Hands my current key of a channel to the house's node. `true` only when the
- * server put it on the node's line. A node without a checked bundle (no grant,
- * not online yet, no list readable) gets nothing — the next reconcile tries.
+ * 3510cu: one sealed message to the house's node over its Olm line — the node
+ * must be a reader of the house now and its bundle check out against the
+ * grant. `true` only when the server put it on the node's line. Shared by the
+ * channel keys (below) and the house state (node-house-state.ts).
  */
-export async function shareSenderKeyToNode(args: {
+export async function sendToNodeOverOlm(args: {
   myDeviceId: string;
   spaceId: string;
   nodeId: string;
-  channelId: string;
-  keyBase64: string;
-  generatedAt: string;
+  message: Record<string, unknown> & { kind: string };
 }): Promise<boolean> {
   if (!isNodeId(args.nodeId)) return false;
   const space = loadSpaces().find((s) => s.id === args.spaceId);
@@ -100,10 +99,7 @@ export async function shareSenderKeyToNode(args: {
   }
   if (!keys) return false;
   const { olmEncryptText } = await import("@/app/lib/olm/sessions");
-  const sealed = await olmEncryptText(args.nodeId, JSON.stringify({
-    kind: "sender_key", spaceId: args.spaceId, channelId: args.channelId,
-    keyBase64: args.keyBase64, generatedAt: args.generatedAt,
-  }), signalStoreScope(args.myDeviceId), keys);
+  const sealed = await olmEncryptText(args.nodeId, JSON.stringify(args.message), signalStoreScope(args.myDeviceId), keys);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const token = hausSessionToken(args.spaceId);
   if (token) headers["x-session-token"] = token;
@@ -126,4 +122,23 @@ export async function shareSenderKeyToNode(args: {
   } catch {
     return false;
   }
+}
+
+/**
+ * Hands my current key of a channel to the house's node. `true` only when the
+ * server put it on the node's line. A node without a checked bundle (no grant,
+ * not online yet, no list readable) gets nothing — the next reconcile tries.
+ */
+export function shareSenderKeyToNode(args: {
+  myDeviceId: string;
+  spaceId: string;
+  nodeId: string;
+  channelId: string;
+  keyBase64: string;
+  generatedAt: string;
+}): Promise<boolean> {
+  return sendToNodeOverOlm({
+    myDeviceId: args.myDeviceId, spaceId: args.spaceId, nodeId: args.nodeId,
+    message: { kind: "sender_key", spaceId: args.spaceId, channelId: args.channelId, keyBase64: args.keyBase64, generatedAt: args.generatedAt },
+  });
 }

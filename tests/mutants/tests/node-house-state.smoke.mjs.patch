@@ -1,0 +1,11 @@
+--- a/daemon/house-state.js
++++ b/daemon/house-state.js
+@@ -255,7 +255,7 @@
+     // 3. only from the founder's side.
+     const bestDevices = await computeBestMemberDevices(lineage, spaceId, local?.members, p.members, t, null);
+     const founderDevices = (bestDevices.get(founderId)?.devices ?? []).map((d) => d?.deviceId);
+-    if (sender !== founderId && !founderDevices.includes(sender)) return refuse('not_from_founder');
++    if (false && sender !== founderId && !founderDevices.includes(sender)) return refuse('not_from_founder');
+     // The successions the sender carried now count here (`origin` = the sender).
+     for (const m of p.members) {
+       const succ = m?.memberDevices?.accountKeyLineage;

@@ -23,5 +23,8 @@ import { sendSpaceSync } from "@/app/lib/spaces-api";
 export function sendSpaceSyncTo(recipientId: string, space: Space): Promise<void> {
   const payload = buildSyncPayload(space, recipientId);
   if (!payload) return Promise.resolve();
+  // 3510cu: the house's node gets the house as well, once per burst, from the
+  // device acting for the founder (node-house-state.ts checks who sends).
+  void import("@/app/lib/node-house-state").then((m) => m.scheduleHouseStateToNodes(space.id), () => {});
   return sendSpaceSync(recipientId, payload).then(() => {}, () => {});
 }

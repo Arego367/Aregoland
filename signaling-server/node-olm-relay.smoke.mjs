@@ -11,6 +11,8 @@
 //      bundle travels along); a stranger's gets `delivered:false` and nothing
 //      arrives; an unproven sender gets 401
 //   3. only while the house grant holds: withdrawn → not delivered
+//   3b. (3510cu) the node learns the house's founder at login; a large body
+//      (a house state) passes only for a sender proven by its session token
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -190,7 +192,7 @@ async function olmSeite(who) {
     olm: { ...olm, sig: await sign(who.priv, canonicalOlmBundleString(unsigned, olm)) } };
   return { account, bundle, session: null };
 }
-async function senden(who, seite, nodeId, keys, payload, { badSignature = false } = {}) {
+async function senden(who, seite, nodeId, keys, payload, { badSignature = false, token = null } = {}) {
   seite.session ??= seite.account.createOutboundSession(keys.identityKey, keys.fallbackKey);
   const e = seite.session.encrypt(new TextEncoder().encode(JSON.stringify(payload)));
   const olm_message = { type: e.messageType, body: Buffer.from(e.body).toString('base64') };
@@ -198,7 +200,7 @@ async function senden(who, seite, nodeId, keys, payload, { badSignature = false 
   const ts = Date.now();
   const signature = await sign(who.priv, `space-node-olm|${HAUS}|${who.id}|${nodeId}|${badSignature ? ts + 1 : ts}`);
   const r = await fetch(`${BASE}/space-node/olm`, {
-    method: 'POST', headers: JSON_H,
+    method: 'POST', headers: token ? { ...JSON_H, 'x-session-token': token } : JSON_H,
     body: JSON.stringify({ space_id: HAUS, node_id: nodeId, sender_device_id: who.id, olm_message,
       sender_public_key_jwk: who.jwk, sender_bundle: seite.bundle, signature, timestamp: ts }),
   });
@@ -208,7 +210,7 @@ async function senden(who, seite, nodeId, keys, payload, { badSignature = false 
 let wsClient = null;
 try {
   await mitgliedLeitung(gruender);
-  await mitgliedLeitung(mitglied);
+  const mitgliedLine = await mitgliedLeitung(mitglied);
   await mitgliedLeitung(fremd);
   await ankerSetzen(HAUS);
   await listePublizieren(HAUS, [gruender.id, mitglied.id]);
@@ -224,10 +226,11 @@ try {
     olmKinds: { probe: async (x) => { angekommen.push(x); } } });
   let revoked = 0;
   let logins = 0;
+  let founderAnchor = null;
   wsClient = createWsClient({
     wsUrl: WS_URL, identity: K.full, pairing: { node_id: K.node.id, space_id: HAUS, scoped_rooms: [] }, handlers,
     reconnectDelayMs: 200, log: () => {},
-    onAuthOk: async () => { logins++; wsClient.send({ type: 'node_olm_bundle', bundle: await nodeOlm.bundle() }); },
+    onAuthOk: async (auth) => { logins++; founderAnchor = auth?.founder_id ?? null; wsClient.send({ type: 'node_olm_bundle', bundle: await nodeOlm.bundle() }); },
     onRevoked: () => { revoked++; wsClient.stop(); wipeNodeKeys({ db: store.db, dataDir: K.dir, identity: K.full, nodeId: K.node.id, nodeOlm }); },
   });
   wsClient.start();
@@ -269,6 +272,17 @@ try {
   aufbau(await grantPosten(K, grantOf(K, true, t0 + 1000)) === 200, 'grant again');
   r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 6 });
   expect(r.body.delivered === true, 'granted again → delivered');
+
+  console.log('\n── 3b. the house state\'s way (3510cu) ──');
+  expect(founderAnchor === gruender.id, 'node_auth_ok names the house\'s founder as the server anchors it');
+  const big = { kind: 'probe', n: 8, pad: 'x'.repeat(100 * 1024) };
+  r = await senden(mitglied, M, K.node.id, keys, big);
+  expect(r.status === 413, `a 100 KiB body without a session → 413 (${r.status})`);
+  const token = mitgliedLine.frames.find((f) => f.type === 'auth_ok')?.session_token;
+  aufbau(!!token, 'member session token');
+  r = await senden(mitglied, M, K.node.id, keys, { ...big, n: 9 }, { token });
+  expect(r.status === 200 && r.body.delivered === true && await until(() => angekommen.some((x) => x.message.n === 9)),
+    '… with the member\'s session it is delivered and opens at the node');
 
   console.log('\n── 4. the house removes the node ──');
   const ts = Date.now();

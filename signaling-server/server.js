@@ -23093,15 +23093,32 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // read or swap anything in it.
   // Answer: `{ ok:true, delivered }` — delivered=false also when the sender is
   // no member (the same answer as an offline node: nothing about the house).
+  // 3510cu: the house state travels here too (kind `house_state`, sealed) —
+  // as large as a house sync. A caller proven by its session token BEFORE the
+  // body is read may send up to the house sync's cap, under its rate limit;
+  // anyone else stays at 64 KiB.
   if (req.method === 'POST' && req.url === '/space-node/olm') {
     try {
-      const body = JSON.parse(await readBody(req, 64 * 1024));
+      const sessionCaller = provenCallerFromSession(req);
+      if (sessionCaller) {
+        const now = Date.now();
+        const recent = (spaceSyncRateLimit.get(sessionCaller) || []).filter(t => t > now - 60_000);
+        if (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'rate_limit' }));
+          return;
+        }
+        recent.push(now);
+        spaceSyncRateLimit.set(sessionCaller, recent);
+      }
+      const maxBody = sessionCaller ? SPACE_SYNC_MAX_BODY_BYTES : 64 * 1024;
+      const body = JSON.parse(await readBody(req, maxBody));
       const spaceId = typeof body?.space_id === 'string' ? body.space_id : '';
       const nodeId = typeof body?.node_id === 'string' ? body.node_id : '';
       const sender = typeof body?.sender_device_id === 'string' ? body.sender_device_id : '';
       const m = body?.olm_message;
       if (!spaceId || !nodeId || !sender || !m || (m.type !== 0 && m.type !== 1)
-        || typeof m.body !== 'string' || m.body.length > 48 * 1024) {
+        || typeof m.body !== 'string' || m.body.length > (sessionCaller ? maxBody : 48 * 1024)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'bad_request' }));
         return;
@@ -37375,6 +37392,10 @@ wss.on('connection', (ws, req) => {
           space_id: node.space_id,
           scoped_rooms: node.scoped_rooms,
           label: node.label,
+          // 3510cu: the house's founder as this server anchors it — the node
+          // takes its first house state only from that founder (it checks the
+          // signatures itself, daemon/house-state.js).
+          founder_id: getSpaceFounderId(node.space_id) || null,
         }));
         // 379a: kein Puffer-Replay beim Knoten-Connect mehr — der Server hält
         // keine Raum-Pakete vor. Der Knoten bekommt ab jetzt nur den live

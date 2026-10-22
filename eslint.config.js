@@ -717,6 +717,7 @@ export default tseslint.config(
       "src/app/components/PublicSpace.tsx", // `/public-space/<slug>` and its report
       "src/app/components/SpacesScreen.tsx", // `/invite`, `/space-call/<id>/info`, `/public-space`
       "src/app/lib/calendar-subscriptions.ts", // `/spaces/<id>/subscribe`, `…/calendar-broadcast`
+      "src/app/lib/node-sender-keys.ts", // `/space-node/olm` — a member's sealed 1:1 Olm message to the house's node: channel keys (3510co) and the house state (3510cu)
       "src/app/lib/sender-key-distribution.ts", // `/space-sender-key-share`
       "src/app/lib/space-admission.ts", // `/space-admission` — the node admission ticket (3299)
       "src/app/lib/space-bans.ts", // `/space-ban`

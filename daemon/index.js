@@ -35,6 +35,8 @@ import { openSync, closeSync } from 'fs';
 import { startUpkeep, UPKEEP_EVERY_MS } from './upkeep.js';
 import { createNodeOlm } from './node-olm.js';
 import { createNodeSenderKeys } from './node-sender-keys.js';
+import { createLineage } from './house-keys.js';
+import { createHouseState } from './house-state.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -152,9 +154,23 @@ async function main() {
     ? await createNodeSenderKeys({ store, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
     : null;
 
+  // 3510cu: … and the house state, checked as a member device checks it and
+  // kept sealed (house-state.js). Before its first state the node knows the
+  // founder only as the server names it at login.
+  let houseAnchor = null;
+  const houseState = nodeOlm
+    ? await createHouseState({
+        db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id,
+        lineage: createLineage(store.db), anchor: () => houseAnchor, log,
+      })
+    : null;
+
   const handlers = createHandlers({
     store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm,
-    olmKinds: senderKeys ? { sender_key: (x) => senderKeys.receive(x) } : {},
+    olmKinds: senderKeys ? {
+      sender_key: (x) => senderKeys.receive(x),
+      house_state: (x) => houseState.receive(x),
+    } : {},
   });
 
   let stopUpkeep = null;
@@ -193,7 +209,8 @@ async function main() {
     // 2702x / 3400u: once the line is up, the node asks the founder for what it
     // keeps for him — the Wünsche, and the house's public page.
     onAuthOk: wishes || publicPage || nodeOlm
-      ? async () => {
+      ? async (auth) => {
+          if (typeof auth?.founder_id === 'string' && auth.founder_id) houseAnchor = auth.founder_id;
           await publishOlmBundle();
           if (wishes) await wishes.requestFromFounder();
           if (publicPage) await publicPage.requestFromFounder();
