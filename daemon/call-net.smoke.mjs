@@ -5,6 +5,9 @@
 //   3. the other server's ask is answered with a token of this server's room:
 //      hidden, subscribe-only, identity fwd-<asker>; a bad ask refused; no SFU → refused
 //   4. an unlink drops the link; a link of another house is not taken
+//   5. the forwarder (3510fm): started with the answer (the other server's
+//      address, its token, the room), stopped on the unlink; ended while the
+//      link stands → the token asked anew; ended after the unlink → nothing
 //
 // Run: `node daemon/call-net.smoke.mjs`.
 
@@ -44,6 +47,28 @@ check(sent.at(-1).error === 'sfu_unavailable', 'no SFU here → refused');
 
 console.log('4. unlink');
 check(net.onUnlink({ space_id: SPACE, peer_node_id: PEER }) && net.links().length === 0, 'an unlink drops the link');
+
+console.log('5. the forwarder');
+const runs = [];
+const fake = { start: (o) => { const r = { ...o, stopped: false, stop() { r.stopped = true; } }; runs.push(r); return r; } };
+const sent5 = [];
+const fnet = createCallNet({ livekit, spaceId: SPACE, send: (f) => { sent5.push(f); return true; }, forwarder: fake, retryMs: 1 });
+fnet.onLink({ space_id: SPACE, room: `space-call:${SPACE}`, peer: { node_id: PEER, url: 'wss://peer.example/sfu' } });
+check(runs.length === 0, 'no forwarder before the token is in');
+fnet.onToken({ request_id: sent5.at(-1).request_id, url: 'wss://peer.example/sfu', token: 'PEER-TOKEN' });
+check(runs.length === 1 && runs[0].url === 'wss://peer.example/sfu' && runs[0].token === 'PEER-TOKEN' && runs[0].room === `space-call:${SPACE}` && runs[0].peerId === PEER && fnet.links()[0].forwarding, 'started with the other server\'s address, its token and the room');
+const asksBefore = sent5.filter((f) => f.type === 'node_call_forward_token_request').length;
+runs[0].onExit();
+await new Promise((r) => setTimeout(r, 20));
+check(sent5.filter((f) => f.type === 'node_call_forward_token_request').length === asksBefore + 1 && !fnet.links()[0].forwarding, 'ended while linked → the token asked anew');
+fnet.onToken({ request_id: sent5.at(-1).request_id, url: 'wss://peer.example/sfu', token: 'PEER-TOKEN-2' });
+check(runs.length === 2 && runs[1].token === 'PEER-TOKEN-2', 'the new token starts it again');
+fnet.onUnlink({ space_id: SPACE, peer_node_id: PEER });
+check(runs[1].stopped, 'the unlink stops it');
+const asksAfter = sent5.filter((f) => f.type === 'node_call_forward_token_request').length;
+runs[1].onExit();
+await new Promise((r) => setTimeout(r, 20));
+check(sent5.filter((f) => f.type === 'node_call_forward_token_request').length === asksAfter, 'ended after the unlink → nothing asked');
 
 console.log(`\n${ok} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

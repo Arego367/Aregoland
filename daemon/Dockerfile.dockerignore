@@ -4,6 +4,11 @@
 !daemon/package.json
 !daemon/package-lock.json
 !daemon/*.js
+!daemon/forwarder/go.mod
+!daemon/forwarder/go.sum
+!daemon/forwarder/forward.go
+!daemon/forwarder/main.go
+!daemon/forwarder/THIRD-PARTY.md
 !daemon/nest/account-crypto.js
 !daemon/nest/account-pairing.js
 !src/app/lib/olm/wasm/aregoland_core.js

@@ -9,6 +9,16 @@ RUN apk add --no-cache python3 make g++
 COPY daemon/package.json daemon/package-lock.json* ./
 RUN npm install --omit=dev
 
+# 3510fm: the forwarder between two of the house's servers (daemon/forwarder/,
+# LiveKit's Go library + Pion — THIRD-PARTY.md there). A static program; its
+# modules are pinned in go.sum.
+FROM golang:1.26-alpine AS forwarder
+WORKDIR /src
+COPY daemon/forwarder/go.mod daemon/forwarder/go.sum ./
+RUN go mod download
+COPY daemon/forwarder/forward.go daemon/forwarder/main.go ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /lk-forward .
+
 # Stage 2: schlankes Laufzeit-Image, libstdc++ für better-sqlite3.
 FROM node:22-alpine
 RUN apk add --no-cache libstdc++
@@ -18,7 +28,10 @@ WORKDIR /home/node/app
 
 COPY --from=builder --chown=node:node /build/node_modules ./node_modules
 COPY --chown=node:node daemon/package.json ./
-COPY --chown=node:node daemon/index.js daemon/config.js daemon/identity.js daemon/pairing.js daemon/store.js daemon/ws-client.js daemon/websocket-client.js daemon/storage.js daemon/s3-client.js daemon/handlers.js daemon/livekit-token.js daemon/livekit-room.js daemon/admission.js daemon/wishes.js daemon/wishes-socket.js daemon/wishes-crypto.js daemon/wishes-moderation.js daemon/public-page.js daemon/public-site.js daemon/chat-catchup.js daemon/load.js daemon/upkeep.js daemon/olm-core.js daemon/node-olm.js daemon/member-bundle.js daemon/revocation.js daemon/node-sender-keys.js daemon/house-keys.js daemon/house-records.js daemon/house-state.js daemon/node-mls.js daemon/node-member-line.js daemon/house-lists.js daemon/house-store.js daemon/house-db.js daemon/house-view.js daemon/house-sync.js daemon/node-key-answer.js daemon/node-folder-keys.js daemon/node-admission.js daemon/node-room-tasks.js daemon/node-mls-committer.js daemon/call-net.js ./
+COPY --chown=node:node daemon/index.js daemon/config.js daemon/identity.js daemon/pairing.js daemon/store.js daemon/ws-client.js daemon/websocket-client.js daemon/storage.js daemon/s3-client.js daemon/handlers.js daemon/livekit-token.js daemon/livekit-room.js daemon/admission.js daemon/wishes.js daemon/wishes-socket.js daemon/wishes-crypto.js daemon/wishes-moderation.js daemon/public-page.js daemon/public-site.js daemon/chat-catchup.js daemon/load.js daemon/upkeep.js daemon/olm-core.js daemon/node-olm.js daemon/member-bundle.js daemon/revocation.js daemon/node-sender-keys.js daemon/house-keys.js daemon/house-records.js daemon/house-state.js daemon/node-mls.js daemon/node-member-line.js daemon/house-lists.js daemon/house-store.js daemon/house-db.js daemon/house-view.js daemon/house-sync.js daemon/node-key-answer.js daemon/node-folder-keys.js daemon/node-admission.js daemon/node-room-tasks.js daemon/node-mls-committer.js daemon/call-net.js daemon/forward-process.js ./
+# 3510fm: next to index.js — forward-process.js finds it there (sfu.forward: true).
+COPY --from=forwarder --chown=node:node /lk-forward ./lk-forward
+COPY --chown=node:node daemon/forwarder/THIRD-PARTY.md ./forwarder-THIRD-PARTY.md
 # 3510cn: the Olm core (vodozemac as WebAssembly) — the web app's committed build.
 COPY --chown=node:node src/app/lib/olm/wasm/aregoland_core.js src/app/lib/olm/wasm/aregoland_core_bg.wasm src/app/lib/olm/wasm/THIRD-PARTY.md ./olm/
 # 3510al: the pairing with proof both ways reuses the Nest's code pieces.

@@ -49,6 +49,7 @@ import { createNodeAdmission } from './node-admission.js';
 import { createNodeRoomTasks } from './node-room-tasks.js';
 import { createNodeMlsCommitter, RECONCILE_EVERY_MS } from './node-mls-committer.js';
 import { createCallNet } from './call-net.js';
+import { createForwardProcess } from './forward-process.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -269,7 +270,9 @@ async function main() {
   }
 
   // 3510fl: the links of a call spread over the house's servers (main and traffic node alike).
-  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log }) : null;
+  // 3510fm: with the forwarder program each link carries the other server's authors here.
+  const forwarder = createForwardProcess({ livekit: cfg.livekit, log });
+  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, forwarder, log }) : null;
   const handlers = createHandlers({
     store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm, callNet,
     olmKinds: senderKeys ? {
@@ -301,6 +304,7 @@ async function main() {
     if (revoked) return;
     revoked = true;
     wsClientRef?.stop();
+    callNet?.stop();
     stopUpkeep?.();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);
@@ -371,6 +375,7 @@ async function main() {
   const shutdown = (signal) => {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
+    callNet?.stop();
     stopUpkeep?.();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);

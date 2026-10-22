@@ -1,0 +1,11 @@
+--- a/daemon/forward-process.js
++++ b/daemon/forward-process.js
+@@ -25,7 +25,7 @@
+   return {
+     start({ url, token, room, peerId, onExit }) {
+       const child = spawn(bin, [], {
+-        env: {
++        env: { ...process.env,
+           LKF_REMOTE_URL: url, LKF_REMOTE_TOKEN: token, LKF_LOCAL_URL: livekit.apiUrl,
+           LKF_API_KEY: livekit.apiKey, LKF_API_SECRET: livekit.apiSecret, LKF_ROOM: room,
+         },
