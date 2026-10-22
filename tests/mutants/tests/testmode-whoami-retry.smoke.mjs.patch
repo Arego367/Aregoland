@@ -1,0 +1,5 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -880,1 +880,1 @@
+-    return answer.status === 'unknown' ? null : answer;
++    return answer;

@@ -35,7 +35,7 @@ import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor } from '@/app/lib/child-account-anchor';
 import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
-import { askAccountTruth, askChildStillLinked } from '@/app/lib/account-truth';
+import { askAccountTruth, askChildStillLinked, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { extractSlug } from '@/public-root';
@@ -566,7 +566,7 @@ const account: Scenario = {
     });
     const identity = await ctx.step('identity', async () => getTestBridge().identity);
     await ctx.step('whoami', async () => {
-      const t = await askAccountTruth(identity);
+      const t = await askOwnAccount(identity);
       if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
     });
   },
@@ -867,9 +867,24 @@ const sealKeyOpen: Scenario = {
   },
 };
 
+/**
+ * 3569: the own `/whoami`, asked again when the answer was „nothing reliable"
+ * (`unknown`). A dev deploy reloads nginx every few minutes, and the first
+ * signed POST after it can die on the dropped connection (grosseltern, Mac:
+ * reload 10:57:45, whoami 10:57:52) — that is no statement about the account.
+ * A `deleted` or `ok` is never asked twice; a lasting `unknown` stays red.
+ */
+async function askOwnAccount(identity: UserIdentity): Promise<AccountTruth> {
+  const t = await askUntilAnswered(async () => {
+    const answer = await askAccountTruth(identity);
+    return answer.status === 'unknown' ? null : answer;
+  }, [1500, 4000]);
+  return t ?? { status: 'unknown' };
+}
+
 /** 2952mz: the account level as the server holds it (the gates below read that one, not the device's). */
 async function serverFsk(identity: UserIdentity): Promise<number> {
-  const t = await askAccountTruth(identity);
+  const t = await askOwnAccount(identity);
   if (t.status !== 'ok') throw new Error(`der Server nennt die Stufe nicht (${t.status})`);
   return t.fsk;
 }
@@ -1496,7 +1511,7 @@ const lineProof: Scenario = {
       for (const ws of lines) { try { ws.close(); } catch { /* closed */ } }
     }
     await ctx.step('whoami', async () => {
-      const t = await askAccountTruth(identity);
+      const t = await askOwnAccount(identity);
       if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
       if (!t.alId) throw new Error('die Antwort mit Nachweis trägt keine AL-ID');
     });
@@ -1658,7 +1673,7 @@ const fskLevel: Scenario = {
   async run(ctx) {
     const { identity } = getTestBridge();
     const level = await ctx.step('server', async () => {
-      const t = await askAccountTruth(identity);
+      const t = await askOwnAccount(identity);
       if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
       return t.fsk;
     });
@@ -1671,7 +1686,7 @@ const fskLevel: Scenario = {
       if (!r.ok && r.errorCode !== 'guardian_sets_fsk') throw new Error(`die Wahl derselben Stufe wurde abgelehnt (${r.errorCode})`);
     });
     await ctx.step('kept', async () => {
-      const t = await askAccountTruth(identity);
+      const t = await askOwnAccount(identity);
       if (t.status !== 'ok') throw new Error(`der Server kennt das Konto nicht (${t.status})`);
       if (t.fsk !== level) throw new Error(`die Stufe ging von ${level} auf ${t.fsk}`);
     });
