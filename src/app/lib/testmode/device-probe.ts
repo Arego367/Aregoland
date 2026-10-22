@@ -5,7 +5,7 @@
  */
 
 import type { DeviceProbe } from '@/app/lib/testmode/capabilities';
-import { notifCapability } from '@/app/lib/notif-capability';
+import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
 
 export async function probeDevice(): Promise<DeviceProbe> {
   let videoInputs = 0;
@@ -19,6 +19,8 @@ export async function probeDevice(): Promise<DeviceProbe> {
   } catch {
     // No media API (or refused): the device counts as without camera/mic.
   }
+  // 3547: in a phone shell the permission is the shell's own — measured first.
+  await refreshShellNotifPermission();
   const notif = notifCapability();
   return {
     videoInputs,

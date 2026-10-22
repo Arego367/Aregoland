@@ -1824,6 +1824,9 @@ export default function ChatScreen({
       setCallError(t('groupCall.callsDisabled'));
       return;
     }
+    // 3547: a call is a notification use — without the permission the next
+    // incoming call never rings (Android shows no call notification at all).
+    askNotificationPermissionOnUse();
     // Gruppen-Chat: der Anruf ist ein Mesh-Gruppen-Call (11.12) — App-Ebene
     // übernimmt (Klingeln + Call-Raum), hier läuft kein 1:1-Orchestrator an.
     if (isGroup && onStartGroupCall) {

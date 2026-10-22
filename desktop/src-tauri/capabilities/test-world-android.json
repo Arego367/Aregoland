@@ -24,6 +24,8 @@
     "aregolandnative:allow-battery-unrestricted",
     "aregolandnative:allow-request-battery-unrestricted",
     "aregolandnative:allow-request-notification-permission",
+    "aregolandnative:allow-notification-permission-state",
+    "aregolandnative:allow-open-notification-settings",
     "aregolandnative:allow-has-media-permissions",
     "aregolandnative:allow-request-media-permissions",
     "aregolandnative:allow-get-location",

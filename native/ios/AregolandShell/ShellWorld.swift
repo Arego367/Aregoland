@@ -77,6 +77,8 @@ enum ShellWorld: String {
         "shell_info",
         "get_fcm_token",
         "request_notification_permission",
+        "notification_permission_state",
+        "open_notification_settings",
         "set_incoming_caller_name",
         "notify_call_screen_visible",
         "notify_call_ended",

@@ -7,7 +7,9 @@ import WebKit
 /// `shell_info` (a phone on iPhone/iPad, null on the Mac), the plugin events'
 /// `register_listener`/`remove_listener`, and on iPhone/iPad the push pair
 /// `get_fcm_token`/`get_push_wake_key` (3375ab), the notification permission
-/// asked on use `request_notification_permission` (3412d), what the notification
+/// asked on use `request_notification_permission` (3412d), its state
+/// `notification_permission_state` and the way back `open_notification_settings`
+/// (3547), what the notification
 /// extension decides by: `set_notif_texts`, `set_quiet_hours`, `set_notif_prefs`
 /// (3375ac), and the call commands of CallKit (3375cm): `set_call_contacts`,
 /// `drain_pending_call_events`, `notify_call_ended`, `notify_call_screen_visible`,
@@ -82,6 +84,11 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             return PushWake.wakeKey
         case "plugin:aregolandnative|request_notification_permission":
             return await PushWake.requestPermission()
+        case "plugin:aregolandnative|notification_permission_state":
+            return ["state": await PushWake.permissionState()]
+        case "plugin:aregolandnative|open_notification_settings":
+            await PushWake.openSettings()
+            return nil
         // 3375cm: calls through PushKit + CallKit (VoipCalls.swift).
         case "plugin:aregolandnative|set_call_contacts":
             let json = try str(args, "contactsJson")

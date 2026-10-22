@@ -639,6 +639,30 @@ export async function nativeRequestNotificationPermission(): Promise<boolean | n
   }
 }
 
+/**
+ * 3547: the phone shell's notification permission, only looked at — `granted`,
+ * `default` (never asked: the system dialog can still come) or `denied`
+ * (refused or switched off in the phone's settings: only those help). Null
+ * outside a phone shell or in a shell from before 3547, which lacks the command.
+ */
+export type ShellNotifPermission = 'granted' | 'default' | 'denied';
+
+export async function nativeNotificationPermissionState(): Promise<ShellNotifPermission | null> {
+  if (!hasPhoneShell()) return null;
+  try {
+    const r = await invokeNativePlugin<{ state?: string } | null>('notification_permission_state');
+    return r?.state === 'granted' || r?.state === 'default' || r?.state === 'denied' ? r.state : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 3547: this app's notification page in the phone's settings. No-op outside a phone shell. */
+export function nativeOpenNotificationSettings(): void {
+  if (!hasPhoneShell()) return;
+  void invokeNativePlugin<void>('open_notification_settings').catch(() => {});
+}
+
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
 
 /**

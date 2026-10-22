@@ -7,8 +7,9 @@ import {
   nativeOpenFullScreenIntentSettings,
   nativeBatteryUnrestricted,
   nativeRequestBatteryUnrestricted,
+  nativeOpenNotificationSettings,
 } from "@/app/lib/native/bridge";
-import { notifCapability } from "@/app/lib/notif-capability";
+import { notifCapability, refreshShellNotifPermission } from "@/app/lib/notif-capability";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -366,11 +367,18 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   // Einstellungen umgestellt) — dasselbe Muster wie beim Vollbild-Hinweis oben.
   const [capTick, setCapTick] = useState(0);
   useEffect(() => {
-    const refresh = () => setCapTick((n) => n + 1);
+    // 3547: In der Handy-Hülle sagt die Hülle selbst, ob sie melden darf —
+    // erst messen, dann neu zeichnen.
+    let alive = true;
+    const refresh = () => {
+      void refreshShellNotifPermission().then(() => { if (alive) setCapTick((n) => n + 1); });
+    };
+    refresh();
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("aregoland:notifications-changed", refresh);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      alive = false;
       window.removeEventListener("aregoland:notifications-changed", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -378,8 +386,11 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   void capTick; // nur der Anstoß zum Neu-Rendern; gelesen wird direkt unten.
   const cap = notifCapability();
   const deadReason = cap.reason;
+  // 3547: In der Handy-Hülle hilft nach einer Ablehnung nur die Einstellungs-
+  // Seite des Handys — eigener Satz, eigener Knopf.
+  const shell = isNativeShell();
   const deadText =
-    deadReason === "permission-denied" ? t("settings.notifDeadDenied")
+    deadReason === "permission-denied" ? t(shell ? "settings.notifDeadDeniedPhone" : "settings.notifDeadDenied")
     : deadReason === "permission-default" ? t("settings.notifDeadDefault")
     : deadReason === "no-wake-channel" ? t("settings.notifDeadNoWake")
     : deadReason === "unsupported" ? t("settings.notifDeadUnsupported")
@@ -423,12 +434,21 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                     variant="primary"
                     size="sm"
                     onClick={() => {
+                      if (shell) {
+                        askSystemNotificationPermission();
+                        return;
+                      }
                       Notification.requestPermission().then(() => {
                         window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
                       });
                     }}
                   >
                     {t("settings.notifDeadDefaultAction")}
+                  </Button>
+                )}
+                {deadReason === "permission-denied" && shell && (
+                  <Button variant="primary" size="sm" onClick={nativeOpenNotificationSettings}>
+                    {t("settings.notifDeadDeniedPhoneAction")}
                   </Button>
                 )}
               </div>

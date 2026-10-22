@@ -11,7 +11,7 @@ use tauri::{
 };
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, CallReadiness, NotifPermissionState, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
     LocationFix, MediaBytesResult, PlaceName, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
@@ -309,6 +309,17 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn request_notification_permission(&self) -> crate::Result<bool> {
         let r: BoolResult = self.0.run_mobile_plugin("requestNotificationPermission", ())?;
         Ok(r.value)
+    }
+
+    pub fn notification_permission_state(&self) -> crate::Result<NotifPermissionState> {
+        let r: NotifPermissionState = self.0.run_mobile_plugin("notificationPermissionState", ())?;
+        Ok(r)
+    }
+
+    pub fn open_notification_settings(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("openNotificationSettings", ())?;
+        Ok(())
     }
 
     pub fn has_hardware_key(&self, alias: String) -> crate::Result<bool> {

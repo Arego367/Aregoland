@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, NotifPermissionState, HardwareKeyResult, MediaBytesResult, MediaRangeResult,
     MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::Error;
@@ -104,6 +104,15 @@ impl<R: Runtime> AregolandNative<R> {
     // 3412: der PC fragt die Benachrichtigungs-Erlaubnis nicht über die Hülle.
     pub fn request_notification_permission(&self) -> crate::Result<bool> {
         Ok(true)
+    }
+
+    // 3547: dito — der PC liest die Erlaubnis über die Web-API, nicht hier.
+    pub fn notification_permission_state(&self) -> crate::Result<NotifPermissionState> {
+        Ok(NotifPermissionState { state: "granted".into() })
+    }
+
+    pub fn open_notification_settings(&self) -> crate::Result<()> {
+        Ok(())
     }
 
     // Hardware-Schlüssel gibt es nur auf Android (AndroidKeyStore). Auf Desktop

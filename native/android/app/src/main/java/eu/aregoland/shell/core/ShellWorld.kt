@@ -75,6 +75,8 @@ enum class ShellWorld(val wire: String) {
             "battery_unrestricted",
             "request_battery_unrestricted",
             "request_notification_permission",
+            "notification_permission_state",
+            "open_notification_settings",
             "has_media_permissions",
             "request_media_permissions",
             "get_location",

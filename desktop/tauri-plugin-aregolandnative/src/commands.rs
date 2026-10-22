@@ -7,7 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, Webview};
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, PlaceName,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, NotifPermissionState, HardwareKeyResult, LocationFix, MediaBytesResult, PlaceName,
     MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::key_world;
@@ -123,6 +123,20 @@ pub(crate) fn request_battery_unrestricted<R: Runtime>(app: AppHandle<R>) -> Res
 #[tauri::command]
 pub(crate) fn request_notification_permission<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
     app.aregolandnative().request_notification_permission()
+}
+
+/// 3547: Wie steht die Benachrichtigungs-Erlaubnis — nur nachsehen, nie fragen.
+/// Liest der Hinweis oben in den Benachrichtigungs-Einstellungen. Desktop -> granted.
+#[tauri::command]
+pub(crate) fn notification_permission_state<R: Runtime>(app: AppHandle<R>) -> Result<NotifPermissionState> {
+    app.aregolandnative().notification_permission_state()
+}
+
+/// 3547: Öffnet die Benachrichtigungs-Seite dieser App in den Handy-Einstellungen
+/// — der einzige Weg zurück nach einer Ablehnung. Desktop -> No-Op.
+#[tauri::command]
+pub(crate) fn open_notification_settings<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().open_notification_settings()
 }
 
 // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────────

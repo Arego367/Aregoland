@@ -24,6 +24,9 @@ const COMMANDS: &[&str] = &[
     "request_battery_unrestricted",
     // 3412: the notification permission, asked when a notification feature is used.
     "request_notification_permission",
+    // 3547: the permission's state for the settings notice, and the way back.
+    "notification_permission_state",
+    "open_notification_settings",
     "has_hardware_key",
     "generate_hardware_key",
     "sign_with_hardware_key",

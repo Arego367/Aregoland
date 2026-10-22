@@ -57,6 +57,25 @@ enum PushWake {
             return true // authorized, provisional, ephemeral
         }
     }
+
+    /// 3547: the permission as the settings notice shows it — "granted",
+    /// "default" (never asked) or "denied" (refused: only the settings help).
+    /// Only looks, never asks.
+    static func permissionState() async -> String {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .notDetermined: return "default"
+        case .denied: return "denied"
+        default: return "granted"
+        }
+    }
+
+    /// 3547: this app's notification page in the iPhone's settings — the way
+    /// back after a refusal (the system dialog does not come again).
+    @MainActor static func openSettings() {
+        let page: String
+        if #available(iOS 16.0, *) { page = UIApplication.openNotificationSettingsURLString } else { page = UIApplication.openSettingsURLString }
+        if let url = URL(string: page) { UIApplication.shared.open(url) }
+    }
 }
 
 /// The app's delegate on iPhone/iPad: the APNs and PushKit registration at

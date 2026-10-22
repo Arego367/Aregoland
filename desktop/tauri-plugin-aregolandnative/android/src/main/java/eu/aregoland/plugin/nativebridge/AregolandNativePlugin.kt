@@ -1255,7 +1255,56 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(JSObject().put("value", true))
             return
         }
+        // 3547: from here on the person has been asked — a "no" now reads as
+        // refused (notificationPermissionState), not as "not yet decided".
+        markNotificationsAsked(activity)
         requestPermissionForAlias("notifications", invoke, "onNotificationPermissionResult")
+    }
+
+    /**
+     * 3547: the notification permission as the settings page shows it —
+     * `granted`, `default` (never asked: the system dialog can still come) or
+     * `denied` (refused, or switched off in the phone's settings: only the
+     * settings page helps). Below Android 13 there is no dialog at all, so a
+     * missing permission is always `denied`. Only looks, never asks.
+     */
+    @Command
+    fun notificationPermissionState(invoke: Invoke) {
+        val state = when {
+            notificationsAllowed() -> "granted"
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "denied"
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED -> "denied"
+            notificationsAsked(activity) -> "denied"
+            else -> "default"
+        }
+        invoke.resolve(JSObject().put("state", state))
+    }
+
+    /**
+     * 3547: this app's notification page in the phone's settings — the one way
+     * back after a refusal (Android shows the dialog no more). Falls back to the
+     * app details page where a build lacks it.
+     */
+    @Command
+    fun openNotificationSettings(invoke: Invoke) {
+        try {
+            activity.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (t: Throwable) {
+            try {
+                activity.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (t2: Throwable) {
+                Log.w(TAG, "openNotificationSettings failed", t2)
+            }
+        }
+        invoke.resolve()
     }
 
     @PermissionCallback
@@ -1265,6 +1314,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun notificationsAllowed(): Boolean =
         NotificationManagerCompat.from(activity.applicationContext).areNotificationsEnabled()
+
+    private fun notificationsAsked(ctx: Context): Boolean =
+        ctx.getSharedPreferences(NOTIF_ASK_PREFS, Context.MODE_PRIVATE).getBoolean("asked", false)
+
+    private fun markNotificationsAsked(ctx: Context) {
+        ctx.getSharedPreferences(NOTIF_ASK_PREFS, Context.MODE_PRIVATE).edit().putBoolean("asked", true).apply()
+    }
 
     /** Observer einschalten. includeExisting=false (Default) sichert nur Neues. */
     @Command
@@ -2411,6 +2467,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     companion object {
         private const val TAG = "AregoNativePlugin"
+        /** 3547: whether the notification dialog was ever shown (notificationPermissionState). */
+        private const val NOTIF_ASK_PREFS = "aregoland_notif_ask"
 
         /** 3536m: has a WebView already loaded in this process? */
         @Volatile

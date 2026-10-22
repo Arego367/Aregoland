@@ -12,6 +12,9 @@
 //      3412b/d): on use, never for a child, through the push switch; neither
 //      shell asks at its own start any more.
 //
+//   5. While a phone shell may not notify, the notification page says so
+//      (3547: `notification_permission_state` → `notifCapability()`).
+//
 // Run:  npx tsx tests/consent-before-network.smoke.mjs
 
 import { readFileSync } from "node:fs";
@@ -89,15 +92,22 @@ ok("3e asked when a reminder is set and a message is sent",
   cal.includes("if (eventHasActiveReminder(ev)) askNotificationPermissionOnUse();")
   && readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8").includes("askNotificationPermissionOnUse();")
   && readFileSync(new URL("../src/app/lib/time-blocks-store.ts", import.meta.url), "utf8").includes("askNotificationPermissionOnUse();"));
+// 3547: starting a call asks too — every way into a call (group or 1:1) runs
+// through initiateCall, and the ask stands before the group branch.
+const chatSrc = readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8");
+const initiate = chatSrc.slice(chatSrc.indexOf("const initiateCall = useCallback("), chatSrc.indexOf("if (isGroup && onStartGroupCall)"));
+ok("3f asked when a call is started (3547)", initiate.length > 0 && initiate.includes("askNotificationPermissionOnUse();"));
 
 // ── 4. the phone shells ask on use, not at start ───────────────────────────
 const shellCalls = [];
 let shellGrants = true;
+let shellState = null;
 globalThis.__TAURI_INTERNALS__ = {
   invoke: async (cmd) => {
     shellCalls.push(cmd);
     if (cmd.endsWith("|shell_info")) return { platform: "ios", pushProvider: "apns" };
     if (cmd.endsWith("|request_notification_permission")) return shellGrants;
+    if (cmd.endsWith("|notification_permission_state")) return shellState === null ? null : { state: shellState };
     return null;
   },
   transformCallback: () => 1,
@@ -130,6 +140,30 @@ const activity = readFileSync(new URL("../native/android/app/src/main/java/eu/ar
 const nativeKt = readFileSync(new URL("../native/android/app/src/main/java/eu/aregoland/shell/NativeCommands.kt", import.meta.url), "utf8");
 ok("4e Android shell: no request at start, asked through the command",
   !activity.includes("permission.POST_NOTIFICATIONS") && nativeKt.includes('"request_notification_permission" -> requestNotificationPermission(call)'));
+
+// ── 5. the shell's missing permission shows (3547) ─────────────────────────
+const { notifCapability, refreshShellNotifPermission } = await import("../src/app/lib/notif-capability.ts");
+ok("5a unmeasured shell → ok as before", notifCapability().reason === "ok");
+shellState = "default";
+await refreshShellNotifPermission();
+let cap = notifCapability();
+ok("5b never asked → permission-default, nothing shown, still woken",
+  cap.reason === "permission-default" && !cap.systemNotifications && cap.wakeWhenClosed && cap.resolvableBy === "user",
+  JSON.stringify(cap));
+shellState = "denied";
+await refreshShellNotifPermission();
+ok("5c refused → permission-denied", notifCapability().reason === "permission-denied");
+shellState = "granted";
+await refreshShellNotifPermission();
+ok("5d granted → ok", notifCapability().reason === "ok" && notifCapability().systemNotifications);
+shellState = null;
+await refreshShellNotifPermission();
+ok("5e shell without the command → ok", notifCapability().reason === "ok");
+ok("5f the phone's refusal has its own text and the way to the settings",
+  tab.includes('t(shell ? "settings.notifDeadDeniedPhone" : "settings.notifDeadDenied")')
+  && tab.includes("onClick={nativeOpenNotificationSettings}")
+  && ipc.includes('case "plugin:aregolandnative|notification_permission_state":')
+  && nativeKt.includes('"notification_permission_state" ->'));
 
 console.log(failed ? `\n${failed} failed` : "\nall green");
 process.exit(failed ? 1 : 0);

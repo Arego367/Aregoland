@@ -283,6 +283,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "battery_unrestricted" -> call.resolve(JSONObject().put("unrestricted", isBatteryUnrestricted()))
             "request_battery_unrestricted" -> { requestBatteryUnrestricted(); call.resolve() }
             "request_notification_permission" -> requestNotificationPermission(call)
+            "notification_permission_state" -> call.resolve(JSONObject().put("state", notificationPermissionState()))
+            "open_notification_settings" -> { openNotificationSettings(); call.resolve() }
 
             // 2952mh: the alias goes through the world's namespace (ShellWorld.keyAlias) —
             // the test page reaches only test keys, never the real account's.
@@ -668,8 +670,40 @@ class NativeCommands(private val activity: MainActivity, private val events: She
      * it after two refusals. Resolves granted yes/no.
      */
     private fun requestNotificationPermission(call: Call) {
+        // 3547: from here on the person has been asked — a "no" reads as refused.
+        ctx.getSharedPreferences(NOTIF_ASK_PREFS, Context.MODE_PRIVATE).edit().putBoolean("asked", true).apply()
         activity.askPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {
             call.resolve(NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+        }
+    }
+
+    /**
+     * 3547: `granted`, `default` (never asked — the dialog can still come) or
+     * `denied` (refused, or switched off in the phone's settings — only the
+     * settings page helps). Only looks, never asks.
+     */
+    private fun notificationPermissionState(): String = when {
+        NotificationManagerCompat.from(ctx).areNotificationsEnabled() -> "granted"
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED -> "denied"
+        ctx.getSharedPreferences(NOTIF_ASK_PREFS, Context.MODE_PRIVATE).getBoolean("asked", false) -> "denied"
+        else -> "default"
+    }
+
+    /** 3547: this app's notification page in the phone's settings, the way back after a refusal. */
+    private fun openNotificationSettings() {
+        try {
+            activity.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (t: Throwable) {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (t2: Throwable) {
+                Log.w(TAG, "openNotificationSettings failed", t2)
+            }
         }
     }
 
@@ -1074,6 +1108,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     companion object {
         private const val TAG = "AregoShellNative"
+        /** 3547: whether the notification dialog was ever shown (notificationPermissionState). */
+        private const val NOTIF_ASK_PREFS = "aregoland_notif_ask"
         /** 3461z: where the own-data copy lies in the test world's store (the page's SHELL_COPY_KEY). */
         const val TEST_COPY_KEY = "testwelt/kopie.json"
         const val TEST_COPY_MAX_BYTES = 8 * 1024 * 1024

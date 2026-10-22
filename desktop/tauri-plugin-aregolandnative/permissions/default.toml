@@ -22,6 +22,8 @@ permissions = [
     "allow-battery-unrestricted",
     "allow-request-battery-unrestricted",
     "allow-request-notification-permission",
+    "allow-notification-permission-state",
+    "allow-open-notification-settings",
     "allow-has-hardware-key",
     "allow-generate-hardware-key",
     "allow-sign-with-hardware-key",

@@ -141,6 +141,13 @@ pub struct BoolResult {
     pub value: bool,
 }
 
+/// 3547: Antwort von `notification_permission_state` — `granted`, `default`
+/// (noch nie gefragt) oder `denied` (abgelehnt bzw. in den Handy-Einstellungen aus).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotifPermissionState {
+    pub state: String,
+}
+
 /// Ergebnis von `get_fcm_token` (Aufgabe 497p). Das native Mobil-Plugin kann nur
 /// ein Objekt auflösen (kein nackter String), darum gewrappt; der Rust-Command
 /// reicht nur das `token`-Feld als String ans Frontend weiter. Nur auf Mobil

@@ -17,7 +17,9 @@
  *
  *  • **Android-Hülle** — die Hülle postet selbst (POST_NOTIFICATIONS). Die
  *    Web-Erlaubnis ist dort bedeutungslos und meldet dauerhaft „denied"; sie
- *    darf hier deshalb nie mitreden. Geweckt wird über FCM.
+ *    darf hier deshalb nie mitreden. Geweckt wird über FCM. Ob die Hülle melden
+ *    DARF, sagt sie selbst (3547, `refreshShellNotifPermission`): ohne die
+ *    Erlaubnis klingelt dort nicht einmal ein Anruf.
  *  • **Alles andere (Browser, PWA, PC-App)** — wird GEMESSEN, nicht am Gehäuse
  *    erraten: erst der Erlaubnis-Stand, dann der Weck-Weg. Zwei Fragen, die
  *    auseinanderfallen können — die PC-App liegt als lokales Bündel auf
@@ -30,15 +32,29 @@
  * Rein lesend, kein Netz, keine Nebenwirkung: darf überall aufgerufen werden.
  */
 
-import { getShellInfo } from '@/app/lib/native/bridge';
+import { getShellInfo, nativeNotificationPermissionState, type ShellNotifPermission } from '@/app/lib/native/bridge';
+
+/**
+ * 3547: die Erlaubnis der Handy-Hülle, zuletzt gemessen. Die Hülle antwortet nur
+ * asynchron, `notifCapability()` ist synchron — darum misst, wer sie zeigt, erst
+ * nach (`refreshShellNotifPermission`). `null` = (noch) nicht gemessen oder eine
+ * Hülle von vor 3547: dann gilt wie bisher „ok".
+ */
+let shellPermission: ShellNotifPermission | null = null;
+
+/** 3547: misst die Erlaubnis der Hülle neu. Außerhalb einer Hülle ein No-Op. */
+export async function refreshShellNotifPermission(): Promise<void> {
+  if (!getShellInfo()) return;
+  shellPermission = await nativeNotificationPermissionState();
+}
 
 /** Warum dieses Gerät (k)eine System-Meldung zeigen kann. */
 export type NotifBlockReason =
   /** Alles da — Meldungen können erscheinen. */
   | 'ok'
-  /** Browser/PWA: Der Nutzer hat Meldungen verboten. Er kann es zurücknehmen. */
+  /** Der Nutzer hat Meldungen verboten (Browser, oder die Handy-Hülle, 3547). Er kann es zurücknehmen. */
   | 'permission-denied'
-  /** Browser/PWA: Noch nie gefragt. Der Nutzer muss einmal erlauben. */
+  /** Noch nie gefragt (Browser, oder die Handy-Hülle, 3547). Der Nutzer muss einmal erlauben. */
   | 'permission-default'
   /**
    * Meldungen erscheinen, solange die App offen ist — geweckt werden kann sie
@@ -87,6 +103,17 @@ export function notifCapability(): NotifCapability {
   const shell = getShellInfo();
   if (shell) {
     const channel = shell.pushProvider ? 'apns' : shell.fcmAvailable ? 'fcm' : 'none';
+    // 3547: Ohne die Erlaubnis der Hülle zeigt das Handy nichts — geweckt wird
+    // es trotzdem, nur bleibt die Meldung (auch der klingelnde Anruf) aus.
+    if (shellPermission === 'default' || shellPermission === 'denied') {
+      return {
+        systemNotifications: false,
+        wakeWhenClosed: channel !== 'none',
+        reason: shellPermission === 'denied' ? 'permission-denied' : 'permission-default',
+        resolvableBy: 'user',
+        channel,
+      };
+    }
     return {
       systemNotifications: true,
       wakeWhenClosed: channel !== 'none',
