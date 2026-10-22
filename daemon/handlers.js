@@ -33,7 +33,7 @@ import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
 import { createChatCatchup } from './chat-catchup.js';
 
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null }) {
   const catchup = createChatCatchup({ posts, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
   // while the call runs); before, it lay in `room_state` on the node's disk.
@@ -78,6 +78,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         if (admission) await admission.receive(msg);
         return true;
       }
+      // 3510fl: the house's servers linked in one call (callNet, call-net.js).
+      if (type === 'node_call_link') { callNet?.onLink(msg); return true; }
+      if (type === 'node_call_unlink') { callNet?.onUnlink(msg); return true; }
+      if (type === 'node_call_forward_token_request') { callNet?.answerTokenRequest(msg); return true; }
+      if (type === 'node_call_forward_token') { callNet?.onToken(msg); return true; }
+
       // 3510dd: the server's answer whether a founder device is online.
       if (type === 'node_founder_online') {
         mlsCommitter?.onFounderOnline(msg);

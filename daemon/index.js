@@ -48,6 +48,7 @@ import { createNodeFolderKeys } from './node-folder-keys.js';
 import { createNodeAdmission } from './node-admission.js';
 import { createNodeRoomTasks } from './node-room-tasks.js';
 import { createNodeMlsCommitter, RECONCILE_EVERY_MS } from './node-mls-committer.js';
+import { createCallNet } from './call-net.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -267,8 +268,10 @@ async function main() {
     if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); }
   }
 
+  // 3510fl: the links of a call spread over the house's servers (main and traffic node alike).
+  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log }) : null;
   const handlers = createHandlers({
-    store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm,
+    store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm, callNet,
     olmKinds: senderKeys ? {
       sender_key: (x) => senderKeys.receive(x),
       house_state: (x) => houseState.receive(x),

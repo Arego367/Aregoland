@@ -9800,7 +9800,14 @@ function parseNodeSfuInserat(raw) {
   let threshold = Number(raw.threshold);
   if (!Number.isFinite(threshold) || threshold < 1) threshold = 6; // Default-Schwelle
   threshold = Math.min(Math.floor(threshold), MAX_SPACE_CALL_PARTICIPANTS_SFU);
-  return { url, threshold };
+  // 3510fl: how many participants this server carries (default: the call cap),
+  // and whether it can forward sealed tracks to the house's other servers
+  // (the forwarder of 3510fa piece 1; until it runs nobody advertises it and
+  // no call is split).
+  let capacity = Number(raw.capacity);
+  if (!Number.isFinite(capacity) || capacity < 2) capacity = MAX_SPACE_CALL_PARTICIPANTS_SFU;
+  capacity = Math.min(Math.floor(capacity), MAX_SPACE_CALL_PARTICIPANTS_SFU);
+  return { url, threshold, capacity, forward: raw.forward === true };
 }
 
 /**
@@ -9891,6 +9898,87 @@ function moveSpaceCallOffNode(spaceId, nodeId) {
   }
   return true;
 }
+
+// 3510fl (3510fa piece 2): a call bigger than one server. Each participant of
+// a house call is ASSIGNED a server (`call.sfuAssign`, device → node) at its
+// first token request: the call's pinned server (3510ew) while it has room
+// (`capacity` from its advert), else another eligible server with room —
+// only when both can forward sealed tracks to each other (`forward`, the
+// forwarder of piece 1); without that the call stays on one server, overfull
+// as before. Two servers of one call are LINKED (`call.sfuLinks`): both are
+// told the other (`node_call_link`, its node id and public SFU address) and
+// each may ask the other for a subscribe-only token for its forwarder
+// (`node_call_forward_token_request`, relayed and answered here). A server
+// that goes leaves its links (`node_call_unlink` to the other) and its
+// participants are told to move (3510ex) — they get a server with room.
+function callAssignments(call) {
+  if (!call) return new Map();
+  call.sfuAssign ??= new Map();
+  for (const id of [...call.sfuAssign.keys()]) if (!call.participants.has(id)) call.sfuAssign.delete(id);
+  return call.sfuAssign;
+}
+function sfuLoad(call, nodeId) {
+  let n = 0;
+  for (const v of callAssignments(call).values()) if (v === nodeId) n++;
+  return n;
+}
+function linkCallServers(spaceId, call, a, b) {
+  call.sfuLinks ??= new Set();
+  const key = [String(a.session.node_id), String(b.session.node_id)].sort().join('|');
+  if (call.sfuLinks.has(key)) return false;
+  call.sfuLinks.add(key);
+  const room = `space-call:${spaceId}`;
+  for (const [me, other] of [[a, b], [b, a]]) {
+    try { me.ws.send(JSON.stringify({ type: 'node_call_link', space_id: spaceId, room, peer: { node_id: String(other.session.node_id), url: other.session.sfu.url } })); } catch {}
+  }
+  return true;
+}
+/** The server a participant's token request goes to (assigned on first ask). */
+function assignCallSfuNode(spaceId, deviceId) {
+  const call = spaceCalls.get(spaceId);
+  const primary = callSfuNode(spaceId, { pin: true });
+  if (!primary || !call) return primary;
+  const assign = callAssignments(call);
+  const list = eligibleSfuNodes(spaceId);
+  const current = assign.get(deviceId);
+  const keep = current && list.find((x) => String(x.session.node_id) === current);
+  if (keep) return keep;
+  let chosen = primary;
+  if (sfuLoad(call, String(primary.session.node_id)) >= primary.session.sfu.capacity && primary.session.sfu.forward) {
+    const other = list.find((x) => x !== primary && x.session.sfu.forward && sfuLoad(call, String(x.session.node_id)) < x.session.sfu.capacity);
+    if (other) {
+      chosen = other;
+      linkCallServers(spaceId, call, primary, other);
+    }
+  }
+  assign.set(deviceId, String(chosen.session.node_id));
+  return chosen;
+}
+/** 3510fl: a server of the call went — its links go, its participants move. */
+function dropCallServer(spaceId, nodeId, { notify = true } = {}) {
+  const call = spaceCalls.get(spaceId);
+  if (!call) return;
+  for (const key of [...(call.sfuLinks ?? [])]) {
+    const [a, b] = key.split('|');
+    if (a !== nodeId && b !== nodeId) continue;
+    call.sfuLinks.delete(key);
+    const peerId = a === nodeId ? b : a;
+    const peer = eligibleSfuNodes(spaceId).find((x) => String(x.session.node_id) === peerId);
+    try { peer?.ws.send(JSON.stringify({ type: 'node_call_unlink', space_id: spaceId, peer_node_id: nodeId })); } catch {}
+  }
+  const assign = callAssignments(call);
+  const moving = [...assign.entries()].filter(([, n]) => n === nodeId).map(([d]) => d);
+  for (const d of moving) assign.delete(d);
+  if (!moving.length || !notify) return;
+  const next = callSfuNode(spaceId, { pin: true });
+  if (!next) return;
+  const text = JSON.stringify({ type: 'space_call_sfu_moved', spaceId, sfuUrl: next.session.sfu.url });
+  for (const d of moving) {
+    const peerWs = call.participants.get(d);
+    if (peerWs?.readyState === 1) { try { peerWs.send(text); } catch {} }
+  }
+}
+const forwardTokenRequests = new Map(); // request id → { ws, spaceId, fromNodeId, peerNodeId, clientRequestId, expires }
 
 // Liefert das SFU-Inserat des Anrufs eines Space (3510ew: der festgelegte oder
 // bevorzugte Knoten), sonst null. Da die Knoten-Session beim WS-close aus
@@ -10079,6 +10167,9 @@ setInterval(() => {
   // 529: abgelaufene SFU-Token-Anfragen (Karteileichen, falls kein Knoten antwortet).
   for (const [reqId, p] of sfuTokenRequests) {
     if (p.expires < now) sfuTokenRequests.delete(reqId);
+  }
+  for (const [reqId, p] of forwardTokenRequests) { // 3510fl
+    if (p.expires < now) forwardTokenRequests.delete(reqId);
   }
   // 240e: abgelaufene Session-Token (12h-TTL) abräumen.
   // 3471k: they stand in `session_tokens` now; the memory of this run's tokens goes with them.
@@ -35859,6 +35950,7 @@ function mlsRoomEpochOf(spaceId) {
 const NODE_LINE_SERVER_TYPES = new Set([
   'node_auth_ok', 'node_auth_error', 'space_node_revoked', 'space_node_registered',
   'node_sync_request', 'node_channel_acl_result', 'node_join_request', 'node_join_respond_result', 'node_founder_online',
+  'node_call_link', 'node_call_unlink', 'node_call_forward_token_request', 'node_call_forward_token',
   'node_olm', 'node_wishes', 'node_site',
 ]);
 
@@ -37850,6 +37942,46 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── 3510fl: a token for this node's forwarder on a linked server ────────
+    //
+    // `{ type:'node_call_forward_token_request', space_id, peer_node_id, request_id }`
+    // from a node linked to `peer_node_id` in the house's running call: relayed
+    // to that server (`for_node_id` stamped here), whose node mints a hidden,
+    // subscribe-only token; its answer `{ type:'node_call_forward_token',
+    // request_id, url, token | error }` comes back to the asker alone. No link,
+    // no token.
+    if (msg.type === 'node_call_forward_token_request') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const peerId = typeof msg.peer_node_id === 'string' ? msg.peer_node_id : '';
+      const clientRequestId = typeof msg.request_id === 'string' ? msg.request_id.slice(0, 128) : '';
+      const me = String(nodeSession.node_id);
+      const answer = (o) => { try { ws.send(JSON.stringify({ type: 'node_call_forward_token', request_id: clientRequestId, ...o })); } catch {} };
+      const call = spaceId === nodeSession.space_id ? spaceCalls.get(spaceId) : null;
+      if (!call || !call.sfuLinks?.has([me, peerId].sort().join('|'))) { answer({ error: 'not_linked' }); return; }
+      const peer = eligibleSfuNodes(spaceId).find((x) => String(x.session.node_id) === peerId);
+      if (!peer) { answer({ error: 'peer_gone' }); return; }
+      const requestId = randomUUID();
+      forwardTokenRequests.set(requestId, { ws, spaceId, fromNodeId: me, peerNodeId: peerId, clientRequestId, expires: Date.now() + SFU_TOKEN_REQUEST_TTL_MS });
+      try { peer.ws.send(JSON.stringify({ type: 'node_call_forward_token_request', space_id: spaceId, room: `space-call:${spaceId}`, for_node_id: me, request_id: requestId })); }
+      catch { forwardTokenRequests.delete(requestId); answer({ error: 'peer_gone' }); }
+      return;
+    }
+    if (msg.type === 'node_call_forward_token') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession) return;
+      const pending = forwardTokenRequests.get(String(msg.request_id ?? ''));
+      if (!pending || pending.peerNodeId !== String(nodeSession.node_id) || pending.spaceId !== nodeSession.space_id) return;
+      forwardTokenRequests.delete(String(msg.request_id));
+      if (pending.expires < Date.now() || pending.ws.readyState !== 1) return;
+      try {
+        pending.ws.send(JSON.stringify({ type: 'node_call_forward_token', request_id: pending.clientRequestId, peer_node_id: pending.peerNodeId,
+          ...(msg.error ? { error: String(msg.error).slice(0, 64) } : { url: String(msg.url ?? '').slice(0, 256), token: String(msg.token ?? '').slice(0, 4096) }) }));
+      } catch {}
+      return;
+    }
+
     // ── 3510dd: the house's node, MLS committer while no founder device is on ─
     //
     // `{ type:'node_founder_online_ask', space_id, ask_id }` → `{ type:
@@ -38625,7 +38757,10 @@ wss.on('connection', (ws, req) => {
         requestId,
         ...(admission ? { admission } : {}),
       });
-      const servedBy = relayToSpaceSfuNodes(spaceId, relayText, { pin: true });
+      // 3510fl: to the server this participant is assigned (the pinned one while it has room).
+      const target = assignCallSfuNode(spaceId, identity);
+      let servedBy = null;
+      if (target) { try { target.ws.send(relayText); servedBy = String(target.session.node_id); } catch {} }
       if (!servedBy) {
         // Race: SFU-Knoten ist zwischen getSpaceSfu und hier weggefallen.
         sfuTokenRequests.delete(requestId);
@@ -39465,8 +39600,10 @@ wss.on('connection', (ws, req) => {
         if (spSet.size === 0) nodeSocketsBySpaceId.delete(nodeSession.space_id);
       }
       wsNodeSessions.delete(ws);
-      // 3510ex: the server of a running house call went — the call moves on.
-      moveSpaceCallOffNode(String(nodeSession.space_id), String(nodeSession.node_id));
+      // 3510ex: the server of a running house call went — the call moves on;
+      // 3510fl: its links go and its own participants move too.
+      const toldAll = moveSpaceCallOffNode(String(nodeSession.space_id), String(nodeSession.node_id));
+      dropCallServer(String(nodeSession.space_id), String(nodeSession.node_id), { notify: !toldAll });
     }
 
     // Helfer-Session aufräumen (Aufgabe 50, Card 2.4.22)

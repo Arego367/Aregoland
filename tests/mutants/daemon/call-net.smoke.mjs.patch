@@ -1,0 +1,11 @@
+--- a/daemon/call-net.js
++++ b/daemon/call-net.js
+@@ -67,7 +67,7 @@
+         apiKey: livekit.apiKey, apiSecret: livekit.apiSecret,
+         identity: `fwd-${forNode}`, room: `space-call:${spaceId}`,
+         ttlSeconds: FORWARD_TOKEN_TTL_SECONDS, now: Math.floor(now() / 1000),
+-        grants: { canPublish: false, canPublishData: false, canSubscribe: true, hidden: true },
++        grants: { canPublish: false, canPublishData: false, canSubscribe: true },
+       });
+       return answer({ url: livekit.url, token });
+     },

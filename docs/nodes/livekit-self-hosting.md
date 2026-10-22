@@ -74,6 +74,10 @@ Trage **denselben** Wert an zwei Stellen ein:
    LIVEKIT_API_KEY=aregoland
    LIVEKIT_API_SECRET=<dein-generiertes-secret>
    LIVEKIT_SFU_THRESHOLD=6
+   # optional: wie viele Teilnehmer dieser Server trägt; hat das Haus einen
+   # weiteren Server, kommen die übrigen dorthin (sobald der Weiterleiter
+   # zwischen den Servern läuft). Leer/0 = keine Grenze.
+   LIVEKIT_CAPACITY=25
    ```
 2. `livekit.yaml` unter `keys:`:
    ```yaml

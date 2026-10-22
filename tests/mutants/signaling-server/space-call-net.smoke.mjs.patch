@@ -1,0 +1,13 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -9944,8 +9944,8 @@
+   const keep = current && list.find((x) => String(x.session.node_id) === current);
+   if (keep) return keep;
+   let chosen = primary;
+-  if (sfuLoad(call, String(primary.session.node_id)) >= primary.session.sfu.capacity && primary.session.sfu.forward) {
+-    const other = list.find((x) => x !== primary && x.session.sfu.forward && sfuLoad(call, String(x.session.node_id)) < x.session.sfu.capacity);
++  if (sfuLoad(call, String(primary.session.node_id)) >= primary.session.sfu.capacity) {
++    const other = list.find((x) => x !== primary && sfuLoad(call, String(x.session.node_id)) < x.session.sfu.capacity);
+     if (other) {
+       chosen = other;
+       linkCallServers(spaceId, call, primary, other);

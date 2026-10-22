@@ -114,7 +114,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       // mit, damit sie ab dem Schwellwert auf die SFU dieses Knotens wechseln.
       // Das `secret` bleibt lokal — es verlässt den Knoten nie. Additiv: ältere
       // Server ignorieren das Feld, die Signatur deckt es nicht ab.
-      ...(livekit ? { sfu: { url: livekit.url, threshold: livekit.sfuThreshold } } : {}),
+      // 3510fl: with the capacity it carries and whether it forwards to other servers.
+      ...(livekit ? { sfu: { url: livekit.url, threshold: livekit.sfuThreshold, ...(livekit.capacity ? { capacity: livekit.capacity } : {}), forward: livekit.forward === true } } : {}),
       // 3400t: where this node serves the house's public page. Additive like
       // `sfu`; the server takes it in 3400v (short name → this address).
       ...(pageUrl ? { page: { url: pageUrl } } : {}),

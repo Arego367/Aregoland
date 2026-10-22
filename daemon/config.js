@@ -97,6 +97,12 @@ export function loadConfig() {
         sfuThreshold: Math.max(2, envNumber('LIVEKIT_SFU_THRESHOLD', 6)),
         // Token-Gültigkeit (Default 6 h — deckt lange Konferenzen ab).
         tokenTtlSeconds: Math.max(60, envNumber('LIVEKIT_TOKEN_TTL_SECONDS', 21600)),
+        // 3510fl: how many call participants this server carries before the
+        // house's next server takes the rest (0 = no limit named: the call cap).
+        capacity: Math.max(0, envNumber('LIVEKIT_CAPACITY', 0)),
+        // 3510fl: true once this node runs the forwarder (3510fa piece 1) — only
+        // then may a call be split over it and another server.
+        forward: false,
       }
     : null;
   // 3400t: the house's public page, served by THIS node (card 6.73). Off
