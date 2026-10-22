@@ -1733,7 +1733,12 @@ const fskLevel: Scenario = {
       if (shown !== level) throw new Error(`das Gerät zeigt Stufe ${shown}, der Server führt ${level}`);
     });
     await ctx.step('choose', async () => {
-      const r = await setOwnFskLevel(identity, level);
+      // 3599: a phone's short network gap is no refusal — the same level again
+      // changes nothing, so it is asked once more, as the reads above are.
+      const r = (await askUntilAnswered(async () => {
+        const answer = await setOwnFskLevel(identity, level);
+        return answer.errorCode === 'offline' ? null : answer;
+      }, [1500, 4000])) ?? { ok: false, errorCode: 'offline' };
       if (!r.ok && r.errorCode !== 'guardian_sets_fsk') throw new Error(`die Wahl derselben Stufe wurde abgelehnt (${r.errorCode})`);
     });
     await ctx.step('kept', async () => {
