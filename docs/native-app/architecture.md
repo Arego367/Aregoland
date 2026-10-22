@@ -52,7 +52,7 @@ nativen HTTP-Weg (`src/app/lib/native/http.ts`, CORS-frei).
 
 ## Build & Release
 Build und Pipeline (Android-AAB/APK via `desktop/android-release.sh`, Workflow
-`android-release.yml`) sind in [build-pipeline.md](build-pipeline.md) und
+`android.yml`) sind in [build-pipeline.md](build-pipeline.md) und
 [`desktop/README.md`](../../desktop/README.md) beschrieben. Hier nicht dupliziert.
 
 ## Berechtigungen

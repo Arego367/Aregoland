@@ -27,94 +27,40 @@ concurrency:
 
 jobs:
   build-shell:
-    runs-on: ubuntu-latest
-    # 2912z: bound = 90 min lock wait + the 30 min build bound; above the lock
-    # wait so a waiting run still reports its lock diagnosis. Without it the
-    # runner default (3 h) applies.
-    timeout-minutes: 130
+    # 2981 — on build-android's runner (no root): its own workspace, its own
+    # Gradle and the shared Android SDK, root's DEBUG keystore copied to it (a
+    # phone holding a preview APK takes the next one, 3381ad), and the
+    # release-only token in ~/.config/aregoland/forgejo.env for the one
+    # pre-release asset. Until 2981: as root over ssh in /root/Aregoland,
+    # under the shared build lock.
+    runs-on: android
+    timeout-minutes: 45
     steps:
-      # Only the shared report script (.forgejo/scripts), as in android-release.yml.
+      # Only the shared report script (.forgejo/scripts). A host runner: by git.
       - name: Fetch the report script
-        uses: actions/checkout@v4
         continue-on-error: true
-        with:
-          fetch-depth: 1
-          sparse-checkout: .forgejo/scripts
-
-      - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host key (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          # The same block as every other workflow, the app server included,
-          # though this one talks only to the build server.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git "$GITHUB_SHA" \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
-          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
-          # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
-          # `deploy`, dort die volle Begruendung und die Messwerte);
-          # tests/deploy-ssh-retry-selftest.sh haelt alle Kopien gleich.
-          # Wiederholt wird NUR vor der Anmeldung — ein Abbruch mitten in der
-          # Sitzung bleibt rot, drueben koennte ein Bau unter dem Lock laufen.
-          cat > ~/.ssh/dssh <<'DSSH'
-          #!/bin/bash
-          tries="${DSSH_TRIES:-5}"
-          log=$(mktemp)
-          attempt=1
-          while :; do
-            : > "$log"
-            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
-            # (exit 255, not retried — it died after the login) instead of
-            # holding the single runner slot until the job limit.
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
-            rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
-            [ "$rc" -ne 255 ] && break
-            [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
-            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
-            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
-            sed 's/^/[dssh]   /' "$log" >&2
-            sleep "$w"
-            attempt=$((attempt + 1))
-          done
-          cat "$log" >&2
-          rm -f "$log"
-          exit "$rc"
-          DSSH
-          chmod +x ~/.ssh/dssh
-
-      # Under the shared build lock: every build on /root/Aregoland resets the
-      # same checkout and this one writes dist/ there (the reason for the lock
-      # stands in android-release.yml). A debug build without Rust takes a few
-      # minutes; 1800 s is the bound, the lock wait the same as everywhere.
-      - name: Build the debug APK and publish the preview (under the build lock)
+      # In build-android's own workspace (no lock: nothing else builds there
+      # while this job holds the runner). A debug build without Rust takes a
+      # few minutes; 1800 s is the bound.
+      - name: Build the debug APK and publish the preview
+        env:
+          COMMIT: ${{ github.sha }}
         run: |
-          ~/.ssh/dssh \
-            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null || true; exit 1; }
-              { echo "[build-lock] Holder: native-android.yml, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -euo pipefail
-              cd /root/Aregoland
-              timeout 300 git fetch origin
-              timeout 300 git reset --hard ${{ github.sha }}
-              NATIVE_PUBLISH=1 timeout -k 60s 1800s bash native/android/build-shell.sh
-            '
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit sha ('$COMMIT')"; exit 1; }
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          timeout 300 git fetch -q origin main
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules -e desktop/src-tauri/target
+          AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env" NATIVE_PUBLISH=1 \
+            timeout -k 60s 1800s bash native/android/build-shell.sh
 
       - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()

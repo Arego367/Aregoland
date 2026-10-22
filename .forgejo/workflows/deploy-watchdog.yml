@@ -35,7 +35,9 @@ concurrency:
 
 jobs:
   waechter:
-    runs-on: ubuntu-latest
+    # 2981 — the deploy account's runner (build-deploy, no root); the app
+    # server only through its door (`measure deploy-watchdog worktree`).
+    runs-on: deploy
     # Harte Schranke: dieser Job belegt den einzigen Runner-Platz. Haengt er,
     # haengt jeder Deploy dahinter — genau der Zustand, den er finden soll.
     timeout-minutes: 10
@@ -43,24 +45,22 @@ jobs:
       # Anders als in den anderen Workflows ist der Checkout hier PFLICHT: die
       # Skripte SIND der Job. Faellt er aus, scheitert der Lauf und der
       # Fehler-Zweig unten macht daraus eine Meldung.
+      # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
+      # schedule to. Forgejo refreshes that pin only now and then (measured
+      # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
+      # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
+      # fixed script reached these jobs hours late. The workflow file itself
+      # still comes from the pinned commit; only the fetched files follow main.
+      # 2981 — a host runner: by git, not actions/checkout.
       - name: Fetch scripts
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
-          # schedule to. Forgejo refreshes that pin only now and then (measured
-          # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
-          # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
-          # fixed script reached these jobs hours late. The workflow file itself
-          # still comes from the pinned commit; only the checked-out files follow main.
-          ref: main
-          sparse-checkout: .forgejo/scripts
+        run: |
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git main \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
+      # 2981: the key is build-deploy's own (~/.ssh/align, forced command
+      # `aregoland-receive --align` at deploy@ on the app server) — no secret.
       - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
           # Den Host-Key holt der Mess-Schritt, INNERHALB seines Zeitfensters.
           # Hier stand bis Fehler #130 eine eigene Schleife mit fuenf Versuchen
           # im 3-s-Takt — zusammen ~25 s. Der geplante Neustart des App-Servers
@@ -128,7 +128,7 @@ jobs:
           # an der jemand das Fenster unbemerkt kleiner drehen koennte.
           FENSTER_S=360
           ENDE=$(( $(date +%s) + FENSTER_S ))
-          ZIEL_HOST=${{ secrets.SERVER_HOST }}
+          ZIEL_HOST=46.225.115.51
           ok=""
           versuch=0
           # Bleibt nur 1, wenn JEDER Fehlversuch die bekannte Drossel war.
@@ -149,8 +149,10 @@ jobs:
               # 05.10.2026, SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE). A
               # different key on the wire makes ssh fail with "Host key verification
               # failed" — reported, never accepted.
+              # 2981: into a file of this job, not the account's known_hosts
+              # (a host runner's home persists from run to run).
               printf '[%s]:1612 %s\n' "$ZIEL_HOST" \
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" > /tmp/waechter_known_hosts
               host_key=1
               return 0
             fi
@@ -160,10 +162,8 @@ jobs:
           : > /tmp/ssh-diagnose.txt
           rm -f /tmp/waechter-diagnose.txt
           # Eine Verbindung, zwei Messungen: der ausgelieferte Stand und (1396d)
-          # der Arbeitsordner. Beide Skripte kommen aus DIESEM Checkout, nicht
-          # vom App-Server.
-          cat .forgejo/scripts/deploy-watchdog-measure.sh \
-              .forgejo/scripts/worktree-measure.sh > /tmp/messung.sh
+          # der Arbeitsordner. 2981: the door runs both scripts as committed on
+          # main (its own mirror) — none comes from the caller.
 
           while :; do
             rest=$(( ENDE - $(date +%s) ))
@@ -186,10 +186,11 @@ jobs:
             if ! host_key_holen; then
               :
             elif timeout "$grenze" ssh -E /tmp/ssh-lauf.log \
-                 -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+                 -i ~/.ssh/align -o IdentitiesOnly=yes -p 1612 -o StrictHostKeyChecking=yes \
+                 -o UserKnownHostsFile=/tmp/waechter_known_hosts \
                  -o ConnectTimeout=20 -o BatchMode=yes \
-                 ${{ secrets.SERVER_USER }}@"$ZIEL_HOST" 'bash -s' \
-                 < /tmp/messung.sh > /tmp/geliefert.txt \
+                 deploy@"$ZIEL_HOST" measure deploy-watchdog worktree \
+                 < /dev/null > /tmp/geliefert.txt \
                && grep -Eq '^frontend app [0-9a-f]{40}$' /tmp/geliefert.txt; then
               ok=1; break
             else

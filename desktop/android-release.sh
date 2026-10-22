@@ -10,10 +10,10 @@
 # (ota_downloader.rs), nicht per Live-Nachladen; die native Hülle selbst
 # aktualisiert der Play Store.
 #
-# Pattern wie desktop/release.sh: wird vom Forgejo-Workflow
-# `android-release.yml` per SSH auf dem BAU-SERVER aufgerufen (= der
-# Forgejo-Server; dort liegen Rust-Toolchain, Android-SDK/NDK, cargo-tauri und
-# der Release-Keystore). Der App-Server betreibt nur noch die App.
+# Pattern wie desktop/release.sh: wird vom Forgejo-Workflow `android.yml` auf
+# dem Runner des Bau-Kontos build-android auf dem BAU-SERVER aufgerufen (ohne
+# root; signiert wird danach im Signier-Konto, 2980c). Der fruehere root-Weg
+# android-release.yml ist mit 2981 entfernt.
 #
 # Generiertes Projekt: `cargo tauri android init` erzeugt gen/android bei JEDEM
 # Build frisch (gen/ ist gitignored) — kein Hineinpfuschen ins generierte

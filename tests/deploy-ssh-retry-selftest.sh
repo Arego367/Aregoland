@@ -36,14 +36,12 @@ cd "$(dirname "$0")/.."
 # bewusst: der wiederholt aus eigenem Anlass selbst (drei Versuche).
 # land-gate.yml auch: seit 2561dq laeuft das Einspiel-Gate auf eigenem Runner
 # (Konto build-gate) und geht per SSH nirgendwohin (2986ac).
+# 2981: since the root path is off only deploy.yml still talks to a server — to
+# the app server's door, with build-deploy's key. The desktop, Android and
+# seat-build jobs build on their own accounts on the build server and ssh
+# nowhere; android-release.yml and call-tests.yml are gone.
 WORKFLOWS=(
   .forgejo/workflows/deploy.yml
-  .forgejo/workflows/android-release.yml
-  .forgejo/workflows/call-tests.yml
-  .forgejo/workflows/desktop-autobuild.yml
-  .forgejo/workflows/desktop-release.yml
-  .forgejo/workflows/native-android.yml
-  .forgejo/workflows/seat-build.yml
 )
 ARBEIT="$(mktemp -d)"
 trap 'rm -rf "$ARBEIT"' EXIT
@@ -89,8 +87,11 @@ for workflow in workflows:
     for name, job in d["jobs"].items():
         for schritt in job.get("steps", []):
             run = schritt.get("run") or ""
-            if "cat > ~/.ssh/dssh <<'DSSH'" in run:
-                anfang = run.index("cat > ~/.ssh/dssh <<'DSSH'")
+            # 2981: the helper lies in the job's own $RUNNER_TEMP (a host
+            # runner's home persists, and two jobs may run at once).
+            kopf = next((k for k in ("cat > \"$RUNNER_TEMP/bin/dssh\" <<'DSSH'", "cat > ~/.ssh/dssh <<'DSSH'") if k in run), None)
+            if kopf:
+                anfang = run.index(kopf)
                 rumpf = run[anfang:].split("<<'DSSH'\n", 1)[1].split("\nDSSH", 1)[0]
                 bloecke.append((f"{workflow} / {name}", rumpf))
                 eigene += 1
@@ -223,8 +224,8 @@ FEHLVERSUCHE=3 SSH_MELDUNG="$VOR_ANMELDUNG" FERN_AUSGANG=0 DSSH_TRIES=1 \
 # dem Lauf 3179 gestorben ist — und faellt sonst niemandem auf, weil er im
 # Normalbetrieb funktioniert. Gesucht wird nach dem Schluessel als ssh-Option,
 # nicht nach einem Wortlaut: `ssh $SSH_OPTS` stand frueher genauso da. Die
-# einzige erlaubte Stelle ist die Hilfe selbst (`-i "$HOME/.ssh/deploy_key"`).
-direkt=$(grep -nE '(^|[^d])ssh .*(-i ~/\.ssh/deploy_key|\$SSH_OPTS)|SSH_OPTS=' "${WORKFLOWS[@]}" || true)
+# einzige erlaubte Stelle ist die Hilfe selbst (`-i "$HOME/.ssh/align"`, 2981).
+direkt=$(grep -nE '(^|[^d])ssh .*(-i ~/\.ssh/(deploy_key|align)|\$SSH_OPTS)|SSH_OPTS=' "${WORKFLOWS[@]}" || true)
 if [ -n "$direkt" ]; then
   warn_point "Ein Workflow ruft ssh direkt statt ueber dssh: $(awk 'NR<=3' <<< "$direkt" | tr '\n' ' ')"
 else

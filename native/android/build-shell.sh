@@ -104,7 +104,9 @@ fi
 [[ "${NATIVE_PUBLISH:-0}" == "1" ]] || { log "NATIVE_PUBLISH not set — not published."; exit 0; }
 
 # ── 3. The one pre-release asset (replaced every run, nothing piles up) ─────
-FORGEJO_ENV="${SECRETS}/forgejo.env"
+# 2981: on build-android's runner the release-only token lies in its home and
+# native-android.yml names it; root's checkout keeps secrets/forgejo.env.
+FORGEJO_ENV="${AREGOLAND_FORGEJO_ENV:-${SECRETS}/forgejo.env}"
 [[ -f "${FORGEJO_ENV}" ]] || fail "Forgejo env missing: ${FORGEJO_ENV}"
 set -a; . "${FORGEJO_ENV}"; set +a
 : "${FORGEJO_BASE:?}" "${FORGEJO_REPO:?}" "${FORGEJO_TOKEN:?}"

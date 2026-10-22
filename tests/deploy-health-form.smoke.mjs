@@ -14,18 +14,23 @@
 // Checked here, from the files themselves:
 //   1. each published folder has its own prefix location in the aregoland.eu
 //      server block of deploy/nginx/aregoland.conf (else `location /` → 404);
-//   2. each published file stands in deploy.yml's bundle-file loop;
+//   2. each published file stands in the health check's bundle-file loop
+//      (.forgejo/scripts/deploy-health.sh since 2981; before, inline in
+//      deploy.yml);
 //   3. that loop is the „in live/current ⇒ served byte for byte" form, and no
 //      other probe asserts a published file must exist;
-//   4. no line inside a single-quoted remote script (`… @HOST '` up to the
-//      closing `'`) of any workflow holds an apostrophe. The same 3510bp line
-//      had a comment „the house node's installer": the quote closed there, the
-//      rest of the health check ran ON THE RUNNER, not on the app server, and
-//      `bash -n` stays green as soon as two such apostrophes pair up.
+//   4. no workflow sends a single-quoted remote script (`… @HOST '` up to the
+//      closing `'`) any more. The same 3510bp line had a comment „the house
+//      node's installer": the quote closed there, the rest of the health check
+//      ran ON THE RUNNER, not on the app server, and `bash -n` stayed green as
+//      soon as two such apostrophes paired up. Since 2981 the app server takes
+//      only the door's verbs, and the health check is a committed file — so
+//      none may come back, and the file itself must parse.
 //
 // Runs as:  node tests/deploy-health-form.smoke.mjs
 
 import { readFileSync, readdirSync } from 'fs';
+import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
@@ -63,37 +68,30 @@ for (const dir of new Set(published.map((p) => p.dir))) {
     `aregoland.eu serves /${dir}/ from the bundle (its own location, not the 404 of location /)`);
 }
 
-// 2 + 3. deploy.yml: the loop, its form, and no must-exist probe beside it.
-const deploy = read('.forgejo/workflows/deploy.yml');
+// 2 + 3. the health check: the loop, its form, and no must-exist probe beside
+// it — in the health script, and nowhere in deploy.yml either.
+const deploy = read('.forgejo/scripts/deploy-health.sh') + '\n' + read('.forgejo/workflows/deploy.yml');
 const loop = /\n\s*for F in ([^;\n]+); do\n\s*if \[ ! -f "\/srv\/aregoland\/live\/current\/\$F" \]; then\n[\s\S]*?continue\n[\s\S]*?WANT=\$\(sha256sum < "\/srv\/aregoland\/live\/current\/\$F"[\s\S]*?GOT=\$\(curl -sf "https:\/\/aregoland\.eu\/\$F" \| sha256sum/.exec(deploy);
-ok(!!loop, 'deploy.yml probes bundle files as „in live/current ⇒ served byte for byte"');
+ok(!!loop, 'the health check probes bundle files as „in live/current ⇒ served byte for byte"');
 const listed = new Set((loop?.[1] ?? '').trim().split(/\s+/));
 for (const p of published) {
-  ok(listed.has(p.file), `deploy.yml's bundle-file loop lists ${p.file} (from ${p.script})`);
+  ok(listed.has(p.file), `the health check's bundle-file loop lists ${p.file} (from ${p.script})`);
 }
 const outside = deploy.replace(loop?.[0] ?? '', '');
 for (const p of published) {
   ok(!outside.includes(`aregoland.eu/${p.file}`),
-    `no other probe in deploy.yml asserts aregoland.eu/${p.file} must exist`);
+    `no other probe in the health check asserts aregoland.eu/${p.file} must exist`);
 }
 
-// 4. Remote scripts: from a line ending in `}} '` (the ssh target) to the
-// first line that starts with `'`.
+// 4. No quoted remote script in any workflow (2981), and the health script parses.
 const wf = '.forgejo/workflows';
-let scripts = 0;
 for (const f of readdirSync(path.join(root, wf)).filter((n) => n.endsWith('.yml'))) {
   const lines = read(`${wf}/${f}`).split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    if (!/\}\} '\s*$/.test(lines[i])) continue;
-    scripts++;
-    let j = i + 1;
-    while (j < lines.length && !/^\s*'/.test(lines[j])) j++;
-    const cut = lines.slice(i + 1, j).map((l, k) => [i + 2 + k, l]).filter(([, l]) => l.includes("'"));
-    ok(j < lines.length && cut.length === 0,
-      `${f}:${i + 1}: the remote script holds no apostrophe` + (cut.length ? ` (line ${cut[0][0]}: ${cut[0][1].trim().slice(0, 80)})` : ''));
-  }
+  const remote = lines.map((l, i) => [i + 1, l]).filter(([, l]) => /\}\} '\s*$/.test(l));
+  ok(remote.length === 0, `${f}: sends no quoted remote script` + (remote.length ? ` (line ${remote[0][0]})` : ''));
 }
-ok(scripts >= 5, `the remote scripts are found (${scripts})`);
+const syntax = spawnSync('bash', ['-n', path.join(root, '.forgejo/scripts/deploy-health.sh')], { encoding: 'utf8' });
+ok(syntax.status === 0, `.forgejo/scripts/deploy-health.sh parses (bash -n)${syntax.stderr ? ': ' + syntax.stderr.trim() : ''}`);
 
 if (failed) {
   console.error(`\n${failed} check(s) red`);

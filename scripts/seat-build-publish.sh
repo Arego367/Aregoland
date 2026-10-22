@@ -3,7 +3,8 @@
 # Put the files of a seat's build check where a test device can fetch them
 # itself (cover sheet 3381):
 #
-#   bash -s <run> < scripts/seat-build-publish.sh      (root, on the build server)
+#   AREGOLAND_FORGEJO_ENV=<file> bash scripts/seat-build-publish.sh <run>
+#                                            (build-android, on the build server)
 #
 # WHY. Pushing an APK from a seat to the laptop through its ssh tunnel ran at
 # under 10 KB/s (3381n: 2.3 of 180 MB in 1.5 h, 5 MB not through in 10 min).
@@ -11,12 +12,13 @@
 # `seat-build-<run>` (the repo is public, a download needs no token), and
 # devices/install-*.ps1|sh take the run number and download them over HTTPS.
 #
-# Run by .forgejo/workflows/seat-build.yml's job `publish`, as root over ssh,
-# from main's copy of this file (piped, never from a checkout). It only READS
-# what build-check wrote: plain files (no links) named like the build's own
-# outputs, at most 600 MB each — nothing of them is run. The token is
-# release-bot's, from /root/Aregoland/secrets/forgejo.env; it never reaches
-# build-check. Pre-releases older than 7 days go, with their tags.
+# Run by .forgejo/workflows/seat-build.yml's job `publish` on build-android's
+# runner (2981; until then as root over ssh), from main's copy of this file. It
+# only READS what build-check wrote: plain files (no links) named like the
+# build's own outputs, at most 600 MB each — nothing of them is run. The token
+# is release-bot's, from the file AREGOLAND_FORGEJO_ENV names (build-android's
+# ~/.config/aregoland/forgejo.env); it never reaches build-check. Pre-releases
+# older than 7 days go, with their tags.
 #
 # Prints for CC (server/seatBuild.ts):
 #   [seat-build] download <file> <url>
@@ -33,7 +35,8 @@ mapfile -t DATEIEN < <(find -P "$ERG" -maxdepth 1 -type f -regextype posix-exten
 	-regex '.*/aregoland-[A-Za-z0-9._-]+\.(apk|exe|AppImage|msix)' -size -"$MAX"c -printf '%f\n' | sort)
 [ "${#DATEIEN[@]}" -gt 0 ] || { echo "[seat-build] publish: run $RUN built no files — nothing to publish"; exit 0; }
 
-set -a; . /root/Aregoland/secrets/forgejo.env; set +a
+[ -r "${AREGOLAND_FORGEJO_ENV:-}" ] || { echo "[seat-build] publish: AREGOLAND_FORGEJO_ENV names no readable token file"; exit 2; }
+set -a; . "$AREGOLAND_FORGEJO_ENV"; set +a
 : "${FORGEJO_BASE:?}" "${FORGEJO_REPO:?}" "${FORGEJO_TOKEN:?}"
 API="$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO"
 AUTH=(-H "Authorization: token $FORGEJO_TOKEN")

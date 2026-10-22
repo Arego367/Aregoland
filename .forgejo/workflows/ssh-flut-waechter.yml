@@ -48,36 +48,22 @@ concurrency:
 
 jobs:
   waechter:
-    runs-on: ubuntu-latest
+    # 2981 — the deploy account's runner (build-deploy, no root). Both
+    # machines are measured through aregoland-align (`measure ssh-flut`, main's
+    # committed script, as root): the app server over build-deploy's key at
+    # deploy@, this build server through build-deploy's one sudo line.
+    runs-on: deploy
     timeout-minutes: 10
     steps:
       # Pflicht: die Skripte SIND der Job.
+      # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
+      # schedule to (the pin lagged hours behind main, measured 06.10.2026). The
+      # workflow file itself still comes from the pinned commit.
+      # 2981 — a host runner: by git, not actions/checkout.
       - name: Fetch scripts
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
-          # schedule to. Forgejo refreshes that pin only now and then (measured
-          # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
-          # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
-          # fixed script reached these jobs hours late. The workflow file itself
-          # still comes from the pinned commit; only the checked-out files follow main.
-          ref: main
-          sparse-checkout: .forgejo/scripts
-
-      - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git main \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
       # Nur lesen: Journal-Zaehlungen, Dienst-Zustaende, nft-Zaehler. Kein Lock,
       # keine Aenderung. Ein zweiter Anlauf kann darum nichts doppelt tun —
@@ -97,17 +83,24 @@ jobs:
             echo "[waechter] PROBE: Scheitern gestellt — der Selbstmeldungs-Zweig muss ein Ticket anlegen."
             exit 1
           fi
-          messen() {   # $1=nutzer $2=host $3=zieldatei
+          # 2981: app = build-deploy's key at deploy@ (the host key pinned in its
+          # known_hosts); bau = the door on this machine, through sudo.
+          app_messen() {
+            timeout "$1" ssh -i ~/.ssh/align -o IdentitiesOnly=yes -p 1612 \
+              -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o BatchMode=yes \
+              deploy@46.225.115.51 measure ssh-flut < /dev/null
+          }
+          bau_messen() {
+            timeout "$1" sudo -n /usr/local/sbin/aregoland-align measure ssh-flut < /dev/null
+          }
+          messen() {   # $1=mess-funktion $2=name $3=zieldatei
             ENDE=$(( $(date +%s) + 180 ))
             versuch=0
             while :; do
               rest=$(( ENDE - $(date +%s) )); [ "$rest" -gt 0 ] || break
               versuch=$(( versuch + 1 ))
               grenze=60; [ "$grenze" -le "$rest" ] || grenze="$rest"
-              if timeout "$grenze" ssh -i ~/.ssh/deploy_key -p 1612 \
-                   -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o BatchMode=yes \
-                   "$1@$2" 'bash -s' < .forgejo/scripts/ssh-flut-measure.sh > "$3" \
-                 && grep -q '^host ' "$3"; then
+              if "$1" "$grenze" > "$3" && grep -q '^host ' "$3"; then
                 echo "[watchdog] $2 measured (attempt $versuch)."; return 0
               fi
               rest=$(( ENDE - $(date +%s) )); [ "$rest" -gt 0 ] || break
@@ -118,8 +111,8 @@ jobs:
             echo "[watchdog] $2 not measurable in 180 s ($versuch attempts)."
             return 1
           }
-          messen "${{ secrets.SERVER_USER }}" "${{ secrets.SERVER_HOST }}" /tmp/mess-app.txt
-          messen "${{ secrets.BUILD_USER }}"  "${{ secrets.BUILD_HOST }}"  /tmp/mess-bau.txt
+          messen app_messen app /tmp/mess-app.txt
+          messen bau_messen bau /tmp/mess-bau.txt
 
       - name: Judge and report only on a finding
         env:

@@ -18,8 +18,7 @@ name: Android — build, sign, publish (2980c)
 #     notice reads. No Play key and no ssh key here.
 #
 # WHEN: a pushed tag android-v* (desktop/android-next-release.sh), or by hand.
-# android-release.yml (the root path) is by hand only since this file, kept as
-# the way back until 2650aa retires it.
+# The root path android-release.yml is gone since 2981 (2650aa).
 on:
   push:
     tags:
@@ -33,7 +32,7 @@ concurrency:
 jobs:
   android:
     runs-on: android
-    # bound: the 60 min build (p95 30.6 min, see android-release.yml) + upload
+    # bound: the 60 min build (p95 30.6 min, measured on the old root path) + upload
     timeout-minutes: 120
     steps:
       - name: Build, sign, release, publish
@@ -64,7 +63,7 @@ jobs:
           fi
           exit $rc
 
-      # As in android-release.yml: a red run opens (or comments on) one issue;
+      # As every build workflow: a red run opens (or comments on) one issue;
       # CC reads it as a task to tester.
       - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()

@@ -20,9 +20,9 @@ name: Rebuild watchdog — does the same commit give the same bytes?
 # Deploy-Waechter — hier laeuft alles mit den Mitteln, die die anderen Workflows
 # schon benutzen (P2), und steht vollstaendig im Repo.
 #
-# Kein Build-Lock: gebaut wird in einer eigenen Stufe (/root/nachbau/stufe), nicht
-# in /root/Aregoland, und der Runner nimmt nur EINEN Job gleichzeitig — ein Gate
-# oder Deploy laeuft also nicht daneben.
+# Kein Build-Lock: gebaut wird in einer eigenen Stufe (~build-deploy/nachbau/stufe,
+# seit 2981 ohne root), nicht in einem geteilten Checkout — ein Gate oder Deploy
+# daneben teilt mit ihr keine Datei.
 
 on:
   # 03:53 UTC — nachts, weg von :09/:39 (Deploy-Waechter) und :17 (SSH-Flut-Waechter).
@@ -36,57 +36,47 @@ concurrency:
 
 jobs:
   waechter:
-    runs-on: ubuntu-latest
+    # 2981 — the deploy account's runner (build-deploy, no root): the rebuild
+    # runs in its own home on the build server, the app server is asked only
+    # through its door (`measure nachbau`).
+    runs-on: deploy
     # Zwei Nachbauten (dev und app auf verschiedenen Commits) je ~90 s plus
-    # Wiederholungen gegen den SSH-Flood. Harte Schranke, weil der Job den
-    # einzigen Runner-Platz belegt.
+    # Wiederholungen gegen den SSH-Flood. Harte Schranke.
     timeout-minutes: 40
     steps:
       # Pflicht: die Skripte SIND der Job.
+      # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
+      # schedule to. Forgejo refreshes that pin only now and then (measured
+      # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
+      # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
+      # fixed script reached these jobs hours late. The workflow file itself
+      # still comes from the pinned commit; only the fetched files follow main.
+      # 2981 — a host runner: by git, not actions/checkout.
       - name: Fetch scripts
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
-          # schedule to. Forgejo refreshes that pin only now and then (measured
-          # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
-          # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
-          # fixed script reached these jobs hours late. The workflow file itself
-          # still comes from the pinned commit; only the checked-out files follow main.
-          ref: main
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .forgejo/scripts/
-            scripts/nachbau.sh
-            tests/nachbau-waechter-selftest.py
+        run: |
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git main \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts scripts/nachbau.sh tests/nachbau-waechter-selftest.py
 
       # Das Urteil muss seinen eigenen Test bestehen, bevor es urteilen darf —
       # sonst koennte ein kaputtes Urteil still „gleich" sagen.
       - name: Check the verdict itself
         run: python3 -B tests/nachbau-waechter-selftest.py
 
+      # SSH mit Wiederholung NUR vor der Anmeldung (Einbruchs-Flood auf 1612,
+      # Begruendung und Messwerte im Schritt „Setup SSH" von deploy.yml). 2981:
+      # build-deploy's own key (~/.ssh/align, forced command `aregoland-receive
+      # --align` at deploy@), the app server's host key pinned in its
+      # known_hosts — no secret.
       - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
-          # SSH mit Wiederholung NUR vor der Anmeldung (Einbruchs-Flood auf 1612,
-          # Begruendung und Messwerte im Schritt „Setup SSH" von deploy.yml).
-          cat > ~/.ssh/nssh <<'NSSH'
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/nssh" <<'NSSH'
           #!/bin/bash
           log=$(mktemp); attempt=1
           while :; do
             : > "$log"
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 -o BatchMode=yes "$@"
+            ssh -E "$log" -i "$HOME/.ssh/align" -o IdentitiesOnly=yes -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 -o BatchMode=yes deploy@46.225.115.51 "$@"
             rc=$?
             [ "$rc" -ne 255 ] && break
             [ "$attempt" -ge 5 ] && break
@@ -97,37 +87,35 @@ jobs:
           done
           cat "$log" >&2; rm -f "$log"; exit "$rc"
           NSSH
-          chmod +x ~/.ssh/nssh
+          chmod +x "$RUNNER_TEMP/bin/nssh"
 
       # Nur lesen auf dem App-Server: ausgelieferter Commit und Fingerabdruck je Ziel.
       - name: Measure what is delivered
         run: |
           set -o pipefail
-          ~/.ssh/nssh "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" 'bash -s' \
-            < .forgejo/scripts/nachbau-measure.sh > /tmp/nachbau-messung.txt
+          "$RUNNER_TEMP/bin/nssh" measure nachbau < /dev/null > /tmp/nachbau-messung.txt
           grep '^ausgeliefert ' /tmp/nachbau-messung.txt
           python3 .forgejo/scripts/nachbau-waechter.py --commits /tmp/nachbau-messung.txt > /tmp/nachbau-commits.txt
           echo "[rebuild] to rebuild: $(tr '\n' ' ' < /tmp/nachbau-commits.txt)"
 
-      # Je ausgeliefertem Commit ein frischer, variierter Nachbau auf dem Bau-Server.
-      # Das Skript wird erst vollstaendig hinuebergelegt und dann mit </dev/null
-      # gestartet — per `bash -s` koennte ein Kindprozess (git, pnpm) den Rest des
-      # Skripts vom selben stdin wegessen.
+      # Je ausgeliefertem Commit ein frischer, variierter Nachbau. 2981: here,
+      # in build-deploy's home on the build server (until 2981: as root in
+      # /root/nachbau over ssh). </dev/null — a child process (git, pnpm) must
+      # not eat the loop's list from stdin.
       - name: Rebuild on the build server
         run: |
           set -o pipefail
           n=0
           while read -r commit; do
             n=$((n + 1))
-            ~/.ssh/nssh "${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }}" "
+            (
               set -e
-              mkdir -p /root/nachbau
-              cat > /root/nachbau/nachbau.sh
-              timeout -k 60s 900s bash /root/nachbau/nachbau.sh $commit /root/nachbau/stufe --variieren </dev/null
-              sed 's/^/datei /' /root/nachbau/stufe/dateien.sha256
+              mkdir -p "$HOME/nachbau"
+              timeout -k 60s 900s bash scripts/nachbau.sh "$commit" "$HOME/nachbau/stufe" --variieren </dev/null
+              sed 's/^/datei /' "$HOME/nachbau/stufe/dateien.sha256"
               # Das Buendel bleibt fuer die Diagnose liegen, die Pakete (~500 MB) nicht.
-              rm -rf /root/nachbau/stufe/src/node_modules
-            " < scripts/nachbau.sh | tee "/tmp/nachbau-$n.txt" | grep -v '^datei '
+              rm -rf "$HOME/nachbau/stufe/src/node_modules"
+            ) | tee "/tmp/nachbau-$n.txt" | grep -v '^datei '
             [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
           done < /tmp/nachbau-commits.txt
 
@@ -167,6 +155,6 @@ jobs:
           cat > /tmp/issue.json <<JSON
           {"title": "[Rebuild-Failure] The rebuild watchdog is not running",
            "id": "rebuild-watchdog/outage",
-           "body": "The daily rebuild watchdog itself failed — so right now it has **not** checked whether the delivered bundle can be rebuilt byte for byte (S8).\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Does the verdict pass its self-test? (\`tests/nachbau-waechter-selftest.py\`)\n* Did the app and build server answer? (SSH on port 1612)\n* Did the rebuild itself fail — clone, \`pnpm install\`, \`vite build\`? The log is in the step „Rebuild on the build server“.\n\nBackground: \`0 App Module.md\` card 0.24, \`REPRODUCE.md\` in the repo."}
+           "body": "The daily rebuild watchdog itself failed — so right now it has **not** checked whether the delivered bundle can be rebuilt byte for byte (S8).\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Does the verdict pass its self-test? (\`tests/nachbau-waechter-selftest.py\`)\n* Did the app server answer? (SSH on port 1612, build-deploy's key at deploy@, door `measure nachbau`)\n* Did the rebuild itself fail — clone, \`pnpm install\`, \`vite build\`? The log is in the step „Rebuild on the build server“.\n\nBackground: \`0 App Module.md\` card 0.24, \`REPRODUCE.md\` in the repo."}
           JSON
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json || true

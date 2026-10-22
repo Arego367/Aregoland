@@ -17,7 +17,7 @@ Anruf starten → `sendCallSignal()` via DataChannel → Empfaenger: Incoming-St
 
 ## Tests
 Automatischer End-to-End-Anruf-Test + manueller Testplan: siehe `docs/calls/anruf-testplan.md`
-(`tests/call-e2e.spec.ts`, CI `.forgejo/workflows/call-tests.yml`).
+(`tests/call-e2e.spec.ts`; der CI-Lauf `call-tests.yml` ist mit 2981 entfernt).
 
 ## Call-States
 `idle` → `ringing` (ausgehend) | `incoming` (eingehend) → `connecting` → `active` → `idle`

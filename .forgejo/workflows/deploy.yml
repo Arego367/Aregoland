@@ -80,7 +80,7 @@ jobs:
   # .forgejo/scripts/report-failure.py.
   outdated:
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: deploy
     # Der Job belegt den einzigen Runner-Platz. Er tut nichts als einen Checkout
     # und zwei API-Abfragen; haengt er trotzdem, haengt die ganze Schlange
     # dahinter — dieselbe Ueberlegung wie beim Deploy-Waechter.
@@ -94,11 +94,10 @@ jobs:
       # Datei nicht, und die fehlende Zeile heisst „nicht ueberholt". Der Lauf
       # laeuft dann voll durch, also genau wie vor diesem Job.
       - name: Fetch the report script
-        uses: actions/checkout@v4
         continue-on-error: true
-        with:
-          fetch-depth: 1
-          sparse-checkout: .forgejo/scripts
+        run: |
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git "$GITHUB_SHA" \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
       - name: Is this state already outdated?
         id: pruefen
@@ -143,168 +142,47 @@ jobs:
   core-flows-gate:
     needs: outdated
     if: github.event_name == 'push' && needs.outdated.outputs.outdated != 'yes'
-    runs-on: ubuntu-latest
-    # 2912z: bound = 90 min lock wait + the 20 min build-start bound +
-    # fetch/reset; above the lock wait so a waiting run still reports its lock
-    # diagnosis. Without it the runner default (3 h) applies.
-    timeout-minutes: 120
+    # 2981 — on the deploy account's runner (build-deploy, no root): no build
+    # lock, no /root/Aregoland, no ssh. Its own workspace, like the land gate.
+    runs-on: deploy
+    # The cold workspace installs once (~10 min) + the 20 min build-start bound.
+    timeout-minutes: 60
     outputs:
       stand: ${{ steps.gate.outputs.stand }}
     steps:
-      # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
-      # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
-      # drei. Der Job selbst arbeitet per SSH auf dem Server und braucht den
-      # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
-      # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
+      # 2981 — a host runner: no actions/checkout, only .forgejo/scripts of
+      # this commit, by git. If it fails, the report falls back to the direct
+      # POST below.
       - name: Fetch the report script
-        uses: actions/checkout@v4
         continue-on-error: true
-        with:
-          fetch-depth: 1
-          sparse-checkout: .forgejo/scripts
-
-      - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git "$GITHUB_SHA" \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
-          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
-          # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
-          # Schritt des Jobs `deploy` weiter unten; hier dieselbe Hilfe, damit ein
-          # weggeworfener Verbindungsversuch nicht das ganze Gate rot faerbt.
-          cat > ~/.ssh/dssh <<'DSSH'
-          #!/bin/bash
-          tries="${DSSH_TRIES:-5}"
-          log=$(mktemp)
-          attempt=1
-          while :; do
-            : > "$log"
-            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
-            # (exit 255, not retried — it died after the login) instead of
-            # holding the single runner slot until the job limit.
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
-            rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
-            [ "$rc" -ne 255 ] && break
-            [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
-            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
-            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
-            sed 's/^/[dssh]   /' "$log" >&2
-            sleep "$w"
-            attempt=$((attempt + 1))
-          done
-          cat "$log" >&2
-          rm -f "$log"
-          exit "$rc"
-          DSSH
-          chmod +x ~/.ssh/dssh
-
-      # Runs on the BUILD server, under the shared build lock.
       - name: Build-start check on the build server
         id: gate
         run: |
-          # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
-          # (ssh exit != 0) und der Deploy wuerde trotz rotem Gate weiterlaufen.
+          # pipefail: otherwise the tee swallows a red check and the deploy would
+          # run behind a red gate.
           set -o pipefail
-          # 2964b: the report step below reads this log. If this step dies
-          # before tee writes it, an old log from an earlier run would land in
-          # the ticket as if it were this run.
+          # 2964b: the report step below reads this log; an old one from an
+          # earlier run must not land in the ticket as if it were this run.
           rm -f /tmp/core-flows-gate.log
-          # Hang bound (error #66). Everything here runs under the SHARED build
-          # lock — if something hangs, every following build (deploy, desktop,
-          # android) waits out its 5400 s and reports "another build hangs"
-          # without the culprit standing anywhere. A dead SSH connection does
-          # NOT clean up the remote process (#66: the runner job was long gone,
-          # the process chain on the build server held the lock 4 h 15 min), so
-          # the bound has to stand over there, not at the caller.
-          #
-          # Since 2869as this only builds and starts (scripts/build-start-check.sh);
-          # the old core-flows-gate.sh test run is gone. 1200 s (20 min) against
-          # a measured 183 s (2912 round-2 audit) — deliberately far UNDER the
-          # 5400 s lock wait, so the lock is free again before the next waiting
-          # build gives up. Whoever raises it keeps that distance.
-          #
-          # Der gepruefte Stand (Aufgabe 1909): `origin/main` wird drueben EINMAL
-          # aufgeloest, als Zeile `[gate-stand] <commit>` gemeldet, und genau
-          # dieser Commit wird ausgecheckt. Die Zeile steht VOR dem ersten Test,
-          # darum zaehlt hier nur die erste. Sie wird auch bei rotem Gate
-          # gelesen — die Meldung unten nennt dann, was wirklich geprueft wurde.
           rc=0
-          ~/.ssh/dssh \
-            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
-              { echo "[build-lock] Holder: deploy.yml core flow gate, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -euo pipefail
-              cd /root/Aregoland
-              timeout 300 git fetch origin main
-              STAND="$(git rev-parse --verify "origin/main^{commit}")"
-              echo "[gate-stand] $STAND"
-              timeout 300 git reset --hard "$STAND"
-              # 2457e: one JSON line per run with its result, class and blob —
-              # what CC reads over ssh to promote a new test and to hand a
-              # warning to its author. One file per tested state; the newest
-              # 400 stay.
-              ERG_ORDNER=/root/.aregoland-gate-results
-              mkdir -p "$ERG_ORDNER"
-              # 2869 — the Türsteher lands only what land-gate.yml built and
-              # started green on EXACTLY this commit, and the landing is a
-              # fast-forward. Then it is not built a second time here.
-              # 2561dq — the land gate runs as build-gate, no root; its marks
-              # lie in the home of that account. Root only asks whether the
-              # plain file is there and never reads it: the folder belongs to
-              # the candidate, a link in it could point anywhere. (No single
-              # quote in this block: it is the quoted ssh script, 2561ea.)
-              GATE_MARKE="/mnt/HC_Volume_106260231/build-gate/gate-results/$STAND.land-green"
-              if [ -f "$GATE_MARKE" ] && [ ! -L "$GATE_MARKE" ]; then
-                echo "[land-gate] $STAND was built and started green before it landed (build-gate, $GATE_MARKE) — not checked a second time (2869)."
-                exit 0
-              fi
-              if [ -f "$ERG_ORDNER/$STAND.land-green" ]; then
-                echo "[land-gate] $STAND was built and started green before it landed: $(cat "$ERG_ORDNER/$STAND.land-green") — not checked a second time (2869)."
-                exit 0
-              fi
-              rc=0
-              # 2869as — ONLY BUILD AND START (Aras 2869aq, 2608). Until
-              # 04.10.2026 this ran tests/core-flows-gate.sh (~600 scripts,
-              # ~22-51 min); no test script runs automatically any more. A
-              # commit without the land mark (a hand push) gets this check.
-              timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
-              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
-              fi
-              ls -1t "$ERG_ORDNER" | tail -n +801 | sed "s|^|$ERG_ORDNER/|" | xargs -r rm -f
-              exit $rc
-            ' 2>&1 | tee /tmp/core-flows-gate.log || rc=$?
-          # Genau 40 Kleinbuchstaben-Hex, sonst gilt die Zeile nicht: der Wert
-          # landet woertlich in den Befehlen des Jobs `deploy`.
-          # `{p;q}` statt `| head -n 1`: unter pipefail wuerde ein vorzeitig
-          # geschlossenes head den Schritt mit SIGPIPE rot faerben.
+          # .forgejo/scripts/deploy-gate.sh (fetched above, this commit's copy):
+          # resolves main once, prints `[gate-stand] <commit>`, skips what the
+          # land gate marked green, builds and starts the rest.
+          bash "$GITHUB_WORKSPACE/.forgejo/scripts/deploy-gate.sh" 2>&1 | tee /tmp/core-flows-gate.log || rc=$?
+          # Exactly 40 lower-case hex, or the line does not count: the value
+          # stands verbatim in the deploy's commands. `{p;q}` instead of
+          # `| head -n 1`: under pipefail a closed head would turn this red.
           STAND="$(sed -n '/^\[gate-stand\] [0-9a-f]\{40\}$/{s/^\[gate-stand\] //p;q}' /tmp/core-flows-gate.log)"
           if [ -n "$STAND" ]; then
             echo "stand=$STAND" >> "$GITHUB_OUTPUT"
             echo "→ Tested state: $STAND"
           else
-            # Kein Stand heisst: nichts ist nachweislich geprueft. Ein gruenes
-            # Gate ohne ihn darf den Deploy nicht freigeben (S10).
+            # No state means nothing is demonstrably checked. A green gate
+            # without it must not release the deploy (S10).
             echo "→ The gate reported no tested state — without it nothing is delivered."
             [ "$rc" -ne 0 ] || rc=1
           fi
@@ -441,25 +319,25 @@ jobs:
     # Deploy-Gate (525): erst wenn das Kern-Ablauf-Netz GRUEN ist, wird deployt.
     needs: [outdated, core-flows-gate]
     if: github.event_name == 'push' && needs.outdated.outputs.outdated != 'yes'
-    runs-on: ubuntu-latest
-    # 2912z: bound = 90 min lock wait + build 15 / tar 10 / publish 10 min
-    # bounds (p95 ~2 min of work); above the lock wait so a waiting run still
-    # reports its lock diagnosis. Without it the runner default (3 h) applies.
+    # 2981 — the deploy account's runner; the app server only through its door.
+    runs-on: deploy
+    # bound = 90 min lock wait over there + the 20 min signaling bound.
     timeout-minutes: 120
     steps:
-      # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
+      # 2981 — a host runner: no actions/checkout, only .forgejo/scripts of
+      # this commit, by git. If it fails, the report falls back to the direct
+      # POST below.
       - name: Fetch the report script
-        uses: actions/checkout@v4
         continue-on-error: true
-        with:
-          fetch-depth: 1
-          sparse-checkout: .forgejo/scripts
+        run: |
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git "$GITHUB_SHA" \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
       # Ausgeliefert wird NUR der Stand, den das Gate geprueft hat (1909, siehe
-      # Kopf) — jeder Checkout unten setzt auf ihn, keiner auf `origin/main`.
-      # Das Gate gibt ihn nur als 40 Hex-Stellen heraus; hier wird das trotzdem
-      # noch einmal verlangt, bevor der Wert in einem Befehl steht. Fehlt er,
-      # ist nichts nachweislich geprueft, und dann wird nicht ausgeliefert.
+      # Kopf). Das Gate gibt ihn nur als 40 Hex-Stellen heraus; hier wird das
+      # trotzdem noch einmal verlangt, bevor der Wert in einem Befehl steht.
+      # Fehlt er, ist nichts nachweislich geprueft, und dann wird nicht
+      # ausgeliefert.
       - name: Take over the tested state
         id: uebernehmen
         env:
@@ -474,69 +352,42 @@ jobs:
             exit 1
           fi
 
+      # 2981 — THE APP SERVER WITHOUT ROOT. Until 2981 this job ssh'd as root
+      # with the Actions secret SERVER_SSH_KEY (forgejo-actions-deploy-1415)
+      # and sent arbitrary shell. Now the runner account build-deploy holds
+      # one key, ~/.ssh/align, whose line at `deploy@` on the app server has
+      # the forced command `aregoland-receive --align`: it can say only
+      # `align <commit> [force]`, `health` and `measure <name>`, and
+      # /usr/local/sbin/aregoland-align (root, deploy's one sudo line) does
+      # the rest with main's committed scripts. The host key stands in
+      # build-deploy's known_hosts (pinned, 2912ah).
+      #
+      # ~/.ssh/dssh — retries ONLY a connection that died before the login
+      # (port 1612 is under a constant flood; sshd drops connections at
+      # MaxStartups — measured 25.08.2026: 15 % of the time, longest episode
+      # 66 s; run 3179 died at the first connection of its delivery). Before
+      # the login nothing ran over there, so a second attempt cannot do
+      # anything twice; a break MID-session stays red. `ssh -E` sends only
+      # ssh's own messages to the file, so the decision sees only ssh's
+      # diagnosis. Waits 5/15/30/60 s = 110 s against the 66 s episode.
       - name: Setup SSH
         id: ssh
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
-
-          # ~/.ssh/dssh — jede SSH-Verbindung dieses Deploys laeuft hierueber.
-          #
-          # WARUM: Port 1612 steht unter dauerndem, verteiltem Einbruchs-Flood.
-          # sshd wirft dann Verbindungen weg, BEVOR sich jemand angemeldet hat
-          # (MaxStartups). Gemessen am 2026-08-25 ueber 24 h auf dem App-Server:
-          # 1191 Throttle-Episoden, zusammen 13136 s — 15 % der Zeit —, laengste
-          # Episode 66 s, 15207 Einbruchsversuche von 18 IPs. Genau daran ist
-          # Lauf 3179 gestorben: gebaut war alles, uebertragen war alles, und die
-          # ERSTE Verbindung des Ausliefer-Schritts wurde beim Schluesseltausch
-          # zurueckgesetzt. Ergebnis: Deploy rot, Bundle fertig auf dem Server,
-          # nichts davon ausgeliefert.
-          #
-          # WIEDERHOLT WIRD NUR VOR DER ANMELDUNG. Stirbt die Verbindung beim
-          # Schluesseltausch, hat das entfernte Kommando nachweislich nicht
-          # gelaufen — ein zweiter Versuch kann nichts doppelt tun. Ein Abbruch
-          # MITTEN in der Sitzung wird bewusst NICHT wiederholt: dort koennte
-          # drueben noch ein Build unter dem Lock laufen, und ein zweiter Anlauf
-          # wuerde gegen den eigenen Waisen-Prozess arbeiten.
-          #
-          # `ssh -E` ist der Grund, warum das sauber geht: es lenkt NUR die
-          # ssh-eigenen Meldungen in eine Datei, waehrend stdout, stderr und der
-          # Ausgang des entfernten Kommandos unveraendert durchlaufen. Die
-          # Wiederhol-Entscheidung sieht also ausschliesslich SSH-Diagnose und
-          # verschluckt nichts vom Log des Deploys.
-          #
-          # Wartezeiten 5/15/30/60 s = 110 s ueber vier Wiederholungen, gegen die
-          # gemessene laengste Episode von 66 s.
-          cat > ~/.ssh/dssh <<'DSSH'
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/dssh" <<'DSSH'
           #!/bin/bash
           tries="${DSSH_TRIES:-5}"
           log=$(mktemp)
           attempt=1
           while :; do
             : > "$log"
-            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
-            # (exit 255, not retried — it died after the login) instead of
-            # holding the single runner slot until the job limit.
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer.
+            ssh -E "$log" -i "$HOME/.ssh/align" -o IdentitiesOnly=yes -o BatchMode=yes -p 1612 \
                 -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 deploy@46.225.115.51 "$@"
             rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
             [ "$rc" -ne 255 ] && break
             [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
             echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
@@ -548,16 +399,14 @@ jobs:
           rm -f "$log"
           exit "$rc"
           DSSH
-          chmod +x ~/.ssh/dssh
+          chmod +x "$RUNNER_TEMP/bin/dssh"
 
       # 1396d: Den Arbeitsordner des App-Servers festhalten, BEVOR der Reset
       # darunter ihn wegraeumt. Eine verfolgte Datei, die dort jemand geaendert
       # hat, ist nach `git reset --hard` spurlos weg — genau so verschwand
-      # `openFamily1`. Die Messung kommt aus DIESEM Checkout, das Urteil faellt
-      # hier gegen main aus der Forgejo-API; ein Fund wird ein Ticket samt Diff.
-      # Haelt den Deploy nie an: der Reset ist richtig, er soll nur nicht der
-      # Einzige sein, der es weiss. Ohne Lock — ein anderer Deploy, der
-      # dazwischen resettet, hat dieselbe Messung selbst gemacht.
+      # `openFamily1`. Gemessen wird drueben (Tuer: `measure worktree`), das
+      # Urteil faellt hier gegen main aus der Forgejo-API; ein Fund wird ein
+      # Ticket samt Diff. Haelt den Deploy nie an.
       - name: Record work folders before the reset
         continue-on-error: true
         env:
@@ -565,8 +414,7 @@ jobs:
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
         run: |
           rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
-          ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
-            < .forgejo/scripts/worktree-measure.sh > /tmp/arbeitsordner.txt \
+          "$RUNNER_TEMP/bin/dssh" measure worktree > /tmp/arbeitsordner.txt \
             || echo "arbeitsordner-blind ssh-failed" >> /tmp/arbeitsordner.txt
           python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
             /tmp/issue-arbeitsordner.json --ort deploy
@@ -574,286 +422,35 @@ jobs:
             python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
           fi
 
-      # 2650bz — THIS WORKFLOW NO LONGER BUILDS OR DELIVERS A FRONTEND. Live
-      # (app. and the main site) comes over the new path like dev since 2716c:
-      # core.yml builds, the signer signs, the receiver checks and switches
-      # /srv/aregoland/live/current — and only the nightly live (CC, 03:00, or a
-      # human's start) asks for it, with exactly the Tester-green set (plan
-      # 2650m 3.2). Building live here on every push would ship what no Tester
-      # has seen. Gone with it: the frontend build on the build server, the
-      # transfer, the swap into dist-app/, the Nest step (Nest rides in the
-      # signed bundle since 2650cc) and the unsigned-bundle report.
+      # 2650bz — THIS WORKFLOW NO LONGER BUILDS OR DELIVERS A FRONTEND (core.yml,
+      # signer, receiver; live only by the nightly live). What stays is the app
+      # server's checkout on the tested state — nginx reads its config there
+      # (/etc/nginx/sites-enabled links into it) and restart-signaling.sh
+      # installs the units from it — then signaling and nginx.
       #
-      # What stays is the reset of the app server's checkout onto the tested
-      # state: nginx reads its config from there (/etc/nginx/sites-enabled
-      # links into it) and restart-signaling.sh installs the units from it.
-      - name: Fetch the tested state on the app server
-        id: stand
+      # 2981 — ONE door call: `align <stand>` sets /root/Aregoland onto the
+      # tested state (a commit on main, under the shared lock), runs
+      # `restart-signaling.sh all --if-changed` and `nginx -t` + reload. It
+      # runs on EVERY push: the decision falls on the app server against the
+      # really delivered state (the image label of the running container), not
+      # on this commit's diff — one red run would otherwise lose its restart
+      # for good (810ee4fc). The door prints `[align] <phase>` before each
+      # phase; the report below names the phase that was red.
+      - name: Align the app server
+        id: align
+        env:
+          STAND: ${{ needs.core-flows-gate.outputs.stand }}
         run: |
           set -o pipefail
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              { echo "[build-lock] Holder: deploy.yml fetch state, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -e
-              cd /root/Aregoland
-              timeout 300 git fetch origin main
-              timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
-              echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
-            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-stand.out"
-
-      # Laeuft bei JEDEM Push — die Entscheidung faellt auf dem App-Server am
-      # wirklich ausgelieferten Stand, nicht am Datei-Diff dieses Commits.
-      # `--if-changed` vergleicht die Stand-Kennung des laufenden Containers
-      # (Label des Images, aus dem er entstanden ist) mit dem Checkout und
-      # startet nur bei Abweichung neu. Vorher hing der Schritt an
-      # `signaling_changed`: ein einzelner roter Lauf (z.B. Kern-Ablauf-Gate rot
-      # an FREMDEM Code) liess den Neustart ausfallen, und kein spaeterer Lauf
-      # holte ihn nach, weil dessen Diff kein signaling-server/ mehr enthielt.
-      # Belegter Fall: Commit 810ee4fc lag auf main, der Container lief
-      # stundenlang weiter auf dem Stand davor — ohne dass es auffiel.
-      - name: Align the signaling state (restart only on a difference)
-        id: signaling
-        run: |
-          set -o pipefail
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              cd /root/Aregoland
-              ./restart-signaling.sh all --if-changed
-            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-signaling.out"
-
-      - name: Reload nginx
-        id: nginx
-        run: |
-          set -o pipefail
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              nginx -t || { echo "nginx config test failed — aborting reload"; exit 1; }
-              nginx -s reload
-              echo "nginx reloaded"
-            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-nginx.out"
+          "$RUNNER_TEMP/bin/dssh" align "$STAND" 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-align.out"
 
       - name: Health check dev. + app.
         id: health
         run: |
           set -o pipefail
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              sleep 3
-              systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
-              systemctl is-active --quiet aregoland-signaling || { echo "signaling-prod is not running"; exit 1; }
-              systemctl is-active --quiet aregoland-signaling-dev || { echo "signaling-dev is not running"; exit 1; }
-              # dev ist seit 2650q die offene Spielwiese (Basic-Auth entfernt), und
-              # seit 2716c kommt sein Inhalt über den neuen Weg (Empfänger,
-              # /srv/aregoland/dev/current). 200 ist der gesunde Zustand; bis
-              # 2716c erwartete diese Zeile noch 401 und war seit 2650q rot.
-              DEV_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://dev.aregoland.eu/)
-              [ "$DEV_CODE" = "200" ] || { echo "dev.aregoland.eu expected 200 (the open playground), got $DEV_CODE"; exit 1; }
-              curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu not reachable"; exit 1; }
-              # 2973: /api/health, not GET /spaces — since 2945ag the directory answers
-              # 404 without an app session, and this probe has none (run 8307 red).
-              curl -sf http://127.0.0.1:3002/api/health | grep -q "\"status\":\"ok\"" || { echo "signaling-dev API not reachable"; exit 1; }
-              curl -sf http://127.0.0.1:3001/api/health | grep -q "\"status\":\"ok\"" || { echo "signaling-prod API not reachable"; exit 1; }
-              # 1103e: API-Pfade über die ÖFFENTLICHE Adresse prüfen, nicht nur
-              # containerintern. Die beiden Zeilen darüber gehen direkt auf
-              # 127.0.0.1:3001/3002 und sind darum blind dafür, ob nginx den
-              # Pfad überhaupt weiterreicht: fehlt die `location` im Snippet,
-              # bekommt das Gerät des Nutzers 405/HTML statt einer Antwort,
-              # während jeder Check grün bleibt. Genau so lief 1103 — Endpunkt
-              # gebaut, ausgerollt, und trotzdem kam kein Antrag an.
-              # Ein leerer POST muss vom Node-Prozess beantwortet werden (JSON);
-              # text/html heißt: nginx hat geantwortet, nicht die App.
-              # 2986k: `support` is `support/message` — the old catch-all `/support`
-              # (410 support_removed) went with 2912bw; signaling now answers every
-              # other /support* path 404 without a content type, by design.
-              for P in space-protection-request space-url-request support/message; do
-                CT=$(curl -sk -o /dev/null -w "%{content_type}" -X POST -H "Content-Type: application/json" -d "{}" https://app.aregoland.eu/$P)
-                case "$CT" in
-                  application/json*) echo "  ok: /$P is routed to the signaling server" ;;
-                  *) echo "API path /$P does not answer as JSON (content-type: $CT) — is an nginx location missing in deploy/nginx/snippets/?"; exit 1 ;;
-                esac
-              done
-              # 3025n: the weather goes through signaling (location /weather/).
-              # A GET without a place is refused by the handler with JSON (400);
-              # text/html means nginx sent it to the SPA fallback.
-              CT=$(curl -sk -o /dev/null -w "%{content_type}" https://app.aregoland.eu/weather/forecast)
-              case "$CT" in
-                application/json*) echo "  ok: /weather/ is routed to the signaling server" ;;
-                *) echo "API path /weather/forecast does not answer as JSON (content-type: $CT) — is location /weather/ missing in deploy/nginx/snippets/?"; exit 1 ;;
-              esac
-              # 1407: Der Selbst-Updater der PC-Huelle fragt NICHT /api/desktop-update,
-              # sondern den Plattform-Pfad aus desktop/src-tauri/tauri.conf.json
-              # (plugins.updater.endpoints = .../api/desktop-update/{{target}}/{{arch}},
-              # Tauri setzt windows/linux bzw. x86_64 ein). Dafuer stand im Snippet nur
-              # ein Exakt-Match auf den nackten Pfad — der deckt den Unterpfad NICHT ab,
-              # der Aufruf fiel in den SPA-Fallback und bekam 200 + index.html. Der
-              # Updater war damit auf Windows UND Linux komplett tot, waehrend der
-              # Sammel-Pfad und der Server-Smoke gruen blieben (Aras-Befund 1407).
-              # Geprueft wird darum der Pfad, den das Plugin WIRKLICH aufruft, und zwar
-              # am INHALT statt am Status: der Fehlerfall war 200, ein Status-Check
-              # haette ihn durchgelassen. 204 ist gesund (kein signiertes Release fuer
-              # diese Fassung) und beweist die Route trotzdem — der SPA-Fallback kann
-              # kein 204, der liefert immer 200 + HTML.
-              for PLAT in windows/x86_64 linux/x86_64; do
-                UP=$(curl -sk -o /dev/null -w "%{http_code} %{content_type}" https://app.aregoland.eu/api/desktop-update/$PLAT)
-                case "$UP" in
-                  "200 application/json"*) echo "  ok: /api/desktop-update/$PLAT delivers the update manifest" ;;
-                  204*) echo "  ok: /api/desktop-update/$PLAT -> 204 (no release for this version, route stands)" ;;
-                  *) echo "Update path /api/desktop-update/$PLAT answers [$UP] instead of JSON — this is the endpoint from tauri.conf.json; does the location in deploy/nginx/snippets/ cover the sub-path (prefix instead of =)?"; exit 1 ;;
-                esac
-              done
-              # 588a/3510bp: the Nest and house-node installers on aregoland.eu.
-              # 3533: THIS RUN DELIVERS NGINX, NOT THE BUNDLE. The files come
-              # with the live bundle (restart-frontend.sh -> publish-*-installer.sh,
-              # nightly live / live sofort), hours after the commit that adds them.
-              # So the probe is „what lies in live/current is served, byte for
-              # byte" — the part nginx answers for — never „must exist": 3510bp
-              # added a must-exist probe in the commit that first built the files,
-              # and the deploy of that commit was red against a bundle that could
-              # not carry them yet. A NEW public bundle file goes into this list
-              # the same way; nothing about the content of the bundle is asserted here.
-              for F in nest/install nest/nest-bundle.tar.gz nest/nest-bundle.tar.gz.sha256 knoten/install knoten/knoten-bundle.tar.gz knoten/knoten-bundle.tar.gz.sha256; do
-                if [ ! -f "/srv/aregoland/live/current/$F" ]; then
-                  echo "  wait: $F is not in the live bundle yet (it comes with the next live) — nothing for nginx to serve"
-                  continue
-                fi
-                WANT=$(sha256sum < "/srv/aregoland/live/current/$F" | cut -d" " -f1)
-                GOT=$(curl -sf "https://aregoland.eu/$F" | sha256sum | cut -d" " -f1)
-                [ "$WANT" = "$GOT" ] || { echo "aregoland.eu/$F does not serve the file of the live bundle — is its location missing in deploy/nginx/aregoland.conf?"; exit 1; }
-                echo "  ok: aregoland.eu/$F serves the file of the live bundle"
-              done
-              # 1144: Auf aregoland.eu liegt seit dem Ausbau der Schaufenster-Seite
-              # fast nichts mehr — aber die Datenschutzerklärung MUSS dort stehen:
-              # Abschnitt 9 beider Fassungen nennt genau diese URL, und die
-              # Datenschutz-Angabe des Play-Store-Eintrags zeigt darauf. Ein 404
-              # wäre ein Rechts-Problem, kein Schönheitsfehler.
-              # 1420: Gemessen wird der INHALT, nicht der Status. Faellt eine
-              # `location =` aus deploy/nginx/aregoland.conf heraus, rutscht der
-              # Pfad in den Kuerzel-Rueckfall und antwortet mit 200 und der
-              # App-Huelle — ein Status-Check bliebe gruen, waehrend die
-              # Pflichtangabe weg ist.
-              DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
-              [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz answers $DS_CODE instead of 200 — mandatory document not reachable"; exit 1; }
-              curl -sk https://aregoland.eu/datenschutz | grep -q "Verantwortlicher" \
-                || { echo "aregoland.eu/datenschutz answers but does not carry the statement (short-code fallback instead of location = /datenschutz?)"; exit 1; }
-              # Das Impressum (§ 5 DDG) liegt seit 1420 daneben, gleiche Bauart.
-              IM_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/impressum)
-              [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum answers $IM_CODE instead of 200 — mandatory document not reachable"; exit 1; }
-              curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
-                || { echo "aregoland.eu/impressum answers but does not carry the imprint (short-code fallback instead of location = /impressum?)"; exit 1; }
-              # Die Nutzungsbedingungen (1718, DSA Art. 14) — erzeugt beim Bauen,
-              # gleiche Bauart der Auslieferung. Gemessen an einem Satz aus
-              # Abschnitt 5, nicht an der Ueberschrift: die stuende auch in einer
-              # halb leeren Seite.
-              NB_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/nutzungsbedingungen)
-              [ "$NB_CODE" = "200" ] || { echo "aregoland.eu/nutzungsbedingungen answers $NB_CODE instead of 200 — mandatory document not reachable"; exit 1; }
-              curl -sk https://aregoland.eu/nutzungsbedingungen | grep -q "Wann wir dir etwas wegnehmen" \
-                || { echo "aregoland.eu/nutzungsbedingungen answers but does not carry the terms (short-code fallback instead of location = /nutzungsbedingungen?)"; exit 1; }
-              # 1420v: Alle drei App-Adressen liefern die App SELBST aus — kein
-              # Sprung mehr von .de/.com auf .eu (Aras: keine Verlinkung, das
-              # werde als Spam gesehen). Ein 301/302 hier hiesse, der
-              # Weiterleitungs-Block ist zurueck; gemessen wird darum auf 200.
-              for H in app.aregoland.eu app.aregoland.de app.aregoland.com; do
-                A_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
-                [ "$A_CODE" = "200" ] || { echo "$H/ answers $A_CODE instead of 200 — does the address not serve the app itself (redirect back)?"; exit 1; }
-              done
-              # 1420: Die Wurzel zeigt das Haus, das der Knoten auf KZ unter
-              # /public-root nennt (3400br) — ohne Haus geht die Seite selbst in
-              # die App. Beide Zustände sind richtig, ein
-              # DRITTER wäre der Fehler: 404 oder 500 auf der Wurzel-Domain
-              # heißt, dass die nginx-Zeile kaputt ist, und dort hängt dann auch
-              # das Impressum. Kein Prüflauf deckt das ab, nginx-Verhalten sieht
-              # man nur am laufenden Server.
-              for H in aregoland.eu aregoland.de aregoland.com; do
-                W_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
-                case "$W_CODE" in
-                  200|302) ;;
-                  *) echo "$H/ answers $W_CODE — expected 302 (into the app) or 200 (root space)"; exit 1 ;;
-                esac
-              done
-              # 3337: share links sent on the root address (`?qr=`, `?invite=`,
-              # `?theme=`) go into the app with the query unchanged, before the
-              # house page swallows it. A plain query stays on the root.
-              for H in aregoland.eu aregoland.de aregoland.com; do
-                for Q in "qr=AB%2Bc%3D" "invite=x1" "theme=AT10000000000" "lang=de&invite=x1"; do
-                  SL=$(curl -sk -o /dev/null -w "%{http_code} %{redirect_url}" "https://$H/?$Q")
-                  [ "$SL" = "302 https://app.aregoland.eu/?$Q" ] || { echo "$H/?$Q answers \"$SL\" instead of 302 to https://app.aregoland.eu/?$Q — is the share-link redirect missing in location = / of deploy/nginx/aregoland.conf?"; exit 1; }
-                done
-                SN=$(curl -sk -o /dev/null -w "%{http_code} %{redirect_url}" "https://$H/?lang=de")
-                case "$SN" in
-                  "200 "|"302 https://app.aregoland.eu/") ;;
-                  *) echo "$H/?lang=de answers \"$SN\" — expected the plain root (200, or 302 into the app without the query)"; exit 1 ;;
-                esac
-              done
-              # 2961e/2961h: an invented address is a real 404 — on the root
-              # domains and on the app hosts (until 2961: 200 + house page or
-              # app shell for anything). Status only: the 404 page itself
-              # (public/404.html) reaches live with the nightly bundle.
-              for U in https://aregoland.eu/gibt/es-nicht https://aregoland.eu/version.json https://app.aregoland.eu/gibt-es-nicht-2961 https://dev.aregoland.eu/gibt-es-nicht-2961; do
-                NF=$(curl -sk -o /dev/null -w "%{http_code}" "$U")
-                [ "$NF" = "404" ] || { echo "$U answers $NF instead of 404 — is a catch-all fallback back in deploy/nginx/aregoland.conf?"; exit 1; }
-              done
-              # 3480 (card 2.3.10): „Schreib uns“ — aregoland.eu/support and /hilfe
-              # answer the page; .de and .com go to .eu with 301.
-              for P in support hilfe; do
-                SC=$(curl -sk -o /dev/null -w "%{http_code}" "https://aregoland.eu/$P")
-                [ "$SC" = "200" ] || { echo "aregoland.eu/$P answers $SC instead of 200 — is location (support|hilfe) missing in deploy/nginx/aregoland.conf?"; exit 1; }
-                for H in aregoland.de aregoland.com; do
-                  SL=$(curl -sk -o /dev/null -w "%{http_code} %{redirect_url}" "https://$H/$P")
-                  [ "$SL" = "301 https://aregoland.eu/$P" ] || { echo "$H/$P answers \"$SL\" instead of 301 to https://aregoland.eu/$P"; exit 1; }
-                done
-              done
-              # Und /public-root muss lesbar sein: die Seite fragt es beim Start
-              # ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
-              # 3400br: die Antwort kommt vom Knoten auf KZ. Ist KZ nicht
-              # erreichbar (502/504), haelt das KEINEN App-Deploy auf — die
-              # beiden haben nichts miteinander zu tun (wie /al/); die Wurzel
-              # geht dann in die App, und die zweite Frage unten entfaellt.
-              PR=$(curl -sk -o /dev/null -w "%{http_code} %{content_type}" https://aregoland.eu/public-root)
-              KNOTEN_DA=1
-              case "$PR" in
-                "200 application/json"*) ;;
-                502\ *|504\ *) KNOTEN_DA=0; echo "  warn: aregoland.eu/public-root answers $PR — the KZ node is not reachable; the root goes into the app until it is back" ;;
-                *) echo "aregoland.eu/public-root does not answer as JSON ($PR) — is the location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
-              esac
-              # 1545: Die ZWEITE Frage — traegt das Kuerzel ueberhaupt ein Haus?
-              #
-              # Die Pruefungen darueber messen fast nichts: 302 ODER 200 ist
-              # zusammen jede Antwort ausser einem Absturz, und ein JSON-Kopf sagt
-              # nur, dass die nginx-Zeile lesbar ist, nicht dass sie traegt. Genau
-              # dazwischen liegt der Ausfall, der die Wurzel fuenf Tage lang
-              # abgeschaltet hat: nginx sagte "aregoland", die Adresse des Hauses
-              # hiess noch "manoland", `/public-space/aregoland` gab 404 — und weil
-              # `seitenZiel()` daraufhin im BROWSER in die App zurueckgeht, blieb
-              # am HTTP-Kopf ueberall 200 stehen. Der offizielle Auftritt war aus,
-              # kein Wert wurde rot.
-              #
-              # Es ist dieselbe Frage, die die Seite ohnehin stellt (Card 6.106,
-              # Punkte 3 und 4). Drei Faelle, und nur der erste ist ein Fehler:
-              #   Kuerzel gesetzt, kein Haus dahinter -> die Wurzel ist tot, melden.
-              #   Knoten nennt kein Haus -> die Seite geht in die App, GEWOLLT.
-              #   Ruhende Seite -> zaehlt wie kein Haus; fuer den Besucher ist es
-              #     dasselbe, und die Antwort traegt dann `dormant` statt `space`.
-              WURZEL_SLUG=""
-              [ "$KNOTEN_DA" = 1 ] && WURZEL_SLUG=$(curl -sk https://aregoland.eu/public-root | sed -n "s/.*\"slug\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p")
-              if [ "$KNOTEN_DA" = 0 ]; then
-                :
-              elif [ -z "$WURZEL_SLUG" ]; then
-                echo "  ok: the node names no house — the root page goes into the app (intended state)"
-              else
-                WURZEL_PS=$(curl -sk "https://aregoland.eu/public-space/$WURZEL_SLUG")
-                # Auf "space": pruefen, NICHT auf space — ein Kuerzel wie `myspace`
-                # stuende sonst als `{"slug":"myspace","dormant":true}` da und liefe
-                # als heil durch.
-                case "$WURZEL_PS" in
-                  *\"space\":*) echo "  ok: root short code $WURZEL_SLUG carries a space" ;;
-                  *) echo "Root broken: nginx points at the short code $WURZEL_SLUG, but /public-space/$WURZEL_SLUG carries no space (404, deleted or dormant). All three root domains thus fall silently into the app although they answer 200. Does the house on the KZ node still carry its page?"; exit 1 ;;
-                esac
-              fi
-              echo "dev + app health check passed"
-            ' 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-health.out"
+          # .forgejo/scripts/deploy-health.sh of the state just aligned, run by
+          # the door as `nobody`.
+          "$RUNNER_TEMP/bin/dssh" health 2>&1 | tee "${RUNNER_TEMP:-/tmp}/deploy-step-health.out"
 
       - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
@@ -876,9 +473,7 @@ jobs:
           SCHRITTE: |
             Take over the tested state=${{ steps.uebernehmen.outcome }}
             Setup SSH=${{ steps.ssh.outcome }}
-            Fetch the tested state on the app server=${{ steps.stand.outcome }}
-            Align the signaling state=${{ steps.signaling.outcome }}
-            Reload nginx=${{ steps.nginx.outcome }}
+            Align the app server=${{ steps.align.outcome }}
             Health check dev. + app.=${{ steps.health.outcome }}
           # 3533: WHY it is red — the last line the red step printed (its own
           # echo; these steps tee their output into $RUNNER_TEMP). Three
@@ -886,10 +481,12 @@ jobs:
           # each stood in the run log and reached no reader: the report said
           # „not WHY", and every reader closed it as a blip. Only our own
           # messages stand there — URLs, codes, unit names, no person (R10).
+          # 2981: the three app-server steps (state, signaling, nginx) are one
+          # door call now; its phase — the last `[align] <phase>` line it
+          # printed — goes into the red step's name, so state, signaling and
+          # nginx stay three different faults for the report.
           AUSGABEN: |
-            Fetch the tested state on the app server=stand
-            Align the signaling state=signaling
-            Reload nginx=nginx
+            Align the app server=align
             Health check dev. + app.=health
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
@@ -916,13 +513,17 @@ jobs:
                   with open(os.path.join(os.environ.get('RUNNER_TEMP') or '/tmp', 'deploy-step-%s.out' % ausgaben[rot]), encoding='utf-8', errors='replace') as f:
                       zeilen = [re.sub(r'\x1b\[[0-9;]*m', '', z).strip() for z in f]
                   behauptung = next((z for z in reversed(zeilen) if z), None)
+                  phase = next((z[len('[align] '):] for z in reversed(zeilen) if z.startswith('[align] ')), None)
+                  if phase:
+                      rot = f"{rot} ({phase})"
               except OSError:
                   pass
           if behauptung:
               behauptung = behauptung.replace('`', "'")[:240]
           # 2650bz: this run delivers no frontend — live comes from the nightly live.
           lage = ("No frontend is concerned: live and dev come over the new path "
-                  "(core.yml, receiver); this run aligns signaling and nginx only.")
+                  "(core.yml, receiver); this run aligns signaling and nginx only, through "
+                  "the app server's door aregoland-align (2981).")
           tabelle = "\n".join(f"- {n}: {z or 'not run'}" for n, z in schritte)
           payload = {
             "title": "[Deploy-Failure] Aregoland deploy failed",
@@ -994,59 +595,55 @@ jobs:
 
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    # 2912z: bound = 90 min lock wait + frontend 15 + signaling 20 min bounds;
-    # above the lock wait so a waiting run still reports its lock diagnosis.
-    # Without it the runner default (3 h) applies.
-    timeout-minutes: 140
+    # 2981 — the deploy account's runner; the app server only through its door.
+    runs-on: deploy
+    timeout-minutes: 120
     steps:
-      # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
+      # 2981 — a host runner: no actions/checkout, only .forgejo/scripts of
+      # this commit, by git. If it fails, the report falls back to the direct
+      # POST below.
       - name: Fetch the report script
-        uses: actions/checkout@v4
         continue-on-error: true
-        with:
-          fetch-depth: 1
-          sparse-checkout: .forgejo/scripts
-
-      - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git "$GITHUB_SHA" \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
-          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
-          # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
-          # Schritt des Jobs `deploy`. Gerade der Hand-Weg braucht sie: er wird
-          # gerufen, wenn ohnehin schon etwas klemmt.
-          cat > ~/.ssh/dssh <<'DSSH'
+      # 2981 — THE APP SERVER WITHOUT ROOT. Until 2981 this job ssh'd as root
+      # with the Actions secret SERVER_SSH_KEY (forgejo-actions-deploy-1415)
+      # and sent arbitrary shell. Now the runner account build-deploy holds
+      # one key, ~/.ssh/align, whose line at `deploy@` on the app server has
+      # the forced command `aregoland-receive --align`: it can say only
+      # `align <commit> [force]`, `health` and `measure <name>`, and
+      # /usr/local/sbin/aregoland-align (root, deploy's one sudo line) does
+      # the rest with main's committed scripts. The host key stands in
+      # build-deploy's known_hosts (pinned, 2912ah).
+      #
+      # ~/.ssh/dssh — retries ONLY a connection that died before the login
+      # (port 1612 is under a constant flood; sshd drops connections at
+      # MaxStartups — measured 25.08.2026: 15 % of the time, longest episode
+      # 66 s; run 3179 died at the first connection of its delivery). Before
+      # the login nothing ran over there, so a second attempt cannot do
+      # anything twice; a break MID-session stays red. `ssh -E` sends only
+      # ssh's own messages to the file, so the decision sees only ssh's
+      # diagnosis. Waits 5/15/30/60 s = 110 s against the 66 s episode.
+      - name: Setup SSH
+        id: ssh
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/dssh" <<'DSSH'
           #!/bin/bash
           tries="${DSSH_TRIES:-5}"
           log=$(mktemp)
           attempt=1
           while :; do
             : > "$log"
-            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
-            # (exit 255, not retried — it died after the login) instead of
-            # holding the single runner slot until the job limit.
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer.
+            ssh -E "$log" -i "$HOME/.ssh/align" -o IdentitiesOnly=yes -o BatchMode=yes -p 1612 \
                 -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 deploy@46.225.115.51 "$@"
             rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
             [ "$rc" -ne 255 ] && break
             [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
             echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
@@ -1058,16 +655,8 @@ jobs:
           rm -f "$log"
           exit "$rc"
           DSSH
-          chmod +x ~/.ssh/dssh
+          chmod +x "$RUNNER_TEMP/bin/dssh"
 
-      # 1396d: Den Arbeitsordner des App-Servers festhalten, BEVOR der Reset
-      # darunter ihn wegraeumt. Eine verfolgte Datei, die dort jemand geaendert
-      # hat, ist nach `git reset --hard` spurlos weg — genau so verschwand
-      # `openFamily1`. Die Messung kommt aus DIESEM Checkout, das Urteil faellt
-      # hier gegen main aus der Forgejo-API; ein Fund wird ein Ticket samt Diff.
-      # Haelt den Deploy nie an: der Reset ist richtig, er soll nur nicht der
-      # Einzige sein, der es weiss. Ohne Lock — ein anderer Deploy, der
-      # dazwischen resettet, hat dieselbe Messung selbst gemacht.
       - name: Record work folders before the reset
         continue-on-error: true
         env:
@@ -1075,8 +664,7 @@ jobs:
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
         run: |
           rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
-          ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
-            < .forgejo/scripts/worktree-measure.sh > /tmp/arbeitsordner.txt \
+          "$RUNNER_TEMP/bin/dssh" measure worktree > /tmp/arbeitsordner.txt \
             || echo "arbeitsordner-blind ssh-failed" >> /tmp/arbeitsordner.txt
           python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
             /tmp/issue-arbeitsordner.json --ort deploy
@@ -1084,37 +672,16 @@ jobs:
             python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
           fi
 
-      # Der Not-/Hand-Weg: Signaling und nginx auf den Stand von main, auf einer
-      # Maschine. Seit 2650bz OHNE Oberflaeche — live kommt nur noch ueber die
-      # Nacht-Auslieferung (neuer Weg, nur Tester-Gruenes); ein Hand-Weg, der
-      # live ungeprueft baut, waere genau die Luecke, die sie schliesst. 1200 s
-      # fuers Signaling, weil dort ein Container-Image gebaut wird und der
-      # Paket-Spiegel bekanntermassen haengen kann — dann soll es abbrechen
-      # statt den Lock zu halten.
+      # The tip of main, unchecked, and signaling restarted whether it differs
+      # or not (`force`) — the emergency way when the regular one is stuck.
       - name: Signaling + nginx redeploy
         id: redeploy
         run: |
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
-              { echo "[build-lock] Holder: deploy.yml redeploy (manual), since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -e
-              cd /root/Aregoland
-              timeout 300 git fetch origin main
-              timeout 300 git reset --hard origin/main
-              rc=0
-              timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
-              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[deploy-timeout] the redeploy ran over its limit and was aborted."
-                echo "[deploy-timeout] This is NOT a deploy error — something hung."
-                echo "[deploy-timeout] The build lock is free again; just trigger it again."
-              fi
-              [ $rc -eq 0 ] || exit $rc
-              timeout 60 nginx -t && timeout 60 nginx -s reload
-            '
+          set -o pipefail
+          SPITZE="$(timeout 300 git ls-remote https://forgejo.aregoland.de/Aregoland/aregoland.git refs/heads/main | cut -f1)"
+          [[ "$SPITZE" =~ ^[0-9a-f]{40}$ ]] || { echo "main not resolved ('$SPITZE')"; exit 1; }
+          echo "[deploy-stand] tip of main: $SPITZE (manual, unchecked)"
+          "$RUNNER_TEMP/bin/dssh" align "$SPITZE" force
 
       - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()

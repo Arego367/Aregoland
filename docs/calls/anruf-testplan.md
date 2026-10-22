@@ -40,8 +40,9 @@ Liste in `tests/core-flows-gate.sh`). Es laeuft bei **JEDEM** Push und der Deplo
 haengt per `needs` daran: ist ein Anruf-/Chat-/Abgleich-/Anmelde-Test rot, wird
 **NICHT deployt** und der Developer bekommt automatisch eine KZ-Aufgabe — die von
 Aras freigegebene Verschaerfung (518i/518j) gegenueber dem frueheren, bewusst
-nicht-blockierenden Stand. `call-tests.yml` bleibt als manuell ausloesbarer
-Anruf-Schnelllauf (`workflow_dispatch`) erhalten, laeuft aber nicht mehr auf Push.
+nicht-blockierenden Stand. Der fruehere manuelle Anruf-Schnelllauf
+`call-tests.yml` ist mit 2981 entfernt (er lief nur noch von Hand, als root auf dem
+Bau-Server); die Anruf-Specs laufen lokal (`npx playwright test tests/call-*.spec.ts`).
 
 **Zusaetzlicher Smoke (440ae):** `tests/call-log.smoke.mjs` (`npm run test:calls`) prueft
 die In-Chat-Anrufverlauf-Helfer (`buildCallChatMessage`/`appendCallToHistory`/geteilte ID).
@@ -174,7 +175,6 @@ Selten, nur wenn Tester + Automat schon gruen sind:
 - **Test (Wiederbelebung):** `tests/p2p-renegotiate.spec.ts`
 - **Wiederbelebungs-Takt:** `src/app/lib/renegotiate-ladder.ts` (Timer: `p2p-manager.ts`
   → `scheduleRenegotiate`/`armRenegotiateCleanup`)
-- **CI:** `.forgejo/workflows/call-tests.yml`
 - **State-Machine:** `src/app/lib/call-manager.ts`
 - **Nachrichten-Notif (Android):** `desktop/tauri-plugin-aregolandnative/android/.../AregolandFcmService.kt`
   (Push-Routing/Wakeup); (Web) `src/sw.ts`

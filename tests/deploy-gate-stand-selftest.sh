@@ -19,7 +19,8 @@
 # Geprueft werden zwei Sachen:
 #   1. die Verdrahtung in .forgejo/workflows/deploy.yml, am geparsten YAML;
 #   2. die beiden Schritte, die den Stand erzeugen und uebernehmen, ECHT
-#      ausgefuehrt — aus dem Workflow geloest, mit einer ssh-Attrappe.
+#      ausgefuehrt — aus dem Workflow geloest, mit einer Attrappe des
+#      Gate-Skripts (2981: .forgejo/scripts/deploy-gate.sh, bis dahin ssh).
 #
 # Lokal:  bash tests/deploy-gate-stand-selftest.sh
 
@@ -27,6 +28,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WORKFLOW="$PWD/.forgejo/workflows/deploy.yml"
+# 2981: the gate's work stands in this script (the deploy runner builds itself,
+# no ssh); the step only calls it and reads the state from its log.
+GATE_SKRIPT="$PWD/.forgejo/scripts/deploy-gate.sh"
 ARBEIT="$(mktemp -d)"
 trap 'rm -rf "$ARBEIT"' EXIT
 
@@ -38,7 +42,7 @@ nein() { echo "   ✗ $1" >&2; fehler=$((fehler + 1)); }
 echo "  Verdrahtung (deploy.yml):"
 
 set +e
-python3 -B - "$WORKFLOW" "$ARBEIT" <<'PY'
+python3 -B - "$WORKFLOW" "$ARBEIT" "$GATE_SKRIPT" <<'PY'
 import re, sys
 
 try:
@@ -50,7 +54,7 @@ except ModuleNotFoundError:
         "       python3 -m pip install --break-system-packages PyYAML"
     )
 
-workflow, arbeit = sys.argv[1], sys.argv[2]
+workflow, arbeit, gate_skript = sys.argv[1], sys.argv[2], sys.argv[3]
 d = yaml.safe_load(open(workflow, encoding="utf-8").read())
 
 fehler = []
@@ -77,7 +81,15 @@ if len(pruef) != 1:
     nein("genau EIN Gate-Schritt mit id `gate` (gefunden: %d)" % len(pruef))
     sys.exit(1)
 pruef = pruef[0]
-zeilen = code(pruef["run"])
+schritt_zeilen = code(pruef["run"])
+if any("deploy-gate.sh" in l for l in schritt_zeilen):
+    ok("Schritt `gate` ruft .forgejo/scripts/deploy-gate.sh")
+else:
+    nein("Schritt `gate` ruft .forgejo/scripts/deploy-gate.sh nicht")
+if any("github.sha" in l for l in schritt_zeilen):
+    nein("Schritt `gate` benutzt wieder github.sha")
+# 2981: what resolves, reports and checks out is the gate script.
+zeilen = code(open(gate_skript, encoding="utf-8").read())
 # 2869as — the gate step checks only build and start since 04.10.2026.
 if not any("build-start-check.sh" in l for l in zeilen):
     nein("Schritt `gate` ruft scripts/build-start-check.sh nicht — falscher Schritt markiert")
@@ -138,6 +150,8 @@ for i, s in enumerate(schritte):
     zeilen = code(run)
     if AUSGABE in run and i < u:
         nein("%r benutzt den Stand VOR seiner Pruefung" % name)
+    if (s.get("env") or {}).get("STAND") == AUSGABE and i < u:
+        nein("%r liest den Stand VOR seiner Pruefung" % name)
     for l in zeilen:
         roh = l.strip()
         if "origin/main" in roh or "origin main" in roh.replace("git fetch origin main", ""):
@@ -147,13 +161,16 @@ for i, s in enumerate(schritte):
         if "github.sha" in roh:
             nein("%r benutzt github.sha in einem Befehl: %s" % (name, roh))
 
-anzahl = sum(1 for s in schritte for l in code(s.get("run")) if "git reset --hard " + AUSGABE in l)
 # 2650bz: bis dahin drei (messen, bauen, ausliefern); seit deploy.yml kein
 # Frontend mehr baut, bleibt der eine, der den Checkout des App-Servers hebt.
+# 2981: that checkout is the door's `align <stand>` — the step reads the gate's
+# output as STAND and hands exactly it over, nothing else.
+anzahl = sum(1 for s in schritte if (s.get("env") or {}).get("STAND") == AUSGABE
+             and any('align "$STAND"' in l for l in code(s.get("run"))))
 if anzahl >= 1:
-    ok("%d Checkouts im Job deploy, alle auf dem geprueften Stand" % anzahl)
+    ok("%d Ausrichtung(en) des App-Servers im Job deploy, alle auf dem geprueften Stand" % anzahl)
 else:
-    nein("kein Checkout auf dem geprueften Stand (erwartet mind. 1)")
+    nein("keine Ausrichtung des App-Servers auf den geprueften Stand (erwartet mind. 1: align \"$STAND\" mit STAND = Gate-Ausgabe)")
 
 # Beide Schritt-Rumpfe fuer Teil 2 herauslegen. `${{ … }}` ist Workflow-Syntax
 # und fuer bash ein Syntaxfehler — durch einen Platzhalter ersetzt. Der feste
@@ -174,16 +191,18 @@ if [ ! -s "$ARBEIT/gate.sh" ] || [ ! -s "$ARBEIT/uebernahme.sh" ]; then
 fi
 
 # ── Teil 2: die Schritte, ECHT ausgefuehrt ───────────────────────────────────
-echo "  Gate-Schritt (ssh-Attrappe):"
+echo "  Gate-Schritt (Attrappe des Gate-Skripts):"
 
+# 2981: the step calls $GITHUB_WORKSPACE/.forgejo/scripts/deploy-gate.sh; a
+# workspace of the test's own holds a stand-in that prints what it is told.
 HEIM="$ARBEIT/heim"
-mkdir -p "$HEIM/.ssh"
-cat > "$HEIM/.ssh/dssh" <<'ATTRAPPE'
+WS="$ARBEIT/ws"
+mkdir -p "$HEIM" "$WS/.forgejo/scripts"
+cat > "$WS/.forgejo/scripts/deploy-gate.sh" <<'ATTRAPPE'
 #!/bin/bash
 printf '%s' "$ATTRAPPE_AUSGABE"
 exit "${ATTRAPPE_AUSGANG:-0}"
 ATTRAPPE
-chmod +x "$HEIM/.ssh/dssh"
 
 A="$(printf 'a%.0s' $(seq 40))"
 B="$(printf 'b%.0s' $(seq 40))"
@@ -191,7 +210,7 @@ B="$(printf 'b%.0s' $(seq 40))"
 gate_laufen() {  # <ausgabe> <ausgang> → "<ausgang des Schritts> <stand|leer>"
   local out="$ARBEIT/github-output" rc=0
   : > "$out"
-  HOME="$HEIM" GITHUB_OUTPUT="$out" ATTRAPPE_AUSGABE="$1" ATTRAPPE_AUSGANG="$2" \
+  HOME="$HEIM" GITHUB_WORKSPACE="$WS" GITHUB_OUTPUT="$out" ATTRAPPE_AUSGABE="$1" ATTRAPPE_AUSGANG="$2" \
     bash -e "$ARBEIT/gate.sh" > "$ARBEIT/schritt.log" 2>&1 || rc=$?
   # Die Ausgabe-Datei muss GENAU eine Zeile `stand=<commit>` tragen oder leer
   # sein. Alles andere (zwei Zeilen, ein Rest) zerschiesst das Ausgabe-Format

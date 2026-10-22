@@ -2,8 +2,8 @@
 """Meldet einen roten CI-Lauf als Forgejo-Issue — ohne Doppel-Meldungen.
 
 Gemeinsame Melde-Stelle fuer ALLE Workflows, die bei Fehler ein Issue
-aufmachen (CC liest es als Aufgabe an `tester`, forgejoIntake.ts; deploy, call-tests, desktop-autobuild, desktop-release,
-android-release). Vorher legte jeder rote Lauf ein NEUES Issue an:
+aufmachen (CC liest es als Aufgabe an `tester`, forgejoIntake.ts; deploy, desktop-autobuild, desktop-release,
+android, linux, native-android). Vorher legte jeder rote Lauf ein NEUES Issue an:
 landeten mehrere Commits kurz hintereinander auf main, fiel jeder Lauf ueber
 denselben Fehler und meldete ihn erneut. Aus einem einzigen roten Test wurden
 so drei Developer-Aufgaben — zwei davon banden einen Developer-Platz nur noch

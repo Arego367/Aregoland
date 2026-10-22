@@ -11,15 +11,11 @@ name: Build Aregoland Desktop (Windows)
 # Jede Fassung zählt für sich (Deckblatt 1003): Windows hat eigene Zahlen in
 # versions.json, eigene Tags und eigene Releases.
 #
-# Pattern wie android-release.yml: Action-Runner ist nur SSH-Proxy, der
-# eigentliche Build läuft auf dem BAU-SERVER (Rust-Toolchain, Tauri-CLI,
-# cargo-xwin sind dort vor-installiert — siehe desktop/release.sh).
-# Das Skript lädt die Artefakte direkt zum Forgejo-Release via API hoch
-# (analog desktop/android-release.sh).
-#
-# Bau-Server = der Forgejo-Server (BUILD_HOST/BUILD_USER). Der App-Server
-# (SERVER_HOST) betreibt nur noch die App — dort wird nicht mehr gebaut.
-# SERVER_SSH_KEY ist derselbe Schlüssel für beide Hosts.
+# 2981 — on build-linux's runner, like Linux (2650w): no root, no build lock, no
+# ssh. Tauri builds without the key; the NSIS installer is signed by the signing
+# account (`aregoland-sign updater-windows`, no Authenticode — Aras 2650ck). The
+# script uploads the artefacts to the Forgejo release with build-linux's
+# release-only token. Until 2981: as root over ssh in /root/Aregoland.
 on:
   workflow_dispatch:
   push:
@@ -28,113 +24,44 @@ on:
 
 jobs:
   build-release:
-    runs-on: ubuntu-latest
-    # 2912z: bound = 90 min lock wait + the 30 min build bound (p95 6.4 min);
-    # above the lock wait so a waiting run still reports its lock diagnosis.
-    # Without it the runner default (3 h) applies.
-    timeout-minutes: 130
+    runs-on: linux
+    # the 30 min build bound (p95 6.4 min) + fetch and upload.
+    timeout-minutes: 60
     steps:
-      # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
-      # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
-      # eines pro Lauf. Der Job baut per SSH auf dem Bau-Server und braucht den
-      # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
-      # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
+      # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) — sie sorgt dafuer,
+      # dass mehrere rote Laeufe hintereinander EIN Ticket ergeben. 2981: a host
+      # runner, by git. Faellt das aus, faellt die Melde-Stelle unten auf den
+      # direkten POST zurueck.
       - name: Fetch the report script
-        uses: actions/checkout@v4
         continue-on-error: true
-        with:
-          fetch-depth: 1
-          sparse-checkout: .forgejo/scripts
-
-      - name: Setup SSH
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
-          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
-          # returns — a scan on every job trusted the first answer on the wire.
-          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
-          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
-          printf '[%s]:1612 %s\n' \
-            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
-            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git "$GITHUB_SHA" \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
-          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
-          # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
-          # `deploy`, dort die volle Begruendung und die Messwerte);
-          # tests/deploy-ssh-retry-selftest.sh haelt alle Kopien gleich.
-          # Wiederholt wird NUR vor der Anmeldung — ein Abbruch mitten in der
-          # Sitzung bleibt rot, drueben koennte ein Bau unter dem Lock laufen.
-          cat > ~/.ssh/dssh <<'DSSH'
-          #!/bin/bash
-          tries="${DSSH_TRIES:-5}"
-          log=$(mktemp)
-          attempt=1
-          while :; do
-            : > "$log"
-            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
-            # (exit 255, not retried — it died after the login) instead of
-            # holding the single runner slot until the job limit.
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
-            rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
-            [ "$rc" -ne 255 ] && break
-            [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
-            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
-            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
-            sed 's/^/[dssh]   /' "$log" >&2
-            sleep "$w"
-            attempt=$((attempt + 1))
-          done
-          cat "$log" >&2
-          rm -f "$log"
-          exit "$rc"
-          DSSH
-          chmod +x ~/.ssh/dssh
-
-      # Code-Pull + Build in EINER SSH-Sitzung unter dem gemeinsamen Build-Lock
-      # (flock). Alle server-seitigen Build-Workflows teilen sich den Checkout
-      # /root/Aregoland und desktop/src-tauri/target — der Lock verhindert, dass
-      # zwei cargo-tauri-Builds gleichzeitig im selben target/ laufen (Fehler #36).
-      #
-      # 1800 s (30 min) gegen 6,4 min gemessenen p95 auf dem Bau-Server (6 Laeufe
-      # seit dem Umzug, alle zwischen 6,1 und 6,4 min — Faktor ~4,7). Ohne die
-      # Grenze haelt ein haengender Cross-Compile den geteilten Lock unbegrenzt
-      # und legt damit auch Deploy und Android still.
-      - name: Build desktop bundles + upload to release (under the build lock)
+      # Only Windows builds here, for a windows-v* tag and for a dispatch alike
+      # (2650w: Linux builds in linux.yml).
+      - name: Build desktop bundles + upload to release
+        env:
+          COMMIT: ${{ github.sha }}
         run: |
-          ~/.ssh/dssh \
-            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
-              { echo "[build-lock] Holder: desktop-release.yml, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -e
-              cd /root/Aregoland
-              timeout 300 git fetch origin --tags
-              timeout 300 git reset --hard ${{ github.sha }}
-              # Only Windows builds here, for a windows-v* tag and for a
-              # dispatch alike (2650w: Linux builds in linux.yml).
-              PLATS=windows
-              echo "[desktop-release] Fassung(en) aus Ref \"${{ github.ref_name }}\": $PLATS"
-              rc=0
-              DESKTOP_PLATFORMS="$PLATS" timeout -k 60s 1800s ./desktop/release.sh || rc=$?
-              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[build-timeout] desktop build ran over 1800s without ending and was aborted."
-                echo "[build-timeout] This is NOT a build error — something hung."
-                echo "[build-timeout] The build lock is free again; just trigger it again."
-              fi
-              exit $rc
-            '
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit sha ('$COMMIT')"; exit 1; }
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          timeout 300 git fetch -q origin main --tags
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules -e desktop/src-tauri/target
+          export AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env"
+          set -a; . "$AREGOLAND_FORGEJO_ENV"; set +a
+          echo "[desktop-release] windows from ref \"${{ github.ref_name }}\" at $COMMIT as $(id -un)"
+          rc=0
+          CI=true DESKTOP_PLATFORMS=windows AREGOLAND_SIGNER=signer timeout -k 60s 1800s ./desktop/release.sh || rc=$?
+          if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+            echo "[build-timeout] desktop build ran over 1800s without ending and was aborted — NOT a build error, something hung."
+          fi
+          exit $rc
 
       # Aufgabe 493: Ohne diese Meldung scheiterte ein Desktop-Build STILL — der
       # 0.3.0-Build brach am fehlenden llvm-lib ab, niemand erfuhr es, in „Haus"

@@ -28,7 +28,7 @@
 # main geht nichts mehr an CCs Riegel vorbei — der Server nimmt main nur noch
 # durch CCs Tuer. CC misst den Commit, bringt ihn durch die Tuer nach main und
 # setzt DANN den Tag android-v0.0.<N>; der Tag-Push triggert
-# .forgejo/workflows/android-release.yml (Build AAB+APK, Forgejo-Release). Ein
+# .forgejo/workflows/android.yml (Build AAB+APK, Forgejo-Release). Ein
 # Tag auf einem Commit, der nie auf main ankam, entsteht so nicht (P7).
 #
 # Zweite Verteidigungslinie: ein Schema-Guard in android-release.sh lehnt jeden
@@ -51,7 +51,7 @@
 # von Hand auf dem BAU-SERVER (= Forgejo-Server, /root/Aregoland), von selbst
 # in CCs eigenem Klon auf der Agenten-Maschine (Deckblatt 2085,
 # server/nativeBuildTrigger.ts in der KZ). Gebaut wird in beiden Fällen nicht
-# hier: der Tag-Push startet android-release.yml, und der holt seinen Stand
+# hier: der Tag-Push startet android.yml, und der holt seinen Stand
 # frisch von Forgejo.
 #
 # Nicht auf dem App-Server anstoßen. Nicht, weil es dort technisch nicht ginge

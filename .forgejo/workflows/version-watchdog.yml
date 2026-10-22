@@ -42,21 +42,20 @@ concurrency:
 
 jobs:
   waechter:
-    runs-on: ubuntu-latest
+    # 2981 — the deploy account's runner (build-deploy, no root). The runner
+    # binary it measures is the one every host runner runs
+    # (/usr/local/bin/forgejo-runner); the root runner container goes with 2981b.
+    runs-on: deploy
     timeout-minutes: 10
     steps:
+      # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
+      # schedule to (the pin lagged hours behind main, measured 06.10.2026). The
+      # workflow file itself still comes from the pinned commit.
+      # 2981 — a host runner: by git, not actions/checkout.
       - name: Fetch scripts
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
-          # schedule to. Forgejo refreshes that pin only now and then (measured
-          # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
-          # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
-          # fixed script reached these jobs hours late. The workflow file itself
-          # still comes from the pinned commit; only the checked-out files follow main.
-          ref: main
-          sparse-checkout: .forgejo/scripts
+        run: |
+          git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git main \
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
       # Only reads: our own version endpoint, the runner binary, and three
       # public lists. Three tries each; a list that does not come is blind,
@@ -77,7 +76,7 @@ jobs:
             echo "[version-watchdog] $1 not reachable."; return 1
           }
           holen "${{ github.server_url }}/api/v1/version" /tmp/vw-forgejo-version.json
-          forgejo-runner --version > /tmp/vw-runner-version.txt
+          /usr/local/bin/forgejo-runner --version > /tmp/vw-runner-version.txt
           holen "https://codeberg.org/api/v1/repos/forgejo/forgejo/releases?limit=50" /tmp/vw-forgejo-releases.json
           holen "https://code.forgejo.org/api/v1/repos/forgejo/runner/releases?limit=50" /tmp/vw-runner-releases.json
           holen "https://codeberg.org/forgejo/docs/raw/branch/next/release-schedule.json" /tmp/vw-schedule.json

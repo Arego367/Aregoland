@@ -17,9 +17,11 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
   `AREGOLAND_VERSION_CODE` ueberschreibbar)
 - **Android-Release-Skript:** `desktop/android-release.sh` — baut AAB+APK aus der
   Tauri-Hülle und haengt sie an einen Forgejo-Release (kein Play-Console-Upload)
-- **Forgejo-Workflow (Android):** `.forgejo/workflows/android-release.yml`
+- **Forgejo-Workflow (Android):** `.forgejo/workflows/android.yml`
   — Trigger Tag `android-v*` oder `workflow_dispatch`; ruft
-  `desktop/android-release.sh` per SSH auf dem Server auf
+  `desktop/android-release.sh` auf dem eigenen Bau-Konto `build-android` auf
+  (ohne root; signiert über das Signier-Konto, 2980c). Der alte root-Weg
+  `android-release.yml` ist mit 2981 entfernt.
 
 ## Build-Befehle
 | Befehl | Zweck |
@@ -70,12 +72,12 @@ Doku: [`desktop/README.md`](../../desktop/README.md).
   uebersprungen). Das APK ist fuer den Sideload-Test.
 
 ### Workflow
-`.forgejo/workflows/android-release.yml` — Trigger Tag `android-v*`
-oder `workflow_dispatch` (mit `version_code`-Eingabe). Der Action-Runner ist nur
-SSH-Proxy; der Build laeuft auf dem BAU-Server (`BUILD_HOST`/`BUILD_USER`, seit dem
-Bau-Umzug getrennt vom App-Server, der nur noch die App ausliefert) mit
-Rust-Android-Toolchain, NDK, JDK 17, cargo-tauri und Release-Keystore, Aufruf
-`desktop/android-release.sh "<tag>"` mit `AREGOLAND_ANDROID_FORMATS=aab,apk`.
+`.forgejo/workflows/android.yml` — Trigger Tag `android-v*` oder
+`workflow_dispatch`. Der Build laeuft auf dem Runner des Bau-Kontos
+`build-android` auf dem BAU-Server (ohne root, eigener Arbeitsordner), Aufruf
+`desktop/android-release.sh "<tag>"` UNSIGNIERT; APK und AAB signiert danach das
+Signier-Konto, das AAB geht ueber das Veroeffentlicher-Konto in den Play-Track
+(2980c). Der fruehere root-Weg `android-release.yml` ist mit 2981 entfernt.
 Scheitert der Build, legt der Workflow ein Forgejo-Issue an (wird zur
 Developer-Aufgabe) — kein stilles Scheitern.
 

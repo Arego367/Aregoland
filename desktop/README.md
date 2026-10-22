@@ -102,30 +102,26 @@ heißen `windows-v0.0.<n>`, `linux-v0.0.<n>` und `android-v0.0.<n>`.
 Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut manuell via
 `workflow_dispatch` oder auf einen Tag `windows-v*` die Windows-Installer
 (Linux baut seit 2650w `.forgejo/workflows/linux.yml` auf eigenem Konto) und hängt sie samt `SHA256SUMS` ans Forgejo-Release. Der eigentliche
-Build läuft per SSH auf dem Bau-Server (`desktop/release.sh`). `release.sh`
+Build läuft seit 2981 auf dem Bau-Konto `build-linux` (ohne root; die
+Updater-Signatur gibt das Signier-Konto, `aregoland-sign updater-windows`). `release.sh`
 nimmt **kein Tag-Argument** mehr (ein altes `./release.sh desktop-v0.0.48`
 bricht ab); die Plattformen wählt `DESKTOP_PLATFORMS`, die Zahl kommt aus
 `versions.json`, und Tag + Release legt das Skript selbst über die Forgejo-API an.
 
-**Android:** `.forgejo/workflows/android-release.yml` baut auf Tag
-`android-v*` (oder `workflow_dispatch` mit `version_code`-Eingabe)
-signiertes AAB **und** APK (`AREGOLAND_ANDROID_FORMATS=aab,apk`) und hängt sie
-samt `SHA256SUMS` ans Forgejo-Release. Build per SSH auf dem Bau-Server über
-`desktop/android-release.sh`: setzt `versionCode`/`versionName` in
-`tauri.android.conf.json` bzw. `tauri.conf.json` (versionName aus
+**Android:** `.forgejo/workflows/android.yml` baut auf Tag `android-v*` (oder
+`workflow_dispatch`) AAB **und** APK auf dem eigenen Bau-Konto `build-android`
+(ohne root, 2980c): `desktop/android-release.sh` setzt `versionCode`/`versionName`
+in `tauri.android.conf.json` bzw. `tauri.conf.json` (versionName aus
 `versions.json` → `.android`; ein Tag, der eine andere Zahl nennt, bricht ab),
 baut das Web-Bundle (`vite build → dist/`) für die eingebettete Hülle, erzeugt
-`gen/android` frisch, baut das Icon-Set, injiziert die Release-Signierung
-(Keystore aus `secrets/keystore.env`) ins generierte `app/build.gradle.kts` und
-lädt die Artefakte hoch. Danach lädt derselbe Lauf das AAB automatisch in den
-Play-Track `internal` (Dienstkonto `secrets/play-service-account.json`, Aufgabe
-658/659; fehlt der Schlüssel, wird sauber übersprungen). Angestoßen wird ein
-Release über `desktop/android-next-release.sh`: hebt `.android` in
-`versions.json` und den versionCode um +1, committet beides auf
-`release/android-v0.0.<n>`; der Tag `android-v0.0.<n>` entsteht erst, wenn der
-Commit auf `main` ist. Einziger Android-Build-Workflow ist
-`android-release.yml`; die frühere Kotlin-Eigenbau-Hülle samt ihrer
-Workflows ist entfernt (Aufgabe 508p).
+`gen/android` frisch, baut das Icon-Set und baut UNSIGNIERT; signiert wird im
+Signier-Konto (`aregoland-sign android-apk|android-aab`), das AAB geht über das
+Veröffentlicher-Konto in den Play-Track `internal`. Angestoßen wird ein Release
+über `desktop/android-next-release.sh`: hebt `.android` in `versions.json` und
+den versionCode um +1, committet beides auf `release/android-v0.0.<n>`; der Tag
+`android-v0.0.<n>` entsteht erst, wenn der Commit auf `main` ist. Der frühere
+root-Weg `android-release.yml` ist mit 2981 entfernt; die frühere
+Kotlin-Eigenbau-Hülle samt ihrer Workflows ist entfernt (Aufgabe 508p).
 
 `DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
 Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`
