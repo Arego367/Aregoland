@@ -15,6 +15,7 @@ import { loadContacts } from '@/app/auth/contacts';
 import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
 import { loadContactRequests } from '@/app/lib/contact-requests';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
+import { loadCalendarPending } from '@/app/lib/calendar-invitations';
 import type { CalendarEvent } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
@@ -373,14 +374,26 @@ const calendarInvite: Scenario = {
         saveCalendarEvents([...loadCalendarEvents(), ev]);
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', { detail: { event: ev, inviteeDeviceIds: [p.deviceId] } }));
       });
-      await ctx.step('accepted', () =>
-        waitFor(
-          () => loadCalendarEvents().find((e) => e.id === id)?.invitees?.[0]?.status === 'accepted',
-          ['aregoland-calendar-events-changed'],
-          90_000,
-          ctx.signal,
-          `${p.role} hat den Termin nicht angenommen`,
-        ));
+      await ctx.step('accepted', async () => {
+        try {
+          await waitFor(
+            () => loadCalendarEvents().find((e) => e.id === id)?.invitees?.[0]?.status === 'accepted',
+            ['aregoland-calendar-events-changed'],
+            90_000,
+            ctx.signal,
+            `${p.role} hat den Termin nicht angenommen`,
+          );
+        } catch (err) {
+          // 3600: a red names which half failed — the invitation still waiting in
+          // the outbox never reached the partner; a cleared one was filed there
+          // (the door's receipt) and the acceptance did not come back.
+          if (ctx.signal.aborted) throw err;
+          const waiting = loadCalendarPending(deriveRoomId(identity.deviceId, p.deviceId))
+            .some((item) => item.kind === 'invite' && item.eventId === id);
+          const failed = err instanceof Error ? err.message : String(err);
+          throw new Error(`${failed} — ${waiting ? 'die Einladung liegt noch im Ausgang (nicht zugestellt)' : 'die Einladung wurde zugestellt, die Zusage kam nicht zurück'}`);
+        }
+      });
       await ctx.step('cancel', async () => {
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
           detail: { eventId: id, inviteeDeviceIds: [p.deviceId], origin: 'deleted', senderDeviceId: identity.deviceId, deletedAt: new Date().toISOString() },
