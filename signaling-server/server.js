@@ -30871,7 +30871,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const st = eudiSandbox.status(m[2]);
       // The wallet's own error (`error`, `error_description`) when it refused — a protocol word, no person.
       const walletError = form.get('error') ? ` wallet_error=${String(form.get('error')).slice(0, 40)} ${String(form.get('error_description') || '').replace(/[^\x20-\x7e]/g, '').slice(0, 160)}` : '';
-      console.log(`[eudi-sandbox] response tx=${m[2].slice(0, 6)} -> ${out.status} ${st?.state ?? '-'}${st?.reason ? ` reason=${st.reason}` : ''}${walletError}`);
+      // 3304ag: `raised` says whether the account's level or proven age rose —
+      // never the age itself: the log keeps nothing about a person.
+      const raisedPart = st?.state === 'done' ? ` raised=${st.raised ? 'yes' : 'no'}` : '';
+      console.log(`[eudi-sandbox] response tx=${m[2].slice(0, 6)} -> ${out.status} ${st?.state ?? '-'}${raisedPart}${st?.reason ? ` reason=${st.reason}` : ''}${walletError}`);
       json(out.status, out.status === 200 ? {} : { error: out.error });
       return;
     }
