@@ -30,6 +30,7 @@ permissions = [
     "allow-has-media-permissions",
     "allow-request-media-permissions",
     "allow-get-location",
+    "allow-reverse-geocode",
     "allow-enable-photo-backup",
     "allow-disable-photo-backup",
     "allow-read-media-item-bytes",

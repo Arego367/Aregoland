@@ -16,6 +16,9 @@
 //      cache back; a malformed cache is dropped instead of rendered.
 //   7) upcomingHours reads place-local stamps through the place's offset.
 //   8) isMissingNativeCommand: Tauri's wording yes, a SecurityException no.
+//   9) GPS town (3526): the phone's own lookup names the entry, asked with the
+//      coarse coordinate; no lookup / nothing found / a newer fix keeps
+//      „Mein Standort"; the named entry still stays off the sync.
 //
 // Run:  npx tsx tests/weather-locations.smoke.mjs
 
@@ -201,6 +204,48 @@ expect("Tauri ACL", isMissingNativeCommand(new Error("aregolandnative.get_locati
 expect("Android plugin without the method", isMissingNativeCommand(new Error("No command get_location found for plugin x")), true);
 expect("a SecurityException is a real reason", isMissingNativeCommand(new Error("Caller is not allowed to access location")), false);
 expect("permission-denied is a real reason", isMissingNativeCommand(new Error("permission-denied")), false);
+
+// ── 9) GPS town from the phone's own lookup (3526) ──────────────────────────
+reset();
+{
+  const bridge = await import("../src/app/lib/native/bridge.ts");
+  // Off the forecast grid (0.02): the entry keeps 52.53/13.41, the lookup gets the grid point.
+  const gps = W.addLocation({ kind: "gps", name: "", latitude: 52.5312, longitude: 13.4113 });
+  expect("browser: no lookup, the entry stays nameless", await W.nameGpsLocation(gps, "de-DE"), null);
+  expect("… and reads „Mein Standort\"", W.locationDisplayName(W.loadLocations()[0], (k) => `t:${k}`), "t:weather.gpsLocationName");
+
+  const asked = [];
+  let answer = { name: "Berlin" };
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    invoke: async (cmd, args) => {
+      if (cmd === "plugin:aregolandnative|shell_info") return { platform: "android" };
+      if (cmd === "plugin:aregolandnative|reverse_geocode") { asked.push(args); return answer; }
+      throw new Error(`not faked: ${cmd}`);
+    },
+  };
+  await bridge.initNativeBridge();
+  expect("the shell's lookup names the entry", await W.nameGpsLocation(gps, "de-DE"), "Berlin");
+  const grid = { latitude: Number(W.coarseCoord(gps.latitude, 0.02)), longitude: Number(W.coarseCoord(gps.longitude, 0.02)) };
+  expect("the grid point differs from the stored position", grid.latitude !== gps.latitude || grid.longitude !== gps.longitude, true);
+  expect("asked with the forecast's coarse grid and the UI language", asked[0], { ...grid, language: "de-DE" });
+  const named = W.loadLocations().find((l) => l.id === "gps");
+  expect("the town is shown instead of „Mein Standort\"", W.locationDisplayName(named, (k) => `t:${k}`), "Berlin");
+  expect("the named GPS entry still stays off the sync", W.syncedLocationsValue().locations.some((l) => l.kind === "gps"), false);
+
+  const moved = W.addLocation({ kind: "gps", name: "", latitude: 48.137, longitude: 11.575 });
+  answer = { name: "München" };
+  const late = W.nameGpsLocation(gps, "de-DE");
+  expect("a lookup for an old position does not name the newer fix", await late, null);
+  expect("… which stays nameless", W.loadLocations().find((l) => l.id === "gps").name, "");
+  answer = {};
+  expect("nothing found keeps „Mein Standort\"", await W.nameGpsLocation(moved, "de-DE"), null);
+  answer = { name: "München" };
+  asked.length = 0;
+  W.nameMissingGpsLocation("de-DE");
+  expect("the screen's retry does not ask twice for the same position", asked.length, 0);
+  delete globalThis.__TAURI_INTERNALS__;
+}
 
 if (failed) {
   console.error("\nweather-locations smoke: RED");

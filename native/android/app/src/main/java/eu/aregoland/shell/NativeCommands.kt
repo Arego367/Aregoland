@@ -36,6 +36,7 @@ import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeySettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeyVault
 import eu.aregoland.plugin.nativebridge.AregolandFcmService
+import eu.aregoland.plugin.nativebridge.AregolandGeocoder
 import eu.aregoland.plugin.nativebridge.AregolandLocation
 import eu.aregoland.plugin.nativebridge.CallAudioRouter
 import eu.aregoland.plugin.nativebridge.CallContactsStore
@@ -387,6 +388,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 call.resolve(JSONObject().put("base64", base64).put("size", size))
             }
             "get_location" -> getLocation(call)
+            "reverse_geocode" -> reverseGeocode(call, call.optDouble("latitude"), call.optDouble("longitude"), call.optStr("language"))
 
             "set_weather_widget_location" -> guarded("setWeatherWidgetLocation") {
                 WeatherWidgetProvider.saveLocation(ctx, call.str("locationJson")); call.resolve()
@@ -694,6 +696,20 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 }
                 is AregolandLocation.Result.Failure -> call.reject(result.reason)
             }
+        }
+    }
+
+    // 3526: the town of a coordinate through the phone's own lookup; always
+    // resolves, `name` absent when nothing was found.
+    private fun reverseGeocode(call: Call, lat: Double?, lon: Double?, language: String?) {
+        if (lat == null || lon == null) {
+            call.reject("bad-coordinates")
+            return
+        }
+        AregolandGeocoder.placeName(ctx, lat, lon, language, GEOCODE_TIMEOUT_MS) { name ->
+            val payload = JSONObject()
+            if (name != null) payload.put("name", name)
+            call.resolve(payload)
         }
     }
 
@@ -1061,6 +1077,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         const val TEST_COPY_KEY = "testwelt/kopie.json"
         const val TEST_COPY_MAX_BYTES = 8 * 1024 * 1024
         const val LOCATION_TIMEOUT_MS = 12_000L
+        const val GEOCODE_TIMEOUT_MS = 8_000L
         /** The plugin's thaw window after a silent wake-up. */
         const val WAKEUP_THAW_MS = 45_000L
 

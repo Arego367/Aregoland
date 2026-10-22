@@ -7,7 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, Webview};
 
 use crate::models::{
-    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, PlaceName,
     MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::key_world;
@@ -216,6 +216,18 @@ pub(crate) fn request_media_permissions<R: Runtime>(app: AppHandle<R>) -> Result
 #[tauri::command]
 pub(crate) fn get_location<R: Runtime>(app: AppHandle<R>) -> Result<LocationFix> {
     app.aregolandnative().get_location()
+}
+
+/// The town of a coordinate through the phone's own lookup (3526). The caller
+/// passes it coarse; it is never logged (S2/R7).
+#[tauri::command]
+pub(crate) fn reverse_geocode<R: Runtime>(
+    app: AppHandle<R>,
+    latitude: f64,
+    longitude: f64,
+    language: Option<String>,
+) -> Result<PlaceName> {
+    app.aregolandnative().reverse_geocode(latitude, longitude, language)
 }
 
 /// Observer einschalten. `include_existing=false` (Default) sichert nur neu

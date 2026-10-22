@@ -201,3 +201,12 @@ pub struct LocationFix {
     #[serde(default)]
     pub age_ms: i64,
 }
+
+/// Answer of `reverse_geocode` (3526): the town of a coordinate from the
+/// phone's own lookup; `None` when nothing was found.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceName {
+    #[serde(default)]
+    pub name: Option<String>,
+}

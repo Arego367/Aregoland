@@ -12,7 +12,7 @@ use tauri::{
 
 use crate::models::{
     AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
-    LocationFix, MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
+    LocationFix, MediaBytesResult, PlaceName, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -118,6 +118,14 @@ struct SignHardwareKeyPayload {
 #[serde(rename_all = "camelCase")]
 struct EnablePhotoBackupPayload {
     include_existing: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReverseGeocodePayload {
+    latitude: f64,
+    longitude: f64,
+    language: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -355,6 +363,14 @@ impl<R: Runtime> AregolandNative<R> {
     /// "timeout"), damit die App sagen kann WARUM (P14).
     pub fn get_location(&self) -> crate::Result<LocationFix> {
         Ok(self.0.run_mobile_plugin("getLocation", ())?)
+    }
+
+    /// The town of a coordinate through Android's own Geocoder (3526).
+    pub fn reverse_geocode(&self, latitude: f64, longitude: f64, language: Option<String>) -> crate::Result<PlaceName> {
+        Ok(self.0.run_mobile_plugin(
+            "reverseGeocode",
+            ReverseGeocodePayload { latitude, longitude, language },
+        )?)
     }
 
     pub fn request_media_permissions(&self) -> crate::Result<()> {

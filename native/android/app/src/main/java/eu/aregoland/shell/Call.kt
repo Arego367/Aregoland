@@ -42,6 +42,9 @@ class Call(val id: Long, val args: JSONObject, private val send: (String) -> Uni
     fun long(name: String): Long =
         if (args.has(name) && !args.isNull(name)) args.getDouble(name).toLong() else throw CommandError("invalid args: $name")
 
+    fun optDouble(name: String): Double? =
+        if (args.has(name) && !args.isNull(name)) args.optDouble(name).takeIf { !it.isNaN() } else null
+
     fun int(name: String): Int =
         if (args.has(name) && !args.isNull(name)) args.getInt(name) else throw CommandError("invalid args: $name")
 }

@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "has_media_permissions",
     "request_media_permissions",
     "get_location",
+    "reverse_geocode",
     "enable_photo_backup",
     "disable_photo_backup",
     "read_media_item_bytes",

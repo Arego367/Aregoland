@@ -1,0 +1,13 @@
+--- a/src/app/lib/weather.ts
++++ b/src/app/lib/weather.ts
+@@ -859,8 +859,8 @@
+   let name: string | null = null;
+   try {
+     const answer = await nativeReverseGeocode(
+-      Number(coarseCoord(entry.latitude, COORD_STEP.forecast)),
+-      Number(coarseCoord(entry.longitude, COORD_STEP.forecast)),
++      entry.latitude, // mutant 3526: the exact coordinate goes to the lookup
++      entry.longitude,
+       language,
+     );
+     name = cleanText(answer?.name) ?? null;

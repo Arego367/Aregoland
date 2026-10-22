@@ -154,6 +154,11 @@ impl<R: Runtime> AregolandNative<R> {
         Err(Error::Other("location_unavailable".into()))
     }
 
+    /// No place lookup on the PC — the weather keeps „Mein Standort" (3526).
+    pub fn reverse_geocode(&self, _latitude: f64, _longitude: f64, _language: Option<String>) -> crate::Result<crate::models::PlaceName> {
+        Ok(crate::models::PlaceName::default())
+    }
+
     pub fn enable_photo_backup(&self, _include_existing: bool) -> crate::Result<()> {
         Ok(())
     }

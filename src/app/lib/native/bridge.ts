@@ -1074,6 +1074,20 @@ export function nativeGetLocation(): Promise<NativeLocationFix> {
 }
 
 /**
+ * The town of a coordinate through the phone's own lookup (3526; Android's
+ * Geocoder). `name` is absent when nothing was found. Throws the missing-command
+ * wording on a shell without it ([isMissingNativeCommand]) — the PC shell answers
+ * without a name. The caller passes the coordinate coarse.
+ */
+export function nativeReverseGeocode(
+  latitude: number,
+  longitude: number,
+  language: string,
+): Promise<{ name?: string } | null> {
+  return invokeNativePlugin<{ name?: string } | null>('reverse_geocode', { latitude, longitude, language });
+}
+
+/**
  * Kennt diese Hülle den Befehl gar nicht? Dann läuft eine ältere Fassung, in
  * der das Web-Bündel schon neu ist (die Web-Aktualisierung erreicht die alte
  * Hülle, der native Teil kommt nur mit einem Store-Update). Nur DANN ist der

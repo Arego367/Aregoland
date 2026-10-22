@@ -148,6 +148,13 @@ class ReadMediaRangeArgs {
 }
 
 @InvokeArg
+class ReverseGeocodeArgs {
+    var latitude: Double? = null
+    var longitude: Double? = null
+    var language: String? = null
+}
+
+@InvokeArg
 class WeatherWidgetLocationArgs {
     var locationJson: String? = null
 }
@@ -1195,6 +1202,27 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                 }
                 is AregolandLocation.Result.Failure -> invoke.reject(result.reason)
             }
+        }
+    }
+
+    /**
+     * 3526: the town of a coordinate through the phone's own lookup
+     * ([AregolandGeocoder]). Always resolves: `{ name }`, `name` absent when
+     * nothing was found — the app then keeps „Mein Standort".
+     */
+    @Command
+    fun reverseGeocode(invoke: Invoke) {
+        val args = invoke.parseArgs(ReverseGeocodeArgs::class.java)
+        val lat = args.latitude
+        val lon = args.longitude
+        if (lat == null || lon == null) {
+            invoke.reject("bad-coordinates")
+            return
+        }
+        AregolandGeocoder.placeName(activity, lat, lon, args.language, GEOCODE_TIMEOUT_MS) { name ->
+            val payload = JSObject()
+            if (name != null) payload.put("name", name)
+            invoke.resolve(payload)
         }
     }
 
@@ -2339,6 +2367,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
          * ein „geht nicht" ohne Grund ist keine Antwort (P14).
          */
         const val LOCATION_TIMEOUT_MS = 12_000L
+        const val GEOCODE_TIMEOUT_MS = 8_000L
 
         /**
          * Aufgabe 497s: Ist die Activity gerade sichtbar (resumed)? Der FCM-Dienst

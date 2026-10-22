@@ -143,6 +143,8 @@ for (const name of sprachen) {
     // 3428: Kochen asks Wikibooks from the device, and a link is read from the device.
     ['officialPrivacyS7Li4', ['Wikibooks', 'Wikimedia', 'IP']],
     ['officialPrivacyS7Li5', ['IP']],
+    // 3526: the GPS town comes from the phone's own lookup (Google on most Android phones).
+    ['officialPrivacyS7Li6', ['GPS', 'Google', '2']],
     // 3400du: a member's node serves the house page (sees IP), keeps page reports
     // 90 days and channel posts 7 days. 3400dt: reports from our own house's page
     // (aregoland.eu) lie on our server 90 days, read by people, never an AI.
@@ -156,7 +158,7 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
-  for (const k of ['officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  for (const k of ['officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 597ey: the extension's own part — what its package does, word for word on the static page.
   pruefe(['officialPrivacyS6ExtTitle', 'officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'].every((k) => typeof de[k] === 'string' && html.includes(de[k])), 'datenschutz.html carries the extension section word for word');
   pruefe(['600 000', '15 Minuten', 'nur lesen', 'schickt sie nichts', 'zustimmst', 'öffentlichen Schlüssel', 'löscht der Server'].every((w) => (de.officialPrivacyS6ExtP1 + de.officialPrivacyS6ExtP2 + de.officialPrivacyS6ExtP3).includes(w)),

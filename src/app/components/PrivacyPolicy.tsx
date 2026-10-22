@@ -150,6 +150,7 @@ export default function PrivacyPolicy() {
             <li>{t("spaces.officialPrivacyS7Li3")}</li>
             <li>{t("spaces.officialPrivacyS7Li4")}</li>
             <li>{t("spaces.officialPrivacyS7Li5")}</li>
+            <li>{t("spaces.officialPrivacyS7Li6")}</li>
           </ul>
           <p className="text-sm text-fg-muted leading-relaxed mt-2">
             {t("spaces.officialPrivacyS7P3")}

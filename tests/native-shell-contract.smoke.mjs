@@ -265,7 +265,7 @@ for (const m of commandsRs.matchAll(/pub\(crate\) fn ([a-z_]+)<R: Runtime>\(\s*a
   const [, name, rest] = m;
   const want = [...rest.matchAll(/([a-z0-9_]+):/g)].map((x) => camel(x[1])).sort();
   const body = branches.get(name) ?? '';
-  const read_ = [...new Set([...body.matchAll(/call\.(?:str|optStr|bool|optBool|long|int)\("([A-Za-z0-9]+)"\)/g)].map((x) => x[1]))].sort();
+  const read_ = [...new Set([...body.matchAll(/call\.(?:str|optStr|bool|optBool|long|int|optDouble)\("([A-Za-z0-9]+)"\)/g)].map((x) => x[1]))].sort();
   warnPoint(JSON.stringify(want) === JSON.stringify(read_),
     `${name}: reads ${JSON.stringify(read_)}, the Rust signature takes ${JSON.stringify(want)}`);
 }

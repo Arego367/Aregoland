@@ -110,6 +110,7 @@ import {
   nativeSetWeatherWidgetLocation,
   nativeRefreshWeatherWidget,
   nativeGetLocation,
+  nativeReverseGeocode,
   isMissingNativeCommand,
   isNativeShell,
 } from '@/app/lib/native/bridge';
@@ -136,8 +137,9 @@ function pushWidgetActiveLocation(): void {
 export interface WeatherLocation {
   id: string;
   /**
-   * Anzeige-Name (z.B. Stadt). The GPS entry stores no text here; its name is
-   * translated at render time ({@link locationDisplayName}).
+   * Anzeige-Name (z.B. Stadt). The GPS entry holds the town the phone's own
+   * lookup named (3526, {@link nameGpsLocation}) or nothing — then it is
+   * „Mein Standort" in the UI language ({@link locationDisplayName}).
    */
   name: string;
   /** Kurzer Code für die Dashboard-Mini-Anzeige (z.B. Land/Region). */
@@ -154,9 +156,9 @@ export interface WeatherLocation {
   updatedAt?: number;
 }
 
-/** Display name of a location: the GPS entry is named in the current UI language. */
+/** Display name of a location: a GPS entry without a looked-up town is „Mein Standort". */
 export function locationDisplayName(loc: WeatherLocation, t: (key: string) => string): string {
-  return loc.kind === 'gps' ? t('weather.gpsLocationName') : loc.name;
+  return loc.kind === 'gps' && !loc.name ? t('weather.gpsLocationName') : loc.name;
 }
 
 export interface GeocodingHit {
@@ -672,7 +674,8 @@ function sanitizeLocation(raw: unknown): WeatherLocation | null {
   if ((kind === 'gps') !== (id === GPS_ID)) return null;
   if ((kind === 'home') !== (id === HOME_ID)) return null;
   if (!isCoord(r.latitude, 90) || !isCoord(r.longitude, 180)) return null;
-  const name = kind === 'gps' ? '' : cleanText(r.name);
+  // The GPS entry may be nameless (no town found); every other needs a name.
+  const name = kind === 'gps' ? cleanText(r.name) ?? '' : cleanText(r.name);
   if (name === undefined) return null;
   const loc: WeatherLocation = { id, kind, name, latitude: r.latitude, longitude: r.longitude };
   const shortLabel = cleanText(r.shortLabel);
@@ -804,7 +807,7 @@ export function addLocation(
   let next: WeatherLocation[];
   if (loc.kind === 'gps') {
     // GPS-Eintrag immer nur einmal — neue Position überschreibt vorhandene.
-    // Kein Name gespeichert (übersetzt zur Anzeige), Koordinaten grob.
+    // Ohne Namen angelegt (den Ort sucht danach nameGpsLocation), Koordinaten grob.
     const factor = 10 ** GPS_DECIMALS;
     entry = {
       ...loc,
@@ -839,6 +842,57 @@ export function addLocation(
   }
   if (!saveLocations(next.map((l) => (l.id === checked.id ? checked : l)))) return null;
   return checked;
+}
+
+/**
+ * Name the GPS entry after the town the phone's own lookup finds (3526, Aras
+ * 3526d: Android's Geocoder — on most phones Google's — not a list on our
+ * server). The coordinate leaves the device to that lookup on the forecast's
+ * coarse grid (~2 km), never more exact; the name stays on this device like the
+ * entry. Where there is no lookup (browser, PC, an older shell) or it finds
+ * nothing, the entry stays nameless and reads „Mein Standort". Returns the name
+ * written, or null.
+ */
+export async function nameGpsLocation(entry: WeatherLocation, language: string): Promise<string | null> {
+  if (entry.kind !== 'gps' || !isNativeShell()) return null;
+  gpsNameTried.add(`${entry.latitude},${entry.longitude}`);
+  let name: string | null = null;
+  try {
+    const answer = await nativeReverseGeocode(
+      Number(coarseCoord(entry.latitude, COORD_STEP.forecast)),
+      Number(coarseCoord(entry.longitude, COORD_STEP.forecast)),
+      language,
+    );
+    name = cleanText(answer?.name) ?? null;
+  } catch (err) {
+    // An older shell lacks the command; any other failure keeps the default name too.
+    if (!isMissingNativeCommand(err)) logDiag('sensors', 'place name lookup failed');
+    return null;
+  }
+  logDiag('sensors', `place name lookup (${name ? 'found' : 'none'})`);
+  if (!name) return null;
+  // Write only onto the same position: a newer GPS fix in between keeps its own lookup.
+  const list = loadLocations();
+  const current = list.find((l) => l.id === GPS_ID);
+  if (!current || current.latitude !== entry.latitude || current.longitude !== entry.longitude) return null;
+  if (current.name === name) return name;
+  return saveLocations(list.map((l) => (l.id === GPS_ID ? { ...l, name } : l))) ? name : null;
+}
+
+/** Positions this session already asked about — one lookup per position. */
+const gpsNameTried = new Set<string>();
+
+/**
+ * A GPS entry from before 3526 (or one whose lookup found nothing) gets one
+ * more try per position and session, when the weather screen opens.
+ */
+export function nameMissingGpsLocation(language: string): void {
+  const gps = loadLocations().find((l) => l.kind === 'gps');
+  if (!gps || gps.name) return;
+  const key = `${gps.latitude},${gps.longitude}`;
+  if (gpsNameTried.has(key)) return;
+  gpsNameTried.add(key);
+  void nameGpsLocation(gps, language);
 }
 
 /** Wetter-/Luft-/Marine-/Klima-Cache eines Standorts (per id) leeren. */

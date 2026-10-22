@@ -26,6 +26,7 @@
     "aregolandnative:allow-has-media-permissions",
     "aregolandnative:allow-request-media-permissions",
     "aregolandnative:allow-get-location",
+    "aregolandnative:allow-reverse-geocode",
     "aregolandnative:allow-start-ringtone",
     "aregolandnative:allow-stop-ringtone",
     "aregolandnative:allow-set-incoming-caller-name",

@@ -72,6 +72,7 @@ enum class ShellWorld(val wire: String) {
             "has_media_permissions",
             "request_media_permissions",
             "get_location",
+            "reverse_geocode",
             "start_ringtone",
             "stop_ringtone",
             "set_incoming_caller_name",

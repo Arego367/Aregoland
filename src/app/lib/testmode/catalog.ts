@@ -23,7 +23,7 @@ import { callErrorText, houseInviteText, isTestHouseName, readTrailText, testHou
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
-import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
+import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
@@ -645,6 +645,35 @@ const nativeStore: Scenario = {
       const got = await invoke<string | null>('app_storage_read', { storageKey: probe, offset: 0, maxLen: 16 });
       await invoke('app_storage_delete', { storageKey: probe }).catch(() => {});
       if (got !== btoa('ok')) throw new Error(`gelesen: ${String(got)}`);
+    });
+  },
+};
+
+/**
+ * 3526 (card 3.6): the weather's GPS entry is named by the phone's own place
+ * lookup. Asks it for a fixed point (Berlin's centre on the forecast grid — no
+ * position of this device, no location permission needed) and wants a name
+ * back. Only the Android app has the lookup; elsewhere nothing to check. A
+ * shell from before 3526 lacks the command: green, it keeps „Mein Standort".
+ */
+const gpsPlaceName: Scenario = {
+  id: 'location.gps-place-name',
+  category: 'location',
+  needs: [],
+  sections: ['3.6'],
+  steps: ['lookup', 'name'],
+  timeoutMs: 20_000,
+  async run(ctx) {
+    if (getShellInfo()?.platform !== 'android') return;
+    let answer: { name?: string } | null;
+    try {
+      answer = await ctx.step('lookup', () => nativeReverseGeocode(52.52, 13.4, 'de'));
+    } catch (err) {
+      if (isMissingNativeCommand(err)) return;
+      throw err;
+    }
+    await ctx.step('name', async () => {
+      if (!answer?.name?.trim()) throw new Error('Die Ortssuche des Handys fand keinen Namen (kein Netz oder keine Ortssuche auf dem Gerät)');
     });
   },
 };
@@ -1958,6 +1987,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   deviceBack,
   nativeStore,
   nativeHandover,
+  gpsPlaceName,
   hardwareKey,
   noDirectory,
   requestSwitch,

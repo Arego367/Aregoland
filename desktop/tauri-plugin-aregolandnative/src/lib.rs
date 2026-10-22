@@ -98,6 +98,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::has_media_permissions,
             commands::request_media_permissions,
             commands::get_location,
+            commands::reverse_geocode,
             commands::enable_photo_backup,
             commands::disable_photo_backup,
             commands::read_media_item_bytes,

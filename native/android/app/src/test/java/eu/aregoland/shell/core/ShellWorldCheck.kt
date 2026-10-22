@@ -42,7 +42,7 @@ object ShellWorldCheck {
             check("the test world is refused $c", !ShellWorld.TEST.allowsPlugin(c))
             check("the real world may use $c", ShellWorld.LIVE.allowsPlugin(c))
         }
-        for (c in listOf("shell_info", "get_fcm_token", "get_location", "start_ringtone", "notify_call_ended")) {
+        for (c in listOf("shell_info", "get_fcm_token", "get_location", "reverse_geocode", "start_ringtone", "notify_call_ended")) {
             check("the test world may use $c", ShellWorld.TEST.allowsPlugin(c))
         }
 

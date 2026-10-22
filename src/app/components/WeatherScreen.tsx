@@ -77,6 +77,8 @@ import {
   compassDirection,
   geocode,
   getCurrentPosition,
+  nameGpsLocation,
+  nameMissingGpsLocation,
   locationErrorKey,
   startPolling,
   syncWeatherWidgetOnce,
@@ -205,6 +207,11 @@ export default function WeatherScreen({
   // screen — hand it the active location now.
   useEffect(() => {
     syncWeatherWidgetOnce();
+  }, []);
+
+  // 3526: a GPS entry still without its town gets one more lookup.
+  useEffect(() => {
+    nameMissingGpsLocation(appLocale());
   }, []);
 
   // Lokalen State mit Storage-Events synchron halten.
@@ -425,7 +432,8 @@ export default function WeatherScreen({
     setError(null);
     try {
       const pos = await getCurrentPosition();
-      // The GPS entry stores no name: it is translated at render time.
+      // Added nameless („Mein Standort"); the town follows from the phone's own
+      // lookup (nameGpsLocation) once it answers.
       const entry = addLocation({
         kind: 'gps',
         name: '',
@@ -438,6 +446,7 @@ export default function WeatherScreen({
         return;
       }
       setActiveLocationId(entry.id);
+      void nameGpsLocation(entry, appLocale());
     } catch (err) {
       // P14: der Grund steht dort, wo es nicht ging — und sagt, wer ihn
       // auflösen kann (Berechtigung/Standort-Schalter = der Mensch, kein
