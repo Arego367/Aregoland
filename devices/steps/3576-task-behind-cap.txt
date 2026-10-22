@@ -1,0 +1,61 @@
+# 3576 (card 5 P103, P96 unfold part): a task made behind the cap of
+# „Aufgaben" shows at once, and „+N weitere" folds and unfolds it. Makes three
+# tasks and a fourth, then deletes all four again. Needs the phone unlocked
+# (no PIN keypad) and an app with 4fca8d170 (test world on dev, or the
+# Android app >= 0.0.71).
+#   adb-steps devices/steps/3576-task-behind-cap.txt a=RZGL618P50X
+on {a}
+launch
+reach Menschen|People
+tap Alltag|Day
+tap Neue Aufgabe|New task
+tap-field Titel|Title
+type Pruef-A-{n}
+tap Speichern|Save
+gone Speichern|Save 10
+tap Neue Aufgabe|New task
+tap-field Titel|Title
+type Pruef-B-{n}
+tap Speichern|Save
+gone Speichern|Save 10
+tap Neue Aufgabe|New task
+tap-field Titel|Title
+type Pruef-C-{n}
+tap Speichern|Save
+gone Speichern|Save 10
+shot three
+# P103: the fourth stands at once, the row behind the cap is open
+tap Neue Aufgabe|New task
+tap-field Titel|Title
+type Pruef-Neu-{n}
+tap Speichern|Save
+gone Speichern|Save 10
+wait~ Pruef-Neu-{n}
+wait~ weitere Aufgabe|more task
+shot new-shown
+screen
+# P96 unfold part: one tap folds it away, a second shows it again
+tap~ weitere Aufgabe|more task
+gone~ Pruef-Neu-{n} 10
+shot folded
+tap~ weitere Aufgabe|more task
+wait~ Pruef-Neu-{n}
+shot unfolded
+# clean up: the four test tasks go again
+tap~ Pruef-Neu-{n}
+tap Löschen|Delete
+tap-last Löschen|Delete
+gone~ Pruef-Neu-{n} 10
+tap~ Pruef-C-{n}
+tap Löschen|Delete
+tap-last Löschen|Delete
+gone~ Pruef-C-{n} 10
+tap~ Pruef-B-{n}
+tap Löschen|Delete
+tap-last Löschen|Delete
+gone~ Pruef-B-{n} 10
+tap~ Pruef-A-{n}
+tap Löschen|Delete
+tap-last Löschen|Delete
+gone~ Pruef-A-{n} 10
+screen
