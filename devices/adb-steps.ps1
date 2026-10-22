@@ -21,10 +21,17 @@
 #   lock / unlock          screen off / wake + dismiss the keyguard (no PIN on the test phones)
 #   tap <text>             wait up to 20 s for a node whose text or description
 #                          is <text> or ends with it (`tap~ <text>`: contains it),
-#                          scrolling down up to 3 times, and tap its centre.
+#                          scrolling down, then up, until it shows; then into the
+#                          safe band (never under the navigation bar) and tapped
+#                          once it holds still.
 #                          `a|b` names the same label in two languages
 #                          (German|English), whichever the device shows
 #   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
+#   tap-end @ <a>          the rightmost clickable element in the row of text <a>
+#                          (the header avatar beside a title, when its name is missing)
+#   tap-row <label> @ <a>  the <label> button in the row of text <a> (one button per row)
+#   world [test|live]      say which world the app in front is in (dashboard banner
+#                          "Testumgebung"); with a value, stop on a mismatch
 #   require <name> <value> stop unless name=value was given (guard for wipe-app)
 #   tap-last <text>        the last node with the label (a title repeating its button)
 #   read <regex> into <x>  the first screen text matching <regex> (group 1 if any),
@@ -132,12 +139,13 @@ function Ui-Nodes {
 		# ("195 ungelesene Nachrichten<br>Menschen"), often with a no-break space.
 		if ($tag -match '\stext="([^"]*)"') { $t = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
 		if ($tag -match '\scontent-desc="([^"]*)"') { $d = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
-		if (-not $t -and -not $d) { continue }
+		$click = $tag -match 'clickable="true"'
+		if (-not $t -and -not $d -and -not $click) { continue }
 		if ($tag -match 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') {
 			# vis: the node has an area on screen. A tile scrolled out of view
 			# stays in the dump with bounds [0,0][0,0] - tapping that hits nothing.
 			$vis = (([int]$Matches[3] - [int]$Matches[1]) -gt 4) -and (([int]$Matches[4] - [int]$Matches[2]) -gt 4)
-			$out += [pscustomobject]@{ text = $t; desc = $d; vis = $vis; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2) }
+			$out += [pscustomobject]@{ text = $t; desc = $d; vis = $vis; click = $click; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2); top = [int]$Matches[2]; bottom = [int]$Matches[4] }
 		}
 	}
 	return $out
@@ -186,6 +194,7 @@ function Find-AllNodes([string]$want, [bool]$contains) {
 function Screen-Texts {
 	$seen = @()
 	foreach ($n in (Ui-Nodes)) {
+		if (-not $n.text -and -not $n.desc) { continue }
 		$v = $n.text; if (-not $v) { $v = "[$($n.desc)]" }
 		if ($seen -notcontains $v) { $seen += $v }
 	}
@@ -321,17 +330,85 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# `break` here ends the switch clause, not the loop over the lines.
 			if (-not $node -and $optional) { Say "  not there - skipped"; break }
 			if (-not $node) { Fail "no '$rest' on the screen" }
+			# Into the safe band first: the app draws under the navigation bar,
+			# so a node half below the screen's edge has its centre ON the bar -
+			# the tap went HOME and the app was gone (3495ab, the consent line
+			# and its "Weiter" on a fresh start). Scroll it towards the middle;
+			# what cannot scroll is tapped in its visible part above the bar.
+			# Only the bottom: the header's buttons (Menue, Zurueck) live at the top.
+			$safeBottom = $size[1] - 200
+			for ($k = 0; $k -lt 3 -and $node.y -gt $safeBottom; $k++) {
+				$d = $node.y - [int]($size[1] / 2)
+				$from = [int]($size[1] * 0.7); $to = [Math]::Max([int]($size[1] * 0.15), $from - $d)
+				Adb shell input swipe $node.x $from $node.x $to 400 | Out-Null
+				Start-Sleep -Milliseconds 800
+				$again = Find-Node $rest $contains $true
+				if (-not $again) { break }
+				$node = $again
+			}
+			if ($node.y -gt $safeBottom) {
+				$ny = [Math]::Max($node.top + 6, [Math]::Min($node.bottom - 6, $safeBottom))
+				if ($ny -gt $safeBottom) { Fail "'$rest' sits under the navigation bar (y $($node.top)-$($node.bottom), safe up to $safeBottom) and does not scroll up" }
+				$node = [pscustomobject]@{ text = $node.text; desc = $node.desc; vis = $true; x = $node.x; y = $ny; top = $node.top; bottom = $node.bottom }
+			}
 			# The screen must hold still: a badge or a toast that moves the page
 			# between the dump and the tap sent the finger onto the next button
 			# (3495w, the dashboard tapped "Testlauf ansehen" for "Menschen").
 			for ($k = 0; $k -lt 5; $k++) {
 				Start-Sleep -Milliseconds 400
 				$again = Find-Node $rest $contains $true
-				if ($again -and $again.x -eq $node.x -and $again.y -eq $node.y) { break }
-				if ($again) { $node = $again }
+				if (-not $again -or ($again.x -eq $node.x -and $again.top -eq $node.top)) { break }
+				if ($again.y -le $safeBottom) { $node = $again } else { Start-Sleep -Milliseconds 400 }
 			}
 			Adb shell input tap $node.x $node.y | Out-Null
 			Start-Sleep -Milliseconds 1200
+		}
+		'tap-end' {
+			# tap-end @ <anchor>: the rightmost clickable element in the anchor's
+			# row - the header avatar ("Menue") beside a screen title. For a
+			# button whose name the dump does not carry (an app bundle older than
+			# its aria-label: emulator-5554, 3495ab).
+			Need-Dev
+			if ($rest -notmatch '^@\s+(.+)$') { Fail 'tap-end wants: tap-end @ <anchor>' }
+			$anchorText = $Matches[1]
+			$anchor = $null
+			$until = (Get-Date).AddSeconds(20)
+			while (-not $anchor -and (Get-Date) -lt $until) { $anchor = Find-Node $anchorText $false $true; if (-not $anchor) { Start-Sleep -Milliseconds 800 } }
+			if (-not $anchor) { Fail "no '$anchorText' on the screen" }
+			$row = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $anchor.y -and $_.bottom -ge $anchor.y })
+			if ($row.Count -eq 0) { Fail "nothing clickable in the row of '$anchorText'" }
+			$best = $row | Sort-Object { $_.x } -Descending | Select-Object -First 1
+			Adb shell input tap $best.x $best.y | Out-Null
+			Start-Sleep -Milliseconds 1200
+		}
+		'tap-row' {
+			# tap-row <label> @ <anchor>: of several equal buttons (one per row,
+			# e.g. "Uebernehmen" beside each test role) the one in the anchor's
+			# row - the nearest by height. The anchor matches exactly first, so
+			# "Kind" is not "Zweites Kind".
+			Need-Dev
+			if ($rest -notmatch '^(.+?)\s+@\s+(.+)$') { Fail 'tap-row wants: tap-row <label> @ <anchor>' }
+			$label = $Matches[1]; $anchorText = $Matches[2]
+			$anchor = $null
+			$until = (Get-Date).AddSeconds(20)
+			while (-not $anchor -and (Get-Date) -lt $until) { $anchor = Find-Node $anchorText $false $true; if (-not $anchor) { Start-Sleep -Milliseconds 800 } }
+			if (-not $anchor) { Fail "no '$anchorText' on the screen" }
+			$hits = @(Find-AllNodes $label $false | Where-Object { $_.vis })
+			if ($hits.Count -eq 0) { Fail "no '$label' on the screen" }
+			$best = $hits | Sort-Object { [Math]::Abs($_.y - $anchor.y) } | Select-Object -First 1
+			if ([Math]::Abs($best.y - $anchor.y) -gt 250) { Fail "no '$label' in the row of '$anchorText' (nearest $([Math]::Abs($best.y - $anchor.y)) px away)" }
+			Adb shell input tap $best.x $best.y | Out-Null
+			Start-Sleep -Milliseconds 1200
+		}
+		'world' {
+			# world test|live: the app in front stands in that world - the
+			# dashboard of the test world carries the banner "Testumgebung".
+			# Both sides of a pairing must be in one world (3495ab).
+			Need-Dev
+			$isTest = [bool](Find-Node 'Testumgebung' $true)
+			$is = if ($isTest) { 'test' } else { 'live' }
+			Say "  world: $is"
+			if ($rest -and $rest -ne $is) { Fail "$($script:dev) is in the $is world, the step file wants $rest" }
 		}
 		'require' {
 			# require <name> <value>: stop unless {name} was given as exactly that

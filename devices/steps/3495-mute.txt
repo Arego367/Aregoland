@@ -4,11 +4,11 @@ on {a}
 reach Menschen|People
 tap Menschen|People
 tap {toB}
-tap Menü|Menu
+tap-end @ {toB}
 tap Stummschalten|Mute
 reach Kreis|Circle
 tap Kreis|Circle
 tap~ {group}
-tap Menü|Menu
+tap-end @ {group}
 tap Stummschalten|Mute
 shot muted
