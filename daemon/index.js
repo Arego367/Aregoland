@@ -178,6 +178,7 @@ async function main() {
           const own = (state.nodeGrants ?? []).find((g) => g.node_id === pairing.node_id);
           if (own && !own.active) nodeMls.dropGroup();
           wishes?.setHouseState(state);
+          publicPage?.setHouseState(state); // 3510da
           await welcomes?.retry();
         },
       })
@@ -192,10 +193,11 @@ async function main() {
     ? createMemberLine({ nodeOlm, houseState, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
     : null;
   memberLineRef = memberLine;
-  // 3510cz: the Wünsche list from the house state the node already holds.
-  if (wishes && houseState) {
+  // 3510cz/3510da: the Wünsche list and the page's house fields from the
+  // house state the node already holds.
+  if (houseState && (wishes || publicPage)) {
     const held = await houseState.current();
-    if (held) wishes.setHouseState(held);
+    if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); }
   }
 
   const handlers = createHandlers({

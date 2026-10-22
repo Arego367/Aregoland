@@ -1,0 +1,11 @@
+--- a/daemon/public-page.js
++++ b/daemon/public-page.js
+@@ -324,7 +324,7 @@
+     if (houseFields) {
+       if (houseFields.name) space.name = houseFields.name;
+       space.description = houseFields.description;
+-      if (p.blocks.kopf) space.member_count = houseFields.member_count;
++      space.member_count = houseFields.member_count;
+     }
+     const data = {
+       slug: p.slug,

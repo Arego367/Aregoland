@@ -287,6 +287,10 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
     (SELECT id FROM public_page_reports ORDER BY received_at DESC LIMIT -1 OFFSET ?)`);
 
   let served = null; // { body, etag } — the page as it goes out, signed once per change
+  // 3510da: the house's own fields from the house state the node holds (house-state.js):
+  // a renamed house or a new member shows without a founder device. The page's
+  // blocks, events and downloads stay the founder's (`node_site` publish).
+  let houseFields = null;
 
   function row() { return getRow.get(spaceId) ?? null; }
   function page() { const r = row(); return r?.json ? JSON.parse(r.json) : null; }
@@ -313,11 +317,18 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
   async function servedPage() {
     const p = page();
     if (!p) return null;
-    if (served && served.ts === row().ts) return served;
+    const fieldsKey = JSON.stringify(houseFields);
+    if (served && served.ts === row().ts && served.fieldsKey === fieldsKey) return served;
     const imp = p.blocks.impressum;
+    const space = { id: spaceId, ...p.space };
+    if (houseFields) {
+      if (houseFields.name) space.name = houseFields.name;
+      space.description = houseFields.description;
+      if (p.blocks.kopf) space.member_count = houseFields.member_count;
+    }
     const data = {
       slug: p.slug,
-      space: { id: spaceId, ...p.space },
+      space,
       impressum: {
         name: imp.name, address: imp.address, contact: imp.contact,
         vertretung: imp.vertretung || '', register: imp.register || '', ustid: imp.ustid || '',
@@ -336,7 +347,7 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
       signature: Buffer.from(sig).toString('base64'),
     };
     const body = JSON.stringify(data);
-    served = { ts: row().ts, body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`, page: p };
+    served = { ts: row().ts, fieldsKey, body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`, page: p };
     return served;
   }
 
@@ -379,6 +390,26 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
 
     page,
     servedPage,
+
+    /**
+     * 3510da: a house state the node took — its name, description and member
+     * count go onto the page it serves (re-signed on the next request).
+     * Returns true when they changed.
+     */
+    setHouseState(state) {
+      if (!state?.founderId || !Array.isArray(state.members)) return false;
+      const c = state.content ?? {};
+      const next = {
+        name: str(c.name, 120).trim(),
+        description: str(c.description, 2000),
+        member_count: state.members.length,
+      };
+      if (JSON.stringify(next) === JSON.stringify(houseFields)) return false;
+      houseFields = next;
+      served = null;
+      log(`[page] house fields from the house state: „${next.name.slice(0, 40)}“, ${next.member_count} members`);
+      return true;
+    },
 
     /** A report from the page's form: kept, sealed to the founder. `{ ok, id }` or `{ ok: false, error }`. */
     async report(body) {
