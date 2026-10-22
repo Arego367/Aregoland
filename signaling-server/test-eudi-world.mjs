@@ -6,7 +6,7 @@
 // (the server around it). Test code only — never imported by the server.
 
 import {
-  createHash, createPublicKey, createCipheriv, diffieHellman, generateKeyPairSync,
+  createHash, createHmac, createPublicKey, createCipheriv, diffieHellman, generateKeyPairSync,
   randomBytes, sign as cryptoSign, X509Certificate,
 } from 'crypto';
 import { deflateSync } from 'zlib';
@@ -106,18 +106,34 @@ export function present(pid, { nonce, aud, extra = [] }) {
   const kb = jws({ alg: 'ES256', typ: 'kb+jwt' }, { nonce, aud, iat: Math.floor(Date.now() / 1000), sd_hash: b64u(sha256(Buffer.from(body))) }, pid.holder.privateKey);
   return body + kb;
 }
-export function encryptTo(jwk, payload) {
+export function encryptTo(jwk, payload, enc = 'A128GCM') {
+  const bits = { 'A128GCM': 128, 'A256GCM': 256, 'A128CBC-HS256': 256, 'A256CBC-HS512': 512 }[enc];
   const eph = ec();
   const epk = eph.publicKey.export({ format: 'jwk' });
-  const header = { alg: 'ECDH-ES', enc: 'A128GCM', kid: jwk.kid, epk: { kty: 'EC', crv: 'P-256', x: epk.x, y: epk.y } };
+  const header = { alg: 'ECDH-ES', enc, kid: jwk.kid, epk: { kty: 'EC', crv: 'P-256', x: epk.x, y: epk.y } };
   const z = diffieHellman({ privateKey: eph.privateKey, publicKey: createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, format: 'jwk' }) });
   const lp = (b) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
-  const supp = Buffer.alloc(4); supp.writeUInt32BE(128);
-  const cek = sha256(Buffer.concat([Buffer.from([0, 0, 0, 1]), z, lp(Buffer.from('A128GCM')), lp(Buffer.alloc(0)), lp(Buffer.alloc(0)), supp])).subarray(0, 16);
+  const supp = Buffer.alloc(4); supp.writeUInt32BE(bits);
+  const other = Buffer.concat([lp(Buffer.from(enc)), lp(Buffer.alloc(0)), lp(Buffer.alloc(0)), supp]);
+  const kdf = [];
+  for (let n = 1; kdf.length * 32 < bits / 8; n++) { const c = Buffer.alloc(4); c.writeUInt32BE(n); kdf.push(sha256(Buffer.concat([c, z, other]))); }
+  const cek = Buffer.concat(kdf).subarray(0, bits / 8);
   const ph = b64u(JSON.stringify(header));
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-128-gcm', cek, iv); c.setAAD(Buffer.from(ph));
-  const ct = Buffer.concat([c.update(JSON.stringify(payload)), c.final()]);
-  return `${ph}..${b64u(iv)}.${b64u(ct)}.${b64u(c.getAuthTag())}`;
+  const plain = Buffer.from(JSON.stringify(payload));
+  if (enc.endsWith('GCM')) {
+    const iv = randomBytes(12);
+    const c = createCipheriv(bits === 128 ? 'aes-128-gcm' : 'aes-256-gcm', cek, iv); c.setAAD(Buffer.from(ph));
+    const ct = Buffer.concat([c.update(plain), c.final()]);
+    return `${ph}..${b64u(iv)}.${b64u(ct)}.${b64u(c.getAuthTag())}`;
+  }
+  // AES-CBC + HMAC-SHA2, RFC 7518 §5.2.2
+  const half = cek.length / 2;
+  const iv = randomBytes(16);
+  const c = createCipheriv(enc === 'A128CBC-HS256' ? 'aes-128-cbc' : 'aes-256-cbc', cek.subarray(half), iv);
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  const al = Buffer.alloc(8); al.writeBigUInt64BE(BigInt(Buffer.from(ph).length * 8));
+  const tag = createHmac(enc === 'A128CBC-HS256' ? 'sha256' : 'sha512', cek.subarray(0, half))
+    .update(Buffer.concat([Buffer.from(ph), iv, ct, al])).digest().subarray(0, half);
+  return `${ph}..${b64u(iv)}.${b64u(ct)}.${b64u(tag)}`;
 }
 

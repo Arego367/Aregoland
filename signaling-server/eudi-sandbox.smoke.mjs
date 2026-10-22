@@ -20,6 +20,8 @@
 //  10. A trust list signed by another key     → refused (pinned signer).
 //  11. An expired round trip                  → refused.
 //  12. Without an access certificate the round trip does not start.
+//  14. 3304ac: the request offers four content encryptions and an answer in
+//      each of them is read (the sandbox wallet refused A128GCM alone).
 //  13. 3304q: `iss` = client_id; the registration certificate rides in
 //      `verifier_info` [{format: registration_cert, data: <jwt>}] (3304w: an
 //      array, OpenID4VP 1.0 §5.1), and only a
@@ -58,13 +60,13 @@ const verifier = createEudiSandboxVerifier({
 });
 
 /** One round trip as a wallet would drive it; returns the request and the status. */
-async function roundTrip(deviceId, makeVp, { postTwice = false, beforePost = null } = {}) {
+async function roundTrip(deviceId, makeVp, { postTwice = false, beforePost = null, enc = 'A128GCM' } = {}) {
   const started = verifier.start(deviceId);
   const id = started.transaction_id;
   const jar = verifier.requestObject(id);
   const [h, p] = jar.split('.').slice(0, 2).map((x) => JSON.parse(Buffer.from(x, 'base64url')));
   const vp = makeVp({ nonce: p.nonce, aud: p.client_id });
-  const response = encryptTo(p.client_metadata.jwks.keys[0], { vp_token: { pid: [vp] }, state: p.state });
+  const response = encryptTo(p.client_metadata.jwks.keys[0], { vp_token: { pid: [vp] }, state: p.state }, enc);
   if (beforePost) beforePost();
   const r1 = await verifier.response(id, new URLSearchParams({ response }));
   const r2 = postTwice ? await verifier.response(id, new URLSearchParams({ response })) : null;
@@ -132,6 +134,13 @@ try {
   const r0 = await roundTrip('dev-D', (k) => present(makePid({ flags: { 12: false } }), k));
   assertEq(r0.status.proven_fsk, 0, '9 a PID under 12 proves 0');
   assertEq(applied.length, before0, '9 0 applies nothing');
+
+  // ── 14) encryption methods ───────────────────────────────────────────────
+  assertEq(JSON.stringify(first.p.client_metadata.encrypted_response_enc_values_supported), JSON.stringify(['A128GCM', 'A256GCM', 'A128CBC-HS256', 'A256CBC-HS512']), '14 four content encryptions offered');
+  for (const enc of ['A256GCM', 'A128CBC-HS256', 'A256CBC-HS512']) {
+    const r = await roundTrip('dev-E-' + enc, (k) => present(makePid({ flags: { 12: true, 16: true, 18: true } }), k), { enc });
+    assertEq(r.status.state === 'done' ? 'done' : r.status.reason, 'done', `14 an answer encrypted with ${enc} is read`);
+  }
 
   // ── 10) Pinned signer ────────────────────────────────────────────────────
   const other = ec();

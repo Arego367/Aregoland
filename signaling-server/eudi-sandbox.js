@@ -26,6 +26,7 @@
 import {
   createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync,
   randomBytes, sign as cryptoSign, verify as cryptoVerify, createDecipheriv, X509Certificate,
+  createHmac, timingSafeEqual,
 } from 'crypto';
 import { inflateSync } from 'zlib';
 
@@ -227,12 +228,40 @@ export function buildCsrPem({ privateKey, publicKey, organisation, dnsName }) {
 
 // ── JWE (ECDH-ES direct, A128GCM / A256GCM) ────────────────────────────────
 
+/** Concat KDF (NIST SP 800-56A, RFC 7518 §4.6.2) — as many SHA-256 rounds as the key needs. */
 function concatKdf(z, keyBits, algId, apu, apv) {
   const lenPrefixed = (b) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
   const supp = Buffer.alloc(4); supp.writeUInt32BE(keyBits);
   const other = Buffer.concat([lenPrefixed(Buffer.from(algId, 'ascii')), lenPrefixed(apu), lenPrefixed(apv), supp]);
-  const counter = Buffer.from([0, 0, 0, 1]);
-  return sha256(Buffer.concat([counter, z, other])).subarray(0, keyBits / 8);
+  const rounds = [];
+  for (let n = 1; rounds.length * 32 < keyBits / 8; n++) {
+    const counter = Buffer.alloc(4); counter.writeUInt32BE(n);
+    rounds.push(sha256(Buffer.concat([counter, z, other])));
+  }
+  return Buffer.concat(rounds).subarray(0, keyBits / 8);
+}
+
+/**
+ * 3304ac: the content encryptions a wallet may choose (RFC 7518 §5). The
+ * sandbox wallet answered „Wallet doesn't support any of the encryption
+ * methods supported by Verifier" while we offered A128GCM alone; all four are
+ * offered now, and the wallet picks one.
+ */
+export const RESPONSE_ENC_VALUES = ['A128GCM', 'A256GCM', 'A128CBC-HS256', 'A256CBC-HS512'];
+const ENC_KEY_BITS = { 'A128GCM': 128, 'A256GCM': 256, 'A128CBC-HS256': 256, 'A256CBC-HS512': 512 };
+
+/** AES-CBC + HMAC-SHA2 (RFC 7518 §5.2.2): the tag is checked before anything is decrypted. */
+function decryptCbcHs(enc, cek, protectedB64, iv, ct, tag) {
+  const half = cek.length / 2;
+  const macKey = cek.subarray(0, half);
+  const encKey = cek.subarray(half);
+  const aad = Buffer.from(protectedB64, 'ascii');
+  const al = Buffer.alloc(8); al.writeBigUInt64BE(BigInt(aad.length * 8));
+  const hash = enc === 'A128CBC-HS256' ? 'sha256' : 'sha512';
+  const mac = createHmac(hash, macKey).update(Buffer.concat([aad, iv, ct, al])).digest().subarray(0, half);
+  if (tag.length !== mac.length || !timingSafeEqual(tag, mac)) throw new Error('jwe_tag');
+  const decipher = createDecipheriv(enc === 'A128CBC-HS256' ? 'aes-128-cbc' : 'aes-256-cbc', encKey, iv);
+  return Buffer.concat([decipher.update(ct), decipher.final()]);
 }
 
 export function decryptJwe(compact, ephemeralPrivateKey) {
@@ -240,7 +269,7 @@ export function decryptJwe(compact, ephemeralPrivateKey) {
   if (parts.length !== 5) throw new Error('jwe_shape');
   const header = JSON.parse(unb64u(parts[0]).toString('utf8'));
   if (header.alg !== 'ECDH-ES') throw new Error('jwe_alg');
-  const keyBits = header.enc === 'A128GCM' ? 128 : header.enc === 'A256GCM' ? 256 : 0;
+  const keyBits = ENC_KEY_BITS[header.enc] ?? 0;
   if (!keyBits) throw new Error('jwe_enc');
   if (parts[1] !== '') throw new Error('jwe_direct_has_key');
   const epk = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: header.epk?.x, y: header.epk?.y }, format: 'jwk' });
@@ -248,10 +277,18 @@ export function decryptJwe(compact, ephemeralPrivateKey) {
   const cek = concatKdf(z, keyBits, header.enc,
     header.apu ? unb64u(header.apu) : Buffer.alloc(0),
     header.apv ? unb64u(header.apv) : Buffer.alloc(0));
-  const decipher = createDecipheriv(keyBits === 128 ? 'aes-128-gcm' : 'aes-256-gcm', cek, unb64u(parts[2]));
-  decipher.setAAD(Buffer.from(parts[0], 'ascii'));
-  decipher.setAuthTag(unb64u(parts[4]));
-  const plain = Buffer.concat([decipher.update(unb64u(parts[3])), decipher.final()]);
+  const iv = unb64u(parts[2]);
+  const ct = unb64u(parts[3]);
+  const tag = unb64u(parts[4]);
+  let plain;
+  if (header.enc.endsWith('GCM')) {
+    const decipher = createDecipheriv(keyBits === 128 ? 'aes-128-gcm' : 'aes-256-gcm', cek, iv);
+    decipher.setAAD(Buffer.from(parts[0], 'ascii'));
+    decipher.setAuthTag(tag);
+    plain = Buffer.concat([decipher.update(ct), decipher.final()]);
+  } else {
+    plain = decryptCbcHs(header.enc, cek, parts[0], iv, ct, tag);
+  }
   return JSON.parse(plain.toString('utf8'));
 }
 
@@ -569,7 +606,7 @@ export function createEudiSandboxVerifier(o) {
           // 3304q: exactly the key form of the guide's example (no `use`).
           jwks: { keys: [{ ...tx.ephemeralJwk, alg: 'ECDH-ES', kid: tx.kid }] },
           vp_formats_supported: { 'dc+sd-jwt': { 'sd-jwt_alg_values': ['ES256'], 'kb-jwt_alg_values': ['ES256'] } },
-          encrypted_response_enc_values_supported: ['A128GCM'],
+          encrypted_response_enc_values_supported: RESPONSE_ENC_VALUES,
         },
         // 3304q: the registration certificate tells the wallet who asks, why,
         // and that these five flags are what was registered.
