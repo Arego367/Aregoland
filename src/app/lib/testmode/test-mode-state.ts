@@ -43,6 +43,16 @@ export function heldRole(): string | null {
   return isTestMode() ? readLocal(ROLE_KEY) : null;
 }
 
+/**
+ * 3489fg (Aras): a test device's calls run silent — microphone muted, the other
+ * side not played. The scenarios check that a call connects, is taken or
+ * declined and ends, never that something is heard; a test phone's speaker
+ * fed back through the partner's microphone into a loud howl. Ringing stays.
+ */
+export function testCallsSilent(): boolean {
+  return heldRole() !== null;
+}
+
 export function rememberRole(role: string): void {
   writeLocal(ROLE_KEY, role);
   changed();

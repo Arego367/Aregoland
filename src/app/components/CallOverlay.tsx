@@ -22,6 +22,7 @@ import { hasTauriAndroidShell, nativeSetCallAudioMode } from '@/app/lib/native/b
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
+import { testCallsSilent } from '@/app/lib/testmode/test-mode-state';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -273,7 +274,8 @@ export default function CallOverlay({
   // WebView den Ton verschluckt (siehe Effekt + Render unten).
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isMuted, setIsMuted] = useState(false);
+  // 3489fg: a test device's call starts with its microphone muted.
+  const [isMuted, setIsMuted] = useState(() => testCallsSilent());
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   // 504o — Lautsprecher/Hörer. Start IMMER Hörer (false) = normales Telefonat;
@@ -395,6 +397,8 @@ export default function CallOverlay({
     const el = remoteVideoRef.current;
     if (!el) return;
     if (el.srcObject !== remoteStream) el.srcObject = remoteStream;
+    // 3489fg: on a test device the other side is not played (the call still runs).
+    el.muted = testCallsSilent();
     if (remoteStream) void el.play().catch(() => {});
     // 504m — „Bild liegt an"-Zustand frisch auswerten, sobald sich der Stream
     // ändert. Hat das Element schon Frame-Maße (videoWidth>0), gilt das Bild
