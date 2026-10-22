@@ -33,10 +33,12 @@
 // later show which node served it.
 //
 // REPORTS (3400r 2a): anyone, no account. A report goes to the FOUNDER — sealed
-// to each device in `report_to`, as `node_report_send` over the node line —
-// never to us. It is kept here 90 days so the founder's devices can ask again
+// to each device in `report_to`, as `node_report_send` over the node line. It
+// is kept here, readable, 90 days so the founder's devices can ask again
 // (`op: 'reports'`); no IP address is read or kept, the limit is per page and
-// hour, not per person.
+// hour, not per person. Whoever runs the node can read what lies here — for
+// most houses a member, for our own house „Aregoland" that is us (KZ, 3400br),
+// and the privacy statement says both (§4 S4P3, §7 S7Li3; 3400dt/3400du).
 
 import { createServer } from 'http';
 import { createServer as createTlsServer } from 'https';
