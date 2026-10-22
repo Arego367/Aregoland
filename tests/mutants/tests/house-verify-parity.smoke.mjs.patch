@@ -1,0 +1,11 @@
+--- a/daemon/house-records.js
++++ b/daemon/house-records.js
+@@ -304,7 +304,7 @@
+     if (!grant) return;
+     const cur = best.get(deviceId);
+     if (cur && !(typeof grant.granted_at === 'number' && grant.granted_at > cur.granted_at)) return;
+-    if (!grandfathered && await signedWithRetiredKey(lineage, grant)) return;
++    if (false && !grandfathered && await signedWithRetiredKey(lineage, grant)) return;
+     if (!(await verifyRoleGrant(grant, { spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered, founderOnlyRoles }))) return;
+     best.set(deviceId, grant);
+   };
