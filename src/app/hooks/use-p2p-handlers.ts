@@ -210,7 +210,7 @@ import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { isUnknownSender, loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
-import { groupRingAllowedFrom } from "@/app/lib/group-call-ring-gate";
+import { groupRingRefusal } from "@/app/lib/group-call-ring-gate";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -2816,23 +2816,29 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
     };
     manager.onGroupCallRing((roomId, msg) => {
+      // 3509ao: every way a ring ends here says so in the call diagnostics —
+      // the device run found a silent receiver twice, and only the reason
+      // tells which check it was. Short ids only, never a name.
+      const verworfen = (grund: string) => logCallDiag('Gruppen-Klingeln verworfen',
+        `grund=${grund} von=${shortId(String(msg.senderDeviceId ?? ''))} gruppe=${shortId(String(msg.groupId ?? ''))}`);
       const me = ownIdentityForRoom(roomId);
-      if (!me) return;
+      if (!me) return verworfen('keine-identitaet');
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return verworfen('absender-nicht-an-leitung');
       // 3509g: a co-member of a group that is really mine rings like a
       // contact — for THIS group's call only (a house guest ring never).
       const houseGuest = msg.houseGuest === true;
-      const asCoMember = !houseGuest && groupRingAllowedFrom(msg.groupId, peerId, me.deviceId);
-      if (!asCoMember && shouldDropIncomingFrom(peerId, me.deviceId)) return;
+      const coMemberRefusal = houseGuest ? 'haus-gast' : groupRingRefusal(msg.groupId, peerId, me.deviceId);
+      if (coMemberRefusal && shouldDropIncomingFrom(peerId, me.deviceId)) return verworfen(`kein-kontakt/${coMemberRefusal}`);
       // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
-      if (areChildCallsBlocked()) return;
+      if (areChildCallsBlocked()) return verworfen('anrufe-aus');
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
       const age = Date.now() - Date.parse(msg.ts);
-      if (!Number.isFinite(age) || Math.abs(age) > 45_000) return;
+      if (!Number.isFinite(age) || Math.abs(age) > 45_000) return verworfen(`zu-alt/${Number.isFinite(age) ? Math.round(age / 1000) : '?'}s`);
       // 2956: a house guest ring names a house call; a plain group ring a
       // `group:` room. Neither may claim the other's kind.
-      if (houseGuest === isGroupCallSpaceId(String(msg.callSpaceId ?? ''))) return;
+      if (houseGuest === isGroupCallSpaceId(String(msg.callSpaceId ?? ''))) return verworfen('falsche-sorte');
+      logCallDiag('Gruppen-Klingeln: Banner', `von=${shortId(peerId)} gruppe=${shortId(String(msg.groupId ?? ''))}${coMemberRefusal ? '' : ' als-mitglied'}`);
       const resolved = resolveSenderDisplayName(msg.senderDeviceId);
       const callerName = resolved !== msg.senderDeviceId ? resolved : i18n.t('call.unknownCaller');
       // 3509l: a muted group rings silent — the remedy against unwanted rings.

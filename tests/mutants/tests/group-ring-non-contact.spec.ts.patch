@@ -1,0 +1,10 @@
+--- a/src/app/lib/menschen-group-members.ts
++++ b/src/app/lib/menschen-group-members.ts
+@@ -418,7 +418,6 @@
+   // 3509g) was ever asked — and his call key, so even a call a contact started
+   // stayed without his picture and voice. Passing here decides nothing: the
+   // ring handler asks its own gate, a key is only read by a call I am in.
+-  "group_call_ring",
+   "group_call_cancel",
+   "group_call_key",
+ ]);

@@ -17,7 +17,11 @@ import type { P2PManager } from '@/app/lib/p2p-manager';
 let root: Root | null = null;
 
 /** Mounts the real handlers on `manager` and resolves once the circle callbacks stand. */
-export async function mountRealHandlers(manager: P2PManager): Promise<boolean> {
+export async function mountRealHandlers(
+  manager: P2PManager,
+  // 3509ao: a spy for the ring — what the handler would put on screen.
+  setIncomingCall: (v: unknown) => void = () => {},
+): Promise<boolean> {
   const noop = () => {};
   const ref = <T,>(current: T) => ({ current });
   const args = {
@@ -37,7 +41,7 @@ export async function mountRealHandlers(manager: P2PManager): Promise<boolean> {
     setToast: noop,
     setChatListVersion: noop,
     setContactsVersion: noop,
-    setIncomingCall: noop,
+    setIncomingCall,
     setTotalUnread: noop,
     updateContactStatus: noop,
     openChatRef: ref(null),

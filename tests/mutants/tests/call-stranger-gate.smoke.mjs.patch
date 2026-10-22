@@ -1,11 +1,11 @@
 --- a/src/app/lib/group-call-ring-gate.ts
 +++ b/src/app/lib/group-call-ring-gate.ts
-@@ -44,7 +44,7 @@
+@@ -48,7 +48,7 @@
    // 3509s: a contact brought me in — kept across an owner handover.
-   if (loadGroupMeta(groupId)?.arrival?.byContact === true) return true;
+   if (meta.arrival?.byContact === true) return null;
    const owners = members.filter((m) => m.role === "owner");
--  return owners.some((o) => own.has(o.deviceId) || !isUnknownSender(o.deviceId, myDeviceId));
-+  return owners.length > 0; // mutant 3509g: any founder counts
+-  if (owners.some((o) => own.has(o.deviceId) || !isUnknownSender(o.deviceId, myDeviceId))) return null;
++  if (owners.length > 0) return null; // mutant 3509g: any founder counts
+   return owners.length === 0 ? "kein-gruender-in-liste" : "gruender-kein-kontakt";
  }
  
- /**

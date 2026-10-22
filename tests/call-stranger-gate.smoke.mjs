@@ -464,13 +464,13 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const dispatch = pm.slice(dVon, pm.indexOf("signal.action === 'offer'", dVon));
   const gates = [...new Set([...dispatch.matchAll(/(\w+)\(peerId\b/g)].map((m) => m[1]))];
   warnPoint(gates.length > 0, `Gate des 1:1-Anrufs gefunden (${gates.join(', ') || '-'})`);
-  warnPoint(!/groupRingAllowedFrom/.test(dispatch), 'der 1:1-Anruf fragt die Gruppen-Ausnahme NICHT');
+  warnPoint(!/groupRing(AllowedFrom|Refusal)/.test(dispatch), 'der 1:1-Anruf fragt die Gruppen-Ausnahme NICHT');
   const iSet = ring.indexOf('setIncomingCall(');
   const iGate = Math.max(-1, ...gates.map((g) => ring.search(new RegExp(`\\b${g}\\(`))));
   warnPoint(iGate > 0 && iGate < iSet, 'das Gruppen-Klingeln fragt das Kontakt-Gate, bevor es klingelt');
-  const iGruppe = ring.search(/\bgroupRingAllowedFrom\(/);
+  const iGruppe = ring.search(/\bgroupRingRefusal\(/);
   warnPoint(iGruppe > 0 && iGruppe < iSet, 'und die Gruppen-Ausnahme an der genannten Gruppe');
-  warnPoint(/!houseGuest\s*&&\s*groupRingAllowedFrom\(/.test(ring), 'ein Haus-Gast-Klingeln bekommt die Gruppen-Ausnahme nicht');
+  warnPoint(/houseGuest\s*\?\s*'haus-gast'\s*:\s*groupRingRefusal\(/.test(ring), 'ein Haus-Gast-Klingeln bekommt die Gruppen-Ausnahme nicht');
   warnPoint(!/\bisMemberOfAnyGroup\(/.test(ring), 'und nicht mehr den selbst gefüllten Gruppen-Spiegel');
   warnPoint(/isChatMuted\(msg\.groupId\)/.test(ring), 'eine stummgeschaltete Gruppe klingelt still');
   // 3509d: der Anrufer: kein Gerät zum Anklingeln ist ein Grund, kein stilles „läuft".

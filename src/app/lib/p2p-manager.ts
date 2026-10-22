@@ -43,6 +43,7 @@ import type {
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
+import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { noteDeliveryReceipts, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
 import type { PeerPresence } from '@/app/lib/delivery-diag';
 import {
@@ -6671,6 +6672,10 @@ export class P2PManager {
         const { text, innerMsg: msg } = await this.decryptForConn(c, data);
 
         if (dropStranger) {
+          // 3509ao: a group call frame from someone who is no contact and in
+          // no group of mine vouched for — said in the call diagnostics, since
+          // the device run's silent receiver could have been exactly this.
+          if (msg.t === 'group_call_ring') logCallDiag('Gruppen-Klingeln verworfen', `grund=fremd-kein-mitglied von=${diagShortId(this.peerForRoom(c.roomId) ?? '')}`);
           this.acknowledgeDroppedStranger(c.roomId, text);
           return;
         }

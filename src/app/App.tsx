@@ -2947,6 +2947,9 @@ export default function App() {
     // returned `null` and the caller saw nothing at all.
     if (ziele.length === 0) { klingelFanout.close(); return i18n.t("groupCall.noTargets"); }
     const callSpaceId = generateGroupCallSpaceId();
+    // 3509ao: whom this ring goes to — the device run's receiver stayed silent,
+    // and a stale device id in my member list looks exactly like that.
+    logCallDiag('Gruppen-Klingeln startet', `ziele=${ziele.map((t) => shortId(t.deviceId)).join(',')} gruppe=${shortId(args.groupId ?? '')}`);
     const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
     const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType, self });
     if (abgelehnt) { klingelFanout.close(); return abgelehnt; }
@@ -3003,10 +3006,17 @@ export default function App() {
         // 3005e: my name only to a peer who may see my „Persönliche Daten".
         const klingel = { ...baseRing, senderName: ownNameTo(baseRing.senderName, [ziel.deviceId], me.deviceId) };
         void manager.sendGroupCallRing(ziel.room, { ...klingel, ts: new Date().toISOString() }).then((sent) => {
-          if (sent) { ringGiveUp.rang(); return; }
+          if (sent) {
+            logCallDiag('Gruppen-Klingeln gesendet', `an=${shortId(ziel.deviceId)} versuch=${attempts + 1}`);
+            ringGiveUp.rang();
+            return;
+          }
           attempts += 1;
           if (attempts < 10) setTimeout(tryRing, 3000);
-          else ringGiveUp.gaveUp(manager.getCallChannelSecurity(rid));
+          else {
+            logCallDiag('Gruppen-Klingeln nicht gesendet', `an=${shortId(ziel.deviceId)} leitung=${manager.getCallChannelSecurity(rid) ?? 'keine'}`);
+            ringGiveUp.gaveUp(manager.getCallChannelSecurity(rid));
+          }
         });
       };
       tryRing();

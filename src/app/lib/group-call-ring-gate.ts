@@ -30,30 +30,50 @@ import { isUnknownSender } from "@/app/lib/menschen-unknown";
 import { ownDeviceIds } from "@/app/lib/tasks";
 
 /**
- * The group is really mine on this side: it stands here, my membership has
- * not ended, I removed nothing — and I founded it or its founder is my contact.
+ * Why a group is NOT really mine on this side — `null` when it is: it stands
+ * here, my membership has not ended, I removed nothing — and I founded it, a
+ * contact brought me in, or its founder is my contact. The reason is for the
+ * call diagnostics only (3509ao), never shown to a caller.
  */
-export function groupCountsAsMine(groupId: string, myDeviceId: string): boolean {
-  if (!groupId || !myDeviceId || !isGroupId(groupId)) return false;
-  if (!loadGroupMeta(groupId) || groupRemovedByMe(groupId)) return false;
-  if (groupMembershipEnded(groupId, myDeviceId)) return false;
+export function groupNotMineReason(groupId: string, myDeviceId: string): string | null {
+  if (!groupId || !myDeviceId || !isGroupId(groupId)) return "keine-gruppen-kennung";
+  const meta = loadGroupMeta(groupId);
+  if (!meta) return "gruppe-nicht-hier";
+  if (groupRemovedByMe(groupId)) return "gruppe-entfernt";
+  if (groupMembershipEnded(groupId, myDeviceId)) return "mitgliedschaft-beendet";
   const own = ownDeviceIds();
   own.add(myDeviceId);
   const members = loadGroupMembers(groupId);
-  if (!members.some((m) => own.has(m.deviceId))) return false;
+  if (!members.some((m) => own.has(m.deviceId))) return "ich-nicht-in-liste";
   // 3509s: a contact brought me in — kept across an owner handover.
-  if (loadGroupMeta(groupId)?.arrival?.byContact === true) return true;
+  if (meta.arrival?.byContact === true) return null;
   const owners = members.filter((m) => m.role === "owner");
-  return owners.some((o) => own.has(o.deviceId) || !isUnknownSender(o.deviceId, myDeviceId));
+  if (owners.some((o) => own.has(o.deviceId) || !isUnknownSender(o.deviceId, myDeviceId))) return null;
+  return owners.length === 0 ? "kein-gruender-in-liste" : "gruender-kein-kontakt";
+}
+
+/** The group is really mine on this side (see {@link groupNotMineReason}). */
+export function groupCountsAsMine(groupId: string, myDeviceId: string): boolean {
+  return groupNotMineReason(groupId, myDeviceId) === null;
 }
 
 /**
- * A ring from `peerId` (the transport peer, already bound to the claimed
- * sender) naming `groupId` passes: never from a blocked person, only for a
- * group that is really mine, only from a member of exactly that group.
+ * Why a ring from `peerId` (the transport peer, already bound to the claimed
+ * sender) naming `groupId` does NOT pass — `null` when it does: never from a
+ * blocked person, only for a group that is really mine, only from a member of
+ * exactly that group.
  */
+export function groupRingRefusal(groupId: unknown, peerId: string, myDeviceId: string): string | null {
+  if (typeof groupId !== "string" || !groupId) return "ohne-gruppe";
+  if (!peerId) return "ohne-absender";
+  if (isBlocked(peerId)) return "blockiert";
+  const notMine = groupNotMineReason(groupId, myDeviceId);
+  if (notMine) return notMine;
+  const member = loadGroupMembers(groupId).some((m) => m.deviceId === peerId || isSenderAccountProven(m.deviceId, peerId));
+  return member ? null : "absender-nicht-in-liste";
+}
+
+/** A ring from `peerId` naming `groupId` passes (see {@link groupRingRefusal}). */
 export function groupRingAllowedFrom(groupId: unknown, peerId: string, myDeviceId: string): boolean {
-  if (typeof groupId !== "string" || !peerId || isBlocked(peerId)) return false;
-  if (!groupCountsAsMine(groupId, myDeviceId)) return false;
-  return loadGroupMembers(groupId).some((m) => m.deviceId === peerId || isSenderAccountProven(m.deviceId, peerId));
+  return groupRingRefusal(groupId, peerId, myDeviceId) === null;
 }
