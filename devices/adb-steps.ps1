@@ -118,16 +118,36 @@ function Screen-Size {
 # chat or the Hilfe screen can carry characters XML 1.0 refuses (a lone half
 # of an emoji), [xml] threw, and the screen came back EMPTY without a word
 # (3495w, the Galaxy). A dump that fails is retried and then said.
+# A WebView builds its accessibility tree only once something asks for it:
+# right after a launch the first dumps hold the WebView node with no text in
+# it (Galaxy, 3495af: "the dump holds no text" while the screenshot showed
+# the whole Hilfe screen; a later dump had everything). Such a dump is asked
+# again, up to ~15 s, before it counts as an empty screen.
 function Ui-Nodes {
 	$raw = ''
-	for ($try = 1; $try -le 3; $try++) {
+	$script:dumpTextless = $false
+	for ($try = 1; $try -le 10; $try++) {
 		$msg = (Adb shell uiautomator dump /sdcard/kz-ui.xml).Trim()
 		if ($msg -match 'dumped to') {
 			$raw = & $adb -s $script:dev exec-out cat /sdcard/kz-ui.xml 2>$null | Out-String
-			if ($raw.Contains('<node')) { break }
+			if ($raw.Contains('<node')) {
+				$hasText = $raw -match '\s(text|content-desc)="[^"]+"'
+				$webView = $raw.Contains('android.webkit.WebView')
+				if ($hasText -or -not $webView) { break }
+				$script:dumpTextless = $true
+				if ($try -ge 3 -and $try % 3 -eq 0) {
+					# A small nudge that changes nothing on screen: the tree is built
+					# for a window that is being looked at.
+					Adb shell input keyevent 0 | Out-Null
+				}
+				Start-Sleep -Milliseconds 1500
+				continue
+			}
 		}
+		if ($try -ge 3) { break }
 		Start-Sleep -Milliseconds 700
 	}
+	if ($raw -match '\s(text|content-desc)="[^"]+"') { $script:dumpTextless = $false }
 	# Not said from here: what a function writes is returned with its nodes.
 	if (-not $raw.Contains('<node')) { $script:dumpError = $msg; return @() }
 	$script:dumpError = $null
@@ -199,6 +219,7 @@ function Screen-Texts {
 		if ($seen -notcontains $v) { $seen += $v }
 	}
 	if ($seen.Count -eq 0 -and $script:dumpError) { return "(no screen dump: $($script:dumpError))" }
+	if ($seen.Count -eq 0 -and $script:dumpTextless) { return '(the dump holds the WebView but none of its texts, also after ~15 s of asking - its accessibility tree is not built)' }
 	if ($seen.Count -eq 0) { return '(the dump holds no text)' }
 	return ($seen | Select-Object -First 40) -join ' | '
 }
@@ -282,6 +303,9 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 					Follow-Front
 				}
 				if (Find-Node $rest $false) { $found = $true; break }
+				# A screen whose texts the dump does not carry is no reason to go
+				# back: that walked out of the app to the launcher (3495af).
+				if ($script:dumpTextless) { Fail "the app is in front, but its WebView gives the dump no text - nothing to find '$rest' by; pressing back would only leave the app" }
 				Adb shell input keyevent 4 | Out-Null
 				Start-Sleep -Seconds 1
 			}
