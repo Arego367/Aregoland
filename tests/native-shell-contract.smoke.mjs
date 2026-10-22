@@ -365,5 +365,12 @@ warnPoint(/func pageTookRing[\s\S]*?claimedRoom = room[\s\S]*?claimedAt = Date\(
   && /static let claimWindow: TimeInterval = 8\b/.test(voipSwift),
   'a ring push for a room the visible page already rings ends at once on the iPhone instead of opening CallKit over the app — 8 s, as Android (538q, 3489)');
 
+const worldSwift2 = read('native/ios/AregolandShell/ShellWorld.swift');
+const appSwift = read('native/ios/AregolandShell/AregolandShellApp.swift');
+warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = \(current == \.test\)/.test(worldSwift2)
+  && /static func save[\s\S]*?applyScreenStaysOn\(\)/.test(worldSwift2)
+  && /\.onAppear \{ ShellWorld\.applyScreenStaysOn\(\) \}/.test(appSwift),
+  'the iPhone in the test world turns its auto-lock off (and back on in the real world) — a locked test device suspends its page and falls silent (3489fw)');
+
 console.log(`native-shell-contract: ${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

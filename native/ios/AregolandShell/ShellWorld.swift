@@ -1,5 +1,8 @@
 import Foundation
 import WebKit
+#if os(iOS)
+import UIKit
+#endif
 
 /// The two worlds of one install (3461x; the Android twin is
 /// native/android/.../core/ShellWorld.kt, contract 0.91 `get_world`/`set_world`).
@@ -39,6 +42,18 @@ enum ShellWorld: String {
     static func save(_ world: ShellWorld) {
         UserDefaults.standard.set(world.rawValue, forKey: key)
         current = world
+        applyScreenStaysOn()
+    }
+
+    /// 3489fw: a test device stays awake. The test world's page asks for a screen
+    /// wake lock, but inside this WebView that does nothing — the iPhone locked
+    /// itself, iOS suspended the page, and the test device fell silent (the same
+    /// way as 3489a/d). In the test world the shell turns the auto-lock off
+    /// itself; back in the real world it is the person's setting again.
+    static func applyScreenStaysOn() {
+        #if os(iOS)
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = (current == .test) }
+        #endif
     }
 
     static let testScheme = "https"

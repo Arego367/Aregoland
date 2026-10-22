@@ -25,6 +25,7 @@ struct AregolandShellApp: App {
         WindowGroup {
             ShellWebView()
                 .ignoresSafeArea()
+                .onAppear { ShellWorld.applyScreenStaysOn() } // 3489fw: a test device stays awake
         }
     }
 }

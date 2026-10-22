@@ -77,3 +77,9 @@ A ring for a room the visible page already rings itself (`cancel_incoming_call_n
 claims it for 8 s, as Android's IncomingCallNotifier) is reported and ended at
 once — before, CallKit's call screen opened over the app and the page went
 hidden mid-call (3489).
+
+**Test devices stay awake (3489fw):** in the test world the shell sets
+`isIdleTimerDisabled` (`ShellWorld.applyScreenStaysOn`, at start and on every
+world switch) — the page's screen wake lock does nothing inside the WebView, the
+iPhone locked itself and iOS suspended the test run. The real world keeps the
+person's own auto-lock.
