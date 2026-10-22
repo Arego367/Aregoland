@@ -11,7 +11,9 @@
 //      author's key on the other server, no copy carried back; 3510fn
 //      forwarder/across_test.go: mute mirrored, a leave carried over, a
 //      kicked copy not made again, the forwarder ends when its own LiveKit
-//      goes) — only where
+//      goes; 3510fo forwarder/outage_test.go: the real program on SIGTERM —
+//      what the node sends when a linked server left — ends at once and the
+//      other server's authors leave this room at once) — only where
 //      Go and a LiveKit server binary are at hand (GO_BIN / LK_SERVER_BIN);
 //      the build server has neither, there it says so and the rest stands.
 //
@@ -68,12 +70,13 @@ const haveGo = spawnSync(go, ['version'], { stdio: 'ignore' }).status === 0;
 if (!haveGo || !lk || !existsSync(lk)) {
   console.log('  – not run here: no Go or no LiveKit server binary (GO_BIN / LK_SERVER_BIN)');
 } else {
-  const r = spawnSync(go, ['test', '-count=1', '-run', 'TestForwardSealedTrack|TestAcrossServers', '-v', '.'], {
+  const r = spawnSync(go, ['test', '-count=1', '-run', 'TestForwardSealedTrack|TestAcrossServers|TestEndsOnSignal', '-v', '.'], {
     cwd: join(dirname(fileURLToPath(import.meta.url)), 'forwarder'), env: { ...process.env, LK_SERVER_BIN: lk }, encoding: 'utf8', timeout: 300_000,
   });
   const said = (r.stdout ?? '') + (r.stderr ?? '');
   check(r.status === 0 && /--- PASS: TestForwardSealedTrack/.test(said), 'sealed payload byte for byte, opened with the author\'s key, no copy carried back');
   check(r.status === 0 && /--- PASS: TestAcrossServers/.test(said), 'mute mirrored, leave carried over, a kicked copy not made again, ends when its LiveKit goes');
+  check(r.status === 0 && /--- PASS: TestEndsOnSignal/.test(said), 'the program on SIGTERM: ends at once, the other server\'s authors leave at once');
   if (r.status !== 0) console.error(said.split('\n').filter((l) => /forward_test|FAIL|---/.test(l)).join('\n'));
 }
 

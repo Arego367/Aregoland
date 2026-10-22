@@ -13,6 +13,9 @@
 //      asker alone; a server without a link gets none
 //   4. the second server goes: its participant is told to move, the first
 //      server hears the link is gone
+//   5. (3510fo) the moved participant's next token is for the remaining
+//      server; the second server comes back: the next participant over
+//      capacity goes to it, and the two are linked again
 //   3b. (3510fn) mute and kick by the moderator reach BOTH servers of the
 //      split call — the participant sits on one, its forwarded copy on the
 //      other; no server of another house gets them
@@ -295,6 +298,21 @@ async function run() {
       assertTrue(moved?.sfuUrl === S1.url, `c soll umziehen (auf Server 1), war ${JSON.stringify(moved)}`);
       assertTrue(!members[0].log.some((m) => m.type === 'space_call_sfu_moved'), 'a (auf Server 1) bleibt, wo es ist');
       assertTrue(d1.frames.some((f) => f.type === 'node_call_unlink' && f.peer_node_id === n2.node.id), 'Server 1 hört, dass der Link weg ist');
+    });
+    await check('5. the moved one lands on the remaining server; the second comes back and is linked again', async () => {
+      const c = members[2];
+      const tc = await tokenOf(c, 'rc-moved');
+      assertTrue(tc?.url === S1.url, `c nach dem Umzug auf Server 1 erwartet, war ${tc?.url}`);
+      const linksBefore = d1.frames.filter((f) => f.type === 'node_call_link').length;
+      const back = await startFakeSfuDaemon(n2.identity, n2.node, S2);
+      daemons.push(back);
+      await sleep(150);
+      const e = await join(NET);
+      const te = await tokenOf(e, 're');
+      assertTrue(te?.url === S2.url, `e (über der Grenze) auf Server 2 erwartet, war ${te?.url}`);
+      await sleep(100);
+      assertTrue(d1.frames.filter((f) => f.type === 'node_call_link').length === linksBefore + 1, 'Server 1 wieder mit Server 2 verbunden');
+      assertTrue(back.frames.some((f) => f.type === 'node_call_link' && f.peer?.node_id === n1.node.id), 'Server 2 kennt Server 1 wieder');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));
