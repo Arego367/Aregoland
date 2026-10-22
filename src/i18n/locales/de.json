@@ -4639,7 +4639,6 @@
     "screenShareStop": "Teilen beenden",
     "screenShareActive": "Bildschirm wird geteilt",
     "screenShareRemote": "{{name}} teilt den Bildschirm",
-    "screenShareNotSupported": "Bildschirm teilen wird von diesem Browser nicht unterstützt",
     "addParticipant": "Teilnehmer hinzufügen",
     "searchContacts": "Kontakte suchen...",
     "noContactsFound": "Keine Kontakte gefunden.",

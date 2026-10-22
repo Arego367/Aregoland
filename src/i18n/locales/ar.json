@@ -2160,7 +2160,6 @@
     "screenShareStop": "إنهاء المشاركة",
     "screenShareActive": "تتم مشاركة الشاشة",
     "screenShareRemote": "«{{name}}» يشارك الشاشة",
-    "screenShareNotSupported": "هذا المتصفح لا يدعم مشاركة الشاشة",
     "addParticipant": "إضافة مشارك",
     "searchContacts": "بحث جهات الاتصال...",
     "noContactsFound": "لم يتم العثور على جهات اتصال.",

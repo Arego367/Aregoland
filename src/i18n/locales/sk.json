@@ -2157,7 +2157,6 @@
     "screenShareStop": "Ukončiť zdieľanie",
     "screenShareActive": "Obrazovka sa zdieľa",
     "screenShareRemote": "{{name}} zdieľa obrazovku",
-    "screenShareNotSupported": "Tento prehliadač nepodporuje zdieľanie obrazovky",
     "addParticipant": "Pridať účastníka",
     "searchContacts": "Hľadať kontakty...",
     "noContactsFound": "Žiadne kontakty nenájdené.",

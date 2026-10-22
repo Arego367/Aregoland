@@ -2157,7 +2157,6 @@
     "screenShareStop": "Zaustavi dijeljenje",
     "screenShareActive": "Zaslon se dijeli",
     "screenShareRemote": "{{name}} dijeli zaslon",
-    "screenShareNotSupported": "Dijeljenje zaslona nije podržano u ovom pregledniku",
     "addParticipant": "Dodaj sudionika",
     "searchContacts": "Pretraži kontakte...",
     "noContactsFound": "Kontakti nisu pronađeni.",

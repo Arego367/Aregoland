@@ -2160,7 +2160,6 @@
     "screenShareStop": "Lopeta jakaminen",
     "screenShareActive": "Näyttöä jaetaan",
     "screenShareRemote": "{{name}} jakaa näyttöä",
-    "screenShareNotSupported": "Tämä selain ei tue näytön jakamista",
     "addParticipant": "Lisää osallistuja",
     "searchContacts": "Hae yhteystietoja...",
     "noContactsFound": "Yhteystietoja ei löytynyt.",

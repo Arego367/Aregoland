@@ -2157,7 +2157,6 @@
     "screenShareStop": "Delen stoppen",
     "screenShareActive": "Scherm wordt gedeeld",
     "screenShareRemote": "{{name}} deelt het scherm",
-    "screenShareNotSupported": "Scherm delen wordt niet ondersteund door deze browser",
     "addParticipant": "Deelnemer toevoegen",
     "searchContacts": "Contacten zoeken...",
     "noContactsFound": "Geen contacten gevonden.",

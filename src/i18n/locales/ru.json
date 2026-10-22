@@ -2159,7 +2159,6 @@
     "screenShareStop": "Остановить демонстрацию",
     "screenShareActive": "Идёт демонстрация экрана",
     "screenShareRemote": "{{name}} демонстрирует экран",
-    "screenShareNotSupported": "Этот браузер не поддерживает демонстрацию экрана",
     "addParticipant": "Добавить участника",
     "searchContacts": "Поиск контактов...",
     "noContactsFound": "Контакты не найдены.",

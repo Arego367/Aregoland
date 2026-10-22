@@ -2157,7 +2157,6 @@
     "screenShareStop": "Avsluta delning",
     "screenShareActive": "Skärmen delas",
     "screenShareRemote": "{{name}} delar skärmen",
-    "screenShareNotSupported": "Skärmdelning stöds inte av den här webbläsaren",
     "addParticipant": "Lägg till deltagare",
     "searchContacts": "Sök kontakter...",
     "noContactsFound": "Inga kontakter hittades.",

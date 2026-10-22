@@ -2159,7 +2159,6 @@
     "screenShareStop": "Baigti bendrinimą",
     "screenShareActive": "Ekranas bendrinamas",
     "screenShareRemote": "{{name}} bendrina ekraną",
-    "screenShareNotSupported": "Ši naršyklė nepalaiko ekrano bendrinimo",
     "addParticipant": "Pridėti dalyvį",
     "searchContacts": "Ieškoti kontaktų...",
     "noContactsFound": "Kontaktų nerasta.",

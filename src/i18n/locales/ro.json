@@ -2664,7 +2664,6 @@
     "screenShareStop": "Oprește partajarea",
     "screenShareActive": "Ecranul este partajat",
     "screenShareRemote": "{{name}} partajează ecranul",
-    "screenShareNotSupported": "Partajarea ecranului nu este acceptată de acest browser",
     "addParticipant": "Adaugă participant",
     "searchContacts": "Căutați contacte...",
     "noContactsFound": "Nu s-au găsit contacte.",

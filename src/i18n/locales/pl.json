@@ -2157,7 +2157,6 @@
     "screenShareStop": "Zakończ udostępnianie",
     "screenShareActive": "Ekran jest udostępniany",
     "screenShareRemote": "{{name}} udostępnia ekran",
-    "screenShareNotSupported": "Ta przeglądarka nie obsługuje udostępniania ekranu",
     "addParticipant": "Dodaj uczestnika",
     "searchContacts": "Szukaj kontaktów...",
     "noContactsFound": "Nie znaleziono kontaktów.",

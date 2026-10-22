@@ -2160,7 +2160,6 @@
     "screenShareStop": "Megosztás befejezése",
     "screenShareActive": "A képernyőd megosztás alatt áll",
     "screenShareRemote": "{{name}} megosztja a képernyőjét",
-    "screenShareNotSupported": "Ez a böngésző nem támogatja a képernyőmegosztást",
     "addParticipant": "Résztvevő hozzáadása",
     "searchContacts": "Névjegyek keresése...",
     "noContactsFound": "Nem találhatók névjegyek.",

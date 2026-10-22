@@ -2160,7 +2160,6 @@
     "screenShareStop": "Terminar a partilha",
     "screenShareActive": "Ecrã em partilha",
     "screenShareRemote": "{{name}} está a partilhar o ecrã",
-    "screenShareNotSupported": "A partilha de ecrã não é suportada por este navegador",
     "addParticipant": "Adicionar participante",
     "searchContacts": "Pesquisar contactos...",
     "noContactsFound": "Nenhum contacto encontrado.",

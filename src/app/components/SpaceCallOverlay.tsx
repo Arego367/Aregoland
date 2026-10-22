@@ -743,29 +743,20 @@ export default function SpaceCallOverlay({
                 />
               )}
 
-              {/* Screen Share — FSK >= 16 Gate + Browser-Detection.
+              {/* Screen Share — FSK >= 16 Gate + Geräte-Erkennung.
                   Teilen läuft ist KEIN Warn-Zustand → heller An-Zustand statt
-                  Akzent-Blau (0.1.27); `MonitorOff` trägt ihn mit. Gesperrt
-                  bleibt der Knopf auf der Medien-Fläche und wird nur
-                  abgeblendet — eine Theme-Fläche gehört nicht aufs Videobild. */}
-              {/* 1057m: Unter FSK 16 gibt es den Knopf GAR NICHT — vorher stand
-                  er abgeblendet da und hieß „Bildschirm teilen ab FSK 16". Das ist
-                  der gesperrte Knopf MIT Alters-Begründung, den Katalog-Regel 1
-                  ausschließt, und mitten im Anruf ist er besonders sichtbar.
-
-                  „Gerät kann es nicht" (`screenShareSupported`) bleibt dagegen ein
-                  abgeblendeter Knopf mit Erklärung: das ist keine Altersgrenze,
-                  sondern eine Eigenschaft des Geräts — dort hilft der Hinweis. */}
-              {canScreenShare && (
+                  Akzent-Blau (0.1.27); `MonitorOff` trägt ihn mit. */}
+              {/* 1057m: Unter FSK 16 gibt es den Knopf GAR NICHT — der gesperrte
+                  Knopf MIT Alters-Begründung ist nach Katalog-Regel 1 ausgeschlossen.
+                  3548b: Ebenso ohne `getDisplayMedia` (Android-/iOS-Hülle, Handy-
+                  Browser): kein abgeblendeter Knopf und kein Hinweis „nicht
+                  unterstützt" — was das Gerät nicht kann, steht nicht da (Aras).
+                  Erkannt wird die Fähigkeit selbst, kein User-Agent. */}
+              {canScreenShare && screenShareSupported && (
                 <CallControlButton
                   onClick={onToggleScreenShare}
-                  disabled={!screenShareSupported}
                   state={isScreenSharing ? 'on' : 'off'}
-                  label={
-                    !screenShareSupported ? t('call.screenShareNotSupported') :
-                    isScreenSharing ? t('call.screenShareStop') : t('call.screenShare')
-                  }
-                  title={!screenShareSupported ? t('call.screenShareNotSupported') : undefined}
+                  label={isScreenSharing ? t('call.screenShareStop') : t('call.screenShare')}
                   icon={isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
                 />
               )}
@@ -815,15 +806,9 @@ export default function SpaceCallOverlay({
                 icon={<PhoneOff size={24} aria-hidden="true" />}
               />
             </div>
-            {/* Hinweis wenn Screen Share nicht verfuegbar */}
-            {!screenShareSupported && (
-              <p className="text-center text-xs text-warning mt-2">{t('call.screenShareNotSupported')}</p>
-            )}
-            {/* 1057m: Der zweite Satz „Bildschirm teilen ab FSK 16" ist weg —
-                der Knopf darüber wird unter der Stufe gar nicht mehr gerendert,
-                und eine Alters-Begründung gehört in keinen Nutzer-Text. Der
-                „Gerät kann es nicht"-Hinweis darüber bleibt: den kann der Mensch
-                auflösen (anderes Gerät), da hilft er. */}
+            {/* 1057m/3548b: Unter der Leiste steht kein Satz zum Bildschirm-Teilen —
+                weder eine Altersgrenze noch „nicht unterstützt"; der Knopf fehlt
+                dort einfach. */}
           </motion.div>
         )}
       </AnimatePresence>

@@ -2157,7 +2157,6 @@
     "screenShareStop": "Спиране на споделянето",
     "screenShareActive": "Екранът се споделя",
     "screenShareRemote": "{{name}} споделя екрана",
-    "screenShareNotSupported": "Споделянето на екран не се поддържа от този браузър",
     "addParticipant": "Добави участник",
     "searchContacts": "Търсене на контакти...",
     "noContactsFound": "Няма намерени контакти.",

@@ -2159,7 +2159,6 @@
     "screenShareStop": "Завершити поширення",
     "screenShareActive": "Екран поширюється",
     "screenShareRemote": "{{name}} ділиться екраном",
-    "screenShareNotSupported": "Цей браузер не підтримує поширення екрана",
     "addParticipant": "Додати учасника",
     "searchContacts": "Пошук контактів...",
     "noContactsFound": "Контактів не знайдено.",

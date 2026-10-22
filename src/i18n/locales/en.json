@@ -2312,7 +2312,6 @@
     "screenShareStop": "Stop sharing",
     "screenShareActive": "Your screen is being shared",
     "screenShareRemote": "{{name}} is sharing their screen",
-    "screenShareNotSupported": "This browser doesn't support screen sharing",
     "addParticipant": "Add participant",
     "searchContacts": "Search contacts...",
     "noContactsFound": "No contacts found.",

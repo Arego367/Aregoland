@@ -2159,7 +2159,6 @@
     "screenShareStop": "Beigt kopīgošanu",
     "screenShareActive": "Ekrāns tiek kopīgots",
     "screenShareRemote": "{{name}} kopīgo ekrānu",
-    "screenShareNotSupported": "Šis pārlūks neatbalsta ekrāna kopīgošanu",
     "addParticipant": "Pievienot dalībnieku",
     "searchContacts": "Meklēt kontaktus...",
     "noContactsFound": "Kontakti nav atrasti.",
