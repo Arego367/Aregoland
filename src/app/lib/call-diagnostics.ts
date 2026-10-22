@@ -308,8 +308,10 @@ export function initCallDiagnostics(): void {
     shortId((e as CustomEvent<{ room?: string }>).detail?.room);
 
   window.addEventListener("aregolandnative:push-wakeup", (e) => {
-    const detail = (e as CustomEvent<{ _t?: string; room?: string }>).detail;
-    logCallDiag("native:push-wakeup", `type=${detail?._t ?? "?"} room=${shortId(detail?.room)}`);
+    const detail = (e as CustomEvent<{ _t?: string; room?: string; replayed?: boolean }>).detail;
+    // 3536h: a copy the shell handed in again from its store says so — the
+    // report counted them as fresh wakes (#106: 14 instead of 7).
+    logCallDiag("native:push-wakeup", `type=${detail?._t ?? "?"} room=${shortId(detail?.room)}${detail?.replayed ? " nachgereicht" : ""}`);
   }, opts);
   window.addEventListener("aregolandnative:call-incoming", (e) => {
     logCallDiag("native:call-incoming", `room=${roomOf(e)}`);

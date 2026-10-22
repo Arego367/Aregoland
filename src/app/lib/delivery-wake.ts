@@ -147,6 +147,12 @@ function candidateRooms(myDeviceId: string): string[] {
 // mehrfach nach (der erste Abruf läuft vor dem Mount der Hörer, siehe
 // PendingWakeStore) — diese Liste macht die Mehrfach-Zustellung folgenlos.
 const handledWakeNonces = new Set<string>();
+// 3536h: the copies come in two bursts half a second apart (#106: n=7 twice,
+// 16:30:20 and 16:30:21). The set above is filled only once a copy RESOLVED; on
+// a slow start the second burst arrived while the first was still resolving and
+// resolved every wake again. A copy whose nonce is being resolved waits for that
+// one and then counts as handled — its room comes back once, not twice.
+const resolvingWakeNonces = new Map<string, Promise<string>>();
 
 /**
  * Den Paar-Raum eines Weckrufs bestimmen: entweder er steht im Klartext da
@@ -164,9 +170,23 @@ export async function resolveWakeupRoom(routing: WakeupRouting | undefined): Pro
   if (!me?.deviceId) return '';
   const nonce = routing.rn;
   if (nonce && handledWakeNonces.has(nonce)) return '';
+  const running = nonce ? resolvingWakeNonces.get(nonce) : undefined;
+  if (running) {
+    // Resolved → the first copy handles it. Failed → this copy tries anew.
+    return (await running) ? '' : resolveWakeupRoom(routing);
+  }
+  if (!nonce) return resolveOnce(routing, me.deviceId);
+  // Dropped before any waiter goes on, so a waiter after a failure starts fresh.
+  const run = resolveOnce(routing, me.deviceId).finally(() => resolvingWakeNonces.delete(nonce));
+  resolvingWakeNonces.set(nonce, run);
+  return run;
+}
+
+async function resolveOnce(routing: WakeupRouting, myDeviceId: string): Promise<string> {
+  const nonce = routing.rn;
   let room = '';
   try {
-    const candidates = candidateRooms(me.deviceId);
+    const candidates = candidateRooms(myDeviceId);
     if (routing.room) {
       room = candidates.includes(routing.room) ? routing.room : '';
     } else if (routing.rn && routing.rt) {

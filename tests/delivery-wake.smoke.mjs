@@ -201,6 +201,11 @@ const {
   const { rn, rt } = await blindCallRoom(ROOM);
   ok(await resolveWakeupRoom({ kind: 'message', rn, rt }) === ROOM, 'erste Zustellung greift');
   ok(await resolveWakeupRoom({ kind: 'message', rn, rt }) === '', 'zweite Zustellung desselben Rufs ist folgenlos');
+  // 3536h (#106): the second burst arrives while the first copy still resolves.
+  const second = await blindCallRoom(ROOM);
+  const copies = await Promise.all([1, 2, 3].map(() => resolveWakeupRoom({ kind: 'message', rn: second.rn, rt: second.rt })));
+  ok(copies.filter((r) => r === ROOM).length === 1 && copies.filter((r) => r === '').length === 2,
+    `gleichzeitige Kopien desselben Rufs: genau eine greift (${JSON.stringify(copies)})`);
 }
 
 // ── 6. Der Rück-Weckruf geht an den richtigen Gegenüber ──────────────────────
@@ -740,6 +745,7 @@ const kotlinCode = (text) => {
     verifyPushRequest: async () => true,
     pushWakeupRateLimit: new Map(),
     pushTestWakeupRateLimit: new Map(),
+    pushSilentWakeupRateLimit: new Map(), // 3536c
     pushWakeupIpRateLimit: new Map(),
     wakeupAudibleByTarget: new Map(),
     callerIp: () => '127.0.0.1',
