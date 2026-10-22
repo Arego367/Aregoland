@@ -1,0 +1,29 @@
+# 3526 (card 3 P24): the weather's GPS place is named by the phone's own place
+# lookup; offline it stays „Mein Standort". Needs the Android app >= 0.0.68 and
+# the phone unlocked (no PIN keypad). Location permission and location are set
+# by the run; the network goes off only between `net off` and `net on` and
+# comes back by itself (end, failure, or the phone's 240 s timer).
+#   adb-steps devices/steps/3526-gps-place-name.txt a=RZGL618P50X
+on {a}
+grant location
+launch
+reach Menschen|People
+tap~ Wetter|Open weather
+# empty state: the GPS button stands on the page; with places: the „+" tile
+tap? Hinzufügen|Add
+tap Aktueller Standort (GPS)|Current location (GPS)
+# online: the town replaces „Mein Standort" within the lookup's 8 s
+gone Mein Standort|My location 25
+shot online-town
+screen
+# remove the GPS place (it stands first in the tab list) and add it offline
+tap Standort entfernen|Remove location
+net off 240
+tap? Hinzufügen|Add
+tap Aktueller Standort (GPS)|Current location (GPS)
+wait Mein Standort|My location 25
+sleep 12
+wait Mein Standort|My location 3
+shot offline-default
+screen
+net on

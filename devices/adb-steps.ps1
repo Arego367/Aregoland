@@ -58,6 +58,16 @@
 #   expect-some <s>        a message notice appears within <s> seconds (prints it)
 #   expect-gone <s>        every message notice is gone within <s> seconds
 #   open-notice            pull the shade down and tap the app's message notice
+#   net off [s] | net on   Wi-Fi and mobile data off / back as they were (3526m).
+#                          Comes back by itself: at `net on`, at the end of the
+#                          run, on a failure, and after [s] seconds (default 300,
+#                          at most 900) through a timer on the phone, should the
+#                          job die. Refused on a device reached over Wi-Fi adb
+#                          (ip:port) - it would cut its own line
+#   grant <permission>     pm grant the app a runtime permission; `grant location`
+#                          = ACCESS_COARSE_LOCATION (all the app asks for) and
+#                          location switched on; what it switched on goes back
+#                          off at the end of the run
 #   logcat-start           clear the device log
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
@@ -369,12 +379,35 @@ function Shade {
 function Msg-Notices { return @(Shade | Where-Object { $MSG_IDS -contains $_.id }) }
 function Show-Notices($list) { if ($list.Count -eq 0) { return '(none)' } return (($list | ForEach-Object { "id=$($_.id) '$($_.title)' $($_.text)" }) -join '; ') }
 
+# What `net off` / `grant location` changed, per device - put back by Restore-All.
+$script:netBack = @{}
+$script:locationBack = @{}
+
+function Net-On([string]$serial) {
+	$was = $script:netBack[$serial]
+	if (-not $was) { return }
+	if ($was.wifi) { & $adb -s $serial shell svc wifi enable 2>&1 | Out-Null }
+	if ($was.data) { & $adb -s $serial shell svc data enable 2>&1 | Out-Null }
+	$script:netBack.Remove($serial)
+	Say "  network back on $serial (wifi=$($was.wifi), data=$($was.data))"
+}
+
+function Restore-All {
+	foreach ($serial in @($script:netBack.Keys)) { Net-On $serial }
+	foreach ($serial in @($script:locationBack.Keys)) {
+		& $adb -s $serial shell cmd location set-location-enabled false 2>&1 | Out-Null
+		Say "  location back off on $serial"
+	}
+	$script:locationBack = @{}
+}
+
 function Fail([string]$why) {
 	Say "FAILED: $why"
 	if ($script:dev) {
 		Say "  on screen ($($script:dev)): $(Screen-Texts)"
 		Shot 'failed'
 	}
+	Restore-All
 	exit 1
 }
 
@@ -744,6 +777,41 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Adb shell input tap $node.x $node.y | Out-Null
 			Start-Sleep -Seconds 5
 		}
+		'net' {
+			Need-Dev
+			if ($rest -match '^on$') { Net-On $script:dev; Start-Sleep -Seconds 5; break }
+			if ($rest -notmatch '^off(\s+(\d+))?$') { Fail 'net wants: net off [seconds] | net on' }
+			if ($script:dev -match ':') { Fail "$($script:dev) is reached over Wi-Fi adb - switching its network off would cut the line" }
+			$secs = 300; if ($Matches[2]) { $secs = [Math]::Min(900, [int]$Matches[2]) }
+			if (-not $script:netBack.ContainsKey($script:dev)) {
+				$wifi = (Adb shell settings get global wifi_on).Trim() -ne '0'
+				$data = (Adb shell settings get global mobile_data).Trim() -eq '1'
+				$script:netBack[$script:dev] = @{ wifi = $wifi; data = $data }
+				# The phone's own timer: a job that dies leaves no phone offline.
+				$back = @(); if ($wifi) { $back += 'svc wifi enable' }; if ($data) { $back += 'svc data enable' }
+				if ($back.Count) { Adb shell "nohup sh -c 'sleep $secs; $($back -join '; ')' >/dev/null 2>&1 &" | Out-Null }
+			}
+			Adb shell svc wifi disable | Out-Null
+			Adb shell svc data disable | Out-Null
+			Start-Sleep -Seconds 3
+			Say "  network off on $($script:dev) (back by itself after $secs s at the latest)"
+		}
+		'grant' {
+			Need-Dev
+			if (-not $rest) { Fail 'grant wants a permission (e.g. grant location)' }
+			$perm = $rest
+			if ($rest -eq 'location') {
+				$perm = 'android.permission.ACCESS_COARSE_LOCATION'
+				if ((Adb shell cmd location is-location-enabled).Trim() -ne 'true') {
+					Adb shell cmd location set-location-enabled true | Out-Null
+					$script:locationBack[$script:dev] = $true
+					Say '  location switched on (goes back off at the end)'
+				}
+			} elseif ($perm -notmatch '\.') { $perm = "android.permission.$perm" }
+			$out = (Adb shell pm grant $script:pkg $perm).Trim()
+			if ($out) { Fail "pm grant $($script:pkg) ${perm}: $out" }
+			Say "  granted $perm to $($script:pkg)"
+		}
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null }
 		'logcat-dump' {
 			Need-Dev
@@ -757,5 +825,6 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		default { Fail "line ${nr}: unknown step '$cmd'" }
 	}
 }
+Restore-All
 Say 'all steps done'
 exit 0
