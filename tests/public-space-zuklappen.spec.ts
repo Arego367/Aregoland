@@ -192,9 +192,13 @@ test.describe('Handy', () => {
 test.describe('breites Fenster', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  // Seit 3568 (card 0.1.102 piece 9) ist „Bereiche“ ein Kasten im Raster der
+  // ersten Seite: die Kacheln füllen DIESEN Kasten, so viele je Reihe, wie in
+  // ihm Platz ist (große Kacheln mindestens 150 px, 8 px Abstand).
   test('so viele Kacheln je Reihe, wie Platz ist', async ({ page }) => {
     await oeffne(page);
+    const kasten = (await page.locator('section[aria-label="Bereiche"]').boundingBox())!;
     const tops = await page.locator('[data-kachel]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(tops.filter((t) => t === tops[0]).length).toBeGreaterThanOrEqual(5);
+    expect(tops.filter((t) => t === tops[0]).length).toBe(Math.floor((kasten.width + 8) / 158));
   });
 });

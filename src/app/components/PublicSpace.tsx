@@ -276,7 +276,7 @@ function ZurApp({ programme }: { programme: Download[] }) {
 
   return (
     <>
-      <section className="bg-surface border border-line rounded-2xl p-4">
+      <section className="min-w-0 bg-surface border border-line rounded-2xl p-4">
         <h2 className="text-lg font-bold text-fg mb-1">So fängst du an</h2>
         <p className="text-sm text-fg-muted mb-3">Aregoland läuft im Browser. Ohne Installation, ohne Namen.</p>
         {appKnopf(knopfRef)}
@@ -339,14 +339,14 @@ function ZurApp({ programme }: { programme: Download[] }) {
 }
 
 /** Der Link „App öffnen“ im Aussehen des Knopfs (0.1.7) — in der Karte und in der Leiste derselbe. */
-function AppKnopf({ knopfRef }: { knopfRef?: React.Ref<HTMLAnchorElement> }) {
+function AppKnopf({ knopfRef, inLeiste = false }: { knopfRef?: React.Ref<HTMLAnchorElement>; inLeiste?: boolean }) {
   return (
     <a
       ref={knopfRef}
       // Wohin „App öffnen“ führt: fest, für jedes Haus (der Baustein `app` hat
       // keine Felder) — nur auf dem Dev-Host die Dev-App daneben (3405j).
       href={aregolandAppAddress()}
-      className={buttonClasses({ variant: "primary", size: "lg", block: true, className: "gap-2 rounded-full min-h-[52px] text-base" })}
+      className={buttonClasses({ variant: "primary", size: "lg", block: true, className: `gap-2 rounded-full min-h-[52px] text-base${inLeiste ? " md:max-w-[420px]" : ""}` })}
     >
       <SquareArrowRight size={18} aria-hidden="true" />
       App öffnen
@@ -384,8 +384,10 @@ function AppLeiste({ sichtbar }: { sichtbar: boolean }) {
       data-app-leiste={sichtbar ? "an" : "aus"}
       className={`fixed inset-x-0 bottom-0 z-20 m-0 transition-transform duration-200 motion-reduce:transition-none ${sichtbar ? "translate-y-0" : "translate-y-[110%]"}`}
     >
-      <div className="mx-auto max-w-[960px] px-3.5 pt-2.5 pb-3.5 bg-gradient-to-t from-background from-70% to-transparent">
-        <AppKnopf />
+      {/* 3568 (card 0.1.102 piece 9): so breit wie die erste Seite; der Knopf
+          darin ab 768 px höchstens 420 px, in der Mitte. */}
+      <div className="mx-auto w-full max-w-[1600px] flex justify-center px-3.5 pt-2.5 pb-3.5 bg-gradient-to-t from-background from-70% to-transparent">
+        <AppKnopf inLeiste />
       </div>
     </div>
   );
@@ -833,7 +835,7 @@ function Fusszeile({
   hatDatenschutz: boolean;
 }) {
   return (
-    <div className="mt-8 border-t border-line px-4 py-5">
+    <div className="mt-8 border-t border-line px-4 lg:px-8 py-5">
       <div className="flex items-center gap-3 flex-wrap">
         <p className="text-[11px] text-fg-muted">© {hausName}</p>
         {/* Ein Verweis steht nur da, wenn er trägt. Ein Link auf einen
@@ -942,7 +944,7 @@ function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
   const wahl = (an: boolean, seite: "s" | "e") =>
     `relative min-h-9 px-3 text-xs ${seite === "s" ? "rounded-s-full" : "rounded-e-full"} before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent font-semibold" : "text-fg-muted"}`;
   return (
-    <section aria-label="Bereiche">
+    <section aria-label="Bereiche" className="min-w-0">
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-fg-muted">Bereiche</p>
         <div role="group" aria-label="Größe der Kacheln" className="inline-flex border border-line-strong rounded-full">
@@ -1535,7 +1537,9 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
     // ihre gemessene Höhe plus 16 px —, damit sie nie die Rechts-Verweise der
     // Fußzeile verdeckt (card 0.1.102).
     <div className="min-h-screen bg-background text-fg font-sans" style={zeigeApp ? LEISTEN_PLATZ : undefined}>
-      <div className="mx-auto max-w-[960px]">
+      {/* 3568 (card 0.1.102 piece 9): die erste Seite nutzt die Breite bis
+          1600 px; ein Fenster und „Inhalt melden“ bleiben bei 960. */}
+      <div className="mx-auto w-full max-w-[1600px]">
 
         {/* ── Kopf ────────────────────────────────────────────────── */}
         {/* Banner = Medien-Fläche (0.1.27): Grund ist die Akzent-Rolle, die
@@ -1574,29 +1578,39 @@ export default function PublicSpace({ slug, vonWurzel = false, schreibUns }: {
           </div>
         </div>
 
-        <div className="px-4 py-6 space-y-8">
+        <div className="px-4 py-6 lg:px-8 lg:py-8 space-y-8">
 
           {/* Die Beschreibung des Hauses (3312o): gespeichert war sie immer, auf
               der Seite stand sie nie. Erster Absatz unter dem Banner, nie IM
               Banner — dort würde sie gekappt (Aras, 3312k). Leer: nichts. */}
           {space.description?.trim() && (
-            <p className="text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</p>
+            <p className="max-w-[72ch] text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</p>
           )}
 
-          {zeigeApp && <ZurApp programme={programme} />}
+          {/* Der Baukasten (3568, card 0.1.102 piece 9): ein Raster, so viele
+              Spalten wie Platz ist (je mindestens 340 px) — Handy 1, Tablet 2,
+              PC 3. Die Kästen einer Reihe sind gleich hoch. Unter 640 px eine
+              Spalte mit 32 px Abstand: genau die Seite von vorher. Die feste
+              Leiste in „Zur App“ ist `fixed` und nimmt keine Zelle. */}
+          <div className="grid gap-8 sm:gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))]">
 
-          {/* Oben offen: was der Gründer so gewählt hat, in fester Reihenfolge. */}
-          {oben.map((b) => (
-            <section key={b.id} id={`bereich-${b.id}`}>
-              {b.ueberschrift && <BlockTitel>{b.ueberschrift}</BlockTitel>}
-              {b.inhalt}
-            </section>
-          ))}
+            {zeigeApp && <ZurApp programme={programme} />}
 
-          {/* Alles andere zugeklappt — eine Kachel öffnet den Bereich als Fenster. */}
-          {zu.length > 0 && (
-            <Kacheln bereiche={zu} gross={gross} onGroesse={setzeGroesse} onOeffne={oeffne} kachelRefs={kachelRefs} />
-          )}
+            {/* Oben offen: was der Gründer so gewählt hat, in fester Reihenfolge.
+                Ab 640 px im Kasten der Karte (0.1.29), darunter ohne. */}
+            {oben.map((b) => (
+              <section key={b.id} id={`bereich-${b.id}`} className="min-w-0 sm:bg-surface sm:border sm:border-line sm:rounded-2xl sm:p-4">
+                {b.ueberschrift && <BlockTitel>{b.ueberschrift}</BlockTitel>}
+                {b.inhalt}
+              </section>
+            ))}
+
+            {/* Alles andere zugeklappt — eine Kachel öffnet den Bereich als Fenster. */}
+            {zu.length > 0 && (
+              <Kacheln bereiche={zu} gross={gross} onGroesse={setzeGroesse} onOeffne={oeffne} kachelRefs={kachelRefs} />
+            )}
+
+          </div>
 
         </div>
 
