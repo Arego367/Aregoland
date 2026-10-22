@@ -1,0 +1,11 @@
+--- a/daemon/house-lists.js
++++ b/daemon/house-lists.js
+@@ -59,7 +59,7 @@
+   for (const ch of channels ?? []) {
+     if (!ch || typeof ch.id !== 'string') continue;
+     if (ch.isGlobal === true || ch.public === true) continue;
+-    const readers = (members ?? []).filter((m) => !ch.excludedMemberIds?.includes(m.deviceId) && canSeeChannel(memberRoleList(m), ch));
++    const readers = (members ?? []).filter((m) => canSeeChannel(memberRoleList(m), ch));
+     out.push({ channel_id: ch.id, reader_ids: spaceMemberDeviceIds(readers) });
+   }
+   return out;

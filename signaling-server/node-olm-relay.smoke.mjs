@@ -17,6 +17,8 @@
 //      others), and a frame of the house's `space-mls:` room reaches the node
 //   3d. (3510cy) the node writes to a member (`node_olm_send` → `node_olm_from`,
 //      node stamped); not to a stranger, not without the grant
+//   3e. (3510db) the node publishes the house's lists on its line: taken with
+//      the grant, refused without
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -229,9 +231,11 @@ try {
   const nodeOlm = await createNodeOlm({ db: store.db, identity: K.full, nodeId: K.node.id });
   const angekommen = [];
   const mlsFrames = [];
+  const aclResults = [];
   const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: HAUS, nodeOlm,
     olmKinds: { probe: async (x) => { angekommen.push(x); } },
-    nodeMls: { handleBroadcast: async (f) => { mlsFrames.push(f); } } });
+    nodeMls: { handleBroadcast: async (f) => { mlsFrames.push(f); } },
+    houseLists: { onResult: (m) => { aclResults.push(m); } } });
   let revoked = 0;
   let logins = 0;
   let founderAnchor = null;
@@ -282,6 +286,15 @@ try {
   await pause(400);
   expect(!fromNode(fremdLine, 'Tk9ERS0y'), 'a stranger gets nothing');
 
+  console.log('\n── 3e. the node publishes the house lists (3510db) ──');
+  const aclVersion = Date.now() + 1;
+  wsClient.send({ type: 'node_channel_acl', space_id: HAUS, version: aclVersion, acls: [{ channel_id: '__call__', reader_ids: [gruender.id, mitglied.id] }, { channel_id: 'ch-x', reader_ids: [mitglied.id] }] });
+  expect(await until(() => aclResults.some((m) => m.version === aclVersion), 3000) && aclResults.find((m) => m.version === aclVersion).ok === true,
+    'with the grant the server takes the node\'s lists');
+  wsClient.send({ type: 'node_channel_acl', space_id: HAUS, version: aclVersion, acls: [] });
+  expect(await until(() => aclResults.filter((m) => m.version === aclVersion).length === 2, 3000)
+    && aclResults.filter((m) => m.version === aclVersion)[1].error === 'stale_version', 'the same version twice → stale (the founder\'s rule)');
+
   console.log('\n── 3. only while the house grant holds ──');
   const t0 = Date.now() + 1000;
   aufbau(await grantPosten(K, grantOf(K, false, t0)) === 200, 'grant withdrawn');
@@ -290,6 +303,10 @@ try {
   wsClient.send({ type: 'node_olm_send', space_id: HAUS, target_device_id: mitglied.id, olm_message: { type: 1, body: 'Tk9ERS0z' } });
   await pause(400);
   expect(!fromNode(mitgliedLine, 'Tk9ERS0z'), 'withdrawn → the node writes to nobody');
+  const aclLate = Date.now() + 2;
+  wsClient.send({ type: 'node_channel_acl', space_id: HAUS, version: aclLate, acls: [] });
+  expect(await until(() => aclResults.some((m) => m.version === aclLate), 3000) && aclResults.find((m) => m.version === aclLate).error === 'no_grant',
+    'withdrawn → the node\'s lists are refused');
   aufbau(await grantPosten(K, grantOf(K, true, t0 + 1000)) === 200, 'grant again');
   r = await senden(mitglied, M, K.node.id, keys, { kind: 'probe', n: 6 });
   expect(r.body.delivered === true, 'granted again → delivered');

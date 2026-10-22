@@ -44,7 +44,7 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null }) {
   const catchup = createChatCatchup({ store, log });
   return {
     /**
@@ -68,6 +68,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
 
       // Knoten-Auth-Antworten landen separat im WS-Client; hier nichts tun.
       if (type === 'node_auth_ok' || type === 'node_auth_error') return false;
+
+      // 3510db: the server's answer to the house lists the node published.
+      if (type === 'node_channel_acl_result') {
+        houseLists?.onResult(msg);
+        return true;
+      }
 
       // 2702x: a sealed Wünsche packet for this node — never into the log.
       if (type === 'node_wishes') {

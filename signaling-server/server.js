@@ -5881,6 +5881,63 @@ function isNodeIdForm(v) {
   return typeof v === 'string' && /^node-[A-Za-z0-9_-]{8,64}$/.test(v);
 }
 
+// 182k / 3510db: replaces the reader lists of a house at once — after the
+// caller proved who publishes (the founder's signature at /space-channel-acl,
+// or the house's node with its grant on its own line, `node_channel_acl`).
+// Returns { status, body } for either caller.
+function storeSpaceChannelAcl(spaceId, version, acls) {
+  // Stale-Schutz: eine alte (verzögert eingetroffene) Publikation darf eine
+  // neuere nicht überschreiben.
+  if (version <= loadSpaceAclVersion(spaceId)) {
+    return { status: 409, body: { error: 'stale_version' } };
+  }
+  // 2912v: the version is the app's clock (ms). One signed far-future value
+  // (1e308) locked the founder out of every later publish (`stale_version`).
+  if (version > Date.now() + CHANNEL_ACL_VERSION_SKEW_MS) {
+    return { status: 400, body: { error: 'version_in_future' } };
+  }
+  // Atomar ersetzen: alte Zeilen weg, neue rein. Ein Kanal, der nicht mehr
+  // in `acls` steht, verliert seine Sperre (fail-open) — gewollt, z.B. wenn
+  // er global/öffentlich wird oder gelöscht ist.
+  //
+  // The whole list is checked BEFORE anything is deleted: a duplicate
+  // `channel_id` (PRIMARY KEY) used to throw in the middle of the loop,
+  // after the DELETE — the house was left with a partial list that the
+  // same version could not repair (409 stale_version). Now such a push is
+  // refused as a whole, and the replace runs in one transaction, so any
+  // other failure leaves the previous list standing.
+  const aclRows = [];
+  const seenChannels = new Set();
+  for (const entry of acls) {
+    const channelId = String(entry?.channel_id ?? '').slice(0, 128);
+    if (!channelId) continue;
+    if (seenChannels.has(channelId)) {
+      return { status: 400, body: { error: 'duplicate_channel_id' } };
+    }
+    seenChannels.add(channelId);
+    const readerIds = Array.isArray(entry?.reader_ids)
+      ? entry.reader_ids.filter(x => typeof x === 'string').slice(0, HAUS_LISTE_MAX)
+      : [];
+    aclRows.push([channelId, JSON.stringify(readerIds)]);
+  }
+  const nowIso = new Date().toISOString();
+  db.run('BEGIN IMMEDIATE');
+  try {
+    db.run(`DELETE FROM space_channel_acl WHERE space_id = ?`, [spaceId]);
+    for (const [channelId, readerJson] of aclRows) {
+      db.run(
+        `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
+        [spaceId, channelId, readerJson, version, nowIso]
+      );
+    }
+    db.run('COMMIT');
+  } catch (e) {
+    try { db.run('ROLLBACK'); } catch {}
+    throw e;
+  }
+  return { status: 200, body: { ok: true, channels: aclRows.length, version } };
+}
+
 // 3510am (Aras 3510t, Q349/Q350): a node with the founder's HOUSE GRANT acts
 // for the founder in THIS house — a main node for the whole house, active,
 // its grant holding (`/space-node/grant`). Everything the founder may there it
@@ -23702,64 +23759,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Stale-Schutz: eine alte (verzögert eingetroffene) Publikation darf eine
-      // neuere nicht überschreiben.
-      if (version <= loadSpaceAclVersion(space_id)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'stale_version' }));
-        return;
-      }
-      // 2912v: the version is the app's clock (ms). One signed far-future value
-      // (1e308) locked the founder out of every later publish (`stale_version`).
-      if (version > Date.now() + CHANNEL_ACL_VERSION_SKEW_MS) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'version_in_future' }));
-        return;
-      }
-      // Atomar ersetzen: alte Zeilen weg, neue rein. Ein Kanal, der nicht mehr
-      // in `acls` steht, verliert seine Sperre (fail-open) — gewollt, z.B. wenn
-      // er global/öffentlich wird oder gelöscht ist.
-      //
-      // The whole list is checked BEFORE anything is deleted: a duplicate
-      // `channel_id` (PRIMARY KEY) used to throw in the middle of the loop,
-      // after the DELETE — the house was left with a partial list that the
-      // same version could not repair (409 stale_version). Now such a push is
-      // refused as a whole, and the replace runs in one transaction, so any
-      // other failure leaves the previous list standing.
-      const aclRows = [];
-      const seenChannels = new Set();
-      for (const entry of acls) {
-        const channelId = String(entry?.channel_id ?? '').slice(0, 128);
-        if (!channelId) continue;
-        if (seenChannels.has(channelId)) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'duplicate_channel_id' }));
-          return;
-        }
-        seenChannels.add(channelId);
-        const readerIds = Array.isArray(entry?.reader_ids)
-          ? entry.reader_ids.filter(x => typeof x === 'string').slice(0, HAUS_LISTE_MAX)
-          : [];
-        aclRows.push([channelId, JSON.stringify(readerIds)]);
-      }
-      const nowIso = new Date().toISOString();
-      db.run('BEGIN IMMEDIATE');
-      try {
-        db.run(`DELETE FROM space_channel_acl WHERE space_id = ?`, [space_id]);
-        for (const [channelId, readerJson] of aclRows) {
-          db.run(
-            `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
-            [space_id, channelId, readerJson, version, nowIso]
-          );
-        }
-        db.run('COMMIT');
-      } catch (e) {
-        try { db.run('ROLLBACK'); } catch {}
-        throw e;
-      }
-      const stored = aclRows.length;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, channels: stored, version }));
+      const result = storeSpaceChannelAcl(space_id, version, acls);
+      res.writeHead(result.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result.body));
     } catch (err) {
       // Zu großer Body → 413 MIT Größen-Log statt stummem 400 (Muster von
       // /space-sync, 815): der Kanal-Rechte-Push ist die zweite Schutzschicht
@@ -37490,6 +37492,39 @@ wss.on('connection', (ws, req) => {
       const delivered = sendToProvenSessions(target, out, { attest: true });
       hausRelay.count('node_wishes', out.length, delivered ? 1 : 0); // 3217ce
       if (!delivered) wakeupTargetDevices(target);
+      return;
+    }
+
+    // ── 3510db: the house's node publishes the house's reader lists ─────────
+    //
+    // `{ type:'node_channel_acl', space_id, version, acls }` from an
+    // authenticated node socket — the lists the founder's device publishes at
+    // /space-channel-acl (channel ACLs, `__call__`, `__call_mod__`,
+    // `__moderate__`, helpers), computed by the node from its checked house
+    // state. The node's own line is its proof (no signature beside it); it must
+    // hold the house's grant now (`vollmachtKnoten`: main, house-wide, active,
+    // grant on — read per frame). Stored by the same code as the founder's
+    // publication, the newest version wins. Answer:
+    // `{ type:'node_channel_acl_result', version, ok, error? }`.
+    if (msg.type === 'node_channel_acl') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const version = msg.version;
+      const answer = (o) => { try { ws.send(JSON.stringify({ type: 'node_channel_acl_result', version: typeof version === 'number' ? version : null, ...o })); } catch {} };
+      if (!spaceId || spaceId !== nodeSession.space_id || !Array.isArray(msg.acls) || typeof version !== 'number' || !Number.isFinite(version)) {
+        answer({ ok: false, error: 'bad_request' });
+        return;
+      }
+      if (!vollmachtKnoten(spaceId, String(nodeSession.node_id))) { answer({ ok: false, error: 'no_grant' }); return; }
+      if (JSON.stringify(msg.acls).length > CHANNEL_ACL_MAX_BODY_BYTES) { answer({ ok: false, error: 'too_large' }); return; }
+      try {
+        const result = storeSpaceChannelAcl(spaceId, version, msg.acls);
+        answer(result.status === 200 ? { ok: true, channels: result.body.channels } : { ok: false, error: result.body.error });
+      } catch (err) {
+        console.error('[Channel-ACL-3510db] node publish error:', err.message);
+        answer({ ok: false, error: 'store_failed' });
+      }
       return;
     }
 

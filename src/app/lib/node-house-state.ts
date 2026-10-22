@@ -29,11 +29,32 @@ export const NODE_STATE_COALESCE_MS = 1500;
 
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** The message the node takes, or null when this device does not send it. */
+type WireChannel = Pick<Space["channels"][number], "id" | "spaceId" | "name" | "isGlobal" | "readRoles" | "writeRoles" | "public" | "excludedMemberIds" | "lastMessageTime" | "createdAt">;
+const wireChannel = (ch: WireChannel) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt });
+
+/**
+ * The message the node takes, or null when this device does not send it.
+ *
+ * 3510db: with ALL channels and rooms of the house — `buildSyncPayload` filters
+ * them by the recipient's own read rights, and channel visibility has no
+ * founder bypass (`canSeeChannel`), so the founder's own copy lacks a channel
+ * only some role reads. The node reads everything in the house (Q355) and
+ * publishes the lists of every channel (3510db); the same wire form as there.
+ */
 export function houseStateForNode(space: Space): { kind: "house_state"; spaceId: string; state: unknown } | null {
   if (!space?.id || !space.founderId || isSpaceDead(space.id)) return null;
-  const state = buildSyncPayload(space, space.founderId);
-  return state ? { kind: "house_state", spaceId: space.id, state } : null;
+  const base = buildSyncPayload(space, space.founderId);
+  if (!base) return null;
+  const state = {
+    ...base,
+    channels: (space.channels ?? []).map(wireChannel),
+    rooms: (space.rooms ?? []).map((sr) => ({
+      id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds,
+      parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId,
+      cloudFolderSetAt: sr.cloudFolderSetAt, channels: (sr.channels ?? []).map(wireChannel), createdAt: sr.createdAt,
+    })),
+  };
+  return { kind: "house_state", spaceId: space.id, state };
 }
 
 /**

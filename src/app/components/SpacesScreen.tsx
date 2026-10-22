@@ -114,7 +114,7 @@ import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage
 import { activeNodeGrant, nodeWantsGrant } from "@/app/lib/node-grant";
 import { generateCodeA } from "@/app/lib/nest-pairing";
 import { sendPendingContinuation } from "@/app/lib/space-member-continue";
-import { founderAclsOf } from "@/app/lib/space-acl";
+import { founderAclsOf, nodeKeepsHouseLists } from "@/app/lib/space-acl";
 import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
@@ -7235,7 +7235,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       publishedAclRef.current.set(space.id, sig);
       // publishSpaceChannelAcl wirft nie (false = abgelehnt ODER Netz-Fehler;
       // das Warn-Log bei aktiver Server-Ablehnung macht die Funktion selbst).
-      publishSpaceChannelAcl(space.id, identity.deviceId, acls, Date.now(), auth).then(ok => {
+      // 3510db: while the house's node keeps the lists, it publishes them.
+      nodeKeepsHouseLists(space, identity.deviceId).catch(() => false)
+        .then(byNode => byNode || publishSpaceChannelAcl(space.id, identity.deviceId, acls, Date.now(), auth)).then(ok => {
         if (ok) { failedAclRef.current.delete(space.id); return; }
         // Fehlschlag: Eintrag im Ref BEHALTEN (dedupelt den spaces-Churn),
         // nur als gescheitert vormerken — außer inzwischen ist ein neuerer

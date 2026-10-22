@@ -39,6 +39,7 @@ import { createLineage } from './house-keys.js';
 import { createHouseState } from './house-state.js';
 import { createNodeMls, createWelcomeTaker } from './node-mls.js';
 import { createMemberLine } from './node-member-line.js';
+import { createHouseLists } from './house-lists.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -170,6 +171,11 @@ async function main() {
     ? await createNodeMls({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
     : null;
   let welcomes = null;
+  // 3510db: the house's reader lists, computed from the house state and
+  // published on the node's line (house-lists.js).
+  const houseLists = nodeOlm
+    ? createHouseLists({ spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
+    : null;
   const houseState = nodeOlm
     ? await createHouseState({
         db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id,
@@ -179,6 +185,7 @@ async function main() {
           if (own && !own.active) nodeMls.dropGroup();
           wishes?.setHouseState(state);
           publicPage?.setHouseState(state); // 3510da
+          houseLists?.setHouseState(state); // 3510db
           await welcomes?.retry();
         },
       })
@@ -197,7 +204,7 @@ async function main() {
   // house state the node already holds.
   if (houseState && (wishes || publicPage)) {
     const held = await houseState.current();
-    if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); }
+    if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); }
   }
 
   const handlers = createHandlers({
@@ -208,6 +215,7 @@ async function main() {
       mls_welcome: (x) => welcomes.receive(x),
     } : {},
     nodeMls,
+    houseLists,
   });
 
   let stopUpkeep = null;
@@ -253,6 +261,7 @@ async function main() {
       ? async (auth) => {
           if (typeof auth?.founder_id === 'string' && auth.founder_id) houseAnchor = auth.founder_id;
           await publishOlmBundle();
+          houseLists?.republish(); // 3510db: what changed while the line was down
           if (wishes) await wishes.requestFromFounder();
           if (publicPage) await publicPage.requestFromFounder();
         }

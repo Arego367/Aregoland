@@ -36,12 +36,29 @@ export function founderAclsOf(space: Space) {
 }
 
 /**
+ * 3510db: the house's node keeps these lists itself (it computes them from
+ * the house state it holds and publishes them on its line) while it holds the
+ * house's grant and is online — the server's node list says so (`is_online`,
+ * read at most every ten minutes). Then the founder's device stands back; with
+ * the node away or its grant gone, it publishes again.
+ */
+export async function nodeKeepsHouseLists(space: Space, myDeviceId: string): Promise<boolean> {
+  const { houseNodeReaders, nodeListFor } = await import("@/app/lib/node-sender-keys");
+  const readers = houseNodeReaders(space);
+  if (!readers.length) return false;
+  const nodes = await nodeListFor(space.id, myDeviceId, false);
+  return !!nodes?.some((n) => readers.includes(n.id) && n.is_online === true);
+}
+
+/**
  * Publish them now, as the device that acts for the founder (3510ab: any
  * founder device, one at a time — `actsForFounder`; before, only the founder's
  * main device). `false` = not taken.
  */
 export async function publishFounderAcls(space: Space, identity: UserIdentity): Promise<boolean> {
   if (!actsForFounder(space, identity)) return false;
+  // 3510db: the house's node publishes them.
+  if (await nodeKeepsHouseLists(space, identity.deviceId).catch(() => false)) return true;
   try {
     const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     return await publishSpaceChannelAcl(space.id, identity.deviceId, founderAclsOf(space), Date.now(), auth);
