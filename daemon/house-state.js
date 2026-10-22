@@ -352,6 +352,10 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       nodeGrants,
       olmKeys,
       content,
+      // 3510dl: the founder's view of the house as it came (every field of the
+      // house sync) — what the node composes a member's view from
+      // (house-view.js). Its founder records are the checked ones above.
+      view: takeContent ? p : (local?.view ?? p),
       version: takeContent ? version : (local?.version ?? 0),
       takenAt: t,
       from: sender,

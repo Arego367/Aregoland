@@ -1,0 +1,11 @@
+--- a/daemon/house-view.js
++++ b/daemon/house-view.js
+@@ -87,7 +87,7 @@
+   const room = rooms.find((r) => r.id === roomId);
+   if (!room) return new Set();
+   let intersection = levelAllowedSet(room, members);
+-  for (const ancestor of getRoomAncestors(rooms, roomId)) {
++  for (const ancestor of getRoomAncestors(rooms, roomId).slice(0, 0)) {
+     const next = new Set();
+     const mask = levelAllowedSet(ancestor, members);
+     for (const id of intersection) if (mask.has(id)) next.add(id);
