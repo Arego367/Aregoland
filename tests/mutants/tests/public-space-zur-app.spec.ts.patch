@@ -1,12 +1,12 @@
 diff --git a/src/app/components/PublicSpace.tsx b/src/app/components/PublicSpace.tsx
 --- a/src/app/components/PublicSpace.tsx
 +++ b/src/app/components/PublicSpace.tsx
-@@ -1365,7 +1365,7 @@
-             <p className="text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</p>
-           )}
+@@ -1594,7 +1594,7 @@
+               Leiste in „Zur App“ ist `fixed` und nimmt keine Zelle. */}
+           <div className="grid gap-8 sm:gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))]">
  
--          {zeigeApp && <ZurApp programme={programme} />}
-+          {false && zeigeApp && <ZurApp programme={programme} />}
+-            {zeigeApp && <ZurApp programme={programme} />}
++            {false && zeigeApp && <ZurApp programme={programme} />}
  
-           {/* Oben offen: was der Gründer so gewählt hat, in fester Reihenfolge. */}
-           {oben.map((b) => (
+             {/* Oben offen: was der Gründer so gewählt hat, in fester Reihenfolge.
+                 Ab 640 px im Kasten der Karte (0.1.29), darunter ohne. */}

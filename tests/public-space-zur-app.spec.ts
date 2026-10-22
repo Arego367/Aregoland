@@ -84,7 +84,9 @@ test.describe('Android-Handy', () => {
     expect((await beschreibung.boundingBox())!.y).toBeLessThan((await karte.boundingBox())!.y);
 
     const knopf = karte.getByRole('link', { name: 'App öffnen' });
-    await expect(knopf).toHaveAttribute('href', 'https://app.aregoland.eu');
+    // Auf dem Test-Host (127.0.0.1) führt der Knopf in die App daneben, live
+    // nach app.aregoland.eu (3405j, `aregolandAppAddress`).
+    await expect(knopf).toHaveAttribute('href', new URL(page.url()).origin);
     await expect(karte.getByText('öffnet app.aregoland.eu')).toBeVisible();
 
     // Die Android-Datei zuerst als ganze Zeile, mit Größe; Windows als kleiner
@@ -111,7 +113,8 @@ test.describe('Android-Handy', () => {
     const beitreten = page.locator('section', { has: page.getByRole('heading', { name: 'Deine Wünsche' }) });
     await expect(beitreten.getByRole('link', { name: 'Haus beitreten' })).toHaveAttribute('href', 'https://app.aregoland.eu/?invite=AB23CD');
     await expect(beitreten.getByText('Der Gründer nimmt dich von Hand auf. Das kann etwas dauern.')).toBeVisible();
-    await expect(beitreten).toContainText('1. Auf „Haus beitreten“ tippen.');
+    // „1. “ am Zeilenanfang ist seit 3400da eine Liste (card 0.1.102 piece 8).
+    await expect(beitreten.locator('ol > li')).toHaveText('Auf „Haus beitreten“ tippen.');
 
     // Kontakt: antippbar.
     await expect(page.getByRole('link', { name: '0151 / 506 319' })).toHaveAttribute('href', 'tel:0151506319');
@@ -132,7 +135,7 @@ test.describe('Android-Handy', () => {
     await page.mouse.wheel(0, 2500);
     await expect(leiste).toHaveAttribute('data-app-leiste', 'an');
     await expect(leiste).not.toHaveAttribute('inert', '');
-    await expect(leiste.getByRole('link', { name: 'App öffnen' })).toHaveAttribute('href', 'https://app.aregoland.eu');
+    await expect(leiste.getByRole('link', { name: 'App öffnen' })).toHaveAttribute('href', new URL(page.url()).origin);
     // Sichtbar sitzt sie bündig am unteren Rand, nicht 32 px darüber (3397e).
     await expect.poll(async () => { const b = (await leiste.boundingBox())!; return Math.round(b.y + b.height); }).toBe(hoehe);
 
