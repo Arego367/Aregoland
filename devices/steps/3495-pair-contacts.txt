@@ -4,7 +4,7 @@
 #   adb-steps devices/steps/3495-pair-contacts.txt a=RZGL618P50X b=emulator-5554 world=live
 # "Kontakt hinzufügen" is an entry of the Menschen screen's header menu (Menü);
 # a child account has it disabled (menschen.addContactDisabled) - A and B must
-# be accounts that may add contacts. A's own short code stands on that sheet.
+# be accounts that may add contacts.
 on {b}
 reach Menschen|People
 world {world}
@@ -13,8 +13,12 @@ reach Menschen|People
 world {world}
 tap Menschen|People
 tap-end @ Menschen|People
-tap Kontakt hinzufügen|Add contact
-read ^(\d{3}\s?\d{3})$ into short
+# The own short code: Menü -> QR-Code -> "Kurzcode zum Durchsagen" (tap opens
+# it); six letters/digits shown spaced ("C B K 9 E B"), valid 5 min, single
+# use (3495ai). The "Kontakt hinzufügen" sheet only TAKES a code.
+tap QR-Code|QR Code
+tap Kurzcode zum Durchsagen|Short code to read out
+read ^([A-Z0-9](?:\s[A-Z0-9]){5})$ into short
 shot a-code
 back
 on {b}
@@ -22,8 +26,10 @@ reach Menschen|People
 tap Menschen|People
 tap-end @ Menschen|People
 tap Kontakt hinzufügen|Add contact
-tap~ 6-stelligen|6-digit
+# six boxes under a transparent input: focus it by its label, then type
+tap-field Kurzcode|Short Code
 type {short}
+shot b-code
 tap-last Kontakt hinzufügen|Add contact
 wait~ hinzugefügt|added 30
 shot b-added

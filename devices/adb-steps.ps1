@@ -29,6 +29,8 @@
 #   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
+#   tap-field <label>      the text input nearest below <label> (a code field's
+#                          six boxes have no text; tap it, then `type`)
 #   tap-row <label> @ <a>  the <label> button in the row of text <a> (one button per row)
 #   world [test|live]      say which world the app in front is in (dashboard banner
 #                          "Testumgebung"); with a value, stop on a mismatch
@@ -160,12 +162,13 @@ function Ui-Nodes {
 		if ($tag -match '\stext="([^"]*)"') { $t = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
 		if ($tag -match '\scontent-desc="([^"]*)"') { $d = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
 		$click = $tag -match 'clickable="true"'
-		if (-not $t -and -not $d -and -not $click) { continue }
+		$edit = $tag -match 'class="android\.widget\.EditText"'
+		if (-not $t -and -not $d -and -not $click -and -not $edit) { continue }
 		if ($tag -match 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') {
 			# vis: the node has an area on screen. A tile scrolled out of view
 			# stays in the dump with bounds [0,0][0,0] - tapping that hits nothing.
 			$vis = (([int]$Matches[3] - [int]$Matches[1]) -gt 4) -and (([int]$Matches[4] - [int]$Matches[2]) -gt 4)
-			$out += [pscustomobject]@{ text = $t; desc = $d; vis = $vis; click = $click; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2); top = [int]$Matches[2]; bottom = [int]$Matches[4] }
+			$out += [pscustomobject]@{ text = $t; desc = $d; vis = $vis; click = $click; edit = $edit; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2); top = [int]$Matches[2]; bottom = [int]$Matches[4] }
 		}
 	}
 	return $out
@@ -209,6 +212,38 @@ function Find-AllNodes([string]$want, [bool]$contains) {
 		}
 	}
 	return $hits
+}
+
+# The node with the label, scrolled into view the way `tap` does: where it
+# stands, then down, then up past the start. Also brings it above the safe
+# line at the bottom (navigation bar). For tap-row, tap-end and tap-field,
+# whose anchor may stand low on a long screen (3495ai: "Zurueck zur echten
+# App" at the bottom of the Testlauf screen).
+function Find-Scrolled([string]$want, [bool]$contains) {
+	$size = Screen-Size
+	$node = $null
+	$moves = @('down', 'down', 'down', 'up', 'up', 'up', 'up', 'up', 'up')
+	for ($s = 0; $s -le $moves.Count -and -not $node; $s++) {
+		$until = (Get-Date).AddSeconds($(if ($s -eq 0) { 20 } else { 2 }))
+		while (-not $node -and (Get-Date) -lt $until) { $node = Find-Node $want $contains $true; if (-not $node) { Start-Sleep -Milliseconds 800 } }
+		if (-not $node -and $s -lt $moves.Count) {
+			$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.3); $lo = [int]($size[1] * 0.75)
+			if ($moves[$s] -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
+			Start-Sleep -Milliseconds 700
+		}
+	}
+	if (-not $node) { return $null }
+	$safeBottom = $size[1] - 200
+	for ($k = 0; $k -lt 3 -and $node.bottom -gt $safeBottom; $k++) {
+		$d = $node.bottom - [int]($size[1] / 2)
+		$from = [int]($size[1] * 0.7); $to = [Math]::Max([int]($size[1] * 0.15), $from - $d)
+		Adb shell input swipe $node.x $from $node.x $to 400 | Out-Null
+		Start-Sleep -Milliseconds 800
+		$again = Find-Node $want $contains $true
+		if (-not $again) { break }
+		$node = $again
+	}
+	return $node
 }
 
 function Screen-Texts {
@@ -395,15 +430,29 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			if ($rest -notmatch '^@\s+(.+)$') { Fail 'tap-end wants: tap-end @ <anchor>' }
 			$anchorText = $Matches[1]
-			$anchor = $null
-			$until = (Get-Date).AddSeconds(20)
-			while (-not $anchor -and (Get-Date) -lt $until) { $anchor = Find-Node $anchorText $false $true; if (-not $anchor) { Start-Sleep -Milliseconds 800 } }
+			$anchor = Find-Scrolled $anchorText $false
 			if (-not $anchor) { Fail "no '$anchorText' on the screen" }
 			$row = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $anchor.y -and $_.bottom -ge $anchor.y })
 			if ($row.Count -eq 0) { Fail "nothing clickable in the row of '$anchorText'" }
 			$best = $row | Sort-Object { $_.x } -Descending | Select-Object -First 1
 			Adb shell input tap $best.x $best.y | Out-Null
 			Start-Sleep -Milliseconds 1200
+		}
+		'tap-field' {
+			# tap-field <label>: the text input nearest below its label (or under
+			# it). A code field draws six boxes and lays a transparent input over
+			# them - the boxes carry no text, the input none either, so no word
+			# step reached it and `type` went nowhere (3495ai, "Kurzcode").
+			Need-Dev
+			$anchor = Find-Scrolled $rest $false
+			if (-not $anchor) { Fail "no '$rest' on the screen" }
+			$fields = @(Ui-Nodes | Where-Object { $_.edit -and $_.vis })
+			if ($fields.Count -eq 0) { Fail "no input field on the screen" }
+			$below = @($fields | Where-Object { $_.bottom -ge $anchor.top })
+			if ($below.Count -eq 0) { $below = $fields }
+			$best = $below | Sort-Object { [Math]::Abs($_.top - $anchor.bottom) } | Select-Object -First 1
+			Adb shell input tap $best.x $best.y | Out-Null
+			Start-Sleep -Milliseconds 1000
 		}
 		'tap-row' {
 			# tap-row <label> @ <anchor>: of several equal buttons (one per row,
@@ -413,9 +462,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			if ($rest -notmatch '^(.+?)\s+@\s+(.+)$') { Fail 'tap-row wants: tap-row <label> @ <anchor>' }
 			$label = $Matches[1]; $anchorText = $Matches[2]
-			$anchor = $null
-			$until = (Get-Date).AddSeconds(20)
-			while (-not $anchor -and (Get-Date) -lt $until) { $anchor = Find-Node $anchorText $false $true; if (-not $anchor) { Start-Sleep -Milliseconds 800 } }
+			$anchor = Find-Scrolled $anchorText $false
 			if (-not $anchor) { Fail "no '$anchorText' on the screen" }
 			$hits = @(Find-AllNodes $label $false | Where-Object { $_.vis })
 			if ($hits.Count -eq 0) { Fail "no '$label' on the screen" }
