@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -9852,7 +9852,7 @@
+     const session = wsNodeSessions.get(ws);
+     if (sfuNodeEligible(session, spaceId)) out.push({ ws, session });
+   }
+-  return out.sort((a, b) => (a.session.kind === 'traffic' ? 0 : 1) - (b.session.kind === 'traffic' ? 0 : 1));
++  return out;
+ }
+ 
+ /** The call's SFU node: the pinned one while eligible, else the preferred one (pinned when `pin`). */

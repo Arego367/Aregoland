@@ -18,6 +18,11 @@
 //  4. Ohne SFU-Knoten: Token-Anfrage → `sfu_unavailable`.
 //  5. CAP: Ohne SFU-Knoten bleibt der Cap bei 8 (9. Joiner → call_full); mit
 //     SFU-Knoten darf der Call über 8 wachsen.
+//  7. 3510ew: ONE SFU server per call — with a second SFU node (a traffic
+//     node, preferred) and a room-scoped one: `joined` names the traffic node,
+//     every token request of the call goes to it alone (the other nodes get
+//     none, so none can answer for it); when it goes, the next
+//     eligible node takes the call's requests; the scoped node never.
 //
 // Lauf: `node signaling-server/space-call-sfu-token.smoke.mjs`.
 
@@ -84,7 +89,7 @@ function generateToken() {
 }
 
 // Knoten pairen + claimen — wie space-node-routing.smoke.mjs.
-async function pairAndClaimNode({ spaceId, founder, founderIdentity, label }) {
+async function pairAndClaimNode({ spaceId, founder, founderIdentity, label, scopedRooms = [] }) {
   const identity = await generateIdentity();
   const token = generateToken();
   const announceTs = Date.now();
@@ -98,7 +103,7 @@ async function pairAndClaimNode({ spaceId, founder, founderIdentity, label }) {
   const claimSig = await signKey(founderIdentity.privateKey, `claim|${token}|${spaceId}|${founder}|${claimTs}`);
   res = await fetch(`${BASE}/space-node/claim`, {
     method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': founder },
-    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: [], label, claimed_by: founder, signature: claimSig, timestamp: claimTs }),
+    body: JSON.stringify({ token, space_id: spaceId, scoped_rooms: scopedRooms, label, claimed_by: founder, signature: claimSig, timestamp: claimTs }),
   });
   assertTrue(res.status === 200, `claim ${label} → ${res.status}`);
   const { node } = await (await confirmNodeClaim(BASE, { token, spaceId, nodePrivateKey: identity.privateKey })).json();
@@ -108,7 +113,7 @@ async function pairAndClaimNode({ spaceId, founder, founderIdentity, label }) {
 // Simuliert den SFU-Knoten-Daemon: node_auth mit `sfu`-Inserat, lauscht auf
 // relayte `space_call_sfu_token_request` und antwortet mit einem (Fake-)Token.
 // Merkt die relayte `identity` jeder Anfrage für die Spoofing-Prüfung.
-async function startFakeSfuDaemon(identity, node, sfu) {
+async function startFakeSfuDaemon(identity, node, sfu, kind = 'main') {
   const ws = new WebSocket(WS_URL);
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
   const relayedRequests = [];
@@ -134,7 +139,7 @@ async function startFakeSfuDaemon(identity, node, sfu) {
   });
   const ts = Date.now();
   const sig = await signKey(identity.privateKey, `node-auth|${node.id}|${ts}`);
-  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig, sfu }));
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: sig, sfu, kind }));
   // node_auth_ok abwarten.
   await new Promise((r, j) => {
     const tmo = setTimeout(() => j(new Error('node_auth_ok timeout')), 3000);
@@ -399,6 +404,57 @@ async function run() {
 
     mod.close();
     await sleep(100);
+
+    // ── 7. 3510ew: one SFU server per call ──────────────────────────────────
+    const SFU2 = { url: 'wss://traffic.example.local:7880', threshold: 6 };
+    const SFU3 = { url: 'wss://scoped.example.local:7880', threshold: 6 };
+    const n2 = await pairAndClaimNode({ spaceId: SFU_SPACE, founder: FOUNDER, founderIdentity, label: 'traffic-node' });
+    const n3 = await pairAndClaimNode({ spaceId: SFU_SPACE, founder: FOUNDER, founderIdentity, label: 'scoped-node', scopedRooms: ['raum-x'] });
+    const scoped = await startFakeSfuDaemon(n3.identity, n3.node, SFU3);
+    const traffic = await startFakeSfuDaemon(n2.identity, n2.node, SFU2, 'traffic');
+    await sleep(150);
+    const calls = [];
+    await check('3510ew: joined names the traffic node (preferred), the scoped one never', async () => {
+      const a = openMember(SFU_SPACE, naechstesMitglied());
+      const jm = await a.waitJoined;
+      calls.push(a);
+      assertTrue(jm.sfuUrl === SFU2.url, `sfuUrl des Verkehrs-Knotens erwartet, war ${jm.sfuUrl}`);
+    });
+    await check('3510ew: every token request of the call goes to that one node only', async () => {
+      const b = openMember(SFU_SPACE, naechstesMitglied());
+      await b.waitJoined;
+      calls.push(b);
+      const before = { main: daemon.relayedRequests.length, scoped: scoped.relayedRequests.length, traffic: traffic.relayedRequests.length };
+      calls[0].send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-ew-a' });
+      b.send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-ew-b' });
+      await sleep(400);
+      assertTrue(traffic.relayedRequests.length - before.traffic === 2, `2 Anfragen am Verkehrs-Knoten erwartet, waren ${traffic.relayedRequests.length - before.traffic}`);
+      assertTrue(daemon.relayedRequests.length === before.main && scoped.relayedRequests.length === before.scoped, 'die anderen Knoten bekommen keine');
+      const ta = calls[0].log.find((m) => m.type === 'space_call_sfu_token' && m.requestId === 'r-ew-a');
+      const tb = b.log.find((m) => m.type === 'space_call_sfu_token' && m.requestId === 'r-ew-b');
+      assertTrue(ta?.url === SFU2.url && tb?.url === SFU2.url, `beide auf demselben Server erwartet, waren ${ta?.url} / ${tb?.url}`);
+    });
+    await check('3510ew: another node, never asked, cannot answer for the call', async () => {
+      traffic.ws.removeAllListeners('message'); // the pinned node stays silent now
+      calls[0].send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-ew-silent' });
+      await sleep(200);
+      // The other main node tries to answer with a guessed request id — it was never asked.
+      daemon.ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId: SFU_SPACE, requestId: 'r-ew-silent', url: SFU.url, room: 'x', token: 'FOREIGN' }));
+      await sleep(300);
+      assertTrue(!calls[0].log.some((m) => m.type === 'space_call_sfu_token' && m.requestId === 'r-ew-silent'), 'keine fremde Antwort beim Teilnehmer');
+    });
+    await check('3510ew: the pinned node goes → the next eligible one takes the requests, the scoped one never', async () => {
+      traffic.close();
+      await sleep(300);
+      const before = { main: daemon.relayedRequests.length, scoped: scoped.relayedRequests.length };
+      calls[1].send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-ew-next' });
+      await sleep(400);
+      assertTrue(daemon.relayedRequests.length - before.main === 1 && scoped.relayedRequests.length === before.scoped,
+        `die Anfrage am Haupt-Knoten erwartet (${daemon.relayedRequests.length - before.main}), keine am Raum-Knoten (${scoped.relayedRequests.length - before.scoped})`);
+    });
+    for (const c of calls) c.close();
+    scoped.close();
+    await sleep(200);
 
     // ── 5b. Ohne SFU-Knoten: Cap bleibt 8 ───────────────────────────────────
     await check('ohne SFU-Knoten: 9. Joiner bekommt call_full (Cap = 8)', async () => {

@@ -9823,39 +9823,71 @@ function parseNodePageUrl(raw) {
   }
 }
 
-// Liefert das SFU-Inserat eines Space, falls aktuell ein SFU-Knoten online ist
-// (erster online Knoten des Space mit gültigem `sfu`-Inserat), sonst null. Da
-// die Knoten-Session beim WS-close aus `nodeSocketsBySpaceId` fällt, spiegelt
-// das automatisch den Online-Stand — kein separater Aufräum-Pfad nötig.
-function getSpaceSfu(spaceId) {
-  if (!spaceId) return null;
-  const sockets = nodeSocketsBySpaceId.get(spaceId);
-  if (!sockets || sockets.size === 0) return null;
-  for (const ws of sockets) {
-    if (ws.readyState !== 1) continue;
-    const session = wsNodeSessions.get(ws);
-    if (session && session.sfu && session.sfu.url && nodeSetterStillAllowed(session)) return session.sfu; // 3510s
-  }
-  return null;
+// 3510ew (3510at part 1): ONE SFU server per house call. Before, the joined
+// frame named the first SFU node while the token request went to every SFU
+// node and the fastest answer won — two participants of one call could land in
+// LiveKit rooms on different servers (and an error answer of a broken node
+// could win). Now the call's first token request pins one node and every
+// later request, mute and kick of that call goes to it alone; only its answer
+// counts. Eligible: online, SFU advertised, not revoked, for the whole house
+// (a room-scoped node carries no house call), its setter still allowed
+// (3510s); a traffic node (3510aj) is preferred, it is there for exactly this.
+// No house grant needed: the video is end-to-end sealed, the SFU reads none
+// of it. The pin lives while the call's room has participants; a
+// pinned node that is no longer eligible gives way to the next (the move of a
+// running call is 3510ex).
+const spaceCallSfuPins = new Map(); // spaceId → node id
+
+function sfuNodeEligible(session, spaceId) {
+  if (!session || session.revoked || !session.sfu?.url || String(session.space_id) !== String(spaceId)) return false;
+  if (Array.isArray(session.scoped_rooms) && session.scoped_rooms.length > 0) return false;
+  return nodeSetterStillAllowed(session);
 }
 
-// Eine server-gestempelte Steuer-Nachricht gezielt an die SFU-Knoten eines
-// Space relayen (nur Knoten mit gültigem `sfu`-Inserat — ein Nicht-SFU-Knoten
-// kann mit dem Frame nichts anfangen). Genutzt für SFU-Token-Anfragen (529b)
-// und SFU-Moderation (Kick/Mute, 529g). Returnt die Zahl der bedienten Knoten.
-function relayToSpaceSfuNodes(spaceId, payloadText) {
-  if (!spaceId || typeof payloadText !== 'string') return 0;
-  const nodeSockets = nodeSocketsBySpaceId.get(spaceId);
-  if (!nodeSockets) return 0;
-  let delivered = 0;
-  for (const peer of nodeSockets) {
-    if (peer.readyState !== 1) continue;
-    const ns = wsNodeSessions.get(peer);
-    if (ns && ns.sfu && ns.sfu.url) {
-      try { peer.send(payloadText); delivered++; } catch {}
-    }
+/** The house's eligible SFU sockets, traffic nodes first, else in connection order. */
+function eligibleSfuNodes(spaceId) {
+  const out = [];
+  for (const ws of nodeSocketsBySpaceId.get(spaceId) ?? []) {
+    if (ws.readyState !== 1) continue;
+    const session = wsNodeSessions.get(ws);
+    if (sfuNodeEligible(session, spaceId)) out.push({ ws, session });
   }
-  return delivered;
+  return out.sort((a, b) => (a.session.kind === 'traffic' ? 0 : 1) - (b.session.kind === 'traffic' ? 0 : 1));
+}
+
+/** The call's SFU node: the pinned one while eligible, else the preferred one (pinned when `pin`). */
+function callSfuNode(spaceId, { pin = false } = {}) {
+  if (!spaceId) return null;
+  const callRoom = rooms.get(`space-call:${spaceId}`);
+  if (!callRoom || callRoom.size === 0) spaceCallSfuPins.delete(spaceId);
+  const list = eligibleSfuNodes(spaceId);
+  const pinned = spaceCallSfuPins.get(spaceId);
+  if (pinned) {
+    const hit = list.find((x) => String(x.session.node_id) === pinned);
+    if (hit) return hit;
+    spaceCallSfuPins.delete(spaceId);
+  }
+  const first = list[0] ?? null;
+  if (first && pin) spaceCallSfuPins.set(spaceId, String(first.session.node_id));
+  return first;
+}
+
+// Liefert das SFU-Inserat des Anrufs eines Space (3510ew: der festgelegte oder
+// bevorzugte Knoten), sonst null. Da die Knoten-Session beim WS-close aus
+// `nodeSocketsBySpaceId` fällt, spiegelt das automatisch den Online-Stand.
+function getSpaceSfu(spaceId) {
+  return callSfuNode(spaceId)?.session.sfu ?? null;
+}
+
+// Eine server-gestempelte Steuer-Nachricht an den SFU-Knoten des Anrufs
+// (3510ew: genau einen). Genutzt für SFU-Token-Anfragen (529b, `pin` — die
+// erste legt den Knoten fest) und SFU-Moderation (Kick/Mute, 529g). Returnt
+// die Kennung des bedienten Knotens, oder null.
+function relayToSpaceSfuNodes(spaceId, payloadText, { pin = false } = {}) {
+  if (!spaceId || typeof payloadText !== 'string') return null;
+  const hit = callSfuNode(spaceId, { pin });
+  if (!hit) return null;
+  try { hit.ws.send(payloadText); return String(hit.session.node_id); } catch { return null; }
 }
 
 // 379a: replayPendingToNode/replayPendingToHelper sind ersatzlos entfallen — der
@@ -37718,6 +37750,8 @@ wss.on('connection', (ws, req) => {
       // 2912v: the space first — a node of another house that knew the id
       // deleted the pending entry before this check.
       if (nodeSession.space_id !== pending.spaceId) return; // fremder Space
+      // 3510ew: and the node the request went to — no other server's answer.
+      if (pending.nodeId && String(nodeSession.node_id) !== pending.nodeId) return;
       sfuTokenRequests.delete(requestId);
       if (!pending.ws || pending.ws.readyState !== 1) return; // Client weg
       pending.ws.send(JSON.stringify({
@@ -38571,11 +38605,15 @@ wss.on('connection', (ws, req) => {
         requestId,
         ...(admission ? { admission } : {}),
       });
-      const delivered = relayToSpaceSfuNodes(spaceId, relayText);
-      if (delivered === 0) {
+      const servedBy = relayToSpaceSfuNodes(spaceId, relayText, { pin: true });
+      if (!servedBy) {
         // Race: SFU-Knoten ist zwischen getSpaceSfu und hier weggefallen.
         sfuTokenRequests.delete(requestId);
         ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId: answerId, targetId: identity, error: 'sfu_unavailable' }));
+      } else {
+        // 3510ew: only the node it went to may answer it.
+        const p = sfuTokenRequests.get(requestId);
+        if (p) p.nodeId = servedBy;
       }
       return;
     }
