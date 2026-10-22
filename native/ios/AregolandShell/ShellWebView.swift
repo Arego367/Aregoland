@@ -94,6 +94,12 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         ShellEvents.shared.pageStarted()
     }
 
+    /// 3567: the system ends the page's process (memory, a long time in the
+    /// background); without a new load the window stays black for good.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.load(URLRequest(url: ShellOrigin.startURL))
+    }
+
     /// The main frame stays on the bundle's origin; any other link opens outside.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
