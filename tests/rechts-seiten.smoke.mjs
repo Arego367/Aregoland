@@ -119,6 +119,9 @@ pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps rep
   for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   const weg = ['eigenen Rechner von Aregoland', 'kein externer KI-Anbieter', 'nicht deine Anhänge', 'Deine Anhänge sieht nur unser Team'];
   pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS11P4.includes(w)), '§11 no longer says „own computer", „no external AI provider" or „not your attachments"');
+  // 3504o — since 3504i there is no sender block, since 3504h the support answers nothing (SUPPORT_ANTWORTET=false).
+  pruefe(!de.officialPrivacyS11P4f.includes('Sperren wir') && !html.includes('Sperren wir einen Absender'), '§11 names no sender block any more (3504i)');
+  pruefe(de.officialPrivacyS11P4.includes('Zurzeit geht keine Antwort in die App zurück') && !de.officialPrivacyS11P4.startsWith('Wer dein Anliegen liest: Den Entwurf'), '§11 says that for now no answer goes back into the app (3504h)');
 }
 
 // ── Sections 5 and 7 name every outside service (3397) ──────────────────────
