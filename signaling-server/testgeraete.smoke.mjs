@@ -64,6 +64,15 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     freeRole(db, 'elternteil');
     eq(isTestRolePair(db, 'k1', 'e1'), false, 'freed');
   });
+  await check('3544e: the four browser roles are in the picker; the app roles stay the first partners', async () => {
+    eq(['safari-mac', 'firefox-linux', 'edge-laptop', 'chrome-galaxy'].every((r) => listRoles(db).some((x) => x.role === r)), true, 'browser roles listed');
+    eq(takeRole(db, { role: 'chrome-galaxy', deviceId: 'c1', alId: 'AL-C', deviceLabel: 'Galaxy A17 (Chrome)', now: 8 }).ok, true, 'take a browser role');
+    eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 9 }).ok, true, 'take grosseltern');
+    eq(isTestRolePair(db, 'c1', 'k1'), true, 'a browser role is a test pair with an app role');
+    eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', 'chrome-galaxy'], 'app roles first, not by name');
+    freeRole(db, 'chrome-galaxy');
+    freeRole(db, 'grosseltern');
+  });
   await check('the sweep keeps the role account with its cluster and its houses, takes the rest', async () => {
     const alIds = { k1: 'AL-K', k2: 'AL-K', s1: 'AL-S', s2: 'AL-S', t1: 'AL-T' };
     const clusters = { k1: ['k1', 'k2'], k2: ['k1', 'k2'], s1: ['s1', 's2'], s2: ['s1', 's2'], t1: ['t1'] };

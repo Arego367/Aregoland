@@ -44,7 +44,17 @@ export const TEST_ROLES = Object.freeze([
   { role: 'freund', label: 'Freund' },
   { role: 'grosseltern', label: 'Großelternteil' },
   { role: 'kind2', label: 'Zweites Kind' },
+  // 3544e (Aras, cover sheet 3544): four browser members, each its own account —
+  // never the login of the app on the same device. Named engine + device.
+  { role: 'safari-mac', label: 'Safari (Mac)' },
+  { role: 'firefox-linux', label: 'Firefox (Ubuntu-Test)' },
+  { role: 'edge-laptop', label: 'Edge (Laptop)' },
+  { role: 'chrome-galaxy', label: 'Chrome (Galaxy A17)' },
 ]);
+// The partner list keeps this order (3544e): the browser roles sort before the
+// app roles by name, and `partnerContact` talks to the FIRST partner — the app
+// roles stay first, so the browsers do not take every scenario's traffic.
+const ROLE_ORDER_SQL = `CASE role ${TEST_ROLES.map((r, i) => `WHEN '${r.role}' THEN ${i}`).join(' ')} ELSE ${TEST_ROLES.length} END`;
 
 // 2955iz (CEO 2955iw/2955iz): the hidden roles of the scenario accounts — a
 // guardian, its linked child and a house founder that no device runs as an
@@ -235,7 +245,7 @@ export function resultsAfter(db, nach) {
 
 /** The other roles' accounts, for the scenarios between devices (3461g). */
 export function partnersOf(db, alId) {
-  return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY role`, [alId])
+  return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY ${ROLE_ORDER_SQL}, role`, [alId])
     .map(([role, deviceId]) => ({ role, deviceId }));
 }
 

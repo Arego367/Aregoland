@@ -8837,7 +8837,11 @@
         "elternteil": "Elternteil",
         "freund": "Freund",
         "grosseltern": "Großelternteil",
-        "kind2": "Zweites Kind"
+        "kind2": "Zweites Kind",
+        "safari-mac": "Safari (Mac)",
+        "firefox-linux": "Firefox (Ubuntu-Test)",
+        "edge-laptop": "Edge (Laptop)",
+        "chrome-galaxy": "Chrome (Galaxy A17)"
       }
     },
     "banner": {
