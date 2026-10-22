@@ -299,6 +299,26 @@ export function unpackPlaintext(data: ArrayBuffer | ArrayBufferView): { text: st
   return { text: pieces.join(''), appType };
 }
 
+/**
+ * 3534d: an Olm message in the same frame. Signal's types are 1 (normal) and
+ * 3 (pre-key), Olm's 0 and 1 — the frame carries Olm as 0x10 + its type, so
+ * the two never meet in one byte. Only a peer whose bundle carries Olm keys
+ * gets one (3534e); an older device never sees these types.
+ */
+export const OLM_FRAME_TYPE_PRE_KEY = 0x10;
+export const OLM_FRAME_TYPE_NORMAL = 0x11;
+
+/** The frame type for an Olm message type (0 pre-key, 1 normal). */
+export function olmFrameType(olmType: number): number {
+  if (olmType !== 0 && olmType !== 1) throw new Error(`compact frame: olm type ${olmType}`);
+  return OLM_FRAME_TYPE_PRE_KEY + olmType;
+}
+
+/** The Olm message type of a frame type, or `null` for a Signal frame. */
+export function olmTypeOfFrame(frameType: number): number | null {
+  return frameType === OLM_FRAME_TYPE_PRE_KEY || frameType === OLM_FRAME_TYPE_NORMAL ? frameType - OLM_FRAME_TYPE_PRE_KEY : null;
+}
+
 /** Den äußeren Rahmen bauen: Fassung, Signal-Typ, Chiffretext. */
 export function encodeFrame(signalType: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
   if (!Number.isInteger(signalType) || signalType < 0 || signalType > 0xff) {

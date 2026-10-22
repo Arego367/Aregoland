@@ -28,6 +28,8 @@ import { readLocal } from '@/app/lib/local-store';
 export const SIGNAL_STORE_DB = 'aregoland-signal';
 /** Database of the key-manager meta (signed pre-key rotation, cached bundle). */
 export const SIGNAL_META_DB = 'aregoland-signal-meta';
+/** 3534d: database of the Olm state (account, sessions, bound keys) — same scope rule. */
+export const OLM_STORE_DB = 'aregoland-olm';
 
 // Declared in profiles.ts, whose imports this module must not pull into the
 // boot loader — read by name.

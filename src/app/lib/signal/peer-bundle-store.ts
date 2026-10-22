@@ -16,7 +16,7 @@
  */
 
 import type { LocalSignalBundle } from './key-manager';
-import { canonicalBundleString } from './key-manager';
+import { canonicalBundleString, canonicalOlmBundleString } from './key-manager';
 import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 
@@ -104,10 +104,22 @@ export async function verifyPeerBundle(
   // 1949: the canonical answer to „does this key belong to this id" — a raw
   // comparison of the derived string reads a format difference as a foreign key.
   if (!(await isKeySelfCertifying(expectedDeviceId, publicKeyJwk))) return false;
-  const { accountSig, ...unsigned } = bundle;
+  const { accountSig, olm, ...unsigned } = bundle;
   if (typeof accountSig !== 'string') return false;
   try {
-    return await verifyAnyIdentitySignature(publicKeyJwk, accountSig, canonicalBundleString(unsigned));
+    if (!(await verifyAnyIdentitySignature(publicKeyJwk, accountSig, canonicalBundleString(unsigned)))) return false;
+    // 3534d: an Olm part must carry its own valid account signature; a forged
+    // or broken one refuses the whole bundle (it is not a harmless extra).
+    if (olm === undefined) return true;
+    if (
+      !olm || typeof olm !== 'object' ||
+      typeof olm.identityKey !== 'string' || typeof olm.fallbackKey !== 'string' || typeof olm.sig !== 'string'
+    ) return false;
+    return await verifyAnyIdentitySignature(
+      publicKeyJwk,
+      olm.sig,
+      canonicalOlmBundleString(unsigned, { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey }),
+    );
   } catch {
     return false;
   }

@@ -11,7 +11,7 @@
 
 import { dropIdbMirrorFile, listIdbMirrorDbs } from '@/app/lib/native/idb-mirror';
 import { dropHandoverDbs } from '@/app/lib/native/handover';
-import { SIGNAL_META_DB, SIGNAL_STORE_DB, activeSignalIdentityId, signalDbIdentity, signalDbName } from './identity-scope';
+import { OLM_STORE_DB, SIGNAL_META_DB, SIGNAL_STORE_DB, activeSignalIdentityId, signalDbIdentity, signalDbName } from './identity-scope';
 import { listIdentities } from '@/app/lib/identities/registry';
 
 /** Prefix of a profile's put-away stand (`profiles.ts`), read raw like identity-scope.ts. */
@@ -42,13 +42,17 @@ export async function dropSignalIdentity(identityId: string): Promise<boolean> {
   if (!identityId || identityId === activeSignalIdentityId()) return false;
   const store = signalDbName(SIGNAL_STORE_DB, identityId);
   const meta = signalDbName(SIGNAL_META_DB, identityId);
+  // 3534d: and its Olm account and sessions (`src/app/lib/olm/store.ts`).
+  const olm = signalDbName(OLM_STORE_DB, identityId);
   const results = await Promise.all([
     deleteDb(store),
     deleteDb(meta),
+    deleteDb(olm),
     dropIdbMirrorFile(store),
+    dropIdbMirrorFile(olm),
   ]);
   // N4 (3501): and out of the handover file, once the databases are gone.
-  results.push(await dropHandoverDbs([store, meta]));
+  results.push(await dropHandoverDbs([store, meta, olm]));
   return results.every(Boolean);
 }
 
@@ -81,7 +85,7 @@ export async function sweepLeftSignalIdentities(keep: Iterable<string>): Promise
   try { names.push(...(await listIdbMirrorDbs())); } catch { /* no mirror */ }
   const left = new Set<string>();
   for (const name of names) {
-    const id = signalDbIdentity(SIGNAL_STORE_DB, name) ?? signalDbIdentity(SIGNAL_META_DB, name);
+    const id = signalDbIdentity(SIGNAL_STORE_DB, name) ?? signalDbIdentity(SIGNAL_META_DB, name) ?? signalDbIdentity(OLM_STORE_DB, name);
     if (id && !kept.has(id)) left.add(id);
   }
   const dropped: string[] = [];

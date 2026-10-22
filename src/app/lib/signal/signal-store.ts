@@ -18,6 +18,7 @@ import { Direction } from '@privacyresearch/libsignal-protocol-typescript';
 import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
 import { getLearnedBundle } from './peer-bundle-store';
 import { SIGNAL_STORE_DB, signalDbName } from './identity-scope';
+import { FIRST_USE_TTL_MS, addressNameOf, firstUseAdmits, pruneFirstUse, type FirstUseGrants } from './first-use';
 
 const DB_VERSION = 1;
 
@@ -418,37 +419,9 @@ export class SignalStore implements StorageType {
   }
 }
 
-/** 2943 (C4): name → expiry (ms) of a first-use grant. */
-export type FirstUseGrants = Map<string, number>;
-
-/** 2943 (C4): how long a first-use grant for a live pair-room peer stands. */
-export const FIRST_USE_TTL_MS = 30_000;
-
-function pruneFirstUse(grants: FirstUseGrants, now = Date.now()): void {
-  for (const [k, until] of grants) if (until <= now) grants.delete(k);
-}
-
-/**
- * 2943 (C4): does a first-use grant cover THIS address? Only the granted
- * peer's bare name or its device-1 address (the only device id this app uses),
- * and only while the grant has not expired. Pure, for the smoke test.
- */
-export function firstUseAdmits(grants: FirstUseGrants, addressOrName: string, now = Date.now()): boolean {
-  const dot = addressOrName.lastIndexOf('.');
-  const suffix = dot > 0 ? addressOrName.slice(dot + 1) : '';
-  if (/^\d+$/.test(suffix) && suffix !== '1') return false;
-  const name = addressNameOf(addressOrName);
-  const until = grants.get(name);
-  if (until === undefined) return false;
-  if (until <= now) { grants.delete(name); return false; }
-  return true;
-}
-
-/** `deviceId.1` → `deviceId` (libsignal's encoded address); a bare name stays. */
-function addressNameOf(addressOrName: string): string {
-  const dot = addressOrName.lastIndexOf('.');
-  return dot > 0 && /^\d+$/.test(addressOrName.slice(dot + 1)) ? addressOrName.slice(0, dot) : addressOrName;
-}
+// 3534d: the first-use grant rule moved to `first-use.ts` (no libsignal
+// import), so the Olm sessions apply the very same rule.
+export { FIRST_USE_TTL_MS, firstUseAdmits, pruneFirstUse, addressNameOf, type FirstUseGrants } from './first-use';
 
 function base64OfBuffer(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);

@@ -1,0 +1,355 @@
+/**
+ * 3534d: the 1:1 sessions on Olm (vodozemac, `core/`), beside the Signal port
+ * (`src/app/lib/signal`). Nothing sends through here yet — the callers move
+ * over in 3534e (one chooser for p2p-manager, space sync and the sender-key
+ * share). What this module gives them:
+ *
+ *  - one Olm account per identity (the same scope as the Signal store,
+ *    `identity-scope.ts`), made on first use with its first fallback key and
+ *    kept in `aregoland-olm[.<id>]` (`store.ts`);
+ *  - `olmEncrypt` / `olmDecrypt` per peer id, bytes in, `(type, body)` out —
+ *    0 = pre-key message (opens a session), 1 = normal;
+ *  - the text envelope `{t:'olm', type, body}` (body base64) for the relay
+ *    paths; the data channel's binary frame has its own type bytes
+ *    (`wire-frame.ts`, `OLM_FRAME_TYPE_PRE_KEY`/`_NORMAL`).
+ *
+ * WHO OPENED A SESSION is decided before anything is stored, by the same rule
+ * as the Signal store (2943, `decideIdentityTrust`): the Curve25519 identity
+ * key in a pre-key message must be the one the peer's account-signed bundle
+ * carries (`bundle.olm.identityKey`, checked by `verifyPeerBundle`); without a
+ * bundle only a key bound before counts, or a live first-use grant
+ * (`allowOlmFirstUseFor`). A bundle with another key re-anchors the peer: its
+ * old sessions go.
+ *
+ * A STALE FALLBACK KEY: vodozemac keeps the current and the previous fallback
+ * key (measured, `core/src/olm.rs`); a pre-key message on an older one cannot
+ * be opened and throws `OlmStaleKeyError`, so the caller can hand the sender
+ * a fresh bundle instead of dropping the message silently (3534e).
+ *
+ * Every state change is on disk before its ciphertext is handed out (the
+ * 3425bh rule of the Signal store): `olmEncrypt` resolves only after the
+ * session pickle was written.
+ */
+
+import { loadOlm, OLM_NORMAL, OLM_PRE_KEY, type OlmAccount, type OlmSession } from './index';
+import { OLM_STORES, olmDbName, olmDelete, olmGet, olmPut, type OlmAccountRecord, type OlmPeerSessions } from './store';
+import { getLearnedBundle } from '@/app/lib/signal/peer-bundle-store';
+import { FIRST_USE_TTL_MS, addressNameOf, firstUseAdmits, pruneFirstUse, type FirstUseGrants } from '@/app/lib/signal/first-use';
+import { identityFor } from '@/app/lib/identities/resolver';
+import { bytesToBase64 } from '@/app/lib/wire-frame';
+
+/** Sessions kept per peer; the oldest goes when a new one opens. */
+export const OLM_SESSIONS_KEPT = 5;
+
+/** No session and no bundle with Olm keys for that peer — nothing to open one with. */
+export class OlmNoSessionError extends Error {
+  constructor(readonly peer: string) { super('olm_no_session'); this.name = 'OlmNoSessionError'; }
+}
+/** The pre-key message names an identity key not bound to the sender id. */
+export class OlmUntrustedError extends Error {
+  constructor(readonly peer: string) { super('olm_untrusted_identity'); this.name = 'OlmUntrustedError'; }
+}
+/** A pre-key message on a fallback key this account no longer has — the sender needs a fresh bundle. */
+export class OlmStaleKeyError extends Error {
+  constructor(readonly peer: string, detail: string) { super(`olm_stale_key: ${detail}`); this.name = 'OlmStaleKeyError'; }
+}
+
+export interface OlmIdentity {
+  identityId: string | null;
+  dbName: string;
+  account: OlmAccount;
+  record: OlmAccountRecord;
+  /** True only for the run that made this account. */
+  isNew: boolean;
+}
+
+const identities = new Map<string, Promise<OlmIdentity>>();
+const memoKey = (identityId: string | null) => identityId ?? '';
+
+/**
+ * The identity's Olm account, loaded or made once per page (memoised like
+ * `initializeSignal`: parallel first calls on a fresh device must not each
+ * make an account of their own).
+ */
+export function initializeOlm(identityId: string | null = identityFor()): Promise<OlmIdentity> {
+  const key = memoKey(identityId);
+  let p = identities.get(key);
+  if (!p) {
+    p = loadOrCreate(identityId).catch((err) => { identities.delete(key); throw err; });
+    identities.set(key, p);
+  }
+  return p;
+}
+
+async function loadOrCreate(identityId: string | null): Promise<OlmIdentity> {
+  const olm = await loadOlm();
+  const dbName = olmDbName(identityId);
+  const stored = await olmGet<OlmAccountRecord>(dbName, OLM_STORES.account, 'account');
+  if (stored) {
+    // A pickle that does not open is not replaced by a new account here: that
+    // would be a new identity for every contact. The error goes up.
+    const account = olm.OlmAccount.fromPickle(stored.pickle, stored.pickleKey);
+    return { identityId, dbName, account, record: stored, isNew: false };
+  }
+  const account = new olm.OlmAccount();
+  account.generateFallbackKey();
+  const pickleKey = crypto.getRandomValues(new Uint8Array(32));
+  const record: OlmAccountRecord = { pickle: account.pickle(pickleKey), pickleKey, fallbackCreatedAt: Date.now() };
+  await olmPut(dbName, OLM_STORES.account, 'account', record);
+  return { identityId, dbName, account, record, isNew: true };
+}
+
+async function saveAccount(id: OlmIdentity): Promise<void> {
+  id.record = { ...id.record, pickle: id.account.pickle(id.record.pickleKey) };
+  await olmPut(id.dbName, OLM_STORES.account, 'account', id.record);
+}
+
+/** The keys the bundle carries: identity key and current fallback key. */
+export async function olmPublicKeys(identityId: string | null = identityFor()): Promise<{ identityKey: string; fallbackKey: string; fallbackCreatedAt: number }> {
+  const id = await initializeOlm(identityId);
+  const fallbackKey = id.account.fallbackKey();
+  if (!fallbackKey) throw new Error('olm_no_fallback_key');
+  return { identityKey: id.account.curve25519Key(), fallbackKey, fallbackCreatedAt: id.record.fallbackCreatedAt };
+}
+
+/**
+ * A new fallback key (the weekly rotation, beside the signed pre-key). The
+ * previous one stays usable for peers still holding the older bundle.
+ */
+export async function rotateOlmFallbackKey(identityId: string | null = identityFor()): Promise<string> {
+  const id = await initializeOlm(identityId);
+  const key = id.account.generateFallbackKey();
+  if (!key) throw new Error('olm_no_fallback_key');
+  id.record = { ...id.record, fallbackCreatedAt: Date.now() };
+  await saveAccount(id);
+  return key;
+}
+
+// ── per peer: one operation at a time ───────────────────────────────────────
+
+const chains = new Map<string, Promise<unknown>>();
+const live = new Map<string, OlmSession[]>();
+
+function serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const next = (chains.get(key) ?? Promise.resolve()).catch(() => {}).then(fn);
+  chains.set(key, next);
+  void next.finally(() => { if (chains.get(key) === next) chains.delete(key); }).catch(() => {});
+  return next;
+}
+
+async function loadSessions(id: OlmIdentity, peer: string): Promise<OlmSession[]> {
+  const key = `${id.dbName}\u0000${peer}`;
+  const cached = live.get(key);
+  if (cached) return cached;
+  const olm = await loadOlm();
+  const rec = await olmGet<OlmPeerSessions>(id.dbName, OLM_STORES.sessions, peer);
+  const sessions: OlmSession[] = [];
+  for (const s of rec?.sessions ?? []) {
+    try { sessions.push(olm.OlmSession.fromPickle(s.pickle, id.record.pickleKey)); } catch { /* unreadable: dropped at the next save */ }
+  }
+  live.set(key, sessions);
+  return sessions;
+}
+
+async function saveSessions(id: OlmIdentity, peer: string, sessions: OlmSession[]): Promise<void> {
+  const kept = sessions.slice(0, OLM_SESSIONS_KEPT);
+  for (const dropped of sessions.slice(OLM_SESSIONS_KEPT)) dropped.free();
+  sessions.length = kept.length;
+  live.set(`${id.dbName}\u0000${peer}`, sessions);
+  const now = Date.now();
+  const rec: OlmPeerSessions = { sessions: kept.map((s, i) => ({ pickle: s.pickle(id.record.pickleKey), lastUsed: now - i })) };
+  await olmPut(id.dbName, OLM_STORES.sessions, peer, rec);
+}
+
+async function dropSessions(id: OlmIdentity, peer: string): Promise<void> {
+  const key = `${id.dbName}\u0000${peer}`;
+  for (const s of live.get(key) ?? []) s.free();
+  live.delete(key);
+  await olmDelete(id.dbName, OLM_STORES.sessions, peer);
+}
+
+// ── trust (2943's rule, for Olm identity keys) ──────────────────────────────
+
+const firstUse = new Map<string, FirstUseGrants>();
+
+/**
+ * The live P2P path may admit ONE peer whose bundle is unknown for a first,
+ * unbound identity key — single use, `FIRST_USE_TTL_MS` (as `allowFirstUseFor`).
+ */
+export function allowOlmFirstUseFor(peer: string, identityId: string | null = identityFor()): void {
+  const name = addressNameOf(peer);
+  if (!name) return;
+  let grants = firstUse.get(memoKey(identityId));
+  if (!grants) { grants = new Map(); firstUse.set(memoKey(identityId), grants); }
+  pruneFirstUse(grants);
+  grants.set(name, Date.now() + FIRST_USE_TTL_MS);
+}
+
+/**
+ * The trust rule, pure for the smoke test — `decideIdentityTrust` of the
+ * Signal store with keys as base64: a bundle decides when there is one, else
+ * a key bound before, else only a first-use grant.
+ */
+export function decideOlmTrust(key: string, bundleKey: string | null, bound: string | null, firstUseAllowed = false): boolean {
+  if (bundleKey) return key === bundleKey;
+  if (bound) return key === bound;
+  return firstUseAllowed;
+}
+
+/** The Olm identity key the peer's learned bundle carries, if any. */
+async function bundleOlmKey(peer: string): Promise<{ identityKey: string; fallbackKey: string } | null> {
+  try {
+    const b = await getLearnedBundle(peer);
+    return b?.olm ? { identityKey: b.olm.identityKey, fallbackKey: b.olm.fallbackKey } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Binds `key` to the peer; a different key than before drops the old sessions (re-anchor). */
+async function bind(id: OlmIdentity, peer: string, key: string): Promise<void> {
+  const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
+  if (before === key) return;
+  if (before) await dropSessions(id, peer);
+  await olmPut(id.dbName, OLM_STORES.trusted, peer, key);
+}
+
+// ── encrypt / decrypt ───────────────────────────────────────────────────────
+
+/** Whether a session with the peer exists (one can be used without a bundle). */
+export async function hasOlmSession(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
+  const id = await initializeOlm(identityId);
+  return serial(`${id.dbName}\u0000${peer}`, async () => (await loadSessions(id, peer)).length > 0);
+}
+
+/**
+ * Encrypts for the peer: on its newest session, or on a new one opened from
+ * its learned bundle's Olm keys. Throws `OlmNoSessionError` when neither
+ * exists. Resolves after the new state is on disk.
+ */
+export async function olmEncrypt(
+  peer: string,
+  plaintext: Uint8Array,
+  identityId: string | null = identityFor(),
+): Promise<{ type: number; body: Uint8Array }> {
+  const id = await initializeOlm(identityId);
+  return serial(`${id.dbName}\u0000${peer}`, async () => {
+    const bundle = await bundleOlmKey(peer);
+    let sessions = await loadSessions(id, peer);
+    if (bundle) {
+      // A bundle with another identity key re-anchors the peer first.
+      const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
+      if (before !== bundle.identityKey) {
+        await bind(id, peer, bundle.identityKey);
+        sessions = await loadSessions(id, peer);
+      }
+    }
+    if (sessions.length === 0) {
+      if (!bundle) throw new OlmNoSessionError(peer);
+      sessions.unshift(id.account.createOutboundSession(bundle.identityKey, bundle.fallbackKey));
+    }
+    const out = sessions[0].encrypt(plaintext);
+    const result = { type: out.messageType, body: out.body };
+    out.free();
+    await saveSessions(id, peer, sessions);
+    return result;
+  });
+}
+
+/**
+ * Decrypts a message of the peer. A normal message is tried on every session
+ * of the peer; a pre-key message on the session it belongs to, else it opens
+ * a new one — only for an identity key bound to the peer (see the head).
+ */
+export async function olmDecrypt(
+  peer: string,
+  message: { type: number; body: Uint8Array },
+  identityId: string | null = identityFor(),
+): Promise<Uint8Array> {
+  const id = await initializeOlm(identityId);
+  const olm = await loadOlm();
+  return serial(`${id.dbName}\u0000${peer}`, async () => {
+    const sessions = await loadSessions(id, peer);
+    if (message.type === OLM_NORMAL) {
+      for (let i = 0; i < sessions.length; i++) {
+        let plain: Uint8Array;
+        try { plain = sessions[i].decrypt(OLM_NORMAL, message.body); } catch { continue; }
+        if (i > 0) sessions.unshift(...sessions.splice(i, 1));
+        await saveSessions(id, peer, sessions);
+        return plain;
+      }
+      throw new OlmNoSessionError(peer);
+    }
+    if (message.type !== OLM_PRE_KEY) throw new Error(`olm_message_type ${message.type}`);
+    for (let i = 0; i < sessions.length; i++) {
+      if (!sessions[i].matchesPreKey(message.body)) continue;
+      const plain = sessions[i].decrypt(OLM_PRE_KEY, message.body);
+      if (i > 0) sessions.unshift(...sessions.splice(i, 1));
+      await saveSessions(id, peer, sessions);
+      return plain;
+    }
+    const senderKey = olm.preKeyIdentityKey(message.body);
+    const bundle = await bundleOlmKey(peer);
+    const bound = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
+    const grants = firstUse.get(memoKey(identityId)) ?? new Map();
+    if (!decideOlmTrust(senderKey, bundle?.identityKey ?? null, bound, firstUseAdmits(grants, peer))) {
+      throw new OlmUntrustedError(peer);
+    }
+    let inbound;
+    try {
+      inbound = id.account.createInboundSession(senderKey, message.body);
+    } catch (err) {
+      const text = String((err as Error)?.message ?? err);
+      // vodozemac: „The pre-key message contained an unknown one-time key" —
+      // with fallback keys only, that is a key rotated away.
+      if (/one-time key/i.test(text)) throw new OlmStaleKeyError(peer, text);
+      throw err;
+    }
+    grants.delete(addressNameOf(peer)); // a grant is spent by the session it allowed
+    const plain = inbound.plaintext;
+    const session = inbound.takeSession();
+    inbound.free();
+    if (!session) throw new Error('olm_inbound_without_session');
+    await bind(id, peer, senderKey);
+    const current = await loadSessions(id, peer);
+    current.unshift(session);
+    await saveSessions(id, peer, current);
+    await saveAccount(id);
+    return plain;
+  });
+}
+
+/** The sender's identity key in a pre-key message (the space-sync sender binding). */
+export async function olmPreKeyIdentityKey(body: Uint8Array): Promise<string | null> {
+  const olm = await loadOlm();
+  try { return olm.preKeyIdentityKey(body); } catch { return null; }
+}
+
+/** Forgets the peer's sessions and bound key (a removed device, a re-anchor from outside). */
+export async function dropOlmPeer(peer: string, identityId: string | null = identityFor()): Promise<void> {
+  const id = await initializeOlm(identityId);
+  await serial(`${id.dbName}\u0000${peer}`, async () => {
+    await dropSessions(id, peer);
+    await olmDelete(id.dbName, OLM_STORES.trusted, peer);
+  });
+}
+
+// ── the text envelope (relay paths) ─────────────────────────────────────────
+
+export interface OlmTextMessage { t: 'olm'; type: number; body: string }
+
+export function isOlmMessage(msg: unknown): msg is OlmTextMessage {
+  const m = msg as Partial<OlmTextMessage> | null;
+  return m?.t === 'olm' && (m.type === OLM_PRE_KEY || m.type === OLM_NORMAL) && typeof m.body === 'string';
+}
+
+export async function olmEncryptText(peer: string, plaintext: string, identityId: string | null = identityFor()): Promise<OlmTextMessage> {
+  const out = await olmEncrypt(peer, new TextEncoder().encode(plaintext), identityId);
+  return { t: 'olm', type: out.type, body: bytesToBase64(out.body) };
+}
+
+export async function olmDecryptText(peer: string, msg: OlmTextMessage, identityId: string | null = identityFor()): Promise<string> {
+  const binary = atob(msg.body);
+  const body = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(await olmDecrypt(peer, { type: msg.type, body }, identityId));
+}

@@ -18,7 +18,6 @@ import init, {
   preKeyIdentityKey,
   verifyEd25519,
 } from './wasm/aregoland_core.js';
-import wasmUrl from './wasm/aregoland_core_bg.wasm?url';
 
 export type { OlmAccount, OlmSession, OlmEncrypted, OlmInbound } from './wasm/aregoland_core.js';
 
@@ -35,10 +34,22 @@ export interface OlmModule {
 }
 
 let loading: Promise<OlmModule> | null = null;
+let testBytes: Uint8Array | null = null;
+
+/**
+ * Test seam (node smokes): the module's bytes, read from the file by the
+ * test — node's fetch cannot load a `file:` URL. Unused in the app.
+ */
+export function useOlmBytesForTests(bytes: Uint8Array): void {
+  testBytes = bytes;
+  loading = null;
+}
 
 /** Instantiates the module once per page; every caller shares it. */
 export function loadOlm(): Promise<OlmModule> {
-  loading ??= init({ module_or_path: wasmUrl })
+  // `new URL(…, import.meta.url)`: Vite emits the .wasm as an asset and puts
+  // its hashed name here; a `?url` import would not load under node.
+  loading ??= init({ module_or_path: testBytes ?? new URL('./wasm/aregoland_core_bg.wasm', import.meta.url) })
     .then(() => ({ OlmAccount, OlmSession, preKeyIdentityKey, verifyEd25519 }))
     .catch((e: unknown) => {
       // A failed fetch (offline at first use) must not stick for the page.

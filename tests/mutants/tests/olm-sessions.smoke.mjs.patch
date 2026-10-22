@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
+--- a/src/app/lib/olm/sessions.ts
++++ b/src/app/lib/olm/sessions.ts
+@@ -191,7 +191,7 @@
+  * a key bound before, else only a first-use grant.
+  */
+ export function decideOlmTrust(key: string, bundleKey: string | null, bound: string | null, firstUseAllowed = false): boolean {
+-  if (bundleKey) return key === bundleKey;
++  if (bundleKey) return true;
+   if (bound) return key === bound;
+   return firstUseAllowed;
+ }

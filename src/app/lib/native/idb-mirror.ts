@@ -24,7 +24,7 @@
  * die Halter-Replikation — GB-groß, kein Doppel-Speicher in App-Data); sowie
  * Caches/Kosmetik (cloud-file-cache, appearance, tile-images, SW-Spiegel).
  *
- * Alle Werte der drei DBs sind byte-fähig (ArrayBuffer/String/Number/JSON —
+ * Alle Werte der gespiegelten DBs sind byte-fähig (ArrayBuffer/String/Number/JSON —
  * kein CryptoKey); ArrayBuffer/TypedArray werden fürs JSON getaggt
  * (`{__ab:…}`/`{__u8:…}`, base64). Je DB EINE Datei `idb/<db>.json` in der
  * Ablage (klein, KB–MB); Schreiben atomar über app-storage (.part → rename).
@@ -39,7 +39,7 @@
  */
 
 import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
-import { SIGNAL_STORE_DB, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
+import { OLM_STORE_DB, SIGNAL_STORE_DB, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
 import { identityFor } from '@/app/lib/identities/resolver';
 import { listIdentityKeyIds } from '@/app/lib/identities/keys';
 
@@ -58,7 +58,7 @@ export interface MirroredDbSpec {
   primaryStore: string;
 }
 
-/** Die drei gespiegelten DBs — Rückhol-Seite (storage-mirror-boot.ts) nutzt
+/** Die gespiegelten DBs — Rückhol-Seite (storage-mirror-boot.ts) nutzt
  *  DIESELBE Liste (Import), damit Schema nie auseinanderläuft. */
 export const IDB_MIRROR_DBS: MirroredDbSpec[] = [
   {
@@ -72,6 +72,15 @@ export const IDB_MIRROR_DBS: MirroredDbSpec[] = [
       { name: 'identitykeys' },
     ],
     primaryStore: 'identity',
+  },
+  // 3534d: the Olm state (`src/app/lib/olm/store.ts`) — like the Signal store,
+  // a lost account is a new identity for every contact. Its pickle key lies in
+  // the `account` record, so a restored database opens on its own.
+  {
+    db: OLM_STORE_DB,
+    version: 1,
+    stores: [{ name: 'account' }, { name: 'sessions' }, { name: 'trusted' }],
+    primaryStore: 'account',
   },
   {
     db: 'aregoland-mls-groups',
@@ -95,9 +104,13 @@ export const IDB_MIRROR_DBS: MirroredDbSpec[] = [
 export function mirrorSpecFor(dbName: string): MirroredDbSpec | undefined {
   const fixed = IDB_MIRROR_DBS.find((s) => s.db === dbName);
   if (fixed) return fixed;
-  if (!signalDbIdentity(SIGNAL_STORE_DB, dbName)) return undefined;
-  const signal = IDB_MIRROR_DBS.find((s) => s.db === SIGNAL_STORE_DB);
-  return signal ? { ...signal, db: dbName } : undefined;
+  // 3534d: a separated identity's Olm store is mirrored like its Signal store.
+  for (const base of [SIGNAL_STORE_DB, OLM_STORE_DB]) {
+    if (!signalDbIdentity(base, dbName)) continue;
+    const spec = IDB_MIRROR_DBS.find((s) => s.db === base);
+    return spec ? { ...spec, db: dbName } : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -112,7 +125,7 @@ export function mirroredDbSpecs(): MirroredDbSpec[] {
   const active = identityFor();
   if (active) ids.add(active);
   const own = [...ids]
-    .map((id) => mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, id)))
+    .flatMap((id) => [mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, id)), mirrorSpecFor(signalDbName(OLM_STORE_DB, id))])
     .filter((spec): spec is MirroredDbSpec => !!spec);
   return own.length ? [...IDB_MIRROR_DBS, ...own] : IDB_MIRROR_DBS;
 }

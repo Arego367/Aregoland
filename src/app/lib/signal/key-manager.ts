@@ -62,6 +62,24 @@ export interface LocalSignalBundle {
   signedPreKeySignature: string;
   /** Konto-Signatur (signData) über `canonicalBundleString(...)`. */
   accountSig: string;
+  /**
+   * 3534d: the Olm keys of the same identity (vodozemac, `src/app/lib/olm`).
+   * A part of its own with its own account signature, because `accountSig`
+   * must stay what an older device checks (`canonicalBundleString` reads only
+   * the v1 fields) — an older device keeps the bundle and ignores this part.
+   * Missing on a bundle of an older device, or where the WebAssembly module
+   * could not load; then only the Signal port talks to it.
+   */
+  olm?: OlmBundlePart;
+}
+
+export interface OlmBundlePart {
+  /** Curve25519 identity key of the Olm account (vodozemac base64). */
+  identityKey: string;
+  /** The current fallback key — a session opens on it (no one-time keys, 379e). */
+  fallbackKey: string;
+  /** Konto-Signatur (signData) über `canonicalOlmBundleString(...)`. */
+  sig: string;
 }
 
 /** Kanonischer String, der von `accountSig` signiert/geprüft wird. */
@@ -74,6 +92,22 @@ export function canonicalBundleString(b: Omit<LocalSignalBundle, 'accountSig'>):
     String(b.signedPreKeyId),
     b.signedPreKey,
     b.signedPreKeySignature,
+  ].join(':');
+}
+
+/**
+ * 3534d: what `olm.sig` signs — the Olm keys bound to the device id AND to the
+ * Signal identity and registration id of the same bundle, so an Olm part
+ * cannot be moved onto another bundle of the same account.
+ */
+export function canonicalOlmBundleString(b: Pick<LocalSignalBundle, 'deviceId' | 'signalIdentityKey' | 'registrationId'>, olm: Omit<OlmBundlePart, 'sig'>): string {
+  return [
+    b.deviceId,
+    'olm-bundle:v1',
+    b.signalIdentityKey,
+    String(b.registrationId),
+    olm.identityKey,
+    olm.fallbackKey,
   ].join(':');
 }
 
@@ -216,11 +250,24 @@ export async function initializeKeyManager(
   // identity after the Signal store already exists; a bundle cached under the
   // onboarding id (and signed by that id's key) fails every peer's
   // `verifyPeerBundle`, no X3DH comes up, and the line stays fail-closed both ways.
+  // 3534d: the Olm keys of this identity, beside the Signal ones. Optional: a
+  // browser that cannot load the module (offline at first use, no WebAssembly)
+  // still gets its Signal bundle; the next start tries again.
+  let olmKeys: { identityKey: string; fallbackKey: string; fallbackCreatedAt: number } | null = null;
+  try {
+    const { olmPublicKeys } = await import('@/app/lib/olm/sessions');
+    olmKeys = await olmPublicKeys(identityId);
+  } catch (err) {
+    console.warn('[Olm] Konto nicht geladen (Bündel ohne Olm-Teil):', err);
+  }
   const cachedBundleUsable =
     !!meta.bundle &&
     meta.bundle.deviceId === deviceId &&
     meta.bundle.signalIdentityKey === arrayBufferToBase64(identityKeyPair.pubKey) &&
-    meta.bundle.registrationId === registrationId;
+    meta.bundle.registrationId === registrationId &&
+    // 3534d: a cached bundle without the Olm part (from before, or from a start
+    // without the module) is made again once the account is there.
+    (!olmKeys || (meta.bundle.olm?.identityKey === olmKeys.identityKey && meta.bundle.olm?.fallbackKey === olmKeys.fallbackKey));
   const needsRotation =
     isNewIdentity ||
     meta.signedPreKeyId === 0 ||
@@ -247,12 +294,29 @@ export async function initializeKeyManager(
       signedPreKey: arrayBufferToBase64(signedPreKey.keyPair.pubKey),
       signedPreKeySignature: arrayBufferToBase64(signedPreKey.signature),
     };
+    // 3534d: the Olm fallback key rotates with the signed pre-key (weekly);
+    // a fresh account (made above, `olmPublicKeys`) already has its first one.
+    // vodozemac keeps the previous key, so a peer on last week's bundle still
+    // gets through; one older than that needs a fresh bundle (OlmStaleKeyError).
+    if (olmKeys && (now - olmKeys.fallbackCreatedAt) > SIGNED_PRE_KEY_ROTATION_MS) {
+      try {
+        const { rotateOlmFallbackKey } = await import('@/app/lib/olm/sessions');
+        olmKeys = { ...olmKeys, fallbackKey: await rotateOlmFallbackKey(identityId), fallbackCreatedAt: now };
+      } catch (err) {
+        console.warn('[Olm] Fallback-Schlüssel nicht erneuert:', err);
+      }
+    }
     // Konto-Signatur über das Bundle. Bei WebAuthn ohne Nutzer-Geste kann das
     // fehlschlagen — dann kein signiertes Bundle (Erstkontakt läuft über ECDH);
     // der nächste App-Start versucht es erneut.
     try {
       const accountSig = await signData(signingKey, canonicalBundleString(unsigned));
-      bundle = { ...unsigned, accountSig };
+      let olm: OlmBundlePart | undefined;
+      if (olmKeys) {
+        const part = { identityKey: olmKeys.identityKey, fallbackKey: olmKeys.fallbackKey };
+        olm = { ...part, sig: await signData(signingKey, canonicalOlmBundleString(unsigned, part)) };
+      }
+      bundle = { ...unsigned, accountSig, ...(olm ? { olm } : {}) };
       meta.bundle = bundle;
       // 2943 (G LOW 10): old signed pre-keys were never deleted. Prune only
       // after a NEW bundle went out — when signing fails, the last published

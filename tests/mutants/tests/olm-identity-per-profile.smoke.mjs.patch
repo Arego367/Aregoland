@@ -1,0 +1,11 @@
+diff --git a/src/app/lib/signal/identity-sweep.ts b/src/app/lib/signal/identity-sweep.ts
+--- a/src/app/lib/signal/identity-sweep.ts
++++ b/src/app/lib/signal/identity-sweep.ts
+@@ -47,7 +47,6 @@
+   const results = await Promise.all([
+     deleteDb(store),
+     deleteDb(meta),
+-    deleteDb(olm),
+     dropIdbMirrorFile(store),
+     dropIdbMirrorFile(olm),
+   ]);
