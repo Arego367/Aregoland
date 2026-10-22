@@ -28,10 +28,19 @@ function changed(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(TEST_MODE_EVENT));
 }
 
-/** At start, before the first paint: an arrival through the switch marks the test mode. */
-export function noteArrival(hash: string = typeof location !== 'undefined' ? location.hash : ''): void {
-  if (!isTestWorld()) return;
-  if (new RegExp(`(?:^#?|&)${ARRIVAL_MARK}(?:&|$)`).test(hash)) writeLocal(MODE_KEY, '1');
+/**
+ * At start, before the first paint: an arrival through the switch marks the
+ * test mode. Also on a later `hashchange` (3564): the fragment typed into a tab
+ * that already shows dev's page loads nothing, so the start never sees it.
+ * True when this call marked it.
+ */
+export function noteArrival(hash: string = typeof location !== 'undefined' ? location.hash : ''): boolean {
+  if (!isTestWorld()) return false;
+  if (!new RegExp(`(?:^#?|&)${ARRIVAL_MARK}(?:&|$)`).test(hash)) return false;
+  const first = readLocal(MODE_KEY) !== '1';
+  writeLocal(MODE_KEY, '1');
+  if (first) changed();
+  return true;
 }
 
 export function isTestMode(): boolean {

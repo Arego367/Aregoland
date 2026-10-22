@@ -1,0 +1,5 @@
+--- a/src/app/lib/testmode/world-switch.ts
++++ b/src/app/lib/testmode/world-switch.ts
+@@ -47,1 +47,1 @@
+-  window.addEventListener('hashchange', () => {
++  void ('hashchange', () => {

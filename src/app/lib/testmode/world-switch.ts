@@ -43,6 +43,10 @@ export async function enterWithOwnCopy(): Promise<EnterOutcome> {
  */
 export async function takeArrivingCopy(): Promise<boolean> {
   if (!isTestWorld()) return false;
+  // 3564: the fragment typed into an open tab (Safari on the test Mac) — no reload, no start.
+  window.addEventListener('hashchange', () => {
+    if (noteArrival(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+  });
   // A shell says its world before the first paint, so Band 0 knows the test mode at once.
   await initTestWorld();
   let copy: OwnCopy | null = null;
