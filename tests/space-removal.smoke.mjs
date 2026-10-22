@@ -628,7 +628,12 @@ console.log("\n── Nachweis-Buch ──");
 // ── 6) Räumen als Funktion ───────────────────────────────────────────────────
 console.log("\n── Räumen ohne Mitteilung ──");
 seedSpaces();
+store.set("aregoland_space_custom_emojis", JSON.stringify({ [SPACE]: [], [OTHER_SPACE]: [] }));
 await purgeSpaceData(SPACE, { keepDeletedMarker: false });
+{
+  const emojis = JSON.parse(store.get("aregoland_space_custom_emojis") ?? "{}");
+  ok(!(SPACE in emojis) && OTHER_SPACE in emojis, "die Emoji-Zeile des Hauses geht ganz, kein leerer Rest je Haus (3606)");
+}
 ok(JSON.parse(store.get("aregoland_spaces")).length === 1, "purgeSpaceData räumt auch direkt (Gründer nach dem Schließen, totes Haus)");
 ok(!store.has("aregoland_deleted_spaces") || !JSON.parse(store.get("aregoland_deleted_spaces")).includes(SPACE),
   "… und lässt den Wiederanlege-Schutz auf Wunsch weg");

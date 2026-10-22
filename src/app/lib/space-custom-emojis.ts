@@ -147,10 +147,16 @@ export function deleteCustomEmoji(spaceId: string, emojiId: string): boolean {
   return writeAll(all);
 }
 
-/** Komplette Liste eines Raums ersetzen — wird vom Sync genutzt. */
+/**
+ * Komplette Liste eines Raums ersetzen — wird vom Sync und vom Räumen genutzt.
+ * Eine leere Liste nimmt den Eintrag des Hauses ganz weg (3606): sonst blieb
+ * nach jedem geschlossenen Haus ein `"<id>":[]` für immer liegen.
+ */
 export function replaceCustomEmojis(spaceId: string, list: SpaceCustomEmoji[]): boolean {
   const all = readAll();
-  all[spaceId] = list.map(e => ({ ...e, spaceId }));
+  if (list.length) all[spaceId] = list.map(e => ({ ...e, spaceId }));
+  else if (spaceId in all) delete all[spaceId];
+  else return true;
   return writeAll(all);
 }
 

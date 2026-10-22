@@ -24,6 +24,8 @@
 //   8. Wiring: the leave start notes it, the inbox registers the appliers for
 //      page and Haus identities, the app starts the mirror, the delivery rows
 //      name the pot.
+//   9. The mark of a house cleared here goes with the next scan; a leave is
+//      offered on for 30 days, then it goes too (3606).
 //
 // CROSS-CHECKED: with `await ownHouseHooks.purge(item.id);` taken out of
 // applyLeft, 6 goes red.
@@ -195,6 +197,23 @@ const rejoin = { ...third, from: PHONE, hash: "rejoined", payload: { ...third.pa
   members: third.payload.members.map((m) => (m.deviceId === PHONE ? { ...m, joinedAt: "2026-10-21T10:00:00.000Z" } : m)) } };
 ok(await mirror.applyOwnHouseItem(rejoin) === true && applied.length === before + 1, "7: a re-join (membership after the leave) comes through");
 ok(!JSON.parse(store.get("aregoland_deleted_spaces") ?? "[]").includes(SPACE), "7: …and the re-creation guard is lifted for it");
+
+// ── 9: a house cleared here leaves no mark behind; a leave stays ─────────────
+const FOURTH = "AC-FRTH-1111-2222-3333-4444-0001";
+const meta = () => JSON.parse(store.get("aregoland_own_house_mirror") ?? "{}");
+onDevice(FOURTH);
+putHouse({ ...house("Schule"), members: [...house("Schule").members, { deviceId: FOURTH, displayName: "Aras", role: "member", joinedAt: "2026-10-01T12:00:00.000Z" }] });
+mirror.scanOwnHouses();
+ok(!!meta()[SPACE] && !meta()[SPACE].left, "9: the scan marked the house it offered");
+putHouse(null);
+store.set("aregoland_deleted_spaces", JSON.stringify([SPACE]));
+mirror.scanOwnHouses();
+ok(!(SPACE in meta()), "9: once the house is cleared here, its mark goes with the next scan (3606)");
+onDevice(PHONE);
+mirror.scanOwnHouses(Date.parse("2026-10-22T08:00:00.000Z"));
+ok(!!meta()[SPACE]?.left, "9: a leave is still offered on after the house was cleared");
+mirror.scanOwnHouses(Date.parse("2026-11-21T08:00:00.000Z"));
+ok(!(SPACE in meta()), "9: …and goes after its 30 days");
 
 // ── 8: wiring ───────────────────────────────────────────────────────────────
 const leaveSync = read("src/app/lib/space-leave-sync.ts");

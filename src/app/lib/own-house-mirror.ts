@@ -194,7 +194,11 @@ export function scanOwnHouses(now: number = Date.now()): number {
   const sends: OwnHouseItem[] = [];
   let changed = false;
   for (const [id, m] of Object.entries(meta)) {
-    if (m.left && now - m.left.left_at > LEFT_KEEP_MS) { delete meta[id]; changed = true; }
+    // A leave is offered on for a while; the mark of a house that ended or was
+    // cleared here goes at once (3606: one stayed behind per closed house). A
+    // later state of it is refused by the death book and the deleted list.
+    const gone = m.left ? now - m.left.left_at > LEFT_KEEP_MS : isSpaceDead(id) || deletedHere(id);
+    if (gone) { delete meta[id]; changed = true; }
   }
   for (const space of loadSpaces()) {
     const state = buildState(space);

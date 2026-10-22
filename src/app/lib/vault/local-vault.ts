@@ -240,6 +240,19 @@ export function vaultRawGet(rawKey: string): string | null {
   return vault ? vault.raw.get(rawKey) : null;
 }
 
+/**
+ * Everything in the browser's own store as it lies there — sealed entries,
+ * plain keys and anything else under the origin — counted in the unit its quota
+ * counts. Null while no vault is open (the page's view is the store then).
+ */
+export function rawStoreSize(): { keys: number; chars: number } | null {
+  if (!vault) return null;
+  const keys = vault.raw.keys();
+  let chars = 0;
+  for (const k of keys) chars += k.length + (vault.raw.get(k)?.length ?? 0);
+  return { keys: keys.length, chars };
+}
+
 /** Called with the stored name after every change this page makes. */
 export function onVaultRawChange(fn: (rawKey: string) => void): () => void {
   rawListeners.add(fn);

@@ -65,7 +65,8 @@ import { chatPeerId, clearChatUnread, loadPersistedChats } from '@/app/lib/chats
 import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { lastLocalWriteRejection, localKey, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
+import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, loadTheme } from '@/app/lib/theme';
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
@@ -1957,6 +1958,21 @@ async function approveWhenAsked(identity: UserIdentity, spaceId: string, userId:
 }
 
 /** Closes a test house of this device and takes the scenario accounts off its death delivery (they run no app). */
+/**
+ * 3606: the key store refused the house list. „Not saved" alone told nothing;
+ * the red names what fills the store — the page's keys, the raw store under the
+ * vault, the house list and the three biggest keys — measured, not guessed.
+ */
+function houseNotSaved(): Error {
+  const { chars, entries } = measureLocalStore();
+  const raw = rawStoreSize();
+  const list = entries.find((e) => e.key === 'aregoland_spaces')?.chars ?? 0;
+  const top = entries.slice(0, 3).map((e) => `${e.key} ${e.chars}`).join(', ');
+  return new Error(`das neue Haus ließ sich nicht speichern (${lastLocalWriteRejection() ?? 'kein Ablehnungsgrund'}: `
+    + `${entries.length} Schlüssel mit ${chars} Zeichen${raw ? `, roh ${raw.keys} mit ${raw.chars}` : ''}, Häuser-Liste ${list}; `
+    + `am größten: ${top})`);
+}
+
 async function closeTestHouse(identity: UserIdentity, space: Space, w: OnlineWorld): Promise<string> {
   const r = await closeHouse(identity, space);
   clearDeathPending(space.id, [w.guardian.id, w.child.id]);
@@ -2062,7 +2078,7 @@ const houseCall: Scenario = {
           color: tmpl.gradient, tags: [],
           features: { ...tmpl.defaultFeatures, publicVisibility: false },
         });
-        if (!saveSpaces([...loadSpaces(), sp])) throw new Error('das neue Haus ließ sich nicht speichern');
+        if (!saveSpaces([...loadSpaces(), sp])) throw houseNotSaved();
         space = sp;
         const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
         if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
@@ -2154,7 +2170,7 @@ const houseFamily: Scenario = {
           // Never in the public directory: a test house is found by its code only.
           features: { ...tmpl.defaultFeatures, publicVisibility: false },
         });
-        if (!saveSpaces([...loadSpaces(), sp])) throw new Error('das neue Haus ließ sich nicht speichern');
+        if (!saveSpaces([...loadSpaces(), sp])) throw houseNotSaved();
         space = sp;
         const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
         if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
