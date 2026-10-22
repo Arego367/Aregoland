@@ -9045,6 +9045,22 @@
             "arrived": "Weckruf kommt zurück"
           }
         },
+        "wake-sealed": {
+          "title": "Weckruf-Art versiegelt",
+          "steps": {
+            "key": "Weck-Schlüssel der App da",
+            "send": "Familien-Weckruf senden",
+            "arrived": "Kommt als Familie zurück"
+          }
+        },
+        "wake-stranger": {
+          "title": "Weckruf an Fremde verrät nichts",
+          "steps": {
+            "target": "Unbekannte Arego-ID bilden",
+            "send": "Weckruf senden",
+            "answer": "Antwort nur „ok“"
+          }
+        },
         "fsk-level": {
           "title": "FSK-Stufe wie beim Server",
           "steps": {

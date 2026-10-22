@@ -256,7 +256,7 @@ async function getTauriFcmToken(): Promise<string | null> {
  * Null in a shell from before 3407 — it then registers without one and keeps
  * the legacy wake-up.
  */
-async function getTauriPushWakeKey(): Promise<string | null> {
+export async function getTauriPushWakeKey(): Promise<string | null> {
   try {
     const k = await invokeNativePlugin<string>('get_push_wake_key');
     return k && k.length > 0 ? k : null;

@@ -23,7 +23,7 @@ import { callErrorText, houseInviteText, isTestHouseName, readTrailText, testHou
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
-import { getShellInfo, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
+import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
@@ -52,7 +52,8 @@ import { MIRROR_PREFIX } from '@/app/lib/native/storage-mirror';
 import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, flushHandover, readHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
-import { WAKEUP_SENT_EVENT } from '@/app/lib/signal/push-wakeup';
+import { PUSH_SIG_V2, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
+import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
 import { chatPeerId, clearChatUnread, loadPersistedChats } from '@/app/lib/chats';
@@ -1466,6 +1467,98 @@ const wakeSelf: Scenario = {
 };
 
 /**
+ * 3407an (card 4.125): Google does not read the kind of a wake-up. The Android
+ * shell has its wake key, and a self-test of kind `family` comes back as
+ * `family` — which only the sealed form can carry: the clear form an install
+ * without a key still gets turns `family` into `message` (`legacyWakeKind`).
+ * Other devices wake over web push (encrypted for the push service anyway) or
+ * APNs, whose kind the page never sees — they skip.
+ */
+const wakeSealed: Scenario = {
+  id: 'connection.wake-sealed',
+  category: 'connection',
+  needs: ['push'],
+  sections: ['4.125'],
+  steps: ['key', 'send', 'arrived'],
+  timeoutMs: 90_000,
+  async run(ctx) {
+    const shell = getShellInfo();
+    if (shell?.platform !== 'android' || !shell.fcmAvailable) return;
+    await ctx.step('key', async () => {
+      const key = await getTauriPushWakeKey();
+      if (!key) throw new Error('die Hülle hat keinen Weck-Schlüssel — die Art des Weckrufs ginge im Klartext an Google');
+      if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error('der Weck-Schlüssel hat nicht die Form von 32 Bytes base64url');
+      if (!enabledTestKinds().some((k) => k.kind === 'family')) throw new Error('Benachrichtigungen für Familie sind auf diesem Gerät aus');
+    });
+    let arrived: string | null = null;
+    const off = onTestNotificationArrived((kind) => { arrived = kind; });
+    try {
+      await ctx.step('send', async () => {
+        const r = await sendTestNotification({ kind: 'family', delayMs: 0 });
+        if (!r.ok) {
+          throw new Error(r.reason === 'no_tokens'
+            ? 'dieses Gerät ist beim Server nicht für Weckrufe angemeldet (no_tokens)'
+            : `der Server nahm den Weckruf nicht an (${r.reason ?? '?'})`);
+        }
+      });
+      await ctx.step('arrived', async () => {
+        await waitFor(() => arrived !== null, [], 60_000, ctx.signal, 'der Weckruf kam nicht zurück aufs Gerät');
+        if (arrived === 'message') throw new Error('zurück kam „message“ statt „family“: der Weckruf ging in der alten Klartext-Form, ohne Siegel');
+        if (arrived !== 'family') throw new Error(`zurück kam der Typ ${arrived}`);
+      });
+    } finally {
+      off();
+    }
+  },
+};
+
+/**
+ * 3407an (card 4.117): a wake-up to someone else tells the sender nothing.
+ * Signed like any wake-up, aimed at an Arego-ID no device has (derived from a
+ * fresh key, so it exists nowhere) — the answer is the bare `{ok:true}`, with
+ * no `pushed`, `reason` or `reveal`. Kind `deliver` is silent and takes no
+ * sound slot; nobody receives it.
+ */
+const wakeStranger: Scenario = {
+  id: 'connection.wake-stranger',
+  category: 'connection',
+  needs: [],
+  sections: ['4.117'],
+  steps: ['target', 'send', 'answer'],
+  timeoutMs: 30_000,
+  everyMs: 30 * 60_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const target = await ctx.step('target', async () => {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      return deriveDeviceIdFromJwk(await crypto.subtle.exportKey('jwk', pair.publicKey));
+    });
+    const res = await ctx.step('send', async () => {
+      const timestamp = new Date().toISOString();
+      const kind = 'deliver';
+      const signature = await signData(getSigningKey(identity),
+        pushSignedStringV2('push-wakeup', [identity.deviceId, target, timestamp, kind, '0', 0]));
+      return fetch(`${signalingBaseUrl()}/push/wakeup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_id: identity.deviceId, target_device_id: target, kind, signature, timestamp,
+          sig_v: PUSH_SIG_V2, public_key_jwk: identity.publicKeyJwk,
+        }),
+        signal: ctx.signal,
+      });
+    });
+    await ctx.step('answer', async () => {
+      if (res.status === 429) throw new Error('der Server bremst die Weckrufe dieses Geräts (rate_limit) — nicht geprüft');
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as Record<string, unknown>;
+      const told = Object.keys(body).filter((k) => k !== 'ok');
+      if (body.ok !== true || told.length) throw new Error(`die Antwort verrät mehr als ok: ${JSON.stringify(body)}`);
+    });
+  },
+};
+
+/**
  * 2955iu (card 2.4.13): the level this device shows is the one the server
  * keeps (`/whoami` with the owner's proof), and choosing the same level again
  * through the signed `POST /fsk/self-set` is taken and changes nothing. A
@@ -1853,6 +1946,8 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   lineProof,
   fskLevel,
   wakeSelf,
+  wakeSealed,
+  wakeStranger,
   supportOutside,
   privacyPage,
   rootHouse,
