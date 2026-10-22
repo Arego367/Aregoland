@@ -217,21 +217,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         return false;
       }
 
-      // Sender-Key-Verteilung — wir kennen das aus 1175c/space-sender-key-share.
-      // Form ist roomlos und auf Empfänger-ID bezogen; ein Knoten empfängt
-      // Sender-Keys nur, wenn Sub d ihn als Empfänger der Verteilung wählt.
-      // Wir speichern roh, damit Replay funktioniert.
+      // 3510co: a member's channel key reaches the node only over its own
+      // Olm line (`node_olm`, kind `sender_key` → node-sender-keys.js), sealed
+      // in `sender_keys`. A share envelope for a member device is no business
+      // of the node: not kept (it could not open it, and it must not overwrite
+      // a key it holds) and not logged.
       if (type === 'space_sender_key_share' || type === 'sender_key_share') {
-        const room = msg.room ?? msg.space_id ?? 'unknown';
-        store.upsertSenderKey(
-          room,
-          msg.sender ?? msg.sender_id ?? 'unknown',
-          msg.channel_id ?? msg.channelId ?? 'default',
-          msg.payload ?? msg
-        );
-        // 2912x: not copied into the messages log as well — the latest key per
-        // (room, sender, channel) lives in `sender_keys`, and a log copy kept
-        // superseded key material on disk.
         return true;
       }
 

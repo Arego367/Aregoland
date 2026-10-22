@@ -158,6 +158,9 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services, Open-Meteo and 
   const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/\s+/g, ' ');
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
+  // 3510co (Aras Q355): from the moment a node gets the house's keys, §7 says it reads.
+  pruefe(de.officialPrivacyS7Li3.includes('Sie arbeiten für den Gründer nur für dieses Haus und können alles im Haus lesen.'),
+    '§7 says that a house\'s node works for the founder for this house only and can read everything in it');
   for (const k of ['officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li2', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 597ey: the extension's own part — what its package does, word for word on the static page.
   pruefe(['officialPrivacyS6ExtTitle', 'officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'].every((k) => typeof de[k] === 'string' && html.includes(de[k])), 'datenschutz.html carries the extension section word for word');

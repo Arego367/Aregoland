@@ -1,0 +1,129 @@
+/**
+ * 3510co — THE HOUSE'S NODE READS ITS CHANNELS (card 6.73).
+ *
+ * A main node for the whole house works for the founder in this one house and
+ * can read everything in it (Aras Q355, privacy §7). So it counts among the
+ * readers of EVERY channel of the house — restricted ones too — for as long as
+ * the house's current founder-signed grant for it holds (`activeNodeGrant`;
+ * only a main, house-wide node ever gets one, `nodeWantsGrant`). The sender-key
+ * distribution (sender-key-distribution.ts) then hands it each member's
+ * channel key like any reader device, and the 3510cf rule turns every key the
+ * node held over the moment its grant goes (withdrawn, node removed).
+ *
+ * The way to it: the node's Olm keys from its bundle, checked against the
+ * grant (`verifyNodeOlmBundle`, 3510cn), sealed with Olm, posted through
+ * `POST /space-node/olm` — the node's line is no member line. The sender's own
+ * signed bundle travels along: the node opens a first message only from the
+ * key that bundle carries (daemon/node-olm.js).
+ */
+import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
+import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
+import { activeNodeGrant, combineNodeGrants, isNodeId, type NodeGrant } from "@/app/lib/node-grant";
+import { verifyNodeOlmBundle } from "@/app/lib/node-olm-bundle";
+import { readSpaceNodes, type SpaceNode } from "@/app/lib/space-nodes";
+import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
+import { loadSpaces } from "@/app/lib/spaces-domain";
+
+const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? "";
+const NODE_LIST_TTL_MS = 10 * 60 * 1000;
+
+type HouseGrants = { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] };
+
+/** The nodes that read this house now: one per active grant of its current founder. */
+export function houseNodeReaders(space: HouseGrants | null | undefined): string[] {
+  if (!space?.id) return [];
+  return combineNodeGrants(space.nodeGrants ?? [], [], space.id)
+    .map((g) => g.node_id)
+    .filter((id) => !!activeNodeGrant(space, id));
+}
+
+/** {@link houseNodeReaders} for a house by its id, from the stored houses. */
+export function houseNodeReadersOf(spaceId: string): string[] {
+  return houseNodeReaders(loadSpaces().find((s) => s.id === spaceId));
+}
+
+// The server's node list (it carries the bundles), per house for a while.
+const lists = new Map<string, { at: number; nodes: SpaceNode[] }>();
+
+async function nodeListFor(spaceId: string, myDeviceId: string, fresh: boolean): Promise<SpaceNode[] | null> {
+  const cached = lists.get(spaceId);
+  if (!fresh && cached && Date.now() - cached.at < NODE_LIST_TTL_MS) return cached.nodes;
+  const identity = ownIdentityForDevice(myDeviceId);
+  // A key that asks for a touch never signs in the background (no dialog per house).
+  if (!identity || requiresTouchToSign(identity)) return null;
+  const nodes = await readSpaceNodes(spaceId, myDeviceId, getSigningKey(identity));
+  if (nodes) lists.set(spaceId, { at: Date.now(), nodes });
+  return nodes;
+}
+
+/** Test seam: forget the cached node lists. */
+export function forgetNodeLists(): void {
+  lists.clear();
+}
+
+async function proofFor(spaceId: string, myDeviceId: string, nodeId: string): Promise<Record<string, unknown>> {
+  try {
+    const identity = ownIdentityForDevice(myDeviceId);
+    if (!identity || requiresTouchToSign(identity)) return {};
+    const timestamp = Date.now();
+    const signature = await signData(getSigningKey(identity), `space-node-olm|${spaceId}|${myDeviceId}|${nodeId}|${timestamp}`);
+    return { signature, timestamp, sender_public_key_jwk: identity.publicKeyJwk };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Hands my current key of a channel to the house's node. `true` only when the
+ * server put it on the node's line. A node without a checked bundle (no grant,
+ * not online yet, no list readable) gets nothing — the next reconcile tries.
+ */
+export async function shareSenderKeyToNode(args: {
+  myDeviceId: string;
+  spaceId: string;
+  nodeId: string;
+  channelId: string;
+  keyBase64: string;
+  generatedAt: string;
+}): Promise<boolean> {
+  if (!isNodeId(args.nodeId)) return false;
+  const space = loadSpaces().find((s) => s.id === args.spaceId);
+  if (!space || !houseNodeReaders(space).includes(args.nodeId)) return false;
+  const identity = ownIdentityForDevice(args.myDeviceId);
+  if (!identity) return false;
+  let keys: { identityKey: string; fallbackKey: string } | null = null;
+  for (const fresh of [false, true]) {
+    const row = (await nodeListFor(args.spaceId, args.myDeviceId, fresh))?.find((n) => n.id === args.nodeId);
+    keys = row?.olm_bundle ? await verifyNodeOlmBundle(space, row.olm_bundle) : null;
+    if (keys) break;
+  }
+  if (!keys) return false;
+  const { olmEncryptText } = await import("@/app/lib/olm/sessions");
+  const sealed = await olmEncryptText(args.nodeId, JSON.stringify({
+    kind: "sender_key", spaceId: args.spaceId, channelId: args.channelId,
+    keyBase64: args.keyBase64, generatedAt: args.generatedAt,
+  }), signalStoreScope(args.myDeviceId), keys);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const token = hausSessionToken(args.spaceId);
+  if (token) headers["x-session-token"] = token;
+  try {
+    const res = await fetch(`${BASE}/space-node/olm`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        space_id: args.spaceId,
+        node_id: args.nodeId,
+        sender_device_id: args.myDeviceId,
+        olm_message: { type: sealed.type, body: sealed.body },
+        sender_bundle: loadLocalSignalBundle(args.myDeviceId) ?? undefined,
+        ...(await proofFor(args.spaceId, args.myDeviceId, args.nodeId)),
+        sender_public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    if (!res.ok) return false;
+    return (await res.json().catch(() => null))?.delivered === true;
+  } catch {
+    return false;
+  }
+}

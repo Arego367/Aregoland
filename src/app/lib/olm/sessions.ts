@@ -249,10 +249,16 @@ export async function olmEncrypt(
   peer: string,
   plaintext: Uint8Array,
   identityId: string | null = identityFor(),
+  /**
+   * 3510co: the peer's Olm keys, checked by the caller — for a house node,
+   * whose keys come from its bundle checked against the house grant
+   * (`verifyNodeOlmBundle`), not from a learned device bundle.
+   */
+  givenKeys: { identityKey: string; fallbackKey: string } | null = null,
 ): Promise<{ type: number; body: Uint8Array }> {
   const id = await initializeOlm(identityId);
   return serial(`${id.dbName}\u0000${peer}`, async () => {
-    const bundle = await bundleOlmKey(peer);
+    const bundle = givenKeys ?? await bundleOlmKey(peer);
     let sessions = await loadSessions(id, peer);
     if (bundle) {
       // A bundle with another identity key re-anchors the peer first.
@@ -369,8 +375,13 @@ export function isOlmMessage(msg: unknown): msg is OlmTextMessage {
   return m?.t === 'olm' && (m.type === OLM_PRE_KEY || m.type === OLM_NORMAL) && typeof m.body === 'string';
 }
 
-export async function olmEncryptText(peer: string, plaintext: string, identityId: string | null = identityFor()): Promise<OlmTextMessage> {
-  const out = await olmEncrypt(peer, new TextEncoder().encode(plaintext), identityId);
+export async function olmEncryptText(
+  peer: string,
+  plaintext: string,
+  identityId: string | null = identityFor(),
+  givenKeys: { identityKey: string; fallbackKey: string } | null = null,
+): Promise<OlmTextMessage> {
+  const out = await olmEncrypt(peer, new TextEncoder().encode(plaintext), identityId, givenKeys);
   return { t: 'olm', type: out.type, body: bytesToBase64(out.body) };
 }
 

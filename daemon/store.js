@@ -61,8 +61,9 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
       updated_at TEXT NOT NULL
     );
 
-    -- Sender-Key-Speicher: ein Eintrag pro (raum, sender, channel). Payload
-    -- ist der ciphertext, den der Knoten roh hält und beim Replay raussucht.
+    -- Sender-Key-Speicher: ein Eintrag pro (raum, sender, channel). 3510co:
+    -- payload is the member's channel key the node received over Olm, sealed
+    -- under a key derived from the node key (node-sender-keys.js).
     CREATE TABLE IF NOT EXISTS sender_keys (
       room        TEXT NOT NULL,
       sender      TEXT NOT NULL,
@@ -193,6 +194,12 @@ export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRow
         typeof payload === 'string' ? payload : JSON.stringify(payload),
         new Date().toISOString()
       );
+    },
+    /** 3510co: the stored (sealed) key of one sender for one channel, or null. */
+    getSenderKey(room, sender, channelId) {
+      const row = db.prepare('SELECT payload FROM sender_keys WHERE room = ? AND sender = ? AND channel_id = ?')
+        .get(String(room), String(sender), String(channelId));
+      return row ? row.payload : null;
     },
     upsertRoomState(room, kind, payload) {
       db.prepare(

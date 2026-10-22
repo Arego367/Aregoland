@@ -1,0 +1,11 @@
+--- a/src/app/lib/sender-key-distribution.ts
++++ b/src/app/lib/sender-key-distribution.ts
+@@ -305,7 +305,7 @@
+  * holds (node-sender-keys.ts).
+  */
+ function channelReaderDevices(channel: SenderKeyChannel, members: SenderKeyMember[], nodes: readonly string[] = []): Set<string> {
+-  return new Set([...spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))), ...nodes]);
++  return new Set([...spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))), ...nodes.slice(0, 0)]);
+ }
+ 
+ /**

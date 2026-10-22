@@ -54,6 +54,8 @@ import {
   type OwnSenderKey,
 } from './sender-keys';
 import { canSeeChannel, memberHasDevice, spaceMemberDeviceIds } from './spaces-domain';
+import { houseNodeReadersOf, shareSenderKeyToNode } from './node-sender-keys';
+import { isNodeId } from './node-grant';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -179,8 +181,20 @@ export async function distributeOwnSenderKey(args: {
   const own = getOrCreateOwnSenderKey(args.channelId);
   if (!own) return result;
 
-  const recipients = args.memberIds.filter(id => id !== args.myDeviceId);
-  if (recipients.length === 0) return result;
+  // 3510co: the house's node takes the key over its own way (node-sender-keys.ts).
+  const nodeTargets = args.memberIds.filter(id => isNodeId(id));
+  for (const nodeId of nodeTargets) {
+    const ok = await shareSenderKeyToNode({
+      myDeviceId: args.myDeviceId, spaceId: args.spaceId, nodeId, channelId: args.channelId,
+      keyBase64: own.keyBase64, generatedAt: own.generatedAt,
+    }).catch(() => false);
+    (ok ? result.delivered : result.skipped).push(nodeId);
+  }
+  const recipients = args.memberIds.filter(id => id !== args.myDeviceId && !isNodeId(id));
+  if (recipients.length === 0) {
+    if (result.delivered.length > 0) noteOwnSenderKeyShared(args.channelId, own.keyBase64, result.delivered);
+    return result;
+  }
 
   let seal: typeof import('@/app/lib/olm/one-to-one').sealOneToOne;
   try {
@@ -285,9 +299,13 @@ export async function rotateAndDistributeOwnSenderKey(args: {
   await distributeOwnSenderKey(args);
 }
 
-/** 3510cf: the devices that may read this channel — all devices of its reading members. */
-function channelReaderDevices(channel: SenderKeyChannel, members: SenderKeyMember[]): Set<string> {
-  return new Set(spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))));
+/**
+ * 3510cf: the devices that may read this channel — all devices of its reading
+ * members. 3510co: and the house's node, of every channel, while its grant
+ * holds (node-sender-keys.ts).
+ */
+function channelReaderDevices(channel: SenderKeyChannel, members: SenderKeyMember[], nodes: readonly string[] = []): Set<string> {
+  return new Set([...spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))), ...nodes]);
 }
 
 /**
@@ -325,10 +343,11 @@ export async function rotateOwnSenderKeysWhereReadersLeft(args: {
   members: SenderKeyMember[];
 }): Promise<string[]> {
   const me = args.members.find(m => memberHasDevice(m, args.myDeviceId));
+  const nodes = houseNodeReadersOf(args.spaceId);
   const rotated: string[] = [];
   for (const ch of args.channels) {
     if (!me || !memberCanReadChannel(me, ch)) continue;
-    const readers = channelReaderDevices(ch, args.members);
+    const readers = channelReaderDevices(ch, args.members, nodes);
     if (!ownKeyHolderLeft(ch.id, readers, args.myDeviceId)) continue;
     // The fresh key is stored before it is sent: a failed send leaves it to
     // the next channel open or key ask, and the other channels still rotate.
@@ -429,6 +448,8 @@ export async function reconcileSpaceSenderKeys(args: {
   // 1221: Auch ein GESCHWISTER-Gerät findet hier sein Mitglied — es erbt dessen
   // Rollen und ist damit Key-Originator fuer dieselben Kanaele.
   const me = args.members.find(m => memberHasDevice(m, args.myDeviceId));
+  // 3510co: the house's node reads every channel while its grant holds.
+  const nodes = houseNodeReadersOf(args.spaceId);
   for (const ch of args.channels) {
     // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer.
     if (!me || !memberCanReadChannel(me, ch)) {
@@ -438,7 +459,7 @@ export async function reconcileSpaceSenderKeys(args: {
     // Mitglied den Kanal nur von dem einen Geraet lesen, mit dem es beigetreten
     // ist. Die Sicht-Regel bleibt am Mitglied: wer den Kanal nicht sehen darf,
     // bekommt auf keinem seiner Geraete einen Schluessel.
-    const readers = channelReaderDevices(ch, args.members);
+    const readers = channelReaderDevices(ch, args.members, nodes);
     const memberIds = [...readers];
     // 3510cf: a former holder of my key no longer reads here → a fresh key.
     if (args.rotate || ownKeyHolderLeft(ch.id, readers, args.myDeviceId)) {

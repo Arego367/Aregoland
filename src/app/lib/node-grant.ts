@@ -54,7 +54,7 @@ export interface NodeGrant {
   account_signature: string;
 }
 
-function isNodeId(v: unknown): v is string {
+export function isNodeId(v: unknown): v is string {
   return typeof v === "string" && /^node-[A-Za-z0-9_-]{8,64}$/.test(v);
 }
 

@@ -34,6 +34,7 @@ import { createPublicPage, startPublicPageServer } from './public-page.js';
 import { openSync, closeSync } from 'fs';
 import { startUpkeep, UPKEEP_EVERY_MS } from './upkeep.js';
 import { createNodeOlm } from './node-olm.js';
+import { createNodeSenderKeys } from './node-sender-keys.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -146,7 +147,15 @@ async function main() {
     ? await createNodeOlm({ db: store.db, identity, nodeId: pairing.node_id, log })
     : null;
 
-  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm });
+  // 3510co: … over which the members hand it their channel keys (kept sealed).
+  const senderKeys = nodeOlm
+    ? await createNodeSenderKeys({ store, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
+    : null;
+
+  const handlers = createHandlers({
+    store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm,
+    olmKinds: senderKeys ? { sender_key: (x) => senderKeys.receive(x) } : {},
+  });
 
   let stopUpkeep = null;
   let rotateTimer = null;
