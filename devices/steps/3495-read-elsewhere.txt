@@ -13,7 +13,7 @@ logcat-start
 on {b}
 tap Menschen|People
 tap {toA}
-tap Nachricht schreiben|Write a message
+tap-field *
 type kz{n} gelesen
 tap Senden|Send
 on {a}

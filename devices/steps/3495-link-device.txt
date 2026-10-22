@@ -42,5 +42,12 @@ type {pair}
 back
 sleep 1
 tap Verbinden|Connect
+# "Neues Gerät — was soll zurückkommen?": everything comes back (3495as)
+tap? Zurückholen
 wait~ Menschen|People 90
+# Confirm A2 once: unconfirmed, it does not count in a shared group ("In
+# einer gemeinsamen Gruppe zählt nur das Gerät, über das die anderen dich dort
+# kennen") - 3495b would test nothing. One tap, the proof came with the pairing.
+tap? Gerät bestätigen|Confirm device
+sleep 5
 shot a2-linked

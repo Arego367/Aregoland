@@ -18,7 +18,9 @@
 #   reach <text>           back out (relaunching if needed) until <text> shows - e.g. `reach Menschen`
 #   close                  like swiping it away: HOME, then `am kill` - never
 #                          force-stop (a stopped app gets no FCM at all)
-#   lock / unlock          screen off / wake + dismiss the keyguard (no PIN on the test phones)
+#   lock / unlock          screen off / wake + dismiss the keyguard. A device with a
+#                          PIN keeps its screen on (`lockpin=yes` locks anyway);
+#                          `unlock` stops at a PIN keypad - only a person can pass it
 #   tap <text>             wait up to 20 s for a node whose text or description
 #                          is <text> or ends with it (`tap~ <text>`: contains it),
 #                          scrolling down, then up, until it shows; then into the
@@ -111,6 +113,36 @@ function Follow-Front {
 	if ($script:pkgFixed) { return }
 	$f = Front-Pkg
 	if ($f -and $f -ne $script:pkg) { Say "  $($script:pkg) handed over to $f - the steps follow $f"; $script:pkg = $f }
+}
+
+# The line above the navigation bar: its real top from the window's insets
+# (`navigationBars frame=[0,2274][1080,2400]`), else 200 px above the edge.
+# A fixed 200 px kept a chat composer docked at the bottom out of reach
+# (3495as: emulator-5556, 'no input field on the screen').
+$script:safeBottomOf = @{}
+function Safe-Bottom {
+	if ($script:safeBottomOf.ContainsKey($script:dev)) { return $script:safeBottomOf[$script:dev] }
+	$size = Screen-Size
+	$line = $size[1] - 200
+	$w = Adb shell dumpsys window
+	if ($w -match 'navigationBars?\S* frame=\[\d+,(\d+)\]\[\d+,(\d+)\]') {
+		$top = [int]$Matches[1]
+		if ($top -gt ($size[1] * 0.8) -and $top -lt $size[1]) { $line = $top - 16 }
+	}
+	$script:safeBottomOf[$script:dev] = $line
+	return $line
+}
+
+# Does the device have a screen lock with a credential (PIN, pattern)?
+# `locksettings verify` without an old credential succeeds only when there is
+# none.
+$script:pinOf = @{}
+function Has-Pin {
+	if (-not $script:pinOf.ContainsKey($script:dev)) {
+		$v = Adb shell locksettings verify
+		$script:pinOf[$script:dev] = -not ($v -match 'verified successfully')
+	}
+	return $script:pinOf[$script:dev]
 }
 
 function Screen-Size {
@@ -282,7 +314,7 @@ function Find-Scrolled([string]$want, [bool]$contains) {
 		}
 	}
 	if (-not $node) { return $null }
-	$safeBottom = $size[1] - 200
+	$safeBottom = Safe-Bottom
 	for ($k = 0; $k -lt 3 -and $node.bottom -gt $safeBottom; $k++) {
 		$d = $node.bottom - [int]($size[1] / 2)
 		$from = [int]($size[1] * 0.7); $to = [Math]::Max([int]($size[1] * 0.15), $from - $d)
@@ -405,7 +437,16 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($procId) { Say "  process still there ($procId) - Android keeps it while a service runs" } else { Say '  process gone' }
 		}
 		'lock' {
+			# A phone with a PIN would stay behind its keypad: no job knows the
+			# PIN, and the run (and the device's own test loop) ended there
+			# (3495as, the Galaxy). On such a device the screen stays on unless
+			# `lockpin=yes` is given - with the app swiped away a notice behaves
+			# the same, only the lock screen itself is not shown.
 			Need-Dev
+			if ((Has-Pin) -and $vars['lockpin'] -ne 'yes') {
+				Say '  skipped: this device has a PIN - `unlock` could not come back past it (give lockpin=yes to lock anyway)'
+				break
+			}
 			if ((Adb shell dumpsys power) -match 'mWakefulness=Awake') { Adb shell input keyevent 26 | Out-Null }
 			Start-Sleep -Seconds 1
 		}
@@ -414,7 +455,10 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Adb shell input keyevent 224 | Out-Null
 			Start-Sleep -Seconds 1
 			Adb shell wm dismiss-keyguard | Out-Null
-			Start-Sleep -Seconds 1
+			Start-Sleep -Seconds 2
+			if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
+				if (Has-Pin) { Fail "$($script:dev) stands at its PIN keypad - a job cannot unlock it; a person enters the PIN once" }
+			}
 		}
 		{ $_ -eq 'tap' -or $_ -eq 'tap~' -or $_ -eq 'tap?' } {
 			Need-Dev
@@ -443,7 +487,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# the tap went HOME and the app was gone (3495ab, the consent line
 			# and its "Weiter" on a fresh start). Scroll it towards the middle;
 			# what cannot scroll is tapped in its visible part above the bar.
-			$safeBottom = $size[1] - 200
+			$safeBottom = Safe-Bottom
 			for ($k = 0; $k -lt 3 -and $node.y -gt $safeBottom; $k++) {
 				$d = $node.y - [int]($size[1] / 2)
 				$from = [int]($size[1] * 0.7); $to = [Math]::Max([int]($size[1] * 0.15), $from - $d)
@@ -522,11 +566,15 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 						if ($mv -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
 						Start-Sleep -Milliseconds 700
 					}
-					$fields = @(Ui-Nodes | Where-Object { $_.edit -and $_.vis -and $_.y -le ($size[1] - 200) })
+					$sb = Safe-Bottom
+					# A field reaching under the line (a chat composer docked at the
+					# bottom) counts when its top is above it; it is tapped there.
+					$fields = @(Ui-Nodes | Where-Object { $_.edit -and $_.vis -and $_.top -lt ($sb - 20) })
 					if ($fields.Count -gt 0) { break }
 				}
 				if ($fields.Count -eq 0) { Fail 'no input field on the screen (scrolled down and up)' }
 				$best = $fields | Sort-Object { $_.top } | Select-Object -First 1
+				if ($best.y -gt ($sb - 10)) { $best = [pscustomobject]@{ x = $best.x; y = [int](($best.top + [Math]::Min($best.bottom, $sb)) / 2) } }
 			} else {
 				$anchor = Find-Scrolled $rest ($cmd -eq 'tap-field~')
 				if (-not $anchor) { Fail "no '$rest' on the screen" }

@@ -1,0 +1,11 @@
+# Confirm A's linked second device once (3495as). Unconfirmed, it does not
+# count in a shared group - what it sends there is not taken as A's - so the
+# own-group check (3495b) needs this first. One tap; the proof came with the
+# pairing.
+#   adb-steps devices/steps/3495-confirm-device.txt a2=emulator-5556
+on {a2}
+reach Menschen|People
+tap Gerät bestätigen|Confirm device
+sleep 5
+gone Gerät bestätigen|Confirm device 30
+shot a2-confirmed

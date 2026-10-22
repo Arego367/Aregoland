@@ -11,7 +11,10 @@ logcat-start
 on {b}
 tap Kreis|Circle
 tap~ {group}
-tap Nachricht schreiben|Write a message
+# the group page; its chat opens from there (3495as)
+tap? Chat öffnen|Open chat
+# the composer is docked at the bottom, above the keyboard line
+tap-field *
 type kz{n} gruppe
 tap Senden|Send
 on {a}
@@ -28,7 +31,7 @@ on {b}
 reach Menschen|People
 tap Menschen|People
 tap {toA}
-tap Nachricht schreiben|Write a message
+tap-field *
 type kz{n} direkt
 tap Senden|Send
 on {a}
