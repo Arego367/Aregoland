@@ -43,10 +43,27 @@ import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
 import { actsForFounder } from '@/app/lib/founder-acting';
 import {
+  isNodeLeafId,
   planMlsMembership,
   resolveSpaceMemberDevices,
+  withHouseNodes,
   type ResolvableMember,
 } from '@/app/lib/mls/member-device-resolution';
+
+/** 3510cq: a KeyPackage for one device of the set — the house's node from its checked bundle. */
+async function keyPackageFor(myDeviceId: string, spaceId: string, deviceId: string): Promise<string | null> {
+  if (isNodeLeafId(deviceId)) {
+    const { fetchNodeKeyPackage } = await import('@/app/lib/node-mls');
+    return fetchNodeKeyPackage({ myDeviceId, spaceId, nodeId: deviceId });
+  }
+  return fetchKeyPackageForUser(deviceId);
+}
+
+/** 3510cq: the house's nodes with an active grant (they read the house — node-mls.ts). */
+async function houseNodesOf(spaceId: string): Promise<string[]> {
+  const { houseNodeReadersOf } = await import('@/app/lib/node-sender-keys');
+  return houseNodeReadersOf(spaceId);
+}
 
 // Konto→Geräte-Auflösung (Aufgabe 340a): Ein Raum-Mitglied steht mit nur EINER
 // deviceId in `space.members` — der MLS-Bootstrap muss aber jedes Gerät des
@@ -109,6 +126,8 @@ export async function runMlsBootstrap(args: {
    *  sein signierter Geräte-Beweis. 1253: Früher stand hier eine reine ID-Liste
    *  und der Server löste die Geschwister auf. */
   members: readonly ResolvableMember[];
+  /** 3510cq: the house's nodes with an active grant — one leaf each. */
+  nodes?: readonly string[];
   /** Selbst-zertifizierender Public-Key für den KeyPackage-Upload (Aufgabe 325):
    *  ohne ihn könnten Kinder (kein Verzeichnis-Eintrag) keine KeyPackages
    *  publizieren und an keiner MLS-Gruppe teilnehmen. */
@@ -147,12 +166,12 @@ export async function runMlsBootstrap(args: {
   //    hat, wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
   //    Aufgabe 340b: ein KeyPackage je deviceId, keine registration_id-Fanout-Schleife.
   //    1253: aus dem Roster, nicht vom Server.
-  const resolution = resolveSpaceMemberDevices(args.members);
+  const resolution = withHouseNodes(resolveSpaceMemberDevices(args.members), args.nodes);
   const otherMembers = resolution.devices.filter(id => id !== args.myDeviceId);
   const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
   for (const memberId of otherMembers) {
     try {
-      const encodedPublic = await fetchKeyPackageForUser(memberId);
+      const encodedPublic = await keyPackageFor(args.myDeviceId, args.spaceId, memberId);
       if (encodedPublic) adds.push({ deviceId: memberId, encodedPublic });
     } catch {
       /* Mitglied hat kein Bundle — überspringen, kommt im nächsten Tick */
@@ -214,6 +233,14 @@ async function commitAddsAndFanout(args: {
       // Manager-Zugriff, use-p2p-handlers.ts) baut die 1:1-Pair-Room auf, sendet
       // E2E über den DataChannel und puffert bei offline-Gerät in der
       // Welcome-Outbox (Flush beim `connected`-Status, Weck-Ruf bringt online).
+      // 3510cq: the house's node has no pair room — its Welcome goes over its Olm line.
+      if (isNodeLeafId(add.deviceId)) {
+        const { sendMlsWelcomeToNode } = await import('@/app/lib/node-mls');
+        if (!(await sendMlsWelcomeToNode({ myDeviceId: args.myDeviceId, nodeId: add.deviceId, inner }).catch(() => false))) {
+          console.warn('[mls/auto-switch] welcome to the house node not delivered', add.deviceId);
+        }
+        continue;
+      }
       try {
         window.dispatchEvent(new CustomEvent('aregoland-send-mls-welcome', {
           detail: { targetDeviceId: add.deviceId, inner },
@@ -315,12 +342,14 @@ export async function reconcileMlsMembership(args: {
   registrationId: number;
   spaceId: string;
   members: readonly ResolvableMember[];
+  /** 3510cq: the house's nodes with an active grant — one leaf each; a node not in it loses its leaf. */
+  nodes?: readonly string[];
 }): Promise<MlsReconcileResult> {
   if (!(await hasGroupForSpace(args.spaceId, args.registrationId))) {
     return { triggered: false, reason: 'no_local_group' };
   }
 
-  const resolution = resolveSpaceMemberDevices(args.members);
+  const resolution = withHouseNodes(resolveSpaceMemberDevices(args.members), args.nodes);
   const currentLeaves = await listGroupMemberIdentities(args.spaceId, args.registrationId);
   // Die Entscheidung selbst ist eine reine Funktion (`planMlsMembership`) — dort
   // steht auch, warum bei unvollständiger Auflösung NICHTS entfernt wird, und
@@ -355,7 +384,7 @@ export async function reconcileMlsMembership(args: {
   const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
   for (const memberId of missing) {
     try {
-      const encodedPublic = await fetchKeyPackageForUser(memberId);
+      const encodedPublic = await keyPackageFor(args.myDeviceId, args.spaceId, memberId);
       if (encodedPublic) adds.push({ deviceId: memberId, encodedPublic });
     } catch {
       /* Gerät hat kein Bundle — überspringen, kommt im nächsten Tick */
@@ -424,6 +453,7 @@ export async function runMlsBootstrapForSpace(args: {
     signingKey: getSigningKey(args.identity),
     spaceId: args.space.id,
     members: args.space.members,
+    nodes: await houseNodesOf(args.space.id),
     publicKeyJwk: args.identity.publicKeyJwk,
   });
 }
@@ -464,6 +494,7 @@ export async function reconcileMlsMembershipForSpace(args: {
       registrationId: registrationId,
       spaceId: args.space.id,
       members: args.space.members,
+      nodes: await houseNodesOf(args.space.id),
     });
   } finally {
     reconcileInFlight.delete(args.space.id);

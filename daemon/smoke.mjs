@@ -325,8 +325,9 @@ async function run() {
   assertTrue(daemonReady, 'daemon hat node_auth_ok empfangen und ist im Raum');
 
   // 5. Test-Paket in den scoped_room senden — wir spielen einen anderen
-  //    Mitnutzer, der ebenfalls im Raum sitzt und eine Application-Message
-  //    schickt. Der Daemon muss das Paket im messages-Store sehen.
+  //    Mitnutzer, der ebenfalls im Raum sitzt und ein Paket schickt. Der
+  //    Daemon muss das Paket im messages-Store sehen. (3510cq: die alten
+  //    `mls_*`-Rahmen loggt er nicht mehr — sein MLS läuft über node-mls.js.)
   const peerWs = new WebSocket(SERVER_WS);
   await new Promise((r, j) => {
     peerWs.once('open', r);
@@ -336,7 +337,7 @@ async function run() {
   // 'joined'-Bestätigung abwarten
   await new Promise((r) => peerWs.once('message', r));
   peerWs.send(JSON.stringify({
-    type: 'mls_application',
+    type: 'tasks_update',
     room: ROOMS[0],
     sender: 'aid-peer-smoke',
     epoch: 1,
@@ -344,7 +345,7 @@ async function run() {
   }));
 
   // 6. Daemon muss das Paket im Store haben
-  const stored = await waitForDaemonMessage(resolve(DAEMON_DATA, 'daemon.db'), 'mls_application');
+  const stored = await waitForDaemonMessage(resolve(DAEMON_DATA, 'daemon.db'), 'tasks_update');
   assertEq(stored.room, ROOMS[0], 'daemon-store: room');
   const parsed = JSON.parse(stored.payload);
   assertEq(parsed.payload.ciphertext, 'opaque-blob-AAA', 'daemon-store: payload geschluckt');

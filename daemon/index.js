@@ -37,6 +37,7 @@ import { createNodeOlm } from './node-olm.js';
 import { createNodeSenderKeys } from './node-sender-keys.js';
 import { createLineage } from './house-keys.js';
 import { createHouseState } from './house-state.js';
+import { createNodeMls, createWelcomeTaker } from './node-mls.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -158,11 +159,25 @@ async function main() {
   // kept sealed (house-state.js). Before its first state the node knows the
   // founder only as the server names it at login.
   let houseAnchor = null;
+  // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
+  // Welcome is taken only from the founder's side of that house state.
+  const nodeMls = nodeOlm
+    ? await createNodeMls({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
+    : null;
+  let welcomes = null;
   const houseState = nodeOlm
     ? await createHouseState({
         db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id,
         lineage: createLineage(store.db), anchor: () => houseAnchor, log,
+        onTaken: async (state) => {
+          const own = (state.nodeGrants ?? []).find((g) => g.node_id === pairing.node_id);
+          if (own && !own.active) nodeMls.dropGroup();
+          await welcomes?.retry();
+        },
       })
+    : null;
+  welcomes = nodeMls
+    ? createWelcomeTaker({ nodeMls, houseState, onJoined: () => publishOlmBundle(), log })
     : null;
 
   const handlers = createHandlers({
@@ -170,7 +185,9 @@ async function main() {
     olmKinds: senderKeys ? {
       sender_key: (x) => senderKeys.receive(x),
       house_state: (x) => houseState.receive(x),
+      mls_welcome: (x) => welcomes.receive(x),
     } : {},
+    nodeMls,
   });
 
   let stopUpkeep = null;
@@ -183,12 +200,16 @@ async function main() {
     wsClientRef?.stop();
     stopUpkeep?.();
     clearInterval(rotateTimer);
+    nodeMls?.wipe();
     wipeNodeKeys({ db: store.db, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, nodeOlm, log });
   };
   const publishOlmBundle = async () => {
     if (!nodeOlm || revoked) return;
     try {
-      wsClientRef?.send({ type: 'node_olm_bundle', bundle: await nodeOlm.bundle() });
+      // 3510cq: the KeyPackages for the house's MLS group travel with it.
+      const bundle = await nodeOlm.bundle();
+      if (nodeMls) bundle.mls = await nodeMls.signedKeyPackages();
+      wsClientRef?.send({ type: 'node_olm_bundle', bundle });
     } catch (err) {
       log(`[olm] Bündel nicht veröffentlicht: ${err.message}`);
     }

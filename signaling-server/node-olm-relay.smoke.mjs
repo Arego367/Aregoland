@@ -13,6 +13,8 @@
 //   3. only while the house grant holds: withdrawn → not delivered
 //   3b. (3510cu) the node learns the house's founder at login; a large body
 //      (a house state) passes only for a sender proven by its session token
+//   3c. (3510cq) the bundle keeps KeyPackages the node key signed (drops
+//      others), and a frame of the house's `space-mls:` room reaches the node
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -37,6 +39,8 @@ import { createNodeOlm } from '../daemon/node-olm.js';
 import { wipeNodeKeys, revokedMark } from '../daemon/revocation.js';
 import { loadOlmCore } from '../daemon/olm-core.js';
 import { canonicalBundleString, canonicalOlmBundleString } from '../daemon/member-bundle.js';
+import { canonicalNodeMlsKeyPackagesString } from '../daemon/node-mls.js';
+import { signWithKey } from '../daemon/identity.js';
 
 const { subtle } = webcrypto;
 
@@ -222,8 +226,10 @@ try {
   const store = openDaemonStore(K.dir);
   const nodeOlm = await createNodeOlm({ db: store.db, identity: K.full, nodeId: K.node.id });
   const angekommen = [];
+  const mlsFrames = [];
   const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: HAUS, nodeOlm,
-    olmKinds: { probe: async (x) => { angekommen.push(x); } } });
+    olmKinds: { probe: async (x) => { angekommen.push(x); } },
+    nodeMls: { handleBroadcast: async (f) => { mlsFrames.push(f); } } });
   let revoked = 0;
   let logins = 0;
   let founderAnchor = null;
@@ -283,6 +289,24 @@ try {
   r = await senden(mitglied, M, K.node.id, keys, { ...big, n: 9 }, { token });
   expect(r.status === 200 && r.body.delivered === true && await until(() => angekommen.some((x) => x.message.n === 9)),
     '… with the member\'s session it is delivered and opens at the node');
+
+  console.log('\n── 3c. MLS (3510cq) ──');
+  const kps = ['QUFBQUFBQUFBQUFBQUFBQUFB', 'QkJCQkJCQkJCQkJCQkJCQkJC'];
+  const nodeSign = await importPrivateKey(K.full.privateKeyJwk);
+  const mlsSig = await signWithKey(nodeSign, canonicalNodeMlsKeyPackagesString(K.node.id, kps));
+  wsClient.send({ type: 'node_olm_bundle', bundle: { ...(await nodeOlm.bundle()), mls: { keyPackages: kps, sig: mlsSig } } });
+  let mlsImList = null;
+  await until(async () => { mlsImList = (await knotenListe(mitglied)).find((n) => n.id === K.node.id)?.olm_bundle?.mls; return !!mlsImList; });
+  expect(mlsImList?.keyPackages?.join() === kps.join() && mlsImList.sig === mlsSig, 'KeyPackages the node key signed stay on its bundle');
+  wsClient.send({ type: 'node_olm_bundle', bundle: { ...(await nodeOlm.bundle()), mls: { keyPackages: [kps[1]], sig: mlsSig } } });
+  await pause(400);
+  expect(!(await knotenListe(mitglied)).find((n) => n.id === K.node.id)?.olm_bundle?.mls, 'KeyPackages under a signature that does not hold are dropped');
+  const mlsLine = await mitgliedLeitung(gruender);
+  mlsLine.ws.send(JSON.stringify({ type: 'join', roomId: `space-mls:${HAUS}` }));
+  await until(() => mlsLine.frames.some((f) => f.type === 'joined' || f.type === 'room_joined' || f.type === 'join_ok'), 3000);
+  mlsLine.ws.send(JSON.stringify({ algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'Q09NTUlU', epoch: 3, senderRegistrationId: 1, senderDeviceId: gruender.id, room: `space-mls:${HAUS}` }));
+  expect(await until(() => mlsFrames.some((f) => f.msg === 'Q09NTUlU' && f.room === `space-mls:${HAUS}`), 3000),
+    'a frame of the house\'s space-mls: room reaches the node, its room named');
 
   console.log('\n── 4. the house removes the node ──');
   const ts = Date.now();

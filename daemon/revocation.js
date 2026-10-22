@@ -6,7 +6,8 @@
 // node that was offline hears it at its next login (`node_auth_error`
 // `node_revoked`). Either way the daemon then deletes:
 //   * its Olm account and every session (node-olm.js `wipe`),
-//   * the sender keys and MLS group state it holds for the house,
+//   * the sender keys and MLS group state it holds for the house (3510cq:
+//     `node_mls`, its group state and KeyPackages),
 //   * the account-key lineage it learned (3510ct); the house state it keeps
 //     (3510cu) stays — content — but its seal key comes from the node key, so
 //     with that key it is unreadable,
@@ -36,7 +37,7 @@ export function revokedMark(dataDir) {
 export function wipeNodeKeys({ db, dataDir, identity, nodeId, nodeOlm = null, log = () => {} }) {
   const removed = [];
   if (nodeOlm) { nodeOlm.wipe(); removed.push('olm'); }
-  for (const table of ['node_olm_sessions', 'node_olm', 'sender_keys', 'mls_group_state', 'node_account_lineage']) {
+  for (const table of ['node_olm_sessions', 'node_olm', 'sender_keys', 'mls_group_state', 'node_account_lineage', 'node_mls']) {
     try { db.exec(`DELETE FROM ${table}`); removed.push(table); } catch { /* table not there */ }
   }
   if (identity?.path && !identity.sealed && existsSync(identity.path)) {

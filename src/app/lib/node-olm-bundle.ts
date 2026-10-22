@@ -57,3 +57,29 @@ export async function verifyNodeOlmBundle(
   );
   return ok ? { nodeId: b.node_id, identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
 }
+
+/** 3510cq: what the node key signs for its MLS KeyPackages (mirror: daemon/node-mls.js, server.js). */
+export function canonicalNodeMlsKeyPackagesString(nodeId: string, keyPackages: readonly string[]): string {
+  return [nodeId, "node-mls-keypackages:v1", ...keyPackages].join(":");
+}
+
+/**
+ * 3510cq: the node's MLS KeyPackages (for the house's group) — only when the
+ * node key the house's current grant names signed exactly this list. The
+ * KeyPackage's own credential must name the node too; the caller adds it
+ * under that id only. Null otherwise.
+ */
+export async function verifyNodeMlsKeyPackages(
+  space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] },
+  bundle: unknown,
+): Promise<string[] | null> {
+  const b = bundle as (NodeOlmBundle & { mls?: { keyPackages?: unknown; sig?: unknown } }) | null;
+  if (!b || typeof b !== "object" || b.v !== 1 || typeof b.node_id !== "string") return null;
+  const m = b.mls;
+  if (!m || !Array.isArray(m.keyPackages) || m.keyPackages.length === 0 || typeof m.sig !== "string") return null;
+  if (!m.keyPackages.every((k): k is string => typeof k === "string" && k.length > 0)) return null;
+  const grant = activeNodeGrant(space, b.node_id);
+  if (!grant) return null;
+  const ok = await verifyAnyIdentitySignature(grant.node_key_jwk, m.sig, canonicalNodeMlsKeyPackagesString(b.node_id, m.keyPackages));
+  return ok ? [...m.keyPackages] : null;
+}

@@ -195,7 +195,7 @@ function combineByIssued(local, incoming, keyOf, cap) {
 
 const CONTENT_FIELDS = ['name', 'description', 'template', 'color', 'channels', 'rooms', 'visibility'];
 
-export async function createHouseState({ db, identity, nodeId, spaceId, lineage, anchor = () => null, now = () => Date.now(), approvalKeys = FOUNDER_TRANSFER_APPROVAL_KEYS, log = () => {} }) {
+export async function createHouseState({ db, identity, nodeId, spaceId, lineage, anchor = () => null, now = () => Date.now(), approvalKeys = FOUNDER_TRANSFER_APPROVAL_KEYS, onTaken = async () => {}, log = () => {} }) {
   const sealKey = await sealKeyFor(identity.privateKeyJwk, nodeId);
   db.exec(`CREATE TABLE IF NOT EXISTS node_house_state (
     space_id   TEXT PRIMARY KEY,
@@ -337,6 +337,8 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
     };
     putRow.run(spaceId, await seal(next), t);
     log(`[haus] Haus-Stand übernommen: ${members.length} Mitglieder${fr.changed && local ? ', Gründer gewechselt' : ''}`);
+    // 3510cq: what hangs on the house state (a held MLS Welcome, the grant's end).
+    try { await onTaken(next); } catch (err) { log(`[haus] Folge des Haus-Stands: ${err.message}`); }
     return { ok: true, founderId, members: members.length };
   }
 

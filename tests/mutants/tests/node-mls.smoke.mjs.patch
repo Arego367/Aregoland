@@ -1,0 +1,11 @@
+--- a/src/app/lib/mls/member-device-resolution.ts
++++ b/src/app/lib/mls/member-device-resolution.ts
+@@ -136,7 +136,7 @@
+     // (its grant went) — a node id is never a member's second device, so the
+     // gap above cannot hide one.
+     stale: args.currentLeaves.filter(id => id !== args.myDeviceId && !soll.has(id)
+-      && (args.resolution.complete || isNodeLeafId(id))),
++      && args.resolution.complete),
+   };
+ }
+ 

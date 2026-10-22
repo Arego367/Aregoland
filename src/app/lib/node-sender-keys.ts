@@ -46,7 +46,7 @@ export function houseNodeReadersOf(spaceId: string): string[] {
 // The server's node list (it carries the bundles), per house for a while.
 const lists = new Map<string, { at: number; nodes: SpaceNode[] }>();
 
-async function nodeListFor(spaceId: string, myDeviceId: string, fresh: boolean): Promise<SpaceNode[] | null> {
+export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: boolean): Promise<SpaceNode[] | null> {
   const cached = lists.get(spaceId);
   if (!fresh && cached && Date.now() - cached.at < NODE_LIST_TTL_MS) return cached.nodes;
   const identity = ownIdentityForDevice(myDeviceId);

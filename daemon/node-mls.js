@@ -1,0 +1,299 @@
+// 3510cq — THE NODE IN THE HOUSE'S MLS GROUP (card 6.73).
+//
+// A house that switched to MLS (src/app/lib/mls/) keeps one group per house,
+// one leaf per member device. A main node for the whole house reads the house
+// (Aras Q355), so while its grant holds it is one more leaf: the acting founder
+// device's reconcile counts it (src/app/lib/mls/auto-switch.ts, `nodes`), adds
+// it with one of the KeyPackages the node publishes with its bundle, and hands
+// it the Welcome over the node's Olm line (kind `mls_welcome`). Here the node:
+//
+//  * keeps a small pool of KeyPackages (basic credential = its node id); the
+//    public halves go out with its bundle, signed by the node key over
+//    `canonicalNodeMlsKeyPackagesString` — members take them only through the
+//    house's current grant (src/app/lib/node-olm-bundle.ts), never on the
+//    server's word. A used one is replaced and the bundle published again.
+//  * joins from a Welcome only from the founder's side (the caller checks the
+//    sender against the house state it holds, house-state.js) and only into
+//    this house's group (`aregoland-space:<house>`);
+//  * follows the commits of the `space-mls:` room (the server copies it to a
+//    main house-wide node) and opens application messages — a channel post in
+//    MLS mode carries one (`openPost`, the app's `decryptSpaceChatMessageMls`);
+//  * SEALED AT REST: group state and private KeyPackages lie in `node_mls`,
+//    AES-GCM under a key derived from the node key (HKDF, an info of its own).
+//
+// Removal (Aras 3510bf): a commit that removes this node's leaf (grant
+// withdrawn or node removed → the founder's reconcile) — the node cannot read
+// the next epoch and deletes its group state; on revocation every row goes
+// (revocation.js). Keys only — the posts it holds stay.
+
+import * as mls from 'ts-mls';
+import { importPrivateKey, signWithKey } from './identity.js';
+
+const { subtle } = globalThis.crypto;
+const INFO = 'aregoland/node/mls/v1';
+const SUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
+export const KEY_PACKAGE_POOL = 3;
+
+/** What the node key signs for its KeyPackages (mirror: src/app/lib/node-olm-bundle.ts, server.js). */
+export function canonicalNodeMlsKeyPackagesString(nodeId, keyPackages) {
+  return [nodeId, 'node-mls-keypackages:v1', ...keyPackages].join(':');
+}
+
+const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+const unb64 = (s) => new Uint8Array(Buffer.from(String(s), 'base64'));
+
+async function sealKeyFor(privateKeyJwk, nodeId) {
+  const d = Buffer.from(String(privateKeyJwk?.d ?? ''), 'base64url');
+  if (d.length !== 32) throw new Error('node_key_without_d');
+  const ikm = await subtle.importKey('raw', d, { name: 'HKDF' }, false, ['deriveKey']);
+  return subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(`${INFO}|${nodeId}`) },
+    ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
+  );
+}
+
+function clientConfig() {
+  return {
+    keyRetentionConfig: mls.defaultKeyRetentionConfig,
+    lifetimeConfig: mls.defaultLifetimeConfig,
+    keyPackageEqualityConfig: mls.defaultKeyPackageEqualityConfig,
+    paddingConfig: mls.defaultPaddingConfig,
+    authService: mls.defaultAuthenticationService,
+  };
+}
+
+const first = (decoded) => (Array.isArray(decoded) ? decoded[0] : decoded);
+
+export async function createNodeMls({ db, identity, nodeId, spaceId, log = () => {} }) {
+  const impl = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(SUITE));
+  const sealKey = await sealKeyFor(identity.privateKeyJwk, nodeId);
+  db.exec(`CREATE TABLE IF NOT EXISTS node_mls (
+    key        TEXT PRIMARY KEY,
+    sealed     TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  const getRow = db.prepare('SELECT sealed FROM node_mls WHERE key = ?');
+  const putRow = db.prepare(`INSERT INTO node_mls (key, sealed, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at`);
+  const delRow = db.prepare('DELETE FROM node_mls WHERE key = ?');
+  const groupId = `aregoland-space:${spaceId}`;
+
+  async function put(key, obj) {
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, sealKey, new TextEncoder().encode(JSON.stringify(obj)));
+    putRow.run(key, JSON.stringify({ v: 1, iv: b64(iv), ct: b64(new Uint8Array(ct)) }), Date.now());
+  }
+  async function get(key) {
+    const row = getRow.get(key);
+    if (!row) return null;
+    try {
+      const { v, iv, ct } = JSON.parse(row.sealed);
+      if (v !== 1) return null;
+      const plain = await subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, sealKey, unb64(ct));
+      return JSON.parse(new TextDecoder().decode(plain));
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadGroup() {
+    const rec = await get('group');
+    if (!rec) return null;
+    const state = first(mls.decodeGroupState(unb64(rec.state), 0));
+    return { ...state, clientConfig: clientConfig() };
+  }
+  async function saveGroup(state) {
+    await put('group', { state: b64(mls.encodeGroupState(state)), epoch: Number(state.groupContext.epoch) });
+  }
+
+  async function pool() {
+    return (await get('pool')) ?? [];
+  }
+  /** Tops the pool up; true when it changed (the bundle then goes out again). */
+  async function fillPool() {
+    const list = await pool();
+    if (list.length >= KEY_PACKAGE_POOL) return false;
+    while (list.length < KEY_PACKAGE_POOL) {
+      const kp = await mls.generateKeyPackage(
+        { credentialType: 'basic', identity: new TextEncoder().encode(nodeId) },
+        mls.defaultCapabilities(), mls.defaultLifetime, [], impl,
+      );
+      list.push({
+        pub: b64(mls.encodeMlsMessage({ keyPackage: kp.publicPackage, wireformat: 'mls_key_package', version: 'mls10' })),
+        priv: {
+          initPrivateKey: b64(kp.privatePackage.initPrivateKey),
+          hpkePrivateKey: b64(kp.privatePackage.hpkePrivateKey),
+          signaturePrivateKey: b64(kp.privatePackage.signaturePrivateKey),
+        },
+      });
+    }
+    await put('pool', list);
+    return true;
+  }
+
+  let signKey = null;
+  let chain = Promise.resolve();
+  const serial = (fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
+
+  function leafIdsOf(state) {
+    const ids = [];
+    const dec = new TextDecoder();
+    for (const node of state?.ratchetTree ?? []) {
+      const cred = node && typeof node === 'object' && 'leaf' in node ? node.leaf?.credential : null;
+      if (cred?.credentialType === 'basic' && cred.identity) { try { ids.push(dec.decode(cred.identity)); } catch {} }
+    }
+    return ids;
+  }
+
+  /** Commit or application message; returns { kind, epoch, plaintext? } or { kind:'removed' } or null. */
+  async function processMessage(encoded) {
+    const state = await loadGroup();
+    if (!state) return null;
+    const m = first(mls.decodeMlsMessage(unb64(encoded), 0));
+    if (!m) return null;
+    const myLeaf = Number(state.privatePath?.leafIndex);
+    let selfRemoved = false;
+    const onIncoming = (incoming) => {
+      if (incoming.kind === 'commit' && Number.isFinite(myLeaf)) {
+        for (const { proposal } of incoming.proposals) {
+          if (proposal.proposalType === 'remove' && Number(proposal.remove.removed) === myLeaf) { selfRemoved = true; return 'reject'; }
+        }
+      }
+      return 'accept';
+    };
+    let result;
+    if (m.wireformat === 'mls_private_message') result = await mls.processPrivateMessage(state, m.privateMessage, mls.emptyPskIndex, impl, onIncoming);
+    else if (m.wireformat === 'mls_public_message') result = await mls.processPublicMessage(state, m.publicMessage, mls.emptyPskIndex, impl, onIncoming);
+    else return null;
+    if (selfRemoved || result?.newState?.groupActiveState?.kind === 'removedFromGroup') {
+      delRow.run('group');
+      log('[mls] aus der Haus-Gruppe entfernt — Gruppen-Schlüssel gelöscht');
+      return { kind: 'removed' };
+    }
+    await saveGroup(result.newState);
+    const epoch = Number(result.newState.groupContext.epoch);
+    if (result.kind === 'applicationMessage') return { kind: 'application', epoch, plaintext: new TextDecoder().decode(result.message) };
+    return { kind: 'commit', epoch };
+  }
+
+  return {
+    /** The pool's public halves, signed by the node key — published with the Olm bundle. */
+    async signedKeyPackages() {
+      await serial(fillPool);
+      const keyPackages = (await pool()).map((p) => p.pub);
+      signKey ??= await importPrivateKey(identity.privateKeyJwk);
+      return { keyPackages, sig: await signWithKey(signKey, canonicalNodeMlsKeyPackagesString(nodeId, keyPackages)) };
+    },
+
+    async hasGroup() { return !!getRow.get('group'); },
+    async epoch() { return (await get('group'))?.epoch ?? null; },
+    async leafIds() { return leafIdsOf(await loadGroup()); },
+
+    /**
+     * Joins from a Welcome (`MlsWelcomeInner`); the caller has checked who sent
+     * it. Returns { joined, poolChanged } — after a join the pool is topped up.
+     */
+    join(inner) {
+      return serial(async () => {
+        if (!inner || inner.v !== 1 || inner.spaceId !== spaceId || typeof inner.welcome !== 'string' || typeof inner.ownKeyPackage !== 'string') {
+          return { joined: false, reason: 'shape' };
+        }
+        if (getRow.get('group')) return { joined: true, reason: 'already' };
+        const list = await pool();
+        const idx = list.findIndex((p) => p.pub === inner.ownKeyPackage);
+        if (idx < 0) return { joined: false, reason: 'unknown_key_package' };
+        const kpMsg = first(mls.decodeMlsMessage(unb64(inner.ownKeyPackage), 0));
+        const wMsg = first(mls.decodeMlsMessage(unb64(inner.welcome), 0));
+        if (kpMsg?.wireformat !== 'mls_key_package' || wMsg?.wireformat !== 'mls_welcome') return { joined: false, reason: 'wire' };
+        const p = list[idx].priv;
+        let state;
+        try {
+          state = await mls.joinGroup(wMsg.welcome, kpMsg.keyPackage,
+            { initPrivateKey: unb64(p.initPrivateKey), hpkePrivateKey: unb64(p.hpkePrivateKey), signaturePrivateKey: unb64(p.signaturePrivateKey) },
+            mls.emptyPskIndex, impl);
+        } catch (err) {
+          return { joined: false, reason: `join_failed ${err.message}` };
+        }
+        if (new TextDecoder().decode(state.groupContext.groupId) !== groupId) return { joined: false, reason: 'foreign_group' };
+        await saveGroup(state);
+        list.splice(idx, 1);
+        await put('pool', list);
+        await fillPool();
+        log(`[mls] der Haus-Gruppe beigetreten (Epoche ${Number(state.groupContext.epoch)})`);
+        return { joined: true, poolChanged: true };
+      });
+    },
+
+    /** A frame of the `space-mls:` room (`{ algo, kind, msg, epoch, … }`). */
+    handleBroadcast(frame) {
+      return serial(async () => {
+        if (!frame || frame.algo !== 'mls-rfc9420-v1' || typeof frame.msg !== 'string' || !frame.msg) return null;
+        if (frame.kind !== 'commit' && frame.kind !== 'application') return null;
+        try {
+          return await processMessage(frame.msg);
+        } catch (err) {
+          log(`[mls] Nachricht der Haus-Gruppe nicht angewandt: ${err.message}`);
+          return null;
+        }
+      });
+    },
+
+    /** A channel post in MLS mode (its `mls.msg`) → its payload, or null. */
+    openPost(wire) {
+      return serial(async () => {
+        if (!wire?.mls || wire.mls.algo !== 'mls-rfc9420-v1' || typeof wire.mls.msg !== 'string') return null;
+        try {
+          const r = await processMessage(wire.mls.msg);
+          return r?.kind === 'application' ? JSON.parse(r.plaintext) : null;
+        } catch {
+          return null;
+        }
+      });
+    },
+
+    /** The grant went (seen in the house state): the group state goes, keys only. */
+    dropGroup() { delRow.run('group'); },
+
+    /** Removal (3510bf): every MLS key of this node. */
+    wipe() { db.exec('DELETE FROM node_mls'); },
+  };
+}
+
+/** The founder's side of a house state the node holds: the founder and its listed devices. */
+export function founderSideOf(state) {
+  if (!state?.founderId) return [];
+  const entry = (state.members ?? []).find((m) => m.deviceId === state.founderId);
+  return [state.founderId, ...((entry?.memberDevices?.devices ?? []).map((d) => d?.deviceId).filter((id) => typeof id === 'string' && id))];
+}
+
+export const WELCOME_HOLD_MS = 10 * 60 * 1000;
+
+/**
+ * Olm kind `mls_welcome`: taken only from the founder's side of the house state
+ * the node holds (the app's `judgeWelcomeSender`). Before the node holds a
+ * state the Welcome waits (the house state follows a moment after the
+ * founder's sync) — `retry()` when one was taken, for {@link WELCOME_HOLD_MS}.
+ */
+export function createWelcomeTaker({ nodeMls, houseState, onJoined = () => {}, now = () => Date.now(), log = () => {} }) {
+  let held = null;
+  async function judge(sender, inner) {
+    const state = await houseState.current();
+    if (!state) { held = { sender, inner, until: now() + WELCOME_HOLD_MS }; return { joined: false, reason: 'held' }; }
+    if (!founderSideOf(state).includes(sender)) {
+      log(`[mls] Welcome von ${String(sender).slice(0, 8)}… verworfen: nicht vom Gründer`);
+      return { joined: false, reason: 'not_from_founder' };
+    }
+    const r = await nodeMls.join(inner);
+    if (r.joined && r.poolChanged) await onJoined();
+    return r;
+  }
+  return {
+    receive({ sender, message }) { return judge(String(sender ?? ''), message?.inner); },
+    async retry() {
+      if (!held) return null;
+      const h = held; held = null;
+      if (h.until < now()) return null;
+      return judge(h.sender, h.inner);
+    },
+  };
+}

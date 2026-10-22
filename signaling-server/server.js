@@ -5967,12 +5967,28 @@ const NODE_OLM_KEY_RE = /^[A-Za-z0-9+/]{43}$/;
 function canonicalNodeOlmBundleString(nodeId, identityKey, fallbackKey) {
   return [nodeId, 'node-olm-bundle:v1', identityKey, fallbackKey].join(':');
 }
+// 3510cq: the node's MLS KeyPackages for the house's group travel with its
+// bundle, signed by the node key over this string (daemon/node-mls.js). Members
+// check that signature against the house grant (src/app/lib/node-olm-bundle.ts).
+const NODE_MLS_KEY_PACKAGES_MAX = 5;
+const NODE_MLS_KEY_PACKAGE_RE = /^[A-Za-z0-9+/]{16,4096}={0,2}$/;
+function canonicalNodeMlsKeyPackagesString(nodeId, keyPackages) {
+  return [nodeId, 'node-mls-keypackages:v1', ...keyPackages].join(':');
+}
 function parseNodeOlmBundle(raw, nodeId) {
   const olm = raw?.olm;
   if (!raw || typeof raw !== 'object' || raw.v !== 1 || raw.node_id !== nodeId || !olm || typeof olm !== 'object') return null;
   if (!NODE_OLM_KEY_RE.test(String(olm.identityKey)) || !NODE_OLM_KEY_RE.test(String(olm.fallbackKey))) return null;
   if (typeof olm.sig !== 'string' || olm.sig.length > 200) return null;
-  return { v: 1, node_id: nodeId, olm: { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey, sig: olm.sig } };
+  const out = { v: 1, node_id: nodeId, olm: { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey, sig: olm.sig } };
+  const m = raw.mls;
+  if (m && typeof m === 'object' && Array.isArray(m.keyPackages) && m.keyPackages.length > 0
+    && m.keyPackages.length <= NODE_MLS_KEY_PACKAGES_MAX
+    && m.keyPackages.every((k) => typeof k === 'string' && NODE_MLS_KEY_PACKAGE_RE.test(k))
+    && typeof m.sig === 'string' && m.sig.length <= 200) {
+    out.mls = { keyPackages: [...m.keyPackages], sig: m.sig };
+  }
+  return out;
 }
 function nodeOlmBundleOf(nodeId) {
   try {
@@ -37496,8 +37512,11 @@ wss.on('connection', (ws, req) => {
       const bundle = parseNodeOlmBundle(msg.bundle, String(nodeSession.node_id));
       if (!bundle) return;
       const data = canonicalNodeOlmBundleString(bundle.node_id, bundle.olm.identityKey, bundle.olm.fallbackKey);
-      verifyNodeSignature(bundle.node_id, bundle.olm.sig, data).then((valid) => {
+      verifyNodeSignature(bundle.node_id, bundle.olm.sig, data).then(async (valid) => {
         if (!valid) return;
+        // 3510cq: KeyPackages the node key did not sign are not kept.
+        if (bundle.mls && !(await verifyNodeSignature(bundle.node_id, bundle.mls.sig,
+          canonicalNodeMlsKeyPackagesString(bundle.node_id, bundle.mls.keyPackages)))) delete bundle.mls;
         try {
           db.run(`UPDATE space_nodes SET olm_bundle = ? WHERE id = ? AND status = 'active'`, [JSON.stringify(bundle), bundle.node_id]);
         } catch {}
@@ -38638,15 +38657,28 @@ wss.on('connection', (ws, req) => {
 
     // Aufgabe 1217 Sub d (Card 6.73): Knoten-Fan-Out. Knoten sind keine
     // Raum-Peers — sie bekommen eine Kopie zusätzlich; die Raum-Peers unten
-    // beliefert der Server trotzdem selbst. Nur space-chat:/space-meta: —
-    // space-mls: geht an keinen Knoten. Der Knoten legt die Kopie ab und
-    // spielt sie an niemanden zurück (3279, Card 6.73 „What a node does today").
+    // beliefert der Server trotzdem selbst. space-chat:/space-meta:, and since
+    // 3510cq space-mls: — the house's MLS group, of which a main node for the
+    // whole house is a leaf while its grant holds (`nodeMayReceiveWsRoom` keeps
+    // scoped and traffic nodes out; what it cannot open it cannot open). The
+    // helper fallback below stays with chat/meta. Der Knoten spielt die Kopie
+    // an niemanden zurück (3279, Card 6.73 „What a node does today").
     //
     // 3510k: the node's copy names its room. A channel line sends untagged
     // frames (the server knows the room from the line), and a node holds many
     // rooms on one line — without the tag it could not tell which channel a
     // post belongs to, so it could never hand it back (`node_backfill` below).
     let nodeDelivered = 0;
+    if (relayRoom.startsWith('space-mls:')) {
+      let mlsFrame = null;
+      for (const peer of getScopedNodeSocketsForWsRoom(relayRoom)) {
+        if (peer !== ws && peer.readyState === 1) {
+          mlsFrame ??= new PreparedFrame(JSON.stringify({ ...msg, room: relayRoom }));
+          ziele.push({ peer, frame: mlsFrame });
+          nodeDelivered++;
+        }
+      }
+    }
     if (relayRoom.startsWith('space-chat:') || relayRoom.startsWith('space-meta:')) {
       const nodeSockets = getScopedNodeSocketsForWsRoom(relayRoom);
       let nodeFrame = null;

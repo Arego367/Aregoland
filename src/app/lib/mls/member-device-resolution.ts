@@ -132,8 +132,24 @@ export function planMlsMembership(args: {
   const ist = new Set(args.currentLeaves);
   return {
     missing: args.resolution.devices.filter(id => id !== args.myDeviceId && !ist.has(id)),
-    stale: args.resolution.complete
-      ? args.currentLeaves.filter(id => id !== args.myDeviceId && !soll.has(id))
-      : [],
+    // 3510cq: a node's leaf goes as soon as the node is no longer in the set
+    // (its grant went) — a node id is never a member's second device, so the
+    // gap above cannot hide one.
+    stale: args.currentLeaves.filter(id => id !== args.myDeviceId && !soll.has(id)
+      && (args.resolution.complete || isNodeLeafId(id))),
   };
+}
+
+/** 3510cq: a house node's leaf id (the form of `isNodeId`, node-grant.ts — kept here, this file imports nothing). */
+export function isNodeLeafId(id: string): boolean {
+  return /^node-[A-Za-z0-9_-]{8,64}$/.test(id);
+}
+
+/**
+ * 3510cq: the house's nodes join the set — each counts as one device, its own
+ * leaf. They never make the resolution incomplete: a node has no device list.
+ */
+export function withHouseNodes(resolution: SpaceDeviceResolution, nodes: readonly string[] | undefined): SpaceDeviceResolution {
+  const extra = (nodes ?? []).filter(id => isNodeLeafId(id) && !resolution.devices.includes(id));
+  return extra.length ? { ...resolution, devices: [...resolution.devices, ...extra] } : resolution;
 }

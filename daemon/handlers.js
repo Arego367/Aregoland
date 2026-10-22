@@ -44,7 +44,7 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {} }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null }) {
   const catchup = createChatCatchup({ store, log });
   return {
     /**
@@ -56,6 +56,13 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
      * `dispatch(msg)` ohne send.
      */
     async dispatch(msg, send = null) {
+      // 3510cq: the copy of a frame of the house's `space-mls:` room — a
+      // commit or application message of the house's MLS group (no `type`,
+      // the app sends it bare; the server names the room). Only this house's.
+      if (msg?.algo === 'mls-rfc9420-v1' && typeof msg.room === 'string' && msg.room.startsWith('space-mls:')) {
+        if (nodeMls && msg.room === `space-mls:${ownSpaceId}`) await nodeMls.handleBroadcast(msg);
+        return true;
+      }
       const type = String(msg.type ?? '');
       if (!type) return false;
 
@@ -226,13 +233,10 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         return true;
       }
 
-      // MLS-Pfade (Aufgabe 1215/1216) — welcome, commit, application messages.
+      // 3510cq: the old MLS frame names (1215) carried raw group blobs nobody
+      // sends; the node's MLS runs through node-mls.js (Welcome over its Olm
+      // line, commits from `space-mls:` above). Not kept, not logged.
       if (type === 'mls_welcome' || type === 'mls_commit' || type === 'mls_application') {
-        const room = msg.room ?? msg.space_id ?? 'unknown';
-        if (msg.group_state || msg.group_blob) {
-          store.upsertMlsGroupState(room, msg.epoch ?? null, msg.group_state ?? msg.group_blob);
-        }
-        store.appendMessage({ room, sender: msg.sender, type, payload: msg });
         return true;
       }
 
