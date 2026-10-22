@@ -36,13 +36,13 @@ object ShellWorldCheck {
             "set_passkeys", "take_new_passkeys", "set_autofill_items", "mirror_seal", "mirror_open",
             "enable_photo_backup", "read_media_item_bytes", "set_day_widget_data", "set_weather_widget_location",
             "set_reminders", "set_notif_texts", "set_notif_prefs", "set_quiet_hours", "set_call_contacts",
-            "drain_pending_call_events", "ack_notification_target", "get_push_wake_key",
+            "drain_pending_call_events", "ack_notification_target",
         )
         for (c in realOnly) {
             check("the test world is refused $c", !ShellWorld.TEST.allowsPlugin(c))
             check("the real world may use $c", ShellWorld.LIVE.allowsPlugin(c))
         }
-        for (c in listOf("shell_info", "get_fcm_token", "get_location", "reverse_geocode", "start_ringtone", "notify_call_ended")) {
+        for (c in listOf("shell_info", "get_fcm_token", "get_push_wake_key", "get_location", "reverse_geocode", "start_ringtone", "notify_call_ended")) {
             check("the test world may use $c", ShellWorld.TEST.allowsPlugin(c))
         }
 

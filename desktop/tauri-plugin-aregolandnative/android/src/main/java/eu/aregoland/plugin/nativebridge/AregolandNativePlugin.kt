@@ -108,6 +108,11 @@ class RemindersArgs {
 }
 
 @InvokeArg
+class PushWakeKeyArgs {
+    var test: Boolean = false
+}
+
+@InvokeArg
 class AliasArgs {
     var alias: String? = null
 }
@@ -700,7 +705,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun getPushWakeKey(invoke: Invoke) {
-        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext)))
+        // 3489ga: `test` (set by the Rust side from the asking page's world) picks the test world's own key.
+        val args = invoke.parseArgs(PushWakeKeyArgs::class.java)
+        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext, args.test)))
     }
 
     /** Ruhezeit-Fenster (JSON-Array) in app-private SharedPreferences spiegeln. */

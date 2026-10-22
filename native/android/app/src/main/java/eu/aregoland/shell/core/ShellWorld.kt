@@ -14,9 +14,13 @@ package eu.aregoland.shell.core
  * file store gets its own folder, and the test world gets only the plugin
  * commands that neither read nor write state the real world keeps (keys,
  * passkeys, autofill, photo backup, widgets, reminders, notification texts and
- * switches, the queued call events, the wake key). Any other name is refused
+ * switches, the queued call events). Any other name is refused
  * with the shell's „command … not found", so the page falls back exactly as on
  * a shell that never had the command.
+ *
+ * 3489ga: the wake key likewise — the test world gets one of its own
+ * (PushTokenStore `wake_key_test`), so dev's wake-ups are sealed as live's are
+ * and the real key never reaches dev's server.
  *
  * 2952mh: the hardware key is the one exception — the test world gets the
  * Keystore, but in its OWN alias namespace ([keyAlias]): every alias the test
@@ -64,6 +68,8 @@ enum class ShellWorld(val wire: String) {
         val TEST_PLUGIN_COMMANDS: Set<String> = setOf(
             "shell_info",
             "get_fcm_token",
+            // 3489ga: the test world's own wake key (NativeCommands asks PushTokenStore with test = true)
+            "get_push_wake_key",
             "call_readiness",
             "open_full_screen_intent_settings",
             "battery_unrestricted",

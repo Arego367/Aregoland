@@ -39,8 +39,9 @@ pub(crate) fn get_fcm_token<R: Runtime>(app: AppHandle<R>) -> Result<String> {
 /// The install's wake key (3407): registered with the FCM token, the server
 /// seals the kind of each wake-up under it so Google never reads it. Desktop -> "".
 #[tauri::command]
-pub(crate) fn get_push_wake_key<R: Runtime>(app: AppHandle<R>) -> Result<String> {
-    app.aregolandnative().get_push_wake_key()
+pub(crate) fn get_push_wake_key<R: Runtime>(app: AppHandle<R>, webview: Webview<R>) -> Result<String> {
+    // 3489ga: a test-world page gets the test world's own key, never the real one.
+    app.aregolandnative().get_push_wake_key(key_world::asks_from_test(webview.url().ok().as_ref()))
 }
 
 /// Spiegelt die scharfen Ruhezeit-Fenster (JSON-Array) in app-private

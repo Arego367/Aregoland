@@ -263,7 +263,8 @@ const branches = new Map();
 }
 for (const m of commandsRs.matchAll(/pub\(crate\) fn ([a-z_]+)<R: Runtime>\(\s*app: AppHandle<R>,?([\s\S]*?)\)\s*->/g)) {
   const [, name, rest] = m;
-  const want = [...rest.matchAll(/([a-z0-9_]+):/g)].map((x) => camel(x[1])).sort();
+  // `webview` is Tauri's own (the asking page, 2952mm/3489ga), never a page argument.
+  const want = [...rest.matchAll(/([a-z0-9_]+):/g)].map((x) => x[1]).filter((n) => n !== 'webview').map(camel).sort();
   const body = branches.get(name) ?? '';
   const read_ = [...new Set([...body.matchAll(/call\.(?:str|optStr|bool|optBool|long|int|optDouble)\("([A-Za-z0-9]+)"\)/g)].map((x) => x[1]))].sort();
   warnPoint(JSON.stringify(want) === JSON.stringify(read_),

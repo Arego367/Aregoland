@@ -50,7 +50,7 @@ impl<R: Runtime> AregolandNative<R> {
     }
 
     // 3407: no FCM on desktop, so no wake key either.
-    pub fn get_push_wake_key(&self) -> crate::Result<String> {
+    pub fn get_push_wake_key(&self, _test: bool) -> crate::Result<String> {
         Ok(String::new())
     }
 

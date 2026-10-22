@@ -94,6 +94,13 @@ struct SetRemindersPayload {
     reminders_json: String,
 }
 
+/// 3489ga: which world's wake key the page gets.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PushWakeKeyPayload {
+    test: bool,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AliasPayload {
@@ -233,8 +240,8 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(r.token)
     }
 
-    pub fn get_push_wake_key(&self) -> crate::Result<String> {
-        let r: PushWakeKeyResult = self.0.run_mobile_plugin("getPushWakeKey", ())?;
+    pub fn get_push_wake_key(&self, test: bool) -> crate::Result<String> {
+        let r: PushWakeKeyResult = self.0.run_mobile_plugin("getPushWakeKey", PushWakeKeyPayload { test })?;
         Ok(r.key)
     }
 

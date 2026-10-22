@@ -35,13 +35,15 @@ object WakeSeal {
         out.remove("s")
         // A sealed wake-up never also carries the clear fields; ignore any that came along.
         out.remove("kind"); out.remove("quiet"); out.remove("test")
-        val key = PushTokenStore.wakeKey(ctx)
-        val inner = try {
-            openWith(key, sealed)
-        } catch (t: Throwable) {
+        // 3489ga: the real key first, then the test world's (dev's wake-ups);
+        // GCM's tag makes the wrong key fail, never open to something else.
+        val keys = listOfNotNull(PushTokenStore.wakeKey(ctx), PushTokenStore.testWakeKey(ctx))
+        val inner = keys.firstNotNullOfOrNull { key ->
+            try { openWith(key, sealed) } catch (t: Throwable) { null }
+        } ?: run {
             Log.w(TAG, "sealed wake-up did not open")
-            null
-        } ?: return out
+            return out
+        }
         inner.optString("k").takeIf { it.isNotEmpty() }?.let { out["kind"] = it }
         if (inner.optInt("q", 0) == 1) out["quiet"] = "1"
         if (inner.optInt("t", 0) == 1) out["test"] = "1"
