@@ -80,10 +80,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NGINX_SERVICE="nginx"
 
 # 2650s: a build account (build-core) builds without root and signs through
-# the signing account — only in build mode, only with AREGOLAND_SIGNER set.
-# Publishing stays root's (or the delivery receiver's) business.
-if [[ $EUID -ne 0 ]] && ! [[ "$MODE" == "build" && -n "${AREGOLAND_SIGNER:-}" ]]; then
-  echo "Fehler: muss als root laufen (ohne root nur: --build-only mit AREGOLAND_SIGNER)" >&2
+# the signing account (AREGOLAND_SIGNER). 2981: --build-only without a signer
+# runs without root too — the rebuild watchdog's account (build-deploy) builds
+# that way, unsigned (exit 90), and nothing is published. Publishing stays
+# root's (or the delivery receiver's) business.
+if [[ $EUID -ne 0 ]] && [[ "$MODE" != "build" ]]; then
+  echo "Fehler: muss als root laufen (ohne root nur: --build-only)" >&2
   exit 1
 fi
 

@@ -46,8 +46,8 @@ them. Build with `umask 022`; the script below sets that itself.
 
 ## Commands
 
-As root, ideally in a throwaway container or VM (`restart-frontend.sh` refuses to run as
-another user):
+As any user, ideally in a throwaway container or VM (`restart-frontend.sh --build-only`
+runs without root since 2981; it builds unsigned and publishes nothing):
 
 ```
 git clone https://forgejo.aregoland.de/aregoland/aregoland.git

@@ -35,8 +35,9 @@
 # Daneben <stufe>/dateien.sha256 — SHA-256 je Datei, damit eine Abweichung sagt,
 # WELCHE Datei es ist.
 #
-# Muss als root laufen, weil `restart-frontend.sh` das verlangt. Ein Dritter nimmt
-# dafuer einen Wegwerf-Container (REPRODUCE.md).
+# Laeuft ohne root (seit 2981: `restart-frontend.sh --build-only` braucht es
+# nicht mehr; der Waechter baut als build-deploy). Ein Dritter nimmt einen
+# Wegwerf-Container (REPRODUCE.md).
 
 set -euo pipefail
 
