@@ -3459,6 +3459,7 @@
     "officialPrivacyS2Title": "2. Găzduire",
     "officialPrivacyS2P1Eu": "Aregoland rulează pe propriile noastre servere din UE. Acolo unde folosim în acest scop centrul de date al unui furnizor de servicii, acesta prelucrează datele exclusiv conform instrucțiunilor noastre, în baza unui contract de prelucrare a datelor.",
     "officialPrivacyS2P2": "Serverul web nu ține jurnale de acces cu date cu caracter personal: adresele IP nu sunt stocate în jurnalele serverului. Acest lucru corespunde principiului nostru ca serverul să păstreze cât mai puțin posibil despre tine: niciun conținut, ci doar identificatorii și legăturile fără de care Aregoland nu funcționează. Excepțiile sunt în secțiunea 4.",
+    "officialPrivacyS2P3": "Pentru ca dispozitivele tale să rămână conectate, serverul nostru dă fiecărui dispozitiv o cheie de autentificare valabilă 12 ore. Păstrăm din ea doar o valoare de control împreună cu identificatorul dispozitivului și expirarea, nu cheia însăși — astfel rămâi conectat și după o repornire a serverului nostru. Înregistrarea se șterge imediat ce trec cele 12 ore sau dispozitivul părăsește contul tău și nu intră în copiile noastre de siguranță.",
     "officialPrivacyS3Title": "3. Transmitere criptată",
     "officialPrivacyS3P1": "Conexiunea dintre dispozitivul tău și serverele noastre se realizează exclusiv prin HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Datele aplicației și criptarea end-to-end",

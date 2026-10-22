@@ -2913,6 +2913,7 @@
     "officialPrivacyS2Title": "2. Palvelinympäristö",
     "officialPrivacyS2P1Eu": "Aregoland toimii omilla palvelimillamme EU:ssa. Silloin kun käytämme tähän palveluntarjoajan konesalia, palveluntarjoaja käsittelee tietoja yksinomaan ohjeidemme mukaisesti henkilötietojen käsittelysopimuksen puitteissa.",
     "officialPrivacyS2P2": "Verkkopalvelin ei pidä henkilöön yhdistettäviä käyttölokeja: IP-osoitteita ei tallenneta palvelinlokeihin. Tämä vastaa periaatettamme, jonka mukaan palvelin säilyttää sinusta mahdollisimman vähän: ei sisältöä, vaan ainoastaan ne tunnisteet ja yhteydet, joita ilman Aregoland ei toimi. Poikkeukset ovat osiossa 4.",
+    "officialPrivacyS2P3": "Jotta laitteesi pysyvät kirjautuneina, palvelimemme antaa jokaiselle laitteelle kirjautumisavaimen 12 tunniksi. Tallennamme siitä vain tarkistusarvon yhdessä laitteen tunnisteen ja voimassaoloajan kanssa, emme itse avainta — näin pysyt kirjautuneena myös palvelimemme uudelleenkäynnistyksen jälkeen. Merkintä poistetaan heti, kun 12 tuntia on kulunut tai laite poistuu tililtäsi, eikä se päädy varmuuskopioihimme.",
     "officialPrivacyS3Title": "3. Salattu tiedonsiirto",
     "officialPrivacyS3P1": "Yhteys laitteesi ja palvelimiemme välillä tapahtuu yksinomaan HTTPS:n (TLS) kautta.",
     "officialPrivacyS4Title": "4. Sovellustiedot ja päästä päähän -salaus",

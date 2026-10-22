@@ -2911,6 +2911,7 @@
     "officialPrivacyS2Title": "2. Prieglobsta (hostingas)",
     "officialPrivacyS2P1Eu": "Aregoland veikia mūsų pačių serveriuose ES. Kai tam naudojamės paslaugų teikėjo duomenų centru, jis duomenis tvarko tik pagal mūsų nurodymus, remdamasis duomenų tvarkymo sutartimi.",
     "officialPrivacyS2P2": "Žiniatinklio serveris neveda asmeninių prieigos žurnalų: IP adresai serverio žurnaluose nesaugomi. Tai atitinka mūsų principą, kad serveris apie tave saugotų kuo mažiau: jokio turinio, tik identifikatorius ir sąsajas, be kurių Aregoland neveiktų. Išimtys nurodytos 4 dalyje.",
+    "officialPrivacyS2P3": "Kad tavo įrenginiai liktų prisijungę, mūsų serveris kiekvienam įrenginiui suteikia prisijungimo raktą 12 valandų. Saugome tik jo kontrolinę vertę kartu su įrenginio identifikatoriumi ir galiojimo pabaiga, ne patį raktą — taip lieki prisijungęs net ir po mūsų serverio paleidimo iš naujo. Įrašas ištrinamas, kai tik praeina 12 valandų arba įrenginys palieka tavo paskyrą, ir nepatenka į mūsų atsargines kopijas.",
     "officialPrivacyS3Title": "3. Šifruotas perdavimas",
     "officialPrivacyS3P1": "Ryšys tarp tavo įrenginio ir mūsų serverių vyksta tik per HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Programėlės duomenys ir ištisinis šifravimas",

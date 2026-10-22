@@ -2908,6 +2908,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland kjører på våre egne servere i EU. Der vi bruker en tjenesteleverandørs datasenter til dette, behandler leverandøren data utelukkende etter våre instrukser innenfor rammen av en databehandleravtale.",
     "officialPrivacyS2P2": "Webserveren fører ingen personrelaterte tilgangslogger: IP-adresser lagres ikke i serverlogger. Det samsvarer med vårt prinsipp om at serveren skal ha så lite som mulig om deg: ikke noe innhold, bare de identifikatorene og koblingene som Aregoland ikke fungerer uten. Unntakene står i del 4.",
+    "officialPrivacyS2P3": "For at enhetene dine skal forbli pålogget, gir serveren vår hver enhet en påloggingsnøkkel i 12 timer. Vi lagrer bare en kontrollverdi av den sammen med enhetens ID og utløpstidspunktet, ikke selve nøkkelen — slik forblir du pålogget også etter at serveren vår har startet på nytt. Oppføringen slettes så snart de 12 timene er over eller enheten forlater kontoen din, og den kommer ikke med i sikkerhetskopiene våre.",
     "officialPrivacyS3Title": "3. Kryptert overføring",
     "officialPrivacyS3P1": "Forbindelsen mellom enheten din og våre servere skjer utelukkende via HTTPS (TLS).",
     "officialPrivacyS4Title": "4. App-data og ende-til-ende-kryptering",

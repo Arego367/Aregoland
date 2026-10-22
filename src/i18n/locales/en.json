@@ -3067,6 +3067,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland runs on our own servers in the EU. Where we use a service provider's data centre for this, the provider processes data solely on our instructions under a data processing agreement.",
     "officialPrivacyS2P2": "The web server keeps no personal access logs: IP addresses are not stored in server logs. This reflects our principle that the server holds as little as possible about you: no content, only the identifiers and links without which Aregoland cannot work. The exceptions are in section 4.",
+    "officialPrivacyS2P3": "So that your devices stay signed in, our server gives each device a sign-in key for 12 hours. We store only a check value of it together with the device's identifier and the expiry, not the key itself — so you stay signed in even after our server restarts. The entry is deleted as soon as the 12 hours are over or the device leaves your account, and it does not go into our backups.",
     "officialPrivacyS3Title": "3. Encrypted transmission",
     "officialPrivacyS3P1": "The connection between your device and our servers takes place exclusively via HTTPS (TLS).",
     "officialPrivacyS4Title": "4. App data and end-to-end encryption",

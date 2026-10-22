@@ -2913,6 +2913,7 @@
     "officialPrivacyS2Title": "2. Hébergement",
     "officialPrivacyS2P1Eu": "Aregoland fonctionne sur nos propres serveurs dans l'UE. Lorsque nous utilisons pour cela le centre de données d'un prestataire, celui-ci traite les données exclusivement sur nos instructions, dans le cadre d'un contrat de sous-traitance.",
     "officialPrivacyS2P2": "Le serveur web ne tient aucun journal d'accès à caractère personnel : les adresses IP ne sont pas enregistrées dans les journaux du serveur. Cela correspond à notre principe selon lequel le serveur conserve le moins possible d'informations sur toi : aucun contenu, seulement les identifiants et les liens sans lesquels Aregoland ne fonctionne pas. Les exceptions figurent à la section 4.",
+    "officialPrivacyS2P3": "Pour que tes appareils restent connectés, notre serveur donne à chaque appareil une clé de connexion valable 12 heures. Nous n'en conservons qu'une valeur de contrôle avec l'identifiant de l'appareil et l'échéance, pas la clé elle-même — tu restes ainsi connecté même après un redémarrage de notre serveur. L'entrée est supprimée dès que les 12 heures sont écoulées ou que l'appareil quitte ton compte, et elle n'entre pas dans nos sauvegardes.",
     "officialPrivacyS3Title": "3. Transmission chiffrée",
     "officialPrivacyS3P1": "La connexion entre ton appareil et nos serveurs s'effectue exclusivement via HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Données de l'application et chiffrement de bout en bout",

@@ -2913,6 +2913,7 @@
     "officialPrivacyS2Title": "2. Tárhelyszolgáltatás",
     "officialPrivacyS2P1Eu": "Az Aregoland a saját, EU-ban található szervereinken fut. Ahol ehhez egy szolgáltató adatközpontját használjuk, ott a szolgáltató az adatokat kizárólag a mi utasításunkra, adatfeldolgozási szerződés keretében kezeli.",
     "officialPrivacyS2P2": "A webszerver nem vezet személyes adatokat tartalmazó hozzáférési naplókat: az IP-címeket nem tároljuk a szervernaplókban. Ez megfelel annak az alapelvünknek, hogy a szerver a lehető legkevesebbet tárolja rólad: tartalmakat nem, csak azokat az azonosítókat és kapcsolatokat, amelyek nélkül az Aregoland nem működik. A kivételeket a 4. szakasz sorolja fel.",
+    "officialPrivacyS2P3": "Hogy az eszközeid bejelentkezve maradjanak, a szerverünk minden eszköznek ad egy 12 órás bejelentkezési kulcsot. Ebből csak egy ellenőrző értéket tárolunk az eszköz azonosítójával és a lejárattal együtt, magát a kulcsot nem — így a szerverünk újraindítása után is bejelentkezve maradsz. A bejegyzés törlődik, amint letelt a 12 óra, vagy az eszköz kilép a fiókodból, és nem kerül a biztonsági mentéseinkbe.",
     "officialPrivacyS3Title": "3. Titkosított átvitel",
     "officialPrivacyS3P1": "Az eszközöd és a szervereink közötti kapcsolat kizárólag HTTPS-en (TLS) keresztül történik.",
     "officialPrivacyS4Title": "4. Alkalmazásadatok és végpontok közötti titkosítás",

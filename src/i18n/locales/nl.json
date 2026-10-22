@@ -2908,6 +2908,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland draait op onze eigen servers in de EU. Waar we daarvoor het datacenter van een dienstverlener gebruiken, verwerkt deze gegevens uitsluitend volgens onze instructies op basis van een verwerkersovereenkomst.",
     "officialPrivacyS2P2": "De webserver houdt geen persoonsgebonden toegangslogs bij: IP-adressen worden niet in serverlogs opgeslagen. Dat past bij ons uitgangspunt dat de server zo weinig mogelijk over je bijhoudt: geen inhoud, alleen de identificatoren en koppelingen zonder welke Aregoland niet werkt. De uitzonderingen staan in deel 4.",
+    "officialPrivacyS2P3": "Zodat je apparaten ingelogd blijven, geeft onze server elk apparaat een inlogsleutel voor 12 uur. We bewaren daarvan alleen een controlewaarde samen met de apparaat-ID en de vervaltijd, niet de sleutel zelf — zo blijf je ingelogd, ook nadat onze server opnieuw is opgestart. De vermelding wordt verwijderd zodra de 12 uur voorbij zijn of het apparaat je account verlaat, en komt niet in onze back-ups.",
     "officialPrivacyS3Title": "3. Versleutelde overdracht",
     "officialPrivacyS3P1": "De verbinding tussen je apparaat en onze servers verloopt uitsluitend via HTTPS (TLS).",
     "officialPrivacyS4Title": "4. App-gegevens en eind-tot-eind-versleuteling",

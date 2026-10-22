@@ -2911,6 +2911,7 @@
     "officialPrivacyS2Title": "2. Mitināšana",
     "officialPrivacyS2P1Eu": "Aregoland darbojas mūsu pašu serveros ES. Ja šim nolūkam izmantojam pakalpojumu sniedzēja datu centru, tas apstrādā datus tikai pēc mūsu norādījumiem saskaņā ar datu apstrādes līgumu.",
     "officialPrivacyS2P2": "Tīmekļa serveris neveic personalizētus piekļuves žurnālus: IP adreses netiek glabātas servera žurnālos. Tas atbilst mūsu principam, ka serveris par tevi glabā pēc iespējas mazāk: nekādu saturu, tikai identifikatorus un sasaistes, bez kurām Aregoland nedarbojas. Izņēmumi norādīti 4. sadaļā.",
+    "officialPrivacyS2P3": "Lai tavas ierīces paliktu pieteikušās, mūsu serveris katrai ierīcei piešķir pieteikšanās atslēgu uz 12 stundām. Mēs glabājam tikai tās pārbaudes vērtību kopā ar ierīces identifikatoru un derīguma termiņu, nevis pašu atslēgu — tā tu paliec pieteicies arī pēc mūsu servera restartēšanas. Ieraksts tiek dzēsts, tiklīdz pagājušas 12 stundas vai ierīce atstāj tavu kontu, un tas nenonāk mūsu rezerves kopijās.",
     "officialPrivacyS3Title": "3. Šifrēta pārraide",
     "officialPrivacyS3P1": "Savienojums starp tavu ierīci un mūsu serveriem notiek tikai caur HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Lietotnes dati un pilnā šifrēšana",

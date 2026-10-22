@@ -2908,6 +2908,7 @@
     "officialPrivacyS2Title": "2. Gostovanje",
     "officialPrivacyS2P1Eu": "Aregoland deluje na naših lastnih strežnikih v EU. Kjer za to uporabljamo podatkovni center ponudnika storitev, ta podatke obdeluje izključno po naših navodilih v okviru pogodbe o obdelavi podatkov.",
     "officialPrivacyS2P2": "Spletni strežnik ne vodi dnevnikov dostopa z osebnimi podatki: naslovi IP se ne shranjujejo v dnevnike strežnika. To ustreza našemu načelu, da strežnik o tebi hrani čim manj: nobenih vsebin, temveč le identifikatorje in povezave, brez katerih Aregoland ne deluje. Izjeme so navedene v razdelku 4.",
+    "officialPrivacyS2P3": "Da tvoje naprave ostanejo prijavljene, naš strežnik vsaki napravi dodeli ključ za prijavo za 12 ur. Od njega shranimo le kontrolno vrednost skupaj z identifikatorjem naprave in rokom veljavnosti, ne samega ključa — tako ostaneš prijavljen tudi po ponovnem zagonu našega strežnika. Vnos se izbriše, takoj ko poteče 12 ur ali naprava zapusti tvoj račun, in ne pride v naše varnostne kopije.",
     "officialPrivacyS3Title": "3. Šifriran prenos",
     "officialPrivacyS3P1": "Povezava med tvojo napravo in našimi strežniki poteka izključno prek HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Podatki aplikacije in šifriranje od konca do konca",

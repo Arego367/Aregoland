@@ -2908,6 +2908,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland działa na naszych własnych serwerach w UE. Tam, gdzie korzystamy w tym celu z centrum danych usługodawcy, przetwarza on dane wyłącznie na nasze polecenie w ramach umowy powierzenia przetwarzania danych.",
     "officialPrivacyS2P2": "Serwer WWW nie prowadzi dzienników dostępu zawierających dane osobowe: adresy IP nie są zapisywane w logach serwera. Odpowiada to naszej zasadzie, że serwer przechowuje o Tobie jak najmniej: żadnych treści, a jedynie identyfikatory i powiązania, bez których Aregoland nie działa. Wyjątki podaje część 4.",
+    "officialPrivacyS2P3": "Aby twoje urządzenia pozostały zalogowane, nasz serwer daje każdemu urządzeniu klucz logowania ważny 12 godzin. Przechowujemy z niego tylko wartość kontrolną razem z identyfikatorem urządzenia i terminem ważności, nie sam klucz — dzięki temu pozostajesz zalogowany także po ponownym uruchomieniu naszego serwera. Wpis jest usuwany, gdy tylko minie 12 godzin lub urządzenie opuści twoje konto, i nie trafia do naszych kopii zapasowych.",
     "officialPrivacyS3Title": "3. Szyfrowana transmisja",
     "officialPrivacyS3P1": "Połączenie między Twoim urządzeniem a naszymi serwerami odbywa się wyłącznie przez HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Dane aplikacji i szyfrowanie typu end-to-end",

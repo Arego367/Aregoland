@@ -2913,6 +2913,7 @@
     "officialPrivacyS2Title": "2. Alojamento",
     "officialPrivacyS2P1Eu": "Aregoland funciona nos nossos próprios servidores na UE. Quando, para tal, utilizamos o centro de dados de um prestador de serviços, este trata os dados exclusivamente segundo as nossas instruções, no âmbito de um contrato de subcontratação.",
     "officialPrivacyS2P2": "O servidor web não mantém registos de acesso com dados pessoais: os endereços IP não são guardados nos registos do servidor. Isto corresponde ao nosso princípio de que o servidor guarda o mínimo possível sobre ti: nenhum conteúdo, apenas os identificadores e as ligações sem os quais Aregoland não funciona. As exceções constam da secção 4.",
+    "officialPrivacyS2P3": "Para que os teus dispositivos continuem com a sessão iniciada, o nosso servidor dá a cada dispositivo uma chave de início de sessão válida por 12 horas. Guardamos apenas um valor de verificação dela, juntamente com o identificador do dispositivo e a validade, não a própria chave — assim continuas com a sessão iniciada mesmo depois de o nosso servidor reiniciar. A entrada é apagada assim que passam as 12 horas ou o dispositivo sai da tua conta, e não entra nas nossas cópias de segurança.",
     "officialPrivacyS3Title": "3. Transmissão encriptada",
     "officialPrivacyS3P1": "A ligação entre o teu dispositivo e os nossos servidores é feita exclusivamente através de HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Dados da aplicação e encriptação ponta a ponta",

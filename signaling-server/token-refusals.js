@@ -8,8 +8,10 @@
 //
 //   cause  `expired`  — its 12 h were over (resolve or sweep dropped it)
 //          `revoked`  — the device left (`revokeSessionToken`, 2912v)
-//          `restart`  — issued by an earlier run of this server: memory only
-//                       held it, the process restarted
+//          `restart`  — issued by an earlier run of this server and no longer
+//                       held. Until 3471k memory alone held the tokens and
+//                       every restart lost them all (3471j); since they stand
+//                       in `session_tokens`, this count must stay 0
 //          `unknown`  — never issued by this server (a dev token on live, a
 //                       token older than the record, a forged one)
 //          `lost`     — issued by THIS run, never marked gone, and still not
@@ -79,6 +81,10 @@ export function createTokenRefusalLedger({ db, boot, now = Date.now }) {
     db.run(`INSERT INTO token_refusal_counts (day, cause, kind, route, count) VALUES (?, ?, ?, ?, 1)
       ON CONFLICT(day, cause, kind, route) DO UPDATE SET count = count + 1`, [day(), cause, kind, route]);
   };
+  const markGone = (hash, cause) => {
+    db.run(`UPDATE session_token_record SET gone_cause = ?, gone_at = ? WHERE hash = ? AND gone_cause IS NULL`,
+      [cause === 'revoked' ? 'revoked' : 'expired', now(), hash]);
+  };
   const safe = (fn) => (...args) => { try { return fn(...args); } catch { return undefined; } };
 
   return {
@@ -89,11 +95,10 @@ export function createTokenRefusalLedger({ db, boot, now = Date.now }) {
         ON CONFLICT(hash) DO NOTHING`, [tokenHash(token), k, boot, expiresAt]);
       count('issued', k, '-');
     }),
-    /** A token left the server's memory for `expired` or `revoked`. */
-    gone: safe((token, cause) => {
-      db.run(`UPDATE session_token_record SET gone_cause = ?, gone_at = ? WHERE hash = ? AND gone_cause IS NULL`,
-        [cause === 'revoked' ? 'revoked' : 'expired', now(), tokenHash(token)]);
-    }),
+    /** A token left the server for `expired` or `revoked`. */
+    gone: safe((token, cause) => markGone(tokenHash(token), cause)),
+    /** The same by the token's hash — what `session_tokens` holds (3471k). */
+    goneHash: safe((hash, cause) => markGone(hash, cause)),
     /** A request carried a token the server does not hold. Returns the cause counted. */
     refused: safe((token, url) => {
       const row = db.exec(`SELECT kind, boot, gone_cause FROM session_token_record WHERE hash = ?`, [tokenHash(token)])[0]?.values?.[0];

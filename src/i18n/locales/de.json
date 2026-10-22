@@ -5767,6 +5767,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland läuft auf unseren eigenen Servern in der EU. Wo wir dafür das Rechenzentrum eines Dienstleisters nutzen, verarbeitet er Daten ausschließlich auf unsere Weisung im Rahmen eines Auftragsverarbeitungsvertrags.",
     "officialPrivacyS2P2": "Der Webserver führt keine personenbezogenen Zugriffsprotokolle: IP-Adressen werden nicht in Server-Logs gespeichert. Das entspricht unserem Grundsatz, dass der Server so wenig wie möglich über dich vorhält: keine Inhalte, sondern nur die Kennungen und Verknüpfungen, ohne die Aregoland nicht funktioniert. Ausnahmen nennt Abschnitt 4.",
+    "officialPrivacyS2P3": "Damit deine Geräte angemeldet bleiben, gibt unser Server jedem Gerät einen Anmelde-Schlüssel für 12 Stunden. Davon speichern wir nur einen Prüfwert mit der Kennung des Geräts und dem Ablauf, nicht den Schlüssel selbst — so bleibst du auch nach einem Neustart unseres Servers angemeldet. Der Eintrag wird gelöscht, sobald die 12 Stunden um sind oder das Gerät dein Konto verlässt, und kommt nicht in unsere Sicherungen.",
     "officialPrivacyS3Title": "3. Verschlüsselte Übertragung",
     "officialPrivacyS3P1": "Die Verbindung zwischen deinem Gerät und unseren Servern erfolgt ausschließlich über HTTPS (TLS).",
     "officialPrivacyS4Title": "4. App-Daten und Ende-zu-Ende-Verschlüsselung",

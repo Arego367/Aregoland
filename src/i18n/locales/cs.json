@@ -2908,6 +2908,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland běží na našich vlastních serverech v EU. Tam, kde k tomu využíváme datové centrum poskytovatele služeb, zpracovává data výhradně podle našich pokynů na základě smlouvy o zpracování osobních údajů.",
     "officialPrivacyS2P2": "Webový server nevede žádné přístupové protokoly s osobními údaji: IP adresy se neukládají do serverových logů. To odpovídá naší zásadě, že server o tobě uchovává co nejméně: žádný obsah, pouze identifikátory a vazby, bez nichž Aregoland nefunguje. Výjimky uvádí oddíl 4.",
+    "officialPrivacyS2P3": "Aby tvá zařízení zůstala přihlášená, dává náš server každému zařízení přihlašovací klíč na 12 hodin. Ukládáme z něj jen kontrolní hodnotu spolu s identifikátorem zařízení a dobou platnosti, ne samotný klíč — díky tomu zůstaneš přihlášen i po restartu našeho serveru. Záznam se smaže, jakmile uplyne 12 hodin nebo zařízení opustí tvůj účet, a nedostane se do našich záloh.",
     "officialPrivacyS3Title": "3. Šifrovaný přenos",
     "officialPrivacyS3P1": "Spojení mezi tvým zařízením a našimi servery probíhá výhradně přes HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Data aplikace a koncové šifrování",

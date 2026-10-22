@@ -2912,6 +2912,7 @@
     "officialPrivacyS2Title": "2. Hostimine",
     "officialPrivacyS2P1Eu": "Aregoland töötab meie oma serveritel EL-is. Kui kasutame selleks teenusepakkuja andmekeskust, töötleb teenusepakkuja andmeid üksnes meie juhiste alusel volitatud töötlemise lepingu raames.",
     "officialPrivacyS2P2": "Veebiserver ei pea isikustatud juurdepääsulogisid: IP-aadresse serveri logidesse ei salvestata. See vastab meie põhimõttele, et server hoiab sinu kohta võimalikult vähe: mitte sisu, vaid ainult neid tunnuseid ja seoseid, milleta Aregoland ei toimi. Erandid on osas 4.",
+    "officialPrivacyS2P3": "Et sinu seadmed jääksid sisselogituks, annab meie server igale seadmele 12 tunniks sisselogimisvõtme. Salvestame sellest ainult kontrollväärtuse koos seadme tunnuse ja aegumisajaga, mitte võtit ennast — nii jääd sisselogituks ka pärast meie serveri taaskäivitamist. Kirje kustutatakse kohe, kui 12 tundi on möödas või seade lahkub sinu kontolt, ja see ei satu meie varukoopiatesse.",
     "officialPrivacyS3Title": "3. Krüptitud edastus",
     "officialPrivacyS3P1": "Ühendus sinu seadme ja meie serverite vahel toimub ainult HTTPS-i (TLS) kaudu.",
     "officialPrivacyS4Title": "4. Rakenduse andmed ja läbiv krüptimine",

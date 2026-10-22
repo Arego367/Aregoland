@@ -232,7 +232,12 @@ AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 #   support_outside_inbox      [1+2] versiegelte Nachrichten ohne Konto, bis CC sie
 #                                  abholt, höchstens 7 Tage (3480) — eine abgeholte
 #                                  darf nicht aus einer Sicherung zurückkommen.
-FLUECHTIGE_TABELLEN="invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets support_outside_inbox"
+#   session_tokens             [1+2] Anmelde-Schlüssel der Geräte als Prüfwert,
+#                                  höchstens 12 Stunden (3471k). Ein zurückgezogener
+#                                  Schlüssel darf nicht aus einer Sicherung wieder
+#                                  gelten; nach einer Rückspielung meldet sich jedes
+#                                  Gerät einmal neu an.
+FLUECHTIGE_TABELLEN="invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets support_outside_inbox session_tokens"
 
 # Dasselbe für EINZELNE SPALTEN, deren Tabelle bleiben muss (1181). Form:
 # `tabelle.spalte`, geleert wird per `UPDATE … = NULL`.

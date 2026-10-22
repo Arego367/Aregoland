@@ -2913,6 +2913,7 @@
     "officialPrivacyS2Title": "2. Hosting",
     "officialPrivacyS2P1Eu": "Aregoland jaħdem fuq is-servers tagħna stess fl-UE. Fejn għal dan nużaw iċ-ċentru tad-data ta’ fornitur tas-servizz, dan jipproċessa d-data esklużivament skont l-istruzzjonijiet tagħna fil-qafas ta’ kuntratt tal-ipproċessar tad-data.",
     "officialPrivacyS2P2": "Is-server tal-web ma jżommx reġistri ta’ aċċess b’data personali: l-indirizzi IP ma jinħażnux fir-reġistri tas-server. Dan jaqbel mal-prinċipju tagħna li s-server iżomm kemm jista’ jkun inqas dwarek: l-ebda kontenut, iżda biss l-identifikaturi u l-konnessjonijiet li mingħajrhom Aregoland ma jaħdimx. L-eċċezzjonijiet jinsabu fit-taqsima 4.",
+    "officialPrivacyS2P3": "Biex it-tagħmir tiegħek jibqa' dħalt, is-server tagħna jagħti lil kull apparat ċavetta tad-dħul għal 12-il siegħa. Minnha naħżnu biss valur ta' kontroll flimkien mal-identifikatur tal-apparat u l-iskadenza, mhux iċ-ċavetta nnifisha — hekk tibqa' dħalt anki wara li s-server tagħna jerġa' jibda. L-entrata titħassar hekk kif jgħaddu t-12-il siegħa jew l-apparat iħalli l-kont tiegħek, u ma tidħolx fil-kopji ta' riżerva tagħna.",
     "officialPrivacyS3Title": "3. Trażmissjoni kriptata",
     "officialPrivacyS3P1": "Il-konnessjoni bejn it-tagħmir tiegħek u s-servers tagħna ssir esklużivament permezz ta’ HTTPS (TLS).",
     "officialPrivacyS4Title": "4. Data tal-app u kriptaġġ minn tarf sa tarf",

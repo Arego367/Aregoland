@@ -173,7 +173,7 @@ import {
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { STUB_TOKEN, createSupportIntakeStub, supportIntakeStubOn } from './support-intake-stub.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
-import { createTokenRefusalLedger } from './token-refusals.js';
+import { createTokenRefusalLedger, tokenHash } from './token-refusals.js';
 import {
   createHausRelayCounter, flushHausRelay, hausRoomKind, readHausTables, summarizeHausRelay,
   HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
@@ -3433,6 +3433,20 @@ async function initDb() {
   // 3471d — why a session token was refused (token-refusals.js): its two
   // tables, and the ledger the token paths write to.
   tokenRefusals = createTokenRefusalLedger({ db, boot: `${new Date().toISOString()}-${nodeRandomBytes(4).toString('hex')}` });
+  // 3471k — the session tokens themselves (issueSessionToken): one row per
+  // token, keyed by its SHA-256 — never the token. They lived only in memory
+  // until 3471k, and every signaling restart (each landing on main) forgot all
+  // of them: the resume 401 bursts of diagnose #75 (3471j). Gone at expiry
+  // (12 h) or when the device leaves; out of the backup (FLUECHTIGE_TABELLEN).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS session_tokens (
+      hash        TEXT PRIMARY KEY,
+      device_id   TEXT NOT NULL,
+      auth_owner  INTEGER NOT NULL,
+      expires_at  INTEGER NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_session_tokens_device ON session_tokens(device_id)`); } catch {}
   // 3217ce — routine 25 „Haus ohne uns": how much Haus traffic the server
   // passed, per UTC day and kind (haus-stats.js), with NO identity — no space,
   // no device. Kept HAUS_RELAY_RETENTION_DAYS (90).
@@ -8798,8 +8812,13 @@ function rememberProvenSealCert(deviceId, checked) {
 // wenn der Header fehlte (gesperrter Sender umging so den Offline-/Persistenz-
 // Pfad). Siehe Härtung am POST /space-sync.
 const SESSION_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
-const sessionTokens = new Map();              // token → { deviceId, authOwner, expiresAt }
-const sessionTokenByDeviceId = new Map();  // deviceId → token (ein Gerät, ein Token)
+// 3471k: the tokens stand in signaling SQLite (`session_tokens`, by hash, see
+// initDb) and outlive a restart. Memory keeps only this run's token per device
+// — the plain token, so a second session of the same device gets the same one
+// back (rule (b) below). After a restart that memory is empty: the device's
+// next proven session gets a fresh token, and the one it still holds stays
+// valid until its own expiry — nothing it sends in between is refused.
+const sessionTokenByDeviceId = new Map();  // deviceId → { token, expiresAt } (ein Gerät, ein Token)
 // 3471d: counts why a sent token was refused (token-refusals.js); set in initDb.
 let tokenRefusals = null;
 
@@ -8839,15 +8858,16 @@ function issueSessionToken(deviceId, authOwner, kind = 'main') {
   if (!deviceId || !authOwner) return null;
   const prev = sessionTokenByDeviceId.get(deviceId);
   if (prev) {
-    const rec = sessionTokens.get(prev);
-    if (rec && rec.authOwner && rec.expiresAt > Date.now()) return prev;
-    sessionTokens.delete(prev);
-    if (rec) tokenRefusals?.gone(prev, 'expired');
+    const rec = readSessionTokenRow(prev.token);
+    if (rec && rec.authOwner && rec.expiresAt > Date.now()) return prev.token;
+    sessionTokenByDeviceId.delete(deviceId);
+    if (rec) dropSessionToken(prev.token, 'expired');
   }
   const token = nodeRandomBytes(32).toString('hex');
   const expiresAt = Date.now() + SESSION_TOKEN_TTL_MS;
-  sessionTokens.set(token, { deviceId, authOwner: true, expiresAt });
-  sessionTokenByDeviceId.set(deviceId, token);
+  db.run(`INSERT INTO session_tokens (hash, device_id, auth_owner, expires_at) VALUES (?, ?, 1, ?)`,
+    [tokenHash(token), deviceId, expiresAt]);
+  sessionTokenByDeviceId.set(deviceId, { token, expiresAt });
   tokenRefusals?.issued(token, kind, expiresAt);
   return token;
 }
@@ -8863,17 +8883,29 @@ function countRefusal(token, req) {
   tokenRefusals?.refused(token, req?.url);
 }
 
+// 3471k: one stored token by its hash → { deviceId, authOwner, expiresAt }, or null.
+function readSessionTokenRow(token) {
+  const row = db.exec(`SELECT device_id, auth_owner, expires_at FROM session_tokens WHERE hash = ?`, [tokenHash(token)])[0]?.values?.[0];
+  return row ? { deviceId: row[0], authOwner: !!row[1], expiresAt: Number(row[2]) } : null;
+}
+
+// 3471k: a token goes for `expired` or `revoked` — its row, this run's memory
+// of it, and the mark for the refusal counts.
+function dropSessionToken(token, cause, deviceId = null) {
+  db.run(`DELETE FROM session_tokens WHERE hash = ?`, [tokenHash(token)]);
+  if (deviceId && sessionTokenByDeviceId.get(deviceId)?.token === token) sessionTokenByDeviceId.delete(deviceId);
+  tokenRefusals?.gone(token, cause);
+}
+
 function resolveSessionToken(token, req) {
   if (!token || typeof token !== 'string') return null;
-  const rec = sessionTokens.get(token);
+  const rec = readSessionTokenRow(token);
   if (!rec) {
     countRefusal(token, req);
     return null;
   }
   if (rec.expiresAt < Date.now()) {
-    sessionTokens.delete(token);
-    if (sessionTokenByDeviceId.get(rec.deviceId) === token) sessionTokenByDeviceId.delete(rec.deviceId);
-    tokenRefusals?.gone(token, 'expired');
+    dropSessionToken(token, 'expired', rec.deviceId);
     countRefusal(token, req);
     return null;
   }
@@ -8883,13 +8915,12 @@ function resolveSessionToken(token, req) {
 // 2912v: a device that leaves (account delete, unlink from its account) loses
 // its bearer at once instead of keeping it for the rest of its 12 h. A device
 // that still owns its key gets a fresh one with its next signed WS auth.
+// 3471k: every token of the device goes, also one an earlier run issued.
 function revokeSessionToken(deviceId) {
   if (!deviceId) return;
-  const token = sessionTokenByDeviceId.get(deviceId);
-  if (token) {
-    sessionTokens.delete(token);
-    tokenRefusals?.gone(token, 'revoked');
-  }
+  const hashes = db.exec(`SELECT hash FROM session_tokens WHERE device_id = ?`, [deviceId])[0]?.values ?? [];
+  db.run(`DELETE FROM session_tokens WHERE device_id = ?`, [deviceId]);
+  for (const [hash] of hashes) tokenRefusals?.goneHash(hash, 'revoked');
   sessionTokenByDeviceId.delete(deviceId);
 }
 
@@ -9816,12 +9847,14 @@ setInterval(() => {
     if (p.expires < now) sfuTokenRequests.delete(reqId);
   }
   // 240e: abgelaufene Session-Token (12h-TTL) abräumen.
-  for (const [token, rec] of sessionTokens) {
-    if (rec.expiresAt < now) {
-      sessionTokens.delete(token);
-      if (sessionTokenByDeviceId.get(rec.deviceId) === token) sessionTokenByDeviceId.delete(rec.deviceId);
-      tokenRefusals?.gone(token, 'expired');
-    }
+  // 3471k: they stand in `session_tokens` now; the memory of this run's tokens goes with them.
+  try {
+    const expired = db.exec(`SELECT hash FROM session_tokens WHERE expires_at < ?`, [now])[0]?.values ?? [];
+    db.run(`DELETE FROM session_tokens WHERE expires_at < ?`, [now]);
+    for (const [hash] of expired) tokenRefusals?.goneHash(hash, 'expired');
+  } catch {}
+  for (const [deviceId, held] of sessionTokenByDeviceId) {
+    if (held.expiresAt < now) sessionTokenByDeviceId.delete(deviceId);
   }
   tokenRefusals?.prune();
   // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
