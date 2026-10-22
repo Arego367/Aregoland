@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync-tombstones.ts
++++ b/src/app/lib/device-sync-tombstones.ts
+@@ -94,7 +94,7 @@
+   let changed = false;
+   for (const pot of Object.keys(bundle)) {
+     const set = bundle[pot];
+-    const policy = SHORT_LIVED_POTS[pot];
++    const policy = undefined as DeliveryNotePolicy | undefined;
+     const cutoff = nowMs - (policy?.maxAgeMs ?? RETENTION_MS);
+     for (const id of Object.keys(set)) {
+       if (set[id] < cutoff) {

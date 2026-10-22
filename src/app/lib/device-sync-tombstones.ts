@@ -44,6 +44,28 @@ export type TombstoneBundle = Record<string, TombstoneSet>;
  */
 const RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
+/**
+ * 3606: pots whose notes are a receipt for a DELIVERY, not for a person's data.
+ *
+ * Every delivered message removes its order (`delivery-queue.ts`), and each
+ * removal left a note of ~90 characters (`<target>|<receipt>`) for 180 days. A
+ * device that sends a hundred messages an hour (the test devices, but also a
+ * busy person) filled the whole key store with them in days — measured on the
+ * elternteil iPhone: 1.18 of 2.62 million characters, and then nothing new
+ * could be saved there, not even a house.
+ *
+ * What a lost note costs here: a sister device that was off for longer still
+ * holds the order and delivers it once more. The recipient drops the duplicate
+ * on its receipt identifier, the receipt removes the order again — bytes, not
+ * a wrong state (the queue's own rule 2). So these pots keep their notes for
+ * two weeks and at most the newest {@link DeliveryNotePolicy.maxCount}.
+ */
+interface DeliveryNotePolicy { maxAgeMs: number; maxCount: number }
+const SHORT_LIVED_POTS: Readonly<Record<string, DeliveryNotePolicy>> = {
+  delivery_order: { maxAgeMs: 14 * 24 * 60 * 60 * 1000, maxCount: 1500 },
+  delivery_intro: { maxAgeMs: 14 * 24 * 60 * 60 * 1000, maxCount: 1500 },
+};
+
 function readAll(): TombstoneBundle {
   try {
     // `readLocal` statt `localStorage.getItem` (1445): eine Notiz, die der volle
@@ -70,12 +92,21 @@ function writeAll(bundle: TombstoneBundle): void {
 /** Verfallene Notizen wegräumen. Mutiert das übergebene Bündel und meldet, ob etwas wegfiel. */
 function gc(bundle: TombstoneBundle, nowMs: number): boolean {
   let changed = false;
-  const cutoff = nowMs - RETENTION_MS;
   for (const pot of Object.keys(bundle)) {
     const set = bundle[pot];
+    const policy = SHORT_LIVED_POTS[pot];
+    const cutoff = nowMs - (policy?.maxAgeMs ?? RETENTION_MS);
     for (const id of Object.keys(set)) {
       if (set[id] < cutoff) {
         delete set[id];
+        changed = true;
+      }
+    }
+    if (policy) {
+      const ids = Object.keys(set);
+      if (ids.length > policy.maxCount) {
+        ids.sort((a, b) => set[a] - set[b]);
+        for (const id of ids.slice(0, ids.length - policy.maxCount)) delete set[id];
         changed = true;
       }
     }
