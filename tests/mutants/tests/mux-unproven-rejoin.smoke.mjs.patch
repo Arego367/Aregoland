@@ -1,0 +1,11 @@
+--- a/src/app/lib/signaling-mux.ts
++++ b/src/app/lib/signaling-mux.ts
+@@ -434,7 +434,7 @@
+   private retryUnproven(occasion: string): void {
+     if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
+     for (const roomId of this.rooms.keys()) {
+-      if (this.rejections.get(roomId) !== 'proof_required') continue;
++      continue; // mutant 3536e: a room refused for its proof never joins again
+       if (this.joinedRooms.has(roomId) || this.pendingJoins.has(roomId)) continue;
+       this.reproved.delete(roomId);
+       logDiag('connection', 'mux join ohne Nachweis — neu anmelden', `room=${roomId} anlass=${occasion}`);

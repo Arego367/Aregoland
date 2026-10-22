@@ -82,9 +82,13 @@ const FULL_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000, 90_000] as const;
  * nachgefasst. Alles andere (`not_a_member`, `room_id_too_long`, …) ist ein
  * ausgesprochenes, dauerhaftes Nein — es zu wiederholen hieße, die Schleife
  * wieder einzubauen, die 1847 zugemacht hat. `proof_required` hat seinen
- * eigenen, einmaligen Nachschlag (1378).
+ * eigenen, einmaligen Nachschlag (1378) und danach einen je Anlass (3536e,
+ * `retryUnproven`).
  */
 const TRANSIENT_REJECTIONS: ReadonlySet<string> = new Set(['full']);
+
+/** 3536e: the shell's unlock (`ACTION_USER_PRESENT`, bridged in `native/bridge.ts`). */
+const USER_UNLOCKED_EVENT = 'aregolandnative:user-unlocked';
 
 /**
  * 1902: Name der Web-Lock, die festlegt, welches Fenster eines Browser-Profils
@@ -249,7 +253,13 @@ export class SignalingMux {
       : Math.random().toString(36).slice(2);
 
   // Stabile Handler-Referenzen, damit `destroy()` sie wieder abmelden kann.
-  private readonly onVisible = () => { if (document.visibilityState === 'visible') this.wake(); };
+  private readonly onVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    this.wake();
+    this.retryUnproven('App vorn');
+  };
+  /** 3536e: the phone was unlocked — its key signs again (see {@link retryUnproven}). */
+  private readonly onUnlocked = () => this.retryUnproven('entsperrt');
   /** 3382bu: see {@link suspended}. */
   private readonly onPageHide = () => this.suspendForPageHide();
   /** 3382bu: a page the browser kept (back/forward cache) comes back — the line resumes. */
@@ -259,7 +269,7 @@ export class SignalingMux {
     logDiag('connection', 'mux line nach pageshow wieder aufgenommen', `rooms=${this.rooms.size}`);
     if (this.rooms.size > 0) this.ensureLine();
   };
-  private readonly onOnline = () => this.wake();
+  private readonly onOnline = () => { this.wake(); this.retryUnproven('Netz zurück'); };
   /**
    * „Jetzt ausweisen" aus dem stehenden Hinweis (1247) — die Leitung neu aufbauen
    * (1378).
@@ -292,6 +302,7 @@ export class SignalingMux {
     // Sturm-Kern aus 740 ist damit strukturell weg — es gibt nur noch eine WS).
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.addEventListener('online', this.onOnline);
+    if (typeof window !== 'undefined') window.addEventListener(USER_UNLOCKED_EVENT, this.onUnlocked);
     if (typeof window !== 'undefined') window.addEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
     if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide);
     if (typeof window !== 'undefined') window.addEventListener('pageshow', this.onPageShow);
@@ -408,6 +419,29 @@ export class SignalingMux {
     this.sendJoin(roomId);
   }
 
+  /**
+   * 3536e: rooms the server refused for a missing proof, after their one fresh
+   * signature (1378) was refused as well, join again — on an occasion, never on
+   * a timer. The common cause is a LOCKED phone: its Android key is made with
+   * `setUnlockedDeviceRequired` and signs nothing until it is unlocked, so a
+   * wake on the lock screen sent both joins without a proof (#106: all four
+   * rooms `proof_required` 220 ms after the line opened, then no line for the
+   * rest of that line's life). Unlock, the app in front or the network back is
+   * when a signature can work again; each such occasion gets one more round
+   * per room (the 1378 brake starts over), so a server that never takes the
+   * proof (a wrong clock) still meets no loop.
+   */
+  private retryUnproven(occasion: string): void {
+    if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
+    for (const roomId of this.rooms.keys()) {
+      if (this.rejections.get(roomId) !== 'proof_required') continue;
+      if (this.joinedRooms.has(roomId) || this.pendingJoins.has(roomId)) continue;
+      this.reproved.delete(roomId);
+      logDiag('connection', 'mux join ohne Nachweis — neu anmelden', `room=${roomId} anlass=${occasion}`);
+      this.sendJoin(roomId);
+    }
+  }
+
   /** Alle registrierten Room-IDs. */
   getRoomIds(): string[] {
     return [...this.rooms.keys()];
@@ -440,6 +474,7 @@ export class SignalingMux {
     this.destroyed = true;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
+    if (typeof window !== 'undefined') window.removeEventListener(USER_UNLOCKED_EVENT, this.onUnlocked);
     if (typeof window !== 'undefined') window.removeEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
     if (typeof window !== 'undefined') window.removeEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
     if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide);
