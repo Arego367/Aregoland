@@ -101,6 +101,42 @@ enum DebugProbe {
         const token = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|get_fcm_token', {});
         r.pushToken = typeof token === 'string' && token.length > 0; // present or not — never the token
     } catch (e) { r.shellError = String(e); }
+    // 3501i: the handover file for the native apps (card 0.132) — the runner may not
+    // read the app container (macOS privacy), so the probe lists it from inside:
+    // the seal answers, an index and segments lie there, and no index or segment
+    // file holds the handover's plaintext (its format name, a record line, the
+    // tester's word). The full pass runs 30 s after start: wait up to 40 s for it.
+    try {
+        const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+        const h = {};
+        try {
+            const sealed = await call('plugin:aregolandnative|mirror_seal', { dataB64: b64(new TextEncoder().encode('Übergabeprobe')) });
+            h.seal = sealed && sealed.dataB64 && !atob(sealed.dataB64).includes('bergabeprobe') ? 'ok' : 'plain or empty';
+        } catch (e) { h.seal = String(e); }
+        const deadline = Date.now() + 40000;
+        let files = [];
+        for (;;) {
+            files = (await call('app_storage_list', { prefix: 'handover' })).filter((f) => !f.endsWith('.part'));
+            if (files.includes('handover/index') || h.seal !== 'ok' || Date.now() > deadline) break;
+            await new Promise((done) => setTimeout(done, 2000));
+        }
+        h.index = files.includes('handover/index');
+        h.segments = files.filter((f) => f.startsWith('handover/s/')).length;
+        h.parts = files.filter((f) => f.startsWith('handover/p/')).length;
+        h.plain = [];
+        for (const f of files.filter((f) => f === 'handover/index' || f.startsWith('handover/s/'))) {
+            const size = await call('app_storage_stat', { storageKey: f });
+            let text = '';
+            for (let off = 0; off < (size || 0); off += 1048576) {
+                const chunk = await call('app_storage_read', { storageKey: f, offset: off, maxLen: Math.min(1048576, size - off) });
+                if (!chunk) break;
+                text += atob(chunk);
+            }
+            if (text.includes('"aregoland-handover"') || text.includes('{"k":') || text.includes('bergabeprobe')) h.plain.push(f);
+        }
+        r.handover = h;
+    } catch (e) { r.handover = { error: String(e) }; }
     const line = document.createElement('div');
     line.setAttribute('role', 'status');
     line.textContent = 'KZPROBE ' + JSON.stringify(r);

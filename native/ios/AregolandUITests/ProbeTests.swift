@@ -13,12 +13,12 @@ final class ProbeTests: XCTestCase {
         app.launch()
         let line = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'KZPROBE ' OR value BEGINSWITH 'KZPROBE '")).firstMatch
-        let found = line.waitForExistence(timeout: 60)
+        let found = line.waitForExistence(timeout: 120)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "probe"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(found, "no probe line after 60 s")
+        XCTAssertTrue(found, "no probe line after 120 s")
         let text = line.label.hasPrefix("KZPROBE ") ? line.label : (line.value as? String ?? "")
         print(text)
         let json = try XCTUnwrap(text.dropFirst("KZPROBE ".count).data(using: .utf8))
@@ -29,5 +29,10 @@ final class ProbeTests: XCTestCase {
         XCTAssertEqual(r["inlineScriptRan"] as? Bool, false, "the CSP let an inline script run")
         // 3435o: the media at-rest and cloud master keys live in IndexedDB as CryptoKeys
         XCTAssertEqual(r["idbCryptoKey"] as? String, "ok", "IndexedDB cannot keep a CryptoKey")
+        // 3501i: the handover file (card 0.132) is written sealed in the real world
+        let handover = r["handover"] as? [String: Any] ?? [:]
+        XCTAssertEqual(handover["seal"] as? String, "ok", "mirror_seal did not seal: \(handover)")
+        XCTAssertEqual(handover["index"] as? Bool, true, "no handover/index after 40 s: \(handover)")
+        XCTAssertEqual((handover["plain"] as? [Any])?.count, 0, "handover files in the clear: \(handover)")
     }
 }
