@@ -37,6 +37,21 @@ const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
 let running = false;
 /** Calls announced by a partner: peer → the wanted answer, until when. */
 const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: number }>();
+/**
+ * 3594: partners answered „busy", by when they first asked and when last. The
+ * one waiting longest gets the next turn — five roles share one partner, and
+ * with each asking again at random times a caller could lose every round.
+ */
+type Waiting = { since: number; last: number };
+const waitingCallers = new Map<string, Waiting>();
+/** A waiting partner that did not ask again for this long has given up. */
+export const WAITING_TTL_MS = 90_000;
+
+/** 3594: `from` was answered busy at `now` — it keeps its place in the line. */
+export function noteWaiting(waiting: Map<string, Waiting>, from: string, now: number): void {
+  for (const [peer, w] of waiting) if (now - w.last > WAITING_TTL_MS) waiting.delete(peer);
+  waiting.set(from, { since: waiting.get(from)?.since ?? now, last: now });
+}
 
 /**
  * 3489: what the partner half did about calls, for the callee's side of a red
@@ -254,7 +269,8 @@ export function servingPartnerCall(): boolean {
 /**
  * Must the announcement of `from` be answered „busy“? Yes while the page is
  * in the background (3489), while a partner's call taken here still runs (3489),
- * while this device calls, while another partner's call is due here, and while it waits for the
+ * while this device calls, while another partner's call is due here, while a partner answered busy before
+ * still waits its turn (3594), and while it waits for the
  * answer to its own announcement — except when that went to `from` itself:
  * both announced at once, then the lower device id calls first and the other
  * takes the call.
@@ -269,9 +285,14 @@ export function callBusy(o: {
   hidden?: boolean;
   /** 3489: a partner's call taken here is still being talked or hung up. */
   serving?: boolean;
+  /** 3594: partners answered busy before; one waiting longer than `from` goes first. */
+  waiting?: Iterable<[string, Waiting]>;
 }): boolean {
   if (o.hidden || o.serving || o.own === 'calling') return true;
   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
+  const list = [...(o.waiting ?? [])];
+  const mine = list.find(([peer]) => peer === o.from)?.[1].since ?? o.now;
+  for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine) return true;
   if (o.own !== 'announcing') return false;
   return o.target !== o.from || o.myId < o.from;
 }
@@ -343,7 +364,8 @@ async function answerTexts(): Promise<void> {
       }
       if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
         const myId = getTestBridge().identity.deviceId;
-        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving })) {
+        if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving, waiting: waitingCallers })) {
+          noteWaiting(waitingCallers, peer, Date.now());
           noteCall(`Ankündigung von ${short(peer)}: besetzt`, Date.now(), peer);
           // Its next try must ring on the banner too — unless our own call to it holds that chat.
           if (!(ownCall && ownTarget === peer)) leaveChatWith(peer);
@@ -351,6 +373,7 @@ async function answerTexts(): Promise<void> {
           continue;
         }
         noteCall(`Ankündigung von ${short(peer)}: bereit`, Date.now(), peer);
+        waitingCallers.delete(peer);
         expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: Date.now() + 120_000 });
         // 3489: with this partner's chat open, its call rings inside the chat without
         // the banner, and nothing here takes it — the caller heard „rings“ and timed out.

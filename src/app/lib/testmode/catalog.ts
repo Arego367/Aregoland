@@ -457,7 +457,8 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
     // call starts at the partner's live pair room (`pickReadyTargetRoom`).
     sections: answer === 'accept' ? ['4.90', '4.39', '2.4.11', '4.56'] : ['4.39', '2.4.11', '4.56'],
-    timeoutMs: 360_000,
+    // 3594: the announce wait (CALL_BUSY_WAIT_MS + its last receipt) and the call after it.
+    timeoutMs: 540_000,
     async run(ctx) {
       const p = await ctx.step('partner', () => partnerContact());
       const { calls } = getTestBridge();
@@ -546,8 +547,11 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
   };
 }
 
-/** 3483: how long a caller asks again while the partner (or this device) is busy with another call. */
-const CALL_BUSY_WAIT_MS = 200_000;
+/**
+ * 3483: how long a caller asks again while the partner (or this device) is busy with another call.
+ * 3594: long enough for four others ahead in the partner's line (`noteWaiting`).
+ */
+const CALL_BUSY_WAIT_MS = 330_000;
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {

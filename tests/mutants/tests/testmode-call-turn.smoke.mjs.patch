@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/partner-half.ts
++++ b/src/app/lib/testmode/partner-half.ts
+@@ -292,7 +292,7 @@
+   for (const [peer, a] of o.armed) if (peer !== o.from && a.until > o.now) return true;
+   const list = [...(o.waiting ?? [])];
+   const mine = list.find(([peer]) => peer === o.from)?.[1].since ?? o.now;
+-  for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine) return true;
++  for (const [peer, w] of list) if (peer !== o.from && o.now - w.last <= WAITING_TTL_MS && w.since < mine && false) return true; // mutant 3594: no line, the random retry decides
+   if (o.own !== 'announcing') return false;
+   return o.target !== o.from || o.myId < o.from;
+ }
