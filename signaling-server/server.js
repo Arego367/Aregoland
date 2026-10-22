@@ -17749,7 +17749,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       shellBundleSignature: manifest?.shellBundleSignature ?? null,
       nativeLatest: native?.nativeLatest ?? null,
       nativeHardRequiredAfter: native?.nativeHardRequiredAfter ?? null,
-      // 2941j: der Build, für den der Stichtag gilt (publish-native-version.sh).
+      // 2941j: der Build, für den der Stichtag gilt (stempelt aregoland-receive --native).
       // Hart gesperrt wird nur eine Hülle UNTER diesem Build — ein späterer
       // Release erbt den Stichtag nicht.
       nativeHardRequiredCode: Number.isInteger(native?.nativeHardRequiredCode) ? native.nativeHardRequiredCode : null,

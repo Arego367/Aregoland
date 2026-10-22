@@ -4,21 +4,17 @@
 // over into every later release, and the app compared it against the NEW
 // `nativeLatest`. A deadline in the past therefore hard-blocked every older shell
 // the moment the next release was published — no grace at all.
-// Now the script stamps `nativeHardRequiredCode` (the build the deadline was set
+// Now the writer stamps `nativeHardRequiredCode` (the build the deadline was set
 // for) and the app blocks hard only below that build.
+//
+// The writer is the app server's receiver since 2980c (`aregoland-receive
+// --native`, CC repo deploy/hosts/); the script is gone with 2981. Its
+// stamping is checked there: CC's bin/receive-native-check.mts. Here: the app.
 //
 // Part 3: a failed `/version` no longer resets a hard state to ok.
 //
-// Part 2 drives the real script and needs `jq` (like the script itself); where
-// jq is missing it is skipped with a note, part 1 still runs.
-//
 // Runs as:  npx tsx tests/native-hard-deadline.smoke.mjs
 
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, dirname, resolve } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage ??= {
   _m: new Map(),
@@ -32,7 +28,6 @@ globalThis.window ??= globalThis;
 // A build of its own, so the web drift comparison runs (part 3).
 globalThis.__BUILD_COMMIT__ = 'a'.repeat(40);
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { nativeDriftState, checkForNewerVersionNow } = await import('../src/app/lib/version-sync.ts');
 
 let failed = false;
@@ -52,36 +47,6 @@ expect('deadline ahead → soft', nativeDriftState(680, 700, future, 700, now), 
 expect('below the deadline build, deadline past → hard', nativeDriftState(680, 700, past, 690, now), 'hard');
 expect('at the deadline build, only behind the NEW release → soft (not inherited)', nativeDriftState(690, 700, past, 690, now), 'soft');
 expect('older server without the code: as before, nativeLatest counts', nativeDriftState(690, 700, past, null, now), 'hard');
-
-// ── 2) The script ─────────────────────────────────────────────────────────────
-if (spawnSync('jq', ['--version']).status !== 0) {
-  console.log('… script part skipped: jq is not installed here');
-} else {
-  const dir = mkdtempSync(join(tmpdir(), 'native-hard-deadline-'));
-  const run = (vc, name) => execFileSync('bash', [join(ROOT, 'deploy/publish-native-version.sh'), String(vc), name, '2026-10-05T00:00:00Z'], {
-    env: { ...process.env, AREGOLAND_SIGNALING_DATA: dir, AREGOLAND_DEV_SIGNALING_DATA: join(dir, 'none'), AREGOLAND_NATIVE_VERIFY: '0' },
-    stdio: 'pipe',
-  });
-  const read = () => JSON.parse(readFileSync(join(dir, 'native-version-prod.json'), 'utf8'));
-  try {
-    // A deadline set by hand without the build number, while 690 was announced.
-    writeFileSync(join(dir, 'native-version-prod.json'), JSON.stringify({ nativeLatest: 690, versionName: '0.0.90', publishedAt: 'x', nativeHardRequiredAfter: past }));
-    run(700, '0.0.100');
-    let f = read();
-    expect('release keeps the deadline', f.nativeHardRequiredAfter, past);
-    expect('… stamped with the build it was set for (the one announced until now)', f.nativeHardRequiredCode, 690);
-    expect('… and announces the new build', f.nativeLatest, 700);
-    run(710, '0.0.110');
-    f = read();
-    expect('a further release keeps the stamped build', f.nativeHardRequiredCode, 690);
-    writeFileSync(join(dir, 'native-version-prod.json'), JSON.stringify({ nativeLatest: 710, versionName: '0.0.110', publishedAt: 'x' }));
-    run(720, '0.0.120');
-    f = read();
-    expect('without a deadline no build number is written', [f.nativeHardRequiredAfter, f.nativeHardRequiredCode], [undefined, undefined]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 // ── 3) A failed /version keeps the hard state (offline is no way out) ────────
 {

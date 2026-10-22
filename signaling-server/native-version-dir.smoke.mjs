@@ -3,8 +3,8 @@
 //
 // THE CHANGE (2650cc, Tages-Review 2919): on the new delivery path the manifest
 // folder (VERSION_DATA_DIR) is the receiver's read-only meta folder. The
-// native versions are written by publish-native-version.sh into the data
-// volume, so they got their own folder, NATIVE_VERSION_DIR. Read from the
+// native versions were written by publish-native-version.sh into the data
+// volume (since 2980c the receiver writes them, NATIVE_VERSION_DIR = its meta), so they got their own folder, NATIVE_VERSION_DIR. Read from the
 // wrong one, `nativeLatest` comes back `null` — and an installed app that is
 // too old is never told so.
 //

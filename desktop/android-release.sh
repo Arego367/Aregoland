@@ -183,25 +183,6 @@ elif [[ "${TAG}" =~ ^android-tauri-v ]]; then
   fail "Tag '${TAG}' benutzt das abgelöste Namens-Schema. Android-Tags heißen seit Deckblatt 1003 'android-v0.0.<n>' — jede Fassung trägt ihren Namen im Tag, sonst kollidieren die Zähler von Android, Windows und Linux."
 fi
 
-# Übergabe-Datei für den Workflow (Deckblatt 952). Der advertised-latest-Wert
-# muss auf den APP-Server, denn dort liest /version ihn — gebaut wird aber hier
-# auf dem Bau-Server. Der Workflow holt diese Datei nach dem Build ab und setzt
-# den Wert drüben (siehe deploy/publish-native-version.sh).
-#
-# Beim Start wegräumen: liegt hier noch die Datei eines FRÜHEREN Laufs und
-# dieser Lauf veröffentlicht nichts (Play-Upload übersprungen/gescheitert),
-# würde der Workflow sonst den alten Wert nochmal ausliefern. Kein Manifest =
-# nichts veröffentlicht = nichts zu übertragen.
-#
-# 2941j: NICHT mehr unter /tmp. Dort kann jeder Nutzer des Bau-Servers eine Datei
-# unter dem festen Namen hinlegen (oder einen Verweis), und der Workflow trüge
-# ihren Inhalt als advertised-latest auf den App-Server. Jetzt ein Ordner im
-# Heim des Bau-Nutzers, nur für ihn lesbar — der Workflow liest denselben Pfad
-# als derselbe Nutzer.
-NATIVE_VERSION_HANDOFF="${AREGOLAND_NATIVE_VERSION_HANDOFF:-${HOME}/.aregoland-release/native-version.json}"
-mkdir -p "$(dirname "${NATIVE_VERSION_HANDOFF}")"
-chmod 700 "$(dirname "${NATIVE_VERSION_HANDOFF}")"
-rm -f "${NATIVE_VERSION_HANDOFF}"
 
 # Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden (wie release.sh).
 urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
@@ -1237,40 +1218,6 @@ prune_old_android_assets() {
 log "Retention: behalte die ${ANDROID_KEEP} neuesten Android-Releases mit Binärassets, lösche ältere APK/AAB…"
 prune_old_android_assets
 
-# Advertised-Latest-Manifest (Quelle des Update-Banners): setzt nativeLatest =
-# $1, versionName = $2. Wird AUSSCHLIESSLICH nach bestätigter
-# Play-Veröffentlichung aufgerufen (Forgejo #41): Der /version-Endpoint
-# speist daraus den Veraltet-Hinweis — stünde hier schon der Build-Stand,
-# bekäme der Nutzer einen Update-Hinweis auf eine Version, die im Play Store
-# noch gar nicht installierbar ist (Sackgasse). Ein von Hand gesetzter
-# Pflicht-Update-Stichtag (nativeHardRequiredAfter) bleibt erhalten.
-#
-# ZWEI Ziele (Deckblatt 952):
-#   1. Übergabe-Datei — der Workflow holt sie nach dem Build ab und setzt den
-#      Wert auf dem APP-Server. Das ist der Weg, der zählt: /version liest die
-#      Kopie DORT. Ohne diesen Schritt blieb der Wert im Bau-Checkout liegen und
-#      der Update-Hinweis der App feuerte nie.
-#   2. Der Checkout, in dem gerade gebaut wird — nur noch Beleg/Historie, außer
-#      man baut ausnahmsweise direkt auf dem App-Server, dann ist es der echte
-#      Ort. Geschrieben wird über dasselbe Skript wie drüben, damit es nur EINE
-#      Implementierung gibt (Gegenlesen dort aus: hier läuft kein /version).
-write_native_version_manifest() {
-  local vc="$1" vname="$2" now dir payload
-  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-
-  payload="$(jq -n --argjson vc "${vc}" --arg vname "${vname}" --arg now "${now}" \
-    '{nativeLatest:$vc, versionName:$vname, publishedAt:$now}')"
-  printf '%s\n' "${payload}" > "${NATIVE_VERSION_HANDOFF}"
-  log "  advertised-latest zur Übergabe bereitgelegt: ${NATIVE_VERSION_HANDOFF} → nativeLatest=${vc} (${vname})"
-  log "  → auf den App-Server bringt es der Workflow-Schritt „Advertised-latest auf den App-Server übertragen“."
-
-  dir="${REPO_ROOT}/signaling-server/data"
-  mkdir -p "${dir}"
-  NATIVE_VERSION_B64="$(printf '%s' "${payload}" | base64 -w0)" \
-  AREGOLAND_SIGNALING_DATA="${dir}" \
-  AREGOLAND_NATIVE_VERIFY=0 \
-    bash "${REPO_ROOT}/deploy/publish-native-version.sh"
-}
 
 # ── Schritt 8 — Play-Console-Upload (Aufgabe 659) ─────────────────────────────
 # Läuft NACH dem Forgejo-Release: das AAB/APK liegt damit immer als Fallback
@@ -1301,87 +1248,9 @@ if [[ -n "${AREGOLAND_PUBLISHER:-}" && "${build_aab}" == true && "${IS_VERSION_T
 elif [[ -n "${AREGOLAND_SIGNER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
   fail "Signier-Konto ohne Veröffentlicher-Konto: AREGOLAND_PUBLISHER setzen (oder AREGOLAND_PLAY_UPLOAD=0) — der Bau-Account hält keinen Play-Schlüssel."
 elif [[ "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
-  AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | sed -n 1p || true)"
-  [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
-
-  # shellcheck source=desktop/android-play-upload.sh
-  . "${REPO_ROOT}/desktop/android-play-upload.sh"
-  # Optionale Override-Datei (Service-Account-Pfad / Track / Package).
-  [[ -f "${SECRETS}/play.env" ]] && { set -a; . "${SECRETS}/play.env"; set +a; }
-  export PLAY_PACKAGE="${PLAY_PACKAGE:-eu.aregoland.app}"
-  export PLAY_TRACK="${PLAY_TRACK:-internal}"
-  export PLAY_SERVICE_ACCOUNT="${PLAY_SERVICE_ACCOUNT:-${SECRETS}/play-service-account.json}"
-
-  if [[ ! -f "${PLAY_SERVICE_ACCOUNT}" ]]; then
-    log "Play-Upload ÜBERSPRUNGEN: Service-Account-Schlüssel fehlt (${PLAY_SERVICE_ACCOUNT})."
-    log "  → Aras muss den Schlüssel einmalig hinterlegen; danach lädt jeder Release automatisch hoch (Aufgabe 659)."
-  else
-    # versionCode-Gate: Play lehnt einen bereits im Track liegenden versionCode
-    # ab. Nur hochladen, wenn unser Build echt höher ist (verhindert Fehler bei
-    # Re-Runs desselben Tags ohne Bump). Fällt die Abfrage aus (Token/Netz),
-    # regulär hochladen — ein echter Fehler surft dann unten sein Ticket hoch.
-    if TRACK_MAX="$(play_track_highest_version_code)" && [[ "${TRACK_MAX}" =~ ^[0-9]+$ ]]; then
-      if (( VERSION_CODE <= TRACK_MAX )); then
-        log "Play-Upload übersprungen: versionCode=${VERSION_CODE} ≤ Track-Höchststand (${TRACK_MAX}) — kein Bump, kein Upload."
-        # Reparatur-Pfad: liegt GENAU dieser Build schon im Track (Re-Run
-        # desselben Tags), ist er installierbar — Manifest nachziehen, falls
-        # ein früherer Lauf vor dem Schreiben abbrach.
-        if (( VERSION_CODE == TRACK_MAX )); then
-          write_native_version_manifest "${VERSION_CODE}" "${VERSION_NAME}"
-        fi
-        exit 0
-      fi
-      log "versionCode-Gate OK: ${VERSION_CODE} > Track-Höchststand ${TRACK_MAX} — Upload läuft."
-    else
-      log "versionCode-Gate übersprungen (Track-Abfrage nicht möglich) — Upload wird regulär versucht."
-    fi
-
-    NOTES="Aregoland ${VERSION_NAME} (Build ${VERSION_CODE}) — automatischer Release, Internal-Testing."
-    log "Starte Play-Console-Upload (track=${PLAY_TRACK}, package=${PLAY_PACKAGE})…"
-
-    # Bis zu 3 Versuche, aber NUR bei transientem Fehler (5xx/429/Netz/Timeout).
-    # Ein dauerhafter Fehler (4xx/Rechte/Config, rc=1) oder fehlender Key (rc=2)
-    # stoppt sofort (Developer.md). Nach endgültigem Fehlschlag fällt der Job rot
-    # → Failure-Issue → KZ-Aufgabe → Developer eskaliert an Aras
-    # (Play Console prüfen: Track/Rechte/Freigabe). KEIN Endlos-Retry.
-    rc=0
-    for attempt in 1 2 3; do
-      set +e
-      play_console_upload "${AAB_PATH}" "${NOTES}" "${VERSION_NAME}"
-      rc=$?
-      set -e
-      [[ "${rc}" == 0 ]] && break
-      if [[ "${rc}" == 1 || "${rc}" == 2 ]]; then
-        log "Play-Upload: dauerhafter Fehler (rc=${rc}) — Abbruch ohne weiteren Versuch."
-        break
-      fi
-      log "Play-Upload transient fehlgeschlagen (Versuch ${attempt}/3), warte $((attempt*10))s…"
-      sleep $((attempt*10))
-    done
-
-    if [[ "${rc}" != 0 ]]; then
-      fail "Play-Console-Upload endgültig fehlgeschlagen (rc=${rc}). Forgejo-Release + AAB liegen bereit — Aras: Play Console prüfen (Track/Rechte/Freigabe). Advertised-latest bleibt unverändert (kein Update-Banner auf eine nicht installierbare Version)."
-    fi
-    log "Play-Console-Upload OK — ${VERSION_NAME} (Build ${VERSION_CODE}) liegt im Track '${PLAY_TRACK}'."
-
-    # ── Schritt 9 — advertised-latest erst NACH bestätigter Veröffentlichung ──
-    # (Forgejo #41). Unabhängige Gegen-Lesung: Der Track wird nach dem Commit
-    # frisch abgefragt; erst wenn der versionCode dort wirklich liegt, wird das
-    # Manifest geschrieben, aus dem /version den Veraltet-Hinweis speist.
-    # Meldet die Gegen-Lesung einen NIEDRIGEREN Stand, stimmt etwas grundlegend
-    # nicht → Build rot (Failure-Issue), Manifest bleibt unangetastet. Fällt
-    # nur die Abfrage selbst aus (Netz), zählt der bestätigte Edit-Commit:
-    # Release-Status 'completed' im Track IST die Veröffentlichung.
-    if VERIFY_MAX="$(play_track_highest_version_code)" && [[ "${VERIFY_MAX}" =~ ^[0-9]+$ ]]; then
-      if (( VERIFY_MAX < VERSION_CODE )); then
-        fail "Play-Verifikation: Track '${PLAY_TRACK}' meldet nach dem Upload Höchststand ${VERIFY_MAX} < ${VERSION_CODE} — advertised-latest wird NICHT gebumpt."
-      fi
-      log "Play-Verifikation OK: Track-Höchststand ${VERIFY_MAX} ≥ ${VERSION_CODE}."
-    else
-      log "Play-Verifikation nicht möglich (Track-Abfrage ausgefallen) — Edit-Commit war bestätigt, Manifest wird geschrieben."
-    fi
-    write_native_version_manifest "${VERSION_CODE}" "${VERSION_NAME}"
-  fi
+  # 2981: the root path (Play key in secrets/, hand-over file, publish-native-version.sh)
+  # is gone — a release tag reaches Play only through the publisher account.
+  fail "Release ohne Signier- und Veröffentlicher-Konto: android.yml setzt AREGOLAND_SIGNER und AREGOLAND_PUBLISHER (oder AREGOLAND_PLAY_UPLOAD=0 für einen Bau ohne Veröffentlichung)."
 else
   log "Play-Upload übersprungen (kein AAB-Build / kein Versions-Tag / AREGOLAND_PLAY_UPLOAD≠1) — advertised-latest bleibt unverändert."
 fi
