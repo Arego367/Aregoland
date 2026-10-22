@@ -8076,6 +8076,13 @@ const SYNC_WAKEUPS_PER_SENDER = 60;
 // paarmal Testen die 5 Weckrufe/Minute, und die nächste ECHTE Nachricht an einen
 // offline Kontakt bliebe ohne Weckruf liegen.
 const pushTestWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 3536c: the silent kinds (no WAKEUP_SOUND_POT: `revoke`, `deliver`) take their
+// OWN sender pot, the same 5/min. The resend knock (`resend-wake.ts`) and the
+// wake-back are background traffic; in the shared pot they took the slot of the
+// next real message — #106, 21.10.: a group message to 3/3 got 429 right after
+// the sender's silent knocks. Attack-wise nothing new: a sender id is a free key
+// pair anyway, the address pot (1845e) holds both, and a silent wake never rings.
+const pushSilentWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 // 1763: Ton-Grenze je ZIEL am Weckruf — begründet am Weckruf selbst. Nur im
 // Arbeitsspeicher, geht mit dem Kehrlauf, sobald das Fenster leer ist.
 const WAKEUP_AUDIBLE_PER_TARGET = 3;
@@ -9822,6 +9829,7 @@ setInterval(() => {
   // Sonst sammeln sich Aregoland-IDs unbegrenzt an (Code-Audit 1363 Hoch 5).
   // 2912c: the maps that were missing from this sweep.
   pruneStampMap(pushTestWakeupRateLimit, 60_000, now);
+  pruneStampMap(pushSilentWakeupRateLimit, 60_000, now);
   pruneStampMap(pushCallRingsByTarget, CALL_RING_WINDOW_MS, now);
   pruneStampMap(pushCallSignalRateLimit, 60_000, now);
   pruneStampMap(pushCallSignalIpRateLimit, 60_000, now);
@@ -33893,10 +33901,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       // Rate Limiting: max 5 Wakeups/min — Test-Weckrufe zählen in ihren EIGENEN
       // Topf (max 3/min), damit ein paar Tests nicht das Weck-Budget für echte
-      // Nachrichten aufbrauchen.
+      // Nachrichten aufbrauchen. 3536c: die stillen Arten ebenso (Grund am Topf).
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      const rateMap = isTest ? pushTestWakeupRateLimit : pushWakeupRateLimit;
+      const rateMap = isTest ? pushTestWakeupRateLimit
+        : WAKEUP_SOUND_POT[wakeKind] ? pushWakeupRateLimit : pushSilentWakeupRateLimit;
       const rateMax = isTest ? 3 : 5;
       // 2912v: read only — no map entry before the signature is verified.
       const timestamps = (rateMap.get(device_id) || []).filter(t => t > minuteAgo);

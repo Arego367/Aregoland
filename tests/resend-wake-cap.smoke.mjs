@@ -16,17 +16,20 @@
 //   3  bound 3 still holds: without a live item, no knock at all;
 //   4  3491 (#89): a target that only shows up on the signaling server for a
 //      thaw (present, no line) and goes again does NOT start the count over.
+//   5  3536c (#100): an app start does NOT start the count over either — the
+//      count is kept (spentStore); a line still ends it, and a kept count past
+//      RESEND_COUNT_KEEP_MS is dropped.
 //
 // Runs as:  npx tsx tests/resend-wake-cap.smoke.mjs
 
 import assert from "node:assert/strict";
-import { createResendWaker, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS } from "../src/app/lib/resend-wake.ts";
+import { createResendWaker, RESEND_COUNT_KEEP_MS, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS } from "../src/app/lib/resend-wake.ts";
 
-function world({ live = true } = {}) {
-  let now = 1_000_000;
+function world({ live = true, store, state: carried, start = 1_000_000 } = {}) {
+  let now = start;
   let timers = [];
   let seq = 0;
-  const state = { presence: "absent", connected: false, knocks: 0 };
+  const state = carried ?? { presence: "absent", connected: false, knocks: 0 };
   const waker = createResendWaker({
     now: () => now,
     presence: () => state.presence,
@@ -41,6 +44,7 @@ function world({ live = true } = {}) {
     listWaitingRooms: async () => ["room:child"],
     setTimer: (fn, ms) => { const t = { id: ++seq, at: now + ms, fn }; timers.push(t); return t.id; },
     clearTimer: (id) => { timers = timers.filter((t) => t.id !== id); },
+    spentStore: store,
   });
   const run = async (ms) => {
     const end = now + ms;
@@ -54,7 +58,7 @@ function world({ live = true } = {}) {
     }
     now = end;
   };
-  return { waker, state, run };
+  return { waker, state, run, now: () => now };
 }
 
 // 1 — the cap.
@@ -102,4 +106,42 @@ function world({ live = true } = {}) {
   assert.equal(state.knocks, RESEND_KNOCKS_PER_ABSENCE, `20 thaws without a line: ${state.knocks} knocks`);
   console.log("ok 4 — a thaw without a line does not start the count over");
   waker.stop();
+}
+
+// 5 — app starts: the count is kept, a line still ends it, an old one is dropped.
+{
+  let kept = {};
+  const store = { load: () => structuredClone(kept), save: (s) => { kept = structuredClone(s); } };
+  let w = world({ store });
+  w.waker.start();
+  await w.run(24 * 3600_000);
+  assert.equal(w.state.knocks, RESEND_KNOCKS_PER_ABSENCE);
+  // Twenty app starts (a wake brings the killed app up each time), each an hour.
+  for (let i = 0; i < 20; i++) {
+    w.waker.stop();
+    w = world({ store, state: w.state, start: w.now() });
+    w.waker.start();
+    await w.run(3600_000);
+  }
+  assert.equal(w.state.knocks, RESEND_KNOCKS_PER_ABSENCE, `20 app starts while away: ${w.state.knocks} knocks`);
+  // The line comes, the app starts again, the target goes: a new round.
+  w.state.presence = "present";
+  w.state.connected = true;
+  await w.run(RESEND_SWEEP_MS * 2);
+  assert.deepEqual(kept, {}, "a line clears the kept count");
+  w.waker.stop();
+  w.state.presence = "absent";
+  w.state.connected = false;
+  w = world({ store, state: w.state, start: w.now() });
+  w.waker.start();
+  await w.run(24 * 3600_000);
+  assert.equal(w.state.knocks, 2 * RESEND_KNOCKS_PER_ABSENCE, "a new absence after the line knocks again");
+  // A kept count older than RESEND_COUNT_KEEP_MS is not read back.
+  w.waker.stop();
+  w = world({ store, state: w.state, start: w.now() + RESEND_COUNT_KEEP_MS });
+  w.waker.start();
+  await w.run(24 * 3600_000);
+  assert.equal(w.state.knocks, 3 * RESEND_KNOCKS_PER_ABSENCE, "an old kept count is dropped");
+  console.log("ok 5 — an app start keeps the count; the line or its age ends it");
+  w.waker.stop();
 }

@@ -160,7 +160,7 @@ import { loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-
 import { deriveRoomId } from "@/app/auth/share";
 import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
 import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueAt, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
-import { createResendWaker } from "@/app/lib/resend-wake";
+import { createResendWaker, resendSpentLocalStore } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
@@ -2044,6 +2044,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       firstLookMs: CONNECT_STAGGER_WINDOW_MS + 2_000,
       setTimer: (fn, ms) => setTimeout(() => { void fn(); }, ms),
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      // 3536c: the count survives an app start (a wake that starts a killed app).
+      spentStore: resendSpentLocalStore,
     });
     // 2076az: it does not wait for a wave — a foreground app may never get one.
     resendWaker.start();

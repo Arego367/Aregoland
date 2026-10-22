@@ -14,6 +14,8 @@
 //   4. /push/call, 20 concurrent → exactly 5 accepted.
 //   5. 20 concurrent forged wakeups in a sender's name (wrong key) take none of
 //      that sender's slots: their 5 real ones still pass afterwards.
+//   6. 3536c: five silent `revoke` knocks take none of the sender's message
+//      slots — its 5 message wakes still pass; the silent pot is capped itself.
 //
 // Run: node signaling-server/push-rate-slot.smoke.mjs
 
@@ -74,7 +76,7 @@ async function sign(identity, data) {
 // the route and, for /push/wakeup, covers kind, test and delay_ms.
 async function signPair(sender, targetId, extra = {}, route = 'push-wakeup') {
   const timestamp = new Date().toISOString();
-  const kind = 'message';
+  const kind = extra.kind ?? 'message';
   const fields = route === 'push-wakeup'
     ? [sender.id, targetId, timestamp, kind, extra.test === true ? '1' : '0', String(Math.floor(Number(extra.delay_ms)) || 0)]
     : [sender.id, targetId, timestamp];
@@ -156,6 +158,16 @@ try {
   const realBodies = await Promise.all(targets.slice(0, 5).map((t) => signPair(victim, t.id)));
   const realStatuses = await Promise.all(realBodies.map((b) => post('/push/wakeup', b)));
   assertEq(count(realStatuses, 200), 5, '5 victim real wakeups after forged flood accepted');
+
+  // 6) silent knocks have their own pot
+  const knocker = await makeIdentityWide();
+  const knockStatuses = [];
+  for (const t of targets.slice(0, 6)) knockStatuses.push(await post('/push/wakeup', await signPair(knocker, t.id, { kind: 'revoke' })));
+  assertEq(count(knockStatuses, 200), 5, '6a silent revoke accepted');
+  assertEq(count(knockStatuses, 429), 1, '6a silent revoke over its own pot rejected');
+  const afterKnocks = [];
+  for (const t of targets.slice(0, 5)) afterKnocks.push(await post('/push/wakeup', await signPair(knocker, t.id)));
+  assertEq(count(afterKnocks, 200), 5, '6b message wakes after silent knocks accepted');
 
   console.log('\nALL PASS');
 } catch (e) {

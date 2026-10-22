@@ -34,8 +34,8 @@
  *     a Windows guardian knocked its child's phone every five minutes for six
  *     hours and more (#48, #66). So a target gets at most
  *     {@link RESEND_KNOCKS_PER_ABSENCE} resend knocks while it stays away; the
- *     count starts over once it is measured on the line again or the app
- *     starts. More knocks would not help either: Google keeps only the latest
+ *     count starts over once its room got the line again (3536c: no longer at
+ *     an app start — see below). More knocks would not help either: Google keeps only the latest
  *     wake for a device that is off, web push drops one after a minute. A new
  *     send still wakes on its own (`sendWakeup` at the send).
  *     3491: „back" means the room got its LINE (`connected`), not that the
@@ -44,13 +44,23 @@
  *     counting that as a return started the count over at every thaw, and a
  *     Windows app knocked its targets three times every five minutes all day
  *     (#89, 20.10.).
+ *     3536c: the count is kept on the device ({@link ResendWakeDeps.spentStore}),
+ *     so an app START no longer starts it over. A phone that a wake brings up
+ *     from a killed process starts its WebView fresh — with the count in memory,
+ *     every such start knocked its own absent targets twelve times again, and
+ *     two frozen phones with an item for each other woke each other around the
+ *     clock (#100: a silent wake every 30–60 s for hours, 21.10.). A kept count
+ *     ends with the line as before (housekeeping: {@link RESEND_COUNT_KEEP_MS}).
  *
- * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per SENDER, across
- * all kinds (ARE-345). The house path takes at most 2 of them (880). Resend
- * knocks are background traffic with nobody waiting at that moment, so they take
- * at most {@link RESEND_WAKE_PER_MINUTE}; a direct message to an offline person
- * keeps the rest. With several waiting targets this spreads the knocks out; the
- * curve's times are maxima, not a schedule.
+ * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per SENDER
+ * (ARE-345); since 3536c the silent kinds (`revoke`, `deliver`) count in a pot
+ * of their own, so a resend knock no longer takes a direct message's slot (#106:
+ * a group message got 429 behind the knocks). The house path takes at most 2 of
+ * the audible ones (880). Resend knocks are background traffic with nobody
+ * waiting at that moment, so they still take at most
+ * {@link RESEND_WAKE_PER_MINUTE}, leaving the silent pot to the wake-back. With
+ * several waiting targets this spreads the knocks out; the curve's times are
+ * maxima, not a schedule.
  *
  * NOT covered: the queues that have no deadline row (the ones that are not
  * delivery orders or pending files). They have no deadline the waking could end
@@ -58,11 +68,26 @@
  */
 
 import type { PeerPresence } from "@/app/lib/delivery-diag";
+import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
 
 /** Resend knocks per minute from this device, all targets together (see head). */
 export const RESEND_WAKE_PER_MINUTE = 1;
 /** Bound 6: resend knocks at one target while it stays off the line. */
 export const RESEND_KNOCKS_PER_ABSENCE = 12;
+/**
+ * 3536c: how long a kept count holds after its first knock. It is housekeeping,
+ * not a second round: a target gone for a week (a removed contact, a phone in a
+ * drawer) should not leave its line behind for ever. Within it the count ends
+ * only with the line — however often the app starts.
+ */
+export const RESEND_COUNT_KEEP_MS = 7 * 24 * 60 * 60_000;
+
+/** 3536c: one kept count — the room it was spent at, how many knocks, since when. */
+export interface ResendSpent {
+  roomId: string;
+  count: number;
+  since: number;
+}
 const MINUTE_MS = 60_000;
 
 /**
@@ -96,6 +121,11 @@ export interface ResendWakeDeps {
   /** `fn` hands back the tick's promise, so a test clock can wait for it to settle. */
   setTimer(fn: () => Promise<void>, ms: number): unknown;
   clearTimer(handle: unknown): void;
+  /** 3536c: where the counts survive an app start; without it they live in memory only. */
+  spentStore?: {
+    load(): Record<string, ResendSpent>;
+    save(spent: Record<string, ResendSpent>): void;
+  };
 }
 
 export interface ResendWaker {
@@ -111,11 +141,31 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   const timers = new Map<string, unknown>();
   const knocks: number[] = [];
   /** Bound 6: resend knocks per target since it was last measured on the line. */
-  const spent = new Map<string, { roomId: string; count: number }>();
+  const spent = new Map<string, ResendSpent>();
+  try {
+    const kept = deps.spentStore?.load() ?? {};
+    const now = deps.now();
+    for (const [target, s] of Object.entries(kept)) {
+      if (typeof s?.roomId !== "string" || !(s.count > 0) || !(now - s.since < RESEND_COUNT_KEEP_MS)) continue;
+      spent.set(target, { roomId: s.roomId, count: s.count, since: s.since });
+    }
+  } catch { /* nothing kept — start from zero, as before 3536c */ }
+  const persist = () => {
+    try { deps.spentStore?.save(Object.fromEntries(spent)); } catch { /* the count in memory still holds */ }
+  };
+  /** A kept count past its time is spent no more. */
+  const expire = (now: number) => {
+    let changed = false;
+    for (const [target, s] of spent) if (now - s.since >= RESEND_COUNT_KEEP_MS) { spent.delete(target); changed = true; }
+    return changed;
+  };
   const capped = (target: string) => (spent.get(target)?.count ?? 0) >= RESEND_KNOCKS_PER_ABSENCE;
+  const forget = (target: string) => { if (spent.delete(target)) persist(); };
   /** A target whose room got its line starts its count over — looked at on every sweep. */
   const forgetReturned = () => {
-    for (const [target, s] of spent) if (deps.connected(s.roomId)) spent.delete(target);
+    let changed = expire(deps.now());
+    for (const [target, s] of spent) if (deps.connected(s.roomId)) { spent.delete(target); changed = true; }
+    if (changed) persist();
   };
   let stopped = false;
   let sweepTimer: unknown = undefined;
@@ -137,15 +187,18 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     if (stopped) return;
     const now = deps.now();
     // Bound 1 and 3: stop — the next wave looks again.
-    if (deps.connected(roomId)) spent.delete(target);
+    if (deps.connected(roomId)) forget(target);
     if (deps.presence(roomId) !== "absent") return;
     // Bound 6: enough knocks for this absence.
+    if (expire(now)) persist();
     if (capped(target)) return;
     if (!(await deps.hasLiveItem(target, roomId, now))) return;
     const due = Math.max(deps.nextWakeDueAt(target, now), budgetFreeAt(now));
     if (due > now) { schedule(target, roomId, due - now); return; }
     knocks.push(now);
-    spent.set(target, { roomId, count: (spent.get(target)?.count ?? 0) + 1 });
+    const before = spent.get(target);
+    spent.set(target, { roomId, count: (before?.count ?? 0) + 1, since: before?.since ?? now });
+    persist();
     try { await deps.knock(target); } catch { /* bound 4: the next slot is the answer */ }
     const after = deps.now();
     schedule(target, roomId, Math.max(deps.minGapMs, deps.nextWakeDueAt(target, after) - after));
@@ -184,3 +237,21 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     },
   };
 }
+
+/** 3536c: the kept counts (bound 6) — see {@link ResendWakeDeps.spentStore}. */
+const RESEND_SPENT_KEY = localKey("aregoland_resend_knocks", {
+  stays: "transport",
+  why: "How often this device already knocked each absent target since its last line — this device's own knocking, which no other device does for it.",
+});
+
+/** 3536c: the kept counts in the key storage. Losing them costs one more round of knocks, nothing else. */
+export const resendSpentLocalStore: NonNullable<ResendWakeDeps["spentStore"]> = {
+  load() {
+    const raw = readLocal(RESEND_SPENT_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, ResendSpent>) : {};
+  },
+  save(spent) {
+    writeLocalBackground(RESEND_SPENT_KEY, JSON.stringify(spent));
+  },
+};
