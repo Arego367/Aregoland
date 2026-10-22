@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-seal-key.ts
++++ b/src/app/lib/device-seal-key.ts
+@@ -180,7 +180,7 @@
+  */
+ export function getOpeningKey(identity: Pick<UserIdentity, "privateKeyJwk"> | null | undefined): JsonWebKey | null {
+   if (!identity) return null;
+-  return identity.privateKeyJwk ?? getDeviceSealPrivateKey();
++  return identity.privateKeyJwk ?? null; // mutant 2952ni: the opener back to the software-only key
+ }
+ 
+ /**

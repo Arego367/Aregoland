@@ -8953,6 +8953,15 @@
             "sign": "Unterschreiben und prüfen"
           }
         },
+        "seal-key-open": {
+          "title": "Umschläge an dieses Gerät gehen auf",
+          "steps": {
+            "target": "Siegel-Schlüssel wie ein Absender prüfen",
+            "guardian": "Einstellung des Verwalters",
+            "join": "Name in der Beitrittsanfrage",
+            "cloud": "Datei eines fremden Eigentümers"
+          }
+        },
         "no-directory": {
           "title": "Kein öffentliches Personenverzeichnis",
           "steps": {

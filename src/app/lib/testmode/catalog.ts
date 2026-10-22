@@ -75,7 +75,8 @@ import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
 import { getDeviceSync } from '@/app/lib/device-sync';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
-import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
+import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor } from '@/app/lib/testmode/peer';
 
 const serverVersion: Scenario = {
@@ -810,6 +811,27 @@ const hardwareKey: Scenario = {
     } finally {
       nativeDeleteHardwareKey(alias);
     }
+  },
+};
+
+/**
+ * 2952ni (the 2952mc checks): a guardian's setting, a sealed join name and a
+ * foreign owner's cloud file, each sealed to this device as its sender does and
+ * opened with the app's opener — on a hardware or passkey device through the
+ * seal key (seal-key-open.ts). A red step names the envelope that stayed shut.
+ */
+const sealKeyOpen: Scenario = {
+  id: 'connection.seal-key-open',
+  category: 'connection',
+  needs: [],
+  sections: ['2.5.8', '6.7', '6.74'],
+  steps: ['target', ...SEAL_PATHS],
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const target = await ctx.step('target', async () => sealTarget(identity, identity.privateKeyJwk ? null : (getOwnSealCert() ?? await ensureSealCert())));
+    const nonce = newNonce();
+    for (const path of SEAL_PATHS) await ctx.step(path, () => sealAndOpen(path, identity, target, nonce));
   },
 };
 
@@ -1989,6 +2011,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nativeHandover,
   gpsPlaceName,
   hardwareKey,
+  sealKeyOpen,
   noDirectory,
   requestSwitch,
   childAnchorGate,
