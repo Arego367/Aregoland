@@ -471,18 +471,29 @@ pub(crate) fn set_call_audio_mode<R: Runtime>(
 }
 
 /// 2949be: seals one native IndexedDB mirror file with the AndroidKeyStore key
-/// (`MirrorSealKey.kt`). Windows: DPAPI. Linux: `mirror_seal_unavailable` —
-/// there the app keeps no mirror until its own key store is built (3406).
+/// (`MirrorSealKey.kt`). Windows: DPAPI. Linux: the login keyring (3406c).
+///
+/// 3552: async and on a blocking thread. A plain command runs on the main
+/// thread, and on Linux a locked keyring makes libsecret wait for its unlock
+/// prompt — the whole window stood still until someone typed the password (the
+/// Linux test VM after an automatic login sat frozen for an hour).
 #[tauri::command]
-pub(crate) fn mirror_seal<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
-    app.aregolandnative().mirror_seal(data_b64)
+pub(crate) async fn mirror_seal<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
+    off_main_thread(move || app.aregolandnative().mirror_seal(data_b64)).await
 }
 
 /// 2949be: opens a sealed mirror file; the error `mirror_key_gone` means it never
 /// will on this device (key store reset) — the app then drops that file.
+/// Off the main thread like `mirror_seal` (3552).
 #[tauri::command]
-pub(crate) fn mirror_open<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
-    app.aregolandnative().mirror_open(data_b64)
+pub(crate) async fn mirror_open<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
+    off_main_thread(move || app.aregolandnative().mirror_open(data_b64)).await
+}
+
+async fn off_main_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| crate::Error::Other(format!("mirror_task_failed: {e}")))?
 }
 
 /// 597j: the copy Android's autofill service fills from (`AutofillVault.kt`):
