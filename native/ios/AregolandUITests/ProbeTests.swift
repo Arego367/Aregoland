@@ -18,6 +18,12 @@ final class ProbeTests: XCTestCase {
         shot.name = "probe"
         shot.lifetime = .keepAlways
         add(shot)
+        if !found {
+            // 3435ad: say what the app shows instead — its state, its windows and
+            // whether the probe started at all (KZPROBE-RUNNING) — into the job's log.
+            print("KZPROBE-MISSING state=\(app.state.rawValue) windows=\(app.windows.count) webViews=\(app.webViews.count) running=\(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'KZPROBE-RUNNING' OR value == 'KZPROBE-RUNNING'")).count)")
+            print(app.debugDescription)
+        }
         XCTAssertTrue(found, "no probe line after 120 s")
         let text = line.label.hasPrefix("KZPROBE ") ? line.label : (line.value as? String ?? "")
         print(text)

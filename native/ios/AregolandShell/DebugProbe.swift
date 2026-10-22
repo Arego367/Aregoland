@@ -24,6 +24,14 @@ enum DebugProbe {
 
     private static let script = """
     const r = { origin: location.origin, secure: window.isSecureContext, subtle: !!(window.crypto && crypto.subtle) };
+    // 3435ad: no part may hold the line back — a native call that never answers
+    // left the probe without its line (ProbeTests red, nothing measured). Every
+    // await below runs under a limit and names itself when it runs out.
+    const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ': no answer after ' + ms + ' ms')), ms))]);
+    const running = document.createElement('div');
+    running.setAttribute('role', 'status');
+    running.textContent = 'KZPROBE-RUNNING';
+    document.body.appendChild(running);
     try {
         const ec = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
         r.ecdh = !!ec.privateKey;
@@ -34,7 +42,7 @@ enum DebugProbe {
         r.ed25519 = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign']).then(() => true, () => false);
     } catch (e) { r.cryptoError = String(e); }
     try {
-        const head = await fetch(location.origin + '/', { cache: 'no-store' });
+        const head = await within(fetch(location.origin + '/', { cache: 'no-store' }), 10000, 'fetch');
         r.csp = head.headers.get('content-security-policy');
     } catch (e) { r.cspFetchError = String(e); }
     const violations = [];
@@ -52,7 +60,7 @@ enum DebugProbe {
     r.bridge = !!window.__TAURI_INTERNALS__;
     // 3375de: can IndexedDB keep a Blob here? (the file receiver stores its chunks so)
     try {
-        r.idbBlob = await new Promise((done) => {
+        r.idbBlob = await within(new Promise((done) => {
             const open = indexedDB.open('kz-probe-3375de', 1);
             open.onupgradeneeded = () => open.result.createObjectStore('s');
             open.onerror = () => done('open failed: ' + (open.error && open.error.message));
@@ -67,12 +75,12 @@ enum DebugProbe {
                     get.onerror = () => done('get failed');
                 };
             };
-        });
-    } catch (e) { r.idbBlob = 'threw: ' + e; }
+        }), 10000, 'idbBlob');
+    } catch (e) { r.idbBlob = String(e); }
     // 3435o: can IndexedDB keep a non-extractable CryptoKey here? (the media at-rest and cloud master keys live so)
     try {
         const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-        r.idbCryptoKey = await new Promise((done) => {
+        r.idbCryptoKey = await within(new Promise((done) => {
             const open = indexedDB.open('kz-probe-3435o', 1);
             open.onupgradeneeded = () => open.result.createObjectStore('s');
             open.onerror = () => done('open failed: ' + (open.error && open.error.message));
@@ -93,12 +101,12 @@ enum DebugProbe {
                     get.onerror = () => done('get failed');
                 };
             };
-        });
-    } catch (e) { r.idbCryptoKey = 'threw: ' + e; }
+        }), 10000, 'idbCryptoKey');
+    } catch (e) { r.idbCryptoKey = String(e); }
     try {
-        r.shell = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|shell_info', {});
+        r.shell = await within(window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|shell_info', {}), 10000, 'shell_info');
         if (r.shell && 'voipToken' in r.shell) r.shell.voipToken = !!r.shell.voipToken; // present or not — never the token
-        const token = await window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|get_fcm_token', {});
+        const token = await within(window.__TAURI_INTERNALS__.invoke('plugin:aregolandnative|get_fcm_token', {}), 10000, 'get_fcm_token');
         r.pushToken = typeof token === 'string' && token.length > 0; // present or not — never the token
     } catch (e) { r.shellError = String(e); }
     // 3501i: the handover file for the native apps (card 0.132) — the runner may not
@@ -107,7 +115,7 @@ enum DebugProbe {
     // file holds the handover's plaintext (its format name, a record line, the
     // tester's word). The full pass runs 30 s after start: wait up to 40 s for it.
     try {
-        const call = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+        const call = (cmd, args) => within(window.__TAURI_INTERNALS__.invoke(cmd, args), 10000, cmd);
         const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
         const h = {};
         try {
@@ -139,6 +147,7 @@ enum DebugProbe {
     } catch (e) { r.handover = { error: String(e) }; }
     const line = document.createElement('div');
     line.setAttribute('role', 'status');
+    running.remove();
     line.textContent = 'KZPROBE ' + JSON.stringify(r);
     line.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#fff;color:#000;font:11px monospace;word-break:break-all;padding:6px';
     document.body.appendChild(line);

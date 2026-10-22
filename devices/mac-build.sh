@@ -32,7 +32,7 @@ xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
 	-resultBundlePath "$KZ_RESULT/mac.xcresult" \
 	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-	"${tests[@]}" test 2>&1 | grep -v '^\s*$' | tail -200
+	"${tests[@]}" test 2>&1 | grep -v '^\s*$' | tail -600
 rc=${PIPESTATUS[0]}
 set -e
 mkdir -p "$KZ_RESULT/shots"
