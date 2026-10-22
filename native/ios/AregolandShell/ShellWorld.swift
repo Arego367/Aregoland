@@ -43,6 +43,7 @@ enum ShellWorld: String {
         UserDefaults.standard.set(world.rawValue, forKey: key)
         current = world
         applyScreenStaysOn()
+        if let view = ShellEvents.shared.webView { applyInspectable(view) }
     }
 
     /// 3489fw: a test device stays awake. The test world's page asks for a screen
@@ -54,6 +55,15 @@ enum ShellWorld: String {
         #if os(iOS)
         DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = (current == .test) }
         #endif
+    }
+
+    /// 3489go: the test world's page can be read from the Mac's Safari Web
+    /// Inspector (cable, Develop menu), so a test device that falls silent shows
+    /// its console and where its run stands. The real world's page never is.
+    static func applyInspectable(_ view: WKWebView) {
+        if #available(iOS 16.4, macOS 13.3, *) {
+            DispatchQueue.main.async { view.isInspectable = (current == .test) }
+        }
     }
 
     static let testScheme = "https"

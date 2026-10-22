@@ -79,6 +79,7 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
 
     let view = WKWebView(frame: .zero, configuration: config)
     ShellEvents.shared.webView = view
+    ShellWorld.applyInspectable(view)
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
     view.load(URLRequest(url: ShellOrigin.startURL))

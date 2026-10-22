@@ -372,6 +372,11 @@ warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = \(cur
   && /static func save[\s\S]*?applyScreenStaysOn\(\)/.test(worldSwift2)
   && /\.onAppear \{ ShellWorld\.applyScreenStaysOn\(\) \}/.test(appSwift),
   'the iPhone in the test world turns its auto-lock off (and back on in the real world) — a locked test device suspends its page and falls silent (3489fw)');
+const webViewSwift = read('native/ios/AregolandShell/ShellWebView.swift');
+warnPoint(/static func applyInspectable\(_ view: WKWebView\)[\s\S]*?view\.isInspectable = \(current == \.test\)/.test(worldSwift2)
+  && /static func save[\s\S]*?applyInspectable\(view\)/.test(worldSwift2)
+  && /ShellEvents\.shared\.webView = view\s*\n\s*ShellWorld\.applyInspectable\(view\)/.test(webViewSwift),
+  'only the test world\'s page is open to the Mac\'s Web Inspector — a silent test device shows where its run stands (3489go)');
 
 console.log(`native-shell-contract: ${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

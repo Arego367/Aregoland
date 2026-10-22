@@ -83,3 +83,9 @@ hidden mid-call (3489).
 world switch) — the page's screen wake lock does nothing inside the WebView, the
 iPhone locked itself and iOS suspended the test run. The real world keeps the
 person's own auto-lock.
+
+**The test world's page can be inspected (3489go):** in the test world the shell
+sets `isInspectable` on the WebView (`ShellWorld.applyInspectable`, iOS 16.4+,
+at creation and on every switch), so a test device that falls silent can be read
+from the Mac: cable, Safari > Develop > the iPhone > the dev.aregoland.eu page —
+its console and the Testlauf state. The real world's page is never inspectable.
