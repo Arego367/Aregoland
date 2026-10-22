@@ -83,6 +83,9 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
     view.load(URLRequest(url: ShellOrigin.startURL))
+    #if DEBUG
+    DebugStage.note("web view made, loading \(ShellOrigin.startURL.absoluteString)")
+    #endif
     return view
 }
 
@@ -131,6 +134,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     #if DEBUG
     /// The device checks' probe and driver (DebugProbe.swift, DebugDriver.swift), once the page has loaded.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DebugStage.note("page finished: \(webView.url?.absoluteString ?? "-")")
         if DebugProbe.wanted { DebugProbe.run(in: webView) }
         DebugDriver.run(in: webView)
     }

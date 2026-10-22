@@ -14,10 +14,16 @@ enum DebugProbe {
     static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-KZProbe") }
 
     static func run(in webView: WKWebView) {
+        DebugStage.note("probe started")
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
             switch result {
-            case .success(let value): print("KZPROBE \(value as? String ?? "\(String(describing: value))")")
-            case .failure(let error): print("KZPROBE {\"probeError\":\"\(error.localizedDescription)\"}")
+            case .success(let value):
+                let line = "KZPROBE \(value as? String ?? "\(String(describing: value))")"
+                print(line)
+                DebugStage.note(line)
+            case .failure(let error):
+                print("KZPROBE {\"probeError\":\"\(error.localizedDescription)\"}")
+                DebugStage.note("probe failed: \(error.localizedDescription)")
             }
         }
     }

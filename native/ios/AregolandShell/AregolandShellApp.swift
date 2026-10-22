@@ -18,6 +18,8 @@ struct AregolandShellApp: App {
     init() {
         #if DEBUG
         setvbuf(stdout, nil, _IOLBF, 0) // the device checks read the console line by line (3375)
+        DebugStage.note("app init, world=\(ShellWorld.current.rawValue) probe=\(DebugProbe.wanted) fresh=\(DebugDriver.fresh)")
+        DebugStage.watchWindows()
         #endif
     }
 
@@ -25,7 +27,12 @@ struct AregolandShellApp: App {
         WindowGroup {
             ShellWebView()
                 .ignoresSafeArea()
-                .onAppear { ShellWorld.applyScreenStaysOn() } // 3489fw: a test device stays awake
+                .onAppear {
+                    ShellWorld.applyScreenStaysOn() // 3489fw: a test device stays awake
+                    #if DEBUG
+                    DebugStage.note("window content appeared")
+                    #endif
+                }
         }
     }
 }

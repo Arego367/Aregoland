@@ -47,7 +47,7 @@ enum WebCryptoMasterKey {
         // Lost a race with another start: the stored one wins.
         if status == errSecDuplicateItem, let found = read() { cached = found; return found }
         #if DEBUG
-        print("KZDIAG shell webcrypto master key: keychain add failed \(status)")
+        print("KZDIAG shell webcrypto master key: keychain add failed \(status)"); DebugStage.note("webcrypto master key: keychain add failed \(status)")
         #endif
         return nil
     }
@@ -83,7 +83,7 @@ extension ShellCoordinator {
     @objc(_webCryptoMasterKeyForWebView:)
     func webCryptoMasterKey(for webView: WKWebView) -> Data? {
         #if DEBUG
-        print("KZDIAG shell webcrypto master key: asked")
+        print("KZDIAG shell webcrypto master key: asked"); DebugStage.note("webcrypto master key: asked")
         #endif
         return WebCryptoMasterKey.load()
     }
@@ -91,7 +91,7 @@ extension ShellCoordinator {
     @objc(_webCryptoMasterKeyForWebView:completionHandler:)
     func webCryptoMasterKey(for webView: WKWebView, completionHandler: @escaping (Data?) -> Void) {
         #if DEBUG
-        print("KZDIAG shell webcrypto master key: asked (async)")
+        print("KZDIAG shell webcrypto master key: asked (async)"); DebugStage.note("webcrypto master key: asked (async)")
         #endif
         DispatchQueue.global(qos: .userInitiated).async {
             let key = WebCryptoMasterKey.load()

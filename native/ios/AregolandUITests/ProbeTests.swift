@@ -9,7 +9,9 @@ final class ProbeTests: XCTestCase {
 
     func testPageMeasurements() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-KZProbe"]
+        // 3435ag: without the saved window state — the probe launch came up with
+        // zero windows (state=4, windows=0) after the app had been killed.
+        app.launchArguments = ["-KZProbe", "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         let line = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'KZPROBE ' OR value BEGINSWITH 'KZPROBE '")).firstMatch
