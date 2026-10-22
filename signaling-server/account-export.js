@@ -728,6 +728,8 @@ export const EXPORT_TABELLEN = {
     weggelassen: {
       claimed_by: 'Kennung — kann ein anderer Mensch sein (nicht jeder Knoten deines Hauses gehört dir). Ob DU ihn beansprucht hast, steht als eigenes Feld dabei.',
       revoked_by: 'Kennung — kann ein anderer Mensch sein. Ob DU ihn zurückgezogen hast, steht als eigenes Feld dabei.',
+      // 3510eu
+      mls_epoch: 'Ein Zähler der Verschlüsselungs-Gruppe des Hauses (wie oft sich ihre Mitgliedschaft geändert hat) — er sagt nichts über dich.',
     },
     nachbereiten: (zeilen, ctx, db) => zeilen.map((z) => {
       const r = db.exec(`SELECT claimed_by, revoked_by FROM space_nodes WHERE id = ?`, [z.id]);

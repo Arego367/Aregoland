@@ -1,11 +1,11 @@
 --- a/daemon/node-mls-committer.js
 +++ b/daemon/node-mls-committer.js
-@@ -139,7 +139,7 @@
-     }
-     if (!adds.length && !stale.length) return { committed: false, reason: 'consistent' };
-     const server = await askServer();
--    if (server.online) return { committed: false, reason: 'founder_online' };
-+    if (false && server.online) return { committed: false, reason: 'founder_online' };
-     // A node that missed commits while away must not commit on its old epoch.
+@@ -148,7 +148,7 @@
+     // 3510eu), nor behind any it saw itself and could not apply.
      const mine = await nodeMls.epoch();
-     if (Number.isFinite(server.epoch) && (mine === null || mine < server.epoch)) {
+     const seen = await nodeMls.seenEpoch();
+-    const newest = Math.max(Number.isFinite(server.epoch) ? server.epoch : -1, Number.isFinite(seen) ? seen : -1);
++    const newest = Math.max(Number.isFinite(server.epoch) ? server.epoch : -1, -1);
+     if (mine === null || mine < newest) {
+       log(`[mls] Haus-Gruppe nicht abgeglichen: Epoche ${mine} hinter ${newest} (Commits verpasst)`);
+       return { committed: false, reason: 'behind' };

@@ -187,6 +187,8 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
 
     async hasGroup() { return !!getRow.get('group'); },
     async epoch() { return (await get('group'))?.epoch ?? null; },
+    /** 3510eu: the highest epoch seen in the house's room (null = none). */
+    async seenEpoch() { return (await get('seen'))?.epoch ?? null; },
     async leafIds() { return leafIdsOf(await loadGroup()); },
 
     /**
@@ -229,6 +231,9 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
       return serial(async () => {
         if (!frame || frame.algo !== 'mls-rfc9420-v1' || typeof frame.msg !== 'string' || !frame.msg) return null;
         if (frame.kind !== 'commit' && frame.kind !== 'application') return null;
+        // 3510eu: the highest epoch this node ever saw in the room — also of a
+        // commit it could not apply (it missed one before): then it is behind.
+        if (Number.isSafeInteger(frame.epoch) && frame.epoch > ((await get('seen'))?.epoch ?? -1)) await put('seen', { epoch: frame.epoch });
         try {
           return await processMessage(frame.msg);
         } catch (err) {

@@ -15,7 +15,10 @@
 //    resync (596b) carries — as it carries a founder device that comes back
 //    behind the node's commits. The node itself has no resync: it commits only
 //    when its epoch is not behind the newest commit the server relayed in the
-//    house's room (`mls_epoch` in the same answer).
+//    house's room (`mls_epoch` in the same answer, kept on the house's node rows
+//    so a server restart does not lose it — 3510eu) nor behind the highest
+//    epoch it saw in the room itself (`seenEpoch`, a commit it could not apply).
+//    No epoch known anywhere (no commit ever relayed) → it commits.
 //  * The target set is the app's: every member device of the house state the
 //    node holds, verified device lists included (`resolveSpaceMemberDevices`),
 //    plus the house's nodes with an active grant (`withHouseNodes`); missing
@@ -140,10 +143,14 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     if (!adds.length && !stale.length) return { committed: false, reason: 'consistent' };
     const server = await askServer();
     if (server.online) return { committed: false, reason: 'founder_online' };
-    // A node that missed commits while away must not commit on its old epoch.
+    // A node that missed commits while away must not commit on its old epoch:
+    // not behind the newest commit the server relayed (kept across restarts,
+    // 3510eu), nor behind any it saw itself and could not apply.
     const mine = await nodeMls.epoch();
-    if (Number.isFinite(server.epoch) && (mine === null || mine < server.epoch)) {
-      log(`[mls] Haus-Gruppe nicht abgeglichen: Epoche ${mine} hinter ${server.epoch} (Commits verpasst)`);
+    const seen = await nodeMls.seenEpoch();
+    const newest = Math.max(Number.isFinite(server.epoch) ? server.epoch : -1, Number.isFinite(seen) ? seen : -1);
+    if (mine === null || mine < newest) {
+      log(`[mls] Haus-Gruppe nicht abgeglichen: Epoche ${mine} hinter ${newest} (Commits verpasst)`);
       return { committed: false, reason: 'behind' };
     }
     const r = await nodeMls.commitMembership({ adds, removes: stale });

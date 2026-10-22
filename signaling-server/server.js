@@ -3770,6 +3770,9 @@ async function initDb() {
   // 3510am: the founder's house grant for this node (newest, as posted by a
   // founder device — `/space-node/grant`), whether it holds, and its stamp.
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_json TEXT`); } catch {}
+  // 3510eu: the newest MLS commit epoch relayed in the house's room — the
+  // node's single-writer check (`noteMlsEpoch`). A number, nothing else.
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN mls_epoch INTEGER DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_active INTEGER NOT NULL DEFAULT 0`); } catch {}
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN grant_issued_at INTEGER`); } catch {}
   // 3510cn: the node's Olm bundle (its public 1:1 keys, signed by the node key),
@@ -35779,15 +35782,26 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
 // `node_join_respond_result` would have admitted someone, `node_wishes` came
 // with a `from_founder` of the sender's choosing). Never relayed, into no room.
 // 3510dd: the newest commit epoch the server relayed in a house's `space-mls:`
-// room (memory only, a number per house). The node commits only when its own
-// epoch is not behind it — a node that missed commits while away would fork the
-// group (it has no resync of its own). The epoch stands in every commit frame
-// in the clear; a member could raise it, which only keeps the node from
-// committing (the founder's device commits as before).
-const mlsRoomEpochs = new Map();
+// room. The node commits only when its own epoch is not behind it — a node
+// that missed commits while away would fork the group (it has no resync of its
+// own). 3510eu: kept on the house's node rows (`space_nodes.mls_epoch`, one
+// number, the newest), not in memory — after a server restart a node that was
+// away would otherwise commit on its old epoch. The epoch stands in every
+// commit frame in the clear; a member could raise it, which only keeps the
+// node from committing (the founder's device commits as before).
 function noteMlsEpoch(spaceId, epoch) {
-  if (!spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
-  if (epoch > (mlsRoomEpochs.get(spaceId) ?? -1)) mlsRoomEpochs.set(spaceId, epoch);
+  if (!db || !spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
+  try {
+    db.run(`UPDATE space_nodes SET mls_epoch = ? WHERE space_id = ? AND (mls_epoch IS NULL OR mls_epoch < ?)`, [epoch, String(spaceId), epoch]);
+  } catch {}
+}
+function mlsRoomEpochOf(spaceId) {
+  if (!db || !spaceId) return null;
+  try {
+    const r = db.exec(`SELECT MAX(mls_epoch) FROM space_nodes WHERE space_id = ?`, [String(spaceId)]);
+    const v = r.length && r[0].values.length ? r[0].values[0][0] : null;
+    return Number.isSafeInteger(Number(v)) && v !== null ? Number(v) : null;
+  } catch { return null; }
 }
 
 const NODE_LINE_SERVER_TYPES = new Set([
@@ -37790,7 +37804,7 @@ wss.on('connection', (ws, req) => {
     // online (single writer, daemon/node-mls-committer.js). Answered only to a
     // node with the house's grant; without it `online: true` (it then commits
     // nothing). With it the newest commit epoch relayed in the house's room
-    // (`mls_epoch`, when one passed since the server started).
+    // (`mls_epoch`, once one passed; kept on the node rows, 3510eu).
     if (msg.type === 'node_founder_online_ask') {
       const nodeSession = wsNodeSessions.get(ws);
       if (!nodeSession || nodeSession.revoked) return;
@@ -37799,7 +37813,7 @@ wss.on('connection', (ws, req) => {
       const granted = !!spaceId && spaceId === nodeSession.space_id && vollmachtKnoten(spaceId, String(nodeSession.node_id));
       try {
         ws.send(JSON.stringify({ type: 'node_founder_online', ask_id: askId, online: !granted || founderDeviceOnline(spaceId),
-          ...(mlsRoomEpochs.has(spaceId) ? { mls_epoch: mlsRoomEpochs.get(spaceId) } : {}) }));
+          ...(mlsRoomEpochOf(spaceId) !== null ? { mls_epoch: mlsRoomEpochOf(spaceId) } : {}) }));
       } catch {}
       return;
     }

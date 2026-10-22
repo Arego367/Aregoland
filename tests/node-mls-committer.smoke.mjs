@@ -14,7 +14,8 @@
 //      takes the commit
 //   3. a member leaves: the node removes its leaf, the founder's group follows
 //   4. single writer: a founder device online, or a room ahead of the node →
-//      the node commits nothing
+//      the node commits nothing; also with the server knowing no epoch when the
+//      node saw a newer commit it could not apply (3510eu)
 //   5. a KeyPackage naming another device, one from outside the house → not kept
 //
 // Run: `npx tsx tests/node-mls-committer.smoke.mjs`.
@@ -245,7 +246,7 @@ const sentBefore = server.broadcasts.length;
 ok((await offerKeyPackageToHouseNodes(SPACE, A.deviceId)) === 1, "the newcomer's device (no group state yet) hands the node a KeyPackage over its line");
 await committer.reconcile(); // the KeyPackage started one; this waits for it (or finds nothing left)
 const commit1 = server.broadcasts.at(-1);
-ok(server.broadcasts.length === sentBefore + 1 && (await nodeMls.leafIds()).includes(A.deviceId), "the node adds it — one commit, no founder device online");
+ok(server.broadcasts.length === sentBefore + 1 && (await nodeMls.leafIds()).includes(A.deviceId), "the node adds it — one commit, no founder device online (no epoch known anywhere, the node current → it commits)");
 ok(commit1?.kind === "commit" && commit1.senderDeviceId === NODE && commit1.epoch === (await nodeMls.epoch()), "its commit goes into the house's room, the node as sender");
 const toA = onLine.filter((f) => f.type === "node_olm_send" && f.target_device_id === A.deviceId);
 ok(toA.length >= 1, "the Welcome goes to the newcomer over the node's line");
@@ -281,6 +282,10 @@ server.founderOnline = false;
 server.epoch = (await nodeMls.epoch()) + 2;
 ok((await committer.reconcile()).reason === "behind" && server.broadcasts.length === before, "the room saw a newer commit than the node holds → the node commits nothing");
 server.epoch = null;
+// 3510eu: the server knows no epoch (no commit relayed yet), but the node saw a newer commit it could not apply.
+await handlers.dispatch({ algo: "mls-rfc9420-v1", kind: "commit", msg: "Tk9QRQ==", epoch: (await nodeMls.epoch()) + 3, senderRegistrationId: 9, senderDeviceId: B.deviceId, room: `space-mls:${SPACE}` });
+const rSeen = await committer.reconcile();
+ok(rSeen.reason === "behind" && server.broadcasts.length === before, `the node behind, the server without an epoch → the node commits nothing (${rSeen.reason})`);
 
 console.log("5. KeyPackages");
 const [aOther] = await kpm.generateKeyPackageBatch(A.deviceId, 1);
