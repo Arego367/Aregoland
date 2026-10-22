@@ -47,6 +47,8 @@
 #                          (`wait~` / `gone~`: any text containing it, e.g. a message bubble)
 #   type <text>            adb input text (ASCII; spaces allowed)
 #   back | home | key <code> | sleep <s>
+#   scroll up|down [n]     n swipes; `up` = towards the page's top (DPAD keys only
+#                          move the focus in a WebView, they do not scroll it)
 #   shot <name>            screenshot into the result (<name>-<serial>.png)
 #   screen                 list the texts on the screen and the focused window
 #   shade                  list the app's notifications (id, title, text)
@@ -155,9 +157,16 @@ function Ui-Nodes {
 	# Not said from here: what a function writes is returned with its nodes.
 	if (-not $raw.Contains('<node')) { $script:dumpError = $msg; return @() }
 	$script:dumpError = $null
-	$out = @()
-	foreach ($m in [regex]::Matches($raw, '<node\b[^>]*>')) {
+	# Parsed as a TREE: a label is often a zero-size, screen-reader-only text
+	# node inside its tile (the dashboard's "1 unread message Circle" has
+	# bounds [0,0][0,0] while its tile is on screen, 3495ao) - such a node
+	# takes the bounds of its tile (nearest clickable ancestor). A tile
+	# scrolled out of view has no area itself and stays out of view.
+	$all = New-Object System.Collections.Generic.List[object]
+	$stack = New-Object System.Collections.Generic.Stack[int]
+	foreach ($m in [regex]::Matches($raw, '<node\b[^>]*?(/?)>|</node>')) {
 		$tag = $m.Value
+		if ($tag -eq '</node>') { if ($stack.Count -gt 0) { [void]$stack.Pop() }; continue }
 		$t = ''; $d = ''
 		# Whitespace made one space: a badge sits on its own line in the tile
 		# ("195 ungelesene Nachrichten<br>Menschen"), often with a no-break space.
@@ -165,13 +174,33 @@ function Ui-Nodes {
 		if ($tag -match '\scontent-desc="([^"]*)"') { $d = ([System.Net.WebUtility]::HtmlDecode($Matches[1]) -replace '[\s\u00A0]+', ' ').Trim() }
 		$click = $tag -match 'clickable="true"'
 		$edit = $tag -match 'class="android\.widget\.EditText"'
-		if (-not $t -and -not $d -and -not $click -and -not $edit) { continue }
-		if ($tag -match 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') {
-			# vis: the node has an area on screen. A tile scrolled out of view
-			# stays in the dump with bounds [0,0][0,0] - tapping that hits nothing.
-			$vis = (([int]$Matches[3] - [int]$Matches[1]) -gt 4) -and (([int]$Matches[4] - [int]$Matches[2]) -gt 4)
-			$out += [pscustomobject]@{ text = $t; desc = $d; vis = $vis; click = $click; edit = $edit; x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2); top = [int]$Matches[2]; bottom = [int]$Matches[4] }
+		$l = 0; $tp = 0; $r = 0; $bt = 0
+		if ($tag -match 'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') { $l = [int]$Matches[1]; $tp = [int]$Matches[2]; $r = [int]$Matches[3]; $bt = [int]$Matches[4] }
+		$parent = if ($stack.Count -gt 0) { $stack.Peek() } else { -1 }
+		$all.Add([pscustomobject]@{ text = $t; desc = $d; click = $click; edit = $edit; l = $l; t = $tp; r = $r; b = $bt; parent = $parent })
+		if ($m.Groups[1].Value -ne '/') { $stack.Push($all.Count - 1) }
+	}
+	$out = @()
+	foreach ($n in $all) {
+		if (-not $n.text -and -not $n.desc -and -not $n.click -and -not $n.edit) { continue }
+		# vis: the node - or, for a zero-size label, the nearest CLICKABLE
+		# ancestor (its tile or button) - has an area on screen. Only up to the
+		# clickable one: the scroll area above a tile that scrolled away still
+		# has an area, and would make it look visible.
+		$box = $n
+		$hasArea = { param($q) (($q.r - $q.l) -gt 4) -and (($q.b - $q.t) -gt 4) }
+		if (-not (& $hasArea $n)) {
+			$box = $null
+			$up = $n
+			while ($up) {
+				if ($up.click) { if (& $hasArea $up) { $box = $up }; break }
+				if ($up.parent -lt 0) { break }
+				$up = $all[$up.parent]
+			}
 		}
+		$vis = [bool]$box
+		if (-not $box) { $box = $n }
+		$out += [pscustomobject]@{ text = $n.text; desc = $n.desc; vis = $vis; click = $n.click; edit = $n.edit; x = [int](($box.l + $box.r) / 2); y = [int](($box.t + $box.b) / 2); top = $box.t; bottom = $box.b }
 	}
 	return $out
 }
@@ -216,6 +245,24 @@ function Find-AllNodes([string]$want, [bool]$contains) {
 	return $hits
 }
 
+# How a search scrolls when the node is not in view: 3 swipes down, then 12
+# up - enough to come back from the BOTTOM of a long page (the Devices page
+# after pasting a code stood at its last card, the button far above; 6 up
+# did not reach it, 3495ao) - then 6 down again.
+$SEARCH_MOVES = @('down', 'down', 'down') + (@('up') * 12) + (@('down') * 6)
+function Swipe-Page([string]$dir) {
+	$size = Screen-Size
+	$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.42); $lo = [int]($size[1] * 0.85)
+	# `down` = further down the page (finger moves up), `up` = back towards its top.
+	# Both swipes run between 42 % and 85 % of the height - inside the content.
+	# An `up` swipe that started at 30 % began on the sticky header (below the
+	# update banner) and scrolled nothing: a tile at the page's top was never
+	# found again (3495ao, emulator-5554 dashboard).
+	# The other swipes in this file use the same two heights.
+	if ($dir -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
+	Start-Sleep -Milliseconds 700
+}
+
 # The node with the label, scrolled into view the way `tap` does: where it
 # stands, then down, then up past the start. Also brings it above the safe
 # line at the bottom (navigation bar). For tap-row, tap-end and tap-field,
@@ -224,12 +271,12 @@ function Find-AllNodes([string]$want, [bool]$contains) {
 function Find-Scrolled([string]$want, [bool]$contains) {
 	$size = Screen-Size
 	$node = $null
-	$moves = @('down', 'down', 'down', 'up', 'up', 'up', 'up', 'up', 'up')
+	$moves = $SEARCH_MOVES
 	for ($s = 0; $s -le $moves.Count -and -not $node; $s++) {
 		$until = (Get-Date).AddSeconds($(if ($s -eq 0) { 20 } else { 2 }))
 		while (-not $node -and (Get-Date) -lt $until) { $node = Find-Node $want $contains $true; if (-not $node) { Start-Sleep -Milliseconds 800 } }
 		if (-not $node -and $s -lt $moves.Count) {
-			$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.3); $lo = [int]($size[1] * 0.75)
+			$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.42); $lo = [int]($size[1] * 0.85)
 			if ($moves[$s] -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
 			Start-Sleep -Milliseconds 700
 		}
@@ -377,13 +424,13 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$size = Screen-Size
 			# First where it stands, then 3 swipes down, then up again past the
 			# start (a screen may be scrolled down already).
-			$moves = @('down', 'down', 'down', 'up', 'up', 'up', 'up', 'up', 'up')
+			$moves = $SEARCH_MOVES
 			for ($s = 0; $s -le $moves.Count -and -not $node; $s++) {
 				$until = (Get-Date).AddSeconds($(if ($optional) { 6 } elseif ($s -eq 0) { 20 } else { 2 }))
 				while (-not $node -and (Get-Date) -lt $until) { $node = Find-Node $rest $contains $true; if (-not $node) { Start-Sleep -Milliseconds 800 } }
 				if (-not $node -and $s -lt $moves.Count -and -not ($optional -and -not (Find-Node $rest $contains))) {
 					$x = [int]($size[0] / 2)
-					$hi = [int]($size[1] * 0.3); $lo = [int]($size[1] * 0.75)
+					$hi = [int]($size[1] * 0.42); $lo = [int]($size[1] * 0.85)
 					if ($moves[$s] -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
 					Start-Sleep -Milliseconds 700
 				} elseif (-not $node) { break }
@@ -396,7 +443,6 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# the tap went HOME and the app was gone (3495ab, the consent line
 			# and its "Weiter" on a fresh start). Scroll it towards the middle;
 			# what cannot scroll is tapped in its visible part above the bar.
-			# Only the bottom: the header's buttons (Menue, Zurueck) live at the top.
 			$safeBottom = $size[1] - 200
 			for ($k = 0; $k -lt 3 -and $node.y -gt $safeBottom; $k++) {
 				$d = $node.y - [int]($size[1] / 2)
@@ -406,6 +452,23 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				$again = Find-Node $rest $contains $true
 				if (-not $again) { break }
 				$node = $again
+			}
+			# The top third too: the dump does not clip a node to its scroll
+			# area, so a tile half under the sticky header counts as in view and
+			# the finger hit the header (3495ao, the dashboard's Circle tile).
+			# Brought towards the middle; what does not move (the header's own
+			# buttons: Menue, Zurueck) is tapped where it stands.
+			$safeTop = [int]($size[1] * 0.35)
+			for ($k = 0; $k -lt 3 -and $node.y -lt $safeTop; $k++) {
+				$d = [int]($size[1] / 2) - $node.y
+				$from = [int]($size[1] * 0.45); $to = [Math]::Min([int]($size[1] * 0.85), $from + $d)
+				Adb shell input swipe $node.x $from $node.x $to 400 | Out-Null
+				Start-Sleep -Milliseconds 900
+				$again = Find-Node $rest $contains $true
+				if (-not $again) { break }
+				$moved = ($again.y -ne $node.y)
+				$node = $again
+				if (-not $moved) { break }
 			}
 			if ($node.y -gt $safeBottom) {
 				$ny = [Math]::Max($node.top + 6, [Math]::Min($node.bottom - 6, $safeBottom))
@@ -452,10 +515,10 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$size = Screen-Size
 			if ($rest -eq '*') {
 				$fields = @()
-				$moves = @('none', 'down', 'down', 'down', 'up', 'up', 'up', 'up', 'up', 'up')
+				$moves = @('none') + $SEARCH_MOVES
 				foreach ($mv in $moves) {
 					if ($mv -ne 'none') {
-						$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.3); $lo = [int]($size[1] * 0.75)
+						$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.42); $lo = [int]($size[1] * 0.85)
 						if ($mv -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
 						Start-Sleep -Milliseconds 700
 					}
@@ -526,16 +589,23 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'tap-last' {
 			# The LAST node with the label - a screen whose title repeats its
-			# button (`Kontakt hinzufuegen` as title and as button).
+			# button (`Kontakt hinzufuegen` as title and as button). Only what is
+			# in view counts; otherwise the page is scrolled like for `tap`.
 			Need-Dev
 			$hits = @()
 			$until = (Get-Date).AddSeconds(20)
-			while ($hits.Count -eq 0 -and (Get-Date) -lt $until) { $hits = @(Find-AllNodes $rest $false); if ($hits.Count -eq 0) { Start-Sleep -Milliseconds 800 } }
-			if ($hits.Count -eq 0) { Fail "no '$rest' on the screen" }
+			while ($hits.Count -eq 0 -and (Get-Date) -lt $until) { $hits = @(Find-AllNodes $rest $false | Where-Object { $_.vis }); if ($hits.Count -eq 0) { Start-Sleep -Milliseconds 800 } }
+			foreach ($mv in $SEARCH_MOVES) {
+				if ($hits.Count -gt 0) { break }
+				Swipe-Page $mv
+				$hits = @(Find-AllNodes $rest $false | Where-Object { $_.vis })
+			}
+			if ($hits.Count -eq 0) { Fail "no '$rest' on the screen (scrolled down and up)" }
 			$node = $hits[$hits.Count - 1]
 			Adb shell input tap $node.x $node.y | Out-Null
 			Start-Sleep -Milliseconds 1200
 		}
+
 		'read' {
 			# read <regex> into <name>: the first screen text matching <regex>
 			# (its group 1 if it has one), spaces taken out, becomes {name}
@@ -570,6 +640,13 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		'back' { Need-Dev; Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 1 }
 		'home' { Need-Dev; Adb shell input keyevent 3 | Out-Null; Start-Sleep -Seconds 1 }
 		'key' { Need-Dev; Adb shell input keyevent $rest | Out-Null; Start-Sleep -Milliseconds 600 }
+		'scroll' {
+			# scroll up|down [n]: n swipes (default 1); `up` = towards the page's top.
+			Need-Dev
+			if ($rest -notmatch '^(up|down)(\s+(\d+))?$') { Fail 'scroll wants: scroll up|down [n]' }
+			$dir = $Matches[1]; $n = 1; if ($Matches[3]) { $n = [int]$Matches[3] }
+			for ($k = 0; $k -lt $n; $k++) { Swipe-Page $dir }
+		}
 		'sleep' { Start-Sleep -Seconds ([int]$rest) }
 		'shot' { Need-Dev; Shot $rest }
 		'screen' {
