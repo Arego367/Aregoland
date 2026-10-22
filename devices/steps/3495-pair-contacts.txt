@@ -17,7 +17,8 @@ tap-end @ Menschen|People
 # it); six letters/digits shown spaced ("C B K 9 E B"), valid 5 min, single
 # use (3495ai). The "Kontakt hinzufügen" sheet only TAKES a code.
 tap QR-Code|QR Code
-tap Kurzcode zum Durchsagen|Short code to read out
+# the row also carries a description, so by a part (3495al)
+tap~ Kurzcode zum Durchsagen|Short code to read out
 read ^([A-Z0-9](?:\s[A-Z0-9]){5})$ into short
 shot a-code
 back
@@ -30,6 +31,9 @@ tap Kontakt hinzufügen|Add contact
 tap-field Kurzcode|Short Code
 type {short}
 shot b-code
+# the keyboard covers the button (3495al)
+back
+sleep 1
 tap-last Kontakt hinzufügen|Add contact
 wait~ hinzugefügt|added 30
 shot b-added

@@ -8,6 +8,8 @@ on {a2}
 require wipe yes
 wipe-app
 launch
+# a wiped app takes its time for the first screen (3495al)
+sleep 15
 # first-run screens: language, privacy consent (each only if it shows)
 tap? Deutsch
 tap? Weiter|Continue
@@ -20,17 +22,25 @@ shot a2-code
 on {a}
 reach Wolke|Cloud
 tap Wolke|Cloud
-tap Geräte|Devices
-tap Gerät verbinden|Add a device by QR
+# the Devices page: its row reads "Geräte öffnen" (3495al)
+tap~ Geräte öffnen
+# pairing is inline on that page; this expands the paste box
 tap Code einfügen statt scannen|Paste a code instead
-tap~ Code hier einfügen|Paste pairing code here
+# its only label is the placeholder; after expanding the page may have
+# scrolled away from it - tap-field * scrolls until the input shows
+tap-field *
 type {devcode}
+back
+sleep 1
 tap-last Gerät verbinden|Connect device
-read ^([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6})$ into pair
+wait~ Code am neuen Gerät eintippen 30
+read ^([ABCDEFGHJKLMNPQRSTUVWXYZ23456789](?:\s?[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]){5})$ into pair
 shot a-pair
 on {a2}
-tap~ Code vom anderen Gerät
+tap-field~ Code vom anderen Gerät
 type {pair}
+back
+sleep 1
 tap Verbinden|Connect
 wait~ Menschen|People 90
 shot a2-linked

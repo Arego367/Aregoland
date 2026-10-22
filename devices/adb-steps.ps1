@@ -30,7 +30,9 @@
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
 #   tap-field <label>      the text input nearest below <label> (a code field's
-#                          six boxes have no text; tap it, then `type`)
+#                          six boxes have no text; tap it, then `type`);
+#                          `tap-field~ <part>` by a part of the label,
+#                          `tap-field *` the input on screen (scrolls until one shows)
 #   tap-row <label> @ <a>  the <label> button in the row of text <a> (one button per row)
 #   world [test|live]      say which world the app in front is in (dashboard banner
 #                          "Testumgebung"); with a value, stop on a mismatch
@@ -438,19 +440,39 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Adb shell input tap $best.x $best.y | Out-Null
 			Start-Sleep -Milliseconds 1200
 		}
-		'tap-field' {
+		{ $_ -eq 'tap-field' -or $_ -eq 'tap-field~' } {
 			# tap-field <label>: the text input nearest below its label (or under
 			# it). A code field draws six boxes and lays a transparent input over
 			# them - the boxes carry no text, the input none either, so no word
 			# step reached it and `type` went nowhere (3495ai, "Kurzcode").
+			# `tap-field~` matches the label by a part; `tap-field *` takes the
+			# input field on screen, scrolling until one shows - for a field whose
+			# only label is its placeholder (the pasted device code, 3495al).
 			Need-Dev
-			$anchor = Find-Scrolled $rest $false
-			if (-not $anchor) { Fail "no '$rest' on the screen" }
-			$fields = @(Ui-Nodes | Where-Object { $_.edit -and $_.vis })
-			if ($fields.Count -eq 0) { Fail "no input field on the screen" }
-			$below = @($fields | Where-Object { $_.bottom -ge $anchor.top })
-			if ($below.Count -eq 0) { $below = $fields }
-			$best = $below | Sort-Object { [Math]::Abs($_.top - $anchor.bottom) } | Select-Object -First 1
+			$size = Screen-Size
+			if ($rest -eq '*') {
+				$fields = @()
+				$moves = @('none', 'down', 'down', 'down', 'up', 'up', 'up', 'up', 'up', 'up')
+				foreach ($mv in $moves) {
+					if ($mv -ne 'none') {
+						$x = [int]($size[0] / 2); $hi = [int]($size[1] * 0.3); $lo = [int]($size[1] * 0.75)
+						if ($mv -eq 'down') { Adb shell input swipe $x $lo $x $hi 300 | Out-Null } else { Adb shell input swipe $x $hi $x $lo 300 | Out-Null }
+						Start-Sleep -Milliseconds 700
+					}
+					$fields = @(Ui-Nodes | Where-Object { $_.edit -and $_.vis -and $_.y -le ($size[1] - 200) })
+					if ($fields.Count -gt 0) { break }
+				}
+				if ($fields.Count -eq 0) { Fail 'no input field on the screen (scrolled down and up)' }
+				$best = $fields | Sort-Object { $_.top } | Select-Object -First 1
+			} else {
+				$anchor = Find-Scrolled $rest ($cmd -eq 'tap-field~')
+				if (-not $anchor) { Fail "no '$rest' on the screen" }
+				$fields = @(Ui-Nodes | Where-Object { $_.edit -and $_.vis })
+				if ($fields.Count -eq 0) { Fail "no input field on the screen" }
+				$below = @($fields | Where-Object { $_.bottom -ge $anchor.top })
+				if ($below.Count -eq 0) { $below = $fields }
+				$best = $below | Sort-Object { [Math]::Abs($_.top - $anchor.bottom) } | Select-Object -First 1
+			}
 			Adb shell input tap $best.x $best.y | Out-Null
 			Start-Sleep -Milliseconds 1000
 		}
