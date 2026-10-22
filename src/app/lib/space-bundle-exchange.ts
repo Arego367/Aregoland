@@ -142,7 +142,10 @@ export async function learnPeerBundleOffer(
     // here cannot build different sessions.
     const isNew = !known
       || canonicalBundleString(known) !== canonicalBundleString(verified)
-      || known.accountSig !== verified.accountSig;
+      || known.accountSig !== verified.accountSig
+      // 3534e: a bundle that gained (or changed) its Olm part is news too —
+      // it moves the line to Olm, it must not read as „nothing new".
+      || known.olm?.sig !== verified.olm?.sig;
     return { ok: true, learned: isNew };
   } catch (err) {
     console.warn("[space-bundle] incoming bundle not usable", err);

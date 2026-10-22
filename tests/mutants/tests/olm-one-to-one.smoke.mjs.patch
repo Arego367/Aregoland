@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/olm/one-to-one.ts b/src/app/lib/olm/one-to-one.ts
+--- a/src/app/lib/olm/one-to-one.ts
++++ b/src/app/lib/olm/one-to-one.ts
+@@ -53,7 +53,7 @@
+ ): Promise<OneToOneSealed | null> {
+   try {
+     const olm = await import("./sessions");
+-    if (await olm.olmUsableFor(targetId, scope)) {
++    if (false && (await olm.olmUsableFor(targetId, scope))) {
+       const m = await olm.olmEncryptText(targetId, plaintext, scope);
+       return { olm_message: { type: m.type, body: m.body } };
+     }

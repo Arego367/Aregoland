@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/p2p-manager.ts b/src/app/lib/p2p-manager.ts
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -3016,7 +3016,7 @@
+     if (c.own && !c.own.store) await c.own.ready;
+     try {
+       const { olmUsableFor } = await import('@/app/lib/olm/sessions');
+-      if (c.destroyed || !(await olmUsableFor(peer, this.olmIdentityOf(c)))) return false;
++      if (c.destroyed || true || !(await olmUsableFor(peer, this.olmIdentityOf(c)))) return false;
+     } catch {
+       return false;
+     }

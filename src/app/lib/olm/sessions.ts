@@ -216,6 +216,24 @@ async function bind(id: OlmIdentity, peer: string, key: string): Promise<void> {
 
 // ── encrypt / decrypt ───────────────────────────────────────────────────────
 
+/**
+ * 3534e — the chooser's question: can this identity talk Olm to the peer?
+ * Yes when the peer's learned bundle carries Olm keys (a device that runs the
+ * core) or a session with it already stands. Any failure — the module does not
+ * load here — is a no: the caller stays on the Signal port.
+ */
+export async function olmUsableFor(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
+  try {
+    if (await bundleOlmKey(peer)) {
+      await initializeOlm(identityId);
+      return true;
+    }
+    return await hasOlmSession(peer, identityId);
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a session with the peer exists (one can be used without a bundle). */
 export async function hasOlmSession(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
   const id = await initializeOlm(identityId);

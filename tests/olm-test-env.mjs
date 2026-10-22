@@ -27,6 +27,8 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+if (!globalThis.CustomEvent) globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 
 export const idbRows = new Map();

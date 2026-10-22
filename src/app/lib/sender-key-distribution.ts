@@ -75,16 +75,10 @@ interface WireShareEnvelope {
   sender_device_id: string;
   channel_id: string;
   space_id: string;
-  /** libsignal-Ciphertext für `inner` (JSON-Stringify(WireShareInner)). */
-  signal_message: { type: number; body: string };
-}
-
-/**
- * Lazy-Import des Signal-Moduls. Wird nur beim ersten Sender-Key-Versand /
- * -Empfang geladen — der Bundle bleibt im Plaintext-Pfad schlank.
- */
-async function loadSignal() {
-  return import('@/app/lib/signal');
+  /** libsignal-Ciphertext für `inner` (JSON-Stringify(WireShareInner)) — der Signal-Port. */
+  signal_message?: { type: number; body: string };
+  /** 3534e: dasselbe über Olm, wo das Ziel es kann (`olm/one-to-one.ts`). */
+  olm_message?: { type: number; body: string };
 }
 
 /**
@@ -188,17 +182,17 @@ export async function distributeOwnSenderKey(args: {
   const recipients = args.memberIds.filter(id => id !== args.myDeviceId);
   if (recipients.length === 0) return result;
 
-  let signal: Awaited<ReturnType<typeof loadSignal>>;
+  let seal: typeof import('@/app/lib/olm/one-to-one').sealOneToOne;
   try {
-    signal = await loadSignal();
+    ({ sealOneToOne: seal } = await import('@/app/lib/olm/one-to-one'));
   } catch (err) {
-    console.warn('[sender-keys] signal-Modul nicht ladbar', err);
+    console.warn('[sender-keys] 1:1-Modul nicht ladbar', err);
     for (const id of recipients) result.skipped.push(id);
     return result;
   }
 
   // 3301 (H2): sessions of the identity this device is in that Haus.
-  const identity = await signal.initializeSignal(signalStoreScope(args.myDeviceId));
+  const scope = signalStoreScope(args.myDeviceId);
 
   const inner: WireShareInner = {
     v: 1,
@@ -211,24 +205,19 @@ export async function distributeOwnSenderKey(args: {
 
   for (const target of recipients) {
     try {
-      let session = signal.getSessionCipher(identity.store, target, 1);
-      // Bestehende Session wiederverwenden — wenn keine offene Session
-      // existiert, X3DH aufbauen.
-      const hasOpen = await signal.hasSignalSession(identity.store, target, 1);
-      if (!hasOpen) {
-        const built = await signal.establishSession(identity.store, target, 1);
-        if (!built) {
-          result.skipped.push(target);
-          continue;
-        }
-        session = built;
+      // 3534e: Olm where the target can, else the Signal port — one chooser
+      // for every 1:1 envelope (`olm/one-to-one.ts`). No session to be had
+      // (no bundle learned) → skipped, as before.
+      const sealed = await seal(scope, target, innerJson, 'sender-key');
+      if (!sealed) {
+        result.skipped.push(target);
+        continue;
       }
-      const signalMessage = await signal.signalEncrypt(session, innerJson);
       const envelope: WireShareEnvelope = {
         sender_device_id: args.myDeviceId,
         channel_id: args.channelId,
         space_id: args.spaceId,
-        signal_message: signalMessage,
+        ...sealed,
       };
       // 1273 Schritt C: Der Umschlag nennt oben `sender_device_id`. Wer einen
       // Absender NENNT, muss belegen, dass er es ist (S17) — sonst schiebt
@@ -543,12 +532,11 @@ export async function handleIncomingSenderKeyShare(
   myDeviceId: string,
 ): Promise<boolean> {
   if (envelope.sender_device_id === myDeviceId) return false;
-  if (!envelope.signal_message) return false;
+  if (!envelope.signal_message && !envelope.olm_message) return false;
   try {
-    const signal = await loadSignal();
-    const identity = await signal.initializeSignal(signalStoreScope(myDeviceId));
-    const session = signal.getSessionCipher(identity.store, envelope.sender_device_id, 1);
-    const innerJson = await signal.signalDecrypt(session, envelope.signal_message);
+    const { openOneToOne } = await import('@/app/lib/olm/one-to-one');
+    const innerJson = await openOneToOne(envelope, envelope.sender_device_id, signalStoreScope(myDeviceId), 'sender-key');
+    if (innerJson === null) return false;
     const inner = JSON.parse(innerJson) as WireShareInner;
     if (inner?.v !== 1 || typeof inner.keyBase64 !== 'string' || !inner.channelId) return false;
     saveReceivedSenderKey({

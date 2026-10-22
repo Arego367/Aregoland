@@ -27,6 +27,7 @@ import {
 } from '@/app/lib/p2p-crypto';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
 import type { SignalSession } from '@/app/lib/signal/session-manager';
+import { noteLegacySignal } from '@/app/lib/olm/legacy-signal-count';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import type {
   Task,
@@ -153,6 +154,8 @@ import {
   COMPACT_WIRE_VERSION,
   decodeFrame,
   encodeFrame,
+  olmFrameType,
+  olmTypeOfFrame,
   packPlaintextChecked,
   unpackPlaintext,
   type WireFrame,
@@ -884,8 +887,12 @@ interface Conn {
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
   sessionKey: CryptoKey | null;
-  /** Signal Protocol Session (wenn X3DH erfolgreich, sonst null → ECDH Fallback) */
-  signalSession: SignalSession | null;
+  /**
+   * The checked 1:1 session of the line (null → ECDH fallback): the Signal
+   * port's cipher, or since 3534e an Olm line — every reader that only asks
+   * „is there one" treats both alike („signal" in `getCallChannelSecurity`).
+   */
+  signalSession: SignalSession | OlmLine | null;
   status: P2PStatus;
   error: string | null;
   identityPayload?: string;
@@ -1107,6 +1114,22 @@ type HistoryReceiptResult = HistoryVerdict | Promise<HistoryVerdict>;
  * sendende Gerät laut seiner Geräte-Liste gehört.
  */
 /** 3301 (H4b): the further own identity on one side of a connection. */
+/**
+ * 3534e: the line runs on Olm (vodozemac, `src/app/lib/olm`) — the peer's
+ * bundle carries Olm keys, or it sent us an Olm frame. The sessions live in
+ * the Olm store per peer; this only names the peer and the own identity.
+ */
+interface OlmLine {
+  olm: true;
+  peer: string;
+  /** The own identity whose Olm account talks (`undefined` = the page's). */
+  identityId: string | null | undefined;
+}
+
+function isOlmLine(s: SignalSession | OlmLine | null | undefined): s is OlmLine {
+  return !!s && (s as OlmLine).olm === true;
+}
+
 interface OwnSide {
   identityId: string;
   deviceId: string;
@@ -3006,6 +3029,84 @@ export class P2PManager {
     return c.own ? c.own.store : this.signalStore;
   }
 
+  /** 3534e: the own identity whose Olm account THIS side talks with (`undefined` = the page's). */
+  private olmIdentityOf(c: Conn): string | null | undefined {
+    if (c.own) return c.own.identityId;
+    return this.signalStore ? this.signalStore.identityId : undefined;
+  }
+
+  /**
+   * 3534e — the chooser of the live line: Olm whenever the peer can
+   * (`olmUsableFor`: its learned bundle carries Olm keys, or a session stands).
+   * A Signal line in place is replaced: what is sent goes on Olm from now on,
+   * what still comes on Signal is read as before (`decryptForConn`).
+   */
+  private async chooseOlm(c: Conn, peer: string): Promise<boolean> {
+    if (isOlmLine(c.signalSession)) return true;
+    if (c.own && !c.own.store) await c.own.ready;
+    try {
+      const { olmUsableFor } = await import('@/app/lib/olm/sessions');
+      if (c.destroyed || !(await olmUsableFor(peer, this.olmIdentityOf(c)))) return false;
+    } catch {
+      return false;
+    }
+    if (isOlmLine(c.signalSession)) return true;
+    c.signalSession = { olm: true, peer, identityId: this.olmIdentityOf(c) };
+    return true;
+  }
+
+  /** 3534e: a Signal cipher for a Signal frame, also on a line that sends Olm by now. */
+  private async legacySignalCipher(c: Conn): Promise<SignalSession | null> {
+    if (c.signalSession && !isOlmLine(c.signalSession)) return c.signalSession;
+    const store = this.storeOf(c);
+    const peer = this.peerForRoom(c.roomId);
+    if (!store || !peer) return null;
+    const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
+    return getSessionCipher(store, peer);
+  }
+
+  /**
+   * 3534e: one Olm message of the pair-room peer. Like the Signal responder
+   * (`deriveResponderSession`), the live channel may take a first, unbound key
+   * of a peer whose bundle is unknown (single-use grant) — the inbox paths
+   * never do. A message on a fallback key we rotated away cannot be read: the
+   * peer gets our fresh bundle in a new introduction instead of silence.
+   */
+  private async decryptOlm(c: Conn, type: number, body: Uint8Array): Promise<Uint8Array> {
+    const peer = this.peerForRoom(c.roomId);
+    if (!peer) throw new Error('olm frame outside a pair room');
+    if (c.own && !c.own.store) await c.own.ready;
+    // 1852, as for a Signal frame: no checked line before the key manager ran
+    // (it sets the store once the identity, its Olm account and its bundle
+    // stand). A frame that came first waits; past the wait the line is rebuilt
+    // when the store arrives (`rebuildForLostIntroduction`).
+    if (!c.own && !this.signalStore) {
+      await this.waitForSignalStore();
+      if (!this.signalStore) {
+        c.signalFrameLostBeforeStore = true;
+        throw new Error('olm frame before the store');
+      }
+    }
+    const identityId = this.olmIdentityOf(c);
+    const olm = await import('@/app/lib/olm/sessions');
+    if (type === 0) olm.allowOlmFirstUseFor(peer, identityId);
+    let plain: Uint8Array;
+    try {
+      plain = await olm.olmDecrypt(peer, { type, body }, identityId);
+    } catch (err) {
+      if (err instanceof olm.OlmStaleKeyError) {
+        logDiag('connection', 'olm stale fallback key — introduction sent again', `room=${diagShortId(c.roomId)}`);
+        void this.sendIdHandshake(c);
+      }
+      throw err;
+    }
+    c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
+    const converged = !c.signalSession;
+    if (!isOlmLine(c.signalSession)) c.signalSession = { olm: true, peer, identityId };
+    if (converged) this.flushAfterSignalConverged(c.roomId); // 454br
+    return plain;
+  }
+
   /** 3301 (H4b): the signed bundle of THIS side of the connection. */
   private bundleOf(c: Conn): LocalSignalBundle | null {
     return c.own ? c.own.bundle : this.localSignalBundle;
@@ -3236,6 +3337,11 @@ export class P2PManager {
       if (!peer) return Promise.resolve();
       c.sessionLoad = (async () => {
         try {
+          // 3534e: Olm first — a peer that runs the core never gets the old port.
+          if (!c.signalSession && !c.destroyed && (await this.chooseOlm(c, peer))) {
+            console.debug(`[P2P] Olm-Leitung früh gewählt (${c.roomId})`);
+            return;
+          }
           const { hasSignalSession, getSessionCipher } = await import('@/app/lib/signal/session-manager');
           if (!c.signalSession && !c.destroyed && (await hasSignalSession(store, peer))) {
             c.signalSession = getSessionCipher(store, peer);
@@ -5136,8 +5242,16 @@ export class P2PManager {
       // geht der Rahmen im alten Format — nie verändert (**P16**).
       const packed = packPlaintextChecked(plaintext, appType);
       if (packed) {
+        const line = c.signalSession;
+        if (isOlmLine(line)) {
+          // 3534e: the same frame, Olm's types 0x10/0x11 (wire-frame.ts).
+          const { olmEncrypt } = await import('@/app/lib/olm/sessions');
+          const msg = await olmEncrypt(line.peer, packed, line.identityId);
+          return encodeFrame(olmFrameType(msg.type), msg.body);
+        }
         const { signalEncryptBytes } = await import('@/app/lib/signal/session-manager');
-        const msg = await signalEncryptBytes(c.signalSession, packed);
+        const msg = await signalEncryptBytes(line, packed);
+        noteLegacySignal('sent', 'p2p', this.peerForRoom(c.roomId));
         return encodeFrame(msg.type, msg.body);
       }
       console.warn('[P2P] compact wire: roundtrip check rejected the plaintext, sending legacy format');
@@ -5156,8 +5270,15 @@ export class P2PManager {
       const wrappedPayload = appType
         ? JSON.stringify({ _st: appType, _sp: plaintext })
         : plaintext;
+      const line = c.signalSession;
+      if (isOlmLine(line)) {
+        // 3534e: `{t:'olm', type, body}` — the same App-Typ wrapper inside.
+        const { olmEncryptText } = await import('@/app/lib/olm/sessions');
+        return JSON.stringify(await olmEncryptText(line.peer, wrappedPayload, line.identityId));
+      }
       const { signalEncrypt, serializeSignalMessage } = await import('@/app/lib/signal/session-manager');
-      const msg = await signalEncrypt(c.signalSession, wrappedPayload);
+      const msg = await signalEncrypt(line, wrappedPayload);
+      noteLegacySignal('sent', 'p2p', this.peerForRoom(c.roomId));
       return serializeSignalMessage(msg);
     }
     if (!c.sessionKey) throw new Error('No session key');
@@ -5210,21 +5331,43 @@ export class P2PManager {
   private async decryptForConn(c: Conn, raw: string | ArrayBuffer | ArrayBufferView): Promise<{ text: string; innerMsg: any }> {
     if (typeof raw !== 'string') {
       const frame = decodeFrame(raw);
+      const olmType = olmTypeOfFrame(frame.type);
+      if (olmType !== null) {
+        // 3534e: an Olm frame (0x10/0x11).
+        const { text, appType } = unpackPlaintext(await this.decryptOlm(c, olmType, frame.body));
+        return { text, innerMsg: { t: appType ?? 'sig' } };
+      }
       await this.deriveResponderSession(c);
-      if (!c.signalSession) throw new Error('compact frame without signal session');
+      const cipher = await this.legacySignalCipher(c);
+      if (!c.signalSession || !cipher) throw new Error('compact frame without signal session');
       const { signalDecryptBytes } = await import('@/app/lib/signal/session-manager');
-      const { text, appType } = unpackPlaintext(await signalDecryptBytes(c.signalSession, frame));
+      const { text, appType } = unpackPlaintext(await signalDecryptBytes(cipher, frame));
+      noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
       c.signalProven = true; // 2943 (G MED 8)
       // Ohne App-Typ ist es — wie im alten Format — der Umschlag `t: 'sig'`, und
       // der Empfang nimmt den Chat-Zweig.
       return { text, innerMsg: { t: appType ?? 'sig' } };
     }
     const msg = JSON.parse(raw);
+    if (msg.t === 'olm') {
+      // 3534e: the text envelope of an Olm message (`olmEncryptText`).
+      const { isOlmMessage } = await import('@/app/lib/olm/sessions');
+      if (!isOlmMessage(msg)) throw new Error('malformed olm envelope');
+      const body = Uint8Array.from(atob(msg.body), (ch) => ch.charCodeAt(0));
+      const decrypted = new TextDecoder().decode(await this.decryptOlm(c, msg.type, body));
+      try {
+        const parsed = JSON.parse(decrypted);
+        if (parsed._st) return { text: parsed._sp, innerMsg: { t: parsed._st } };
+      } catch { /* kein JSON — rohtext */ }
+      return { text: decrypted, innerMsg: { t: 'sig' } };
+    }
     if (msg.t === 'sig') {
       await this.deriveResponderSession(c);
-      if (c.signalSession) {
+      const cipher = c.signalSession ? await this.legacySignalCipher(c) : null;
+      if (cipher) {
         const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
-        const decrypted = await signalDecrypt(c.signalSession, { type: msg.type, body: msg.body });
+        const decrypted = await signalDecrypt(cipher, { type: msg.type, body: msg.body });
+        noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
         c.signalProven = true; // 2943 (G MED 8)
         // Prüfen ob App-Typ eingebettet ist
         try {
@@ -6042,6 +6185,19 @@ export class P2PManager {
             if (verified && before && before.signalIdentityKey !== verified.signalIdentityKey) {
               console.warn(`[P2P] Signal identity of ${diagShortId(c.roomId)} changed — account-verified, session re-anchored`);
               if ((await this.reanchorSignal(c, info.deviceId)) === 'rebuilt') return;
+            }
+            // 3534e: a bundle with Olm keys moves the line to Olm — also a line
+            // that stood on Signal until now (an older bundle had pinned it).
+            // Both sides may open an Olm session; Olm keeps several per peer.
+            if (verified?.olm && !isOlmLine(c.signalSession)) {
+              const wasOpen = !!c.signalSession;
+              if (await this.chooseOlm(c, info.deviceId)) {
+                console.debug(`[P2P] Olm-Leitung aus Live-Bundle gewählt (${c.roomId})`);
+                if (!wasOpen) {
+                  void this.sendIdHandshake(c);
+                  this.flushAfterSignalConverged(c.roomId); // 454br
+                }
+              }
             }
             // Nur der WebRTC-Initiator baut die X3DH-Session aus dem Bundle
             // (processPreKey → PreKeyWhisperMessage). Der Responder leitet
