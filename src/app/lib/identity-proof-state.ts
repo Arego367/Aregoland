@@ -160,6 +160,21 @@ export function resetIdentityProofState(): void {
 }
 
 /**
+ * 3577: is a fresh login due because the app came to the front? Only while the
+ * open line runs without a proof and no run from the notice is waiting for its
+ * answer. A push wakes the WebView on the LOCKED phone for 45 s; the line it
+ * opens there cannot sign (the Android key signs only unlocked, 3536e) and
+ * logs in without a proof. Before 3577 nothing logged in again when the human
+ * opened the app on that still open line — „Dieses Gerät ist nicht
+ * ausgewiesen" stood after every such wake (Support #117) until the line
+ * happened to drop. One login per foreground, never on a timer: a server that
+ * refuses the proof meets no loop.
+ */
+export function proofRetryDueOnForeground(): boolean {
+  return proofMissing && !reproofRunning;
+}
+
+/**
  * Neuen Anlauf anstoßen (Knopf im Hinweis). Der Anlauf gilt als laufend, bis
  * das nächste `auth_ok` ihn beendet (`noteAuthProven`) — der Knopf zeigt das,
  * statt nach dem Tippen unverändert dazustehen (2998).

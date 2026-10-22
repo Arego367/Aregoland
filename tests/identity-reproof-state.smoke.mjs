@@ -19,6 +19,8 @@
 //   P7  no answer at all: the run ends after the ceiling (75 s), not never
 //   P8  sign-out resets everything, also a running reproof
 //   P9  nothing changed → no event (anchor against an event loop)
+//   P10 3577: a line without proof logs in again when the app comes to the front
+//       (never while a run from the notice waits, never once proven)
 //
 // Runs as:  npx tsx tests/identity-reproof-state.smoke.mjs
 
@@ -134,6 +136,16 @@ s.resetIdentityProofState();
 s.noteAuthProven(false, "touch");
 s.noteAuthProven(false, "touch");
 ok(changed() === 1, `P9 anchor: unchanged state fires nothing (${changed()} events for one real change)`);
+
+// P10 (3577)
+s.resetIdentityProofState();
+ok(!s.proofRetryDueOnForeground(), "P10 proven line: no fresh login on foreground");
+s.noteAuthProven(false, "touch");
+ok(s.proofRetryDueOnForeground(), "P10 line without proof: the foreground logs in again");
+s.requestIdentityReproof();
+ok(!s.proofRetryDueOnForeground(), "P10 … but not while a run from the notice waits for its answer");
+s.noteAuthProven(true);
+ok(!s.proofRetryDueOnForeground(), "P10 … and not once the proof went through");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

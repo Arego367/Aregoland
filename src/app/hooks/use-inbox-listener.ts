@@ -11,6 +11,7 @@ import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
   IDENTITY_REPROVE_EVENT,
   noteAuthProven,
+  proofRetryDueOnForeground,
   resetIdentityProofState,
 } from "@/app/lib/identity-proof-state";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
@@ -4866,7 +4867,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     const onVisibilityChange = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState !== 'visible') return;
-      if (currentWs && currentWs.readyState === WebSocket.OPEN) {
+      if (currentWs && currentWs.readyState === WebSocket.OPEN && !proofRetryDueOnForeground()) {
         // 2943 D8: back in the foreground on a live line — no auth_ok follows,
         // so the account truth (level, child state) is asked here, at most once
         // a minute. A reconnect below gets it through its auth_ok instead.
@@ -4877,6 +4878,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
+      // 3577: an open line that logged in without a proof (a push woke the
+      // locked phone, nothing could sign) logs in again here, now that the
+      // human holds the phone — the same occasion the shared line uses (3536e).
       reconnectAttempt = 0;
       connect();
     };
