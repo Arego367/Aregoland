@@ -4,7 +4,7 @@
 //
 // Runs as:  npx tsx tests/testmode-peer.smoke.mjs
 
-import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64, trailText, readTrailText, callErrorText, houseInviteText, readHouseInviteText, testHouseName, isTestHouseName } from '../src/app/lib/testmode/test-text.ts';
+import { testText, readTestText, receiptText, newNonce, testFileName, readTestFileName, TEST_PNG_B64, trailText, readTrailText, callErrorText, houseInviteText, readHouseInviteText, testHouseName, isTestHouseName, announceGaveUpText } from '../src/app/lib/testmode/test-text.ts';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -52,6 +52,13 @@ ok(readTestText(trailText(n, 'x')) === null, 'an answer is no test text — the 
   ok(long.length === 500 && long.includes('A Ende — Angerufener: Notiz') && long.endsWith('…'), `two long sides share the room: the caller keeps its end, the callee its start — its notes (${long.length}) [core]`);
   const alone = callErrorText('x', 'A'.repeat(900) + ' Ende', null, 500);
   ok(alone.length === 500 && alone.endsWith('Ende') && !alone.includes('Angerufener'), 'no answer from the callee → the caller\'s steps alone, as before');
+}
+
+console.log('\n— whose side kept a call back (3592) —');
+{
+  const e = announceGaveUpText('kind', 3, { partnerBusy: 4, armedHere: 1, inCallHere: 0, hiddenHere: 2 });
+  ok(e.startsWith('kind oder dieses Gerät war 3 min lang') && e.includes('kind besetzt 4×') && e.includes('Anruf erwartet 1×') && e.includes('im Hintergrund 2×'), 'the red names how often the partner and this device were busy [core]');
+  ok(e.length <= 500, 'it fits the error room');
 }
 
 console.log('\n— the house invitation (3511) —');

@@ -62,6 +62,27 @@ export function callErrorText(failed: string, caller: string, callee: string | n
   return start + tail(caller, room - calleeRoom) + mid + head(callee, calleeRoom);
 }
 
+/** 3592: why a call announcement waited, counted per try. */
+export interface AnnounceWaits {
+  /** The partner answered „busy“ (`<nonce>b`). */
+  partnerBusy: number;
+  /** Another partner's call was due here. */
+  armedHere: number;
+  /** A call still ran here. */
+  inCallHere: number;
+  /** This page was in the background. */
+  hiddenHere: number;
+}
+
+/**
+ * The red announce step's error: whose side kept the call back, so a red names
+ * the busy side instead of „the partner or this device“.
+ */
+export function announceGaveUpText(role: string, minutes: number, w: AnnounceWaits): string {
+  return `${role} oder dieses Gerät war ${minutes} min lang selbst im Anruf oder im Hintergrund`
+    + ` (${role} besetzt ${w.partnerBusy}×; hier: Anruf erwartet ${w.armedHere}×, im Anruf ${w.inCallHere}×, im Hintergrund ${w.hiddenHere}×)`;
+}
+
 /** The file name a test picture carries: `testlauf-<scenario>-<nonce>.png` (3461bl). */
 export function testFileName(scenario: string, nonce: string): string {
   return `testlauf-${scenario}-${nonce}.png`;

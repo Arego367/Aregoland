@@ -19,7 +19,7 @@ import type { CalendarEvent } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
-import { callErrorText, houseInviteText, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
+import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { isTauri } from '@/app/lib/tauri-bridge';
@@ -467,10 +467,13 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
       try {
         await ctx.step('announce', async () => {
           const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
+          // 3592: whose side kept the call back, for the red's error.
+          const waits: AnnounceWaits = { partnerBusy: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0 };
           for (;;) {
             // 3483bt: nor while a call still runs here (a partner's, being talked or hung up).
             // 3489: nor while the app is in the background — no microphone there on iOS.
-            if (!armedForIncomingCall() && !calls.inCall() && !pageHidden()) {
+            const armed = armedForIncomingCall(), inCall = calls.inCall(), hidden = pageHidden();
+            if (!armed && !inCall && !hidden) {
               const nonce = newNonce();
               setOwnCall('announcing', p.deviceId);
               await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
@@ -478,9 +481,15 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
                 CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
               // Took the partner's call meanwhile (it announced to us first): ours waits.
               if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
+              if (hasReceipt(p.deviceId, busyNonce(nonce))) waits.partnerBusy++;
+              else waits.armedHere++;
               setOwnCall(null);
+            } else {
+              if (armed) waits.armedHere++;
+              if (inCall) waits.inCallHere++;
+              if (hidden) waits.hiddenHere++;
             }
-            if (Date.now() > giveUp) throw new Error(`${p.role} oder dieses Gerät war ${Math.round(CALL_BUSY_WAIT_MS / 60_000)} min lang selbst im Anruf oder im Hintergrund`);
+            if (Date.now() > giveUp) throw new Error(announceGaveUpText(p.role, Math.round(CALL_BUSY_WAIT_MS / 60_000), waits));
             await pause(15_000 + Math.random() * 30_000, ctx.signal);
           }
         });
