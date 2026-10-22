@@ -28,6 +28,25 @@ export async function fetchRoles(): Promise<TestRole[] | null> {
   }
 }
 
+/**
+ * 3550 — card section → when a change touching it reached dev (CC writes it on
+ * every dev delivery). No account needed, like the roles; `null` when the
+ * server did not answer.
+ */
+export async function fetchVorrang(): Promise<Record<string, number> | null> {
+  try {
+    const res = await fetch(apiUrl('/testgeraete/vorrang'), { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { sections?: Record<string, unknown> };
+    if (!body.sections || typeof body.sections !== 'object') return null;
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(body.sections)) if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export type TakeOutcome = 'taken' | 'role_taken' | 'already_holds' | 'no_session' | 'failed';
 
 /** Takes `role` for this device's new account; waits for its session first. */

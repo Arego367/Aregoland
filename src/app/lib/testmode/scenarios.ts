@@ -93,3 +93,56 @@ export function runnableScenarios(
     .sort((a, b) => rank(a.s.category) - rank(b.s.category) || a.i - b.i)
     .map(({ s }) => s);
 }
+
+/** When a scenario last ran here, and when the code that ran it was loaded (3550). */
+export interface LastRun {
+  at: number;
+  loadedAt: number;
+}
+
+/** Does a touched card section (`6.73`, a whole card `6.*`) cover a scenario's section? */
+export function sectionTouched(touched: string, section: string): boolean {
+  if (touched.endsWith('.*')) {
+    const card = touched.slice(0, -2);
+    return section === card || section.startsWith(`${card}.`);
+  }
+  return section === touched || section.startsWith(`${touched}.`);
+}
+
+/**
+ * 3550 (Aras): the round as a list that keeps turning. A scenario whose card
+ * section a change touched since it last ran here jumps to the front — the
+ * oldest such change first; once it ran it goes back down, and the next change
+ * to the same section lifts it again. The rest follow, the longest unrun
+ * first (never run before all of them, in the order they came).
+ *
+ * `touched` is section → when the change reached dev (the server's
+ * `/testgeraete/vorrang`). A change counts as run only by a run whose code was
+ * loaded after it reached dev (`loadedAt`): a run on the old code in between
+ * proves nothing. One that reached dev after this page loaded is not here yet
+ * (`pageLoadedAt`) — the reload for new code comes first (new-code.ts).
+ */
+export function orderRound(
+  list: readonly Scenario[],
+  touched: Readonly<Record<string, number>>,
+  lastRun: (id: string) => LastRun | undefined,
+  pageLoadedAt: number,
+): Scenario[] {
+  const entries = Object.entries(touched);
+  const rows = list.map((s, i) => {
+    const last = lastRun(s.id);
+    let due: number | null = null;
+    for (const [t, at] of entries) {
+      if (at > pageLoadedAt || (last && last.loadedAt >= at)) continue;
+      if (!s.sections.some((sec) => sectionTouched(t, sec))) continue;
+      if (due === null || at < due) due = at;
+    }
+    return { s, i, due, at: last?.at ?? -1 };
+  });
+  rows.sort((a, b) => {
+    if ((a.due === null) !== (b.due === null)) return a.due === null ? 1 : -1;
+    if (a.due !== null && b.due !== null && a.due !== b.due) return a.due - b.due;
+    return a.at - b.at || a.i - b.i;
+  });
+  return rows.map((r) => r.s);
+}

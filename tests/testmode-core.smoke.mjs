@@ -5,12 +5,15 @@
 //     category order, minus what the plan switches off;
 //   * a red result names the step that failed (or ran out of time) and why;
 //   * the loop goes on after a red scenario and after a lost report, and
-//     stops when told.
+//     stops when told;
+//   * 3550: the round turns — a scenario whose card section a change touched
+//     since it last ran (on code loaded after the change) goes first, the
+//     rest follow longest-unrun first.
 //
 // Runs as:  npx tsx tests/testmode-core.smoke.mjs
 
 import { capabilitiesFrom, withPartner } from '../src/app/lib/testmode/capabilities.ts';
-import { runnableScenarios } from '../src/app/lib/testmode/scenarios.ts';
+import { orderRound, runnableScenarios, sectionTouched } from '../src/app/lib/testmode/scenarios.ts';
 import { runScenario, startTestLoop, ERROR_MAX } from '../src/app/lib/testmode/runner.ts';
 
 let failed = 0;
@@ -127,6 +130,23 @@ console.log('\n— the loop goes on and stops —');
   await loop.done;
   ok(seen.slice(0, 4).join(',') === 'chat.red:false,chat.green:true,chat.red:false,chat.green:true', 'a red scenario and a lost report do not stop the loop');
   ok(rounds >= 3 && seen.length === 5, 'the loop starts new rounds and stops when told');
+}
+
+console.log('\n— 3550: the turning order —');
+{
+  const sc = (id, sections) => ({ id, category: 'chat', needs: [], steps: [], sections, run: async () => {} });
+  const list = [sc('a', ['2.1']), sc('b', ['4.30']), sc('c', ['6.73', '0.1.104']), sc('d', ['6.91'])];
+  const ids = (l) => l.map((s) => s.id).join(',');
+  const runs = { a: { at: 100, loadedAt: 50 }, b: { at: 300, loadedAt: 50 }, c: { at: 200, loadedAt: 50 }, d: { at: 400, loadedAt: 50 } };
+  const last = (id) => runs[id];
+  ok(ids(orderRound(list, {}, last, 1000)) === 'a,c,b,d', 'nothing touched → longest unrun first');
+  ok(ids(orderRound(list, {}, (id) => (id === 'd' ? undefined : runs[id]), 1000)) === 'd,a,c,b', 'never run goes before everything run');
+  ok(ids(orderRound(list, { '4.30': 500, '6.91': 450 }, last, 1000)) === 'd,b,a,c', 'touched sections jump ahead, the oldest change first');
+  ok(ids(orderRound(list, { '6.*': 500 }, last, 1000)) === 'c,d,a,b', 'a whole card lifts all its sections');
+  ok(ids(orderRound(list, { '4.30': 500 }, (id) => (id === 'b' ? { at: 600, loadedAt: 550 } : runs[id]), 1000)) === 'a,c,d,b', 'run on code after the change → back down');
+  ok(ids(orderRound(list, { '4.30': 500 }, (id) => (id === 'b' ? { at: 600, loadedAt: 50 } : runs[id]), 1000)) === 'b,a,c,d', 'run after the change but on older code → still ahead');
+  ok(ids(orderRound(list, { '4.30': 1500 }, last, 1000)) === 'a,c,b,d', 'a change this page does not have yet lifts nothing');
+  ok(sectionTouched('6.73', '6.73.2') && !sectionTouched('6.7', '6.73') && sectionTouched('0.*', '0.1.104') && !sectionTouched('6.*', '60.1'), 'section match: exact, below, whole card — never a prefix of a number');
 }
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

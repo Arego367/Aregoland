@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,17 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'chef', deviceId: 'y1', alId: 'AL-Y', deviceLabel: 'Mac', now: 5 }).error, 'unknown_role', 'unknown');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
     truthy(TEST_ROLES.length >= 3, 'roles');
+  });
+  await check('3550: the priority keeps each section\'s newest time, refuses junk, drops the old', async () => {
+    ensureTestgeraeteVorrangTable(db);
+    eq(setVorrang(db, ['4.30', '6.*', '2.4.13c'], 1000).ok, true, 'set');
+    eq(setVorrang(db, ['4.30'], 900).ok, true, 'older time');
+    eq(listVorrang(db), { '2.4.13c': 1000, '4.30': 1000, '6.*': 1000 }, 'never back in time');
+    eq(setVorrang(db, ["4.30'; DROP"], 2000).error, 'bad_sections', 'junk section');
+    eq(setVorrang(db, [], 2000).error, 'bad_sections', 'empty');
+    eq(setVorrang(db, ['4.30'], 'x').error, 'bad_at', 'bad time');
+    eq(setVorrang(db, ['6.91'], 1000 + VORRANG_KEPT_MS + 1).ok, true, 'a month later');
+    eq(listVorrang(db), { '6.91': 1000 + VORRANG_KEPT_MS + 1 }, 'the old ones are gone');
   });
   await check('3479: two role devices are a test pair, a role device and a stranger are not', async () => {
     eq(takeRole(db, { role: 'elternteil', deviceId: 'e1', alId: 'AL-E', deviceLabel: 'iPhone', now: 7 }).ok, true, 'take');
@@ -178,6 +189,13 @@ try {
   await check('the roles are listed, all free', async () => {
     const r = await (await fetch(`${dev.base}/testgeraete/rollen`)).json();
     truthy(r.roles.length === TEST_ROLES.length && r.roles.every((x) => !x.taken), JSON.stringify(r));
+  });
+  await check('3550: only the admin sets the priority, every device reads it', async () => {
+    const at = Date.now();
+    eq((await fetch(`${dev.base}/admin/testgeraete/vorrang`, { method: 'POST', body: JSON.stringify({ at, sections: ['4.30'] }) })).status, 401, 'no admin');
+    const w = await fetch(`${dev.base}/admin/testgeraete/vorrang`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: JSON.stringify({ at, sections: ['4.30'] }) });
+    eq(w.status, 200, `admin ${await w.clone().text()}`);
+    eq((await (await fetch(`${dev.base}/testgeraete/vorrang`)).json()).sections, { '4.30': at }, 'read');
   });
   await check('without a proven account no role is taken (401)', async () => {
     eq((await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'Galaxy' })).status, 401, 'status');
@@ -328,6 +346,7 @@ const live = await startServer('prod', ADMIN);
 try {
   await check('on live every route of it answers 404', async () => {
     eq((await fetch(`${live.base}/testgeraete/rollen`)).status, 404, 'roles');
+    eq((await fetch(`${live.base}/testgeraete/vorrang`)).status, 404, 'priority');
     eq((await fetch(`${live.base}/testgeraete/ergebnis`, { method: 'POST', body: '{}' })).status, 404, 'result');
     eq((await fetch(`${live.base}/admin/testgeraete/sweep`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: '{}' })).status, 404, 'sweep');
   });

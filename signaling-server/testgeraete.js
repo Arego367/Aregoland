@@ -124,6 +124,50 @@ export function ensureTestgeraeteProfileTable(db) {
   `);
 }
 
+/**
+ * 3550 — the order of the test devices' round (card 0.130): when a landed
+ * change reached dev, CC writes the card sections its cover sheet touches
+ * here (`testgeraete-reset.mjs vorrang`, through cc-action). A device runs the
+ * scenarios of a section touched since it last ran them first; the rest
+ * rotate, the longest unrun first (src/app/lib/testmode/scenarios.ts).
+ * A section keeps only its newest time; one untouched for 30 days is dropped.
+ */
+export const VORRANG_KEPT_MS = 30 * 86_400_000;
+const SECTION_RE = /^[0-9]+(?:\.[0-9]+)*[a-z]?(?:\.\*)?$/;
+const VORRANG_MAX = 50;
+
+export function ensureTestgeraeteVorrangTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_vorrang (
+      section     TEXT PRIMARY KEY,
+      touched_at  INTEGER NOT NULL
+    )
+  `);
+}
+
+/** Sets `at` for each section (never back in time); drops the old ones. */
+export function setVorrang(db, sections, at) {
+  if (!Array.isArray(sections) || !sections.length || sections.length > VORRANG_MAX) return { ok: false, error: 'bad_sections' };
+  if (!sections.every((s) => typeof s === 'string' && SECTION_RE.test(s))) return { ok: false, error: 'bad_sections' };
+  if (!Number.isInteger(at) || at <= 0) return { ok: false, error: 'bad_at' };
+  for (const s of new Set(sections)) {
+    db.run(
+      `INSERT INTO testgeraete_vorrang (section, touched_at) VALUES (?, ?)
+       ON CONFLICT(section) DO UPDATE SET touched_at = MAX(touched_at, excluded.touched_at)`,
+      [s, at],
+    );
+  }
+  db.run(`DELETE FROM testgeraete_vorrang WHERE touched_at < ?`, [at - VORRANG_KEPT_MS]);
+  return { ok: true };
+}
+
+/** Section → when a change touching it reached dev. */
+export function listVorrang(db) {
+  const out = {};
+  for (const [section, at] of rows(db, `SELECT section, touched_at FROM testgeraete_vorrang ORDER BY section`)) out[section] = Number(at);
+  return out;
+}
+
 function rows(db, sql, params = []) {
   const r = db.exec(sql, params);
   return r.length ? r[0].values : [];
@@ -344,6 +388,7 @@ export async function sweepPlayground(db, deps) {
 /** The routes; `handle` answers true when the request was one of them. */
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
+  ensureTestgeraeteVorrangTable(db);
   function reply(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -360,6 +405,10 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
 
       if (path === '/testgeraete/rollen' && req.method === 'GET') {
         reply(res, 200, { roles: listRoles(db) });
+        return true;
+      }
+      if (path === '/testgeraete/vorrang' && req.method === 'GET') {
+        reply(res, 200, { sections: listVorrang(db) });
         return true;
       }
       if (path === '/testgeraete/rolle' && req.method === 'POST') {
@@ -439,6 +488,12 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           const role = String(body?.role ?? '');
           if (!TEST_ROLES.some((r) => r.role === role) && !TEST_SCENARIO_ROLES.includes(role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
           reply(res, 200, { freed: freeRole(db, role) });
+          return true;
+        }
+        if (path === '/admin/testgeraete/vorrang') {
+          const body = await readJson(req);
+          const r = setVorrang(db, body?.sections, body?.at);
+          reply(res, r.ok ? 200 : 400, r.ok ? { ok: true } : { error: r.error });
           return true;
         }
         if (path === '/admin/testgeraete/sweep') {

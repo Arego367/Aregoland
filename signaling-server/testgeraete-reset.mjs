@@ -11,10 +11,13 @@
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs sweep
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs freigeben <rolle>
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs ergebnisse <nach-id>
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs vorrang <ms> <abschnitt>…
  *
  * `sweep` prints one line: `swept<TAB>accounts<TAB>houses<TAB>kept devices<TAB>roles`
  * and exits 0; anything else exits non-zero (nothing else is deleted then).
  * `ergebnisse` prints the server's JSON answer as one line (3461f, for CC).
+ * `vorrang` (3550): a change touching these card sections reached dev at <ms>
+ * — the devices run their scenarios first; prints `vorrang<TAB><count>`.
  */
 
 const PORT = process.env.PORT || 3001;
@@ -34,7 +37,7 @@ async function ruf(pfad, init = {}) {
   return json;
 }
 
-const [cmd, arg] = process.argv.slice(2);
+const [cmd, arg, ...rest] = process.argv.slice(2);
 try {
   if (cmd === 'liste') {
     const { roles } = await ruf('/testgeraete/rollen', { method: 'GET' });
@@ -44,11 +47,14 @@ try {
     console.log(`swept\t${r.accounts}\t${r.spaces}\t${r.kept}\t${r.roles}`);
   } else if (cmd === 'ergebnisse' && /^\d+$/.test(arg ?? '')) {
     console.log(JSON.stringify(await ruf(`/admin/testgeraete/ergebnisse?nach=${arg}`, { method: 'GET' })));
+  } else if (cmd === 'vorrang' && /^\d+$/.test(arg ?? '') && rest.length) {
+    await ruf('/admin/testgeraete/vorrang', { method: 'POST', body: JSON.stringify({ at: Number(arg), sections: rest }) });
+    console.log(`vorrang\t${rest.length}`);
   } else if (cmd === 'freigeben' && arg) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id>');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id> | vorrang <ms> <abschnitt>…');
     process.exit(2);
   }
 } catch (e) {

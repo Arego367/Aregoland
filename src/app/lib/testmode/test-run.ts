@@ -6,38 +6,51 @@
  *
  * One run per page. `pause` stops the loop at once (the running scenario is
  * told through its signal); `resume` goes on with the scenario that was cut
- * off, then round on. Before a round it loads dev's newer build, if there is
- * one (new-code.ts).
+ * off, then round on. Before each scenario it loads dev's newer build, if
+ * there is one (new-code.ts), and picks the next one anew (3550, `orderRound`):
+ * a change that just reached dev goes ahead of the turning rest.
  */
 
 import { useSyncExternalStore } from 'react';
 import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmode/capabilities';
 import { probeDevice } from '@/app/lib/testmode/device-probe';
-import { CATEGORIES, runnableScenarios, type Category, type Scenario } from '@/app/lib/testmode/scenarios';
+import { CATEGORIES, orderRound, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { reportResult } from '@/app/lib/testmode/report';
 import { partners } from '@/app/lib/testmode/peer';
 import { reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { servingPartnerCall } from '@/app/lib/testmode/partner-half';
+import { fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 
 /**
- * 3483: when a scenario with `everyMs` last ran on this device. Kept beyond
- * the page: the test run reloads for every new dev build (new-code.ts), and a
- * time held only in memory made every device run it again after each deploy —
+ * 3483: when a scenario last ran on this device. Kept beyond the page: the
+ * test run reloads for every new dev build (new-code.ts), and a time held only
+ * in memory made every device run an `everyMs` one again after each deploy —
  * five devices behind one address filled the support form's hourly pot.
+ * 3550: for every scenario, with the load time of the code that ran it
+ * (`<at>:<loadedAt>`) — the turning order reads both.
  */
 const lastRunKey = localKeyFamily('aregoland_testlauf_zuletzt_', {
   stays: 'marker',
-  why: 'Wann ein Testszenario mit Mindestabstand auf diesem Gerät zuletzt lief (3483) — ein Zeitstempel des Testlaufs, kein Datum eines Menschen.',
+  why: 'Wann ein Testszenario auf diesem Gerät zuletzt lief und wann der Code dazu geladen war (3483, 3550) — Zeitstempel des Testlaufs, kein Datum eines Menschen.',
 });
 
-export function lastRunAt(id: string): number | undefined {
+/** When this page's code was loaded — a run here ran this code. */
+const PAGE_LOADED_AT = Date.now();
+
+export function lastRun(id: string): LastRun | undefined {
   const own = state.results[id]?.last.at;
-  if (own !== undefined) return own;
-  const kept = Number(readLocal(lastRunKey(id)));
-  return Number.isFinite(kept) && kept > 0 ? kept : undefined;
+  if (own !== undefined) return { at: own, loadedAt: PAGE_LOADED_AT };
+  const [at, loadedAt] = (readLocal(lastRunKey(id)) ?? '').split(':').map(Number);
+  if (!Number.isFinite(at) || at <= 0) return undefined;
+  // A time from before 3550 has no load time: count it as run on code older than any change.
+  return { at, loadedAt: Number.isFinite(loadedAt) && loadedAt > 0 ? loadedAt : 0 };
+}
+
+export function lastRunAt(id: string): number | undefined {
+  return lastRun(id)?.at;
 }
 
 
@@ -78,7 +91,7 @@ export function useTestRun(): RunState {
 }
 
 function record(r: ScenarioResult): void {
-  if (SCENARIO_CATALOG.some((s) => s.id === r.scenario && s.everyMs)) writeLocal(lastRunKey(r.scenario), String(r.at));
+  writeLocal(lastRunKey(r.scenario), `${r.at}:${PAGE_LOADED_AT}`);
   const before = state.results[r.scenario];
   const redSince = r.ok ? null : before && !before.last.ok ? before.redSince : r.at;
   set({ results: { ...state.results, [r.scenario]: { last: r, redSince } } });
@@ -92,19 +105,28 @@ async function partnerCount(): Promise<number | null> {
   }
 }
 
+/**
+ * One scenario per „round" (3550): the next is picked after each one, so a
+ * change that reached dev meanwhile goes first, not after the whole list.
+ */
 function round(probed: ReadonlySet<Capability>, startWith: Scenario | null): () => Promise<readonly Scenario[]> {
   let first = true;
   return async () => {
-    // 3483: dev has a newer build → load it before the round, not after days.
+    // 3483: dev has a newer build → load it before the next scenario, not after days.
     // 3489: not while a partner's call is due or runs here.
     if (await reloadForNewCode(servingPartnerCall)) return [];
     const caps = withPartner(probed, await partnerCount());
     set({ caps: [...caps] });
     const list = runnableScenarios(SCENARIO_CATALOG, caps, {}, lastRunAt);
-    if (!first || !startWith) return list;
+    if (first && startWith) {
+      first = false;
+      const resumed = list.find((s) => s.id === startWith.id);
+      if (resumed) return [resumed];
+    }
     first = false;
-    const i = list.findIndex((s) => s.id === startWith.id);
-    return i > 0 ? [...list.slice(i), ...list.slice(0, i)] : list;
+    // Without the server's answer the rest still turns — nothing jumps ahead then.
+    const touched = (await fetchVorrang()) ?? {};
+    return orderRound(list, touched, lastRun, PAGE_LOADED_AT).slice(0, 1);
   };
 }
 
