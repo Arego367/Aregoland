@@ -1138,11 +1138,21 @@ type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => HistoryR
  * member who claims to send it. Nothing is stored yet.
  */
 export interface IncomingFileStart {
+  /** = the message id the finished file will carry. */
+  chunkId: string;
   groupId?: string;
   senderDeviceId?: string;
+  fileName?: string;
   fileMime?: string;
+  /** Bytes, when the sender said (streaming mode, 879); else unknown. */
+  size?: number;
+  totalChunks: number;
 }
 type FileStartCb = (roomId: string, head: IncomingFileStart) => void;
+/** 3522: `received` of the head's `totalChunks` pieces are there. */
+type FileProgressCb = (roomId: string, chunkId: string, received: number) => void;
+/** 3522: the file was handed to the receive handler and it settled, or it was refused for good. */
+type FileEndCb = (roomId: string, chunkId: string) => void;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
@@ -2507,6 +2517,8 @@ export class P2PManager {
   /** 2013: gewickelt in `settleStoredReceipt` — siehe `onGroupMessage`. */
   private groupMessageCb: ((roomId: string, msg: P2PIncomingGroupMessage) => Promise<ReceiptVerdict>) | null = null;
   private fileStartCb: FileStartCb | null = null;
+  private fileProgressCb: FileProgressCb | null = null;
+  private fileEndCb: FileEndCb | null = null;
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
   private deviceRosterCb: DeviceRosterCb | null = null;
@@ -2752,15 +2764,33 @@ export class P2PManager {
    * learns only then which chat it belongs to. The head says it at once.
    */
   onFileStart(cb: FileStartCb) { this.fileStartCb = cb; }
+  /** 3522 (0.1.111): how far a file on its way has come, and when it is done. */
+  onFileProgress(cb: FileProgressCb) { this.fileProgressCb = cb; }
+  onFileEnd(cb: FileEndCb) { this.fileEndCb = cb; }
   /** Tell the receiver a file head arrived — never lets its error into the transfer. */
-  private announceFileStart(roomId: string, parsed: any): void {
+  private announceFileStart(roomId: string, parsed: any, totalChunks: number, received = 0): void {
+    if (typeof parsed.chunkId !== 'string' || !parsed.chunkId) return;
     try {
       this.fileStartCb?.(roomId, {
+        chunkId: parsed.chunkId,
         groupId: typeof parsed.groupId === 'string' ? parsed.groupId : undefined,
         senderDeviceId: typeof parsed.senderDeviceId === 'string' ? parsed.senderDeviceId : undefined,
+        fileName: typeof parsed.fileName === 'string' ? parsed.fileName : undefined,
         fileMime: typeof parsed.fileMime === 'string' ? parsed.fileMime : undefined,
+        size: typeof parsed.size === 'number' && Number.isFinite(parsed.size) ? parsed.size : undefined,
+        totalChunks,
       });
+      if (received > 0) this.fileProgressCb?.(roomId, parsed.chunkId, received);
     } catch { /* the transfer goes on either way */ }
+  }
+  private announceFileProgress(roomId: string, chunkId: string, received: number): void {
+    try { this.fileProgressCb?.(roomId, chunkId, received); } catch { /* as above */ }
+  }
+  /** After the receive handler settled (filed or not) — the bubble then gives way to the message. */
+  private announceFileEndAfter(roomId: string, chunkId: string, handled?: Promise<unknown>): void {
+    void Promise.resolve(handled).catch(() => {}).finally(() => {
+      try { this.fileEndCb?.(roomId, chunkId); } catch { /* as above */ }
+    });
   }
   onStatusChange(cb: StatusCb) { this.statusCb = cb; }
   onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
@@ -6088,7 +6118,7 @@ export class P2PManager {
       members: parsed.members,
       sentAt: readSentAt(parsed.at) ?? undefined,
     });
-    this.announceFileStart(c.roomId, parsed);
+    this.announceFileStart(c.roomId, parsed, totalChunks);
     let fromIdx = 0;
     try {
       fromIdx = await beginIncoming({
@@ -6107,6 +6137,8 @@ export class P2PManager {
       // do not fit) — a retry cannot help, so the sender is told and stops.
       // Same frame as the resume point (`file_resume`), with `refused` and
       // fromIdx -1: an older sender ignores a negative point and just times out.
+      // 3522: refused for good — nothing more comes, the bubble goes.
+      if (err instanceof IncomingRefusedError) this.announceFileEndAfter(c.roomId, parsed.chunkId);
       if (err instanceof IncomingRefusedError && this.isEncryptionReady(c)) {
         try {
           const reply = JSON.stringify({ _t: 'file_resume', chunkId: parsed.chunkId, fromIdx: -1, refused: err.reason });
@@ -6121,6 +6153,8 @@ export class P2PManager {
         c.channel.send(await this.encryptForConn(c, reply, 'file:resume'));
       } catch { /* ohne Antwort fängt der Absender bei 0 an — nur langsamer */ }
     }
+    // 3522: a resume starts where the last try stopped.
+    if (fromIdx > 0) this.announceFileProgress(c.roomId, parsed.chunkId, Math.min(fromIdx, totalChunks));
     // Alles schon da (letzter Anlauf scheiterte erst beim Zusammensetzen):
     // sofort abschließen, der Absender schickt nichts mehr.
     if (fromIdx >= totalChunks) await this.completeStreamingFile(c, parsed.chunkId);
@@ -6141,6 +6175,7 @@ export class P2PManager {
       this.streamingFiles.delete(key);
       return;
     }
+    this.announceFileProgress(c.roomId, parsed.chunkId, Math.min(parsed.idx + 1, entry.totalChunks));
     if (isIncomingComplete(key)) await this.completeStreamingFile(c, parsed.chunkId);
   }
 
@@ -6195,10 +6230,12 @@ export class P2PManager {
         this.ackWhenFiled(entry.roomId, [chunkId], handledGroup, 'message-ack');
       }
       this.releaseIncomingAfter(key, handledGroup);
+      this.announceFileEndAfter(entry.roomId, chunkId, handledGroup);
       return;
     }
     const handled = this.messageCb?.(entry.roomId, base);
     this.releaseIncomingAfter(key, handled);
+    this.announceFileEndAfter(entry.roomId, chunkId, handled);
     // 802 (4.77): Datei quittieren — der Absender räumt sie aus seiner Outbox.
     // 1844: erst, wenn der Empfangs-Handler sie abgelegt hat. Der Medien-Speicher
     // schreibt die Bytes asynchron; bis dahin gibt es nichts zu quittieren.
@@ -7088,12 +7125,13 @@ export class P2PManager {
                 members: parsed.members,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
-              this.announceFileStart(c.roomId, parsed);
+              this.announceFileStart(c.roomId, parsed, parsed.totalChunks);
             } else if (parsed._t === 'group_file_chunk') {
               const buf = this.groupFileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
               if (buf && buf.chunks[parsed.idx] === null) {
                 buf.chunks[parsed.idx] = parsed.data;
                 buf.received++;
+                this.announceFileProgress(c.roomId, parsed.chunkId, buf.received);
                 if (buf.received === buf.totalChunks) {
                   const fileData = buf.chunks.join('');
                   const ts = clockStamp();
@@ -7119,6 +7157,7 @@ export class P2PManager {
                   if (c.roomId.includes(':')) {
                     this.ackWhenFiled(buf.roomId, [parsed.chunkId], handledGroupFile, 'message-ack');
                   }
+                  this.announceFileEndAfter(c.roomId, parsed.chunkId, handledGroupFile);
                   this.groupFileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
                 }
               }
@@ -7132,12 +7171,13 @@ export class P2PManager {
                 received: 0, roomId: c.roomId,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
-              this.announceFileStart(c.roomId, parsed);
+              this.announceFileStart(c.roomId, parsed, parsed.totalChunks);
             } else if (parsed._t === 'file_chunk') {
               const buf = this.fileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
               if (buf && buf.chunks[parsed.idx] === null) {
                 buf.chunks[parsed.idx] = parsed.data;
                 buf.received++;
+                this.announceFileProgress(c.roomId, parsed.chunkId, buf.received);
                 // Alle Chunks empfangen → zusammensetzen
                 if (buf.received === buf.totalChunks) {
                   const fileData = buf.chunks.join('');
@@ -7159,6 +7199,7 @@ export class P2PManager {
                   if (c.roomId.includes(':')) {
                     this.ackWhenFiled(buf.roomId, [parsed.chunkId], handled, 'message-ack');
                   }
+                  this.announceFileEndAfter(c.roomId, parsed.chunkId, handled);
                   this.fileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
                 }
               }

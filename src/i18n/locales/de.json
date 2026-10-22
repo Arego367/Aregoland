@@ -1796,6 +1796,14 @@
     "file": {
       "fallbackName": "Datei"
     },
+    "transit": {
+      "image": "Bild",
+      "video": "Video",
+      "voice": "Sprachnachricht",
+      "stalled": "Angehalten bei {{done}} von {{total}}",
+      "stalledPercent": "Angehalten bei {{percent}} %",
+      "aria": "{{what}} von {{name}}"
+    },
     "audio": {
       "play": "Abspielen",
       "pause": "Pause",

@@ -378,6 +378,8 @@
     "tests/node-major-guard.sh": {"gate":"block","needs":"host state","blob":"88caf1f0afcdf958c8aaf29617223be9ff1ba193"},
     "tests/notification-open.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/file-start-tap.smoke.mjs": {"gate":"warn","needs":"none"},
+    "tests/incoming-transfers.smoke.mjs": {"gate":"warn","needs":"none"},
+    "tests/incoming-transfer.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/number-field.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/nutzungsbedingungen-seite.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/official-space-removed.spec.ts": {"gate":"warn","needs":"browser"},

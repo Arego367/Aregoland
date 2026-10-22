@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Su
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import IncomingTransferBubbles from "./IncomingTransferBubbles";
 import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -2231,6 +2232,7 @@ export default function ChatScreen({
   // Beim Öffnen sofort unten an der neuesten Nachricht stehen (instant, kein
   // sichtbares Durchscrollen des Verlaufs) — erst danach sanft nachscrollen.
   const didInitialScrollRef = useRef(false);
+  const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") =>
     messagesEndRef.current?.scrollIntoView({ behavior });
   useEffect(() => {
@@ -3367,6 +3369,8 @@ export default function ChatScreen({
           </div>
           );
         })}
+        {/* 3522 (0.1.111): files on their way here, until they stand above as messages. */}
+        <IncomingTransferBubbles roomId={roomId} isGroup={isGroup} shownIds={shownMessageIds} onAppear={() => scrollToBottom()} />
         <div ref={messagesEndRef} />
       </div>
 

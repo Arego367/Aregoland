@@ -62,6 +62,7 @@ import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
 import { targetForChat, targetForKreis, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
 import { claimTapOnFileStart, fileStartCategory } from "@/app/lib/file-start-tap";
+import { endTransfer, progressTransfer, startTransfer, transferKind } from "@/app/lib/incoming-transfers";
 import { storesChangedBy, isKreisNewsArea, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { noteAndAnnounceKreisNews } from "@/app/lib/kreis-news-notice";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -3499,14 +3500,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
     });
 
-    // 3522: a tapped „Neue Datei" opens its chat when the file's head arrives,
-    // not after its bytes (file-start-tap.ts). The finished file then comes into
-    // the open chat like any message there.
+    // 3522: a file's head arrived. Two things follow from it, both only for a
+    // chat this device already has and a sender who may write there:
+    //  • a tapped „Neue Datei" opens its chat now, not after the bytes
+    //    (file-start-tap.ts) — the finished file then comes into the open chat;
+    //  • the chat shows the file on its way (card 0.1.111, incoming-transfers.ts)
+    //    until the finished message stands there.
     manager.onFileStart((transportRoomId, head) => {
       const me = ownIdentityForRoom(transportRoomId);
       if (!me) return;
       const decide = (chatId: string) => decideNotif(fileStartCategory(head.fileMime), { chatId }).show;
       const screen = currentScreenRef.current;
+      const transit = (chatRoomId: string, senderName: string) => startTransfer({
+        chatRoomId,
+        msgId: head.chunkId,
+        lineKey: `${transportRoomId}|${head.chunkId}`,
+        kind: transferKind(head.fileMime, head.fileName),
+        fileName: head.fileName ?? '',
+        senderName,
+        size: head.size ?? null,
+        totalChunks: head.totalChunks,
+      });
       if (head.groupId) {
         const groupId = head.groupId;
         const chat = loadPersistedChats().find((c) => c.id === groupId && c.isGroup);
@@ -3518,6 +3532,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           priorMembers: loadGroupMembers(groupId), matches: isSenderAccountProven, allowBootstrap: false,
         })) return;
         if (head.senderDeviceId !== me.deviceId && isOwnContactPeer(head.senderDeviceId!)) return;
+        // Already in the chat (a resend after a lost receipt): nothing on its way.
+        if (!loadHistory(groupId).some((m) => m.id === head.chunkId)) {
+          transit(groupId, resolveGroupSenderName({ groupId, senderDeviceId: head.senderDeviceId!, myDeviceId: me.deviceId }));
+        }
         const hidden = isHiddenConversation({ id: groupId, identityId: chat.identityId });
         if (!claimTapOnFileStart({ chatId: groupId, isGroup: true, hidden, wouldNotify: decide(groupId), screen })) return;
         const meta = loadGroupMeta(groupId);
@@ -3530,16 +3548,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const roomId = resolveCanonicalRoomId(transportRoomId, me.deviceId);
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
       if (!chat || chat.isGroup) return;
+      const name = chat.identityId ? chat.name : resolveSenderDisplayName(chat.id);
+      if (!loadHistory(roomId).some((m) => m.id === head.chunkId)) transit(roomId, name);
       const hidden = isHiddenConversation(chat);
       if (!claimTapOnFileStart({ chatId: chat.id, isGroup: false, hidden, wouldNotify: decide(chat.id), screen })) return;
       openChatRef.current?.(chat.id, {
         id: chat.id,
-        name: chat.identityId ? chat.name : resolveSenderDisplayName(chat.id),
+        name,
         avatarUrl: chat.avatarUrl ?? '',
         isGroup: false,
         roomId: chat.roomId,
         ...(chat.identityId ? { identityId: chat.identityId, peerId: chat.peerId } : {}),
       });
+    });
+    manager.onFileProgress((transportRoomId, chunkId, received) => {
+      progressTransfer(`${transportRoomId}|${chunkId}`, received);
+    });
+    manager.onFileEnd((transportRoomId, chunkId) => {
+      endTransfer(`${transportRoomId}|${chunkId}`);
     });
 
     // 1188: Gruppen-Nachricht empfangen — schreibt in den lokalen Gruppen-Verlauf
