@@ -142,3 +142,31 @@ export function shareSenderKeyToNode(args: {
     message: { kind: "sender_key", spaceId: args.spaceId, channelId: args.channelId, keyBase64: args.keyBase64, generatedAt: args.generatedAt },
   });
 }
+
+const SENDER_KEY_RE = /^[A-Za-z0-9+/]{43}=$/; // 32 bytes, base64
+
+/**
+ * 3510ee: a channel key the house's node hands on (kind
+ * `sender_key_from_node`, node-member-line.ts) — the key of an author whose
+ * own answer to this device's ask did not come (the author is away). The
+ * node only reached here through the house's current grant; taken only for
+ * an author who is a device of the house, never for this device itself, and
+ * stored as that author's received key, so the held posts open
+ * (`saveReceivedSenderKey` tells the channel line).
+ */
+export async function applyNodeSenderKey(msg: Record<string, unknown>, ctx: { spaceId: string; nodeId: string; myDeviceId: string }): Promise<boolean> {
+  const channelId = typeof msg.channelId === "string" ? msg.channelId : "";
+  const authorId = typeof msg.authorId === "string" ? msg.authorId : "";
+  const keyBase64 = typeof msg.keyBase64 === "string" ? msg.keyBase64 : "";
+  if (!channelId || channelId.length > 200 || !authorId || !SENDER_KEY_RE.test(keyBase64)) return false;
+  if (authorId === ctx.myDeviceId) return false;
+  const space = loadSpaces().find((s) => s.id === ctx.spaceId);
+  if (!space || !houseNodeReaders(space).includes(ctx.nodeId)) return false;
+  const { memberHasDevice } = await import("@/app/lib/spaces-domain");
+  if (!(space.members ?? []).some((m) => memberHasDevice(m, authorId))) return false;
+  const { saveReceivedSenderKey } = await import("@/app/lib/sender-keys");
+  saveReceivedSenderKey({ senderDeviceId: authorId, channelId, keyBase64, receivedAt: new Date().toISOString() });
+  const { forgetSenderKeyAsk } = await import("@/app/lib/sender-key-ask");
+  forgetSenderKeyAsk(channelId, authorId);
+  return true;
+}

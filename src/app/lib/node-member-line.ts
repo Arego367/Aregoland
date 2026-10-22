@@ -39,6 +39,11 @@ const handlers = new Map<string, NodeMessageHandler>();
 const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
   // 3510cz: the Wünsche of a node that holds the house state.
   "space-wishes": async () => (await import("@/app/lib/space-wishes")).applyNodeWishesMessage,
+  // 3510ee: an author's channel key the node hands on (the author is away).
+  "sender_key_from_node": async () => {
+    const { applyNodeSenderKey } = await import("@/app/lib/node-sender-keys");
+    return async (msg, ctx) => { await applyNodeSenderKey(msg, ctx); };
+  },
   // 3510dm: a house sync from the house's node — the very receive path of a
   // house sync, with the node as its proven sender (admission and authority
   // take a node with an active grant as the founder's side).

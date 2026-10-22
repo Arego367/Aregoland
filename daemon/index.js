@@ -43,6 +43,7 @@ import { createHouseLists } from './house-lists.js';
 import { createHouseStore } from './house-store.js';
 import { createHouseDb } from './house-db.js';
 import { createHouseSync } from './house-sync.js';
+import { createNodeKeyAnswer } from './node-key-answer.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -224,6 +225,8 @@ async function main() {
   // 3510dn: … and with it the node answers a member's sync request when no
   // founder device is there (house-sync.js).
   const houseSync = memberLine ? createHouseSync({ houseState, memberLine, log }) : null;
+  // 3510ee: … and hands a reader a channel key whose author is away.
+  const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
   // 3510dg: the house tables back from the house's S3; what an older node kept
   // of them on this disk moves there once (3510du: dropped from the disk only
   // after the bucket has it); then changes are written as they come.
@@ -248,6 +251,7 @@ async function main() {
       sender_key: (x) => senderKeys.receive(x),
       house_state: (x) => houseState.receive(x),
       mls_welcome: (x) => welcomes.receive(x),
+      sender_key_ask: (x) => keyAnswer?.receive(x),
     } : {},
     nodeMls,
     houseLists,

@@ -1,0 +1,11 @@
+--- a/daemon/node-key-answer.js
++++ b/daemon/node-key-answer.js
+@@ -48,7 +48,7 @@
+       if (!state || message.spaceId !== state.spaceId) return 0;
+       const devices = houseDevicesOf(state);
+       if (!devices.has(sender)) return 0;
+-      if (!channelIdsOf(memberViewOf(state, sender)).has(channelId)) {
++      if (false && !channelIdsOf(memberViewOf(state, sender)).has(channelId)) {
+         log(`[keys] Schlüssel-Frage von ${String(sender).slice(0, 8)}… für einen Kanal, den es nicht liest — keine Antwort`);
+         return 0;
+       }

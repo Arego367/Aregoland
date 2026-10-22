@@ -155,6 +155,12 @@ export async function askForMissingSenderKeys(args: {
   myDeviceId: string;
   now?: number;
   send?: (target: string, msg: SenderKeyAskMessage) => Promise<unknown>;
+  /**
+   * 3510ee: the house's node holds every channel key — it is asked as well
+   * (the author may be away for days). Test seam; by default over the node's
+   * Olm line (`askHouseNodesForSenderKeys`).
+   */
+  askNodes?: (spaceId: string, channelId: string, authorDeviceIds: string[], myDeviceId: string) => Promise<string[]>;
 }): Promise<number | null> {
   const now = args.now ?? Date.now();
   const send = args.send
@@ -175,7 +181,34 @@ export async function askForMissingSenderKeys(args: {
     };
     try { await send(target, msg); } catch { /* offline — the pacer asks again */ }
   }
+  // 3510ee: the house's node, on the same pacer (one ask per node and channel).
+  if (targets.length) {
+    const nodeKey = askPacerKey(args.channelId, `node:${args.space.id}`);
+    keys.push(nodeKey);
+    if (askPacer.due(nodeKey, now)) {
+      try { await (args.askNodes ?? askHouseNodesForSenderKeys)(args.space.id, args.channelId, targets.slice(0, MAX_ASKS_PER_SCAN), args.myDeviceId); } catch { /* the pacer asks again */ }
+    }
+  }
   return askPacer.nextDue(keys);
+}
+
+/**
+ * 3510ee: asks each node that reads the house (an active grant) for the
+ * authors' keys of one channel, over the node's Olm line. The node answers
+ * only a device that reads the channel now (daemon/node-key-answer.js).
+ * Returns the nodes the ask reached.
+ */
+export async function askHouseNodesForSenderKeys(spaceId: string, channelId: string, authorDeviceIds: string[], myDeviceId: string): Promise<string[]> {
+  const { houseNodeReadersOf, sendToNodeOverOlm } = await import('./node-sender-keys');
+  const reached: string[] = [];
+  for (const nodeId of houseNodeReadersOf(spaceId)) {
+    const ok = await sendToNodeOverOlm({
+      myDeviceId, spaceId, nodeId,
+      message: { kind: 'sender_key_ask', spaceId, channelId, authorIds: authorDeviceIds },
+    });
+    if (ok) reached.push(nodeId);
+  }
+  return reached;
 }
 
 /** The key of this author arrived — the next miss starts at the first gap. */
