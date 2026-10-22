@@ -46,18 +46,46 @@ export function momentHeadBytes(totalChunks: number, mediaBytes: unknown): numbe
  *    against the default instead of 0, so the feed keeps its pictures —
  *    a moment photo is small by construction (1280 px JPEG);
  *  * a video on mobile data → waits (`cellular`), also below the value —
- *    except under „Nie fragen", which means exactly that.
+ *    except under „Nie fragen", which means exactly that, and with „Videos
+ *    auch über mobile Daten laden" switched on (3613).
  */
 export function decideMomentMediaReceive(
   head: { kind: MomentMediaKind; bytes: number; asked?: boolean },
-  opts: { limit?: AutoFetchLimit; cellular?: boolean } = {},
+  opts: { limit?: AutoFetchLimit; cellular?: boolean; videoOnCellular?: boolean } = {},
 ): "take" | MomentMediaHoldCause {
   if (head.asked) return "take";
   const limit = opts.limit ?? loadAutoFetchLimit();
   const bound = head.kind === "photo" && limit <= 0 ? AUTO_FETCH_DEFAULT_BYTES : limit;
   if (bound <= 0 || head.bytes > bound) return "size";
-  if (head.kind === "video" && limit !== AUTO_FETCH_UNLIMITED && (opts.cellular ?? isOnCellular())) return "cellular";
+  if (head.kind === "video" && limit !== AUTO_FETCH_UNLIMITED && !(opts.videoOnCellular ?? loadVideoOnCellular()) && (opts.cellular ?? isOnCellular())) return "cellular";
   return "take";
+}
+
+/**
+ * 3613: „Videos in Momenten auch über mobile Daten laden" — off by default.
+ * On, a moment video within this device's value comes in on mobile data as on
+ * Wi-Fi; the value itself still holds. A device setting (its data plan), so
+ * it stays here. Its switch stands in the card „Große Dateien laden".
+ */
+const VIDEO_ON_CELLULAR_KEY = localKey("aregoland_moments_video_cellular", {
+  stays: "device",
+  why: "Ob Videos über mobile Daten von selbst kommen, hängt am Datenvolumen dieses Geräts.",
+});
+
+/** Fired after the switch was turned — held videos are released by it (`use-p2p-handlers.ts`). */
+export const MOMENT_VIDEO_CELLULAR_CHANGED_EVENT = "aregoland-moment-video-cellular-changed";
+
+export function loadVideoOnCellular(): boolean {
+  return readLocal(VIDEO_ON_CELLULAR_KEY) === "1";
+}
+
+export function saveVideoOnCellular(on: boolean): void {
+  writeLocal(VIDEO_ON_CELLULAR_KEY, on ? "1" : "0");
+  try {
+    window.dispatchEvent(new CustomEvent(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT));
+  } catch {
+    /* no window (test) */
+  }
 }
 
 /**

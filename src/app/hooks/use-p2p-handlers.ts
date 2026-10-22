@@ -165,8 +165,8 @@ import { createResendWaker, resendSpentLocalStore } from "@/app/lib/resend-wake"
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
-import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS, MOMENT_MEDIA_PROGRESS_EVENT } from "@/app/lib/moment-media-receive";
-import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
+import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_ASK_SPACING_MS, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
+import { subscribeNetworkType } from "@/app/lib/network-type";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -5431,16 +5431,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     listenEarly(window, MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk, 'use-p2p-handlers');
     // 1490af: a video held only for mobile data, and within the value, loads
     // by itself once the device is off mobile data — that was the only reason.
+    // 3613: the same once „Videos auch über mobile Daten laden" is switched on.
     const releaseCellularHolds = () => {
-      if (isOnCellular()) return;
       for (const m of loadMoments()) {
         const w = m.mediaWaiting;
         if (!w || w.asked || w.cause !== 'cellular' || momentHasMedia(m)) continue;
-        if (decideMomentMediaReceive({ kind: w.kind, bytes: w.bytes }, { cellular: false }) !== 'take') continue;
+        if (decideMomentMediaReceive({ kind: w.kind, bytes: w.bytes }) !== 'take') continue;
         if (askMomentMedia(m.id)) window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: m.id } }));
       }
     };
     const offCellularRelease = subscribeNetworkType(releaseCellularHolds);
+    window.addEventListener(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT, releaseCellularHolds);
     releaseCellularHolds();
 
     // 1834 (Card 0.89): „Erneut senden" hat die Aufträge einer Sendung wieder
@@ -5547,6 +5548,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
       window.removeEventListener(MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk);
       offCellularRelease();
+      window.removeEventListener(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT, releaseCellularHolds);
       window.removeEventListener(SENDING_RESEND_EVENT, onSendingResend);
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);

@@ -15,6 +15,8 @@ import {
   type AutoFetchLimit,
 } from "@/app/lib/auto-fetch-limit";
 import { formatBytes } from "@/app/lib/storage-limit";
+import { loadVideoOnCellular, saveVideoOnCellular } from "@/app/lib/moment-media-receive";
+import SettingRow from "../SettingRow";
 
 /**
  * 870i — „Große Dateien laden": ab wann fragt dieses Gerät nach, bevor es eine
@@ -57,6 +59,7 @@ export function AutoFetchLimitSettingsSections({
   useEffect(() => subscribeAutoFetchLimit(reload), [reload]);
 
   const mode = modeOf(limit);
+  const [videoOnCellular, setVideoOnCellular] = useState<boolean>(() => loadVideoOnCellular());
 
   const apply = useCallback((next: AutoFetchLimit) => {
     saveAutoFetchLimit(next);
@@ -132,6 +135,17 @@ export function AutoFetchLimitSettingsSections({
             />
             <p className="text-[11px] text-fg-muted">{t("settings.autoFetch.fieldHint")}</p>
           </>
+        )}
+
+        {/* 3613: the mobile-data rule of moment videos — it only decides below a size;
+            „Nie fragen" loads everything and „Immer fragen" nothing by itself. */}
+        {mode === "limit" && (
+          <SettingRow
+            title={t("settings.autoFetch.videoCellular")}
+            hint={t("settings.autoFetch.videoCellularHint")}
+            checked={videoOnCellular}
+            onChange={(next) => { saveVideoOnCellular(next); setVideoOnCellular(loadVideoOnCellular()); }}
+          />
         )}
 
         <p className="text-[11px] text-fg-muted leading-relaxed">{t("settings.autoFetch.note")}</p>

@@ -4,7 +4,9 @@
 //   [core] the decision: above this device's value → waits (`size`); a video on
 //          mobile data → waits (`cellular`), also below the value, except under
 //          „Nie fragen"; asked → taken; a photo under „Immer fragen" counts
-//          against the default, so the feed keeps its pictures
+//          against the default, so the feed keeps its pictures; with
+//          „Videos auch über mobile Daten laden" (3613) a video within the
+//          value is taken on mobile data
 //   [core] the head size: the sender's figure only where the chunk count agrees
 //   [core] the receive bound at the real P2PManager: a held head gets NO buffer
 //          (its chunks land nowhere); a taken one does
@@ -61,6 +63,14 @@ ok(d({ kind: "video", bytes: 1 * MB }, { cellular: false, limit: F.AUTO_FETCH_NO
 ok(d({ kind: "photo", bytes: 300_000 }, { cellular: true, limit: F.AUTO_FETCH_NONE }) === "take", "„Immer fragen“ still shows a moment photo");
 ok(d({ kind: "photo", bytes: 300 * MB }, { cellular: false, limit: F.AUTO_FETCH_NONE }) === "size", "…but not a huge one (bound by the default)");
 ok(d({ kind: "video", bytes: 30 * MB }, { cellular: false, limit: 20 * MB }) === "size", "the person's own value decides");
+// 3613: „Videos in Momenten auch über mobile Daten laden"
+ok(R.loadVideoOnCellular() === false, "the mobile-data switch is off by default");
+ok(d({ kind: "video", bytes: 5 * MB }, { cellular: true, videoOnCellular: true }) === "take", "switched on, a video within the value comes on mobile data");
+ok(d({ kind: "video", bytes: 201 * MB }, { cellular: true, videoOnCellular: true }) === "size", "…but the value still holds");
+R.saveVideoOnCellular(true);
+ok(R.loadVideoOnCellular() === true && d({ kind: "video", bytes: 5 * MB }, { cellular: true }) === "take", "the stored switch is what the decision reads");
+R.saveVideoOnCellular(false);
+ok(d({ kind: "video", bytes: 5 * MB }, { cellular: true }) === "cellular", "switched off again, the video waits again");
 
 // ── head size ───────────────────────────────────────────────────────────────
 const upper = (n) => Math.ceil((n * R.MOMENT_CHUNK_CHARS * 3) / 4);

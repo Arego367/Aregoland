@@ -317,7 +317,7 @@
       "originalsSmall": "Klein holen, Original nachfragen",
       "originalsAlways": "Original immer holen",
       "originalAlways": "Original immer holen",
-      "originalAlwaysHint": "Holt das Original jedes Moments von selbst, sobald die kleine Fassung da ist. Große Videos und mobile Daten fragen trotzdem vorher.",
+      "originalAlwaysHint": "Holt das Original jedes Moments von selbst, sobald die kleine Fassung da ist. Große Videos fragen trotzdem vorher, über mobile Daten auch Videos, außer du hast es unter Große Dateien laden erlaubt.",
       "originalsSignpost": "Ab welcher Größe gefragt wird, stellst du unter Einstellungen › App › Große Dateien laden ein.",
       "sharingTitle": "Teilen",
       "sharingKeepSmall": "Bleibt klein",
@@ -525,6 +525,7 @@
     "momentMediaHeldSize": "Größer, als dieses Gerät von selbst lädt.",
     "momentMediaHeldCellular": "Nicht geladen, weil du mit mobilen Daten verbunden bist.",
     "momentMediaAsked": "Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.",
+    "momentMediaAskedBar": "Wartet auf die Übertragung",
     "momentVideoLoad": "Video laden",
     "momentPhotoLoad": "Foto laden",
     "momentMediaCellularTitle": "Über mobile Daten laden?",
@@ -2930,7 +2931,7 @@
     "nickname": "Spitzname",
     "autoFetch": {
       "title": "Große Dateien laden",
-      "intro": "Große Dateien im Haus-Chat und Videos in Momenten: Hier legst du fest, ab wann dieses Gerät vorher fragt, statt einfach zu laden. Videos in Momenten fragen über mobile Daten immer, außer bei „Nie fragen“.",
+      "intro": "Große Dateien im Haus-Chat und Videos in Momenten: Hier legst du fest, ab wann dieses Gerät vorher fragt, statt einfach zu laden. Videos in Momenten warten über mobile Daten aufs WLAN, außer bei „Nie fragen“ oder mit dem Schalter unten.",
       "modeNever": "Nie fragen",
       "modeNeverDesc": "Jede Datei wird geladen, egal wie groß.",
       "modeLimit": "Ab einer Größe fragen",
@@ -2940,6 +2941,8 @@
       "fieldAria": "Ab welcher Größe gefragt wird",
       "unit": "MB",
       "fieldHint": "Alles darüber wartet, bis du es antippst.",
+      "videoCellular": "Videos in Momenten auch über mobile Daten laden",
+      "videoCellularHint": "Sonst warten sie, bis du im WLAN bist. Die Größe oben gilt trotzdem.",
       "note": "Gilt nur für dieses Gerät — auf dem Handy kannst du fragen lassen und am Rechner nicht. Eine Datei, die du einmal angetippt hast, lädt danach von selbst weiter."
     },
     "storageLimit": {

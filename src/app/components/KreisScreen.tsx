@@ -6090,7 +6090,8 @@ function MomentCloudOriginal({ moment, kind, small }: { moment: Moment; kind: "p
  * offers „laden" (the pattern of the house chat's „Datei laden", 6.85). On
  * mobile data it asks once more. After the yes the line says what happens
  * next, not „wird geladen": the bytes come when the device that has them is
- * reachable, and that can be later (P16).
+ * reachable, and that can be later (P16). Under it a moving bar (3613) — a
+ * line of small text alone was taken for „nothing happens".
  */
 function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: string }) {
   const { t } = useTranslation();
@@ -6146,6 +6147,16 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
           </Button>
         )}
       </div>
+      {/* 3613: from the tap on, a bar shows that the load is under way — moving, because
+          until the first bytes come nobody knows how far it is (0.1.41, indeterminate). */}
+      {(waiting.asked || waiting.autoAsk) && (
+        <ProgressBar
+          form="indeterminate"
+          className="pt-1"
+          label={t("kreis.momentMediaAskedBar")}
+          ariaLabel={t(video ? "kreis.momentVideoTransferAria" : "kreis.momentPhotoTransferAria")}
+        />
+      )}
       <InlineError>{error}</InlineError>
       <ConfirmDialog
         open={confirmCellular}

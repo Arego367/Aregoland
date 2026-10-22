@@ -33,6 +33,9 @@ test('a waiting moment video: size on the tile, the yes in the full view', async
   await expect(page.getByText('Größer, als dieses Gerät von selbst lädt.')).toBeVisible();
   await page.getByRole('button', { name: 'Video laden' }).click();
   await expect(page.getByText('Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.')).toBeVisible();
+  // 3613: from the tap on a moving bar shows the load is under way.
+  await expect(page.getByRole('progressbar', { name: 'Übertragung des Videos' })).toBeVisible();
+  await expect(page.getByText('Wartet auf die Übertragung')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Video laden' })).toHaveCount(0);
   const asked = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]')[0]?.mediaWaiting?.asked === true);
   expect(asked).toBe(true);
@@ -42,6 +45,7 @@ test('on mobile data the yes is asked once more', async ({ page }) => {
   await oeffne(page, 'cellular', true);
   await page.getByRole('button', { name: 'Beitrag von Ben öffnen' }).click();
   await expect(page.getByText('Nicht geladen, weil du mit mobilen Daten verbunden bist.')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
   await page.getByRole('button', { name: 'Video laden' }).click();
   await expect(page.getByText('Über mobile Daten laden?')).toBeVisible();
   await expect(page.getByText('Du bist mit mobilen Daten verbunden. Das sind 12 MB von deinem Datenvolumen.')).toBeVisible();
@@ -53,6 +57,7 @@ test('on mobile data the yes is asked once more', async ({ page }) => {
   await page.getByRole('button', { name: 'Video laden' }).click();
   await page.getByRole('button', { name: 'Laden', exact: true }).click();
   await expect(page.getByText('Angefragt. Es kommt, sobald das Gerät erreichbar ist, das es geschickt hat.')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Übertragung des Videos' })).toBeVisible();
   asked = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]')[0]?.mediaWaiting?.asked === true);
   expect(asked).toBe(true);
 });
