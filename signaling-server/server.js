@@ -9998,6 +9998,25 @@ function relayToSpaceSfuNodes(spaceId, payloadText, { pin = false } = {}) {
   try { hit.ws.send(payloadText); return String(hit.session.node_id); } catch { return null; }
 }
 
+// 3510fn: moderation of a call spread over several servers (3510fl) goes to
+// EVERY server of the call — the call's own and each one linked to it. A
+// kicked participant sits on one of them, its copy (the forwarder's,
+// 3510fm) on the others; a mute goes to its track wherever it is. Returns the
+// node ids served.
+function relayToCallServers(spaceId, payloadText) {
+  const first = relayToSpaceSfuNodes(spaceId, payloadText);
+  const served = first ? [first] : [];
+  const call = spaceCalls.get(spaceId);
+  const linked = new Set();
+  for (const key of call?.sfuLinks ?? []) for (const id of key.split('|')) linked.add(id);
+  for (const n of eligibleSfuNodes(spaceId)) {
+    const id = String(n.session.node_id);
+    if (served.includes(id) || !linked.has(id)) continue;
+    try { n.ws.send(payloadText); served.push(id); } catch {}
+  }
+  return served;
+}
+
 // 379a: replayPendingToNode/replayPendingToHelper sind ersatzlos entfallen — der
 // Server puffert keine `space-chat:`/`space-meta:`-Pakete mehr, also gibt es beim
 // (Re)Connect eines Knotens/Helfers nichts nachzureichen. Live-Verkehr läuft
@@ -38803,7 +38822,8 @@ wss.on('connection', (ws, req) => {
       // manipulierter Client den Mute nicht einfach ignorieren kann. Moderator-
       // Recht oben geprüft; No-Op, falls der Call gerade Mesh ist.
       if (getSpaceSfu(spaceId)) {
-        relayToSpaceSfuNodes(spaceId, JSON.stringify({
+        // 3510fn: to every server of the call (its own and the linked ones).
+        relayToCallServers(spaceId, JSON.stringify({
           type: 'space_call_sfu_mute',
           spaceId,
           identity: targetId,
@@ -38960,7 +38980,8 @@ wss.on('connection', (ws, req) => {
       // bereits geprüft (`isCallModerator`); `identity` ist die Ziel-deviceId.
       // Harmloser No-Op, falls der Call gerade Mesh ist (Ziel nicht im Room).
       if (getSpaceSfu(spaceId)) {
-        relayToSpaceSfuNodes(spaceId, JSON.stringify({
+        // 3510fn: to every server of the call (its own and the linked ones).
+        relayToCallServers(spaceId, JSON.stringify({
           type: 'space_call_sfu_kick',
           spaceId,
           identity: targetId,

@@ -13,6 +13,9 @@
 //      asker alone; a server without a link gets none
 //   4. the second server goes: its participant is told to move, the first
 //      server hears the link is gone
+//   3b. (3510fn) mute and kick by the moderator reach BOTH servers of the
+//      split call — the participant sits on one, its forwarded copy on the
+//      other; no server of another house gets them
 //
 // Run: `node signaling-server/space-call-net.smoke.mjs`.
 
@@ -269,6 +272,19 @@ async function run() {
       const got = d2.frames.find((f) => f.type === 'node_call_forward_token' && f.request_id === 'fw1');
       assertTrue(got?.token === `FWD-TOKEN-${n1.node.id}-FOR-${n2.node.id}` && got.url === S1.url && got.peer_node_id === n1.node.id, `Token bei Server 2 (${JSON.stringify(got)})`);
       assertTrue(!d1.frames.some((f) => f.type === 'node_call_forward_token'), 'Server 1 bekommt keine Antwort zurück');
+    });
+
+    await check('3b. mute and kick reach every server of the split call', async () => {
+      const [a, b, c] = members;
+      a.send({ type: 'space_call_mute_remote', spaceId: NET, targetId: c.identity.deviceId, track: 'audio' });
+      a.send({ type: 'space_call_kick', spaceId: NET, targetId: b.identity.deviceId });
+      await sleep(300);
+      for (const [d, name] of [[d1, 'Server 1'], [d2, 'Server 2']]) {
+        assertTrue(d.relayedMutes.some((m) => m.identity === c.identity.deviceId && m.track === 'audio'), `Mute erreicht ${name} (${JSON.stringify(d.relayedMutes)})`);
+        assertTrue(d.relayedKicks.some((m) => m.identity === b.identity.deviceId), `Kick erreicht ${name} (${JSON.stringify(d.relayedKicks)})`);
+      }
+      const others = daemons.slice(2);
+      assertTrue(others.every((d) => !d.relayedKicks.length && !d.relayedMutes.length), 'kein Server eines anderen Hauses');
     });
 
     await check('4. the second server goes: its participant moves, the first hears the link is gone', async () => {

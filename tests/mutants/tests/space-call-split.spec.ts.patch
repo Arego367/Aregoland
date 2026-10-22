@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -1092,7 +1092,7 @@
+       const { url, token } = await this.requestSfuToken();
+       livekit = await this.newLiveKit();
+ 
+-      await livekit.connect(url, token);
++      await livekit.connect(this.sfuUrl ?? url, token);
+ 
+       // Wurde der Call waehrend des Token-Holens/Connects beendet (leave/cleanup
+       // hat `this.livekit=null`/`mode='mesh'` schon gesetzt), die frisch
