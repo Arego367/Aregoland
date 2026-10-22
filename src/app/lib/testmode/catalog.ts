@@ -1020,7 +1020,8 @@ const childAnchorGate: Scenario = {
     const strangers = await ctx.step('partners', async () => {
       const out: string[] = [];
       for (const p of await partners()) {
-        const mine = await askChildStillLinked(identity, p.deviceId);
+        // 3593: asked again on „nothing reliable", like askOwnAccount (3569)
+        const mine = await askUntilAnswered(() => askChildStillLinked(identity, p.deviceId), [1500, 4000]);
         if (mine === null) throw new Error('der Server sagt nicht, welche Kinder dieses Konto hat');
         if (!mine) out.push(p.deviceId);
       }

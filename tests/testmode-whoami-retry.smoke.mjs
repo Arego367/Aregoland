@@ -3,7 +3,8 @@
 // first signed POST after it can die on the dropped connection, and the
 // grosseltern Mac reported that as „der Server kennt das Konto nicht
 // (unknown)". Every scenario goes through askOwnAccount, which asks again on
-// `unknown` only — `ok` and `deleted` count at the first answer.
+// `unknown` only — `ok` and `deleted` count at the first answer. The child
+// list (askChildStillLinked) is asked again the same way (3593).
 //
 // Runs as:  node tests/testmode-whoami-retry.smoke.mjs
 
@@ -23,6 +24,11 @@ ok(/askUntilAnswered\(/.test(body), 'askOwnAccount asks through askUntilAnswered
 ok(/answer\.status === 'unknown' \? null : answer/.test(body), 'only an `unknown` answer is asked again [core]');
 const direct = src.split('askAccountTruth(identity)').length - 1;
 ok(direct === 1, `no scenario asks askAccountTruth past askOwnAccount (${direct} call(s), 1 expected) [core]`);
+// 3593: the child-anchor gate reads linked_children from the same /whoami; one
+// dropped request turned it red as „der Server sagt nicht, welche Kinder …"
+const childAsks = src.split('\n').filter((l) => l.includes('askChildStillLinked(identity'));
+ok(childAsks.length > 0 && childAsks.every((l) => l.includes('askUntilAnswered(() => askChildStillLinked(')),
+  `every scenario askChildStillLinked goes through askUntilAnswered (${childAsks.length} call(s)) [core]`);
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
