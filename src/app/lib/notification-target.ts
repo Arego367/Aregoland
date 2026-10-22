@@ -334,6 +334,29 @@ export function peekPendingNotificationTarget(): NotificationTarget | null {
 /** So lange bleibt ein Melde-Tap vorgemerkt. Deckt Kaltstart + Leitungsaufbau. */
 const NOTIFICATION_TAP_TTL_MS = 30_000;
 
+/**
+ * 3495be: a COARSE tap („Neue Nachricht", no chat) waits longer. Tapped with
+ * the app swiped away, the message is not on the device yet: the app starts
+ * cold, rebuilds the line, and the sender's app is woken to send again — on
+ * the Galaxy that took longer than 30 s, and the tap landed on the Menschen
+ * list for good instead of in B's chat. Safe to wait: the receiving side
+ * redeems it only while the person still stands where the tap put them
+ * (Menschen or the start page) and has not navigated on.
+ */
+const COARSE_TAP_TTL_MS = 180_000;
+
+/** Diagnose line of a redeemed or lapsed tap (the probe listens, see diagnostics.ts). */
+export const NOTIFICATION_TAP_CLAIM_EVENT = "aregoland-notification-tap-claim";
+
+function probeClaim(outcome: "claimed" | "expired" | "other-chat", ageMs: number, coarse: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_CLAIM_EVENT, {
+      detail: { outcome, ageS: Math.round(ageMs / 1000), coarse },
+    }));
+  } catch { /* Diagnose ist Beiwerk */ }
+}
+
 let openTap: { at: number; chatId: string | null } | null = null;
 
 /**
@@ -378,12 +401,16 @@ export function noteNotificationTap(target: NotificationTarget | null): void {
  */
 export function claimNotificationTapFor(chatId: string): boolean {
   if (!openTap) return false;
-  if (Date.now() - openTap.at > NOTIFICATION_TAP_TTL_MS) {
+  const coarse = openTap.chatId === null;
+  const age = Date.now() - openTap.at;
+  if (age > (coarse ? COARSE_TAP_TTL_MS : NOTIFICATION_TAP_TTL_MS)) {
     openTap = null;
+    probeClaim("expired", age, coarse);
     return false;
   }
-  if (openTap.chatId !== null && openTap.chatId !== chatId) return false;
+  if (openTap.chatId !== null && openTap.chatId !== chatId) { probeClaim("other-chat", age, coarse); return false; }
   openTap = null;
+  probeClaim("claimed", age, coarse);
   return true;
 }
 

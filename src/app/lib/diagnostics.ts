@@ -76,7 +76,7 @@ import { rewriteForBackend } from "@/app/lib/server-base";
 import { wakeChannelText } from "@/app/lib/notif-capability";
 import { appStateLabel } from "@/app/lib/app-state";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
-import { NOTIFICATION_TAP_PROBE_EVENT } from "@/app/lib/notification-target";
+import { NOTIFICATION_TAP_PROBE_EVENT, NOTIFICATION_TAP_CLAIM_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import { writeLocal, readLocal, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { clockTime, entryLines } from "@/app/lib/diag-time";
@@ -642,6 +642,17 @@ export function initDiagnosticsProbes(): void {
       : d?.outcome === "undecodable" ? "nein (Ziel unlesbar — App zu alt?)"
       : "?";
     logDiag("push", "notification-clicked", `ziel=${d?.screen ?? "?"} tid=${tid} sprung=${outcome}${replay}`);
+  });
+  // 3495be: did a message redeem the tapped notice (and open its chat), or had
+  // the tap lapsed before the message came? „Tap landed on the list" reads
+  // apart from „the message came too late" only with this line.
+  window.addEventListener(NOTIFICATION_TAP_CLAIM_EVENT, (e) => {
+    const d = (e as CustomEvent<{ outcome?: string; ageS?: number; coarse?: boolean }>).detail;
+    const outcome = d?.outcome === "claimed" ? "eingelöst (Chat öffnet)"
+      : d?.outcome === "expired" ? "zu spät (Vormerkung abgelaufen)"
+      : d?.outcome === "other-chat" ? "anderer Chat"
+      : "?";
+    logDiag("push", "notification-tap-claim", `${outcome} nach=${d?.ageS ?? "?"}s ziel=${d?.coarse ? "grob" : "chat"}`);
   });
   // Sende-Seite: geht ein Weck-Ruf überhaupt raus, und was antwortet der Server?
   // Ohne diese Zeile ließ sich „beim Empfänger kommt nichts an" nicht von „es wurde

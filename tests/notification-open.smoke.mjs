@@ -29,6 +29,8 @@
 //     (`now - c.sortKey <= …`) entfernen → „alter ungelesener Chat" wird rot.
 //   • In notification-start.ts den Zweig `messages` auf `return null` setzen →
 //     die Auflösungs-Tests werden rot.
+//   • In notification-target.ts `COARSE_TAP_TTL_MS` auf 30_000 setzen →
+//     „grober Tap löst nach 60 s noch ein" wird rot (3495be).
 //
 // Lauf:  npx tsx tests/notification-open.smoke.mjs
 
@@ -112,6 +114,30 @@ noteNotificationTap({ screen: "messages" });
 ok("grobes Ziel löst bei irgendeinem Chat ein", claimNotificationTapFor("bert") === true);
 ok("danach meldet sich der nächste Chat wieder normal", claimNotificationTapFor("cara") === false);
 
+// 3495be: a coarse tap waits through a cold start (the message comes only after
+// the line is rebuilt and the sender sent again); an exact one stays at 30 s.
+{
+  const realNow = Date.now;
+  const at = realNow();
+  const later = (ms) => { Date.now = () => at + ms; };
+  try {
+    Date.now = () => at;
+    noteNotificationTap({ screen: "messages" });
+    later(60_000);
+    ok("grober Tap löst nach 60 s (Kaltstart) noch ein", claimNotificationTapFor("bert") === true);
+    Date.now = () => at;
+    noteNotificationTap({ screen: "chat", chatId: "anna" });
+    later(31_000);
+    ok("genauer Tap ist nach 31 s abgelaufen", claimNotificationTapFor("anna") === false);
+    Date.now = () => at;
+    noteNotificationTap({ screen: "messages" });
+    later(181_000);
+    ok("grober Tap ist nach 181 s abgelaufen", claimNotificationTapFor("bert") === false);
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 // Ein Tap auf etwas anderes ist eine NEUE Absicht und räumt die Vormerkung ab.
 // Ohne das bliebe sie stehen und verschluckte die Nachricht, die danach eintrifft.
 noteNotificationTap({ screen: "messages" });
@@ -135,10 +161,10 @@ dropNotificationTap();
 deliverNotificationTarget({ screen: "messages" });
 ok("abgeräumte Vormerkung kommt nicht durch die Hintertür zurück", claimNotificationTapFor("anna") === false);
 
-// Zu alt: nach der Frist zählt der Tap nicht mehr.
+// Zu alt: nach der Frist zählt der Tap nicht mehr (grob: 180 s seit 3495be).
 noteNotificationTap({ screen: "messages" });
 const realNow = Date.now;
-Date.now = () => realNow() + 31_000;
+Date.now = () => realNow() + 181_000;
 ok("verfallener Tap verschluckt nichts", claimNotificationTapFor("anna") === false);
 Date.now = realNow;
 

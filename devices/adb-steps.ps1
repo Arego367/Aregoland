@@ -850,11 +850,22 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if (-not $node) { Start-Sleep -Milliseconds 700 }
 			}
 			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' is not in the opened shade" }
-			Adb shell input tap $node.x $node.y | Out-Null
-			Start-Sleep -Seconds 5
-			if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*NotificationShade') {
+			# Several notices of the app stand as one stack ("Aregoland Kotlin-Test",
+			# 3495be): the first tap only unfolds it. Shade still open -> find the
+			# notice again in the unfolded stack and tap that one.
+			$opened = $false
+			for ($try = 1; $try -le 3 -and -not $opened; $try++) {
+				Adb shell input tap $node.x $node.y | Out-Null
+				Start-Sleep -Seconds 4
+				if ((Adb shell dumpsys window) -notmatch 'mCurrentFocus=\S*\s*\S*\s*NotificationShade') { $opened = $true; break }
+				$again = $null
+				if ($n.text) { $again = Find-Node $n.text $true $true }
+				if (-not $again) { $again = Find-Node $n.title $false $true }
+				if ($again) { $node = $again }
+			}
+			if (-not $opened) {
 				Adb shell cmd statusbar collapse | Out-Null
-				Fail "the tap on '$($n.title)' did not open the app (the shade stayed open)"
+				Fail "the tap on '$($n.title)' did not open the app (the shade stayed open, 3 tries)"
 			}
 		}
 		'net' {

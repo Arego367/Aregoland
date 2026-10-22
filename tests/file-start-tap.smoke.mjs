@@ -41,8 +41,10 @@ ok("the finished file does not redeem a second time", claimNotificationTapFor("g
 dropNotificationTap();
 now = 1_800_000_000_000;
 noteNotificationTap({ screen: "messages" });
-now += 32_000;
-ok("redeemed only at the finished file, 32 s is too late (old way)", claimNotificationTapFor("group-1") === false);
+// 3495be: a coarse tap now waits 180 s (cold start), so 32 s would redeem;
+// the lapse itself still holds — past the window nothing is redeemed.
+now += 200_000;
+ok("redeemed only at the finished file, past the 180 s window is too late", claimNotificationTapFor("group-1") === false);
 
 // ── conditions ──────────────────────────────────────────────────────────────
 const fresh = () => { dropNotificationTap(); now += 1_000; noteNotificationTap({ screen: "messages" }); };

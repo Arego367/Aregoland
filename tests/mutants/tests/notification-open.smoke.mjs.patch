@@ -1,0 +1,5 @@
+--- a/src/app/lib/notification-target.ts
++++ b/src/app/lib/notification-target.ts
+@@ -346,1 +346,1 @@
+-const COARSE_TAP_TTL_MS = 180_000;
++const COARSE_TAP_TTL_MS = 30_000;
