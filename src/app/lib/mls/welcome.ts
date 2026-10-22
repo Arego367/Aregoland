@@ -130,6 +130,17 @@ export async function handleIncomingWelcome(
   return joinWelcome(inner, myDeviceId);
 }
 
+/**
+ * 3510dd: a Welcome from the house's node (its Olm line, kind
+ * `mls_welcome_from_node`) — the node commits the group's membership while no
+ * founder device is on. The caller (node-member-line.ts) opened it only from
+ * the house's node with an active grant; here the shape and the house.
+ */
+export async function joinWelcomeFromHouseNode(inner: unknown, spaceId: string, myDeviceId: string): Promise<boolean> {
+  if (!isMlsWelcomeInner(inner) || inner.spaceId !== spaceId) return false;
+  return joinWelcome(inner, myDeviceId);
+}
+
 async function joinWelcome(inner: MlsWelcomeInner, myDeviceId: string): Promise<boolean> {
   try {
     const signal = await import('@/app/lib/signal');

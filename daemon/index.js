@@ -47,6 +47,7 @@ import { createNodeKeyAnswer } from './node-key-answer.js';
 import { createNodeFolderKeys } from './node-folder-keys.js';
 import { createNodeAdmission } from './node-admission.js';
 import { createNodeRoomTasks } from './node-room-tasks.js';
+import { createNodeMlsCommitter, RECONCILE_EVERY_MS } from './node-mls-committer.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -196,6 +197,7 @@ async function main() {
     ? await createNodeMls({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, log })
     : null;
   let welcomes = null;
+  let mlsCommitter = null;
   // 3510db: the house's reader lists, computed from the house state and
   // published on the node's line (house-lists.js).
   const houseLists = nodeOlm
@@ -212,11 +214,12 @@ async function main() {
           publicPage?.setHouseState(state); // 3510da
           houseLists?.setHouseState(state); // 3510db
           await welcomes?.retry();
+          void mlsCommitter?.reconcile(); // 3510dd
         },
       })
     : null;
   welcomes = nodeMls
-    ? createWelcomeTaker({ nodeMls, houseState, onJoined: () => publishOlmBundle(), log })
+    ? createWelcomeTaker({ nodeMls, houseState, onJoined: async () => { await publishOlmBundle(); void mlsCommitter?.reconcile(); }, log })
     : null;
   // 3510cy: … and the node writes back to member devices over the same Olm
   // line — the way its house duties reach members (Wünsche 3510cz, admission
@@ -227,6 +230,10 @@ async function main() {
   memberLineRef = memberLine;
   // 3510dn: … and with it the node answers a member's sync request when no
   // founder device is there (house-sync.js).
+  // 3510dd: … and commits the house group's membership while no founder device is on.
+  mlsCommitter = memberLine && nodeMls
+    ? createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId: pairing.node_id, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
+    : null;
   // 3510ef: … and keeps the house's tasks for members who were away.
   const roomTasks = memberLine
     ? await createNodeRoomTasks({ db: houseDb.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
@@ -272,16 +279,19 @@ async function main() {
       join_name: (x) => admission?.receiveName(x),
       join_decision: (x) => admission?.receiveDecision(x),
       room_task: (x) => roomTasks?.receive(x),
+      mls_keypackage: (x) => mlsCommitter?.receiveKeyPackage(x),
     } : {},
     nodeMls,
     houseLists,
     posts: houseStore?.posts ?? null,
     houseSync,
     admission,
+    mlsCommitter,
   });
 
   let stopUpkeep = null;
   let rotateTimer = null;
+  let mlsTimer = null;
   let revoked = false;
   // 3510cn: the house took this node off — every key goes (revocation.js).
   const onRevoked = () => {
@@ -290,6 +300,7 @@ async function main() {
     wsClientRef?.stop();
     stopUpkeep?.();
     clearInterval(rotateTimer);
+    clearInterval(mlsTimer);
     nodeMls?.wipe();
     wipeNodeKeys({ db: store.db, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, nodeOlm, log });
   };
@@ -340,6 +351,11 @@ async function main() {
     rotateTimer = setInterval(() => { if (nodeOlm.rotateIfDue()) void publishOlmBundle(); }, 6 * 60 * 60 * 1000);
     rotateTimer.unref?.();
   }
+  // 3510dd: the house group's membership, as often as the founder device's tick.
+  if (mlsCommitter) {
+    mlsTimer = setInterval(() => { void mlsCommitter.reconcile(); }, RECONCILE_EVERY_MS);
+    mlsTimer.unref?.();
+  }
 
   stopUpkeep = !traffic && pairing.scoped_rooms.length === 0
     ? startUpkeep({
@@ -354,6 +370,7 @@ async function main() {
     wsClient.stop();
     stopUpkeep?.();
     clearInterval(rotateTimer);
+    clearInterval(mlsTimer);
     void wishesSocket?.close();
     pageServer?.close();
     // 3510dg: the last changes to the house's S3 first (at most 5 s).

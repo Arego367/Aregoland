@@ -35778,9 +35778,21 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
 // the node (`space_node_revoked` deleted its keys, a forged
 // `node_join_respond_result` would have admitted someone, `node_wishes` came
 // with a `from_founder` of the sender's choosing). Never relayed, into no room.
+// 3510dd: the newest commit epoch the server relayed in a house's `space-mls:`
+// room (memory only, a number per house). The node commits only when its own
+// epoch is not behind it — a node that missed commits while away would fork the
+// group (it has no resync of its own). The epoch stands in every commit frame
+// in the clear; a member could raise it, which only keeps the node from
+// committing (the founder's device commits as before).
+const mlsRoomEpochs = new Map();
+function noteMlsEpoch(spaceId, epoch) {
+  if (!spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
+  if (epoch > (mlsRoomEpochs.get(spaceId) ?? -1)) mlsRoomEpochs.set(spaceId, epoch);
+}
+
 const NODE_LINE_SERVER_TYPES = new Set([
   'node_auth_ok', 'node_auth_error', 'space_node_revoked', 'space_node_registered',
-  'node_sync_request', 'node_channel_acl_result', 'node_join_request', 'node_join_respond_result',
+  'node_sync_request', 'node_channel_acl_result', 'node_join_request', 'node_join_respond_result', 'node_founder_online',
   'node_olm', 'node_wishes', 'node_site',
 ]);
 
@@ -37770,6 +37782,61 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── 3510dd: the house's node, MLS committer while no founder device is on ─
+    //
+    // `{ type:'node_founder_online_ask', space_id, ask_id }` → `{ type:
+    // 'node_founder_online', ask_id, online }`: the node commits the house
+    // group's membership only while no device of the founder's account is
+    // online (single writer, daemon/node-mls-committer.js). Answered only to a
+    // node with the house's grant; without it `online: true` (it then commits
+    // nothing). With it the newest commit epoch relayed in the house's room
+    // (`mls_epoch`, when one passed since the server started).
+    if (msg.type === 'node_founder_online_ask') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const askId = typeof msg.ask_id === 'string' ? msg.ask_id.slice(0, 64) : '';
+      const granted = !!spaceId && spaceId === nodeSession.space_id && vollmachtKnoten(spaceId, String(nodeSession.node_id));
+      try {
+        ws.send(JSON.stringify({ type: 'node_founder_online', ask_id: askId, online: !granted || founderDeviceOnline(spaceId),
+          ...(mlsRoomEpochs.has(spaceId) ? { mls_epoch: mlsRoomEpochs.get(spaceId) } : {}) }));
+      } catch {}
+      return;
+    }
+    // `{ type:'node_mls_broadcast', space_id, message }`: the node's commit
+    // into the house's `space-mls:` room, as a member's device puts one there
+    // (`{ algo, kind:'commit', msg, epoch, senderRegistrationId, senderDeviceId }`,
+    // the sender being the node). Only from a node with the house's grant, for
+    // its own house, naming itself; delivered like the room's relay to the
+    // room's lines that may hear it, and to the house's other granted nodes.
+    // MLS itself decides whether a commit is taken (the committer's leaf).
+    if (msg.type === 'node_mls_broadcast') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const m = msg.message;
+      const nodeId = String(nodeSession.node_id);
+      if (!spaceId || spaceId !== nodeSession.space_id || !vollmachtKnoten(spaceId, nodeId)) return;
+      if (!m || m.algo !== 'mls-rfc9420-v1' || m.kind !== 'commit' || typeof m.msg !== 'string' || !m.msg || m.msg.length > 1024 * 1024
+        || !Number.isFinite(m.epoch) || m.senderDeviceId !== nodeId) return;
+      const roomName = `space-mls:${spaceId}`;
+      const text = JSON.stringify({ algo: m.algo, kind: 'commit', msg: m.msg, epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, room: roomName });
+      let copies = 0;
+      for (const peer of rooms.get(roomName) ?? []) {
+        if (peer === ws || peer.readyState !== 1 || !socketDarfInHausRaum(peer, roomName)) continue;
+        try { peer.send(text); copies++; } catch {}
+      }
+      for (const nodeWs of nodeSocketsBySpaceId.get(spaceId) ?? []) {
+        if (nodeWs === ws || nodeWs.readyState !== 1) continue;
+        const other = wsNodeSessions.get(nodeWs);
+        if (!other || other.revoked || !vollmachtKnoten(spaceId, String(other.node_id))) continue;
+        try { nodeWs.send(text); copies++; } catch {}
+      }
+      noteMlsEpoch(spaceId, m.epoch);
+      hausRelay.count('room_mls', text.length, copies);
+      return;
+    }
+
     // ── 3510do: the house's node carries out a founder's invite ─────────────
     //
     // `{ type:'node_join_respond', space_id, user_id, action?, decided_by? }`
@@ -38862,6 +38929,8 @@ wss.on('connection', (ws, req) => {
     if (relayRoom.startsWith('inbox:') && RELAY_SERVER_ONLY_TYPES.has(msg.type)) return;
     // 3510do: … nor the frames it writes to a node, into any room.
     if (NODE_LINE_SERVER_TYPES.has(msg.type)) return;
+    // 3510dd: the newest commit epoch of a house's MLS room (plain in the frame).
+    if (relayRoom.startsWith('space-mls:') && msg.kind === 'commit') noteMlsEpoch(relayRoom.slice('space-mls:'.length).split(':')[0], msg.epoch);
     // 2943 (MED 8): what one line may push into ONE inbox — a few largest
     // frames in a row cut a mobile receiver's line (1013, too slow a reader).
     if (relayRoom.startsWith('inbox:') && !takeInboxRelayBytes(ws, relayRoom, rawText.length)) {

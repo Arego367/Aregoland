@@ -1,0 +1,11 @@
+--- a/daemon/node-mls-committer.js
++++ b/daemon/node-mls-committer.js
+@@ -139,7 +139,7 @@
+     }
+     if (!adds.length && !stale.length) return { committed: false, reason: 'consistent' };
+     const server = await askServer();
+-    if (server.online) return { committed: false, reason: 'founder_online' };
++    if (false && server.online) return { committed: false, reason: 'founder_online' };
+     // A node that missed commits while away must not commit on its old epoch.
+     const mine = await nodeMls.epoch();
+     if (Number.isFinite(server.epoch) && (mine === null || mine < server.epoch)) {

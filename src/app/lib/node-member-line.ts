@@ -39,6 +39,11 @@ const handlers = new Map<string, NodeMessageHandler>();
 const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
   // 3510cz: the Wünsche of a node that holds the house state.
   "space-wishes": async () => (await import("@/app/lib/space-wishes")).applyNodeWishesMessage,
+  // 3510dd: the node's Welcome into the house's MLS group (it commits while no founder device is on).
+  "mls_welcome_from_node": async () => {
+    const { takeNodeWelcome } = await import("@/app/lib/node-mls");
+    return async (msg, ctx) => { await takeNodeWelcome(msg, ctx); };
+  },
   // 3510ef: the house's tasks the node kept while this device was away.
   "room_tasks": async () => {
     const { applyNodeRoomTasks } = await import("@/app/lib/node-room-tasks");

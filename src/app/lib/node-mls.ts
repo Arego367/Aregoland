@@ -18,6 +18,13 @@
  * When the grant goes, the node leaves `nodes`, and the reconcile removes its
  * leaf whether or not every member's device list is in (`planMlsMembership`):
  * the next epoch is closed to it.
+ *
+ * 3510dd: while no founder device is online the node commits the group's
+ * membership itself (daemon/node-mls-committer.js). For that a device of the
+ * house that holds no group state hands the node one of its own KeyPackages
+ * over the Olm line (`offerKeyPackageToHouseNodes`, kind `mls_keypackage`, at
+ * most every 30 min per house), and takes the node's Welcome
+ * (`takeNodeWelcome`, kind `mls_welcome_from_node`).
  */
 import { loadMls } from "@/app/lib/mls";
 import { base64ToBytes } from "@/app/lib/mls/group-store";
@@ -69,4 +76,41 @@ export function sendMlsWelcomeToNode(args: { myDeviceId: string; nodeId: string;
 /** Test seam: forget the KeyPackages used. */
 export function forgetUsedNodeKeyPackages(): void {
   used.clear();
+}
+
+const OFFER_EVERY_MS = 30 * 60 * 1000;
+const offered = new Map<string, number>();
+
+/** 3510dd: a fresh own KeyPackage to the house's nodes, when this device holds no group state of an MLS house. Returns the nodes reached. */
+export async function offerKeyPackageToHouseNodes(spaceId: string, myDeviceId: string, now = Date.now()): Promise<number> {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || space.encryptionProtocol !== "mls") return 0;
+  const nodes = houseNodeReaders(space);
+  if (!nodes.length || now - (offered.get(spaceId) ?? -Infinity) < OFFER_EVERY_MS) return 0;
+  const signal = await import("@/app/lib/signal");
+  const { hausSignalScope } = await import("@/app/lib/identities/haus-identity");
+  const { registrationId } = await signal.initializeSignal(hausSignalScope(spaceId));
+  const { hasGroupForSpace } = await import("@/app/lib/mls/group-manager");
+  if (await hasGroupForSpace(spaceId, registrationId)) return 0;
+  const { generateKeyPackageBatch, storePrivatePackages } = await import("@/app/lib/mls/key-package");
+  const [kp] = await generateKeyPackageBatch(myDeviceId, 1);
+  if (!kp) return 0;
+  storePrivatePackages([kp]);
+  offered.set(spaceId, now);
+  let n = 0;
+  for (const nodeId of nodes) {
+    if (await sendToNodeOverOlm({ myDeviceId, spaceId, nodeId, message: { kind: "mls_keypackage", spaceId, keyPackage: kp.encodedPublic } })) n++;
+  }
+  return n;
+}
+
+/** 3510dd: kind `mls_welcome_from_node` — join the house's group from the node's Welcome. */
+export async function takeNodeWelcome(msg: Record<string, unknown>, ctx: { spaceId: string; myDeviceId: string }): Promise<boolean> {
+  const { joinWelcomeFromHouseNode } = await import("@/app/lib/mls/welcome");
+  return joinWelcomeFromHouseNode(msg.inner, ctx.spaceId, ctx.myDeviceId);
+}
+
+/** Test seam: forget when this device last offered. */
+export function forgetKeyPackageOffers(): void {
+  offered.clear();
 }

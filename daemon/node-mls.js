@@ -251,6 +251,51 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
       });
     },
 
+    /**
+     * 3510dd: one commit that removes `removes` (device ids) and adds `adds`
+     * (`{ deviceId, keyPackage }`, wire form base64) — the app's
+     * `commitRemoveMembers` + `commitAddMembers` in one, ratchet tree in the
+     * Welcome. Applied to the node's own state at once. Returns
+     * `{ commit, welcome|null, epoch, added, removed }` or null (nothing to do / no group).
+     */
+    commitMembership({ adds = [], removes = [] }) {
+      return serial(async () => {
+        const state = await loadGroup();
+        if (!state) return null;
+        const dec = new TextDecoder();
+        const removeSet = new Set(removes.filter((id) => id && id !== nodeId));
+        const proposals = [];
+        const tree = state.ratchetTree ?? [];
+        for (let i = 0; i < tree.length; i++) {
+          const cred = tree[i] && typeof tree[i] === 'object' && 'leaf' in tree[i] ? tree[i].leaf?.credential : null;
+          if (cred?.credentialType !== 'basic' || !cred.identity) continue;
+          let id; try { id = dec.decode(cred.identity); } catch { continue; }
+          if (removeSet.has(id)) proposals.push({ proposalType: 'remove', remove: { removed: i >> 1 } });
+        }
+        const added = [];
+        for (const a of adds) {
+          const m = first(mls.decodeMlsMessage(unb64(a.keyPackage), 0));
+          if (m?.wireformat !== 'mls_key_package') continue;
+          proposals.push({ proposalType: 'add', add: { keyPackage: m.keyPackage } });
+          added.push(a.deviceId);
+        }
+        if (!proposals.length) return null;
+        const result = await mls.createCommit({ state, cipherSuite: impl }, { extraProposals: proposals, ratchetTreeExtension: true });
+        await saveGroup(result.newState);
+        const epoch = Number(result.newState.groupContext.epoch);
+        return {
+          commit: b64(mls.encodeMlsMessage(result.commit)),
+          welcome: result.welcome ? b64(mls.encodeMlsMessage({ welcome: result.welcome, wireformat: 'mls_welcome', version: 'mls10' })) : null,
+          epoch, added, removed: proposals.length - added.length,
+        };
+      });
+    },
+
+    /** 3510dd: a member device's KeyPackage, kept for the node's next add (sealed like the rest). */
+    async setMemberKeyPackage(deviceId, keyPackage) { await put(`kp:${deviceId}`, { keyPackage }); },
+    async memberKeyPackage(deviceId) { return (await get(`kp:${deviceId}`))?.keyPackage ?? null; },
+    dropMemberKeyPackage(deviceId) { delRow.run(`kp:${deviceId}`); },
+
     /** The grant went (seen in the house state): the group state goes, keys only. */
     dropGroup() { delRow.run('group'); },
 

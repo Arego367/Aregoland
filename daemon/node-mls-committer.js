@@ -1,0 +1,192 @@
+// 3510dd — THE NODE COMMITS THE HOUSE'S MLS MEMBERSHIP (card 6.73).
+//
+// In a house on MLS only a member of the group can add a new device or take
+// one out — until here the device acting for the founder alone did it (the
+// app's `reconcileMlsMembership`, every 3 min). With no founder device online
+// a new member's devices waited outside the group and a removed one stayed in
+// it. Now the house's node, a leaf since 3510cq, does the same reconcile on its
+// own group state:
+//
+//  * SINGLE WRITER: the node commits only while no device of the founder's
+//    account is online — it asks the server before each reconcile
+//    (`node_founder_online_ask` → `node_founder_online`). An online founder
+//    device commits as before; the two never act at once except in the moment
+//    a founder device comes online while the node commits, which the members'
+//    resync (596b) carries — as it carries a founder device that comes back
+//    behind the node's commits. The node itself has no resync: it commits only
+//    when its epoch is not behind the newest commit the server relayed in the
+//    house's room (`mls_epoch` in the same answer).
+//  * The target set is the app's: every member device of the house state the
+//    node holds, verified device lists included (`resolveSpaceMemberDevices`),
+//    plus the house's nodes with an active grant (`withHouseNodes`); missing
+//    leaves are added, stale ones removed — removed only when every member's
+//    device list is in, a node's leaf always (`planMlsMembership`, plain-JS
+//    copies, names kept).
+//  * KeyPackages: a member device has no pair room with the node, so a device
+//    of the house that holds no group state hands the node one of its own
+//    KeyPackages over the Olm line (kind `mls_keypackage`,
+//    src/app/lib/node-mls.ts); the node takes it only when its credential
+//    names that very sender, keeps the newest per device (sealed in
+//    `node_mls`) and uses each once.
+//  * One commit (removes and adds), put into the house's `space-mls:` room by
+//    the server (`node_mls_broadcast`), and the Welcome to each added device
+//    over the node's Olm line (kind `mls_welcome_from_node`; the app takes it
+//    only from the house's node with an active grant).
+
+import * as mls from 'ts-mls';
+import { houseDevicesOf } from './node-member-line.js';
+
+export const RECONCILE_EVERY_MS = 3 * 60 * 1000;
+const ASK_WAIT_MS = 5000;
+const ENCODED_KP_MAX = 16 * 1024;
+
+const isNodeLeafId = (id) => /^node-[A-Za-z0-9_-]{8,64}$/.test(id);
+
+/** `resolveSpaceMemberDevices` (member-device-resolution.ts). */
+export function resolveSpaceMemberDevices(members) {
+  const devices = new Set();
+  const pending = [];
+  for (const m of members ?? []) {
+    const memberId = m?.deviceId;
+    if (typeof memberId !== 'string' || !memberId) continue;
+    devices.add(memberId);
+    const proof = m?.memberDevices;
+    if (!proof || !Array.isArray(proof.devices)) {
+      if (!pending.includes(memberId)) pending.push(memberId);
+      continue;
+    }
+    for (const d of proof.devices) {
+      const id = d?.deviceId;
+      if (typeof id === 'string' && id) devices.add(id);
+    }
+  }
+  return { devices: [...devices], pending, complete: pending.length === 0 };
+}
+
+/** `withHouseNodes`. */
+export function withHouseNodes(resolution, nodes) {
+  const extra = (nodes ?? []).filter((id) => isNodeLeafId(id) && !resolution.devices.includes(id));
+  return extra.length ? { ...resolution, devices: [...resolution.devices, ...extra] } : resolution;
+}
+
+/** `planMlsMembership`. */
+export function planMlsMembership({ myDeviceId, resolution, currentLeaves }) {
+  const soll = new Set(resolution.devices);
+  const ist = new Set(currentLeaves);
+  return {
+    missing: resolution.devices.filter((id) => id !== myDeviceId && !ist.has(id)),
+    stale: currentLeaves.filter((id) => id !== myDeviceId && !soll.has(id) && (resolution.complete || isNodeLeafId(id))),
+  };
+}
+
+/** The house's nodes with an active grant in the checked state (newest grant per node). */
+export function activeHouseNodes(state) {
+  const newest = new Map();
+  for (const g of state?.nodeGrants ?? []) {
+    if (!g || typeof g.node_id !== 'string' || g.founder_id !== state.founderId) continue;
+    const prev = newest.get(g.node_id);
+    if (!prev || g.issued_at > prev.issued_at) newest.set(g.node_id, g);
+  }
+  return [...newest.values()].filter((g) => g.active === true).map((g) => g.node_id);
+}
+
+/** Does this encoded KeyPackage name `deviceId` in its basic credential? */
+export function keyPackageNames(encoded, deviceId) {
+  try {
+    if (typeof encoded !== 'string' || !encoded || encoded.length > ENCODED_KP_MAX) return false;
+    const decoded = mls.decodeMlsMessage(new Uint8Array(Buffer.from(encoded, 'base64')), 0);
+    const m = Array.isArray(decoded) ? decoded[0] : decoded;
+    if (m?.wireformat !== 'mls_key_package') return false;
+    const cred = m.keyPackage.leafNode.credential;
+    return cred?.credentialType === 'basic' && !!cred.identity && new TextDecoder().decode(cred.identity) === deviceId;
+  } catch {
+    return false;
+  }
+}
+
+export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId, spaceId, send, now = () => Date.now(), log = () => {} }) {
+  const asks = new Map(); // ask id → resolve
+  let seq = 0;
+  let running = null;
+
+  /**
+   * Asks the server whether a founder device is online, and the newest commit
+   * epoch it relayed in the house's room. `{ online: true }` also when it does
+   * not answer (fail-closed: then the node does not commit).
+   */
+  function askServer() {
+    const id = `${now()}-${++seq}`;
+    const closed = { online: true, epoch: null };
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { asks.delete(id); resolve(closed); }, ASK_WAIT_MS);
+      timer.unref?.();
+      asks.set(id, (answer) => { clearTimeout(timer); asks.delete(id); resolve(answer); });
+      if (!send({ type: 'node_founder_online_ask', space_id: spaceId, ask_id: id })) { clearTimeout(timer); asks.delete(id); resolve(closed); }
+    });
+  }
+
+  async function reconcileOnce() {
+    if (!(await nodeMls.hasGroup())) return { committed: false, reason: 'no_group' };
+    const state = await houseState.current();
+    if (!state) return { committed: false, reason: 'no_house_state' };
+    const resolution = withHouseNodes(resolveSpaceMemberDevices(state.members), activeHouseNodes(state));
+    const { missing, stale } = planMlsMembership({ myDeviceId: nodeId, resolution, currentLeaves: await nodeMls.leafIds() });
+    const adds = [];
+    for (const id of missing) {
+      if (isNodeLeafId(id)) continue; // another node's KeyPackage comes from its bundle — the founder adds it
+      const keyPackage = await nodeMls.memberKeyPackage(id);
+      if (keyPackage && keyPackageNames(keyPackage, id)) adds.push({ deviceId: id, keyPackage });
+    }
+    if (!adds.length && !stale.length) return { committed: false, reason: 'consistent' };
+    const server = await askServer();
+    if (server.online) return { committed: false, reason: 'founder_online' };
+    // A node that missed commits while away must not commit on its old epoch.
+    const mine = await nodeMls.epoch();
+    if (Number.isFinite(server.epoch) && (mine === null || mine < server.epoch)) {
+      log(`[mls] Haus-Gruppe nicht abgeglichen: Epoche ${mine} hinter ${server.epoch} (Commits verpasst)`);
+      return { committed: false, reason: 'behind' };
+    }
+    const r = await nodeMls.commitMembership({ adds, removes: stale });
+    if (!r) return { committed: false, reason: 'nothing' };
+    send({
+      type: 'node_mls_broadcast', space_id: spaceId,
+      message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: r.commit, epoch: r.epoch, senderRegistrationId: 0, senderDeviceId: nodeId },
+    });
+    for (const a of adds) {
+      nodeMls.dropMemberKeyPackage(a.deviceId);
+      if (!r.welcome) continue;
+      await memberLine.sendTo(a.deviceId, { kind: 'mls_welcome_from_node', inner: { v: 1, spaceId, welcome: r.welcome, ownKeyPackage: a.keyPackage, epoch: r.epoch } });
+    }
+    log(`[mls] Haus-Gruppe abgeglichen: ${r.added} aufgenommen, ${r.removed} entfernt (Epoche ${r.epoch}, kein Gründer-Gerät da)`);
+    return { committed: true, added: r.added, removed: r.removed, epoch: r.epoch };
+  }
+
+  const committer = {
+    /** One reconcile at a time; a second call while one runs waits for it. */
+    reconcile() {
+      running ??= reconcileOnce().catch((err) => { log(`[mls] Abgleich fehlgeschlagen: ${err.message}`); return { committed: false, reason: 'error' }; })
+        .finally(() => { running = null; });
+      return running;
+    },
+
+    /** Olm kind `mls_keypackage` from a device of the house. Returns whether it was kept. */
+    async receiveKeyPackage({ sender, message }) {
+      const state = await houseState.current();
+      if (!state || message?.spaceId !== spaceId || !houseDevicesOf(state).has(sender)) return false;
+      if (!keyPackageNames(message.keyPackage, sender)) {
+        log(`[mls] KeyPackage von ${String(sender).slice(0, 8)}… verworfen: nennt ein anderes Gerät`);
+        return false;
+      }
+      await nodeMls.setMemberKeyPackage(sender, message.keyPackage);
+      void committer.reconcile();
+      return true;
+    },
+
+    /** The server's `node_founder_online`. */
+    onFounderOnline(frame) {
+      const done = asks.get(String(frame?.ask_id ?? ''));
+      if (done) done({ online: frame.online !== false, epoch: Number.isSafeInteger(frame.mls_epoch) ? frame.mls_epoch : null });
+    },
+  };
+  return committer;
+}

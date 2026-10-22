@@ -30,6 +30,9 @@
 //   3h. (3510eo) a request without a code reaches the node too (`invite:
 //      false`, with the copy sealed for it); its answer needs the admin who
 //      decided — a rejection too; the node list carries the node's grant
+//   3i. (3510dd) the node asks whether a founder device is online and learns
+//      the newest commit epoch the room relayed; its commit reaches a member's
+//      line in the room, the node as sender; one naming someone else does not
 //   4. DELETE: the node is told on its line and deletes every key (Olm,
 //      identity file, mark), the list shows no bundle any more, nothing is
 //      delivered, and the daemon does not log in again
@@ -250,12 +253,14 @@ try {
   const syncRequests = [];
   const joinAsks = [];
   const joinResults = [];
+  const founderAnswers = [];
   const handlers = createHandlers({ store, storage: null, log: () => {}, spaceId: HAUS, nodeOlm,
     olmKinds: { probe: async (x) => { angekommen.push(x); } },
     nodeMls: { handleBroadcast: async (f) => { mlsFrames.push(f); } },
     houseLists: { onResult: (m) => { aclResults.push(m); } },
     houseSync: { answer: async (m) => { syncRequests.push(m); } },
-    admission: { receive: async (m) => { joinAsks.push(m); }, onResult: async (m) => { joinResults.push(m); } } });
+    admission: { receive: async (m) => { joinAsks.push(m); }, onResult: async (m) => { joinResults.push(m); } },
+    mlsCommitter: { onFounderOnline: (m) => { founderAnswers.push(m); } } });
   let revoked = 0;
   let logins = 0;
   let founderAnchor = null;
@@ -452,6 +457,23 @@ try {
   back.ws.send(JSON.stringify({ type: 'space_node_revoked', node_id: K.node.id, room: `space-mls:${HAUS}` }));
   back.ws.send(JSON.stringify({ algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'QUZURVI=', epoch: 4, senderRegistrationId: 1, senderDeviceId: gruender.id, room: `space-mls:${HAUS}` }));
   expect(await until(() => mlsFrames.some((f) => f.msg === 'QUZURVI='), 3000), 'setup: the room\'s traffic reaches the node');
+  console.log('\n── 3i. the node as MLS committer (3510dd) ──');
+  const frage = async (id) => { wsClient.send({ type: 'node_founder_online_ask', space_id: HAUS, ask_id: id }); await until(() => founderAnswers.some((a) => a.ask_id === id), 3000); return founderAnswers.find((a) => a.ask_id === id); };
+  const a1 = await frage('q1');
+  expect(a1?.online === true, '3i a founder device online → the node hears so');
+  back.ws.send(JSON.stringify({ algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'Q09NTUlUMg==', epoch: 7, senderRegistrationId: 1, senderDeviceId: gruender.id, room: `space-mls:${HAUS}` }));
+  await until(() => mlsFrames.some((f) => f.msg === 'Q09NTUlUMg=='), 3000);
+  expect((await frage('q2'))?.mls_epoch === 7, '3i … with the newest commit epoch the room relayed');
+  const zuschauer = await mitgliedLeitung(mitglied);
+  zuschauer.ws.send(JSON.stringify({ type: 'join', roomId: `space-mls:${HAUS}` }));
+  await pause(300);
+  wsClient.send({ type: 'node_mls_broadcast', space_id: HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'Tk9ERUNPTU1JVA==', epoch: 8, senderRegistrationId: 0, senderDeviceId: K.node.id } });
+  expect(await until(() => zuschauer.frames.some((f) => f.msg === 'Tk9ERUNPTU1JVA==' && f.senderDeviceId === K.node.id && f.room === `space-mls:${HAUS}`), 3000),
+    '3i the node\'s commit reaches a member\'s line in the room, the node as sender');
+  expect((await frage('q3'))?.mls_epoch === 8, '3i … and counts as the room\'s newest epoch');
+  wsClient.send({ type: 'node_mls_broadcast', space_id: HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'RlJFTUQ=', epoch: 9, senderRegistrationId: 0, senderDeviceId: gruender.id } });
+  await pause(400);
+  expect(!zuschauer.frames.some((f) => f.msg === 'RlJFTUQ='), '3i a node commit naming someone else is not delivered');
   expect(revoked === 0 && joinResults.length === 0 && !joinAsks.some((m) => m.user_id === neu3.id),
     'a relayed `space_node_revoked`, `node_join_respond_result`, `node_join_request` never reach it');
 
