@@ -1039,10 +1039,11 @@ class DeviceSyncManager {
    * (`self === "listed"`). Fehlt es, handelt die Antwort nicht (mehr) von diesem
    * Gerät — dann bleibt die Peer-Liste stehen, wie sie ist.
    */
-  private async seedKnownDevices(): Promise<void> {
+  private async seedKnownDevices(opts?: { tick?: boolean }): Promise<void> {
     this.lastSeedAt = Date.now();
     try {
-      const { devices: linked, self: ownEntry } = await readOwnClusterDevices();
+      // 3536i: the heal tick may share a recent answer with the Nest transport's tick.
+      const { devices: linked, self: ownEntry } = await readOwnClusterDevices(undefined, opts);
       // 1131b (S6): Dieselbe Antwort ist die einzige Stelle, an der dieses Gerät
       // erfahren KANN, dass es nicht mehr in der Geräte-Liste des Kontos steht —
       // der Seed holt sie ohnehin regelmäßig. Hier nur verbuchen; ob daraus ein
@@ -1112,7 +1113,7 @@ class DeviceSyncManager {
     // token and a confirmed pairing still ask at once (`refreshOwnDevices`).
     const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
     if (Date.now() - this.lastSeedAt < (hidden ? RESEED_HIDDEN_MS : RESEED_MS)) return;
-    void this.seedKnownDevices();
+    void this.seedKnownDevices({ tick: true });
   }
 
   /**

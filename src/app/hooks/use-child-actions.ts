@@ -1487,12 +1487,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleGuardianAuditNote: ChildActionHandlers['handleGuardianAuditNote'] = async (msg) => {
     if (!identity) return;
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
-    const ok = await acceptGuardianAuditNote(msg ?? {}, resolveGuardianPublicKey);
-    if (!ok || localWriteRejections() !== rejectionsAtStart) return;
+    // 3536g: a refusal names its reason in the report — it was a console line only.
+    const ok = await acceptGuardianAuditNote(msg ?? {}, resolveGuardianPublicKey,
+      (reason) => logGuardianAnswerIn('guardian_audit_note', 'refused', reason));
+    if (!ok) return;
+    if (localWriteRejections() !== rejectionsAtStart) { logGuardianAnswerIn('guardian_audit_note', 'not_stored'); return; }
     const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
     const aktion = typeof msg?.aktion === 'string' ? msg.aktion : '';
     const ts = typeof msg?.timestamp === 'string' ? msg.timestamp : '';
     if (guardianId && aktion && ts) {
+      logGuardianAnswerIn('guardian_audit_note', 'acked');
       void sendGuardianDeliveryAck(identity, guardianId, auditNoteDeliveryKey(aktion, ts), msg.delivery_at);
     }
   };

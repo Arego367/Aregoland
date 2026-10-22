@@ -418,7 +418,7 @@ class NestByteTransport {
     this.seedTimer = setInterval(() => {
       const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
       if (hidden && Date.now() - this.lastSeedAt < SEED_HIDDEN_MS) return;
-      void this.seedPeers();
+      void this.seedPeers({ tick: true });
     }, 60_000);
     this.seedTimer.unref?.();
     // Halbe Empfänge, die seit 7 Tagen nicht weiterkamen, wegräumen (2916g).
@@ -458,13 +458,14 @@ class NestByteTransport {
     this.kickQueue();
   }
 
-  private async seedPeers(): Promise<void> {
+  private async seedPeers(opts?: { tick?: boolean }): Promise<void> {
     if (this.stopped || !this.mesh) return;
     this.lastSeedAt = Date.now();
     try {
       // Cluster-relativ (683a): nur Geräte des eigenen Profil-Clusters — ein
       // abgespaltenes Profil wählt nicht die Paar-Räume des Haupt-Clusters an.
-      const { devices, self: ownEntry } = await readOwnClusterDevices();
+      // 3536i: the 60-s tick may share a recent answer with the device sync's tick.
+      const { devices, self: ownEntry } = await readOwnClusterDevices(undefined, opts);
       // 1131a: Nur eine Antwort, in der das eigene Gerät steht, darf die Peer-Menge
       // setzen — `setPeers` baut weggefallene Leitungen ab. Ohne diesen Riegel riss
       // jeder Registry-Ausfall (leere Antwort im 60-s-Takt) alle Nest-Leitungen ab,

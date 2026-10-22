@@ -2238,7 +2238,7 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
  * the list is asked again on `SESSION_TOKEN_CHANGED_EVENT`. A 401 on the token
  * drops it: the server no longer knows it.
  */
-async function fetchOwnCluster(as?: OwnClusterReader): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
+async function fetchOwnCluster(as?: OwnClusterReader, maxAgeMs = 0): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   const eudi = getEudiHash();
   if (!eudi) return { linked: [], notLinked: false };
   const token = as ? as.sessionToken : getSessionToken();
@@ -2248,9 +2248,21 @@ async function fetchOwnCluster(as?: OwnClusterReader): Promise<{ linked: LinkedD
   // that ask while the same question is out share its answer — each with its
   // own copy of the list. Only while it is out: a later ask goes to the server.
   const key = `${as ? `as:${as.deviceId}` : 'own'}|${token}|${eudi}`;
+  // 3536i: a periodic tick may take a recent answer (see OWN_CLUSTER_TICK_REUSE_MS).
+  const recent = maxAgeMs > 0 ? ownClusterRecent.get(key) : undefined;
+  if (recent && Date.now() - recent.at < maxAgeMs) {
+    return { linked: recent.linked.map((d) => ({ ...d })), notLinked: false };
+  }
   let pending = ownClusterInFlight.get(key);
   if (!pending) {
-    pending = askOwnCluster(eudi, token, as).finally(() => ownClusterInFlight.delete(key));
+    pending = askOwnCluster(eudi, token, as)
+      .then((answer) => {
+        // Only a real list is kept; „not linked" and „no answer" are asked again.
+        if (answer.linked.length > 0 && !answer.notLinked) ownClusterRecent.set(key, { at: Date.now(), linked: answer.linked });
+        else ownClusterRecent.delete(key);
+        return answer;
+      })
+      .finally(() => ownClusterInFlight.delete(key));
     ownClusterInFlight.set(key, pending);
   }
   const { linked, notLinked } = await pending;
@@ -2258,6 +2270,17 @@ async function fetchOwnCluster(as?: OwnClusterReader): Promise<{ linked: LinkedD
 }
 
 const ownClusterInFlight = new Map<string, Promise<{ linked: LinkedDevice[]; notLinked: boolean }>>();
+/**
+ * 3536i: the last real list per reader, for the periodic ticks only. With the
+ * app in front, the device sync and the Nest transport each learnt the list on
+ * their own 60-s tick — two `/identity/list` a minute per device, half a minute
+ * apart, so the in-flight sharing above never met them (#112). A tick passes
+ * {@link OWN_CLUSTER_TICK_REUSE_MS} and takes the other's answer; every
+ * explicit ask (a new token, a confirmed pairing, the device screens) still
+ * goes to the server.
+ */
+const ownClusterRecent = new Map<string, { at: number; linked: LinkedDevice[] }>();
+export const OWN_CLUSTER_TICK_REUSE_MS = 55_000;
 
 async function askOwnCluster(eudi: string, token: string, as?: OwnClusterReader): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   try {
@@ -2449,9 +2472,10 @@ export interface OwnClusterReader {
   sessionToken: string | null;
 }
 
-export async function readOwnClusterDevices(as?: OwnClusterReader): Promise<OwnClusterSnapshot> {
+export async function readOwnClusterDevices(as?: OwnClusterReader, opts?: { tick?: boolean }): Promise<OwnClusterSnapshot> {
   if (as && !as.sessionToken) return { devices: [], self: 'unanswered' };
-  const { linked, notLinked } = await fetchOwnCluster(as);
+  // 3536i: a periodic tick may take an answer up to OWN_CLUSTER_TICK_REUSE_MS old.
+  const { linked, notLinked } = await fetchOwnCluster(as, opts?.tick ? OWN_CLUSTER_TICK_REUSE_MS : 0);
   const self = as ? as.deviceId : loadIdentity()?.deviceId;
   // 2941e: Der Server hat geantwortet, und zwar über UNS: wir stehen nicht unter
   // dem Anker. Das ist `missing` — die Liste dazu ist leer, und jeder Leser

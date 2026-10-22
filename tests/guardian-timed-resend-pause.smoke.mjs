@@ -13,6 +13,9 @@
 //   2  the child's pull (`flushGuardianDeliveries(childId)`) still sends, and
 //      it starts the count over: the timed driver resends again;
 //   3  a new package for the child starts the count over as well.
+//   4  3536g (#100, #107): a child device that pulls every minute gets the same
+//      unanswered package on a growing gap (1, 2, 4, 8 … ≤ 15 min), not every
+//      minute; a new package of that key goes out at the next pull.
 //
 // Runs as:  npx tsx tests/guardian-timed-resend-pause.smoke.mjs
 
@@ -37,7 +40,7 @@ globalThis.dispatchEvent = () => true;
 import assert from "node:assert/strict";
 
 const { setProbeEnabled, getProbeText, clearProbe } = await import("../src/app/lib/diagnostics.ts");
-const { enqueueGuardianDelivery, flushGuardianDeliveries, loadGuardianDeliveries } = await import("../src/app/lib/guardian-delivery-outbox.ts");
+const { enqueueGuardianDelivery, flushGuardianDeliveries, loadGuardianDeliveries, resetPullResendsForTests } = await import("../src/app/lib/guardian-delivery-outbox.ts");
 setProbeEnabled("guardian", true);
 
 /** How many packages the outbox handed out in `fn` — read off its own probe line. */
@@ -71,3 +74,23 @@ assert.equal(await handedOut(() => flushGuardianDeliveries()), 0, "silent again"
 assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
 assert.equal(await handedOut(() => flushGuardianDeliveries()), 1, "timed round after a new package");
 console.log("ok 3 — a new package starts the count over");
+
+// 4 — a pull every minute for an hour: the same package goes out on a growing gap.
+{
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  resetPullResendsForTests();
+  assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
+  let sent = 0;
+  for (let minute = 0; minute <= 60; minute++) {
+    sent += await handedOut(() => flushGuardianDeliveries(CHILD));
+    now += 60_000;
+  }
+  assert.ok(sent >= 6 && sent <= 9, `61 pulls in an hour sent the same package ${sent} times, not once a minute`);
+  assert.equal(await handedOut(() => flushGuardianDeliveries(CHILD)), 0, "inside the gap: held");
+  assert.equal(enqueueGuardianDelivery(CHILD, "calendar:space-1", revoke()), true);
+  assert.equal(await handedOut(() => flushGuardianDeliveries(CHILD)), 1, "a new package goes at once");
+  Date.now = realNow;
+  console.log(`ok 4 — minute pulls for an hour: ${sent} sends of one package`);
+}

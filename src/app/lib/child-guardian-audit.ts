@@ -280,6 +280,11 @@ function noteSignedData(childId: string, aktion: string, timestamp: string): str
   }
 }
 
+/** 3536g: why a guardian's audit note was refused (see {@link acceptGuardianAuditNote}). */
+export type AuditNoteRefusal =
+  | "other-child" | "incomplete" | "bad-time" | "unknown-action"
+  | "not-a-guardian" | "no-key" | "bad-signature";
+
 /**
  * Eine hereingekommene Verlaufs-Notiz prüfen und ablegen. Liefert `true`, wenn
  * sie angenommen wurde — der Aufrufer quittiert dann dem Verwalter, damit dessen
@@ -303,7 +308,18 @@ function noteSignedData(childId: string, aktion: string, timestamp: string): str
 export async function acceptGuardianAuditNote(
   payload: Record<string, unknown>,
   resolveKey: (guardianId: string, fallback: JsonWebKey | null) => Promise<JsonWebKey | null>,
+  /**
+   * 3536g: told why a note was refused — a closed set of words, no identifier.
+   * Before, every refusal was a console line only: a guardian resent the same
+   * notes every minute for hours (#100, #107) and no report said why the child
+   * never acknowledged them.
+   */
+  onRefused?: (reason: AuditNoteRefusal) => void,
 ): Promise<boolean> {
+  const refuse = (reason: AuditNoteRefusal): false => {
+    try { onRefused?.(reason); } catch { /* the refusal stands either way */ }
+    return false;
+  };
   const str = (k: string): string => (typeof payload[k] === "string" ? (payload[k] as string) : "");
   const me = loadIdentity()?.deviceId;
   if (!me) return false;
@@ -317,27 +333,27 @@ export async function acceptGuardianAuditNote(
 
   if (childId !== me) {
     console.warn("[1375h] Verlaufs-Notiz für ein anderes Konto verworfen");
-    return false;
+    return refuse("other-child");
   }
   if (!guardianId || !kategorie || !aktion || !timestamp || !signature) {
     console.warn("[1375h] Verlaufs-Notiz unvollständig verworfen");
-    return false;
+    return refuse("incomplete");
   }
   if (!Number.isFinite(new Date(timestamp).getTime())) {
     console.warn("[1375h] Verlaufs-Notiz mit unlesbarem Zeitpunkt verworfen");
-    return false;
+    return refuse("bad-time");
   }
   const data = noteSignedData(me, aktion, timestamp);
   if (data === null) {
     console.warn("[1375h] Verlaufs-Notiz mit einer Art ohne eigenen Zustellweg verworfen:", aktion);
-    return false;
+    return refuse("unknown-action");
   }
   // Riegel 2 — „ist oder war Verwalter". Beim Lösen durch den Verwalter ist er
   // in dem Moment, in dem die Notiz eintrifft, oft schon aus `getVerwalter()`
   // heraus (der `child_unlinked`-Push und die Notiz laufen unabhängig).
   if (!getVerwalter().includes(guardianId) && !wasEverVerwalter(guardianId)) {
     console.warn("[1375h] Verlaufs-Notiz von einem Fremden verworfen");
-    return false;
+    return refuse("not-a-guardian");
   }
   // Riegel 3 — der Schlüssel, gegen den geprüft wird, kommt aus der geteilten
   // Auflösung, nicht aus dem Paket.
@@ -353,17 +369,17 @@ export async function acceptGuardianAuditNote(
   }
   if (!jwk) {
     console.warn("[1375h] Verlaufs-Notiz: Verwalter-Schlüssel nicht auflösbar — verworfen");
-    return false;
+    return refuse("no-key");
   }
   // Riegel 4 — die Unterschrift der Handlung.
   try {
     if (!(await verifyAnyIdentitySignature(jwk, signature, data))) {
       console.warn("[1375h] Verlaufs-Notiz mit ungültiger Unterschrift verworfen");
-      return false;
+      return refuse("bad-signature");
     }
   } catch {
     console.warn("[1375h] Verlaufs-Notiz: Unterschrift nicht prüfbar — verworfen");
-    return false;
+    return refuse("bad-signature");
   }
 
   // Auch eine schon bekannte Notiz gilt als angenommen: der Verwalter soll seine

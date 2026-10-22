@@ -1,0 +1,11 @@
+--- a/src/app/auth/identity.ts
++++ b/src/app/auth/identity.ts
+@@ -2250,7 +2250,7 @@
+   const key = `${as ? `as:${as.deviceId}` : 'own'}|${token}|${eudi}`;
+   // 3536i: a periodic tick may take a recent answer (see OWN_CLUSTER_TICK_REUSE_MS).
+   const recent = maxAgeMs > 0 ? ownClusterRecent.get(key) : undefined;
+-  if (recent && Date.now() - recent.at < maxAgeMs) {
++  if (false && recent && Date.now() - recent.at < maxAgeMs) { // mutant 3536i: no tick reuse
+     return { linked: recent.linked.map((d) => ({ ...d })), notLinked: false };
+   }
+   let pending = ownClusterInFlight.get(key);

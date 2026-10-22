@@ -664,6 +664,43 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
 const TIMED_ROUNDS_WITHOUT_ANSWER = 6;
 const timedRoundsWithoutAnswer = new Map<string, number>();
 
+/**
+ * 3536g — A PULL RESENDS THE SAME PACKAGE ON A GROWING GAP. The pull bypasses
+ * the pause above on purpose: it means the child device is online right now.
+ * But a child device whose inbox line logs in again every minute (a phone a
+ * wake thaws for 45 s, then freezes) pulls every minute, and a package it never
+ * answers went out every minute for hours (#100, #107: the same profile and
+ * audit notes every 60 s). So the n-th pull resend of the SAME package (same
+ * child device, key and `createdAt`) without an answer waits
+ * {@link pullResendGapMs}: 1, 2, 4, 8 minutes, at most
+ * {@link PULL_RESEND_MAX_GAP_MS}. A new package of that key starts at once (its
+ * `createdAt` differs), an ack or refusal ends it, and a start of this app
+ * forgets the count (memory only) — the timed driver is untouched.
+ */
+export const PULL_RESEND_FIRST_GAP_MS = 60_000;
+export const PULL_RESEND_MAX_GAP_MS = 15 * 60_000;
+const pullResends = new Map<string, { n: number; at: number }>();
+
+/** 3536g: the gap after the n-th pull resend of one package (n ≥ 1). */
+export function pullResendGapMs(n: number): number {
+  return Math.min(PULL_RESEND_FIRST_GAP_MS * 2 ** Math.max(0, n - 1), PULL_RESEND_MAX_GAP_MS);
+}
+
+/** 3536g: may a pull send this package again now? Counts it when yes. */
+function takePullResend(item: GuardianDeliveryItem, now: number): boolean {
+  const id = `${item.childId}|${item.key}|${item.createdAt}`;
+  const last = pullResends.get(id);
+  if (last && now - last.at < pullResendGapMs(last.n)) return false;
+  pullResends.set(id, { n: (last?.n ?? 0) + 1, at: now });
+  if (pullResends.size > 256) pullResends.delete(pullResends.keys().next().value!);
+  return true;
+}
+
+/** 3536g: test seam — the pull count starts over (an app start does the same). */
+export function resetPullResendsForTests(): void {
+  pullResends.clear();
+}
+
 /** 3435b: the child device spoke (pull, ack) or got a new package — timed resends may go again. */
 function childAnswered(childId: string): void {
   timedRoundsWithoutAnswer.delete(childId);
@@ -722,6 +759,11 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
       // but a setting that is the end of this yes, and nothing else says so.
       logGuardianAnswerOut(deliveryKind(item.message), "stale_dropped");
       removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
+      continue;
+    }
+    // 3536g: a pull sends the same package again only on its growing gap.
+    if (forChildId && !takePullResend(item, Date.now())) {
+      logGuardianAnswerOut(deliveryKind(item.message), "pull_resend_held");
       continue;
     }
     // `resent` before the handing over, so the two lines read as what they are:
