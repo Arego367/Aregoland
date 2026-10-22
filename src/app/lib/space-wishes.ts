@@ -799,13 +799,28 @@ export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_
   if (!spaceId || !isNodeId(nodeId)) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
+  const payload = await openFromNode(frame.enc, hausIdentity(spaceId));
+  await takeNodeWishesPayload(space, nodeId, payload);
+}
+
+/**
+ * 3510cz: the same packet over the node's Olm line (`node-member-line.ts`,
+ * kind `space-wishes`) — the way a node that holds the house state writes.
+ * Taken by the same rule as the sealed path above.
+ */
+export async function applyNodeWishesMessage(msg: Record<string, unknown>, ctx: { spaceId: string; nodeId: string }): Promise<void> {
+  const space = loadSpaces().find((s) => s.id === ctx.spaceId);
+  if (!space || !isNodeId(ctx.nodeId)) return;
+  await takeNodeWishesPayload(space, ctx.nodeId, msg?.payload);
+}
+
+async function takeNodeWishesPayload(space: Space, nodeId: string, payload: unknown): Promise<void> {
   if (!activeWishNode(space, nodeId)) {
-    await answerSwitchedOffNode(space, nodeId, frame.enc);
+    await answerSwitchedOffNode(space, nodeId, payload);
     return;
   }
-  const payload = await openFromNode(frame.enc, hausIdentity(spaceId));
-  if (!isSpaceWishesMessage(payload)) return;
-  await applyIncomingSpaceWishes(payload, { spaceId, senderDeviceId: nodeId });
+  if (!isSpaceWishesMessage(payload) || payload.space_id !== space.id) return;
+  await applyIncomingSpaceWishes(payload, { spaceId: space.id, senderDeviceId: nodeId });
 }
 
 /**
@@ -814,11 +829,10 @@ export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_
  * device answers with the switched-off grant and nothing else, so the node
  * stops moderating. Nothing it sends is taken.
  */
-async function answerSwitchedOffNode(space: Space, nodeId: string, enc: unknown): Promise<void> {
+async function answerSwitchedOffNode(space: Space, nodeId: string, payload: unknown): Promise<void> {
   const g = wishNodeGrant(space.id, nodeId);
   if (!g || g.moderates || !g.writeProof || !space.founderId || g.byId !== space.founderId) return;
   if (wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "") !== space.founderId) return;
-  const payload = await openFromNode(enc, hausIdentity(space.id));
   if (!isSpaceWishesMessage(payload) || payload.op !== "request" || payload.space_id !== space.id) return;
   const snap: SpaceWishesSnapshotMessage = { kind: "space-wishes", op: "snapshot", space_id: space.id, records: { node: [g] }, ts: new Date().toISOString() };
   await postToNode(space.id, g, snap);

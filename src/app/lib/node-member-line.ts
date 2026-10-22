@@ -35,6 +35,12 @@ export type NodeMessageHandler = (msg: NodeMessage, ctx: { spaceId: string; node
 
 const handlers = new Map<string, NodeMessageHandler>();
 
+/** The kinds the app itself handles, loaded when one comes (no load-time import across the lib cycle). */
+const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
+  // 3510cz: the Wünsche of a node that holds the house state.
+  "space-wishes": async () => (await import("@/app/lib/space-wishes")).applyNodeWishesMessage,
+};
+
 /** Registers the handler of one kind (one per kind). */
 export function onNodeMessage(kind: string, handler: NodeMessageHandler): () => void {
   handlers.set(kind, handler);
@@ -74,7 +80,7 @@ export async function applyIncomingNodeOlm(frame: {
     return "not_opened";
   }
   if (!inner || typeof inner.kind !== "string" || inner.spaceId !== spaceId) return "wrong_house";
-  const handler = handlers.get(inner.kind);
+  const handler = handlers.get(inner.kind) ?? (Object.hasOwn(BUILT_IN, inner.kind) ? await BUILT_IN[inner.kind]() : undefined);
   if (!handler) return "no_handler";
   await handler(inner, { spaceId, nodeId, myDeviceId: me.deviceId });
   return "taken";

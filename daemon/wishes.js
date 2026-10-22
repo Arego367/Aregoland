@@ -119,6 +119,33 @@ function validRoster(members) {
   return out;
 }
 
+/**
+ * 3510cz: the member list from the house state the node holds (house-state.js,
+ * every record checked) — the app's `wishNodeRoster` / `mayModerateWishes`:
+ * the founder, and members whose role carries „Wünsche moderieren" in the
+ * verified matrix (not from a delegate-signed grant: a founder-only right).
+ * Devices are the member's own and the ones its verified device list names;
+ * packets to them go over the node's Olm line (3510cy), so no seal key.
+ */
+export function wishRosterFromHouse(state) {
+  if (!state?.founderId || !Array.isArray(state.members)) return null;
+  const modRoles = new Set((state.customRoles ?? [])
+    .filter((cr) => cr && typeof cr.name === 'string' && cr.permissions?.moderateWishes === true).map((cr) => cr.name));
+  const out = [];
+  for (const m of state.members.slice(0, ROSTER_MAX_MEMBERS)) {
+    if (!m || !str(m.deviceId, ID_MAX)) continue;
+    const roles = Array.isArray(m.roles) ? m.roles : [];
+    const founder = m.deviceId === state.founderId || roles.includes('founder');
+    const moderator = founder || (!m.roleGrant?.issuer_id
+      && roles.some((r) => r !== 'admin' && r !== 'founder' && r !== 'guest' && modRoles.has(r)));
+    const ids = [m.deviceId, ...((m.memberDevices?.devices ?? []).map((d) => d?.deviceId))]
+      .filter((id, i, all) => str(id, ID_MAX) && all.indexOf(id) === i).slice(0, ROSTER_MAX_DEVICES);
+    out.push({ member_id: m.deviceId, name: String(m.displayName || m.alId || '').slice(0, 200), founder, moderator,
+      devices: ids.map((device_id) => ({ device_id, key_jwk: null })) });
+  }
+  return out;
+}
+
 function chunkBySize(items, budget) {
   const out = [];
   let cur = [];
@@ -142,7 +169,10 @@ function chunkBySize(items, budget) {
  * @param {CryptoKey} o.signKey          the node key as ECDSA signing key
  * @param {(frame: object) => boolean} o.send  a frame over the node line
  */
-export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send, log = () => {}, now = () => Date.now() }) {
+export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send, memberLine = null, log = () => {}, now = () => Date.now() }) {
+  // 3510cz: the list from the node's house state, once it holds one; until
+  // then the founder's push (`op: 'roster'`).
+  let houseRoster = null;
   db.exec(`
     CREATE TABLE IF NOT EXISTS wish_records (
       kind        TEXT NOT NULL,
@@ -166,7 +196,11 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
 
   function read(kind) { return allKind.all(kind).map((r) => JSON.parse(r.json)); }
   function find(kind, id) { const r = getRec.get(kind, id); return r ? JSON.parse(r.json) : null; }
-  function roster() { const r = getRoster.get(spaceId); return r ? JSON.parse(r.json) : []; }
+  function roster() {
+    if (houseRoster) return houseRoster;
+    const r = getRoster.get(spaceId);
+    return r ? JSON.parse(r.json) : [];
+  }
   function memberOfDevice(deviceId) { return roster().find((m) => m.member_id === deviceId || m.devices.some((d) => d.device_id === deviceId)) ?? null; }
 
   /** Newest wins; a write-once kind stays; bounded per kind. True if stored. */
@@ -196,6 +230,11 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
   }
 
   function sealAndSend(device, payload) {
+    // 3510cz: from the house state, over the node's Olm line to the device.
+    if (houseRoster && memberLine) {
+      return memberLine.sendTo(device.device_id, { kind: 'space-wishes', payload }).then((r) => r.sent, () => false);
+    }
+    if (!device.key_jwk) return Promise.resolve(false);
     return sealFor(device.device_id, device.key_jwk, payload)
       .then((enc) => send({ type: 'node_wishes_send', target_user_id: device.device_id, space_id: spaceId, enc }))
       .catch((err) => { log(`[wishes] seal to ${device.device_id.slice(0, 12)} failed: ${err.message}`); return false; });
@@ -225,7 +264,8 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
     if (!payload || payload.kind !== 'space-wishes' || payload.space_id !== spaceId) return;
     switch (payload.op) {
       case 'roster': {
-        if (!fromFounder) return;
+        // 3510cz: the house state the node holds is the list now.
+        if (!fromFounder || houseRoster) return;
         const members = validRoster(payload.members);
         if (!members) return;
         putRoster.run(spaceId, JSON.stringify(members), new Date(now()).toISOString());
@@ -283,11 +323,21 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
 
     requestFromFounder,
 
+    /** 3510cz: a house state the node took (house-state.js) — the member list follows it. */
+    setHouseState(state) {
+      const next = wishRosterFromHouse(state);
+      if (!next) return false;
+      const before = JSON.stringify(houseRoster);
+      houseRoster = next;
+      if (JSON.stringify(next) !== before) log(`[wishes] member list from the house state: ${next.length} members, ${next.filter((m) => m.moderator).length} moderating`);
+      return true;
+    },
+
     status() {
       const r = getRoster.get(spaceId);
       const counts = Object.fromEntries(WISH_KINDS.map((k) => [k, countKind.get(k).n]));
       const g = grant();
-      return { nodeId, spaceId, moderating: !!g, label: g?.label ?? null, rosterAt: r?.received_at ?? null, members: roster().length, counts };
+      return { nodeId, spaceId, moderating: !!g, label: g?.label ?? null, rosterAt: r?.received_at ?? null, rosterFrom: houseRoster ? 'house' : 'founder', members: roster().length, counts };
     },
 
     /** Everything the node holds, and the names of the founder's list. */

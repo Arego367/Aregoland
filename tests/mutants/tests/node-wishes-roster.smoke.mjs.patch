@@ -1,0 +1,11 @@
+--- a/daemon/wishes.js
++++ b/daemon/wishes.js
+@@ -136,7 +136,7 @@
+     if (!m || !str(m.deviceId, ID_MAX)) continue;
+     const roles = Array.isArray(m.roles) ? m.roles : [];
+     const founder = m.deviceId === state.founderId || roles.includes('founder');
+-    const moderator = founder || (!m.roleGrant?.issuer_id
++    const moderator = founder || (true
+       && roles.some((r) => r !== 'admin' && r !== 'founder' && r !== 'guest' && modRoles.has(r)));
+     const ids = [m.deviceId, ...((m.memberDevices?.devices ?? []).map((d) => d?.deviceId))]
+       .filter((id, i, all) => str(id, ID_MAX) && all.indexOf(id) === i).slice(0, ROSTER_MAX_DEVICES);

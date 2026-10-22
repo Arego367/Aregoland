@@ -124,8 +124,12 @@ async function main() {
     privateKeyJwk: identity.privateKeyJwk,
     signKey: await importPrivateKey(identity.privateKeyJwk),
     send: (frame) => wsClientRef?.send(frame) ?? false,
+    // 3510cz: once the node holds the house state, its Wünsche go over its
+    // Olm line to members (memberLine is made further down).
+    memberLine: { sendTo: (target, message) => memberLineRef?.sendTo(target, message) ?? Promise.resolve({ sent: false, reason: 'no_line' }) },
     log,
   }) : null;
+  let memberLineRef = null;
   const wishesSocket = wishes ? await startWishesSocket({ dataDir: cfg.dataDir, wishes, log }) : null;
 
   // 3400t: the house's public page — house-wide nodes only, like the Wünsche
@@ -173,6 +177,7 @@ async function main() {
         onTaken: async (state) => {
           const own = (state.nodeGrants ?? []).find((g) => g.node_id === pairing.node_id);
           if (own && !own.active) nodeMls.dropGroup();
+          wishes?.setHouseState(state);
           await welcomes?.retry();
         },
       })
@@ -186,6 +191,12 @@ async function main() {
   const memberLine = nodeOlm
     ? createMemberLine({ nodeOlm, houseState, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
     : null;
+  memberLineRef = memberLine;
+  // 3510cz: the Wünsche list from the house state the node already holds.
+  if (wishes && houseState) {
+    const held = await houseState.current();
+    if (held) wishes.setHouseState(held);
+  }
 
   const handlers = createHandlers({
     store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm,
