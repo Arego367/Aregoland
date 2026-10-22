@@ -19,9 +19,9 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-A-{n}
-# the keyboard covers „Speichern" (3576k, as 3495al): put it away first
-back
-sleep 1
+# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
+# plain back closed the whole form (3576n)
+keyboard-away
 tap Speichern|Save
 gone Speichern|Save 10
 tap Neue Aufgabe|New task
@@ -29,9 +29,9 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-B-{n}
-# the keyboard covers „Speichern" (3576k, as 3495al): put it away first
-back
-sleep 1
+# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
+# plain back closed the whole form (3576n)
+keyboard-away
 tap Speichern|Save
 gone Speichern|Save 10
 tap Neue Aufgabe|New task
@@ -39,9 +39,9 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-C-{n}
-# the keyboard covers „Speichern" (3576k, as 3495al): put it away first
-back
-sleep 1
+# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
+# plain back closed the whole form (3576n)
+keyboard-away
 tap Speichern|Save
 gone Speichern|Save 10
 shot three
@@ -51,9 +51,9 @@ tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-Neu-{n}
-# the keyboard covers „Speichern" (3576k, as 3495al): put it away first
-back
-sleep 1
+# the keyboard covers „Speichern" (3576k): put it away — only if it shows, a
+# plain back closed the whole form (3576n)
+keyboard-away
 tap Speichern|Save
 gone Speichern|Save 10
 wait~ Pruef-Neu-{n}

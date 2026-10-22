@@ -51,6 +51,7 @@
 #                          (`wait~` / `gone~`: any text containing it, e.g. a message bubble)
 #   type <text>            adb input text (ASCII; spaces allowed)
 #   back | home | key <code> | sleep <s>
+#   keyboard-away          BACK only if the keyboard shows (never closes the sheet)
 #   scroll up|down [n]     n swipes; `up` = towards the page's top (DPAD keys only
 #                          move the focus in a WebView, they do not scroll it)
 #   shot <name>            screenshot into the result (<name>-<serial>.png)
@@ -769,6 +770,15 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'type' { Need-Dev; Adb shell input text ($rest -replace ' ', '%s') | Out-Null; Start-Sleep -Milliseconds 600 }
 		'back' { Need-Dev; Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 1 }
+		'keyboard-away' {
+			# BACK only while the keyboard shows: a plain `back` with no keyboard
+			# up closes the sheet beneath it, draft and all (3576n).
+			Need-Dev
+			if ((Adb shell dumpsys input_method) -match 'mInputShown=true') {
+				Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 1
+				Say '  keyboard put away'
+			} else { Say '  no keyboard shown - nothing to do' }
+		}
 		'home' { Need-Dev; Adb shell input keyevent 3 | Out-Null; Start-Sleep -Seconds 1 }
 		'key' { Need-Dev; Adb shell input keyevent $rest | Out-Null; Start-Sleep -Milliseconds 600 }
 		'scroll' {
