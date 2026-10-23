@@ -1,0 +1,10 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -7480,7 +7480,6 @@
+       const check = () => {
+         if (c.channel !== ch || ch.readyState !== 'open' || ch.bufferedAmount < 16_000) { resolve(true); return; }
+         if (ch.bufferedAmount < low) { low = ch.bufferedAmount; movedAt = Date.now(); }
+-        if (Date.now() - movedAt >= SEND_DRAIN_STALL_MS) { resolve(false); return; }
+         setTimeout(check, 10);
+       };
+       check();

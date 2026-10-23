@@ -824,6 +824,17 @@ const FILE_DELIVERY_ACK_TIMEOUT_MS = 30_000;
 // Gegenseite eine Fassung ohne Wiederaufnahme hat —, fängt die Übertragung wie
 // bisher bei Stück 0 an. Kurz gehalten: es kostet einmal Hin und Zurück.
 const FILE_RESUME_TIMEOUT_MS = 5_000;
+/**
+ * 3522ay: how long a send waits for a full send buffer to drain at all. The
+ * wait had no end: a channel that stays „open" but stops taking bytes (a dead
+ * path not yet noticed, a receiver that stopped reading) held the send for
+ * good — on the test devices a 6 MB picture stood at „Angehalten bei 3,7 MB"
+ * ten minutes later, and nothing ever sent it again. After this long without
+ * the buffer going down the channel is closed: its own close path builds the
+ * line anew (`scheduleRenegotiate`), and a queued file is sent again from
+ * where the receiver stands (`file_resume`).
+ */
+export const SEND_DRAIN_STALL_MS = 30_000;
 
 // 1816 (Card 0.69): So lange wartet die Nachfrage vor dem Nachsenden auf einer
 // frischen Leitung darauf, dass die Gegenseite sich vorstellt. Danach wird
@@ -3904,15 +3915,7 @@ export class P2PManager {
         await pass.bytes(chunkEncrypted.length);
         c.channel.send(chunkEncrypted);
         // Kurz warten damit DataChannel-Buffer nicht überläuft
-        if (c.channel.bufferedAmount > 64_000) {
-          await new Promise<void>((resolve) => {
-            const check = () => {
-              if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve();
-              else setTimeout(check, 10);
-            };
-            check();
-          });
-        }
+        await this.awaitSendDrain(c);
       }
     } finally {
       pass.done();
@@ -4306,15 +4309,7 @@ export class P2PManager {
           const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'moment_chunk');
           await pass.bytes(chunkEncrypted.length);
           c.channel.send(chunkEncrypted);
-          if (c.channel.bufferedAmount > 64_000) {
-            await new Promise<void>((resolve) => {
-              const check = () => {
-                if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve(); // 2912w: a closed channel ends the wait
-                else setTimeout(check, 10);
-              };
-              check();
-            });
-          }
+          await this.awaitSendDrain(c);
         }
       } finally {
         pass.done();
@@ -4552,12 +4547,7 @@ export class P2PManager {
           const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'attachment_chunk');
           await pass.bytes(chunkEncrypted.length);
           c.channel.send(chunkEncrypted);
-          if (c.channel.bufferedAmount > 64_000) {
-            await new Promise<void>((resolve) => {
-              const check = () => { if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve(); else setTimeout(check, 10); };
-              check();
-            });
-          }
+          await this.awaitSendDrain(c);
         }
       } finally {
         pass.done();
@@ -5213,15 +5203,7 @@ export class P2PManager {
         const encrypted = await this.encryptForConn(c, payload, 'profile_share');
         c.channel.send(encrypted);
         // Sendepuffer nicht überlaufen lassen (gleiche Drosselung wie sendFile).
-        if (c.channel.bufferedAmount > 64_000) {
-          await new Promise<void>((resolve) => {
-            const check = () => {
-              if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve();
-              else setTimeout(check, 10);
-            };
-            check();
-          });
-        }
+        await this.awaitSendDrain(c);
       }
       return true;
     } catch { return false; }
@@ -7480,6 +7462,33 @@ export class P2PManager {
         }
       } catch { /* Entschlüsselungsfehler → verwerfen */ }
     };
+  }
+
+  /**
+   * Waits until the channel's send buffer is low again (above 64 kB it takes
+   * no more, below 16 kB it goes on) — the one wait of every chunked send.
+   * A channel that closes or is replaced ends the wait (2912w); the next send
+   * finds it closed. One that stays open but does not drain for
+   * {@link SEND_DRAIN_STALL_MS} is closed here and the send fails (3522ay).
+   */
+  private async awaitSendDrain(c: Conn): Promise<void> {
+    const ch = c.channel;
+    if (!ch || ch.bufferedAmount <= 64_000) return;
+    const drained = await new Promise<boolean>((resolve) => {
+      let low = ch.bufferedAmount;
+      let movedAt = Date.now();
+      const check = () => {
+        if (c.channel !== ch || ch.readyState !== 'open' || ch.bufferedAmount < 16_000) { resolve(true); return; }
+        if (ch.bufferedAmount < low) { low = ch.bufferedAmount; movedAt = Date.now(); }
+        if (Date.now() - movedAt >= SEND_DRAIN_STALL_MS) { resolve(false); return; }
+        setTimeout(check, 10);
+      };
+      check();
+    });
+    if (drained) return;
+    logDiag('connection', 'send stalled, line closed', `room=${diagShortId(c.roomId)} buffered=${ch.bufferedAmount}`);
+    ch.close();
+    throw new Error('channel_stalled');
   }
 
   /** RTCPeerConnection + DataChannel aufräumen, WS bleibt offen */

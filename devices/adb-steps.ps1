@@ -413,11 +413,14 @@ function Find-Scrolled([string]$want, [bool]$contains) {
 # than the screen. Slow drags towards the page's top (no fling); how far the
 # page really moved is read from labels that stand once in both dumps with the
 # same height (a label cut at the header or the composer changes its height and
-# is left out), their median shift; without one, the drag's own length.
+# is left out) and moved (the header and composer stand still, 3522ax), their
+# median shift; without one, the drag's own length if the labels in view
+# changed, else the page is at its top.
 # Every visible hit is kept as a stretch of the page (page-y = screen-y -
-# moved-so-far); stretches of one name that overlap are one message - a node
-# cut at the screen's edge is a part of its whole stretch, and a file row
-# that names itself twice (chip and name line) overlaps itself. 3522an: the
+# moved-so-far); stretches of one name that overlap or stand within 60 px are
+# one message - a node cut at the screen's edge is a part of its whole
+# stretch, and a file row names itself twice, in its chip and in the caption
+# line right under it (3522ax). 3522an: the
 # first form counted only nodes wholly inside a middle band, and the PDF row at
 # the chat's end (under that band, next to the composer) never counted.
 function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
@@ -439,10 +442,16 @@ function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 				$l = & $label $n
 				if ($l -eq '|' -or $cn[$l] -ne 1 -or $cp[$l] -ne 1) { continue }
 				$o = $prev | Where-Object { (& $label $_) -eq $l } | Select-Object -First 1
-				if ([Math]::Abs(($n.bottom - $n.top) - ($o.bottom - $o.top)) -le 2) { $deltas += ($n.top - $o.top) }
+				# 3522ax: only labels that moved - the chat header and the composer stand
+				# still, and their 0 won the median: 'the page did not move' after one drag
+				if ([Math]::Abs(($n.bottom - $n.top) - ($o.bottom - $o.top)) -le 2 -and ($n.top - $o.top) -ne 0) { $deltas += ($n.top - $o.top) }
 			}
-			$d = $to - $from
+			# Nothing moved that was seen twice: the top - unless the screen holds other
+			# labels than before (the page moved, every label in view was cut at an
+			# edge); then the drag's own length.
+			$d = 0
 			if ($deltas.Count -gt 0) { $sorted = @($deltas | Sort-Object); $d = $sorted[[int][Math]::Floor($sorted.Count / 2)] }
+			elseif ((@($cn.Keys | Sort-Object) -join "`n") -ne (@($cp.Keys | Sort-Object) -join "`n")) { $d = $to - $from }
 			# Say would put its line into what this function returns (3522an: an empty name in the list)
 			if ($d -lt 10) { Say "  the page did not move any more (its top)" | Write-Host; break }
 			$moved += $d
@@ -452,7 +461,10 @@ function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
 				if (-not ("$($n.text)" -like "*$nm*" -or "$($n.desc)" -like "*$nm*")) { continue }
 				$t = $n.top - $moved; $b = $n.bottom - $moved
 				$same = $null
-				foreach ($h in $hits) { if ($h.name -eq $nm -and $t -le $h.bottom -and $b -ge $h.top) { $same = $h; break } }
+				# One message: overlapping, or within 60 px - a file row names itself in its
+				# chip and in the caption line right under it (3522ax: kz99d counted twice);
+				# two bubbles stand further apart (time line, padding, margin)
+				foreach ($h in $hits) { if ($h.name -eq $nm -and $t -le ($h.bottom + 60) -and $b -ge ($h.top - 60)) { $same = $h; break } }
 				if ($same) { $same.top = [Math]::Min($same.top, $t); $same.bottom = [Math]::Max($same.bottom, $b) }
 				else { $hits.Add([pscustomobject]@{ name = $nm; top = $t; bottom = $b }) }
 			}
@@ -1246,6 +1258,37 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				Adb shell cmd statusbar collapse | Out-Null
 				Fail "the tap on '$($n.title)' did not open the app (the shade stayed open, 3 tries)"
 			}
+			# 3522ay: a tap on the notice itself takes it away (auto-cancel). Still
+			# standing = the tap went to the group of the app's notices, which
+			# opens the app WITHOUT the notice's target - the page never hears of
+			# a tap (P98 24.10: no 'notification-clicked' in the log, the chat
+			# never opened). Then the notice itself, now with the app in front.
+			for ($again = 1; $again -le 2; $again++) {
+				Start-Sleep -Seconds 2
+				$still = @(Msg-Notices | Where-Object { $_.id -eq $n.id -and $_.t -eq $n.t })
+				if ($still.Count -eq 0) { break }
+				Say "  the notice '$($n.title)' still stands - the tap opened the app without it (a group of notices); tapping the notice itself ($again)"
+				Adb shell cmd statusbar expand-notifications | Out-Null
+				Start-Sleep -Seconds 2
+				$node = $null
+				if ($n.text) { $node = Find-Node $n.text $true $true }
+				if (-not $node) { $node = Find-Node $n.title $false $true }
+				if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' stands but is not in the opened shade" }
+				Adb shell input tap $node.x $node.y | Out-Null
+				Start-Sleep -Seconds 3
+				# a group opens on the first tap: tap the unfolded notice once more
+				if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*NotificationShade') {
+					$node = $null
+					if ($n.text) { $node = Find-Node $n.text $true $true }
+					if (-not $node) { $node = Find-Node $n.title $false $true }
+					if ($node) { Adb shell input tap $node.x $node.y | Out-Null; Start-Sleep -Seconds 3 }
+				}
+			}
+			if (@(Msg-Notices | Where-Object { $_.id -eq $n.id -and $_.t -eq $n.t }).Count -gt 0) {
+				Adb shell cmd statusbar collapse | Out-Null
+				Fail "the notice '$($n.title)' was never tapped itself - it still stands after three taps"
+			}
+			Say "  tapped the notice '$($n.title)' itself (it is gone from the shade)"
 		}
 		'net' {
 			Need-Dev
