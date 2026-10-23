@@ -189,6 +189,7 @@ import {
 } from "@/app/lib/calendar-proposals";
 import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
 import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
+import { calendarShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -1585,6 +1586,13 @@ export default function CalendarScreen({
       : subscriptions.filter((s) => s.guardianApproved || visibleSpaceIds.includes(s.spaceId))),
     [subscriptions, visibleSpaceIds],
   );
+  // 3634: what lies here and what of it the view hides — counts only (day probe).
+  useEffect(() => {
+    logShownOnce("calendar shown", calendarShownText({
+      events, inMyCalendar, spaceEvents, layers: shownLayers,
+      subscriptions: shownSubscriptions, subscribedEvents, invitations,
+    }));
+  }, [events, spaceEvents, shownLayers, shownSubscriptions, subscribedEvents, invitations]);
   useEffect(() => {
     const sync = () => {
       const meta = loadSpacesMeta();

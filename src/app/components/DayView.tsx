@@ -23,6 +23,7 @@ import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import { appLocale, clockStamp } from "@/app/lib/clock-format";
 import { loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
+import { dayTasksShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
@@ -914,6 +915,10 @@ export default function DayView({
   );
 
   const todayIsoStr = toIsoDate(new Date());
+  // 3634: what the task store holds and what a day leaves out — counts only (day probe).
+  useEffect(() => {
+    logShownOnce("day tasks shown", dayTasksShownText({ tasks, lists: taskLists.length, today: todayIsoStr }));
+  }, [tasks, taskLists, todayIsoStr]);
   const isToday = day === todayIsoStr;
   // 2076 (0.1.68): what I withdrew and is not over there yet stays at its place
   // as a Nachklang — the cancelled appointment at its day, the withdrawn task
