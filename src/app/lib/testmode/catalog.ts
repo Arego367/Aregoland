@@ -1303,9 +1303,16 @@ async function registerNodeCode(key: { jwk: JsonWebKey; deviceId: string }, toke
     const bytes = crypto.getRandomValues(new Uint8Array(6));
     const code = Array.from(bytes, (b) => NODE_CODE_ALPHABET[b % NODE_CODE_ALPHABET.length]).join('');
     const sealed = await encryptStringWithCode(code, JSON.stringify({ kind: 'house-node', node_kind: 'main', name: 'Testlauf', token }));
-    const res = await fetch(apiUrl('/code'), {
+    // 3632: a short network gap („Load failed" on the Mac) is no finding about
+    // pairing — the same code is sent again after a pause; had the first one
+    // arrived after all, the 409 draws a fresh one.
+    const res = await askUntilAnswered(() => fetch(apiUrl('/code'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, payload, sealed }), signal,
-    });
+    }).catch((e: unknown) => {
+      if (signal.aborted || !(e instanceof TypeError)) throw e;
+      return null;
+    }), [1500, 4000]);
+    if (!res) throw new Error('/code: no answer (network)');
     if (res.status === 409) continue;
     if (!res.ok) throw new Error(`/code HTTP ${res.status}`);
     return code;
