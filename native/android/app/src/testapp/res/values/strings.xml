@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3653d: the test app's name on the home screen (card 0.130); the rest of the texts are main's. -->
+<resources>
+    <string name="app_name">Aregoland Test (Kotlin)</string>
+</resources>

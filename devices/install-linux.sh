@@ -3,26 +3,38 @@
 # The VM downloads it itself from the run's pre-release:
 #
 #   kz-build-fetch --jobs                       (a small folder: devices/ only)
-#   kz-device linux start <folder> install-linux <run>
+#   kz-device linux start <folder> install-linux <run> [test]
 #
 # Without <run>, the AppImage in the sent folder's artifacts/ is taken.
 # An AppImage needs no install and no sudo: it goes to
 # ~/Applications/aregoland-check.AppImage (the one before it is replaced) and
 # is started there by whoever tests. Built without updater signatures.
+# 3653d: with `test` the TEST APP's AppImage (the seat build's kind
+# linux-test, aregoland-test-linux-*) goes to ~/Applications/aregoland-test.AppImage,
+# beside the real app.
 set -u
+want=store
+[ "${2:-}" = test ] && want=test
 if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
 	api="https://forgejo.aregoland.de/api/v1/repos/Aregoland/aregoland/releases/tags/seat-build-$1"
-	url=$(curl -fsS "$api" | python3 -c 'import json,sys
+	url=$(curl -fsS "$api" | WANT=$want python3 -c 'import json,os,sys
+test = os.environ["WANT"] == "test"
 for a in json.load(sys.stdin).get("assets", []):
-    if a["name"].endswith(".AppImage"): print(a["browser_download_url"]); break') \
+    if a["name"].endswith(".AppImage") and a["name"].startswith("aregoland-test-") == test: print(a["browser_download_url"]); break') \
 		|| { echo "no pre-release seat-build-$1 — older than 7 days, or its publish job failed"; exit 2; }
-	[ -n "$url" ] || { echo "seat-build-$1 has no AppImage"; exit 2; }
+	[ -n "$url" ] || { echo "seat-build-$1 has no $want AppImage"; exit 2; }
 	mkdir -p "$KZ_SRC/artifacts"
 	echo "downloading $url"
 	curl -fsSL -o "$KZ_SRC/artifacts/$(basename "$url")" "$url" || { echo "download failed"; exit 1; }
 fi
-f=$(ls "$KZ_SRC"/artifacts/*.AppImage 2>/dev/null | head -n 1)
-[ -n "$f" ] || { echo "no AppImage: give the run number, or send a folder with artifacts/*.AppImage"; exit 2; }
+if [ "$want" = test ]; then
+	f=$(ls "$KZ_SRC"/artifacts/aregoland-test-*.AppImage 2>/dev/null | head -n 1)
+	target=$HOME/Applications/aregoland-test.AppImage
+else
+	f=$(ls "$KZ_SRC"/artifacts/*.AppImage 2>/dev/null | grep -v '/aregoland-test-' | head -n 1)
+	target=$HOME/Applications/aregoland-check.AppImage
+fi
+[ -n "$f" ] || { echo "no $want AppImage: give the run number, or send a folder with artifacts/*.AppImage"; exit 2; }
 mkdir -p "$HOME/Applications"
-install -m 755 "$f" "$HOME/Applications/aregoland-check.AppImage" || exit 1
-echo "installed $(basename "$f") as $HOME/Applications/aregoland-check.AppImage ($(sha256sum "$HOME/Applications/aregoland-check.AppImage" | cut -d' ' -f1))"
+install -m 755 "$f" "$target" || exit 1
+echo "installed $(basename "$f") as $target ($(sha256sum "$target" | cut -d' ' -f1))"

@@ -1,10 +1,11 @@
 #!/bin/bash
-# The two Apple test devices into the test world for good (cover sheet 3461ec):
-# the Mac and the iPhone get the Debug apps of this folder, each is started
-# once with the page driver's `testworld-<role>` (DebugDriver.swift) — the
-# live page switches the world itself, dev's page makes the test account and
-# takes the role — and then each is started again the plain way, so it runs
-# its test run as any later start will (the world word and the role stay).
+# The two Apple test devices into the test world for good (cover sheet 3461ec,
+# 3653d): the Mac and the iPhone get the TEST APP of this folder (scheme
+# AregolandTest, eu.aregoland.app.test — its page is dev's; the real app
+# eu.aregoland.app stays as it is), each is started once with the page
+# driver's `testworld-<role>` (DebugDriver.swift) — dev's page makes the test
+# account and takes the role — and then each is started again the plain way,
+# so it runs its test run as any later start will (the role stays).
 #   apple-testworld                    Mac → grosseltern, iPhone → elternteil
 #   apple-testworld <mac> <iphone>     other roles (kind, elternteil, freund, grosseltern, kind2)
 #   apple-testworld level [<mac> <iphone>]   the standing accounts to their role's
@@ -22,13 +23,14 @@ set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 udid=$(iphone_id)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; exit 2; }
-mac_app=$HOME/Applications/Aregoland.app
+mac_app=$HOME/Applications/AregolandTest.app
+bundle=eu.aregoland.app.test
 
 plain_start() {
-	pkill -x Aregoland 2>/dev/null || true
+	pkill -x AregolandTest 2>/dev/null || true
 	# right after the kill LaunchServices still holds the old process (error -600)
 	for _ in 1 2 3 4 5; do sleep 3; open -a "$mac_app" 2>/dev/null && break; done
-	xcrun devicectl device process launch --terminate-existing --device "$udid" eu.aregoland.app 2>&1 | tail -1
+	xcrun devicectl device process launch --terminate-existing --device "$udid" "$bundle" 2>&1 | tail -1
 	sleep 30
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-testworld.png" 2>&1 | tail -1 || true
 }
@@ -47,17 +49,18 @@ for r in "$mac_role" "$phone_role"; do
 	case "$r" in kind|elternteil|freund|grosseltern|kind2) ;; *) echo "error: unknown role $r"; exit 2 ;; esac
 done
 [ "$mac_role" != "$phone_role" ] || { echo "error: one role per device"; exit 2; }
-debug_builds "$udid"
+debug_builds "$udid" AregolandTest
+node "$KZ_SRC/scripts/check-store-shell.mjs" "$DERIVED/mac/Build/Products/Debug/AregolandTest.app" --test
 # the Mac app out of DerivedData, so a later build does not replace it under the running test device
 mkdir -p "$HOME/Applications"
 rm -rf "$mac_app"
-ditto "$DERIVED/mac/Build/Products/Debug/Aregoland.app" "$mac_app"
+ditto "$DERIVED/mac/Build/Products/Debug/AregolandTest.app" "$mac_app"
 
 work=$(mktemp -d)
 mac_log=$work/mac.log phone_log=$work/phone.log
-pkill -x Aregoland 2>/dev/null || true
+pkill -x AregolandTest 2>/dev/null || true
 open -n -a "$mac_app" --stdout "$mac_log" --stderr "$mac_log" --args -KZDrive "$drive-$mac_role"
-xcrun devicectl device process launch --console --terminate-existing --device "$udid" eu.aregoland.app -- \
+xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$bundle" -- \
 	-KZDrive "$drive-$phone_role" >"$phone_log" 2>&1 &
 phone=$!
 for _ in $(seq 1 600); do

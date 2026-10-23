@@ -206,12 +206,11 @@ enum DebugDriver {
         Step(what: "camera and microphone", op: ["media": true, "timeout": 86_400_000]),
     ]
 
-    /// 3461ec: a test device into the test world for good — no `-KZFresh`, so
-    /// the shell's world word, the dev page's own storage and the role stay for
-    /// every later start. The live page asks for the switch itself (`set_world`,
-    /// without the own-data copy: a test device brings none), dev's page makes
-    /// its account (AL-T-…), and the role pick takes `role`; done when the test
-    /// run says it runs. Only for a device that is not in the test world yet.
+    /// 3461ec/3653d: a test device's role, in the test app (target
+    /// `AregolandTest`, whose page is dev's) — no `-KZFresh`, so the dev page's
+    /// own storage and the role stay for every later start. Dev's page makes its
+    /// account (AL-T-…), and the role pick takes `role`; done when the test run
+    /// says it runs. Only for a test app that holds no role yet.
     static let testRoles = ["kind", "elternteil", "freund", "grosseltern", "kind2"]
     /// The names the role pick shows (de.json testmode.role.names).
     private static let roleNames = ["kind": "Kind", "elternteil": "Elternteil", "freund": "Freund",
@@ -228,9 +227,6 @@ enum DebugDriver {
             Step(what: what, op: op.merging(["optional": true, "timeout": 30000]) { given, _ in given })
         }
         return [
-            // `fire`: the page goes away under the call, so its answer never comes back
-            Step(what: "into the test world", op: ["invoke": "set_world", "args": ["world": "test"], "fire": true,
-                                                   "settle": 8000]),
             once("dev's page", ["text": "Wähle deine Sprache", "timeout": 90000]),
             Step(what: "shell answer on dev's page", op: ["local": "aregoland_testwelt_fehler", "as": "shellError"]),
             once("language: Weiter", ["text": "Weiter", "exact": true, "click": true]),

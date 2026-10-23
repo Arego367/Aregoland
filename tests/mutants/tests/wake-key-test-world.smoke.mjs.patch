@@ -1,11 +1,5 @@
 --- a/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt
 +++ b/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt
-@@ -707,7 +707,7 @@
-     fun getPushWakeKey(invoke: Invoke) {
-         // 3489ga: `test` (set by the Rust side from the asking page's world) picks the test world's own key.
-         val args = invoke.parseArgs(PushWakeKeyArgs::class.java)
--        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext, args.test)))
-+        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext) /* mutant 3489ga: the real key whatever the world */))
-     }
- 
-     /** Ruhezeit-Fenster (JSON-Array) in app-private SharedPreferences spiegeln. */
+@@ -735,1 +735,1 @@
+-        PushTokenStore.forgetTestWorldKey(ctx)
++        /* mutant 3653d: the old second key stays */

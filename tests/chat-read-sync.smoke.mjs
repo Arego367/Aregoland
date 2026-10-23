@@ -156,13 +156,13 @@ ok(/kind !== 'sync' && kind !== 'seen'/.test(read("src/app/lib/delivery-wake.ts"
 const D = "desktop/tauri-plugin-aregolandnative/";
 ok(read(D + "build.rs").includes('"clear_read_wakeup"'), "7 build.rs");
 ok(read(D + "permissions/default.toml").includes('"allow-clear-read-wakeup"'), "7 permissions");
-ok(read("desktop/src-tauri/capabilities/test-world-android.json").includes('"aregolandnative:allow-clear-read-wakeup"'), "7 test-world capability");
+ok(read("desktop/src-tauri/test-app/android.json").includes('"aregolandnative:default"'), "7 the test app's page gets every plugin command (3653d)");
 ok(read(D + "src/lib.rs").includes("commands::clear_read_wakeup"), "7 lib.rs");
 ok(/fn clear_read_wakeup<R: Runtime>/.test(read(D + "src/commands.rs")), "7 commands.rs");
 ok(read(D + "src/mobile.rs").includes('"clearReadWakeup"'), "7 mobile.rs");
 ok(/fn clear_read_wakeup\(&self, _target: Option<String>\)/.test(read(D + "src/desktop.rs")), "7 desktop.rs");
 ok(/fun clearReadWakeup\(invoke: Invoke\)/.test(read(D + "android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt")), "7 plugin");
-ok(read("native/android/app/src/main/java/eu/aregoland/shell/core/ShellWorld.kt").includes('"clear_read_wakeup"'), "7 Kotlin shell command list");
+ok(/native\.dispatch\(cmd\.removePrefix\(PLUGIN_PREFIX\), c\)/.test(read("native/android/app/src/main/java/eu/aregoland/shell/Commands.kt")), "7 Kotlin shell: no command list in front of the dispatcher (3653d)");
 ok(/"clear_read_wakeup" -> \{[^}]*WakeupNotifier\.clearRead\(ctx/.test(read("native/android/app/src/main/java/eu/aregoland/shell/NativeCommands.kt")), "7 Kotlin shell dispatcher");
 
 console.log(`chat-read-sync.smoke: ${pass} ok, ${fail} fail`);

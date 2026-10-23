@@ -39,6 +39,10 @@ xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	"${tests[@]}" test 2>&1 | grep -v '^\s*$' | tail -600
 rc=${PIPESTATUS[0]}
 set -e
+# 3653d: the real app's build carries nothing of the test app (card 0.130).
+if [ -d "$DERIVED/mac/Build/Products/Debug/Aregoland.app" ]; then
+	node "$KZ_SRC/scripts/check-store-shell.mjs" "$DERIVED/mac/Build/Products/Debug/Aregoland.app" || rc=1
+fi
 # 3435ag: what the app itself said about its start (DebugStage, NSLog) — a UI
 # test's app writes its stdout nowhere this job can read — and any crash
 # report of this run.

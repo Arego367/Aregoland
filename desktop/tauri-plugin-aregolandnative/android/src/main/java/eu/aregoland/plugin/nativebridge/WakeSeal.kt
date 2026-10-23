@@ -26,9 +26,6 @@ import javax.crypto.spec.SecretKeySpec
  * leaves no kind: the wake-up still wakes, it just shows no typed line.
  */
 object WakeSeal {
-    /** 3495bz: the field [open] names the opening key's world in; never handed on. */
-    const val WORLD_FIELD = "_world"
-
     private const val TAG = "AregoWakeSeal"
     private const val AAD = "aregoland-wake-v1"
 
@@ -38,24 +35,14 @@ object WakeSeal {
         out.remove("s")
         // A sealed wake-up never also carries the clear fields; ignore any that came along.
         out.remove("kind"); out.remove("quiet"); out.remove("test")
-        // 3489ga: the real key first, then the test world's (dev's wake-ups);
-        // GCM's tag makes the wrong key fail, never open to something else.
-        val real = PushTokenStore.wakeKey(ctx)
-        val keys = listOfNotNull(real, PushTokenStore.testWakeKey(ctx))
-        var openedBy: String? = null
-        val inner = keys.firstNotNullOfOrNull { key ->
-            try { openWith(key, sealed)?.also { openedBy = key } } catch (t: Throwable) { null }
-        } ?: run {
+        // GCM's tag makes a wrong key fail, never open to something else.
+        val inner = try { openWith(PushTokenStore.wakeKey(ctx), sealed) } catch (t: Throwable) { null } ?: run {
             Log.w(TAG, "sealed wake-up did not open")
             return out
         }
         inner.optString("k").takeIf { it.isNotEmpty() }?.let { out["kind"] = it }
         if (inner.optInt("q", 0) == 1) out["quiet"] = "1"
         if (inner.optInt("t", 0) == 1) out["test"] = "1"
-        // 3495bz: which world sent it — a wake-up of the test world's account
-        // reaches this same FCM service while the shell shows the real world.
-        // Read (and removed) by AregolandFcmService for its log line only.
-        out[WORLD_FIELD] = if (openedBy == real) "real" else "test"
         return out
     }
 

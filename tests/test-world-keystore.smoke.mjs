@@ -1,10 +1,10 @@
 // Check run: the test world uses the hardware Keystore as live does, where
 // the shell keeps its keys apart (3461eq, 2952mh/2952mm; Aras 2952ml).
 //
-// A shell that keeps the test world's keys in their own namespace says
-// `keystoreWorldScoped: true` (Kotlin shell: ShellWorld.keyAlias, checked by
-// ShellWorldCheck; Tauri app: key_world.rs, its Rust tests) — there dev's page
-// takes the Keystore. An older shell says only `hardwareKeystore: true` and
+// A shell whose Keystore holds one world's keys only says
+// `keystoreWorldScoped: true` — since 3653d every current shell: the test
+// world is an app of its own (its own package, so its own Keystore) — there
+// dev's page takes the Keystore. An older shell says only `hardwareKeystore: true` and
 // does not grant dev's page the Keystore commands (a test account made with it
 // failed, „Dein Konto konnte nicht angelegt werden" on the Galaxy A17): there
 // a dev host takes the software key.

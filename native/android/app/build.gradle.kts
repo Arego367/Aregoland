@@ -81,6 +81,24 @@ android {
         buildConfigField("String", "CONTENT_SECURITY_POLICY", "\"$escaped\"")
     }
 
+    // 3653d (card 0.130): one source, two apps. `store` is the real app — its
+    // page the embedded bundle, nothing of the test world in it; `testapp` is
+    // the test app beside it (its own package, so its own data, Keystore and
+    // push token), whose page is https://dev.aregoland.eu. What differs lives
+    // only in src/<flavor>/…/AppVariant.kt; the store-shell check
+    // (scripts/check-store-shell.mjs) holds the store APK free of the test one's.
+    // „testapp", not „test": a flavor may not start with „test" (unit tests).
+    flavorDimensions += "app"
+    productFlavors {
+        create("store") {
+            dimension = "app"
+        }
+        create("testapp") {
+            dimension = "app"
+            applicationIdSuffix = ".test"
+        }
+    }
+
     sourceSets["main"].assets.srcDir(webBundle)
     sourceSets["main"].res.srcDir(generatedRes)
 
@@ -114,11 +132,11 @@ val checkRunClasspath: Configuration by configurations.creating
 val checkNativeHttpGuard by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "NativeHttp redirect and target guard against the real NativeHttp."
-    dependsOn("compileDebugUnitTestKotlin")
+    dependsOn("compileStoreDebugUnitTestKotlin")
     mainClass.set("eu.aregoland.shell.core.NativeHttpGuardCheck")
     classpath = files(
-        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
-        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/storeDebugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/storeDebug"),
         checkRunClasspath,
     )
 }
@@ -128,30 +146,17 @@ val checkNativeHttpGuard by tasks.registering(JavaExec::class) {
 val checkMediaPickerChoice by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "File chooser picker choice against the real MediaPickerChoice."
-    dependsOn("compileDebugUnitTestKotlin")
+    dependsOn("compileStoreDebugUnitTestKotlin")
     mainClass.set("eu.aregoland.shell.core.MediaPickerChoiceCheck")
     classpath = files(
-        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
-        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
-        checkRunClasspath,
-    )
-}
-
-// 3461w: the test world never reaches what the real world keeps (ShellWorld).
-val checkShellWorld by tasks.registering(JavaExec::class) {
-    group = "verification"
-    description = "Test world store folder, plugin commands and page origin against the real ShellWorld."
-    dependsOn("compileDebugUnitTestKotlin")
-    mainClass.set("eu.aregoland.shell.core.ShellWorldCheck")
-    classpath = files(
-        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
-        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/storeDebugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/storeDebug"),
         checkRunClasspath,
     )
 }
 
 dependencies {
-    // Only for checkNativeHttpGuard, checkMediaPickerChoice and checkShellWorld above — kotlin-stdlib is in the tree anyway
+    // Only for checkNativeHttpGuard and checkMediaPickerChoice above — kotlin-stdlib is in the tree anyway
     // (the Kotlin plugin brings it); this fetches it as a plain file list.
     checkRunClasspath(kotlin("stdlib"))
     implementation(project(":plugin-core"))

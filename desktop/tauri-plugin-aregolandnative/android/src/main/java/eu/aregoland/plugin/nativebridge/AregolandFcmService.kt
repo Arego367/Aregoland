@@ -67,10 +67,7 @@ class AregolandFcmService : FirebaseMessagingService() {
 
         // 3407: kind, quiet and test arrive sealed (`s`) — opened here once, so
         // everything below and the WebView read them as before.
-        val opened = WakeSeal.open(applicationContext, remoteMessage.data)
-        // 3495bz: real or test world — logged, never handed to the WebView.
-        val world = opened[WakeSeal.WORLD_FIELD] ?: "clear"
-        val data = opened - WakeSeal.WORLD_FIELD
+        val data = WakeSeal.open(applicationContext, remoteMessage.data)
         // 3407t: key NAMES only, never values — shows on a device whether the
         // wake-up came sealed (`s`, no `kind`) and whether it opened.
         Log.d(
@@ -78,11 +75,10 @@ class AregolandFcmService : FirebaseMessagingService() {
             "onMessageReceived: keys=${remoteMessage.data.keys.sorted().joinToString(",")} " +
                 "sealed=${remoteMessage.data.containsKey("s")} opened=${data.containsKey("kind")}",
         )
-        // 3495bz: one info line per wake-up — which kind from which world. A
-        // „Neue Datei" the real world never sent shows here as world=test.
-        // 3495cr: and which app — on a test phone the Play Store app and the
-        // Kotlin shell can hold the same identity, each with its own token.
-        Log.i(TAG, "wake kind=${data["kind"] ?: data["_t"] ?: "?"} world=$world pkg=$packageName tagged=${data.containsKey("ct")}")
+        // 3495bz: one info line per wake-up — which kind. 3495cr: and which app —
+        // on a test phone the store app, the test app and the Kotlin shell each
+        // have their own token (3653d: the test world is an app of its own).
+        Log.i(TAG, "wake kind=${data["kind"] ?: data["_t"] ?: "?"} pkg=$packageName tagged=${data.containsKey("ct")}")
         val payload = JSONObject().apply {
             data.forEach { (k, v) -> put(k, v) }
         }

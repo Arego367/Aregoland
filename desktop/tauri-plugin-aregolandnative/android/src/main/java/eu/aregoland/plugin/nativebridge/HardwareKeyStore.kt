@@ -78,6 +78,19 @@ object HardwareKeyStore {
         }
     }
 
+    /** 3653d: removes every key whose alias starts with [prefix] (never empty). The number removed. */
+    fun deleteWithPrefix(prefix: String): Int {
+        if (prefix.isEmpty()) return 0
+        return try {
+            val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            val gone = ks.aliases().toList().filter { it.startsWith(prefix) }
+            gone.forEach { ks.deleteEntry(it) }
+            gone.size
+        } catch (t: Throwable) {
+            Log.w(TAG, "deleteWithPrefix failed", t); 0
+        }
+    }
+
     /**
      * Legt einen neuen ECDSA-P-256-Schlüssel an (StrongBox bevorzugt, TEE-Fallback).
      * Wirft bei Fehler — der Aufrufer (Plugin) übersetzt das in invoke.reject.

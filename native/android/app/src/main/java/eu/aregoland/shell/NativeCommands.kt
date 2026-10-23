@@ -244,28 +244,13 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     // ── The closed list ──────────────────────────────────────────────────────
 
-    /** 3461w: the page asked for the other world (Commands `set_world`). */
-    fun switchWorld(to: eu.aregoland.shell.core.ShellWorld) = activity.switchWorld(to)
-
-    /**
-     * 3461z: the own-data copy into the TEST world's file store (never the real
-     * one's), where the test world's page takes it once (`testwelt/kopie.json`).
-     */
-    fun layTestCopy(copy: String) {
-        val bytes = copy.toByteArray(Charsets.UTF_8)
-        if (bytes.size > TEST_COPY_MAX_BYTES) throw eu.aregoland.shell.core.CommandError("copy_too_large")
-        val dir = java.io.File(ctx.dataDir, eu.aregoland.shell.core.ShellWorld.TEST.storeDir(eu.aregoland.shell.core.AppStore.DIR_NAME))
-        eu.aregoland.shell.core.AppStore(dir).write(TEST_COPY_KEY, bytes, false)
-    }
-
     fun dispatch(name: String, call: Call) {
         when (name) {
             "shell_info" -> call.resolve(shellInfo())
             "open_play_store" -> { openPlayStore(); call.resolve() }
             "get_fcm_token" -> call.resolve(fcmToken())
             // 3407: the install's wake key — the server seals the wake-up kind under it.
-            // 3489ga: the test world gets its own, never the real one.
-            "get_push_wake_key" -> call.resolve(PushTokenStore.wakeKey(ctx, activity.world == eu.aregoland.shell.core.ShellWorld.TEST))
+            "get_push_wake_key" -> call.resolve(PushTokenStore.wakeKey(ctx))
             "set_quiet_hours" -> { QuietHoursStore.save(ctx, call.str("windowsJson")); call.resolve() }
             // 3495cd: the muted chats — AregolandFcmService posts nothing for a wake-up naming only them.
             "set_muted_chats" -> { MutedChatsStore.save(ctx, call.str("mutedJson")); call.resolve() }
@@ -289,12 +274,10 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "notification_permission_state" -> call.resolve(JSONObject().put("state", notificationPermissionState()))
             "open_notification_settings" -> { openNotificationSettings(); call.resolve() }
 
-            // 2952mh: the alias goes through the world's namespace (ShellWorld.keyAlias) —
-            // the test page reaches only test keys, never the real account's.
-            "has_hardware_key" -> call.resolve(HardwareKeyStore.has(keyAlias(call.str("alias"))))
+            "has_hardware_key" -> call.resolve(HardwareKeyStore.has(call.str("alias")))
             "generate_hardware_key" -> {
                 val result = try {
-                    HardwareKeyStore.generate(keyAlias(call.str("alias")), call.str("attestationChallengeB64"))
+                    HardwareKeyStore.generate(call.str("alias"), call.str("attestationChallengeB64"))
                 } catch (e: CommandError) {
                     throw e
                 } catch (t: Throwable) {
@@ -311,7 +294,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             }
             "sign_with_hardware_key" -> {
                 val sig = try {
-                    HardwareKeyStore.sign(keyAlias(call.str("alias")), call.str("dataB64"))
+                    HardwareKeyStore.sign(call.str("alias"), call.str("dataB64"))
                 } catch (e: CommandError) {
                     throw e
                 } catch (t: Throwable) {
@@ -320,7 +303,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 }
                 call.resolve(JSONObject().put("signatureBase64", sig))
             }
-            "delete_hardware_key" -> call.resolve(HardwareKeyStore.delete(keyAlias(call.str("alias"))))
+            "delete_hardware_key" -> call.resolve(HardwareKeyStore.delete(call.str("alias")))
             // 2949be: the native IndexedDB mirror, sealed with an AndroidKeyStore key.
             "mirror_seal" -> {
                 val out = try {
@@ -507,9 +490,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             .put("versionCode", versionCode)
             .put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             .put("fcmAvailable", true)
-            // 2952mh: both worlds have the Keystore; the test world in its own alias
-            // namespace (ShellWorld.keyAlias), which it says — a page on dev uses the
-            // Keystore only on a shell that scopes it.
+            // 2952mh/3653d: this install's Keystore holds one world's keys only —
+            // the test app is an install of its own — so a page on dev uses it too.
             .put("hardwareKeystore", true)
             .put("keystoreWorldScoped", true)
             .put("rootDetected", rooted)
@@ -517,8 +499,6 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             .put("playIntegrityAvailable", false)
     }
 
-    /** 2952mh: the page's alias in this start's world's Keystore namespace. */
-    private fun keyAlias(alias: String): String = activity.world.keyAlias(alias)
 
     /**
      * The store entry. The test shell has none of its own; like the plugin it
@@ -1120,9 +1100,6 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         private const val TAG = "AregoShellNative"
         /** 3547: whether the notification dialog was ever shown (notificationPermissionState). */
         private const val NOTIF_ASK_PREFS = "aregoland_notif_ask"
-        /** 3461z: where the own-data copy lies in the test world's store (the page's SHELL_COPY_KEY). */
-        const val TEST_COPY_KEY = "testwelt/kopie.json"
-        const val TEST_COPY_MAX_BYTES = 8 * 1024 * 1024
         const val LOCATION_TIMEOUT_MS = 12_000L
         const val GEOCODE_TIMEOUT_MS = 8_000L
         /** The plugin's thaw window after a silent wake-up. */

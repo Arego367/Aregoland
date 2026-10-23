@@ -113,11 +113,6 @@ class RemindersArgs {
 }
 
 @InvokeArg
-class PushWakeKeyArgs {
-    var test: Boolean = false
-}
-
-@InvokeArg
 class AliasArgs {
     var alias: String? = null
 }
@@ -724,9 +719,23 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun getPushWakeKey(invoke: Invoke) {
-        // 3489ga: `test` (set by the Rust side from the asking page's world) picks the test world's own key.
-        val args = invoke.parseArgs(PushWakeKeyArgs::class.java)
-        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext, args.test)))
+        invoke.resolve(JSObject().put("key", PushTokenStore.wakeKey(activity.applicationContext)))
+    }
+
+    /**
+     * 3653d: what the switch „Testumgebung" left in this install goes — the
+     * test world's second wake key, its Keystore keys (`testwelt-…`, 2952mm)
+     * and dev's page storage in this WebView. Called by the store app's Rust
+     * side once per start (never by the test app, whose page IS dev's); each
+     * part is a no-op once it is gone.
+     */
+    @Command
+    fun forgetTestWorld(invoke: Invoke) {
+        val ctx = activity.applicationContext
+        PushTokenStore.forgetTestWorldKey(ctx)
+        HardwareKeyStore.deleteWithPrefix(TEST_WORLD_KEY_PREFIX)
+        try { android.webkit.WebStorage.getInstance().deleteOrigin(TEST_WORLD_ORIGIN) } catch (t: Throwable) { Log.w(TAG, "deleteOrigin failed", t) }
+        invoke.resolve()
     }
 
     /** Ruhezeit-Fenster (JSON-Array) in app-private SharedPreferences spiegeln. */
@@ -2508,6 +2517,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     companion object {
         private const val TAG = "AregoNativePlugin"
+        /** 3653d: the Keystore prefix and the page origin the switch's test world used (forgetTestWorld). */
+        private const val TEST_WORLD_KEY_PREFIX = "testwelt-"
+        private const val TEST_WORLD_ORIGIN = "https://dev.aregoland.eu"
         /** 3547: whether the notification dialog was ever shown (notificationPermissionState). */
         private const val NOTIF_ASK_PREFS = "aregoland_notif_ask"
 

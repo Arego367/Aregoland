@@ -59,7 +59,7 @@ ok(/fn withdraw_wakeup<R: Runtime>/.test(read(D + "src/commands.rs")), "4 comman
 ok(read(D + "src/mobile.rs").includes('"withdrawWakeup"'), "4 mobile.rs");
 ok(/fn withdraw_wakeup\(&self, _kind: String\)/.test(read(D + "src/desktop.rs")), "4 desktop.rs");
 ok(/fun withdrawWakeup\(invoke: Invoke\)/.test(read(D + "android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt")), "4 plugin");
-ok(read("native/android/app/src/main/java/eu/aregoland/shell/core/ShellWorld.kt").includes('"withdraw_wakeup"'), "4 Kotlin shell command list");
+ok(/native\.dispatch\(cmd\.removePrefix\(PLUGIN_PREFIX\), c\)/.test(read("native/android/app/src/main/java/eu/aregoland/shell/Commands.kt")), "4 Kotlin shell: no command list in front of the dispatcher (3653d)");
 ok(/"withdraw_wakeup" -> \{[^}]*WakeupNotifier\.withdraw\(ctx, call\.optStr\("kind"\)\)/.test(read("native/android/app/src/main/java/eu/aregoland/shell/NativeCommands.kt")), "4 Kotlin shell dispatcher");
 
 console.log(`wake-withdraw-muted.smoke: ${pass} ok, ${fail} fail`);

@@ -30,7 +30,6 @@ import eu.aregoland.plugin.nativebridge.CallDiagStore
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.MediaPickerChoice
 import eu.aregoland.shell.core.NativeHttp
-import eu.aregoland.shell.core.ShellWorld
 import java.io.File
 
 /**
@@ -46,9 +45,6 @@ import java.io.File
 class MainActivity : Activity() {
 
     var shellWebView: WebView? = null
-        private set
-    /** 3461w: the world this start runs in — fixed for the activity's life. */
-    var world: ShellWorld = ShellWorld.LIVE
         private set
     private var bridge: IpcBridge? = null
     private var native: NativeCommands? = null
@@ -79,7 +75,8 @@ class MainActivity : Activity() {
             return
         }
 
-        world = WorldPrefs.read(this)
+        // 3653d: the store app clears what the switch once left (AppVariant).
+        AppVariant.onStart(applicationContext)
         val hub = ShellEvents()
         val nativeCommands = NativeCommands(this, hub)
         if (!nativeCommands.admitDevice()) {
@@ -87,9 +84,8 @@ class MainActivity : Activity() {
             return
         }
         val regal = RegalStream(hub)
-        // 3461w: the test world's file store is a folder of its own.
-        val store = AppStore(File(applicationContext.dataDir, world.storeDir(AppStore.DIR_NAME)))
-        val ipc = IpcBridge(Commands(store, NativeHttp(), hub, regal, nativeCommands, world), hub, world)
+        val store = AppStore(File(applicationContext.dataDir, AppStore.DIR_NAME))
+        val ipc = IpcBridge(Commands(store, NativeHttp(), hub, regal, nativeCommands), hub)
         val bundle = BundleAssets(assets, BuildConfig.CONTENT_SECURITY_POLICY)
 
         val view = WebView(this)
@@ -105,6 +101,8 @@ class MainActivity : Activity() {
         }
         view.webViewClient = ShellClient(bundle, regal, hub, nativeCommands)
         view.webChromeClient = ShellChrome()
+        // 3653d: the test app's view can be read over the cable, its screen stays on.
+        AppVariant.onWebViewMade(this, view)
 
         ipc.install(view, resources.openRawResource(R.raw.ipc_shim).bufferedReader().use { it.readText() })
 
@@ -123,10 +121,8 @@ class MainActivity : Activity() {
         BootCover.show(this, frame, view)
 
         nativeCommands.start(intent)
-        // A saved page of the other world is never restored into this one (3461w).
-        val sameWorld = savedInstanceState?.getString(STATE_WORLD) == world.wire
-        if (savedInstanceState == null || !sameWorld || view.restoreState(savedInstanceState) == null) {
-            view.loadUrl(if (world == ShellWorld.TEST) ShellWorld.TEST_START_URL else BundleAssets.START_URL)
+        if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
+            view.loadUrl(AppVariant.START_URL)
         }
         // POST_NOTIFICATIONS is not asked here (3412): the page asks through
         // `request_notification_permission` when a notification feature is used.
@@ -151,7 +147,6 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         shellWebView?.saveState(outState)
-        outState.putString(STATE_WORLD, world.wire)
     }
 
     /**
@@ -190,23 +185,8 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /**
-     * 3461w: into the other world. The word is written first, then the activity
-     * starts anew — fresh, without the saved page, so the new world's page is
-     * the first thing loaded and the bridge opens to its origin alone.
-     */
-    fun switchWorld(to: ShellWorld) {
-        WorldPrefs.save(applicationContext, to)
-        runOnUiThread {
-            finish()
-            startActivity(Intent(this, MainActivity::class.java))
-        }
-    }
-
-    /** Is (scheme, host, port) the page of this start's world? */
-    fun isOwnPage(scheme: String?, host: String?, port: Int): Boolean =
-        if (world == ShellWorld.TEST) ShellWorld.isTestOrigin(scheme, host, port)
-        else scheme == BundleAssets.SCHEME && host == BundleAssets.HOST && port == -1
+    /** Is (scheme, host, port) this app's page — the bundle, or dev's in the test app (3653d)? */
+    fun isOwnPage(scheme: String?, host: String?, port: Int): Boolean = AppVariant.isPageOrigin(scheme, host, port)
 
     // ── Run-time permissions ─────────────────────────────────────────────────
 
@@ -264,8 +244,8 @@ class MainActivity : Activity() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
             if (url.scheme == BundleAssets.SCHEME && url.port == -1) {
-                // The embedded bundle belongs to the real world; the test world's page comes from dev.
-                if (url.host == BundleAssets.HOST) return if (world == ShellWorld.LIVE) bundle.serve(url.encodedPath) else null
+                // The embedded bundle is the store app's page; the test app's comes from dev (3653d).
+                if (url.host == BundleAssets.HOST) return if (!AppVariant.TEST_APP) bundle.serve(url.encodedPath) else null
                 if (url.host == RegalStream.HOST) return regal.intercept(request)
             }
             // Everything else (signaling WebSocket, images by URL) goes to the
@@ -273,7 +253,7 @@ class MainActivity : Activity() {
             return null
         }
 
-        /** The WebView stays on its world's page origin; any other link opens outside. */
+        /** The WebView stays on its page origin; any other link opens outside. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             if (isOwnPage(url.scheme, url.host, url.port)) return false
@@ -408,7 +388,6 @@ class MainActivity : Activity() {
         private var processStarted = false
         private const val FILE_CHOOSER_REQUEST = 1
         private const val FIRST_PERMISSION_REQUEST = 100
-        private const val STATE_WORLD = "aregoland.world"
         private const val DEVICE_BACK_JS =
             "(function(){try{return window.__aregolandDeviceBack ? window.__aregolandDeviceBack() === true : false;}catch(e){return false;}})()"
     }

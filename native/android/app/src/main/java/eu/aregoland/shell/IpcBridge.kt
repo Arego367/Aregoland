@@ -5,7 +5,6 @@ import android.os.Looper
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import eu.aregoland.shell.core.ShellWorld
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -15,7 +14,7 @@ import java.util.concurrent.Executors
  * Only the bundle's own page gets it, by construction:
  *   - the shim (native/shared/ipc-shim.js) and the message object are injected
  *     for the origin http://tauri.localhost only — a page the WebView navigated
- *     to elsewhere has neither; in the test world (3461w) for
+ *     to elsewhere has neither; in the test app (3653d) for
  *     https://dev.aregoland.eu only, and then never for the bundle;
  *   - a message from any frame but the main frame is dropped (the shim does not
  *     even install itself in a frame).
@@ -28,7 +27,7 @@ import java.util.concurrent.Executors
  * thread through the reply proxy of the frame that asked. The same proxy is
  * where [ShellEvents] sends events.
  */
-class IpcBridge(private val commands: Commands, private val events: ShellEvents, private val world: ShellWorld) {
+class IpcBridge(private val commands: Commands, private val events: ShellEvents) {
 
     private val main = Handler(Looper.getMainLooper())
     // Backend calls, file reads, key generation and permission waits block; none
@@ -38,17 +37,11 @@ class IpcBridge(private val commands: Commands, private val events: ShellEvents,
 
     /** Before the first loadUrl — the shim must be there at document start. */
     fun install(webView: WebView, shimSource: String) {
-        // 3461w: ONE origin per start — the bundle's in the real world, dev's in
-        // the test world (ShellWorld). The other world's page never gets the bridge.
-        val origins = setOf(if (world == ShellWorld.TEST) ShellWorld.TEST_ORIGIN else BundleAssets.ORIGIN)
+        // ONE origin — the bundle's in the store app, dev's in the test app (AppVariant, 3653d).
+        val origins = setOf(AppVariant.PAGE_ORIGIN)
         WebViewCompat.addWebMessageListener(webView, OBJECT_NAME, origins) { _, message, sourceOrigin, isMainFrame, replyProxy ->
             if (!isMainFrame) return@addWebMessageListener
-            val own = if (world == ShellWorld.TEST) {
-                ShellWorld.isTestOrigin(sourceOrigin.scheme, sourceOrigin.host, sourceOrigin.port)
-            } else {
-                sourceOrigin.scheme == BundleAssets.SCHEME && sourceOrigin.host == BundleAssets.HOST && sourceOrigin.port == -1
-            }
-            if (!own) return@addWebMessageListener
+            if (!AppVariant.isPageOrigin(sourceOrigin.scheme, sourceOrigin.host, sourceOrigin.port)) return@addWebMessageListener
             val raw = message.data ?: return@addWebMessageListener
             events.attach(replyProxy)
             worker.execute {

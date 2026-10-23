@@ -84,21 +84,33 @@ log "web bundle (vite build → dist/)…"
 # ── 2. The APK ───────────────────────────────────────────────────────────────
 # 3041n/3346: the NativeHttp guard and picker checks run first in the same Gradle call — red
 # there, no APK.
-log "checkNativeHttpGuard + checkMediaPickerChoice + checkShellWorld + assembleDebug…"
-"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard :app:checkMediaPickerChoice :app:checkShellWorld assembleDebug
-APK="${PROJECT}/app/build/outputs/apk/debug/app-debug.apk"
+# 3653d: two flavors from one source — `store` (the real app, eu.aregoland.app.kotlin)
+# and `testapp` (the test app, ….test, page = dev). The store APK is checked to
+# carry nothing of the test app (scripts/check-store-shell.mjs), the test APK
+# the other way round.
+log "checkNativeHttpGuard + checkMediaPickerChoice + assembleStoreDebug + assembleTestappDebug…"
+"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleStoreDebug assembleTestappDebug
+APK="${PROJECT}/app/build/outputs/apk/store/debug/app-store-debug.apk"
+TEST_APK="${PROJECT}/app/build/outputs/apk/testapp/debug/app-testapp-debug.apk"
 [[ -f "${APK}" ]] || fail "no APK at ${APK}"
+[[ -f "${TEST_APK}" ]] || fail "no APK at ${TEST_APK}"
+node "${REPO_ROOT}/scripts/check-store-shell.mjs" "${APK}" || fail "the store APK carries the test app (3653d)"
+node "${REPO_ROOT}/scripts/check-store-shell.mjs" "${TEST_APK}" --test || fail "the test APK lacks the test app's markers (3653d)"
 OUT_NAME="aregoland-kotlin-test-${COMMIT:0:12}.apk"
 OUT="${OUT_DIR}/${OUT_NAME}"
 cp "${APK}" "${OUT}"
 SHA="$(sha256sum "${OUT}" | cut -d' ' -f1)"
 log "built ${OUT_NAME} ($(du -h "${OUT}" | cut -f1), sha256 ${SHA})"
+TEST_OUT_NAME="aregoland-kotlin-testapp-${COMMIT:0:12}.apk"
+cp "${TEST_APK}" "${OUT_DIR}/${TEST_OUT_NAME}"
+log "built ${TEST_OUT_NAME} (the test app, eu.aregoland.app.kotlin.test)"
 
-# 3381: a seat's build check (scripts/seat-build.sh) keeps the APK — the
+# 3381: a seat's build check (scripts/seat-build.sh) keeps the APKs — the
 # folder above is removed on exit.
 if [[ -n "${SHELL_APK_OUT:-}" ]]; then
   cp "${OUT}" "${SHELL_APK_OUT}/${OUT_NAME}"
-  log "kept in ${SHELL_APK_OUT}/${OUT_NAME}"
+  cp "${OUT_DIR}/${TEST_OUT_NAME}" "${SHELL_APK_OUT}/${TEST_OUT_NAME}"
+  log "kept in ${SHELL_APK_OUT}/${OUT_NAME} and ${TEST_OUT_NAME}"
 fi
 
 [[ "${NATIVE_PUBLISH:-0}" == "1" ]] || { log "NATIVE_PUBLISH not set — not published."; exit 0; }

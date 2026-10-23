@@ -16,9 +16,18 @@ struct AregolandShellApp: App {
     #endif
 
     init() {
+        // 3653d: the store app clears what the switch „Testumgebung" left (TestApp.swift).
+        #if !TEST_APP
+        TestApp.forgetTestWorld()
+        #endif
         #if DEBUG
         setvbuf(stdout, nil, _IOLBF, 0) // the device checks read the console line by line (3375)
-        DebugStage.note("app init, world=\(ShellWorld.current.rawValue) probe=\(DebugProbe.wanted) fresh=\(DebugDriver.fresh)")
+        #if TEST_APP
+        let variant = "test app"
+        #else
+        let variant = "store app"
+        #endif
+        DebugStage.note("app init, \(variant) probe=\(DebugProbe.wanted) fresh=\(DebugDriver.fresh)")
         DebugStage.watchWindows()
         #endif
     }

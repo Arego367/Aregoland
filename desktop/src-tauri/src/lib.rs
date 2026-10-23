@@ -42,7 +42,40 @@ mod windows_media;
 mod ota_assets;
 mod ota_downloader;
 mod regal_stream;
-mod shell_world;
+#[cfg(test_app)]
+mod test_app;
+
+/// The app's commands; the test app adds `get_world` (3653d). One list, so the
+/// store app and the test app never drift apart in what they answer.
+macro_rules! app_commands {
+    ($($extra:ident),*) => {
+        tauri::generate_handler![
+            desktop_get_root_folder,
+            desktop_set_root_folder,
+            desktop_write_file,
+            desktop_read_file,
+            desktop_write_chunk,
+            desktop_read_chunk,
+            desktop_stat_file,
+            desktop_delete_file,
+            native_http_request,
+            ota_staged_version,
+            ota_check_now,
+            app_storage_write,
+            app_storage_read,
+            app_storage_stat,
+            app_storage_delete,
+            app_storage_rename,
+            app_storage_list,
+            desktop_get_behavior,
+            desktop_set_behavior,
+            desktop_present_window,
+            regal_stream::regal_answer,
+            $($extra),*
+        ]
+    };
+}
+
 
 struct RootFolderState(Mutex<Option<PathBuf>>);
 
@@ -541,52 +574,34 @@ const APP_STORE_DIR: &str = "app-store";
 const APP_STORE_MAX_READ: u32 = 4 * 1024 * 1024;
 
 fn app_store_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    // 3461y: the test world's store is a folder of its own.
-    Ok(app_data_root(app)?.join(shell_world::current().store_dir(APP_STORE_DIR)))
+    Ok(app_data_root(app)?.join(APP_STORE_DIR))
 }
 
-// ── 3461y: the two worlds (contract 0.91 `get_world`/`set_world`) ─────────────
+// ── 3653d: the test app (card 0.130; contract 0.91 `get_world`) ───────────────
 
+/// The test app's page asks whether it runs in the test app: always `test`.
+/// The store app has no such command (the page then counts it as no test app).
+#[cfg(test_app)]
 #[tauri::command]
 fn get_world() -> &'static str {
-    shell_world::current().wire()
+    "test"
 }
 
-/// Into the other world: the word is written, the own-data copy (only on the
-/// way live → test) laid into the TEST store, then the shell starts anew.
-#[tauri::command]
-fn set_world(app: tauri::AppHandle, world: String, copy: Option<String>) -> Result<(), String> {
-    let to = shell_world::World::from_wire(&world).ok_or_else(|| "invalid args: world".to_string())?;
-    let root = app_data_root(&app)?;
-    if let Some(copy) = copy {
-        if shell_world::current() == shell_world::World::Live && to == shell_world::World::Test {
-            if copy.len() > shell_world::TEST_COPY_MAX_BYTES {
-                return Err("copy_too_large".into());
-            }
-            let target = root
-                .join(shell_world::World::Test.store_dir(APP_STORE_DIR))
-                .join(validate_storage_key(shell_world::TEST_COPY_KEY)?);
-            store_write(&target, copy.as_bytes(), false)?;
-        }
+/// 3653d: what the switch „Testumgebung" (3461y, gone) left in a store
+/// install — the test world's app store folder (it may hold the own-data copy)
+/// and the world word. Once per start; a no-op once they are gone. Dev's web
+/// storage in the system web view stays where the platform offers no removal
+/// per origin (Windows, Linux); the Android plugin removes it there.
+#[cfg(not(test_app))]
+fn forget_test_world(app: &tauri::AppHandle) {
+    if let Ok(root) = app_data_root(app) {
+        let _ = fs::remove_dir_all(root.join(format!("{APP_STORE_DIR}-test")));
+        let _ = fs::remove_file(root.join("shell-world"));
     }
-    if to == shell_world::current() {
-        return Ok(());
-    }
-    shell_world::save(&root, to)?;
-    #[cfg(desktop)]
-    app.restart();
-    // 3461ef: a phone goes over in place — Android does not come back from `restart`.
     #[cfg(mobile)]
     {
-        shell_world::switch_to(to);
-        let target = match to {
-            shell_world::World::Test => Some(shell_world::TEST_START_URL.to_string()),
-            shell_world::World::Live => shell_world::bundle_start(),
-        };
-        if let (Some(window), Some(url)) = (app.get_webview_window("main"), target.and_then(|t| t.parse::<tauri::Url>().ok())) {
-            window.navigate(url).map_err(|e| format!("navigate: {e}"))?;
-        }
-        Ok(())
+        use tauri_plugin_aregolandnative::AregolandNativeExt;
+        let _ = app.aregolandnative().forget_test_world();
     }
 }
 
@@ -921,12 +936,14 @@ pub fn run() {
         });
     }
 
-    builder
+    let builder = builder
         .setup(move |app| {
-            // 3461y: the world of this start, before any page asks for anything.
-            let world = app_data_root(&app.handle())
-                .map(|root| shell_world::init(&root))
-                .unwrap_or(shell_world::World::Live);
+            // 3653d: the store app clears what the switch once left; the test app
+            // lets dev's page call its commands (src/test_app.rs).
+            #[cfg(not(test_app))]
+            forget_test_world(&app.handle());
+            #[cfg(test_app)]
+            app.add_capability(test_app::CAPABILITY)?;
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
 
@@ -942,10 +959,10 @@ pub fn run() {
             // 3483: camera and microphone for the shell's own page (windows_media.rs).
             #[cfg(target_os = "windows")]
             windows_media::enable(app);
-            // 3461y: the test world shows dev's page instead of the bundle. Until it
-            // stands, the bundle's page gets no command (`shell_world::admit`).
-            if world == shell_world::World::Test {
-                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), shell_world::TEST_START_URL.parse()) {
+            // 3653d: the test app shows dev's page instead of the bundle.
+            #[cfg(test_app)]
+            {
+                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), test_app::TEST_START_URL.parse()) {
                     let _ = window.navigate(url);
                 }
             }
@@ -967,76 +984,42 @@ pub fn run() {
             // OTA-Content-Update im Hintergrund prüfen (799aa): signiertes
             // Bundle holen + verifizieren + entpacken. Nicht blockierend; das
             // neue Bundle serviert die Hülle beim nächsten Start (ota_assets
-            // pinnt die laufende Sitzung).
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let _ = ota_downloader::check_and_stage(&handle).await;
-            });
+            // pinnt die laufende Sitzung). Not in the test app (3653d): it runs
+            // dev's page, never a content bundle of live's.
+            #[cfg(not(test_app))]
+            {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = ota_downloader::check_and_stage(&handle).await;
+                });
+            }
             Ok(())
-        })
-        // 3461ef: every page that starts to load is checked against this start's
-        // world — on Android the setup's navigation to dev did not hold.
-        .on_page_load(|webview, payload| {
-            if payload.event() != tauri::webview::PageLoadEvent::Started {
-                return;
-            }
-            let url = payload.url();
-            let is_test = shell_world::is_test_url(url.scheme(), url.host_str(), url.port());
-            if !is_test {
-                shell_world::note_bundle_page(url.scheme(), url.host_str());
-            }
-            let bundle = shell_world::bundle_start();
-            if let Some(target) = shell_world::page_target(shell_world::current(), is_test, bundle.as_deref()) {
-                if shell_world::take_correction() {
-                    if let Ok(target) = target.parse::<tauri::Url>() {
-                        let _ = webview.navigate(target);
-                    }
+        });
+
+    // 3653d/3461ef: in the test app every page that starts to load and is not
+    // dev's goes to dev — on Android the setup's navigation did not always hold.
+    #[cfg(test_app)]
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() != tauri::webview::PageLoadEvent::Started {
+            return;
+        }
+        let url = payload.url();
+        let is_test = test_app::is_test_url(url.scheme(), url.host_str(), url.port());
+        if let Some(target) = test_app::page_target(is_test) {
+            if test_app::take_correction() {
+                if let Ok(target) = target.parse::<tauri::Url>() {
+                    let _ = webview.navigate(target);
                 }
             }
-        })
-        .invoke_handler({
-            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
-            desktop_get_root_folder,
-            desktop_set_root_folder,
-            desktop_write_file,
-            desktop_read_file,
-            desktop_write_chunk,
-            desktop_read_chunk,
-            desktop_stat_file,
-            desktop_delete_file,
-            native_http_request,
-            ota_staged_version,
-            ota_check_now,
-            app_storage_write,
-            app_storage_read,
-            app_storage_stat,
-            app_storage_delete,
-            app_storage_rename,
-            app_storage_list,
-            desktop_get_behavior,
-            desktop_set_behavior,
-            desktop_present_window,
-            regal_stream::regal_answer,
-            get_world,
-            set_world,
-        ]);
-            // 3461y: a command is answered only for a page of this start's world;
-            // the test world's page only for the commands that hold no real-world
-            // state (shell_world::TEST_COMMANDS).
-            move |invoke: tauri::ipc::Invoke| {
-                let from_test = invoke
-                    .message
-                    .webview()
-                    .url()
-                    .map(|u| shell_world::is_test_url(u.scheme(), u.host_str(), u.port()))
-                    .unwrap_or(false);
-                if let Err(refusal) = shell_world::admit(shell_world::current(), from_test, invoke.message.command()) {
-                    invoke.resolver.reject(refusal);
-                    return true;
-                }
-                handler(invoke)
-            }
-        })
+        }
+    });
+
+    #[cfg(test_app)]
+    let handler = app_commands!(get_world);
+    #[cfg(not(test_app))]
+    let handler = app_commands!();
+    builder
+        .invoke_handler(handler)
         .run(context)
         .expect("error while running aregoland-desktop");
 }
