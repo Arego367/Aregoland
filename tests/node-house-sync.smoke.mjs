@@ -16,6 +16,12 @@
 //   4. the node's sync over its Olm line reaches the house-sync receive path
 //      of the identity it was meant for, with the node as sender; one naming
 //      another house does not; after the grant is withdrawn nothing is opened
+//   1b. (3510gg) a known house that holds no grant for the node yet: the
+//      packet's own grant, signed by the local founder, admits it; a tampered
+//      one or one of another founder does not
+//   4b. (3510gg) the same house: the node's message opens with the grant the
+//      server's node list carries (signed by the founder); a withdrawn or a
+//      missing one there → not opened
 //
 // Run: `npx tsx tests/node-house-sync.smoke.mjs`.
 
@@ -67,9 +73,10 @@ const nodeOlm = await createNodeOlm({ db: store.db, identity: nodeIdentity, node
 const house = await createHouseState({ db: store.db, identity: nodeIdentity, nodeId: NODE, spaceId: SPACE, lineage: createLineage(store.db), anchor: () => F.deviceId });
 const onLine = [];
 const line = createMemberLine({ nodeOlm, houseState: house, spaceId: SPACE, send: (f) => { onLine.push(f); return true; } });
+let listGrant = null; // 3510gg: the grant the server's node list carries
 globalThis.fetch = async (url) => {
   if (String(url).includes("/space-nodes")) {
-    return { ok: true, status: 200, json: async () => ({ nodes: [{ id: NODE, space_id: SPACE, status: "active", kind: "main", scoped_rooms: [], olm_bundle: await nodeOlm.bundle() }] }) };
+    return { ok: true, status: 200, json: async () => ({ nodes: [{ id: NODE, space_id: SPACE, status: "active", kind: "main", scoped_rooms: [], olm_bundle: await nodeOlm.bundle(), ...(listGrant ? { grant: listGrant } : {}) }] }) };
   }
   return { ok: true, status: 200, json: async () => ({}) };
 };
@@ -89,6 +96,12 @@ ok((await admit({})).reason === "house-node", "the house's node with an active g
 ok(!(await admit({ localSpace: local([grant, withdrawn]) })).ok, "withdrawn → not admitted");
 ok(!(await admit({ senderDeviceId: "node-OTHEROTHEROTHEROTHER" })).ok, "another node → not admitted");
 ok(!(await admit({ localSpace: { ...local([grant]), founderId: OTHER } })).ok, "a grant of a former founder → not admitted");
+
+console.log("1b. a known house without the node's grant yet");
+ok((await admit({ localSpace: local([]), incomingNodeGrants: [grant] })).reason === "house-node", "the packet's grant of the local founder admits it");
+ok(!(await admit({ localSpace: local([]), incomingNodeGrants: [tamper(grant)] })).ok, "a tampered grant → refused");
+ok(!(await admit({ localSpace: { ...local([]), founderId: OTHER }, incomingNodeGrants: [grant] })).ok, "a grant of another founder than the local one → refused");
+ok(!(await admit({ localSpace: local([]), incomingNodeGrants: [grant, withdrawn] })).ok, "the packet's newest word is a withdrawal → refused");
 
 console.log("2. a first sync from the node");
 const first = (incoming) => admit({ localSpace: undefined, hasOwnJoinIntent: true, ownJoinFounderId: F.deviceId, incomingNodeGrants: incoming });
@@ -125,6 +138,21 @@ space = { ...space, nodeGrants: [grant, withdrawn] };
 localStorage.setItem("aregoland_spaces", JSON.stringify([space]));
 await line.sendTo(F.deviceId, { kind: "house_sync", state: view });
 ok((await applyIncomingNodeOlm(relay(onLine.at(-1)))) === "not_house_node" && applied.length === before, "grant withdrawn → not opened, not applied");
+
+console.log("4b. a house that holds no grant: the server's node list");
+space = { ...space, nodeGrants: [] };
+localStorage.setItem("aregoland_spaces", JSON.stringify([space]));
+await line.sendTo(F.deviceId, { kind: "house_sync", state: view });
+const unheld = onLine.at(-1);
+ok((await applyIncomingNodeOlm(relay(unheld))) === "not_house_node", "no grant here, none in the list → not opened");
+listGrant = withdrawn;
+ok((await applyIncomingNodeOlm(relay(unheld))) === "not_house_node", "the list carries a withdrawal → not opened");
+listGrant = tamper(grant);
+ok((await applyIncomingNodeOlm(relay(unheld))) === "not_house_node", "the list carries a tampered grant → not opened");
+listGrant = grant;
+const before4b = applied.length;
+ok((await applyIncomingNodeOlm(relay(unheld))) === "taken" && applied.length === before4b + 1 && applied.at(-1)?.sender === NODE,
+  "the list carries the founder's grant → opened and handed on, the node as sender");
 
 store.close();
 rmSync(dir, { recursive: true, force: true });

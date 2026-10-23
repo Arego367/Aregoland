@@ -9,7 +9,9 @@
  * with node and house stamped. Here this device takes it:
  *
  *  - only for a house it holds whose CURRENT grant names that node
- *    (`houseNodeReaders` — active, by the current founder);
+ *    (`houseNodeReaders` — active, by the current founder); a grant not held
+ *    yet is taken from the server's node list, checked against the founder
+ *    (3510gg);
  *  - opened on the Olm store of the identity the frame was meant for, and a
  *    first message only from the identity key the node's bundle carries —
  *    the bundle checked against the grant (`verifyNodeOlmBundle`), never on
@@ -22,6 +24,7 @@
 import { hausIdentity, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
 import { houseNodeReaders, nodeListFor } from "@/app/lib/node-sender-keys";
 import { verifyNodeOlmBundle } from "@/app/lib/node-olm-bundle";
+import { combineNodeGrants, verifyIncomingNodeGrants } from "@/app/lib/node-grant";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 
 /** What a node's message carries once opened. */
@@ -94,12 +97,25 @@ export async function applyIncomingNodeOlm(frame: {
   const nodeId = typeof frame?.node_id === "string" ? frame.node_id : "";
   const m = frame?.olm_message as { type?: unknown; body?: unknown } | undefined;
   if (!spaceId || !nodeId || !m || (m.type !== 0 && m.type !== 1) || typeof m.body !== "string") return "not_opened";
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return "no_house";
-  if (!houseNodeReaders(space).includes(nodeId)) return "not_house_node";
+  const stored = loadSpaces().find((s) => s.id === spaceId);
+  if (!stored) return "no_house";
   const target = typeof frame.target_device_id === "string" ? frame.target_device_id : "";
   const me = (target && ownIdentityForDevice(target)) || hausIdentity(spaceId);
   if (!me?.deviceId) return "no_identity";
+  // 3510gg: a grant this device does not hold yet — the founder paired the
+  // node while it was away, or it laid the house before the grant reached it
+  // — comes from the server's node list, where it stands as the founder
+  // signed it, and counts only checked against the house's founder and newer
+  // than what is held (the same check as on a house sync).
+  let space: typeof stored = stored;
+  if (!houseNodeReaders(space).includes(nodeId)) {
+    const row = (await nodeListFor(spaceId, me.deviceId, true))?.find((n) => n.id === nodeId);
+    const fresh = row?.grant && stored.founderId
+      ? await verifyIncomingNodeGrants({ spaceId, founderId: stored.founderId, local: stored.nodeGrants ?? [], incoming: [row.grant] })
+      : [];
+    space = { ...stored, nodeGrants: combineNodeGrants(stored.nodeGrants, fresh, spaceId) };
+    if (!houseNodeReaders(space).includes(nodeId)) return "not_house_node";
+  }
   let keys: { identityKey: string } | null = null;
   for (const fresh of [false, true]) {
     const row = (await nodeListFor(spaceId, me.deviceId, fresh))?.find((n) => n.id === nodeId);

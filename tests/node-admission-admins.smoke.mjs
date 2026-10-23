@@ -16,6 +16,9 @@
 //      admin; on the server's yes the asker is in with its own name and AL-ID,
 //      every device gets the house, the admin's list is empty again
 //   4. „Ablehnen" the same way: not in, the list empty
+//   2b. (3510gg) an admin who asks the node for the house later (it was away
+//      when the request came) gets the open list then; a plain member or the
+//      founder's side does not
 //
 // Run: `npx tsx tests/node-admission-admins.smoke.mjs`.
 
@@ -134,6 +137,12 @@ localStorage.setItem("aregoland_spaces", JSON.stringify([space]));
 ok((await applyIncomingNodeOlm(relay(toAd[0]))) === "taken", "the admin's app takes the list from the node");
 const row = nodeJoinRequestsFor(SPACE)[0];
 ok(row?.user_id === R.deviceId && row.user_name === "Rita Rot" && row.al_id === "AL-RITA-0001" && row.via_node === NODE, "it lists the request with the asker's name and AL-ID");
+
+console.log("2b. an admin who asks later");
+mark = onLine.length;
+ok(await admission.showOpenTo(Ad.deviceId) && sent(mark).filter((f) => f.type === "node_olm_send" && f.target_device_id === Ad.deviceId).length === 1, "the admin asking for the house gets the open requests along");
+mark = onLine.length;
+ok(!(await admission.showOpenTo(G.deviceId)) && !(await admission.showOpenTo(F.deviceId)) && sent(mark).length === 0, "a plain member or the founder's side gets none");
 
 console.log("3. the decision");
 ok((await admission.receiveDecision({ sender: G.deviceId, message: { user_id: R.deviceId, action: "approve" } })) === "not_allowed", "a plain member's „Annehmen“ is refused");

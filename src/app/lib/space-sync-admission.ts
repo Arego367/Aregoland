@@ -215,6 +215,18 @@ export async function admitSpaceSync(input: SpaceSyncAdmissionInput): Promise<Sp
     if (isNodeId(sender) && local.founderId && activeNodeGrant({ id: input.spaceId, founderId: local.founderId, nodeGrants: local.nodeGrants }, sender)) {
       return { ok: true, reason: "house-node" };
     }
+    // 3510gg: … or with a newer grant in the packet, signed by that same
+    // founder — the founder paired the node while this device was away, or
+    // this device laid the house before the node's grant reached it. Newest
+    // per node wins over local and incoming together, so a withdrawal in the
+    // packet takes the node's word away as well.
+    if (isNodeId(sender) && local.founderId && input.incomingNodeGrants) {
+      const fresh = await verifyIncomingNodeGrants({ spaceId: input.spaceId, founderId: local.founderId, local: local.nodeGrants ?? [], incoming: input.incomingNodeGrants, now: input.now });
+      const known = Array.isArray(local.nodeGrants) ? local.nodeGrants : [];
+      if (fresh.length && activeNodeGrant({ id: input.spaceId, founderId: local.founderId, nodeGrants: [...known, ...fresh] }, sender)) {
+        return { ok: true, reason: "house-node" };
+      }
+    }
     if (local.founderId && (input.incomingTransfer || Array.isArray(input.incomingChain))) {
       const r = await resolveIncomingFounderId({
         spaceId: input.spaceId,

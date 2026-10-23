@@ -27,7 +27,7 @@ import { purgeSpaceData } from "@/app/lib/space-purge";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import { DEFAULT_FOUNDER_GONE_ACTION } from "@/app/lib/space-founder-gone";
 import {
-  fetchInviteByCode, inviteCreateCanonical, inviteSealedContent, learnFounderKeyFromInvite, postInviteCode, savePendingRequest,
+  fetchInviteByCode, inviteCreateCanonical, inviteSealedContent, learnFounderKeyFromInvite, postInviteCode, savePendingRequest, loadPendingRequests, removePendingRequest,
   sendJoinRequest, unregisterPublicSpace, type JoinRequestResult, type SpaceFeatures,
 } from "@/app/lib/spaces-api";
 import {
@@ -361,6 +361,19 @@ export async function sendHouseJoin(
     inviteCode?: string;
   },
 ): Promise<JoinRequestResult> {
+  // 3510gg: the mark goes down BEFORE the request leaves. The house's node
+  // answers an invite at once — the server hands it the request within this
+  // very call — and its yes could arrive before a mark set afterwards: without
+  // the mark this device took the node's grant from nobody, laid the house
+  // without it, refused every house state of the node and never sent the node
+  // its name. Not sent → the mark that stood before comes back.
+  const marksBefore = loadPendingRequests();
+  savePendingRequest({
+    space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
+    // 3510do: the name it sealed for the founder — sent to the house's node
+    // when the node carries the invite out (node-join.ts).
+    ...(req.name_kind !== 'none' && req.user_name ? { join_name: req.user_name } : {}),
+  });
   const versuch = await sendJoinRequest({
     user_id: identity.deviceId,
     user_name: req.user_name,
@@ -370,13 +383,11 @@ export async function sendHouseJoin(
     name_verification: 'self',
     ...(req.inviteCode ? { inviteCode: req.inviteCode } : {}),
   }, auth);
-  if (!versuch.ok) return versuch;
-  savePendingRequest({
-    space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
-    // 3510do: the name it sealed for the founder — sent to the house's node
-    // when the node carries the invite out (node-join.ts).
-    ...(req.name_kind !== 'none' && req.user_name ? { join_name: req.user_name } : {}),
-  });
+  if (!versuch.ok) {
+    const before = marksBefore.find((r) => r.space_id === req.spaceId);
+    if (before) savePendingRequest(before); else removePendingRequest(req.spaceId);
+    return versuch;
+  }
   // 873i: Den Gründer auch bei geschlossener App wecken — eine Beitrittsanfrage
   // blieb sonst liegen, bis er zufällig online kam. (Nur der Gründer ist hier
   // bekannt; weitere Moderatoren erfahren es über den Haus-Abgleich.)

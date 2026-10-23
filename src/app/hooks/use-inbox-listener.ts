@@ -3290,7 +3290,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                   senderDeviceId: sender2945,
                   myDeviceId: identity?.deviceId,
                   // 3510dm: the house's node with an active grant writes as the founder's side.
-                  houseNodeIds: houseNodeReaders(existing[idx]),
+                  // 3510gg: a grant this very packet brings (checked above against
+                  // the resolved founder, newer than the local one) counts too —
+                  // the node's word is taken as soon as the node is admitted.
+                  houseNodeIds: houseNodeReaders(nodeGrants3510.length && existing[idx]?.founderId === resolvedFounderId863
+                    ? { ...existing[idx], nodeGrants: combineNodeGrants(existing[idx]?.nodeGrants, nodeGrants3510, msg.space_id) }
+                    : existing[idx]),
                 })
               : null;
             // The version meta is the sender's claim: checked for shape, and

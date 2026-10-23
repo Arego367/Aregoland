@@ -1,0 +1,19 @@
+--- a/src/app/lib/house-actions.ts
++++ b/src/app/lib/house-actions.ts
+@@ -368,7 +368,7 @@
+   // without it, refused every house state of the node and never sent the node
+   // its name. Not sent → the mark that stood before comes back.
+   const marksBefore = loadPendingRequests();
+-  savePendingRequest({
++  const putMark = () => savePendingRequest({
+     space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
+     // 3510do: the name it sealed for the founder — sent to the house's node
+     // when the node carries the invite out (node-join.ts).
+@@ -383,6 +383,7 @@
+     name_verification: 'self',
+     ...(req.inviteCode ? { inviteCode: req.inviteCode } : {}),
+   }, auth);
++  putMark();
+   if (!versuch.ok) {
+     const before = marksBefore.find((r) => r.space_id === req.spaceId);
+     if (before) savePendingRequest(before); else removePendingRequest(req.spaceId);

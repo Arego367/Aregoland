@@ -77,13 +77,14 @@ export function createNodeAdmission({ houseState, houseSync, send, identity = nu
     const side = new Set(founderSideOf(state));
     return [...houseDevicesOf(state)].filter((id) => !side.has(id) && mayInvite(state, id));
   }
+  const openList = () => [...open.entries()].map(([userId, o]) => ({
+    user_id: userId, ...(o.displayName ? { user_name: o.displayName, name_kind: o.nameKind } : {}), ...(o.alId ? { al_id: o.alId } : {}), at: o.at,
+  }));
   /** 3510eo: every decider gets the whole open list (also an empty one — it clears theirs). */
   async function pushOpen() {
     const state = await houseState.current();
     if (!state || !memberLine) return 0;
-    const requests = [...open.entries()].map(([userId, o]) => ({
-      user_id: userId, ...(o.displayName ? { user_name: o.displayName, name_kind: o.nameKind } : {}), ...(o.alId ? { al_id: o.alId } : {}), at: o.at,
-    }));
+    const requests = openList();
     let n = 0;
     for (const d of decidersOf(state)) if ((await memberLine.sendTo(d, { kind: 'join_requests', requests })).sent) n++;
     return n;
@@ -133,6 +134,19 @@ export function createNodeAdmission({ houseState, houseSync, send, identity = nu
         return 'shown_to_admins';
       }
       return respond(state, userId, { ...bundle, at: t, action: 'approve' }) ? 'answered' : 'no_line';
+    },
+
+    /**
+     * 3510gg: a device asked the node for the house (`node_sync_request`) —
+     * one that may decide gets the open requests along. The push at the
+     * moment of the request reached only deciders online then; the relay
+     * keeps nothing, so one who opened the house later saw none.
+     */
+    async showOpenTo(deviceId) {
+      if (!open.size || !memberLine) return false;
+      const state = await houseState.current();
+      if (!state || !decidersOf(state).includes(String(deviceId ?? ''))) return false;
+      return (await memberLine.sendTo(String(deviceId), { kind: 'join_requests', requests: openList() })).sent === true;
     },
 
     /** 3510eo: Olm kind `join_decision` from a device of the house — only one that may admit. */

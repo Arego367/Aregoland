@@ -1986,6 +1986,33 @@ export async function requestSpaceSyncFromFounder(spaceId: string, founderId: st
   }
 }
 
+/**
+ * 3510gg: a member opening a house it holds asks once for the current state.
+ * The server buffers no house state (`/space-sync` goes to who is online), so
+ * a change made while this device was away reached it only with the next
+ * change — and with the founder away, never: the house's node answers only
+ * who asks (`node_sync_request`, daemon/house-sync.js). The server hands the
+ * ask to a founder device online, else to the node. At most once per house in
+ * {@link OPEN_ASK_EVERY_MS}; the stump of a join answer has its own, faster
+ * ask (SpacesScreen, 2957cl).
+ */
+export const OPEN_ASK_EVERY_MS = 5 * 60 * 1000;
+const lastOpenAsk = new Map<string, number>();
+
+export function askHouseStateOnOpen(
+  spaceId: string,
+  founderId: string | undefined,
+  now = Date.now(),
+  ask: (spaceId: string, founderId: string) => Promise<boolean> = requestSpaceSyncFromFounder,
+): boolean {
+  if (!spaceId || !founderId) return false;
+  const last = lastOpenAsk.get(spaceId);
+  if (last !== undefined && now - last < OPEN_ASK_EVERY_MS) return false;
+  lastOpenAsk.set(spaceId, now);
+  void ask(spaceId, founderId).catch(() => false);
+  return true;
+}
+
 // 379c: Der Buchungs-Sync (Modul 6.12) lief früher als verschlüsselter Server-
 // Bote über `POST /booking-relay`. Nach dem Server-Teardown ist dieser Pfad
 // entfernt — der Sync läuft rein P2P über den DataChannel (booking-sync.ts →

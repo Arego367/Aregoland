@@ -240,13 +240,20 @@ async function main() {
   const roomTasks = memberLine
     ? await createNodeRoomTasks({ db: houseDb.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
     : null;
-  const houseSync = memberLine ? createHouseSync({ houseState, memberLine, afterAnswer: (id) => roomTasks?.sendTo(id), log }) : null;
+  // 3510gg: whoever asks for the house also gets what waits for it — the tasks
+  // it missed, and (a device that may decide) the open join requests.
+  let admissionRef = null;
+  const houseSync = memberLine ? createHouseSync({
+    houseState, memberLine, log,
+    afterAnswer: async (id) => { await roomTasks?.sendTo(id); await admissionRef?.showOpenTo(id); },
+  }) : null;
   // 3510ee: … and hands a reader a channel key whose author is away.
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
   // 3510do: … and carries out a founder's invite when no founder device is on.
   const admission = houseSync
     ? createNodeAdmission({ houseState, houseSync, send: (f) => wsClientRef?.send(f) ?? false, identity, nodeId: pairing.node_id, memberLine, log })
     : null;
+  admissionRef = admission;
   // 3510de: … and the house cloud's folder keys for members who ask.
   const folderKeys = memberLine
     ? await createNodeFolderKeys({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
