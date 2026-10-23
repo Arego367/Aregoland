@@ -1,0 +1,75 @@
+# Restart one laptop emulator (3495cl) - for an emulator that keeps showing
+# "isn't responding" (ANR), loses typed characters, or does not finish
+# booting, as emulator-5554 did after a 175 MB APK install on 23.10.
+#
+#   kz-device laptop start <folder> emulator-reboot emulator-5554 [cold]
+#
+# Default: `adb reboot` restarts the emulated Android inside the running
+# emulator. `cold`: the emulator process itself is ended (`adb emu kill`) and
+# started again with the very command line it ran with (read from Windows),
+# detached through WMI so it outlives this run. Neither wipes anything: apps,
+# accounts and app data stay. Only emulator-* serials are accepted - the real
+# Galaxy is never restarted from here (its PIN would lock it, card 3495ax).
+# Waits up to 15 minutes for Android's boot-completed, then a screenshot.
+param([string]$Serial = '', [string]$Mode = '')
+$ErrorActionPreference = 'Continue'
+
+if ($Serial -notmatch '^emulator-\d+$') {
+	"emulator-reboot: give an emulator serial (emulator-5554), not '$Serial' - the Galaxy is never restarted here"
+	exit 2
+}
+$adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
+if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
+if (-not $adb) { "emulator-reboot: no adb"; exit 2 }
+
+function AdbTimed([string[]]$a, [int]$sec = 30) {
+	$j = Start-Job { param($x, $y) & $x @y 2>&1 } -ArgumentList $adb, $a
+	if (Wait-Job $j -Timeout $sec) { (Receive-Job $j | Out-String).Trim() } else { Stop-Job $j; '' }
+}
+
+$state = AdbTimed @('-s', $Serial, 'get-state')
+if ($state -ne 'device') { "emulator-reboot: $Serial is '$state', not online"; exit 1 }
+
+if ($Mode -eq 'cold') {
+	$avd = ((AdbTimed @('-s', $Serial, 'emu', 'avd', 'name')) -split "`r?`n")[0].Trim()
+	if (-not $avd) { "emulator-reboot: no avd name for $Serial"; exit 1 }
+	$proc = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'emulator.exe' -and $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)" } | Select-Object -First 1
+	if (-not $proc) { "emulator-reboot: no emulator.exe runs avd $avd"; exit 1 }
+	$cmd = $proc.CommandLine
+	"cold restart of $avd ($Serial): $cmd"
+	AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null
+	$gone = (Get-Date).AddSeconds(60)
+	while ((Get-Date) -lt $gone -and (Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
+	if (Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue) { Stop-Process -Id $proc.ProcessId -Force }
+	Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'qemu-system*' -and $_.ParentProcessId -eq $proc.ProcessId } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+	Start-Sleep -Seconds 5
+	# Detached from this run: a WMI-created process is no child of the runner.
+	$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
+	"started again: pid $($r.ProcessId) (return $($r.ReturnValue))"
+	Start-Sleep -Seconds 20
+} else {
+	"reboot $Serial"
+	AdbTimed @('-s', $Serial, 'reboot') | Out-Null
+	Start-Sleep -Seconds 15
+}
+
+$deadline = (Get-Date).AddMinutes(15)
+$booted = $false
+while ((Get-Date) -lt $deadline) {
+	$b = AdbTimed @('-s', $Serial, 'shell', 'getprop', 'sys.boot_completed') 15
+	if ($b -eq '1') { $booted = $true; break }
+	Start-Sleep -Seconds 10
+}
+"uptime: " + (AdbTimed @('-s', $Serial, 'shell', 'uptime'))
+if (-not $booted) { "emulator-reboot: $Serial did not finish booting within 15 minutes"; exit 1 }
+
+# A moment for the launcher, then wake the (PIN-less) emulator screen.
+Start-Sleep -Seconds 20
+AdbTimed @('-s', $Serial, 'shell', 'input', 'keyevent', '224') | Out-Null
+AdbTimed @('-s', $Serial, 'shell', 'wm', 'dismiss-keyguard') | Out-Null
+Start-Sleep -Seconds 3
+$f = Join-Path $env:KZ_RESULT "after-reboot-$Serial.png"
+AdbTimed @('-s', $Serial, 'shell', 'screencap', '-p', '/sdcard/kz-screen.png') | Out-Null
+AdbTimed @('-s', $Serial, 'pull', '/sdcard/kz-screen.png', $f) | Out-Null
+"booted; screenshot: after-reboot-$Serial.png"
+exit 0
