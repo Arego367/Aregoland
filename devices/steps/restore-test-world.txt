@@ -36,6 +36,9 @@ wait Testrolle wählen 90
 tap-row Übernehmen @ {role}
 wait~ Testumgebung 60
 world test
+# 3679: a test phone has to ring - a child role is never asked for the
+# notification permission (only via its push switch), so it is granted here
+grant POST_NOTIFICATIONS
 sleep 20
 # 3655: the tier screen's „Weiter" saves the preselected 0 when the
 # „Erwachsen" tap above found nothing (its name carries the description, and a
