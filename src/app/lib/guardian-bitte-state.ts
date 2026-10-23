@@ -39,8 +39,13 @@ import {
 import type { SendingState } from "@/app/lib/sending-state";
 import type { ShareableName } from "@/app/lib/shareable-name";
 
-/** The two signs a Bitte can carry (0.1.68) — `null` is „this device does not know". */
-export type GuardianBitteSign = Extract<SendingState, "in-delivery" | "delivered"> | null;
+/**
+ * The signs a Bitte can carry (0.1.68) — `null` is „this device does not know".
+ * 3642ap: `not-out` = it cannot go out yet, because no envelope could be built
+ * for one of the guardian devices and the queue never sends half a set (still
+ * the clock, another word; Aras 3642ao).
+ */
+export type GuardianBitteSign = Extract<SendingState, "in-delivery" | "delivered"> | "not-out" | null;
 
 /**
  * Records the Bitte after the request was queued. What the queue refused is not
@@ -108,7 +113,8 @@ function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
   if (!b.relayId) return null;
   const waiting = guardianRelayWaiting(b.relayId);
   if (!waiting) return null;
-  return waiting.reached ? "delivered" : "in-delivery";
+  if (waiting.reached) return "delivered";
+  return waiting.unsealed > 0 ? "not-out" : "in-delivery";
 }
 
 /**

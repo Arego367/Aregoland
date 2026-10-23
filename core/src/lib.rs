@@ -10,6 +10,7 @@ pub mod crypto;
 pub mod doors;
 pub mod formats;
 pub mod store;
+pub mod transport;
 pub mod viewmodel;
 pub mod world;
 

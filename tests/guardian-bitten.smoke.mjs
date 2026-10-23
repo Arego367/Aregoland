@@ -17,6 +17,10 @@
 //     pass, and the record goes with it. A missing record is NOT withdrawn.
 //  6. **Answered goes**: the subscription, the contact — the thing itself takes
 //     the Bitte's place.
+//  7. **Not out yet** (3642ap): while no envelope could be built for one guardian
+//     device (`unsealedFor` on the queue entry), the sign is `not-out` — the
+//     clock under „Bitte noch nicht raus"; it falls back to the clock and to the
+//     Haken by itself.
 //
 // Runs as:  npx tsx tests/guardian-bitten.smoke.mjs
 import { webcrypto } from "node:crypto";
@@ -85,6 +89,24 @@ const HAUS = { id: "haus-1", name: "Turnverein" };
   dropFromQueue(cal.bitte.relayId);
   ok(open("calendar")[0]?.sign === "delivered",
      "2 REACHED NEVER TURNS BACK — the queue dropped the entry, the Haken stays");
+}
+
+// ── 7) not out yet (3642ap) ───────────────────────────────────────────────
+{
+  reset();
+  state.askGuardiansForCalendar(HAUS);
+  const [cal] = open("calendar");
+  const mark = (unsealedFor) => {
+    const items = relay.loadGuardianRelays().map((i) => (i.relayId === cal.bitte.relayId ? { ...i, unsealedFor } : i));
+    localStorage.setItem(relay.GUARDIAN_RELAY_STORE_KEY, JSON.stringify(items));
+  };
+  mark([VERWALTER]);
+  ok(open("calendar")[0]?.sign === "not-out", "7 a device without an envelope: not out yet");
+  mark(undefined);
+  ok(open("calendar")[0]?.sign === "in-delivery", "7 back to the clock once every device has its envelope");
+  mark([VERWALTER]);
+  acknowledge(cal.bitte.relayId);
+  ok(open("calendar")[0]?.sign === "delivered", "7 a receipt wins over the mark (reached never turns back)");
 }
 
 {

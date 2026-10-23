@@ -5,7 +5,9 @@
  * Sign AND word, as at every place outside the bubble — the sign is
  * `aria-hidden`, the word carries it (**R5**). The same forms as
  * `SendingSign`: a round clock while it waits, one check once a guardian
- * device has it. Never an X — this queue has no deadline (1874).
+ * device has it. Never an X — this queue has no deadline (1874). A Bitte that
+ * cannot go out yet (an envelope for one guardian device could not be built)
+ * keeps the clock under the word „Bitte noch nicht raus" (3642ap).
  *
  * The line never stands alone: „Bitte zugestellt" under a person's name would
  * read as „that person has it". The kind above it („Verwalter gefragt", as a
@@ -20,6 +22,8 @@ import type { GuardianBitteSign } from "@/app/lib/guardian-bitte-state";
 
 const LINE: Record<Exclude<GuardianBitteSign, null>, { Icon: typeof Clock; word: string }> = {
   "in-delivery": { Icon: Clock, word: "childLock.bitteInDelivery" },
+  // 3642ap: the clock stays — it still waits — only the word says it has not gone out.
+  "not-out": { Icon: Clock, word: "childLock.bitteNotOut" },
   delivered: { Icon: Check, word: "childLock.bitteDelivered" },
 };
 

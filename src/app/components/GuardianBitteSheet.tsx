@@ -73,7 +73,6 @@ export default function GuardianBitteSheet({ open, onClose }: {
                 <Trash2 size={18} aria-hidden="true" />
                 {t("childLock.bitteWithdraw")}
               </Button>
-              <p className="text-xs text-fg-muted leading-relaxed">{t("childLock.bitteWithdrawSentence")}</p>
               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
               <LiveRegion tone="assertive">
                 {failed && <p className="text-xs text-danger">{t("childLock.bitteWithdrawFailed")}</p>}
