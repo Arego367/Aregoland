@@ -350,6 +350,8 @@ export const NOTIFICATION_TAP_CLAIM_EVENT = "aregoland-notification-tap-claim";
 
 function probeClaim(outcome: "claimed" | "expired" | "other-chat", ageMs: number, coarse: boolean): void {
   if (typeof window === "undefined") return;
+  // 3495bn: also into the device log (logcat, tag chromium) — readable by adb.
+  try { console.info(`Arego notif-tap-claim: ${outcome} after ${Math.round(ageMs / 1000)}s (${coarse ? "coarse" : "chat"})`); } catch { /* */ }
   try {
     window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_CLAIM_EVENT, {
       detail: { outcome, ageS: Math.round(ageMs / 1000), coarse },

@@ -170,6 +170,7 @@ object WakeupNotifier {
         val r = resolve(k) ?: return
         val text = NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
+        Log.i(TAG, "show kind=$k (coarse)")
         shownSound[k] = withSound
         enrichedKinds.remove(k)
         enrichedTarget.remove(k)
@@ -185,6 +186,7 @@ object WakeupNotifier {
      * read.
      */
     fun clearRead(ctx: Context, target: String?) {
+        Log.i(TAG, "clearRead ${if (target == null) "all" else "chat"}")
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         for (k in listOf("message", "file")) {
             val r = resolve(k) ?: continue
@@ -205,6 +207,7 @@ object WakeupNotifier {
      * entscheiden — er kennt weder Chat noch Stummschaltung (S2).
      */
     fun withdraw(ctx: Context, kind: String?) {
+        Log.i(TAG, "withdraw kind=$kind")
         val k = kind ?: return
         val r = resolve(k) ?: return
         if (enrichedKinds.contains(k)) return
@@ -252,6 +255,14 @@ object WakeupNotifier {
      * Nur der Screen, nie eine Kennung: mehr weiß an dieser Stelle niemand — den
      * genauen Chat/Termin löst die App selbst lokal auf.
      */
+    /**
+     * 3495bn: the screen a target JSON leads to ("chat", "messages" …) - for a
+     * log line that tells an enriched notice from a coarse one without naming
+     * the chat (no id, no content in the device log).
+     */
+    fun screenOf(target: String?): String? =
+        target?.let { Regex("\"screen\"\\s*:\\s*\"(\\w+)\"").find(it)?.groupValues?.get(1) }
+
     private fun targetForKind(kind: String): String? = when (kind) {
         "message", "file" -> """{"screen":"messages"}"""
         "contact" -> """{"screen":"contacts"}"""
@@ -345,6 +356,8 @@ object WakeupNotifier {
         enrichedKinds.add(k)
         if (target.isNullOrBlank()) enrichedTarget.remove(k) else enrichedTarget[k] = target
         val safeTitle = title?.takeIf { it.isNotBlank() } ?: NotifTextsStore.text(ctx, r.textRes)
+        // 3495bn: which way the tap will go - content-free, the screen only.
+        Log.i(TAG, "enrich kind=$k target=${screenOf(target) ?: "coarse"}")
         buildAndNotify(
             ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() },
             firstAlert = false,

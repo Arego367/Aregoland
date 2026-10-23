@@ -802,6 +802,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         if (target == null) return
         intent.removeExtra(WakeupNotifier.EXTRA_TARGET)
         if (target.isBlank()) return
+        // 3495bn: the tapped notice's target, screen only (no chat id in the log).
+        Log.i(TAG, "notification tap target=${WakeupNotifier.screenOf(target) ?: "?"}")
         val deliverLive: Boolean
         val tid: Long
         synchronized(callEventLock) {

@@ -916,7 +916,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark }
 		'logcat-dump' {
 			Need-Dev
-			$lc = Adb logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*'
+			$lc = Adb logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*' 'AregoShellNative:*' 'chromium:*'
 			$f = Join-Path $env:KZ_RESULT "logcat-$($script:dev).txt"
 			Set-Content -Path $f -Value $lc -Encoding UTF8
 			$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
