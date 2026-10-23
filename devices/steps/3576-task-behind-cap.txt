@@ -64,12 +64,18 @@ dump sheet-after
 shot sheet-after
 tap Speichern|Save
 gone Speichern|Save 10
+# Run 14 (3576ax): after this save the second sheet was gone before its
+# heading was tapped, the home grid on screen. Shots on the way say where.
+wait~ Pruef-A-{n}
+shot saved-a
 tap? Annehmen|Accept
 tap Neue Aufgabe|New task
+shot sheet-b
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
 key 123 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67 67
 type Pruef-B-{n}
+shot typed-b
 # the keyboard covers „Speichern" (3576k). Never BACK: when the keyboard has
 # already gone, one BACK leaves Alltag for the dashboard (3576n, 3576t).
 # Tapping the form's own heading (the last „Neue Aufgabe" on screen — the
