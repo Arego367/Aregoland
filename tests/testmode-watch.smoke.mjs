@@ -5,7 +5,7 @@
 // Runs as:  npx tsx tests/testmode-watch.smoke.mjs
 
 globalThis.window = globalThis;
-const { secretKind, scanStorage, NetBuch } = await import('../src/app/lib/testmode/watch.ts');
+const { secretKind, scanStorage, NetBuch, startWatch, watchFigures, replaceProp } = await import('../src/app/lib/testmode/watch.ts');
 const { readMetrics } = await import('../signaling-server/testgeraete.js');
 
 let failed = 0;
@@ -48,5 +48,23 @@ const good = { h: 'dev.aregoland.eu', n: 2, o: 10, i: 20 };
 { const r = readMetrics({ secrets: [{ k: 'x', kind: 'jwk-private', v: 'leak' }] }); ok(r.value && r.value.secrets.length === 0 && !JSON.stringify(r.value).includes('leak'), 'a finding that carries a value is never kept [core]'); }
 { const r = readMetrics({ secrets: [{ k: 'x', kind: 'whatever' }] }); ok(r.value && r.value.secrets.length === 0 && r.value.dropped === 1, 'an unknown kind is left out'); }
 
+console.log('— a shell whose objects cannot be wrapped (3653bo) —');
+{
+  // Tauri's internals frozen: wrapping its invoke threw, and with it every shell's figures stopped.
+  globalThis.__TAURI_INTERNALS__ = Object.freeze({ invoke: async () => 1 });
+  const realFetch = globalThis.fetch;
+  let threw = false;
+  try { startWatch(); } catch { threw = true; }
+  ok(!threw, 'a frozen shell object does not stop the watch [core]');
+  ok(globalThis.fetch !== realFetch, 'the other ways out are still watched');
+  const f = await watchFigures(Date.now());
+  ok(typeof f.unwatched === 'string' && f.unwatched.includes('native-http'), 'what could not be watched is named in the row');
+  ok(!readMetrics(f).error, 'the door takes that row');
+  const ro = {}; Object.defineProperty(ro, 'k', { value: 1, writable: false, configurable: true });
+  ok(replaceProp(ro, 'k', 2) && ro.k === 2, 'a read-only but configurable property is redefined');
+  ok(!replaceProp(Object.freeze({ k: 1 }), 'k', 2), 'a frozen one is reported, not thrown');
+}
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');
+process.exit(0); // the watch's scan timer would hold the process

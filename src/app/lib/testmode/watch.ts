@@ -135,6 +135,26 @@ let book: NetBuch | null = null;
 let funde: Fund[] = [];
 let funde_neu = false;
 
+/**
+ * 3653bo: one way out that cannot be wrapped (a shell's frozen object, a
+ * read-only property) is left as it is — it must never stop the others, nor the
+ * minute row: a throw here ended every shell's figures (only plain browsers kept
+ * sending). What could not be laid is named in `unwatched`.
+ */
+const unwatched: string[] = [];
+function lay(name: string, f: () => void): void {
+  try { f(); } catch { unwatched.push(name); }
+}
+
+/** Sets `obj[key]` to `value` — by assignment, else by redefining it; false when neither holds. */
+export function replaceProp(obj: object, key: string, value: unknown): boolean {
+  const o = obj as Record<string, unknown>;
+  try { o[key] = value; } catch { /* read-only: try to redefine it */ }
+  if (o[key] === value) return true;
+  try { Object.defineProperty(obj, key, { value, configurable: true, writable: true }); } catch { return false; }
+  return o[key] === value;
+}
+
 /** Lays the watch around the page's ways out (once). */
 export function startWatch(): NetBuch {
   if (book) return book;
@@ -144,17 +164,21 @@ export function startWatch(): NetBuch {
   const base = typeof location !== 'undefined' ? location.href : undefined;
   const w = window as unknown as Record<string, unknown> & typeof globalThis;
 
-  const realFetch = w.fetch.bind(w);
-  w.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : input;
-    const host = b.note(url as string | URL, bodySize(init?.body), hidden(), base);
-    const res = await realFetch(input, init);
-    b.received(host, Number(res.headers.get('content-length') ?? 0));
-    return res;
-  }) as typeof fetch;
+  lay('fetch', () => {
+    const realFetch = w.fetch.bind(w);
+    const watched = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : input;
+      const host = b.note(url as string | URL, bodySize(init?.body), hidden(), base);
+      const res = await realFetch(input, init);
+      b.received(host, Number(res.headers.get('content-length') ?? 0));
+      return res;
+    }) as typeof fetch;
+    if (!replaceProp(w, 'fetch', watched)) throw new Error('fetch');
+  });
 
-  const XHR = w.XMLHttpRequest as typeof XMLHttpRequest | undefined;
-  if (XHR) {
+  lay('xhr', () => {
+    const XHR = w.XMLHttpRequest as typeof XMLHttpRequest | undefined;
+    if (!XHR) return;
     const open = XHR.prototype.open;
     const send = XHR.prototype.send;
     XHR.prototype.open = function (this: XMLHttpRequest & { __h?: string | URL }, method: string, url: string | URL, ...rest: unknown[]) {
@@ -168,36 +192,43 @@ export function startWatch(): NetBuch {
       }
       return send.call(this, body as XMLHttpRequestBodyInit | null | undefined);
     };
-  }
+  });
 
-  const WS = w.WebSocket as typeof WebSocket | undefined;
-  if (WS) {
-    w.WebSocket = new Proxy(WS, {
+  lay('websocket', () => {
+    const WS = w.WebSocket as typeof WebSocket | undefined;
+    if (!WS) return;
+    const watched = new Proxy(WS, {
       construct(target, args: [string | URL, (string | string[])?]) {
         b.note(args[0], 0, hidden(), base);
         return new target(...args);
       },
     });
-  }
-  const ES = w.EventSource as typeof EventSource | undefined;
-  if (ES) {
-    w.EventSource = new Proxy(ES, {
+    if (!replaceProp(w, 'WebSocket', watched)) throw new Error('WebSocket');
+  });
+  lay('eventsource', () => {
+    const ES = w.EventSource as typeof EventSource | undefined;
+    if (!ES) return;
+    const watched = new Proxy(ES, {
       construct(target, args: [string | URL, EventSourceInit?]) {
         b.note(args[0], 0, hidden(), base);
         return new target(...args);
       },
     });
-  }
-  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    if (!replaceProp(w, 'EventSource', watched)) throw new Error('EventSource');
+  });
+  lay('beacon', () => {
+    if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
     const beacon = navigator.sendBeacon.bind(navigator);
-    navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
+    const watched = (url: string | URL, data?: BodyInit | null) => {
       b.note(url, bodySize(data), hidden(), base);
       return beacon(url, data);
     };
-  }
-  const PC = w.RTCPeerConnection as typeof RTCPeerConnection | undefined;
-  if (PC) {
-    w.RTCPeerConnection = new Proxy(PC, {
+    if (!replaceProp(navigator, 'sendBeacon', watched)) throw new Error('sendBeacon');
+  });
+  lay('ice', () => {
+    const PC = w.RTCPeerConnection as typeof RTCPeerConnection | undefined;
+    if (!PC) return;
+    const watched = new Proxy(PC, {
       construct(target, args: [RTCConfiguration?]) {
         for (const s of args[0]?.iceServers ?? []) {
           for (const u of Array.isArray(s.urls) ? s.urls : [s.urls]) {
@@ -209,19 +240,23 @@ export function startWatch(): NetBuch {
         return new target(...args);
       },
     });
-  }
+    if (!replaceProp(w, 'RTCPeerConnection', watched)) throw new Error('RTCPeerConnection');
+  });
   // The shell's native_http_request leaves the page without a fetch of its own.
-  const internals = (w as { __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: unknown, opts?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
-  if (internals?.invoke) {
+  // Tauri's internals object may be frozen — then this one way stays unwatched.
+  lay('native-http', () => {
+    const internals = (w as { __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: unknown, opts?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    if (!internals?.invoke) return;
     const invoke = internals.invoke.bind(internals);
-    internals.invoke = (cmd: string, args?: unknown, opts?: unknown) => {
+    const watched = (cmd: string, args?: unknown, opts?: unknown) => {
       if (cmd === 'native_http_request') {
         const r = (args as { request?: { url?: string; bodyB64?: string } } | undefined)?.request;
         if (r?.url) b.note(r.url, Math.floor(((r.bodyB64 ?? '').length * 3) / 4), hidden());
       }
       return invoke(cmd, args, opts);
     };
-  }
+    if (!replaceProp(internals, 'invoke', watched)) throw new Error('invoke');
+  });
 
   const scan = () => {
     try {
@@ -230,8 +265,7 @@ export function startWatch(): NetBuch {
       funde = neu;
     } catch { /* storage not readable */ }
   };
-  scan();
-  setInterval(scan, SCAN_EVERY_MS);
+  lay('scan', () => { scan(); setInterval(scan, SCAN_EVERY_MS); });
   return b;
 }
 
@@ -246,5 +280,6 @@ export async function watchFigures(now: number): Promise<Record<string, unknown>
     net: { n: t.n, hidden: t.hidden },
     perm: await permissions(),
     ...(secrets ? { secrets } : {}),
+    ...(unwatched.length ? { unwatched: unwatched.join(' ').slice(0, 40) } : {}),
   };
 }

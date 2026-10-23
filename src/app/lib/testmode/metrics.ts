@@ -145,8 +145,10 @@ let started = false;
 export function startMetrics(): void {
   if (started || typeof window === 'undefined') return;
   started = true;
-  // 3653ac: the security view rides in the same row.
-  startWatch();
+  // 3653ac: the security view rides in the same row. 3653bo: should it fail
+  // as a whole, the figures go on without it — a throw here once ended them on
+  // every shell.
+  try { startWatch(); } catch { /* the row carries no hosts then */ }
   const pageStart = Date.now();
   const doc = typeof document !== 'undefined' ? document : null;
   const win = new Window(pageStart, doc ? doc.visibilityState === 'visible' : true);
@@ -190,7 +192,7 @@ export function startMetrics(): void {
         drift: w.drift,
         online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
         shell: await askShell(),
-        ...(await watchFigures(Date.now())),
+        ...(await watchFigures(Date.now()).catch(() => ({}))),
       };
       await postRow(metricsBody(figures, Date.now(), await editionFields()), token);
     })().catch(() => {});
