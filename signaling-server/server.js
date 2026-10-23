@@ -37794,10 +37794,22 @@ wss.on('connection', (ws, req) => {
           if (!idDarfHausServer(setter, node.space_id)) {
             const endgueltig = !setter || loadChannelReaderSet(node.space_id, HELPER_ACL_CHANNEL) !== null;
             if (endgueltig) {
+              const revokedAt = new Date().toISOString();
               try {
                 db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL, olm_bundle = NULL, grant_json = NULL, grant_active = 0 WHERE id = ? AND status = 'active'`,
-                  [new Date().toISOString(), node.id]);
+                  [revokedAt, node.id]);
               } catch {}
+              // 3278o: the founder's open node list takes it off now, not at
+              // its next 30 s read — as the removal tells its remover.
+              const founder = getSpaceFounderId(node.space_id);
+              if (founder) {
+                const msg = JSON.stringify({ type: 'space_node_revoked', id: node.id, space_id: node.space_id, revoked_at: revokedAt });
+                for (const id of collectPermittedAccountDeviceIds(String(founder))) {
+                  for (const userWs of onlineUsers.get(String(id)) ?? []) {
+                    if (userWs.readyState === 1) { try { userWs.send(msg); } catch {} }
+                  }
+                }
+              }
               ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
               ws.close(4004, 'Node revoked');
             } else {

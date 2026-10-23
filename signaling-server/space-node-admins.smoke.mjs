@@ -314,6 +314,12 @@ try {
   const danach = await anmelden(KA);
   expect(danach.frames.some((f) => f.type === 'node_auth_error' && f.error === 'node_revoked') && !danach.frames.some((f) => f.type === 'node_auth_ok'),
     'off the list, his node is turned away at its next login');
+  // 3278n: the founder's line hears it at once (his open node list reloads);
+  // the admin who lost the role does not.
+  const gehoert = (L) => L.frames.some((f) => f.type === 'space_node_revoked' && f.id === KA.node.id && f.space_id === HAUS);
+  for (let i = 0; i < 50 && !gehoert(G); i++) await pause(30);
+  expect(gehoert(G), 'the founder\'s line gets space_node_revoked for that node');
+  expect(!gehoert(AD), '… the former admin\'s line does not');
   const liste = await (async () => {
     const ts = Date.now();
     const res = await fetch(`${BASE}/space-nodes?space_id=${encodeURIComponent(HAUS)}&include_revoked=1`, {
