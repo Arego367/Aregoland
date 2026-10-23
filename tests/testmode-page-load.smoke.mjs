@@ -4,6 +4,8 @@
 // page measures itself (src/app/lib/testmode/page-load.ts): blocked time per
 // window, key-store reads and writes per key, large JSON.parse calls — red
 // with these numbers when busy, green when quiet; never a value.
+// 3656: a hidden page is not measured — the browser clamps its timers to one
+// a second, and grosseltern's idle background tab read 52–80 % blocked.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -18,6 +20,16 @@ class Storage {
 globalThis.Storage = Storage;
 globalThis.localStorage = new Storage();
 globalThis.window = globalThis;
+const listeners = new Set();
+globalThis.document = {
+  visibilityState: 'visible',
+  addEventListener: (_e, fn) => listeners.add(fn),
+  removeEventListener: (_e, fn) => listeners.delete(fn),
+};
+function setVisible(v) {
+  document.visibilityState = v ? 'visible' : 'hidden';
+  for (const fn of listeners) fn();
+}
 
 let clock = 1_000_000;
 let tickFn = null;
@@ -58,7 +70,26 @@ ok(!(red?.error ?? '').includes('vvvv'), 'never a value');
 ok((red?.error ?? '').length <= 500, 'the text fits the server (500)');
 ok(/^[a-z]+\.[a-z0-9-]{1,60}$/.test(red?.scenario ?? '') && red?.sections?.[0] === '0.130', 'the server takes the id and section');
 
+// A hidden window: the browser runs the 200 ms tick once a second — throttled, not busy.
+// (From the third report on a window is 300 s long.)
+function tickUntilReport(step) { const n = sent.length; while (sent.length === n) { clock += step(); tickFn(); } }
+tickUntilReport(() => 200); // the busy loop's last ticks end their window
+setVisible(false);
+let n = 0;
+tickUntilReport(() => { n++; if (n === 121) setVisible(true); return n <= 120 ? 1_000 : 200; }); // hidden 120 s, then quiet
+const hiddenWin = sent[3];
+ok(hiddenWin && hiddenWin.ok === true, `a hidden, throttled window is green [core] (${hiddenWin?.error ?? 'green'})`);
+
+// Busy while visible, then hidden: red over the visible part, hidden time named.
+setVisible(true);
+n = 0;
+tickUntilReport(() => { n++; if (n === 31) setVisible(false); return n <= 30 ? 1_200 : 1_000; });
+const mixed = sent[4];
+ok(mixed && mixed.ok === false && /verborgen 26\d s/.test(mixed.error ?? '') && /blockiert 8\d % von 3\d s/.test(mixed.error ?? ''),
+  `busy while visible is red, share of the visible time, hidden time named (${mixed?.error?.slice(0, 80)})`);
+
 stop();
+ok(listeners.size === 0, 'stopping drops the visibility listener');
 ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && tickFn === null, 'stopping gives everything back');
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

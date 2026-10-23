@@ -7,7 +7,10 @@
  * thread was blocked (a 200 ms tick that comes late), and what it did with the
  * key store meanwhile — reads and writes per key with their characters, and
  * the large `JSON.parse` calls. A busy window is red with these numbers, a
- * quiet one green. Only in the test world (test-run.ts starts it with the
+ * quiet one green. A hidden page is not measured (3656): the browser clamps
+ * its timers to one a second there, so every tick came ~0.8 s late and an idle
+ * background tab read as 52–80 % blocked; the time hidden is named instead.
+ * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
  * Counts, sizes and key names only — never a value.
@@ -23,11 +26,15 @@ export const BUSY_SHARE = 0.25;
 /** …or when one block alone was this long. */
 export const BLOCK_MS = 3_000;
 const BIG_PARSE = 10_000;
+/** Below this much visible time a window says nothing about the share. */
+export const MIN_VISIBLE_MS = 10_000;
 
 interface Count { n: number; chars: number }
 
 export interface PageLoadWindow {
   ms: number;
+  /** Time the page was hidden — its ticks are throttled, not blocked. */
+  hiddenMs: number;
   blockedMs: number;
   longestBlockMs: number;
   gets: Map<string, Count>;
@@ -53,13 +60,20 @@ function top(map: Map<string, Count>, k: number): string {
     .map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.chars)}`).join(', ');
 }
 
-export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'blockedMs' | 'longestBlockMs'>): boolean {
-  return w.blockedMs / Math.max(1, w.ms) >= BUSY_SHARE || w.longestBlockMs >= BLOCK_MS;
+function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs'>): number {
+  return Math.max(0, w.ms - w.hiddenMs);
+}
+
+export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'blockedMs' | 'longestBlockMs'>): boolean {
+  const visible = visibleMs(w);
+  return (visible >= MIN_VISIBLE_MS && w.blockedMs / visible >= BUSY_SHARE) || w.longestBlockMs >= BLOCK_MS;
 }
 
 export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const busy = isBusy(w);
-  const text = `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, w.ms))} % von ${Math.round(w.ms / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
+  const visible = visibleMs(w);
+  const text = `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
+    + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, 4) || '—'}; geschrieben: ${top(w.sets, 4) || '—'}; `
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`;
   return {
@@ -91,7 +105,7 @@ let running = false;
 export function startPageLoad(send: (r: ScenarioResult) => Promise<unknown>, now: () => number = Date.now): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
 
@@ -116,11 +130,24 @@ export function startPageLoad(send: (r: ScenarioResult) => Promise<unknown>, now
   let windowStart = startedAt;
   let expected = startedAt + TICK_MS;
   let reports = 0;
+  let lastTick = startedAt;
+  const hidden = (): boolean => typeof document !== 'undefined' && document.visibilityState !== 'visible';
+  // A tick that saw the page hidden at either end is throttled, not blocked.
+  let hiddenSeen = hidden();
+  const onVisibility = (): void => { hiddenSeen = true; };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
   const tick = setInterval(() => {
     const t = now();
-    const late = Math.max(0, t - expected);
-    w.blockedMs += late;
-    if (late > w.longestBlockMs) w.longestBlockMs = late;
+    const throttled = hiddenSeen || hidden();
+    hiddenSeen = hidden();
+    if (throttled) {
+      w.hiddenMs += t - lastTick;
+    } else {
+      const late = Math.max(0, t - expected);
+      w.blockedMs += late;
+      if (late > w.longestBlockMs) w.longestBlockMs = late;
+    }
+    lastTick = t;
     expected = t + TICK_MS;
     const due = PAGE_LOAD_REPORT_AT_MS[Math.min(reports, PAGE_LOAD_REPORT_AT_MS.length - 1)];
     if (t - (reports < PAGE_LOAD_REPORT_AT_MS.length ? startedAt : windowStart) < due) return;
@@ -136,6 +163,7 @@ export function startPageLoad(send: (r: ScenarioResult) => Promise<unknown>, now
 
   return () => {
     clearInterval(tick);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     proto.getItem = get;
     proto.setItem = set;
     JSON.parse = parse;
