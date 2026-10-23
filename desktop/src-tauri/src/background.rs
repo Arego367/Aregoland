@@ -49,9 +49,13 @@ use tauri::{AppHandle, Manager, Runtime};
 // Firewall-Freigabe, und vom Netz aus ist nichts erreichbar.
 
 /// Fester Platz auf der Rückschleife. Frei gewählt aus dem oberen, für nichts
-/// Bestimmtes reservierten Bereich.
-#[cfg(desktop)]
+/// Bestimmtes reservierten Bereich. 3653d: the test app (card 0.130) runs
+/// beside the store app on a test PC — its own place, or each would take the
+/// other for itself and stay closed.
+#[cfg(all(desktop, not(test_app)))]
 const SINGLE_PORT: u16 = 47907;
+#[cfg(all(desktop, test_app))]
+const SINGLE_PORT: u16 = 47908;
 
 /// Was die neue Instanz ruft, und was die laufende zurückruft. Die Kennung des
 /// Nutzers hängt mit dran: Auf einem Familien-PC mit zwei Windows-Konten läuft
@@ -168,8 +172,11 @@ const BEHAVIOR_FILE: &str = "desktop-behavior.json";
 
 /// Name des Autostart-Eintrags (Registrierung bzw. `.desktop`-Datei). Auf dem
 /// Handy gibt es beides nicht — dort startet die App über das System.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "linux"), not(test_app)))]
 const AUTOSTART_NAME: &str = "AregolandDesktop";
+/// 3653d: the test app's own entry, never the store app's.
+#[cfg(all(any(windows, target_os = "linux"), test_app))]
+const AUTOSTART_NAME: &str = "AregolandTest";
 
 #[cfg(windows)]
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";

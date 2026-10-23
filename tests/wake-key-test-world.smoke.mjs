@@ -7,12 +7,11 @@
 // account's wake-ups posted coarse notices while the phone showed the real
 // world (3495bz, measured on the Galaxy 23.10: `wake kind=contact world=test`).
 // Now the test world is an app of its own (its own package, token and key), so:
-//   1. The page asks for THE wake key — no world in the call (the Kotlin side;
-//      the Tauri app's Rust follows with the second part of 3653d).
+//   1. The page asks for THE wake key — no world in the call, Rust or Kotlin.
 //   2. PushTokenStore keeps one key; the switch's leftover second one is
 //      dropped by forgetTestWorldKey.
-//   3. The store apps call that at start (Kotlin shell: the store flavor's
-//      AppVariant; the plugin's forgetTestWorld for the Tauri app).
+//   3. The store apps call that at start (Tauri: forget_test_world, only
+//      without cfg test_app; Kotlin shell: the store flavor's AppVariant).
 //   4. WakeSeal opens with the install's key alone — RUN in miniature here: a
 //      seal under another key (dev's, the old test world's) opens to nothing,
 //      so the real app shows no kind of it.
@@ -33,6 +32,9 @@ const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g
 
 const NATIVE = 'desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge';
 const shellCmds = code(read('native/android/app/src/main/java/eu/aregoland/shell/NativeCommands.kt'));
+const rsCmds = code(read('desktop/tauri-plugin-aregolandnative/src/commands.rs'));
+const rsMobile = code(read('desktop/tauri-plugin-aregolandnative/src/mobile.rs'));
+const appRs = code(read('desktop/src-tauri/src/lib.rs'));
 const plugin = code(read(`${NATIVE}/AregolandNativePlugin.kt`));
 const store = code(read(`${NATIVE}/PushTokenStore.kt`));
 const seal = code(read(`${NATIVE}/WakeSeal.kt`));
@@ -40,6 +42,8 @@ const fcmKt = code(read(`${NATIVE}/AregolandFcmService.kt`));
 const storeVariant = code(read('native/android/app/src/store/java/eu/aregoland/shell/AppVariant.kt'));
 
 // 1
+ok(/fn get_push_wake_key<R: Runtime>\(app: AppHandle<R>\) -> Result<String> \{\s*app\.aregolandnative\(\)\.get_push_wake_key\(\)/.test(rsCmds), '1 Rust asks for the one wake key, no world');
+ok(/run_mobile_plugin\("getPushWakeKey", \(\)\)/.test(rsMobile), '1 Rust hands the Kotlin plugin nothing to pick by');
 ok(/fun getPushWakeKey\(invoke: Invoke\) \{\s*invoke\.resolve\(JSObject\(\)\.put\("key", PushTokenStore\.wakeKey\(activity\.applicationContext\)\)\)/.test(plugin), '1 the plugin hands out the install\'s key');
 ok(/"get_push_wake_key" -> call\.resolve\(PushTokenStore\.wakeKey\(ctx\)\)/.test(shellCmds), '1 the Kotlin shell too');
 
@@ -49,6 +53,8 @@ ok(/const val KEY_WAKE_TEST_LEFT = "wake_key_test"/.test(store) && /fun forgetTe
 
 // 3
 ok(/fun forgetTestWorld\(invoke: Invoke\) \{[\s\S]*?PushTokenStore\.forgetTestWorldKey\(ctx\)/.test(plugin), '3 the plugin\'s forgetTestWorld drops it [core]');
+ok(/#\[cfg\(not\(test_app\)\)\]\s*fn forget_test_world[\s\S]*?aregolandnative\(\)\.forget_test_world\(\)/.test(appRs)
+  && /#\[cfg\(not\(test_app\)\)\]\s*forget_test_world\(&app\.handle\(\)\)/.test(appRs), '3 the Tauri store app calls it at start, the test app never');
 ok(/fun onStart\(ctx: Context\)[\s\S]*?PushTokenStore\.forgetTestWorldKey\(ctx\)/.test(storeVariant), '3 the Kotlin store flavor drops it at start');
 
 // 4

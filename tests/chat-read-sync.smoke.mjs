@@ -156,7 +156,7 @@ ok(/kind !== 'sync' && kind !== 'seen'/.test(read("src/app/lib/delivery-wake.ts"
 const D = "desktop/tauri-plugin-aregolandnative/";
 ok(read(D + "build.rs").includes('"clear_read_wakeup"'), "7 build.rs");
 ok(read(D + "permissions/default.toml").includes('"allow-clear-read-wakeup"'), "7 permissions");
-ok(read("desktop/src-tauri/capabilities/test-world-android.json").includes('"aregolandnative:allow-clear-read-wakeup"'), "7 test-world capability");
+ok(read("desktop/src-tauri/test-app/android.json").includes('"aregolandnative:default"'), "7 the test app's page gets every plugin command (3653d)");
 ok(read(D + "src/lib.rs").includes("commands::clear_read_wakeup"), "7 lib.rs");
 ok(/fn clear_read_wakeup<R: Runtime>/.test(read(D + "src/commands.rs")), "7 commands.rs");
 ok(read(D + "src/mobile.rs").includes('"clearReadWakeup"'), "7 mobile.rs");

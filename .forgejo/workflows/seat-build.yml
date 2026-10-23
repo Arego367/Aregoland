@@ -38,7 +38,7 @@ on:
         required: true
         type: string
       kinds:
-        description: 'comma list of rust, android, shell, windows, msix, linux, wasm'
+        description: 'comma list of rust, android, android-test, shell, windows, windows-test, msix, linux, linux-test, wasm'
         required: true
         type: string
 
@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "[seat-build] commit '$COMMIT' is not a full sha"; exit 1; }
           [[ "$BRANCH" == main || "$BRANCH" =~ ^check/[0-9a-z-]+$ ]] || { echo "[seat-build] branch '$BRANCH' is not main or check/<id>"; exit 1; }
-          [[ "$KINDS" =~ ^[a-z]+(,[a-z]+)*$ ]] || { echo "[seat-build] kinds '$KINDS' is not a comma list"; exit 1; }
+          [[ "$KINDS" =~ ^[a-z][a-z-]*(,[a-z][a-z-]*)*$ ]] || { echo "[seat-build] kinds '$KINDS' is not a comma list"; exit 1; }
           [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "[seat-build] no run number"; exit 1; }
           W="$HOME/workspace/Aregoland"
           [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
