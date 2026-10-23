@@ -7523,7 +7523,11 @@ echo "[gate-runs] Phase 1: ${#SMOKE_TESTS[@]} smokes, Phase 2: ${#PLAYWRIGHT_TES
 # Phase 0 (dort auch, warum die Sonde LAEDT statt nur zu schauen, ob der Ordner
 # da ist). Zwei Fassungen derselben Heilung laufen auseinander — dieselbe
 # Begruendung, mit der `pnpm lint` weiter oben nur an einer Stelle definiert ist.
-ensure_native_dep daemon better-sqlite3 'new (require("better-sqlite3"))(":memory:")'
+# 3510gc: the daemon's folder stays between runs, so a library newly pinned in
+# daemon/package-lock.json never arrived while better-sqlite3 still loaded
+# (ts-mls' @noble/hashes) — the probe also asks that every locked package lies
+# there at its locked version; a hole heals with the same `npm ci`.
+ensure_native_dep daemon 'locked packages + better-sqlite3' 'const l=require("./package-lock.json");for(const [k,v] of Object.entries(l.packages)){if(!k||v.dev)continue;if(require("./"+k+"/package.json").version!==v.version)throw new Error(k+" not at "+v.version)}new (require("better-sqlite3"))(":memory:")'
 
 # ── The bolt takes every static run (2457d) ─────────────────────────────────
 # Until 2457 the pre-push bolt ran Phase 0 only — 25 of 729 runs — and 6 of the

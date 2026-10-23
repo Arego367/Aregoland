@@ -13,6 +13,7 @@
     "smoke:sfumod": "node handlers-sfu-moderation.smoke.mjs"
   },
   "dependencies": {
+    "@noble/hashes": "2.0.1",
     "better-sqlite3": "^11.3.0",
     "ts-mls": "1.6.2"
   }

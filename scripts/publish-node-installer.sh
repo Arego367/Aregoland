@@ -15,7 +15,7 @@
 #
 # Bundle-Inhalt (Programm, kein Quell-Repo):
 #   aregoland-node/
-#     package.json            — nur better-sqlite3
+#     package.json, package-lock.json — die Laufzeit-Bibliotheken aus daemon/ (3510gc)
 #     *.js                    — alle Laufzeit-Dateien aus daemon/
 #     nest/account-crypto.js, nest/account-pairing.js — die Kopplung (3510al)
 #     olm/aregoland_core.js, olm/aregoland_core_bg.wasm, olm/THIRD-PARTY.md —
@@ -85,21 +85,18 @@ else
   echo "WARNUNG: kein Go auf diesem Rechner — das Knoten-Programm geht ohne Weiterleiter hinaus." >&2
 fi
 
-cat > "$ROOT/package.json" <<'JSON'
-{
-  "name": "aregoland-node",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Aregoland-Haus-Knoten — ein Server des Hauses (öffentliches Bundle).",
-  "scripts": {
-    "start": "node index.js"
-  },
-  "dependencies": {
-    "better-sqlite3": "^11.3.0"
-  }
-}
-JSON
+# 3510gc: the node's runtime libraries are daemon/package.json's, pinned by
+# its package-lock.json (both go along) — the bundle once named better-sqlite3
+# alone, and a node from it died at load without ts-mls.
+node -e '
+const fs = require("fs");
+const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const out = { name: d.name, version: d.version, private: true, license: d.license, type: "module",
+  description: "Aregoland-Haus-Knoten — ein Server des Hauses (öffentliches Bundle).",
+  scripts: { start: "node index.js" }, dependencies: d.dependencies };
+fs.writeFileSync(process.argv[2], JSON.stringify(out, null, 2) + "\n");
+' "$DAEMON/package.json" "$ROOT/package.json"
+cp "$DAEMON/package-lock.json" "$ROOT/package-lock.json"
 
 TAR="$STAGE/knoten-bundle.tar.gz"
 tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
