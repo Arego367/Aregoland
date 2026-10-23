@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync-tombstones.ts
++++ b/src/app/lib/device-sync-tombstones.ts
+@@ -96,7 +96,7 @@
+ /** The notes for reading — never to be changed by the caller. */
+ function readView(): Readonly<TombstoneBundle> {
+   const raw = storedText() ?? "";
+-  if (parsed && parsed.raw === raw) return parsed.bundle;
++  // mutant 3644: parsed anew on every check
+   const bundle = parse(raw);
+   parsed = { raw, bundle };
+   return bundle;

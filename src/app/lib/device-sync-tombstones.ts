@@ -66,16 +66,45 @@ const SHORT_LIVED_POTS: Readonly<Record<string, DeliveryNotePolicy>> = {
   delivery_intro: { maxAgeMs: 14 * 24 * 60 * 60 * 1000, maxCount: 1500 },
 };
 
-function readAll(): TombstoneBundle {
+/**
+ * 3644: the notes as last parsed, with the stored text they came from. The
+ * tombstone store is one key of up to a million characters, and every check
+ * (`tombstonedAt`, `isResurrection`) parsed all of it — once per item in loops
+ * over a whole pot (`pruneTombstonedLocals`, `announcePotChanges`, each merge
+ * of a snapshot). On the elternteil iPhone that was the page's main thread
+ * busy and its memory grown to ~0.7 GB until iOS ended it, every few minutes.
+ * The check now parses only when the stored text changed; comparing it costs
+ * a string compare. Read-only — writers take their own copy ({@link readAll}).
+ */
+let parsed: { raw: string; bundle: TombstoneBundle } | null = null;
+
+function storedText(): string | null {
+  // `readLocal` statt `localStorage.getItem` (1445): eine Notiz, die der volle
+  // Speicher nicht annahm, liegt auf dem Nachhol-Brett und gilt trotzdem —
+  // sonst käme ein gelöschter Eintrag beim nächsten Abgleich zurück.
+  return readLocal(TOMBSTONES_KEY);
+}
+
+function parse(raw: string | null): TombstoneBundle {
   try {
-    // `readLocal` statt `localStorage.getItem` (1445): eine Notiz, die der volle
-    // Speicher nicht annahm, liegt auf dem Nachhol-Brett und gilt trotzdem —
-    // sonst käme ein gelöschter Eintrag beim nächsten Abgleich zurück.
-    const raw = readLocal(TOMBSTONES_KEY);
     return raw ? (JSON.parse(raw) as TombstoneBundle) : {};
   } catch {
     return {};
   }
+}
+
+/** The notes for reading — never to be changed by the caller. */
+function readView(): Readonly<TombstoneBundle> {
+  const raw = storedText() ?? "";
+  if (parsed && parsed.raw === raw) return parsed.bundle;
+  const bundle = parse(raw);
+  parsed = { raw, bundle };
+  return bundle;
+}
+
+/** The notes as a copy of their own, for a caller that changes and writes them. */
+function readAll(): TombstoneBundle {
+  return parse(storedText());
 }
 
 /**
@@ -86,7 +115,10 @@ function readAll(): TombstoneBundle {
  * geschrieben. Was hier fehlschlägt, ist also gedeckt.
  */
 function writeAll(bundle: TombstoneBundle): void {
-  writeLocal(TOMBSTONES_KEY, JSON.stringify(bundle));
+  const raw = JSON.stringify(bundle);
+  writeLocal(TOMBSTONES_KEY, raw);
+  // The written bundle is the view from now on; the next read compares texts.
+  parsed = { raw, bundle };
 }
 
 /** Verfallene Notizen wegräumen. Mutiert das übergebene Bündel und meldet, ob etwas wegfiel. */
@@ -128,14 +160,15 @@ export function markTombstone(pot: string, id: string, deletedAtMs: number = Dat
   if (!id || !Number.isFinite(deletedAtMs)) return;
   const bundle = readAll();
   const set = (bundle[pot] ??= {});
-  if (!(set[id] >= deletedAtMs)) set[id] = deletedAtMs;
-  gc(bundle, Date.now());
-  writeAll(bundle);
+  let changed = false;
+  if (!(set[id] >= deletedAtMs)) { set[id] = deletedAtMs; changed = true; }
+  // 3644: nothing new, nothing swept — no write (a write seals the whole store).
+  if (gc(bundle, Date.now()) || changed) writeAll(bundle);
 }
 
 /** Lösch-Zeitpunkt für `pot`/`id` (Epoch ms), oder 0 wenn keine Notiz vorliegt. */
 export function tombstonedAt(pot: string, id: string): number {
-  const set = readAll()[pot];
+  const set = readView()[pot];
   return set?.[id] ?? 0;
 }
 
@@ -166,7 +199,7 @@ export function clearTombstone(pot: string, id: string): void {
 
 /** Lösch-Notizen der genannten Töpfe für den Schnappschuss bündeln (leere Töpfe weggelassen). */
 export function exportTombstones(pots: string[]): TombstoneBundle {
-  const all = readAll();
+  const all = readView();
   const out: TombstoneBundle = {};
   for (const pot of pots) {
     const set = all[pot];
@@ -220,7 +253,7 @@ export function mergeTombstones(
       }
     }
   }
-  gc(bundle, Date.now());
-  writeAll(bundle);
+  // 3644: a snapshot that brought nothing new writes nothing.
+  if (gc(bundle, Date.now()) || Object.keys(effective).length > 0) writeAll(bundle);
   return effective;
 }
