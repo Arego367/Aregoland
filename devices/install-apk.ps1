@@ -58,14 +58,20 @@ foreach ($g in $geraete) {
 	}
 	# A test phone has to ring (3679): a fresh test app on a child role is never
 	# asked for the notification permission (only via its push switch), so it
-	# stood at `default` and calls.notif-permission went red. Granted here for
-	# the test apps only (*.test), Android 13+ where it is a runtime permission
+	# stood at `default` and calls.notif-permission went red. And it has to talk
+	# (3702): the WebView's first getUserMedia raises Android's microphone/camera
+	# question, which no person answers on a test device - the caller waited at
+	# "Mikrofon-Freigabe=prompt" and calls.accept went red. Granted here for the
+	# test apps only (*.test); POST_NOTIFICATIONS is a runtime permission from
+	# Android 13 on
 	$sdk = 0; [int]::TryParse(((& $adb -s $g shell getprop ro.build.version.sdk) | Out-String).Trim(), [ref]$sdk) | Out-Null
-	if ($sdk -ge 33) {
-		$test = @(& $adb -s $g shell pm list packages aregoland | ForEach-Object { ($_ -replace '^package:', '').Trim() } | Where-Object { $_ -like '*.test' })
-		foreach ($p in $test) {
-			$out = ((& $adb -s $g shell pm grant $p android.permission.POST_NOTIFICATIONS) 2>&1 | Out-String).Trim()
-			if ($out) { "${g}: pm grant $p POST_NOTIFICATIONS: $out"; $rc = 1 } else { "${g}: $p may notify" }
+	$rechte = @('RECORD_AUDIO', 'CAMERA')
+	if ($sdk -ge 33) { $rechte += 'POST_NOTIFICATIONS' }
+	$test = @(& $adb -s $g shell pm list packages aregoland | ForEach-Object { ($_ -replace '^package:', '').Trim() } | Where-Object { $_ -like '*.test' })
+	foreach ($p in $test) {
+		foreach ($r in $rechte) {
+			$out = ((& $adb -s $g shell pm grant $p "android.permission.$r") 2>&1 | Out-String).Trim()
+			if ($out) { "${g}: pm grant $p ${r}: $out"; $rc = 1 } else { "${g}: $p granted $r" }
 		}
 	}
 	& $adb -s $g shell pm list packages -f aregoland

@@ -1,0 +1,11 @@
+# Grant a test app already in the test world what no person answers on a test
+# device (3702): microphone and camera (the WebView's first call raises
+# Android's question; the caller waited at "Mikrofon-Freigabe=prompt") and the
+# notification permission (3679). install-apk and restore-test-world grant
+# these by themselves - this is for an app set up before them.
+#   adb-steps devices/steps/test-app-grants.txt a=emulator-5554 pkg=eu.aregoland.app.test
+on {a}
+pkg {pkg}
+grant RECORD_AUDIO
+grant CAMERA
+grant POST_NOTIFICATIONS
