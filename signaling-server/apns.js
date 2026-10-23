@@ -110,9 +110,11 @@ export function providerToken(cfg, nowSec = Math.floor(Date.now() / 1000)) {
  * line; kind, quiet and test themselves go sealed in `s` when the install
  * registered a `wakeKey`, and not at all when it did not.
  */
-export function apnsPayload({ kind = null, test = false, quiet = false, wakeKey = null } = {}) {
+export function apnsPayload({ kind = null, test = false, quiet = false, wakeKey = null, chat = null } = {}) {
   const sealed = sealWake(wakeKey, { kind, quiet, test });
-  const extra = sealed ? { s: sealed } : {};
+  // 3495cd: the blinded chat tags (`cn`/`ct`, wakeChatFields) — random-looking
+  // per push, so Apple learns nothing; the extension stays silent for a muted chat.
+  const extra = { ...(sealed ? { s: sealed } : {}), ...(chat ? { cn: chat.cn, ct: chat.ct } : {}) };
   if (!kind || !ALERT_KINDS.has(kind)) {
     // Sync and the plain relay wake-up: no line, just a chance for the app.
     return { pushType: 'background', priority: '5', body: { aps: { 'content-available': 1 }, _t: 'wakeup', ...extra } };

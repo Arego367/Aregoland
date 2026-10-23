@@ -491,6 +491,17 @@ export function nativeDeviceLog(line: string): void {
  * ungelesen. No-Op im Browser; eine ältere Hülle kennt den Befehl nicht, das
  * wird geschluckt (P18).
  */
+/**
+ * 3495cd: the keys of the muted chats (pair rooms, group ids) into the shell —
+ * its push service posts nothing for a wake-up that names only muted chats
+ * (`MutedWakeLogic.kt`, iPhone `NotifShared.isMutedOnly`). `mutedJson` is
+ * `{"keys":[…]}`. An older shell does not know the command and ignores it.
+ */
+export function nativeSetMutedChats(mutedJson: string): void {
+  if (!hasPhoneShell()) return;
+  void invokeNativePlugin<void>('set_muted_chats', { mutedJson }).catch(() => {});
+}
+
 export function nativeClearReadWakeup(target?: string): void {
   if (!hasTauriAndroidShell()) return;
   void invokeNativePlugin<void>('clear_read_wakeup', target ? { target } : {}).catch(() => {});

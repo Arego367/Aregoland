@@ -1,0 +1,15 @@
+--- a/src/app/lib/signal/push-wakeup.ts
++++ b/src/app/lib/signal/push-wakeup.ts
+@@ -807,12 +807,6 @@
+     if (isCatchUp) {
+       holdKind(series, kind, chats);
+       retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+-    } else if (CHAT_WAKE_KINDS.has(kind) && !wakeChatsCovered(series.lastChats, chats)) {
+-      // 3495cd: the wake-up a moment ago named other chats — perhaps only muted
+-      // ones, whose receiver showed nothing. This occasion is not covered by it:
+-      // it knocks as the catch-up when the rhythm opens, with its own tags.
+-      holdKind(series, kind, chats);
+-      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+     }
+     return noteWakeupSend(kind, 'gedrosselt');
+   }

@@ -259,7 +259,16 @@ class AregolandFcmService : FirebaseMessagingService() {
         // any more. Silent like 'sync'; the message notices of this device go
         // (a swiped-away app has no WebView that could withdraw them).
         if (kind == "seen") WakeupNotifier.clearRead(applicationContext, null)
+        // 3495cd: a message/file wake-up that names only muted chats posts
+        // nothing — not even for a moment (Aras: „jeder stumme Chat … bleibt
+        // am Handy ganz still, auch bei geschlossener App"). Decided here,
+        // because the page that knows the chat is frozen or gone by now
+        // (3495cc). The broadcast below still goes: the message arrives.
+        val mutedOnly = (kind == "message" || kind == "file")
+            && MutedWakeLogic.onlyMuted(data["cn"], data["ct"], MutedChatsStore.keys(applicationContext))
+        if (mutedOnly) Log.i(TAG, "muted kind=$kind: no notice")
         if (kind != null && kind != "sync" && kind != "deliver" && kind != "seen"
+            && !mutedOnly
             && !AppVisibility.visible.get()
             && NotifPrefsStore.pushEnabled(applicationContext)
             && !QuietHoursStore.isQuietNow(applicationContext)

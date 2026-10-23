@@ -55,6 +55,7 @@ enum NotifShared {
     private static let textsKey = "notif.texts"
     private static let quietKey = "notif.quietHours"
     private static let prefsKey = "notif.prefs"
+    private static let mutedKey = "notif.mutedChats"
 
     // MARK: the wake key (3407)
 
@@ -97,6 +98,8 @@ enum NotifShared {
     static func saveTexts(_ json: String) { write(textsKey, json) }
     static func saveQuietHours(_ json: String) { write(quietKey, json) }
     static func savePrefs(_ json: String) { write(prefsKey, json) }
+    /// 3495cd: `{"keys":[…]}` — the pair rooms and group ids of the muted chats.
+    static func saveMutedChats(_ json: String) { write(mutedKey, json) }
 
     /// The German of notif-text-table.ts — what shows until the page handed its language over.
     private static let german: [String: String] = [
@@ -190,6 +193,28 @@ enum NotifShared {
         let h = p.count > 0 ? Int(p[0]) ?? 0 : 0
         let m = p.count > 1 ? Int(p[1]) ?? 0 : 0
         return h * 60 + m
+    }
+
+    // MARK: muted chats (MutedWakeLogic.kt, wake-chat-tag.ts) — 3495cd
+
+    /// The chat tag `SHA-256(cn ‖ 0 ‖ "chat" ‖ 0 ‖ key)`, 16 bytes, base64url.
+    /// Vector: nonce `Tk9OQ0UtMTIzNA`, key `aaaa1111:bbbb2222` → `qe_BWPB6cTFZ9HriNnxw2w`.
+    static func chatTag(_ nonce: String, _ key: String) -> String {
+        let digest = SHA256.hash(data: Data("\(nonce)\u{0}chat\u{0}\(key)".utf8))
+        return base64url(Data(digest).prefix(16))
+    }
+
+    /// Does this wake-up name only muted chats? No tag, too many, or nothing
+    /// muted → no (the notice shows as before).
+    static func isMutedOnly(nonce: String?, tags: String?) -> Bool {
+        guard let nonce, !nonce.isEmpty, let tags else { return false }
+        let list = tags.split(separator: ".").map(String.init).filter { !$0.isEmpty }
+        guard !list.isEmpty, list.count <= 4,
+              let raw = read(mutedKey), let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let keys = obj["keys"] as? [String], !keys.isEmpty else { return false }
+        let muted = Set(keys.filter { !$0.isEmpty }.map { chatTag(nonce, $0) })
+        return list.allSatisfy { muted.contains($0) }
     }
 
     // MARK: base64url

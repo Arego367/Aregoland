@@ -120,6 +120,10 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "plugin:aregolandnative|set_notif_prefs":
             NotifShared.savePrefs(try str(args, "prefsJson"))
             return nil
+        // 3495cd: the muted chats — the extension stays silent for a wake-up naming only them.
+        case "plugin:aregolandnative|set_muted_chats":
+            NotifShared.saveMutedChats(try str(args, "mutedJson"))
+            return nil
         #endif
         // N4 (3501, card 0.13/0.132): the seal of the IndexedDB mirror and the
         // handover file, a keychain key (MirrorSealKey.swift). Not in the test world.

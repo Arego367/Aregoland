@@ -17737,13 +17737,15 @@ async function fetchFcmAccessTokenFresh(nowSec) {
  *   eingefroren/beendet ist. Wie beim Anruf (905a) ist das Paar pro Push frisch
  *   gewürfelt und für Google bedeutungslos.
  */
-async function sendFcmWakeup(token, kind = null, test = false, blind = null, quiet = false) {
+async function sendFcmWakeup(token, kind = null, test = false, blind = null, quiet = false, chat = null) {
   if (!fcmServiceAccount) return { gone: false };
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { gone: false };
   const url = `https://fcm.googleapis.com/v1/projects/${fcmServiceAccount.project_id}/messages:send`;
   const data = wakeupData(pushWakeKey(token), kind, test, quiet);
   if (blind && blind.rn && blind.rt) { data.rn = blind.rn; data.rt = blind.rt; }
+  // 3495cd: the sender's blinded chat tags, in clear like rn/rt (random per push).
+  if (chat) { data.cn = chat.cn; data.ct = chat.ct; }
   // 2943 (B LOW 14): the `notify` display block (459f) is gone — no caller
   // ever passed one, every wakeup is the silent data push.
   const message = { token, data, android: { priority: 'HIGH' } };
@@ -17860,6 +17862,27 @@ function sendApnsWake(provider, token, what) {
  * Absender zurückwecken zu können; der Push-Vermittler soll es weiterhin nicht
  * wissen. Der Name blieb (er verschleiert einen Raum, nicht nur einen Anruf).
  */
+/**
+ * 3495cd: the blinded chat tags of a message/file wake-up, as the sender made
+ * them (`wakeChatFields` in wake-chat-tag.ts): `chat_nonce` and 1–4
+ * `chat_tags`, each a 16-byte base64url value. Returns `{cn, ct}` for the push
+ * (tags joined by '.') or null for anything else — a malformed field is
+ * dropped, never an error: the wake-up then simply shows its notice.
+ *
+ * NOT in the signed string, on purpose: a tag can only make the receiver stay
+ * silent, which the server could achieve anyway by not pushing; and a signed
+ * field would make every server from before this one refuse the wake-up (403).
+ */
+const WAKE_CHAT_MAX_TAGS = 4;
+function wakeChatTags(body) {
+  const nonce = body?.chat_nonce;
+  const tags = body?.chat_tags;
+  if (typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(nonce)) return null;
+  if (!Array.isArray(tags) || tags.length < 1 || tags.length > WAKE_CHAT_MAX_TAGS) return null;
+  if (!tags.every((t) => typeof t === 'string' && /^[A-Za-z0-9_-]{22}$/.test(t))) return null;
+  return { cn: nonce, ct: tags.join('.') };
+}
+
 /** 3509p: the label a group ring's room is blinded under (call-room-token.ts). */
 const GROUP_RING_LABEL = 'group-ring';
 function blindCallRoom(room, groupRing = false) {
@@ -34539,6 +34562,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // ans eigene Gerät und prüft damit auch den Erinnerungs-Kanal, der sonst
       // gar nicht testbar wäre (eigener Android-Kanal, eigene Lautstärke).
       const wakeKind = WAKEUP_KINDS.has(kind) || (isTest && kind === 'reminder') ? kind : 'message';
+      // 3495cd: which chat(s) the wake-up is about, blinded by the SENDER under
+      // its own nonce (`wake-chat-tag.ts`) — the server cannot read them and
+      // stores nothing; it only passes them on, for a message or a file.
+      const wakeChat = (wakeKind === 'message' || wakeKind === 'file') ? wakeChatTags(wakeBody) : null;
       // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
       if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -34794,7 +34821,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         for (const [token, provider] of rows[0].values) {
           try {
             if (provider === 'fcm') {
-              const r = await sendFcmWakeup(token, wakeKind, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet);
+              const r = await sendFcmWakeup(token, wakeKind, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet, wakeChat);
               // NUR zählen, was Google angenommen hat. Vorher zählte jeder
               // Versuch als Erfolg — der Test-Weckruf meldete „gesendet", auch
               // wenn gar nichts rausging, und der Nutzer suchte den Fehler auf
@@ -34808,7 +34835,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             } else if (isApnsProvider(provider)) {
               // 3375aa: the kind only — no pair room (the Apple app cannot wake
               // the sender back from the background; it catches up when opened).
-              const r = await sendApnsWake(provider, token, { kind: wakeKind, test: isTest, quiet });
+              const r = await sendApnsWake(provider, token, { kind: wakeKind, test: isTest, quiet, chat: wakeChat });
               if (r.ok) pushed++;
               else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
             } else if (provider === 'webpush' && vapidKeys) {
@@ -34819,7 +34846,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
                   // 956: Der Paar-Raum im Klartext — die Web-Push-Nutzlast ist nach
                   // RFC 8291 für den Vermittler unlesbar verschlüsselt, hier fällt
                   // also nichts ab (gleiche Aufteilung wie beim Anruf, 905a).
-                  : { _t: 'wakeup', kind: wakeKind, ...(pairRoom ? { room: pairRoom } : {}), ...(quiet ? { quiet: true } : {}) },
+                  : { _t: 'wakeup', kind: wakeKind, ...(pairRoom ? { room: pairRoom } : {}), ...(quiet ? { quiet: true } : {}),
+                    ...(wakeChat ? { cn: wakeChat.cn, ct: wakeChat.ct } : {}) },
                 vapidKeys,
               );
               if (r.ok) pushed++;

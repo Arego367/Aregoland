@@ -30,6 +30,8 @@ import {
 import { quietEndAt, quietReminderAction } from "@/app/lib/reminder-quiet";
 // 3347l: a button answer goes to the window that takes it (reply port).
 import { handAnswerToApp } from "@/app/lib/contact-request-answer-route";
+// 3495cd: the chat tags of a wake-up against the muted chats — pure hashing.
+import { wakeOnlyMuted } from "@/app/lib/signal/wake-chat-tag";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -483,6 +485,36 @@ async function isDeviceLocked(): Promise<boolean> {
 // plus das Fremd-Flag. Der Server erfährt davon nichts (**S2**) — und genau
 // darum trägt der server-seitige Weg aus 1197 (Sperr-Liste) hier NICHT.
 const CALL_CONTACTS_STORE_KEY = "callContacts";
+/** 3495cd: the keys of the muted chats (`muted-wake-mirror.ts`) — pair rooms and group ids. */
+const MUTED_CHATS_STORE_KEY = "mutedChats";
+
+async function saveMutedChats(keys: string[]): Promise<void> {
+  const db = await openNpDB();
+  const tx = db.transaction(NP_STORE, "readwrite");
+  tx.objectStore(NP_STORE).put(keys, MUTED_CHATS_STORE_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** 3495cd: does this wake-up name only muted chats? A broken store answers no. */
+async function wakeIsMutedOnly(nonce: unknown, tags: unknown): Promise<boolean> {
+  if (typeof nonce !== "string" || typeof tags !== "string") return false;
+  try {
+    const db = await openNpDB();
+    const tx = db.transaction(NP_STORE, "readonly");
+    const keys: unknown = await new Promise((resolve, reject) => {
+      const req = tx.objectStore(NP_STORE).get(MUTED_CHATS_STORE_KEY);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    if (!Array.isArray(keys)) return false;
+    return await wakeOnlyMuted(nonce, tags.split(".").filter(Boolean), keys.filter((k): k is string => typeof k === "string"));
+  } catch {
+    return false;
+  }
+}
 
 interface CallContactsLite {
   /** Fremd-Erreichbarkeit selbst freigeschaltet (`strangerCallsAllowed`). */
@@ -812,6 +844,17 @@ self.addEventListener("message", (event) => {
     }
   }
 
+  // 3495cd: the keys of the muted chats — `muted` is a JSON string {keys: [...]}.
+  if (data.type === "SET_MUTED_CHATS") {
+    try {
+      const parsed = JSON.parse(data.muted ?? "{}");
+      const keys = Array.isArray(parsed.keys) ? parsed.keys.filter((k: unknown) => typeof k === "string") : [];
+      event.waitUntil(saveMutedChats(keys));
+    } catch {
+      /* ungültige Nutzlast — ignorieren */
+    }
+  }
+
   // 2958: Notification texts of the page's language. `texts` is a JSON string
   // keyed like NOTIF_TEXT_TABLE; stored as sent, filtered when read.
   if (data.type === "SET_NOTIF_TEXTS") {
@@ -993,7 +1036,7 @@ function testKindBody(kind: string | undefined, texts: NotifTexts): string {
 }
 
 self.addEventListener("push", (event) => {
-  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean; quiet?: boolean; group?: boolean } = {};
+  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean; quiet?: boolean; group?: boolean; cn?: string; ct?: string } = {};
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -1235,7 +1278,11 @@ self.addEventListener("push", (event) => {
         // nicht). Sonst die Typ-Meldung; still bei Ruhezeit/Töne-aus.
         const prefs = await loadNotifPrefs();
         const typeOn = prefs.push && notifTypeOn(prefs, data.kind);
-        if (!typeOn) {
+        // 3495cd: a message/file wake-up that names only muted chats is treated
+        // like a switched-off type — the browser demands a notification, so the
+        // silent neutral one, never „Neue Nachricht" with a sound.
+        const mutedOnly = (data.kind === "message" || data.kind === "file") && await wakeIsMutedOnly(data.cn, data.ct);
+        if (!typeOn || mutedOnly) {
           await showQuietWakeup(texts);
         } else {
           const quiet = await isQuietNow();

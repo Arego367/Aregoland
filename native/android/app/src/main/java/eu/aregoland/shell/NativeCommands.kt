@@ -46,6 +46,7 @@ import eu.aregoland.plugin.nativebridge.HardwareKeyStore
 import eu.aregoland.plugin.nativebridge.MirrorSealKey
 import eu.aregoland.plugin.nativebridge.IncomingCallNotifier
 import eu.aregoland.plugin.nativebridge.MissedCallNotifier
+import eu.aregoland.plugin.nativebridge.MutedChatsStore
 import eu.aregoland.plugin.nativebridge.NotifPrefsStore
 import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.PendingWakeStore
@@ -266,6 +267,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             // 3489ga: the test world gets its own, never the real one.
             "get_push_wake_key" -> call.resolve(PushTokenStore.wakeKey(ctx, activity.world == eu.aregoland.shell.core.ShellWorld.TEST))
             "set_quiet_hours" -> { QuietHoursStore.save(ctx, call.str("windowsJson")); call.resolve() }
+            // 3495cd: the muted chats — AregolandFcmService posts nothing for a wake-up naming only them.
+            "set_muted_chats" -> { MutedChatsStore.save(ctx, call.str("mutedJson")); call.resolve() }
             "set_notif_prefs" -> { NotifPrefsStore.save(ctx, call.str("prefsJson")); call.resolve() }
             "set_notif_texts" -> { NotifTextsStore.save(ctx, call.str("textsJson")); call.resolve() }
             "set_call_contacts" -> { CallContactsStore.save(ctx, call.str("contactsJson")); call.resolve() }

@@ -58,6 +58,9 @@ object CallGateLogicCheck {
         pruefe("Fremde freigeschaltet", entscheide(CallGateLogic.tag(N, FREMD), strangers = true).allowed, true)
         pruefe("Klartext-Raum nur für Kontakte", CallGateLogic.decide(true, false, setOf(KONTAKT), setOf(MITGLIED), null, null, MITGLIED, true).allowed, false)
 
+        // 3495cd: the muted-chat silence of the same sleeping device rides on this task.
+        fehler += MutedWakeLogicCheck.run()
+
         if (fehler > 0) {
             System.err.println("$fehler Prüfung(en) fehlgeschlagen")
             kotlin.system.exitProcess(1)

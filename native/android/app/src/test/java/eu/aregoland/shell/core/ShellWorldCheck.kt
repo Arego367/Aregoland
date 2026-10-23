@@ -35,7 +35,7 @@ object ShellWorldCheck {
         val realOnly = listOf(
             "set_passkeys", "take_new_passkeys", "set_autofill_items", "mirror_seal", "mirror_open",
             "enable_photo_backup", "read_media_item_bytes", "set_day_widget_data", "set_weather_widget_location",
-            "set_reminders", "set_notif_texts", "set_notif_prefs", "set_quiet_hours", "set_call_contacts",
+            "set_reminders", "set_notif_texts", "set_notif_prefs", "set_quiet_hours", "set_call_contacts", "set_muted_chats",
             "drain_pending_call_events", "ack_notification_target",
         )
         for (c in realOnly) {

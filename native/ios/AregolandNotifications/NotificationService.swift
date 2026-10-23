@@ -26,7 +26,10 @@ final class NotificationService: UNNotificationServiceExtension {
         let kind = opened?.kind
         let test = opened?.test ?? false
 
-        let wanted = NotifShared.pushEnabled && NotifShared.typeEnabled(kind) && !NotifShared.isQuietNow()
+        // 3495cd: a message/file wake-up naming only muted chats is not wanted.
+        let mutedOnly = (kind == "message" || kind == "file")
+            && NotifShared.isMutedOnly(nonce: content.userInfo["cn"] as? String, tags: content.userInfo["ct"] as? String)
+        let wanted = NotifShared.pushEnabled && NotifShared.typeEnabled(kind) && !NotifShared.isQuietNow() && !mutedOnly
         if !wanted { // as Android: the test obeys the switches and quiet hours too
             if Bundle.main.object(forInfoDictionaryKey: "AregolandNotificationFiltering") as? Bool == true {
                 contentHandler(UNNotificationContent()) // not shown at all

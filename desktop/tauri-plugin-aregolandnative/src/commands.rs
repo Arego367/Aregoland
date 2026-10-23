@@ -440,6 +440,13 @@ pub(crate) fn clear_read_wakeup<R: Runtime>(app: AppHandle<R>, target: Option<St
     app.aregolandnative().clear_read_wakeup(target)
 }
 
+/// 3495cd: Die Schlüssel der stummen Chats (Paar-Räume, Gruppen-Kennungen) —
+/// der FCM-Dienst zeigt für einen Weckruf, der nur sie nennt, keine Meldung.
+#[tauri::command]
+pub(crate) fn set_muted_chats<R: Runtime>(app: AppHandle<R>, muted_json: String) -> Result<()> {
+    app.aregolandnative().set_muted_chats(muted_json)
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

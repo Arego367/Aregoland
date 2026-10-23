@@ -760,6 +760,8 @@ const kotlinCode = (text) => {
     sendWebPush: async (sub, payload) => { web.push(payload); return { ok: true }; },
     isApnsProvider: (p) => p === 'apns' || p === 'apns-dev',
     vapidKeys: {},
+    // 3495cd: the chat tags of a wake-up (tests/muted-wake.smoke.mjs) — none here.
+    wakeChatTags: () => null,
   };
   serverScope.takeRateSlot = drive(rateSlot.text, serverScope, { name: 'server.ts' }).value;
   serverScope.blindCallRoom = drive(blindReal.text, serverScope, { name: 'server.ts' }).value;
@@ -843,6 +845,8 @@ const kotlinCode = (text) => {
     loadNotifPrefs: async () => ({ push: true, sounds: true, calls: true }),
     notifTypeOn: () => true,
     isQuietNow: async () => false,
+    // 3495cd: the muted-chat check (tests/muted-wake.smoke.mjs) — nothing muted here.
+    wakeIsMutedOnly: async () => false,
   };
   // 2958: the worker reads its texts from IndexedDB; here nothing was pushed — German.
   swScope.loadNotifTexts = async () => ({ ...swScope.NOTIF_TEXT_DEFAULTS });
@@ -881,7 +885,7 @@ const kotlinCode = (text) => {
   function wakeupBodyFor(kind) { return swScope.wakeupKindBody?.(kind, swScope.NOTIF_TEXT_DEFAULTS); }
 
   const fcm = kotlinCode(read(`${NATIVE}/AregolandFcmService.kt`));
-  ok(/if \(kind != null && kind != "sync" && kind != "deliver"(?: && kind != "seen")?\s*\n\s*&& !AppVisibility\.visible\.get\(\)/.test(fcm),
+  ok(/if \(kind != null && kind != "sync" && kind != "deliver"(?: && kind != "seen")?\s*\n(?:\s*&& !mutedOnly\s*\n)?\s*&& !AppVisibility\.visible\.get\(\)/.test(fcm),
     '21e the native shell shows no notification for the wake-back (the condition, read without comments)');
 }
 

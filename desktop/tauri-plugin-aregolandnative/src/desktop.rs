@@ -254,6 +254,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn set_muted_chats(&self, _muted_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn log_line(&self, _line: String) -> crate::Result<()> {
         Ok(())
     }

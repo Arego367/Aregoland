@@ -164,7 +164,8 @@ export async function fanOutText(
       else logDiag("chat", "text queued (peer offline, local)", `room=${shortId(t.roomId)}`);
       return ok;
     },
-    wake: (t, how) => sendDeliveryWake(waker, t, how),
+    // 3495cd: a 1:1 chat is named by its pair room — the receiver knows it as well.
+    wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
   };
   // `receiptId`: die Gegenseite quittiert Text auf die msgId (`msg_ack`), nicht
   // auf die Kennung der Tür — die Zustell-Sonde misst daran die Zeit bis zur
@@ -259,7 +260,8 @@ export async function fanOutFile(
       else logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${bytes}`);
       return ok;
     },
-    wake: (t, how) => sendDeliveryWake(waker, t, how),
+    // 3495cd: a 1:1 chat is named by its pair room — the receiver knows it as well.
+    wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
   };
   // Wie beim Text: die Datei-Quittung kommt auf die msgId (= chunkId).
   const out = await deliver("file", { fromDeviceId: myDeviceId, anchors: [contactDeviceId], receiptId: msgId }, wire);

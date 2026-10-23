@@ -9,6 +9,7 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { noteCallRoom } from '@/app/lib/signal/call-room-token';
+import { mergeWakeChats, wakeChatFields, wakeChatsCovered, type WakeChats } from '@/app/lib/signal/wake-chat-tag';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
@@ -390,6 +391,18 @@ interface WakeSeries {
   held: number;
   /** Der Weck-Typ, den der Nachschlag trägt (`space` nur, wenn nichts anderes wartet). */
   heldKind: WakeupKind | null;
+  /**
+   * 3495cd: the chats the held occasions are about (`undefined` = none held,
+   * `null` = one of them is not known) — the catch-up carries their tags.
+   */
+  heldChats?: WakeChats;
+  /**
+   * 3495cd: the chats the last message/file wake-up named. A receiver stays
+   * silent for a wake-up that names only muted chats, so a later occasion for
+   * ANOTHER chat inside the 20-s rhythm is no longer covered by that one's
+   * notice — it is held and knocks as the catch-up instead of being dropped.
+   */
+  lastChats?: WakeChats;
   /** Der eine Nachschlag am Ende der Pause, falls einer ansteht. */
   catchUp: ReturnType<typeof setTimeout> | null;
   /** Was der Nachschlag tut — für ein Lebenszeichen, das ihn vorzieht. */
@@ -743,9 +756,14 @@ export async function sendWakeup(
   targetDeviceId: string,
   publicKeyJwk: JsonWebKey,
   kind: WakeupKind = 'message',
+  // 3495cd: the chat(s) a message/file wake-up is about — pair room or group id.
+  opts: { chats?: WakeChats } = {},
 ): Promise<string> {
-  return wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, kind, false);
+  return wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, kind, false, opts);
 }
+
+/** 3495cd: the kinds that name their chat — the ones a muted chat silences. */
+const CHAT_WAKE_KINDS: ReadonlySet<WakeupKind> = new Set<WakeupKind>(['message', 'file']);
 
 /** Der eigentliche Weckruf; `isCatchUp` = der Nachschlag am Ende einer Pause. */
 async function wakeTarget(
@@ -755,6 +773,7 @@ async function wakeTarget(
   publicKeyJwk: JsonWebKey,
   kind: WakeupKind,
   isCatchUp: boolean,
+  opts: { chats?: WakeChats } = {},
 ): Promise<string> {
   const now = Date.now();
   // 880: Haus-Kontingent VOR der Ziel-Drossel prüfen — ein am Kontingent
@@ -767,14 +786,17 @@ async function wakeTarget(
   const running = wakeSeriesByTarget.get(targetDeviceId);
   const series: WakeSeries = running
     ?? { firstAt: now, lastAt: 0, lastAnyAt: 0, paused: 0, sent: 0, held: 0, heldKind: null, catchUp: null };
+  // 3495cd: only a message or a file names its chat — a muted chat silences only those.
+  const chats: WakeChats = CHAT_WAKE_KINDS.has(kind) ? (opts.chats ?? null) : null;
   if (!running) wakeSeriesByTarget.set(targetDeviceId, series);
   const retry = (at: number) => scheduleCatchUp(series, at - Date.now(), () =>
-    void wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, series.heldKind ?? kind, true));
+    void wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, series.heldKind ?? kind, true,
+      { chats: series.heldChats === undefined ? chats : series.heldChats }));
   if (kind !== 'deliver') {
     const until = pausedUntil(series, now);
     if (now < until) {
       if (!isCatchUp) series.held++;
-      holdKind(series, kind);
+      holdKind(series, kind, chats);
       retry(Math.max(until, series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
       return noteWakeupSend(kind, 'pausiert');
     }
@@ -783,13 +805,19 @@ async function wakeTarget(
     // Der Nachschlag darf am 20-s-Takt nicht verfallen (ein `deliver` kann ihn
     // gerade belegt haben) — er wartet die paar Sekunden ab.
     if (isCatchUp) {
-      holdKind(series, kind);
+      holdKind(series, kind, chats);
+      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+    } else if (CHAT_WAKE_KINDS.has(kind) && !wakeChatsCovered(series.lastChats, chats)) {
+      // 3495cd: the wake-up a moment ago named other chats — perhaps only muted
+      // ones, whose receiver showed nothing. This occasion is not covered by it:
+      // it knocks as the catch-up when the rhythm opens, with its own tags.
+      holdKind(series, kind, chats);
       retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
     }
     return noteWakeupSend(kind, 'gedrosselt');
   }
   const prev = { lastAt: series.lastAt, lastAnyAt: series.lastAnyAt, paused: series.paused,
-    heldKind: series.heldKind };
+    heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats };
   series.lastAnyAt = now;
   series.sent++;
   if (kind !== 'deliver') {
@@ -797,6 +825,8 @@ async function wakeTarget(
     series.lastAt = now;
     // Dieser Ruf deckt, was zurückgehalten war: der Nachschlag entfällt.
     series.heldKind = null;
+    series.heldChats = undefined;
+    if (CHAT_WAKE_KINDS.has(kind)) series.lastChats = chats;
     if (series.catchUp) { clearTimeout(series.catchUp); series.catchUp = null; }
   }
   // 876v: Ein Ruf, den der Server nicht angenommen hat, zählt nicht — weder für
@@ -808,8 +838,10 @@ async function wakeTarget(
     series.paused = prev.paused;
     series.sent--;
     // Was dieser Ruf decken sollte, wartet wieder — samt seinem Nachschlag.
+    series.lastChats = prev.lastChats;
     if (prev.heldKind && kind !== 'deliver') {
       series.heldKind = prev.heldKind;
+      series.heldChats = prev.heldChats;
       const t = Date.now();
       retry(Math.max(pausedUntil(series, t), series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
     }
@@ -826,6 +858,11 @@ async function wakeTarget(
     // 2955 (B): v2 covers `kind` (the server ignores an unsigned one); not a test, no delay.
     const dataToSign = pushSignedStringV2('push-wakeup', [deviceId, targetDeviceId, timestamp, kind, '0', 0]);
     const signature = await signData(signingKey, dataToSign);
+    // 3495cd: the blinded chat tags — see wake-chat-tag.ts. Not in the signed
+    // string: a tag can only silence a notice on the receiver, which the server
+    // could do anyway by not pushing; signing it would make every older server
+    // refuse the wake-up (403) until it is updated.
+    const chatFields = await wakeChatFields(chats);
     const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -843,6 +880,7 @@ async function wakeTarget(
         // griff, also oft ohne stehenden eigenen WS. Genau das erzeugte Aras'
         // Dauer-403 (`wakeup typ=family ergebnis=403`).
         public_key_jwk: publicKeyJwk,
+        ...chatFields,
       }),
       // 1897e: ohne Frist steht diese Anfrage unbegrenzt offen, wenn die
       // Gegenstelle annimmt und nie antwortet — siehe WAKEUP_FETCH_TIMEOUT_MS.
@@ -862,7 +900,7 @@ async function wakeTarget(
       // once the minute is free.
       else if (kind !== 'deliver' && kind !== 'space' && wakeSeriesByTarget.get(targetDeviceId) === series) {
         series.sent--;
-        holdKind(series, kind);
+        holdKind(series, kind, chats);
         retry(Date.now() + WAKE_RATE_LIMIT_RETRY_MS);
       }
       // 880: Dasselbe für das Haus-Kontingent — was der Server nicht angenommen
@@ -885,9 +923,12 @@ async function wakeTarget(
  * ihren Weckruf so nie an das Haus-Kontingent, weil ein späterer Haus-Anlass
  * ihren Typ überschrieben hätte.
  */
-function holdKind(series: WakeSeries, kind: WakeupKind): void {
+function holdKind(series: WakeSeries, kind: WakeupKind, chats: WakeChats = null): void {
   if (kind === 'deliver') return;
   if (kind !== 'space' || !series.heldKind) series.heldKind = kind;
+  // 3495cd: the catch-up names every held chat — a held occasion without one
+  // makes it untagged, and an untagged wake-up always shows its notice.
+  if (CHAT_WAKE_KINDS.has(kind)) series.heldChats = mergeWakeChats(series.heldChats, chats);
 }
 
 /**

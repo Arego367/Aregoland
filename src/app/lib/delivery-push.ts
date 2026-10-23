@@ -45,12 +45,22 @@ export function sendDeliveryWake(
   me: DeliveryWaker,
   target: Pick<DeliveryTarget, "deviceId" | "roomId">,
   how: WakeInstruction,
-  opts?: { callType?: "audio" | "video" },
+  opts?: {
+    callType?: "audio" | "video";
+    /**
+     * 3495cd: the chat this sending belongs to — the pair room of a 1:1 chat,
+     * the group id of a group. Its blinded tag lets the receiver's shell stay
+     * silent for a muted chat (`wake-chat-tag.ts`); without it the wake-up is
+     * untagged and its notice shows as before.
+     */
+    chat?: string;
+  },
 ): void {
   const wakeup = (kind: Parameters<typeof sendWakeup>[4]) => {
     // Ausgewartet wird weiter nicht. Das Ergebnis geht nur an die Zustell-Sonde,
     // die es dem Ziel zuordnet, dem dieser Weckruf galt (Card 0.68).
-    offerWakeResult(sendWakeup(me.deviceId, me.signingKey, target.deviceId, me.publicKeyJwk, kind));
+    offerWakeResult(sendWakeup(me.deviceId, me.signingKey, target.deviceId, me.publicKeyJwk, kind,
+      { chats: opts?.chat ? [opts.chat] : null }));
   };
   const callPush = () => {
     if (!opts?.callType) {

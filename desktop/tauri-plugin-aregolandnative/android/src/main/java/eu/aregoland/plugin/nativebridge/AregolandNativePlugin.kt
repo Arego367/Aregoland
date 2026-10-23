@@ -78,6 +78,11 @@ class BrightnessArgs {
 }
 
 @InvokeArg
+class MutedChatsArgs {
+    var mutedJson: String? = null
+}
+
+@InvokeArg
 class QuietHoursArgs {
     var windowsJson: String? = null
 }
@@ -731,6 +736,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         QuietHoursStore.save(activity.applicationContext, args.windowsJson)
         // 2944d #10: an alarm already set inside a now-quiet period moves to its end.
         ReminderAlarms.reschedule(activity.applicationContext)
+        invoke.resolve()
+    }
+
+    /** 3495cd: die Schlüssel der stummen Chats — der FCM-Dienst bleibt für sie still. */
+    @Command
+    fun setMutedChats(invoke: Invoke) {
+        val args = invoke.parseArgs(MutedChatsArgs::class.java)
+        MutedChatsStore.save(activity.applicationContext, args.mutedJson)
         invoke.resolve()
     }
 

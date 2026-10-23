@@ -54,6 +54,7 @@ const COMMANDS: &[&str] = &[
     "enrich_wakeup",
     "withdraw_wakeup",
     "clear_read_wakeup",
+    "set_muted_chats",
     "log_line",
     "drain_pending_call_events",
     "ack_notification_target",

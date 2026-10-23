@@ -242,6 +242,8 @@ const cap = code('src/app/lib/notif-capability.ts');
     const notifCapability = drive(capCut.text, {
       getShellInfo: () => lage.shell,
       browserPermission,
+      // 3547: the shell's own permission, not measured here (null = as before 3547).
+      shellPermission: null,
       navigator: {},
       window: {},
     }, { strict: true }).value;

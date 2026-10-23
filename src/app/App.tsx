@@ -3373,7 +3373,8 @@ export default function App() {
         },
         park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt, reply),
         unpark: (t) => { removePendingMessages(t.roomId, [msgId]); },
-        wake: (t, how) => sendDeliveryWake(waker(speaker), t, how),
+        // 3495cd: a group is named by its id — the same on every member's device.
+        wake: (t, how) => sendDeliveryWake(waker(speaker), t, how, { chat: data.roomId }),
       });
       markCircleSendAwayIfNothingLies(data.roomId, msgId, out);
       return out.delivered ? 'delivered' : 'pending';
@@ -3482,7 +3483,8 @@ export default function App() {
           return true;
         },
         unpark: async (t) => { await removePendingFiles(t.roomId, [msgId]); },
-        wake: (t, how) => sendDeliveryWake(waker(speaker), t, how),
+        // 3495cd: a group is named by its id — the same on every member's device.
+        wake: (t, how) => sendDeliveryWake(waker(speaker), t, how, { chat: data.roomId }),
       });
       markCircleSendAwayIfNothingLies(data.roomId, msgId, out);
       return out.delivered;

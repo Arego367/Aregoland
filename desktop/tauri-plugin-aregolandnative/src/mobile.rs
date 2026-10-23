@@ -198,6 +198,12 @@ struct ClearReadWakeupPayload {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct SetMutedChatsPayload {
+    muted_json: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CallAudioModePayload {
     active: bool,
     speaker: bool,
@@ -548,6 +554,14 @@ impl<R: Runtime> AregolandNative<R> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "clearReadWakeup",
             ClearReadWakeupPayload { target },
+        )?;
+        Ok(())
+    }
+
+    pub fn set_muted_chats(&self, muted_json: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setMutedChats",
+            SetMutedChatsPayload { muted_json },
         )?;
         Ok(())
     }

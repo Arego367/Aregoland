@@ -12,13 +12,16 @@
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
+
+/** 3495cd: a chat was muted or unmuted — the shells' muted list follows (`muted-wake-mirror.ts`). */
+export const CHAT_MUTE_CHANGED_EVENT = "aregoland-chat-mute-changed";
 const MUTED_CHATS_KEY = localKey("aregoland_muted_chats", {
   stays: "unserved",
   why: "Das Stummschalten eines Chats ist eine Entscheidung des Menschen, kommt auf seinen anderen Geräten aber nicht an.",
 });
 
 /** Lädt die Menge der stummgeschalteten Chat-IDs. */
-function loadMutedChats(): Set<string> {
+export function loadMutedChats(): Set<string> {
   if (typeof localStorage === "undefined") return new Set();
   try {
     const raw = JSON.parse(localStorage.getItem(MUTED_CHATS_KEY) ?? "[]");
@@ -41,4 +44,5 @@ export function setChatMuted(chatId: string, muted: boolean): void {
   if (muted) all.add(chatId);
   else all.delete(chatId);
   writeLocal(MUTED_CHATS_KEY, JSON.stringify([...all]));
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CHAT_MUTE_CHANGED_EVENT));
 }

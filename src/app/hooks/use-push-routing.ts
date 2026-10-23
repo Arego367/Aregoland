@@ -54,6 +54,18 @@ export function usePushRouting(opts: {
     return () => { cancelled = true; cleanup?.(); };
   }, [identity?.deviceId]);
 
+  // 3495cd: the muted chats into the shells — a wake-up naming only muted
+  // chats posts nothing there, even with the app closed.
+  useEffect(() => {
+    if (!identity) return;
+    let cleanup: (() => void) | null = null;
+    let cancelled = false;
+    import("@/app/lib/muted-wake-mirror").then(({ setupMutedChatsMirror }) => {
+      if (!cancelled) cleanup = setupMutedChatsMirror();
+    });
+    return () => { cancelled = true; cleanup?.(); };
+  }, [identity?.deviceId]);
+
   // 2944d #2: Den ganzen Erinnerungs-Plan neu rechnen — beim Start dieser
   // Identität, täglich, beim Wiederkommen, bei Zeitzonen- und Sprachwechsel.
   useEffect(() => (identity ? setupReminderReplan(identity.deviceId) : undefined), [identity?.deviceId]);
