@@ -55,8 +55,13 @@ net off 240
 tap? Hinzufügen|Add
 sleep 2
 gone Testlauf 3
+logcat-start
 tap~ Aktueller Standort|Current location
-wait Mein Standort|My location 25
+# 3526as: offline the 9th run timed out here - record the location service's
+# state before judging (the app gives up after 12 s)
+sleep 14
+location-state offline-location
+wait Mein Standort|My location 11
 sleep 12
 wait Mein Standort|My location 3
 shot offline-default

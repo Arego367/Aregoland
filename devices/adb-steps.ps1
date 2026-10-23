@@ -88,6 +88,9 @@
 #                          lookup stays real. Taken off again at the end of the
 #                          run and on a failure
 #   logcat-start           clear the device log (and `mark`)
+#   location-state [name]  whether the fake-location loop runs, the location
+#                          providers and their last positions, and the log's location
+#                          lines since logcat-start, into the result (<name>-<serial>.txt)
 #   logcat-dump            AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
 #   record-start [name]    record the screen of this device (3522r) - half size, low
@@ -1150,6 +1153,22 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
 			Say "  logcat: $($lines.Count) lines (logcat-$($script:dev).txt)"
 			foreach ($l in ($lines | Select-Object -Last 8)) { Say "    $l" }
+		}
+		'location-state' {
+			# 3526as: what Android's location service holds right now - whether the
+			# fake-location loop still runs, the providers and their last positions
+			# (dumpsys), and the location lines of the log since logcat-start.
+			Need-Dev
+			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'location' }
+			$alive = (Adb shell 'f=/data/local/tmp/kz-fakeloc.pid; [ -f $f ] && kill -0 $(cat $f) 2>/dev/null && echo alive').Trim()
+			Say "  fake-location loop: $(if ($alive -eq 'alive') { 'running' } else { 'not running' })"
+			$dump = Adb shell dumpsys location
+			$log = Adb shell 'logcat -d | grep -i location | tail -80'
+			$f = Join-Path $env:KZ_RESULT "$name-$($script:dev).txt"
+			Set-Content -Path $f -Value ("== dumpsys location ==`n$dump`n== logcat (location) ==`n$log") -Encoding UTF8
+			$keep = @($dump -split "`r?`n" | Where-Object { $_ -match '(?i)(network|fused|gps) provider|enabled|last location|test provider' } | Select-Object -First 14)
+			foreach ($l in $keep) { Say "    $($l.Trim())" }
+			Say "  ($name-$($script:dev).txt)"
 		}
 		'record-start' {
 			Need-Dev
