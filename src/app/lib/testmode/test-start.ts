@@ -13,6 +13,7 @@ import { setTestHooks } from '@/app/lib/test-app';
 import { initTestWorld, isTestWorld } from '@/app/lib/testmode/test-world';
 import { isTestMode, noteArrival, testCallsSilent, TEST_MODE_EVENT } from '@/app/lib/testmode/test-mode-state';
 import { startSetupDrive, wishFromHash } from '@/app/lib/testmode/setup-drive';
+import { hasChosenLanguage, setLanguage } from '@/i18n/i18n';
 
 export async function startTestMode(): Promise<void> {
   setTestHooks({
@@ -34,4 +35,10 @@ export async function startTestMode(): Promise<void> {
   window.addEventListener('hashchange', clearMark);
   await initTestWorld();
   clearMark();
+  // 3653aw: a test device starts in German — its step files and its own setup
+  // drive read German texts, and a fresh device in English stood at the
+  // language choice (the list's own scroll box held „Deutsch" out of adb's
+  // reach). Only in the test mode and only before any choice; a person on dev's
+  // playground still chooses.
+  if (isTestMode() && !hasChosenLanguage()) await setLanguage('de').catch(() => {});
 }

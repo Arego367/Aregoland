@@ -120,7 +120,8 @@ export function startSetupDrive(): void {
   const end = Date.now() + TOTAL_MS;
   void (async () => {
     try {
-      await tap('Weiter', 20_000); // the language (the device's preselected)
+      // The language is German already (test-start.ts); a picker still standing is passed either way.
+      if (!(await tap('Weiter', 8_000))) await tap('Continue', 2_000);
       await tick('Ich habe die Datenschutzerkl', 30_000);
       await tap('Weiter', 10_000);
       if (await tap('Neues Konto anlegen', 30_000)) {

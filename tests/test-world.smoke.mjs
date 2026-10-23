@@ -59,5 +59,9 @@ const banner = src('src/app/components/PlaygroundBanner.tsx');
 ok(/const testMode = isTestModeNow\(\);/.test(banner) && /const shown = isPlaygroundHost\(\) && !dismissed && !testMode;/.test(banner),
   'the playground notice stays away in the test mode, with or without boot texts');
 
+// 3653aw: a test device starts German (its step files and setup drive read German), only in the test mode.
+ok(/if \(isTestMode\(\) && !hasChosenLanguage\(\)\) await setLanguage\('de'\)/.test(src('src/app/lib/testmode/test-start.ts')),
+  'the test mode picks German before any choice; the playground keeps its picker');
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

@@ -17,6 +17,9 @@ sleep 15
 # 3653ar: a fresh test app asks once to stop battery optimisation (it keeps the
 # screen on for the run) - the system dialog lies over everything else.
 tap? OK
+# 3653aw: on the weak emulator (2 GB, 2 cores) a cold start answers slowly and
+# Android puts „System UI isn't responding" over the page - wait it out.
+tap? Warten|Wait
 # A fresh test app starts at the language choice and the welcome (the same
 # first-run taps as 3495-link-device.txt); on a test app with its account
 # these taps find nothing and pass.
@@ -29,6 +32,7 @@ tap? Neues Konto anlegen
 # 3653ar: the age screen takes its time after the new account; its choice
 # reads „Ab 18 — Erwachsen", which a plain tap? did not find
 sleep 10
+tap? Warten|Wait
 tap~? Erwachsen
 tap? Weiter
 tap? Ohne Änderung weiter
