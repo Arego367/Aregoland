@@ -549,6 +549,9 @@ export async function sendContactRequest(
   const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId, from)
     .find((i) => i.kind === "contact-request")?.spaceId;
   if (!recipientPublicKeyJwk) {
+    // 3711: the outbox change below asks the server for this key — its answer
+    // still belongs to this send (`onContactTargetOnline`).
+    if (!opts.fromOutbox && !from) askedForKeyAt.set(targetDeviceId, Date.now());
     addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
@@ -744,6 +747,30 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
 }
 
 /**
+ * 3711: a contact request the person JUST sent that only waited for the
+ * target's key. Queuing it asks the server for that key (outbox change →
+ * `update_presence`), and the answer comes within a second — it still belongs
+ * to the person's own send, so a touch account delivers it then too. The 456
+ * leak is not opened: since 2943 the key comes whether the target is online or
+ * not, and a target that only turns up after this window waits for the next
+ * own connect as before. Without this every first request from an Android
+ * phone (Keystore, a touch account here) to someone new lay until the next app
+ * start (test devices kind ↔ elternteil2, 3711).
+ */
+export const ASKED_FOR_KEY_MS = 60_000;
+const askedForKeyAt = new Map<string, number>();
+
+function takeAskedForKey(targetDeviceId: string, now: number): boolean {
+  const at = askedForKeyAt.get(targetDeviceId);
+  if (at === undefined) return false;
+  if (now - at >= ASKED_FOR_KEY_MS) { askedForKeyAt.delete(targetDeviceId); return false; }
+  // An answer without the key leaves the mark for the next one.
+  if (!getLearnedIdentityKey(targetDeviceId)) return false;
+  askedForKeyAt.delete(targetDeviceId);
+  return true;
+}
+
+/**
  * 371c / 456 — Ein Outbox-Ziel ist online geworden (Presence-Weckruf).
  * Wiederholung auslösen, abhängig von der Schlüssel-Art:
  *  - Software-Schlüssel (jwk): signieren touch-frei → automatische Zustellung
@@ -756,14 +783,18 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
  *    Stealth-Linie (454cv) ausschließt. Der Auftrag bleibt darum liegen und
  *    wird beim nächsten App-Start/Wieder-Anmelden mit-zugestellt
  *    (`flushContactOutbox`) — in einem vom Nutzer SELBST ausgelösten Moment.
+ *    3711: except the request just sent, whose key this is the answer to
+ *    (`ASKED_FOR_KEY_MS`).
  */
-export function onContactTargetOnline(identity: UserIdentity | null, targetDeviceId: string): void {
+export function onContactTargetOnline(identity: UserIdentity | null, targetDeviceId: string, now = Date.now()): void {
   if (!identity) return;
-  if (requiresTouchToSign(identity)) return;
+  const touch = requiresTouchToSign(identity);
+  if (touch && !takeAskedForKey(targetDeviceId, now)) return;
   // 1874: nur was noch versucht wird. Ein abgelaufener Auftrag liegt da und
   // geht nicht mehr hinaus, auch wenn das Ziel gerade online geht.
   // 3301 (H4d): the page's line saw the page's target — its jobs, not a profile's.
-  const items = laufendeContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId && !i.fromIdentityId);
+  const items = laufendeContactOutbox(now).filter((i) => i.targetDeviceId === targetDeviceId && !i.fromIdentityId
+    && (!touch || i.kind === "contact-request"));
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);

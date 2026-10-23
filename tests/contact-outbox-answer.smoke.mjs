@@ -65,6 +65,12 @@
 //   W17 (3347j) a saved key that does not certify the target's id (a broken
 //       entry, `{}`, or another device's key) is no key: nothing is posted,
 //       the request waits in the outbox instead of failing.
+//   W18 (3711) a touch account's request that waited only for the key goes
+//       out when the answer to its own send brings the key (within
+//       ASKED_FOR_KEY_MS). Before, every first request from an Android phone
+//       to someone new lay until the next app start. Counter-checks: a key
+//       after the window, a request queued from the outbox, and a pairing
+//       still wait for the own connect (456).
 //
 // Prüft die ECHTEN Module (`contact-pairing.ts`, `contact-outbox.ts`); gestellt
 // sind nur `localStorage`, `fetch` und `window`.
@@ -626,6 +632,65 @@ for (const [label, keyOf] of [["{}", () => ({})], ["another device's key", (othe
   const r = await pairing.sendContactRequest(me, owner.deviceId);
   ok(r.ok && !calls.some((c) => c.url.includes(`/contact-request/${owner.deviceId}`)) && jobs("contact-request", owner.deviceId).length === 1,
     `W17 a saved key that does not certify the id (${label}): nothing posted, the request waits`);
+}
+
+// ── W18 (3711) ─────────────────────────────────────────────────────────────
+reset();
+{
+  antwort = { delivered: true };
+  // The Keystore stands in through Tauri's IPC: it signs with my software key,
+  // as the phone's hardware key would (raw P1363, standard Base64).
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    invoke: async (cmd, args) => {
+      if (cmd === "plugin:aregolandnative|shell_info") return { platform: "android" };
+      if (cmd === "plugin:aregolandnative|sign_with_hardware_key") {
+        const key = await crypto.subtle.importKey("jwk", me.privateKeyJwk, KEY_ALGO, false, ["sign"]);
+        const data = Uint8Array.from(atob(args.dataB64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+        const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data);
+        return { signatureBase64: btoa(String.fromCharCode(...new Uint8Array(sig))) };
+      }
+      return null;
+    },
+  };
+  await (await import("../src/app/lib/native/bridge.ts")).initNativeBridge();
+  const { privateKeyJwk: _soft, ...hardware } = me;
+  const touch = { ...hardware, keyType: "android-keystore", keystoreAlias: "w18" };
+  const posted = (target) => calls.filter((c) => c.url.includes(`/contact-request/${target}`)).length;
+  const bisGesendet = async (target) => { const ende = Date.now() + 5000; while (posted(target) < 1 && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); };
+  const neu = await makeDevice("Neu");
+  await pairing.sendContactRequest(touch, neu.deviceId);
+  ok(posted(neu.deviceId) === 0 && jobs("contact-request", neu.deviceId).length === 1,
+    "W18 touch account, no key yet: the request waits in the outbox");
+  // The presence answer came without the key: the mark stays for the next one.
+  pairing.onContactTargetOnline(touch, neu.deviceId);
+  await new Promise((r) => setTimeout(r, 200));
+  ok(posted(neu.deviceId) === 0, "W18 an answer without the key sends nothing");
+  storeLearnedIdentityKey(neu.deviceId, neu.publicKeyJwk);
+  pairing.onContactTargetOnline(touch, neu.deviceId);
+  await bisGesendet(neu.deviceId);
+  ok(posted(neu.deviceId) === 1, `W18 the key of its own send arrives: the request goes out (${posted(neu.deviceId)})`);
+  ok(jobs("contact-request", neu.deviceId).length === 0, "W18 … and is closed (delivered:true)");
+
+  // Counter-check: the key comes only after the window.
+  const spaet = await makeDevice("Spaet");
+  await pairing.sendContactRequest(touch, spaet.deviceId);
+  storeLearnedIdentityKey(spaet.deviceId, spaet.publicKeyJwk);
+  pairing.onContactTargetOnline(touch, spaet.deviceId, Date.now() + pairing.ASKED_FOR_KEY_MS);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
+  await new Promise((r) => setTimeout(r, 200));
+  ok(posted(spaet.deviceId) === 0 && jobs("contact-request", spaet.deviceId).length === 1,
+    "W18 counter-check: a key after the window — the touch account waits for its own connect (456)");
+
+  // Counter-check: a request that only came from the outbox (a drain) is no own send.
+  const alt = await makeDevice("Alt");
+  await pairing.sendContactRequest(touch, alt.deviceId, { fromOutbox: true });
+  storeLearnedIdentityKey(alt.deviceId, alt.publicKeyJwk);
+  await pairing.sendSymPairing(touch, alt.deviceId, null, false);
+  calls.length = 0;
+  pairing.onContactTargetOnline(touch, alt.deviceId);
+  await new Promise((r) => setTimeout(r, 200));
+  ok(calls.length === 0, `W18 counter-check: an outbox request and a pairing do not go out when the target turns up (${calls.length})`);
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Pruefung(en) rot`);
