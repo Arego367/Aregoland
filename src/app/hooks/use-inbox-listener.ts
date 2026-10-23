@@ -507,7 +507,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.deviceId}` }));
       // 3329az: a request of my own child that came over the guardian path while
       // I was offline is taken in now — only when I have children at all.
-      if (loadLinkedChildren().length > 0 && (identity.keyType ?? 'jwk') === 'jwk') {
+      if (loadLinkedChildren().length > 0 && !requiresTouchToSign(identity)) {
         void approveOwnChildrenJoinRequests(identity);
       }
 

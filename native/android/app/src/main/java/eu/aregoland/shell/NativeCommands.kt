@@ -299,7 +299,10 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                     throw e
                 } catch (t: Throwable) {
                     Log.w(TAG, "signWithHardwareKey failed", t)
-                    throw CommandError(t.message ?: t.javaClass.simpleName)
+                    // 3712: a locked phone cannot sign (setUnlockedDeviceRequired) — one
+                    // word, so the app keeps the job for the unlock (sign-unlock.ts).
+                    val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                    throw CommandError(if (km?.isDeviceLocked == true) "device_locked" else t.message ?: t.javaClass.simpleName)
                 }
                 call.resolve(JSONObject().put("signatureBase64", sig))
             }

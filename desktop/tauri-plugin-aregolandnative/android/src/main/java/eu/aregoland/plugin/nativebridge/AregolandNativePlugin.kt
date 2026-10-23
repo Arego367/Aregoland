@@ -995,7 +995,11 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(ret)
         } catch (t: Throwable) {
             Log.w(TAG, "signWithHardwareKey failed", t)
-            invoke.reject(t.message ?: t.javaClass.simpleName)
+            // 3712: the key is bound to an unlocked phone (setUnlockedDeviceRequired),
+            // so a sign in a push wake on a locked phone fails. Said as one word,
+            // the app keeps the job and retries it at the unlock (sign-unlock.ts).
+            val km = activity.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            invoke.reject(if (km?.isDeviceLocked == true) "device_locked" else t.message ?: t.javaClass.simpleName)
         }
     }
 

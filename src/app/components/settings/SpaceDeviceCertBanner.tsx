@@ -4,7 +4,7 @@
  *
  * Ein Haus reist zu den eigenen Geräten über einen konto-signierten Geräte-Beweis.
  * Der hängt an der Konto-Schlüssel-Beglaubigung ({@link account-key-cert}) — und
- * die kann ein Fingerabdruck-Konto (Android-Keystore/Passkey) nicht im
+ * die kann ein Fingerabdruck-Konto (Passkey; der Android-Keystore signiert seit 3712 still) nicht im
  * Hintergrund erzeugen: jede Signatur des Geräte-Schlüssels verlangt dort einen
  * Touch, und ein Hintergrund-Lauf darf kein Fingerabdruck-Fenster aufreißen.
  *

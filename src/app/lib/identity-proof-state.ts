@@ -10,7 +10,8 @@
  *
  * Ohne Nachweis anzumelden ist ein VORGESEHENER Fall — die Inbox-Verbindung tut
  * es absichtlich, wenn das Signieren scheitert (abgebrochener Fingerabdruck-/
- * Gesichts-Touch bei einem Passkey- oder Keystore-Konto), damit die App nicht
+ * Gesichts-Touch bei einem Passkey-Konto, ein Keystore-Konto auf gesperrtem
+ * Handy), damit die App nicht
  * ganz stehenbleibt. Was dabei aber ausfällt, darf nicht still ausfallen (P14):
  * der Mensch wartet sonst auf Nachrichten, die nie kommen, und sieht keinen
  * Grund und keinen Weg zurück. Darum hält dieses Modul den Zustand und die App

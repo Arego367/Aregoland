@@ -115,7 +115,8 @@ export function getAccountKeyCertSig(as?: string | null): string | null {
  * gültige Beglaubigung vor, wird sie zurückgegeben (kein Touch). Sonst wird EINMAL
  * mit dem echten Geräte-Schlüssel signiert:
  *  - Software-Konto (`jwk`): touch-frei, jederzeit — auch aus dem Hintergrund.
- *  - Fingerabdruck-Konto (Keystore/Passkey): nur wenn `allowTouch` gesetzt ist (ein
+ *    3712: the Android Keystore too — it signs without a prompt.
+ *  - Fingerabdruck-Konto (Passkey): nur wenn `allowTouch` gesetzt ist (ein
  *    interaktiver Einrichtungs-Moment). Aus dem Hintergrund (`allowTouch` falsch)
  *    passiert NICHTS — die Nachricht geht dann ohne Beglaubigung, der Empfänger fällt
  *    auf den nicht-beglaubigten Weg zurück, bis der Touch nachgeholt ist.

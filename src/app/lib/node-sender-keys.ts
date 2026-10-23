@@ -52,7 +52,13 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
   const identity = ownIdentityForDevice(myDeviceId);
   // A key that asks for a touch never signs in the background (no dialog per house).
   if (!identity || requiresTouchToSign(identity)) return null;
-  const nodes = await readSpaceNodes(spaceId, myDeviceId, getSigningKey(identity), { publicKeyJwk: identity.publicKeyJwk });
+  let nodes: SpaceNode[] | null;
+  try {
+    nodes = await readSpaceNodes(spaceId, myDeviceId, getSigningKey(identity), { publicKeyJwk: identity.publicKeyJwk });
+  } catch {
+    // 3712: the signature failed (a Keystore key on a locked phone) — no answer, not „no node".
+    return null;
+  }
   if (nodes) lists.set(spaceId, { at: Date.now(), nodes });
   return nodes;
 }

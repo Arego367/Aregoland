@@ -194,7 +194,11 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
   const now = Date.now();
   if (now - (silentTriedAt.get(origin) ?? 0) < SILENT_RETRY_MS) return false;
   silentTriedAt.set(origin, now);
-  return (await handOverSecretToNest(origin)) === "handed";
+  const r = await handOverSecretToNest(origin);
+  // 3712: the signature failed (a Keystore key on a locked phone): the next 401
+  // after the unlock may try again at once.
+  if (r === "cancelled") silentTriedAt.delete(origin);
+  return r === "handed";
 }
 
 /**

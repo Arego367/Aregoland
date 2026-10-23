@@ -110,17 +110,25 @@ export function getSigningKey(identity: UserIdentity): SigningKey {
 }
 
 /**
- * Aufgabe 371c: True, wenn JEDE Signatur dieses Kontos einen Hardware-Touch
- * (Fingerabdruck/Gesicht) verlangt — Passkey/WebAuthn (`signData` ruft
- * `authenticator.get()`) oder Android-Keystore (StrongBox/TEE). Software-
- * Schlüssel (`jwk`) signieren still im Hintergrund (touch-frei).
+ * Aufgabe 371c: True, wenn JEDE Signatur dieses Kontos einen Touch
+ * (Fingerabdruck/Gesicht) verlangt — nur Passkey/WebAuthn (`signData` ruft
+ * `authenticator.get()`). Software-Schlüssel (`jwk`) signieren still im
+ * Hintergrund (touch-frei).
+ *
+ * 3712: the Android Keystore is NOT a touch account. Its key is made with
+ * `setUserAuthenticationRequired(false)` (HardwareKeyStore.kt) and signs
+ * without any prompt, like a software key. It is bound to an unlocked phone
+ * (`setUnlockedDeviceRequired(true)`): on a locked phone (a push wake) the
+ * signature fails with `device_locked` (`sign-unlock.ts`). Every
+ * background signer keeps its own fallback for a failed signature, and the
+ * unlock reconnects the lines, which retries what waited.
  *
  * Genutzt von der Kontakt-Sender-Outbox: bei Touch-Konten KEINE heimliche
  * Auto-Wiederholung einer offline gebliebenen Zustellung, sondern eine
  * Hinweis-Karte zum bewussten Antippen (Weg A, 371b).
  */
-export function requiresTouchToSign(identity: UserIdentity | null): boolean {
-  return identity?.keyType === 'webauthn' || identity?.keyType === 'android-keystore';
+export function requiresTouchToSign(identity: { keyType?: string } | null): boolean {
+  return identity?.keyType === 'webauthn';
 }
 
 /**

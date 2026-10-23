@@ -4018,6 +4018,7 @@
     "nestAddMismatch": "Dieser Code passt nicht zu dem Nest, das sich gemeldet hat. Es wurde nichts übertragen. Starte am Server neu: sudo aregoland-nest-pair",
     "nestKeyMissingTitle": "Dein Nest kennt den neuen Schlüssel noch nicht",
     "nestKeyMissingBody": "Seit du ein Gerät entfernt hast, lässt das Nest deine Geräte nicht hinein — das entfernte schon. Zum Übergeben fragt die App einmal nach deinem Fingerabdruck.",
+    "nestKeyMissingBodySilent": "Seit du ein Gerät entfernt hast, lässt das Nest deine Geräte nicht hinein — das entfernte schon.",
     "nestKeyHandOver": "Schlüssel übergeben",
     "nestKeyRefused": "Das Nest hat den Schlüssel abgelehnt. Übergib ihn von einem anderen deiner Geräte.",
     "nestKeyUnreachable": "Das Nest antwortet gerade nicht. Versuch es gleich noch einmal.",

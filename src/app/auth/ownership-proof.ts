@@ -11,8 +11,9 @@
  * `join` eines Paar-Raums (1378), `verifyLineSessionProof` in server.js.
  *
  * WARUM AN EINER STELLE: Das Unterschreiben ist nicht immer still. Bei einer
- * WebAuthn- oder Android-Keystore-Identität verlangt jede Signatur ein Antippen
- * (`requiresTouchToSign`), und die App baut beim Start mehrere Leitungen
+ * WebAuthn-Identität verlangt jede Signatur ein Antippen
+ * (`requiresTouchToSign`; der Android-Keystore signiert still, braucht aber ein
+ * entsperrtes Handy — 3712), und die App baut beim Start mehrere Leitungen
  * gleichzeitig auf — Inbox, Haus, Anruf und die gemeinsame Signaling-Leitung.
  * Mit dem gemeinsamen Sitzungs-Nachweis ist es EIN Antippen alle vier Minuten;
  * jede Leitung bindet ihn still an sich.

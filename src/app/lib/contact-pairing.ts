@@ -551,7 +551,7 @@ export async function sendContactRequest(
   if (!recipientPublicKeyJwk) {
     // 3711: the outbox change below asks the server for this key — its answer
     // still belongs to this send (`onContactTargetOnline`).
-    if (!opts.fromOutbox && !from) askedForKeyAt.set(targetDeviceId, Date.now());
+    if (!opts.fromOutbox && !from && requiresTouchToSign(identity)) askedForKeyAt.set(targetDeviceId, Date.now());
     addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
@@ -753,9 +753,10 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
  * to the person's own send, so a touch account delivers it then too. The 456
  * leak is not opened: since 2943 the key comes whether the target is online or
  * not, and a target that only turns up after this window waits for the next
- * own connect as before. Without this every first request from an Android
- * phone (Keystore, a touch account here) to someone new lay until the next app
- * start (test devices kind ↔ elternteil2, 3711).
+ * own connect as before. Without this every first request from a passkey
+ * account to someone new lay until the next app start (found on the Android
+ * test devices kind ↔ elternteil2, 3711; the Keystore signs silently since 3712
+ * and takes the software path below).
  */
 export const ASKED_FOR_KEY_MS = 60_000;
 const askedForKeyAt = new Map<string, number>();
@@ -775,7 +776,8 @@ function takeAskedForKey(targetDeviceId: string, now: number): boolean {
  * Wiederholung auslösen, abhängig von der Schlüssel-Art:
  *  - Software-Schlüssel (jwk): signieren touch-frei → automatische Zustellung
  *    still im Hintergrund.
- *  - Passkey/WebAuthn bzw. Android-Keystore (Touch-Konten): NICHTS tun. Jede
+ *    3712: the Android Keystore too — its key signs without a prompt.
+ *  - Passkey/WebAuthn (Touch-Konten): NICHTS tun. Jede
  *    Signatur kostet einen Fingerabdruck-/Gesichts-Touch; würden wir den durch
  *    das Online-Gehen des Ziels auslösen (egal ob direkt oder über eine
  *    Hinweis-Karte), verriete schon das Erscheinen der Biometrie-Abfrage dem
@@ -805,7 +807,7 @@ export function onContactTargetOnline(identity: UserIdentity | null, targetDevic
  * 371c / 456 — Beim App-Start / Inbox-Reconnect alle eingereihten Aufträge
  * einmal best-effort abarbeiten (Drain). Gilt für ALLE Konten:
  *  - Software-Schlüssel-Konten signieren dabei touch-frei.
- *  - Touch-Konten (Passkey/Keystore) lösen hier den einen Fingerabdruck-/
+ *  - Touch-Konten (Passkey) lösen hier den einen Fingerabdruck-/
  *    Gesichts-Touch aus — bewusst in dem vom Nutzer selbst angestoßenen Moment
  *    (App öffnen / Wieder-Anmelden), NICHT durch das Online-Gehen des Ziels
  *    (kein Präsenz-Leak, 456). Aufträge an offline Ziele bleiben eingereiht und

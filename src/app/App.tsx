@@ -131,7 +131,7 @@ import {
 } from "@/app/lib/contact-requests";
 import { isChildAccount, areChildCallsBlocked, saveChildCallsEnabled, loadChildCallsEnabled } from "@/app/lib/child-lock";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
-import { ensureEudiHashRegistered } from "@/app/auth/identity";
+import { ensureEudiHashRegistered, requiresTouchToSign } from "@/app/auth/identity";
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
@@ -1224,15 +1224,15 @@ export default function App() {
         void flushSpacePurges();
         // 1375r: Verlaufs-Notizen an ein neu gekoppeltes Kind-Gerät neu binden.
         //
-        // NUR wenn das Unterschreiben still geht (`keyType: 'jwk'`): Bei einem
-        // Passkey- oder Keystore-Konto ist jedes `signData` ein
-        // Fingerabdruck-Dialog, und einer aus dem Nichts — mitten in einem
+        // NUR wenn das Unterschreiben still geht (`requiresTouchToSign`; seit
+        // 3712 auch der Android-Keystore): Bei einem Passkey-Konto ist jedes
+        // `signData` ein Fingerabdruck-Dialog, und einer aus dem Nichts — mitten in einem
         // Hintergrund-Takt — ist genau das, wovor Menschen zu Recht gewarnt
         // werden. Dort läuft der Versuch beim Koppeln selbst (`child_linked`)
         // und beim Öffnen des Kindes im Familien-Tab; der Merker bleibt so lange
         // stehen (**P16**: nichts verschwindet still).
         const rebindIdentity = loadIdentity();
-        if (rebindIdentity && (rebindIdentity.keyType ?? 'jwk') === 'jwk') {
+        if (rebindIdentity && !requiresTouchToSign(rebindIdentity)) {
           void flushAuditRebind(rebindIdentity, getSigningKey(rebindIdentity));
         }
         delay = Math.min(delay * 2, MAX_DELAY);

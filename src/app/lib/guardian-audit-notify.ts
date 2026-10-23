@@ -48,6 +48,8 @@
  */
 
 import { signData, type SigningKey } from "@/app/auth/crypto";
+import { requiresTouchToSign } from "@/app/auth/identity";
+import { isDeviceLockedSignError, retryAfterUnlock } from "@/app/auth/sign-unlock";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 import {
   sendGuardianDelivery,
@@ -811,7 +813,8 @@ export async function farewellAuditAndClear(
 
   // ── 1375al: KEIN Fingerabdruck-Dialog auf einen eingehenden Push ──────────
   //
-  // Bei `webauthn`/`android-keystore` ist jedes `signData` ein Hardware-Touch.
+  // Bei `webauthn` ist jedes `signData` ein Hardware-Touch (`requiresTouchToSign`;
+  // der Android-Keystore signiert seit 3712 still wie ein Software-Schlüssel).
   // Im `child_unlinked`-Zweig löst den **ein anderer Mensch** aus — ausgerechnet
   // das Kind, das den Verwalter gerade entfernt hat. Ein Prompt aus dem Nichts
   // ist schon schlecht; einer, den ein Dritter aus der Ferne auslösen kann, ist
@@ -831,7 +834,7 @@ export async function farewellAuditAndClear(
   //
   // Alles ANDERE für dieses Gerät (Einstellungen, Freigaben) wird geräumt wie
   // eh und je (483h) — es zeigt auf eine Kennung, die zum Kind nicht mehr gehört.
-  if ((identity.keyType ?? "jwk") !== "jwk") {
+  if (requiresTouchToSign(identity)) {
     for (const item of loadGuardianDeliveries()) {
       if (item.childId !== childDeviceId) continue;
       if ((item.message as { type?: unknown }).type === "guardian_audit_note") continue;
@@ -861,32 +864,42 @@ export async function farewellAuditAndClear(
   // NICHTS angefasst, alles liegt wie vorher. Die gehaltenen Notizen bleiben
   // dabei ganz gewöhnlich zustellbar (das Kind nimmt sie über `wasEverVerwalter`
   // auch nach dem Lösen noch an).
-  let signature: string;
-  try {
-    signature = await signData(
-      signer,
-      guardianAuditRebindSignedData(childDeviceId, identity.deviceId, guardianAuditRebindListe(eintraege)),
-    );
-  } catch (err) {
-    // Die Verknüpfung ist so oder so gelöst — ein misslungener Abschied darf das
-    // nicht aufhalten. Aber er darf auch nichts wegnehmen.
-    console.error("[1375aj] Abschied nicht unterschrieben — nichts geräumt:", err);
-    return;
-  }
+  const abschied = async (): Promise<void> => {
+    let signature: string;
+    try {
+      signature = await signData(
+        signer,
+        guardianAuditRebindSignedData(childDeviceId, identity.deviceId, guardianAuditRebindListe(eintraege)),
+      );
+    } catch (err) {
+      // 3712: a Keystore key on a locked phone (the push of the unlink woke it).
+      // Collected is collected — after the unlink nobody would look for it
+      // again, so the same farewell is signed once the phone is unlocked.
+      if (isDeviceLockedSignError(err)) {
+        retryAfterUnlock(`audit-farewell:${childDeviceId}`, abschied);
+        return;
+      }
+      // Die Verknüpfung ist so oder so gelöst — ein misslungener Abschied darf das
+      // nicht aufhalten. Aber er darf auch nichts wegnehmen.
+      console.error("[1375aj] Abschied nicht unterschrieben — nichts geräumt:", err);
+      return;
+    }
 
-  // Ab hier ohne `await`: Räumen und Senden liegen direkt nebeneinander, das
-  // Fenster zwischen beidem gibt es nicht mehr.
-  raeumen();
-  for (const ziel of ziele) {
-    sendGuardianDelivery(ziel, `audit-rebind:${ziel}`, {
-      type: "guardian_audit_rebind",
-      child_id: ziel,
-      guardian_id: identity.deviceId,
-      entries: eintraege,
-      signature,
-      guardian_public_key_jwk: identity.publicKeyJwk,
-    });
-  }
+    // Ab hier ohne `await`: Räumen und Senden liegen direkt nebeneinander, das
+    // Fenster zwischen beidem gibt es nicht mehr.
+    raeumen();
+    for (const ziel of ziele) {
+      sendGuardianDelivery(ziel, `audit-rebind:${ziel}`, {
+        type: "guardian_audit_rebind",
+        child_id: ziel,
+        guardian_id: identity.deviceId,
+        entries: eintraege,
+        signature,
+        guardian_public_key_jwk: identity.publicKeyJwk,
+      });
+    }
+  };
+  await abschied();
 }
 
 /**

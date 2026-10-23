@@ -7225,7 +7225,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // dedupelt die Effekt-Läufe des spaces-Churns (der Effekt feuert pro
   // Nachricht/Interaktion); erst der Timer-Tick gibt gescheiterte Einträge
   // wieder frei. Inhaltliche Änderungen publizieren weiter sofort (anderes
-  // sig). Touch-Konten (Passkey/Keystore) bekommen KEINE Auto-Wiederholung:
+  // sig). Touch-Konten (Passkey; seit 3712 nicht der Keystore) bekommen KEINE Auto-Wiederholung:
   // jede Signatur kostet dort einen echten Finger-/Gesichts-Touch — Prinzip
   // aus der Kontakt-Outbox (requiresTouchToSign); dort versucht es erst die
   // nächste inhaltliche Änderung bzw. der nächste App-Start neu.

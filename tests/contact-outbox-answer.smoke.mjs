@@ -65,12 +65,15 @@
 //   W17 (3347j) a saved key that does not certify the target's id (a broken
 //       entry, `{}`, or another device's key) is no key: nothing is posted,
 //       the request waits in the outbox instead of failing.
-//   W18 (3711) a touch account's request that waited only for the key goes
-//       out when the answer to its own send brings the key (within
-//       ASKED_FOR_KEY_MS). Before, every first request from an Android phone
-//       to someone new lay until the next app start. Counter-checks: a key
-//       after the window, a request queued from the outbox, and a pairing
-//       still wait for the own connect (456).
+//   W18 (3711) a touch account's (passkey's) request that waited only for the
+//       key goes out when the answer to its own send brings the key (within
+//       ASKED_FOR_KEY_MS). Counter-checks: a key after the window, a request
+//       queued from the outbox, and a pairing still wait for the own connect
+//       (456).
+//   W19 (3712) the Android Keystore is no touch account: its request goes out
+//       whenever the target turns up. On a locked phone the signature fails
+//       (`device_locked`): nothing is posted, nothing throws, the job stays,
+//       and it goes out at the next turn-up after the unlock.
 //
 // Prüft die ECHTEN Module (`contact-pairing.ts`, `contact-outbox.ts`); gestellt
 // sind nur `localStorage`, `fetch` und `window`.
@@ -634,30 +637,21 @@ for (const [label, keyOf] of [["{}", () => ({})], ["another device's key", (othe
     `W17 a saved key that does not certify the id (${label}): nothing posted, the request waits`);
 }
 
-// ── W18 (3711) ─────────────────────────────────────────────────────────────
+// ── W18 (3711; a passkey since 3712) ───────────────────────────────────────
 reset();
+const posted = (target) => calls.filter((c) => c.url.includes(`/contact-request/${target}`)).length;
+const bisGesendet = async (target) => { const ende = Date.now() + 5000; while (posted(target) < 1 && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); };
 {
   antwort = { delivered: true };
-  // The Keystore stands in through Tauri's IPC: it signs with my software key,
-  // as the phone's hardware key would (raw P1363, standard Base64).
-  globalThis.__TAURI_INTERNALS__ = {
-    transformCallback: () => 1,
-    invoke: async (cmd, args) => {
-      if (cmd === "plugin:aregolandnative|shell_info") return { platform: "android" };
-      if (cmd === "plugin:aregolandnative|sign_with_hardware_key") {
-        const key = await crypto.subtle.importKey("jwk", me.privateKeyJwk, KEY_ALGO, false, ["sign"]);
-        const data = Uint8Array.from(atob(args.dataB64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-        const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data);
-        return { signatureBase64: btoa(String.fromCharCode(...new Uint8Array(sig))) };
-      }
-      return null;
-    },
+  // The passkey stands in through WebAuthn: the server is played, nobody checks
+  // the assertion here.
+  globalThis.PublicKeyCredential = class PublicKeyCredential {};
+  navigator.credentials = {
+    create: async () => null,
+    get: async () => ({ response: { signature: new Uint8Array(64).buffer, authenticatorData: new Uint8Array(37).buffer, clientDataJSON: new Uint8Array(8).buffer } }),
   };
-  await (await import("../src/app/lib/native/bridge.ts")).initNativeBridge();
   const { privateKeyJwk: _soft, ...hardware } = me;
-  const touch = { ...hardware, keyType: "android-keystore", keystoreAlias: "w18" };
-  const posted = (target) => calls.filter((c) => c.url.includes(`/contact-request/${target}`)).length;
-  const bisGesendet = async (target) => { const ende = Date.now() + 5000; while (posted(target) < 1 && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); };
+  const touch = { ...hardware, keyType: "webauthn", credentialId: "dzE4" };
   const neu = await makeDevice("Neu");
   await pairing.sendContactRequest(touch, neu.deviceId);
   ok(posted(neu.deviceId) === 0 && jobs("contact-request", neu.deviceId).length === 1,
@@ -691,6 +685,63 @@ reset();
   pairing.onContactTargetOnline(touch, alt.deviceId);
   await new Promise((r) => setTimeout(r, 200));
   ok(calls.length === 0, `W18 counter-check: an outbox request and a pairing do not go out when the target turns up (${calls.length})`);
+}
+
+// ── W19 (3712) the Android Keystore signs silently, and waits out a lock ───
+reset();
+{
+  antwort = { delivered: true };
+  // The Keystore stands in through Tauri's IPC: it signs with my software key,
+  // as the phone's hardware key would (raw P1363, standard Base64) — or, on a
+  // locked phone, refuses with the shell's one word.
+  let gesperrt = false;
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    invoke: async (cmd, args) => {
+      if (cmd === "plugin:aregolandnative|shell_info") return { platform: "android" };
+      if (cmd === "plugin:aregolandnative|sign_with_hardware_key") {
+        if (gesperrt) throw "device_locked";
+        const key = await crypto.subtle.importKey("jwk", me.privateKeyJwk, KEY_ALGO, false, ["sign"]);
+        const data = Uint8Array.from(atob(args.dataB64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+        const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data);
+        return { signatureBase64: btoa(String.fromCharCode(...new Uint8Array(sig))) };
+      }
+      return null;
+    },
+  };
+  await (await import("../src/app/lib/native/bridge.ts")).initNativeBridge();
+  const { privateKeyJwk: _soft, ...hardware } = me;
+  const ks = { ...hardware, keyType: "android-keystore", keystoreAlias: "w19" };
+
+  // The key comes long after the own send: a silent key delivers anyway (no 456 gate).
+  const fern = await makeDevice("Fern");
+  await pairing.sendContactRequest(ks, fern.deviceId);
+  storeLearnedIdentityKey(fern.deviceId, fern.publicKeyJwk);
+  pairing.onContactTargetOnline(ks, fern.deviceId, Date.now() + 10 * pairing.ASKED_FOR_KEY_MS);
+  await bisGesendet(fern.deviceId);
+  ok(posted(fern.deviceId) === 1 && jobs("contact-request", fern.deviceId).length === 0,
+    `W19 Keystore: the request goes out whenever the target turns up (${posted(fern.deviceId)})`);
+  ok(!(await import("../src/app/auth/identity.ts")).requiresTouchToSign(ks),
+    "W19 Keystore is no touch account");
+
+  // Locked phone: the signature fails, nothing goes out, the job stays — no throw.
+  const nacht = await makeDevice("Nacht");
+  storeLearnedIdentityKey(nacht.deviceId, nacht.publicKeyJwk);
+  gesperrt = true;
+  let warf = false;
+  try { await pairing.sendContactRequest(ks, nacht.deviceId); } catch { warf = true; }
+  ok(!warf && posted(nacht.deviceId) === 0 && jobs("contact-request", nacht.deviceId).length === 1,
+    `W19 locked phone: nothing posted, the request waits in the outbox, no throw (${posted(nacht.deviceId)}, ${warf})`);
+  // Unlocked: the next turn-up (the unlock reconnects the lines) delivers it.
+  gesperrt = false;
+  pairing.onContactTargetOnline(ks, nacht.deviceId);
+  await bisGesendet(nacht.deviceId);
+  ok(posted(nacht.deviceId) === 1 && jobs("contact-request", nacht.deviceId).length === 0,
+    `W19 after the unlock the waiting request goes out and closes (${posted(nacht.deviceId)})`);
+  // Counter-check: the same lock seen through the shell's word.
+  const { isDeviceLockedSignError } = await import("../src/app/auth/sign-unlock.ts");
+  ok(isDeviceLockedSignError("device_locked") && isDeviceLockedSignError(new Error("x: device_locked"))
+    && !isDeviceLockedSignError(new Error("alias_not_found")), "W19 the lock is told apart from another failure");
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Pruefung(en) rot`);

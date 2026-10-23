@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Image as ImageIcon, Video, FileText, Users, CalendarDays, CircleCheck, Clock, TriangleAlert, HardDrive, Plus, Loader2, Check, Trash2, Save, HardDriveDownload, RefreshCw, Inbox, LifeBuoy, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { loadIdentity, type LinkedDevice } from "@/app/auth/identity";
+import { loadIdentity, requiresTouchToSign, type LinkedDevice } from "@/app/auth/identity";
 import { renameAccountDevice } from "@/app/lib/account-devices";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import {
@@ -374,7 +374,9 @@ function NestStorageDeviceCard({
               tone="danger"
               icon={<TriangleAlert size={20} aria-hidden="true" />}
               title={t("settings.nestKeyMissingTitle")}
-              description={handResult === "not_own" ? t("settings.nestKeyNotOwn") : t("settings.nestKeyMissingBody")}
+              description={handResult === "not_own" ? t("settings.nestKeyNotOwn")
+                // 3712: only a passkey asks for a fingerprint to hand it over.
+                : requiresTouchToSign(loadIdentity()) ? t("settings.nestKeyMissingBody") : t("settings.nestKeyMissingBodySilent")}
             />
           ) : (
             <StatusCard

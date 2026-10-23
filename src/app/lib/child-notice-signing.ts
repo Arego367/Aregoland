@@ -17,9 +17,10 @@
  *
  * DECIDED (2944 r2, helper U): an UNSIGNED notice is still taken.
  *  - The live client lags main by seven days, and its children send unsigned.
- *  - A child whose identity key needs a touch per signature (passkey, Android
- *    keystore) can never sign a notice in the background (`requiresTouchToSign`)
- *    — for those devices unsigned is not a transition but the normal case.
+ *  - A child whose identity key needs a touch per signature (passkey) can never
+ *    sign a notice in the background (`requiresTouchToSign`) — for those
+ *    devices unsigned is not a transition but the normal case. An Android
+ *    keystore child signs silently since 3712, except on a locked phone.
  *  - The frame is server-attested either way: an unsigned notice is exactly as
  *    trustworthy as every notice was before this change. No lower-trust marker
  *    is shown — a permanent „unverified" next to every notice of a passkey child

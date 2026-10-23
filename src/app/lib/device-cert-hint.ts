@@ -9,7 +9,7 @@
  * (`delivery-targets.ts`, `buildDeliveryIndex` baut mit `provenOnly`).
  *
  * Ein Software-Konto erzeugt sie beim ersten Versand touch-frei und merkt davon
- * nichts. Ein Fingerabdruck-Konto (Android-Keystore/Passkey) kann das nicht: es
+ * nichts. Ein Fingerabdruck-Konto (Passkey; der Android-Keystore signiert seit 3712 still) kann das nicht: es
  * braucht eine Geste, und ohne sie fällt der Ausfall LAUTLOS aus — genau das,
  * wogegen **P14** steht. Diese Datei entscheidet, ob ein Hinweis fällig ist; wie
  * er aussieht, entscheidet {@link GuardianCertBanner}.

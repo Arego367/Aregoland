@@ -2,7 +2,7 @@
  * GuardianCertBanner — „dein Kind erkennt deine anderen Geräte noch nicht"
  * (Aufgabe 834o/834n, app-weit seit 1562).
  *
- * Ein Fingerabdruck-Konto (Android-Keystore/Passkey) kann seinen touch-freien
+ * Ein Fingerabdruck-Konto (Passkey; der Android-Keystore signiert seit 3712 still) kann seinen touch-freien
  * Konto-Schlüssel nicht im Hintergrund beglaubigen. Ohne diese Beglaubigung
  * trägt die geteilte Geräte-Liste des Verwalters keinen Beweis — beim Kind
  * gilt dann nur noch sein ERSTgerät als Verwalter (Kanal-Gleichheit), sein

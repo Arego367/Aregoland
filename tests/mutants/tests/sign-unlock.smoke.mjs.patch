@@ -1,0 +1,11 @@
+--- a/src/app/auth/sign-unlock.ts
++++ b/src/app/auth/sign-unlock.ts
+@@ -27,7 +27,7 @@
+ function runWaiting(): void {
+   if (waiting.size === 0) return;
+   const jobs = [...waiting.values()];
+-  waiting.clear();
++  // mutant: waiting kept
+   for (const job of jobs) {
+     try {
+       void Promise.resolve(job()).catch(() => { /* the job keeps its own fallback */ });

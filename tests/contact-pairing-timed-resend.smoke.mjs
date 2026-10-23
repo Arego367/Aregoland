@@ -161,7 +161,7 @@ ok(posts("sym-pairing", bob.deviceId) === before,
 // ── T5: touch account, no timer ─────────────────────────────────────────────
 reset();
 answer = { delivered: null };
-const touchMe = { ...me, keyType: "android-keystore", keystoreAlias: "t5" };
+const touchMe = { ...me, keyType: "webauthn", credentialId: "t5" };
 await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
 calls.length = 0;
 pairing.startContactRequestResends(touchMe);
