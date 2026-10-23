@@ -351,7 +351,9 @@ export async function commitRemoveMembers(args: {
   // ratchetTreeExtension: true hält den Tree-Transport konsistent zum Add-Pfad
   // (ein verbleibendes Gerät, das den Commit verpasst, kann später über den
   // Tree resynchronisieren). createCommit erzeugt für Remove zwingend einen
-  // UpdatePath → neue Epoch-Secrets ohne das entfernte Leaf.
+  // UpdatePath → neue Epoch-Secrets ohne das entfernte Leaf. Erst ab ts-mls
+  // 1.6.4: 1.6.2 setzte den Pfad nur bei MEHR als einem Remove, das Entfernen
+  // eines einzelnen Geräts lief ohne Pfad (3645, tests/mls-remove-one-device).
   const result = await mls.createCommit(
     { state, cipherSuite: impl },
     { extraProposals: proposals as never, ratchetTreeExtension: true },

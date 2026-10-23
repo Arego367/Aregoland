@@ -1,0 +1,11 @@
+--- a/src/app/lib/mls/group-manager.ts
++++ b/src/app/lib/mls/group-manager.ts
+@@ -340,7 +340,7 @@
+     if (cred?.credentialType !== 'basic' || !cred.identity) continue;
+     let id: string;
+     try { id = dec.decode(cred.identity); } catch { continue; }
+-    if (removeSet.has(id)) removeLeafIndices.push(i >> 1);
++    // if (removeSet.has(id)) removeLeafIndices.push(i >> 1);
+   }
+   if (removeLeafIndices.length === 0) return null;
+ 
