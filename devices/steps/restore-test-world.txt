@@ -9,7 +9,8 @@
 #   kz-host action app dev-testrolle freigeben <role id, e.g. kind>
 #   adb-steps devices/steps/restore-test-world.txt a=RZGL618P50X role=Kind pkg=eu.aregoland.app.test
 # Give role as its German name (Kind, Elternteil, Freund, Großelternteil -
-# the last one inside this file, arguments take no umlaut).
+# the last one inside this file, arguments take no umlaut). A name with a
+# space goes as it is: role=Zweites Elternteil (adb-steps joins the words, 3522af).
 on {a}
 pkg {pkg}
 launch

@@ -7,8 +7,8 @@
 # them off at its end. A is recorded during each pick. What arrived is checked
 # at B by name (a picture by its file name, the PDF by its row) and shown in
 # the screenshots; „none twice" is read from them and from `screen`.
-#   adb-steps devices/steps/3522-p99-group.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
-#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
+#   adb-steps devices/steps/3522-p99-group.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev
+#             b=emulator-5554 bpkg=eu.aregoland.app.test toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
 # The pair (3522x): both devices in the TEST world with their own test app
 # (3653e), each holding a role - A = the Galaxy (role Kind), B = an emulator
 # with an adult role. Partner roles are each other's contacts (scenario
@@ -44,10 +44,12 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 15
+# the bundle from the Testlauf screen's "... Version <hash>" - a child role
+# has no Einstellungen in its header menu (3522ae)
+bundle {abundle}
 tap-start @ Testlauf
 gone Testlauf 10
 reach Menschen|People
-bundle {abundle}
 seed-image kz99a{n} 1
 seed-image kz99b{n} 1
 seed-image kz99c{n} 1
@@ -61,6 +63,8 @@ seed-pdf kz99e{n}
 seed-image kz99f{n} 1
 #
 # ── Run 2: a picture, a PDF in the Kreis group ───────────────────────────────
+pkg {bpkg}
+on {b}
 reach Kreis|Circle
 tap~ {group}
 tap? Chat öffnen|Open chat
@@ -77,12 +81,13 @@ pick kz99f{n}.jpg,kz99e{n}.pdf
 sleep 5
 shot group-sent
 record-stop
+in-order kz99f{n}.jpg,kz99e{n}.pdf
 pkg {bpkg}
 on {b}
 wait kz99f{n}.jpg 120
 wait~ kz99e{n}.pdf 120
 shot group-arrived
-screen
+in-order kz99f{n}.jpg,kz99e{n}.pdf
 #
 # ── both loops run again ─────────────────────────────────────────────────────
 reach Menschen|People

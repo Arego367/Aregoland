@@ -8,8 +8,8 @@
 # its end). A is recorded from before the tap until the picture shows
 # (p98-<run>-<serial>.mp4). Both test loops are paused for the run and resumed
 # at its end; a run that fails between resumes them itself (adb-steps, 3637).
-#   adb-steps devices/steps/3522-p98-group.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
-#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
+#   adb-steps devices/steps/3522-p98-group.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev
+#             b=emulator-5554 bpkg=eu.aregoland.app.test toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
 # The pair (3522x): both devices in the TEST world with their own test app
 # (3653e), each holding a role - A = the Galaxy (role Kind), B = an emulator
 # with an adult role. Partner roles are each other's contacts (scenario
@@ -28,10 +28,11 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 15
+# the bundle from the Testlauf screen's "... Version <hash>" - a child role
+# has no Einstellungen in its header menu (3522ae)
+bundle {abundle}
 tap-start @ Testlauf
 gone Testlauf 10
-reach Menschen|People
-bundle {abundle}
 reach Menschen|People
 # ── B: pause the loop, seed three pictures (B only sends: any bundle) ────────
 pkg {bpkg}
@@ -56,6 +57,8 @@ tap Menschen|People
 tap~ Open chat with {toA}|Chat mit {toA}
 #
 # ── Run 3: A swiped away, the picture in the Kreis group ─────────────────────
+pkg {apkg}
+on {a}
 close
 clear-shade
 pkg {bpkg}
@@ -66,18 +69,20 @@ tap? Chat öffnen|Open chat
 # the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
 tap-start @ Sprachnachricht aufnehmen|Record voice message
 tap Dokument|Document
+# A counts only what comes after this (3522ae)
+mark {a}
 pick kz98c{n}.jpg
 pkg {apkg}
 on {a}
-expect-some 120
+expect-some 120 Neue Datei|New file
 record-start p98-group
-open-notice
+open-notice Neue Datei|New file
 wait~ {group} 30
 shot group-landed
 wait kz98c{n}.jpg 180
 shot group-picture
 mark
-expect-none 20
+expect-none 20 Neue Datei|New file
 record-stop
 #
 # ── both loops run again ─────────────────────────────────────────────────────

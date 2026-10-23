@@ -64,12 +64,26 @@
 #   screen                 list the texts on the screen and the focused window
 #   dump                   the raw screen XML into the result (dump-<serial>.xml)
 #   shade                  list the app's notifications (id, title, text)
-#   mark                   notices standing now count as OLD for the expectations
-#                          below (`logcat-start` and `clear-shade` set it too)
-#   expect-none <s>        no NEW message notice of the app for <s> seconds
-#   expect-some <s>        a NEW message notice appears within <s> seconds (prints it)
-#   expect-gone <s>        the NEW message notices are gone within <s> seconds
-#   open-notice            pull the shade down and tap the newest message notice
+#   mark [serial]          notices standing now count as OLD for the expectations
+#                          below (`logcat-start` and `clear-shade` set it too);
+#                          with a serial: that device's mark, without leaving the
+#                          device the steps act on (set it while the sender's
+#                          picker is open: only what comes after the send counts)
+#   expect-none <s> [label]  no NEW message notice of the app for <s> seconds
+#   expect-some <s> [label]  a NEW message notice appears within <s> seconds (prints it)
+#   expect-gone <s> [label]  the NEW message notices are gone within <s> seconds
+#                          [label]: only notices whose title or text holds it
+#                          (`Neue Datei|New file`) - the test loops post others
+#   open-notice [label]    pull the shade down and tap the newest message notice
+#                          (with a label: the newest one holding it)
+#   in-order <a>,<b>,...   from where the page stands (a chat's end) scroll towards
+#                          its top until <a> was passed: each name shows exactly
+#                          once and they stand top to bottom in the given order;
+#                          then back to where it stood (3522af, P99)
+#   absent <a>,<b>,...     none of the names shows, from the page's end up to
+#                          [up=<n>] swipes towards its top (default 6)
+#   tap-not <part> ! <not> the first node holding <part> but not <not> (a chat
+#                          row other than the partner's)
 #   clear-shade            pull the shade and press its clear-all, then `mark`
 #   net off [s] | net on   Wi-Fi and mobile data off / back as they were (3526m).
 #                          Comes back by itself: at `net on`, at the end of the
@@ -111,10 +125,14 @@
 #                          Looks in Recent first, then opens Downloads. Waits until the
 #                          picker is gone and the app is in front again
 #   bundle dev|live|<hash> the web bundle the app shows (Einstellungen: the line
-#                          "Version: <hash>" at the end) must be dev's (live's) current
+#                          "Version: <hash>" at the end; the Testlauf screen: "...
+#                          Version <hash>") must be dev's (live's) current
 #                          buildCommit from /version, or start with <hash>; stops on a
-#                          mismatch and says both. Opens Einstellungen itself from the
-#                          dashboard header and goes back out of them
+#                          mismatch and says both. Read where it stands when the
+#                          screen shows it (the Testlauf screen - every role, also
+#                          Kind, whose header menu has no Einstellungen, 3522ae);
+#                          else opens Einstellungen from the dashboard header and
+#                          goes back out of them
 #
 # Message notices are the wake-up notices of WakeupNotifier: ids 0x7460
 # (message) and 0x7461 (file), the same in both Android shells.
@@ -132,9 +150,13 @@ if ($args.Count -lt 1) { 'usage: adb-steps <steps file> [name=value ...]'; exit 
 $file = Join-Path $env:KZ_SRC $args[0]
 if (-not (Test-Path $file)) { "no steps file $file"; exit 2 }
 $vars = @{ 'n' = ('{0:D6}' -f (Get-Random -Minimum 0 -Maximum 999999)) }
+# A word without `=` continues the value before it: `role=Zweites Elternteil`
+# arrives as two words when the line on the way splits it at the space (3522af).
+$lastVar = $null
 foreach ($a in ($args | Select-Object -Skip 1)) {
 	$i = $a.IndexOf('=')
-	if ($i -gt 0) { $vars[$a.Substring(0, $i)] = $a.Substring($i + 1) }
+	if ($i -gt 0) { $lastVar = $a.Substring(0, $i); $vars[$lastVar] = $a.Substring($i + 1) }
+	elseif ($lastVar) { $vars[$lastVar] = "$($vars[$lastVar]) $a" }
 }
 $log = Join-Path $env:KZ_RESULT 'steps.log'
 function Say([string]$t) { $line = "$(Get-Date -Format 'HH:mm:ss') $t"; $line; Add-Content -Path $log -Value $line -Encoding UTF8 }
@@ -143,6 +165,8 @@ $MSG_IDS = @('29792', '29793')   # 0x7460, 0x7461
 $script:dev = $null
 $script:pkg = $null
 $script:pkgFixed = $null
+# The app `on` chose per device - for `mark <serial>` from another device.
+$script:pkgOf = @{}
 
 function Adb { & $adb -s $script:dev @args 2>&1 | Out-String }
 
@@ -383,6 +407,62 @@ function Find-Scrolled([string]$want, [bool]$contains) {
 	return $node
 }
 
+# in-order / absent (3522af): where named nodes stand on a page longer than the
+# screen. Slow drags towards the page's top (no fling); how far the page really
+# moved is read from labels that stand once in both dumps (their median shift),
+# so every hit gets a place on the page: page-y = screen-y - moved-so-far.
+# Only nodes wholly inside the middle band count (a node cut at the header or
+# the composer has a cut centre); a drag moves 30 % of the height, the band is
+# 70 %, so every message up to ~40 % of the height is whole in some dump.
+# Hits of one name less than 100 px apart on the page are one message.
+function Name-Hits([string[]]$names, [int]$maxUp, [bool]$untilFirst) {
+	$size = Screen-Size
+	$bandTop = [int]($size[1] * 0.12); $bandBottom = [Math]::Min((Safe-Bottom) - 150, [int]($size[1] * 0.82))
+	$x = [int]($size[0] / 2); $from = [int]($size[1] * 0.45); $to = [int]($size[1] * 0.75)
+	$hits = @()
+	$moved = 0
+	$prev = $null
+	$swipes = 0
+	$extra = 0
+	for ($k = 0; $k -le $maxUp; $k++) {
+		$nodes = @(Ui-Nodes | Where-Object { $_.vis })
+		if ($null -ne $prev) {
+			$count = { param($list) $h = @{}; foreach ($n in $list) { $l = "$($n.text)|$($n.desc)"; if ($l -ne '|') { $h[$l] = 1 + [int]$h[$l] } }; $h }
+			$cp = & $count $prev; $cn = & $count $nodes
+			$deltas = @()
+			foreach ($n in $nodes) {
+				$l = "$($n.text)|$($n.desc)"
+				if ($l -eq '|' -or $cn[$l] -ne 1 -or $cp[$l] -ne 1) { continue }
+				$o = $prev | Where-Object { "$($_.text)|$($_.desc)" -eq $l } | Select-Object -First 1
+				if ($n.top -gt $bandTop -and $n.bottom -lt $bandBottom -and $o.top -gt $bandTop -and $o.bottom -lt $bandBottom) { $deltas += ($n.y - $o.y) }
+			}
+			$d = $to - $from
+			if ($deltas.Count -gt 0) { $sorted = @($deltas | Sort-Object); $d = $sorted[[int][Math]::Floor($sorted.Count / 2)] }
+			if ($d -lt 10) { Say "  the page did not move any more (its top)"; break }
+			$moved += $d
+		}
+		foreach ($n in $nodes) {
+			if ($n.top -le $bandTop -or $n.bottom -ge $bandBottom) { continue }
+			foreach ($nm in $names) {
+				if ("$($n.text)" -like "*$nm*" -or "$($n.desc)" -like "*$nm*") {
+					$py = $n.y - $moved
+					if (@($hits | Where-Object { $_.name -eq $nm -and [Math]::Abs($_.y - $py) -lt 100 }).Count -eq 0) { $hits += [pscustomobject]@{ name = $nm; y = $py } }
+				}
+			}
+		}
+		$prev = $nodes
+		if ($untilFirst -and @($hits | Where-Object { $_.name -eq $names[0] }).Count -gt 0) {
+			# one drag more past the first name: a second copy right above it shows
+			$extra++
+			if ($extra -gt 1) { break }
+		}
+		if ($k -lt $maxUp) { Adb shell input swipe $x $from $x $to 1500 | Out-Null; Start-Sleep -Milliseconds 900; $swipes++ }
+	}
+	# back to the end of the page, where the steps stood
+	for ($k = 0; $k -lt $swipes + 2; $k++) { Swipe-Page 'down' }
+	return @($hits | Sort-Object { $_.y })
+}
+
 function Screen-Texts {
 	$seen = @()
 	foreach ($n in (Ui-Nodes)) {
@@ -444,6 +524,19 @@ function Fresh-Notices {
 	if (-not $script:markOf.ContainsKey($script:dev)) { return $all }
 	$mk = $script:markOf[$script:dev]; $seen = $script:markSeen[$script:dev]
 	return @($all | Where-Object { if ($_.t -gt 0) { $_.t -ge $mk } else { $seen -notcontains "$($_.id)|$($_.title)|$($_.text)|$($_.t)" } })
+}
+# `expect-some 120 Neue Datei|New file`: only notices whose title or text
+# holds one of the forms count - a device's own test loop and its partners
+# post 'Neue Nachricht' and 'Neuer Termin' in between (3522ae).
+function Label-Notices($list, [string]$label) {
+	if (-not $label) { return @($list) }
+	$forms = Label-Forms $label
+	return @($list | Where-Object { $nt = $_; @($forms | Where-Object { "$($nt.title)" -like "*$_*" -or "$($nt.text)" -like "*$_*" }).Count -gt 0 })
+}
+# `<s> [label]` of expect-some/-none/-gone.
+function Secs-Label([string]$rest) {
+	if ($rest -notmatch '^(\d+)(\s+(.+))?$') { Fail "wants: <seconds> [label]" }
+	return @([int]$Matches[1], "$($Matches[3])".Trim())
 }
 function Show-Notices($list) {
 	if ($list.Count -eq 0) { return '(none)' }
@@ -673,6 +766,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($front -and -not $script:pkgFixed) { $script:pkg = $front }
 			$all = ((Adb shell pm list packages aregoland) -split "`r?`n" | ForEach-Object { $_ -replace '^package:', '' } | Where-Object { $_ }) -join ', '
 			Say "  app $($script:pkg) (installed: $all)"
+			$script:pkgOf[$rest] = $script:pkg
 		}
 		'pkg' { $script:pkgFixed = $rest; if ($script:dev) { $script:pkg = $rest } }
 		'launch' { Need-Dev; Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null; Start-Sleep -Seconds 4; Follow-Front }
@@ -1027,35 +1121,53 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'expect-none' {
 			Need-Dev
-			$until = (Get-Date).AddSeconds([int]$rest)
+			$sl = Secs-Label $rest; $secs = $sl[0]; $lbl = $sl[1]
+			$until = (Get-Date).AddSeconds($secs)
 			while ((Get-Date) -lt $until) {
-				$m = Fresh-Notices
+				$m = Label-Notices (Fresh-Notices) $lbl
 				if ($m.Count -gt 0) { Fail "a message notice came: $(Show-Notices $m)" }
 				Start-Sleep -Seconds 3
 			}
 			$old = @(Msg-Notices).Count
-			$note = ''; if ($old) { $note = " ($old older one(s) still stand, not from this run)" }
-			Say "  no new message notice for $rest s$note"
+			$note = ''; if ($old) { $note = " ($old other or older one(s) stand: $(Show-Notices (Msg-Notices)))" }
+			$what = 'message notice'; if ($lbl) { $what = "'$lbl' notice" }
+			Say "  no new $what for $secs s$note"
 		}
 		'expect-some' {
 			Need-Dev
-			$until = (Get-Date).AddSeconds([int]$rest)
+			$sl = Secs-Label $rest; $secs = $sl[0]; $lbl = $sl[1]
+			$until = (Get-Date).AddSeconds($secs)
 			$m = @()
-			while ((Get-Date) -lt $until -and $m.Count -eq 0) { $m = Fresh-Notices; if ($m.Count -eq 0) { Start-Sleep -Seconds 3 } }
-			if ($m.Count -eq 0) { Fail "no new message notice within $rest s (standing: $(Show-Notices (Msg-Notices)))" }
+			while ((Get-Date) -lt $until -and $m.Count -eq 0) { $m = Label-Notices (Fresh-Notices) $lbl; if ($m.Count -eq 0) { Start-Sleep -Seconds 3 } }
+			$what = 'message notice'; if ($lbl) { $what = "'$lbl' notice" }
+			if ($m.Count -eq 0) { Fail "no new $what within $secs s (standing: $(Show-Notices (Msg-Notices)))" }
 			Say "  new notice: $(Show-Notices $m)"
 		}
 		'expect-gone' {
 			# The notices that came since the mark must go; older ones may stay.
 			Need-Dev
+			$sl = Secs-Label $rest; $secs = $sl[0]; $lbl = $sl[1]
 			$start = Get-Date
-			$until = $start.AddSeconds([int]$rest)
-			$m = Fresh-Notices
-			while ((Get-Date) -lt $until -and $m.Count -gt 0) { Start-Sleep -Seconds 3; $m = Fresh-Notices }
-			if ($m.Count -gt 0) { Fail "the message notice stayed $rest s: $(Show-Notices $m)" }
+			$until = $start.AddSeconds($secs)
+			$m = Label-Notices (Fresh-Notices) $lbl
+			while ((Get-Date) -lt $until -and $m.Count -gt 0) { Start-Sleep -Seconds 3; $m = Label-Notices (Fresh-Notices) $lbl }
+			if ($m.Count -gt 0) { Fail "the message notice stayed $secs s: $(Show-Notices $m)" }
 			Say "  the new message notices are gone after $([int]((Get-Date) - $start).TotalSeconds) s"
 		}
-		'mark' { Need-Dev; Set-Mark; Say "  mark set ($(@(Msg-Notices).Count) notice(s) standing count as old)" }
+		'mark' {
+			# `mark <serial>`: that device's mark, from wherever the steps stand -
+			# set while the sender's picker is open, so only what comes after the
+			# send counts (3522ae). Its app is the one `on` found there.
+			if ($rest) {
+				if ($attached -notcontains $rest) { Fail "$rest is not attached" }
+				$keepDev = $script:dev; $keepPkg = $script:pkg
+				$script:dev = $rest
+				if ($script:pkgOf.ContainsKey($rest)) { $script:pkg = $script:pkgOf[$rest] } else { $script:pkg = Pick-Pkg }
+				Set-Mark
+				Say "  mark set on $rest ($(@(Msg-Notices).Count) notice(s) standing count as old)"
+				$script:dev = $keepDev; $script:pkg = $keepPkg
+			} else { Need-Dev; Set-Mark; Say "  mark set ($(@(Msg-Notices).Count) notice(s) standing count as old)" }
+		}
 		'clear-shade' {
 			# Pull the shade and press its clear-all: what the app cannot withdraw
 			# itself is gone then. Samsung names it "Alle loeschen" / "Loeschen".
@@ -1073,10 +1185,11 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# The newest of the run's notices (else the newest standing): pull the
 			# shade, tap it where it stands (no scroll - a swipe in the shade
 			# drags the shade), and say so when the shade stayed open.
+			# `open-notice <label>`: only one whose title or text holds it (3522ae).
 			Need-Dev
-			$m = @(Fresh-Notices)
-			if ($m.Count -eq 0) { $m = @(Msg-Notices) }
-			if ($m.Count -eq 0) { Fail 'no message notice to open' }
+			$m = @(Label-Notices (Fresh-Notices) $rest)
+			if ($m.Count -eq 0) { $m = @(Label-Notices (Msg-Notices) $rest) }
+			if ($m.Count -eq 0) { if ($rest) { Fail "no '$rest' notice to open (standing: $(Show-Notices (Msg-Notices)))" } else { Fail 'no message notice to open' } }
 			$n = $m | Sort-Object { $_.t } -Descending | Select-Object -First 1
 			Adb shell cmd statusbar expand-notifications | Out-Null
 			Start-Sleep -Seconds 2
@@ -1158,7 +1271,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($done.Count -eq 0) { Fail 'the phone refused every test location provider (the shell may not mock locations here)' }
 			# A test provider answers a fresh request (getCurrentLocation) only with a
 			# position set after it, and the last one set may be past what the app
-			# takes as last known (3526ap: „Der Standort kam nicht rechtzeitig"):
+			# takes as last known (3526ap: "Der Standort kam nicht rechtzeitig"):
 			# the phone sets it again every second until the end of the run.
 			$sets = ($done | ForEach-Object { "cmd location providers set-test-provider-location $_ --location $where --accuracy 100" }) -join '; '
 			$pidf = '/data/local/tmp/kz-fakeloc.pid'
@@ -1288,6 +1401,54 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Follow-Front
 			Say "  picked $($names -join ', ')"
 		}
+		'in-order' {
+			Need-Dev
+			$names = @($rest -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+			if ($names.Count -lt 1) { Fail 'in-order wants: in-order <a>,<b>,...' }
+			$hits = Name-Hits $names 14 $true
+			Say "  top to bottom: $(($hits | ForEach-Object { $_.name }) -join ', ')"
+			$bad = @()
+			foreach ($nm in $names) {
+				$c = @($hits | Where-Object { $_.name -eq $nm }).Count
+				if ($c -ne 1) { $bad += "$nm $c times" }
+			}
+			if ($bad.Count -gt 0) { Shot 'in-order'; Fail "not each once: $($bad -join ', ')" }
+			$seq = @($hits | ForEach-Object { $_.name })
+			if (($seq -join ',') -ne ($names -join ',')) { Shot 'in-order'; Fail "order on the page $($seq -join ', '), wanted $($names -join ', ')" }
+			Say "  each once, in order: $($names -join ', ')"
+		}
+		'absent' {
+			Need-Dev
+			$up = 6
+			if ($rest -match '^(.*?)\s+up=(\d+)$') { $rest = $Matches[1]; $up = [int]$Matches[2] }
+			$names = @($rest -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+			if ($names.Count -lt 1) { Fail 'absent wants: absent <a>,<b>,... [up=<n>]' }
+			$hits = Name-Hits $names $up $false
+			if ($hits.Count -gt 0) { Shot 'absent'; Fail "shows here: $(($hits | ForEach-Object { $_.name }) -join ', ')" }
+			Say "  none of $($names -join ', ') here ($up drags up)"
+		}
+		'tap-not' {
+			# tap-not <part> ! <not>: a chat row other than the partner's.
+			Need-Dev
+			if ($rest -notmatch '^(.+?)\s+!\s+(.+)$') { Fail 'tap-not wants: tap-not <part> ! <not>' }
+			$wantRaw = $Matches[1]; $notRaw = $Matches[2]
+			$want = Label-Forms $wantRaw; $not = Label-Forms $notRaw
+			$node = $null
+			$until = (Get-Date).AddSeconds(20)
+			while (-not $node -and (Get-Date) -lt $until) {
+				foreach ($n in @(Ui-Nodes | Where-Object { $_.vis -and $_.bottom -lt (Safe-Bottom) })) {
+					$v = "$($n.text) $($n.desc)"
+					if (@($want | Where-Object { $v -like "*$_*" }).Count -eq 0) { continue }
+					if (@($not | Where-Object { $v -like "*$_*" }).Count -gt 0) { continue }
+					$node = $n; break
+				}
+				if (-not $node) { Start-Sleep -Milliseconds 800 }
+			}
+			if (-not $node) { Fail "no '$wantRaw' other than '$notRaw' on the screen" }
+			Say "  tapped '$(("$($node.text) $($node.desc)").Trim())'"
+			Adb shell input tap $node.x $node.y | Out-Null
+			Start-Sleep -Milliseconds 1500
+		}
 		'bundle' {
 			Need-Dev
 			$want = $rest
@@ -1300,7 +1461,8 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if (-not $want) { Fail "$url names no buildCommit" }
 			}
 			if ($want -notmatch '^[0-9a-f]{6,40}$') { Fail 'bundle wants: bundle dev | live | <commit hash>' }
-			$readVersion = { foreach ($n in (Ui-Nodes)) { if ($n.text -match '^Version:\s*([0-9a-f]{6,40})') { return $Matches[1] } }; return $null }
+			# Einstellungen: "Version: <hash> - <date>"; Testlauf: "<device> . Android . Version <hash>".
+			$readVersion = { foreach ($n in (Ui-Nodes)) { if ($n.text -match '(?:^|\s)Version:?\s*([0-9a-f]{6,40})(?![0-9a-z.])') { return $Matches[1] } }; return $null }
 			$have = & $readVersion
 			$opened = $false
 			if (-not $have) {
@@ -1322,7 +1484,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				Adb shell input tap $menu.x $menu.y | Out-Null
 				Start-Sleep -Seconds 2
 				$set = Find-Node 'Einstellungen|Settings' $false $true
-				if (-not $set) { Fail 'the header menu shows no Einstellungen/Settings' }
+				if (-not $set) { Fail 'the header menu shows no Einstellungen/Settings (a child role has none - put `bundle` where the Testlauf screen shows)' }
 				Adb shell input tap $set.x $set.y | Out-Null
 				Start-Sleep -Seconds 3
 			}

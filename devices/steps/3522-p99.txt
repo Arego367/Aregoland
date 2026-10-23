@@ -4,9 +4,10 @@
 # pictures and a PDF (and five more for the leave-at-once part) on A and takes
 # them off at its end. A is recorded during each pick. What arrived is checked
 # at B by name (a picture by its file name, the PDF by its row) and shown in
-# the screenshots; „none twice" is read from them and from `screen`.
-#   adb-steps devices/steps/3522-p99.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
-#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A>
+# the screenshots; „each once, in order" by `in-order` on both chats and
+# „nowhere else" by `absent` in another chat on each side (3522af).
+#   adb-steps devices/steps/3522-p99.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev
+#             b=emulator-5554 bpkg=eu.aregoland.app.test toA=<A's name at B> toB=<B's name at A>
 # The pair (3522x): both devices in the TEST world with their own test app
 # (3653e), each holding a role - A = the Galaxy (role Kind), B = an emulator
 # with an adult role. Partner roles are each other's contacts (scenario
@@ -28,7 +29,6 @@ wait Angehalten 15
 tap-start @ Testlauf
 gone Testlauf 10
 reach Menschen|People
-reach Menschen|People
 tap Menschen|People
 tap~ Open chat with {toA}|Chat mit {toA}
 pkg {apkg}
@@ -42,10 +42,12 @@ tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
 wait Angehalten 15
+# the bundle from the Testlauf screen's "... Version <hash>" - a child role
+# has no Einstellungen in its header menu (3522ae)
+bundle {abundle}
 tap-start @ Testlauf
 gone Testlauf 10
 reach Menschen|People
-bundle {abundle}
 seed-image kz99a{n} 1
 seed-image kz99b{n} 1
 seed-image kz99c{n} 1
@@ -70,6 +72,8 @@ pick kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
 sleep 5
 shot chat-sent
 record-stop
+# each its own message, once, in the picked order - on both sides (3522af)
+in-order kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
 pkg {bpkg}
 on {b}
 wait kz99a{n}.jpg 120
@@ -77,7 +81,7 @@ wait kz99b{n}.jpg 120
 wait kz99c{n}.jpg 120
 wait~ kz99d{n}.pdf 120
 shot chat-arrived
-screen
+in-order kz99a{n}.jpg,kz99b{n}.jpg,kz99c{n}.jpg,kz99d{n}.pdf
 #
 # ── Run 3: five pictures, and the chat left at once ──────────────────────────
 reach Menschen|People
@@ -97,16 +101,39 @@ back
 sleep 5
 shot leave-list
 record-stop
-# what A's chat holds must arrive at B - compare the two screenshots
+# what A's chat holds must arrive at B: all five, once each, by name (3522af)
 tap~ Open chat with {toB}|Chat mit {toB}
 sleep 3
 shot leave-chat-a
-screen
+in-order kz99g{n}.jpg,kz99h{n}.jpg,kz99i{n}.jpg,kz99j{n}.jpg,kz99k{n}.jpg
 pkg {bpkg}
 on {b}
 sleep 60
+# B's chat with A again (the 2 GB emulator may have restarted the app)
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toA}|Chat mit {toA}
+sleep 3
 shot leave-chat-b
-screen
+in-order kz99g{n}.jpg,kz99h{n}.jpg,kz99i{n}.jpg,kz99j{n}.jpg,kz99k{n}.jpg
+#
+# ── none of it in another chat, on both sides ────────────────────────────────
+reach Menschen|People
+tap Menschen|People
+tap-not Open chat with|Chat mit ! {toA}
+sleep 3
+shot other-chat-b
+absent kz99a{n},kz99b{n},kz99c{n},kz99d{n},kz99g{n},kz99h{n},kz99i{n},kz99j{n},kz99k{n} up=4
+pkg {apkg}
+on {a}
+reach Menschen|People
+tap Menschen|People
+tap-not Open chat with|Chat mit ! {toB}
+sleep 3
+shot other-chat-a
+absent kz99a{n},kz99b{n},kz99c{n},kz99d{n},kz99g{n},kz99h{n},kz99i{n},kz99j{n},kz99k{n} up=4
+pkg {bpkg}
+on {b}
 #
 # ── both loops run again ─────────────────────────────────────────────────────
 reach Menschen|People
