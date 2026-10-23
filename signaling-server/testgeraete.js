@@ -44,6 +44,11 @@ export const TEST_ROLES = Object.freeze([
   { role: 'freund', label: 'Freund' },
   { role: 'grosseltern', label: 'Großelternteil' },
   { role: 'kind2', label: 'Zweites Kind' },
+  // 3653ar: the two emulators on the laptop get adult roles of their own —
+  // emulator-5554 („Zweites Elternteil", 3522's adult beside Kind) and
+  // emulator-5556 („Zweiter Freund", running as the weak phone, 3653ap).
+  { role: 'elternteil2', label: 'Zweites Elternteil' },
+  { role: 'freund2', label: 'Zweiter Freund' },
   // 3544e (Aras, cover sheet 3544): four browser members, each its own account —
   // never the login of the app on the same device. Named engine + device.
   { role: 'safari-mac', label: 'Safari (Mac)' },
@@ -352,7 +357,7 @@ export function resultsAfter(db, nach) {
 }
 
 /** The first TEST_ROLES are the app roles; the browser roles follow (3544e). */
-const APP_ROLE_COUNT = 5;
+const APP_ROLE_COUNT = 7;
 
 /**
  * 3489ic: where `role` stands in `own`'s partner list. A ring, not one fixed

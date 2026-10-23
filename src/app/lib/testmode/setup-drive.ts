@@ -1,0 +1,138 @@
+/**
+ * Setting a test app up for its role without a hand on the device (3653ar,
+ * card 0.130). The Windows and Linux test apps have no page driver like the
+ * Apple shells' DebugDriver and no adb like Android: started as
+ * `--einrichten <role>`, their shell opens dev's page with `#einrichten=<role>`,
+ * and this file walks the first start the way a person does — the language
+ * („Weiter"), the welcome (the privacy tick, „Weiter"), „Neues Konto anlegen",
+ * the role's level (adults „Ab 18 — Erwachsen", the two Kind roles „Ab 12"),
+ * and on „Testrolle wählen" the role's „Übernehmen". The same steps as
+ * DebugDriver.testWorld (native/ios), here in the page.
+ *
+ * Only in the test app's bundle (test-start.ts). A step that finds nothing
+ * within its time is passed — an account that stands already goes straight to
+ * the role pick — and the drive ends at the role pick's „Übernehmen" or after
+ * ten minutes. The wish is kept in the session until then, so a reload in
+ * between goes on.
+ */
+
+const WISH_KEY = 'aregoland_testeinrichten';
+const ROLE = /^[a-z][a-z0-9-]{0,29}$/;
+const TOTAL_MS = 10 * 60_000;
+
+/** The role names the role pick shows (de.json testmode.role.names). */
+const ROLE_NAMES: Record<string, string> = {
+  kind: 'Kind', elternteil: 'Elternteil', freund: 'Freund', grosseltern: 'Großelternteil', kind2: 'Zweites Kind',
+  elternteil2: 'Zweites Elternteil', freund2: 'Zweiter Freund',
+};
+
+/** A level-0 account may ask nobody for contact (441i): the Kind roles take 12, the rest 18. */
+export function roleLevel(role: string): string {
+  return role.startsWith('kind') ? 'Ab 12' : 'Ab 18 — Erwachsen';
+}
+
+/** The role from the fragment (`einrichten=<role>`), or null. */
+export function wishFromHash(hash: string): string | null {
+  const m = /(?:^#?|&)einrichten=([^&]+)/.exec(hash);
+  const role = m ? decodeURIComponent(m[1]) : '';
+  return ROLE.test(role) ? role : null;
+}
+
+/** Elements whose own text is `text` (or holds it, `contains`), visible, innermost first. */
+export function findText(root: ParentNode, text: string, contains = false): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>('button, a, label, [role="button"], [role="radio"], [role="checkbox"], h1, h2, h3, p, span, div'))) {
+    const t = (el.innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!t || (contains ? !t.includes(text) : t !== text)) continue;
+    if (out.some((o) => el.contains(o))) continue;
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].contains(el)) out.splice(i, 1);
+    out.push(el);
+  }
+  return out;
+}
+
+function clickable(el: HTMLElement): HTMLElement {
+  return el.closest<HTMLElement>('button, a, label, [role="button"], [role="radio"], [role="checkbox"]') ?? el;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor<T>(find: () => T | null, ms: number): Promise<T | null> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = find();
+    if (v) return v;
+    if (Date.now() > end) return null;
+    await pause(500);
+  }
+}
+
+async function tap(text: string, ms: number, contains = false): Promise<boolean> {
+  const el = await waitFor(() => findText(document, text, contains)[0] ?? null, ms);
+  if (!el) return false;
+  clickable(el).click();
+  await pause(1200);
+  return true;
+}
+
+/** The privacy tick: clicked only when its box is not ticked yet (a second run must not untick it). */
+async function tick(text: string, ms: number): Promise<void> {
+  const el = await waitFor(() => findText(document, text, true)[0] ?? null, ms);
+  if (!el) return;
+  const box = clickable(el).querySelector<HTMLInputElement>('input[type="checkbox"]')
+    ?? el.closest('label, div')?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null;
+  if (box?.checked) return;
+  clickable(el).click();
+  await pause(800);
+}
+
+/** On the role pick: the „Übernehmen" in the row titled with the role's name. */
+async function takeRole(role: string, ms: number): Promise<boolean> {
+  const name = ROLE_NAMES[role] ?? role;
+  const button = await waitFor(() => {
+    for (const title of findText(document, name)) {
+      let row: HTMLElement | null = title;
+      for (let up = 0; row && up < 6; up++, row = row.parentElement) {
+        const b = findText(row, 'Übernehmen')[0];
+        if (b) return clickable(b);
+      }
+    }
+    return null;
+  }, ms);
+  if (!button) return false;
+  button.click();
+  return true;
+}
+
+let running = false;
+
+/** At start (test-start.ts): a wish in the fragment or the session starts the drive. */
+export function startSetupDrive(): void {
+  if (running || typeof window === 'undefined') return;
+  let role = wishFromHash(location.hash);
+  try {
+    if (role) sessionStorage.setItem(WISH_KEY, role);
+    else role = wishFromHash(`#einrichten=${sessionStorage.getItem(WISH_KEY) ?? ''}`);
+  } catch { /* no session storage: this start only */ }
+  if (!role) return;
+  running = true;
+  const wanted = role;
+  const end = Date.now() + TOTAL_MS;
+  void (async () => {
+    try {
+      await tap('Weiter', 20_000); // the language (the device's preselected)
+      await tick('Ich habe die Datenschutzerkl', 30_000);
+      await tap('Weiter', 10_000);
+      if (await tap('Neues Konto anlegen', 30_000)) {
+        await waitFor(() => findText(document, 'Was willst du ausprobieren?', true)[0] ?? null, 60_000);
+        await tap(roleLevel(wanted), 10_000, true);
+        await tap('Weiter', 10_000);
+        await tap('Ohne Änderung weiter', 8_000);
+      }
+      await takeRole(wanted, Math.max(0, end - Date.now()));
+    } finally {
+      try { sessionStorage.removeItem(WISH_KEY); } catch { /* gone with the session */ }
+      running = false;
+    }
+  })();
+}

@@ -1,0 +1,5 @@
+--- a/src/app/lib/testmode/setup-drive.ts
++++ b/src/app/lib/testmode/setup-drive.ts
+@@ -37,1 +37,1 @@
+-  return ROLE.test(role) ? role : null;
++  return role || null; /* mutant 3653ar: any text is a wish */

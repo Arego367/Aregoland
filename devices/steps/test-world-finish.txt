@@ -11,7 +11,7 @@ launch
 sleep 15
 screen
 tap? Neues Konto anlegen
-tap? Erwachsen
+tap~? Erwachsen
 tap? Weiter
 wait Testrolle wählen 90
 tap-row Übernehmen @ {role}

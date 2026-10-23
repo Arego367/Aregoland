@@ -22,6 +22,24 @@ pub const CAPABILITY: &str = include_str!("../test-app/desktop.json");
 #[cfg(mobile)]
 pub const CAPABILITY: &str = include_str!("../test-app/android.json");
 
+/// 3653ar: the start page for this start — with `--einrichten <role>` on the
+/// command line the page sets the test app up for that role by itself
+/// (testmode/setup-drive.ts); without it, dev's plain start page.
+pub fn start_url<I: IntoIterator<Item = String>>(args: I) -> String {
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        let role = if a == "--einrichten" { it.next() } else { a.strip_prefix("--einrichten=").map(str::to_string) };
+        if let Some(role) = role {
+            let ok = !role.is_empty() && role.len() <= 30 && role.starts_with(|c: char| c.is_ascii_lowercase())
+                && role.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            if ok {
+                return format!("{TEST_START_URL}#testwelt=1&einrichten={role}");
+            }
+        }
+    }
+    TEST_START_URL.to_string()
+}
+
 /// Is this the test server's page? https, dev.aregoland.eu, the default port.
 pub fn is_test_url(scheme: &str, host: Option<&str>, port: Option<u16>) -> bool {
     scheme == "https" && host == Some("dev.aregoland.eu") && matches!(port, None | Some(443))
@@ -146,6 +164,16 @@ mod tests {
         assert_eq!(page_target(true), None);
         assert!(take_correction() && take_correction() && take_correction());
         assert!(!take_correction());
+    }
+
+    #[test]
+    fn a_role_wish_rides_in_the_fragment() {
+        let v = |a: &[&str]| start_url(a.iter().map(|s| s.to_string()));
+        assert_eq!(v(&["app", "--einrichten", "kind2"]), format!("{TEST_START_URL}#testwelt=1&einrichten=kind2"));
+        assert_eq!(v(&["app", "--einrichten=freund"]), format!("{TEST_START_URL}#testwelt=1&einrichten=freund"));
+        assert_eq!(v(&["app"]), TEST_START_URL);
+        assert_eq!(v(&["app", "--einrichten", "x&evil=1"]), TEST_START_URL);
+        assert_eq!(v(&["app", "--einrichten"]), TEST_START_URL);
     }
 
     #[test]

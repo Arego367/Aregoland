@@ -969,7 +969,8 @@ pub fn run() {
             // 3653d: the test app shows dev's page instead of the bundle.
             #[cfg(test_app)]
             {
-                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), test_app::TEST_START_URL.parse()) {
+                // 3653ar: `--einrichten <role>` sets the test app up for that role by itself.
+                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), test_app::start_url(std::env::args()).parse()) {
                     let _ = window.navigate(url);
                 }
             }

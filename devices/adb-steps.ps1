@@ -30,7 +30,8 @@
 #                          (German|English), whichever the device shows
 #   tap! <text>            where it stands, no scrolling or centring (rows in a sheet
 #                          or picker - a swipe there drags the sheet itself)
-#   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
+#   tap? <text>            like tap, but only if it shows within 6 s (first-run screens);
+#                          `tap~? <text>`: the same, any text containing it (3653ar)
 #                          A tapped `Anhalten` (the test loop paused) is resumed
 #                          by the run itself when it ends without its own `tap Weiter`
 #                          on that device - a failed run left the loop paused and
@@ -703,10 +704,10 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if (Has-Pin) { Fail "$($script:dev) stands at its PIN keypad - a job cannot unlock it; a person enters the PIN once" }
 			}
 		}
-		{ $_ -eq 'tap' -or $_ -eq 'tap~' -or $_ -eq 'tap?' } {
+		{ $_ -eq 'tap' -or $_ -eq 'tap~' -or $_ -eq 'tap?' -or $_ -eq 'tap~?' } {
 			Need-Dev
-			$contains = ($cmd -eq 'tap~')
-			$optional = ($cmd -eq 'tap?')
+			$contains = ($cmd -eq 'tap~' -or $cmd -eq 'tap~?')
+			$optional = ($cmd -eq 'tap?' -or $cmd -eq 'tap~?')
 			$node = $null
 			$size = Screen-Size
 			# First where it stands, then 3 swipes down, then up again past the

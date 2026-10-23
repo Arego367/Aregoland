@@ -12,6 +12,7 @@
 import { setTestHooks } from '@/app/lib/test-app';
 import { initTestWorld, isTestWorld } from '@/app/lib/testmode/test-world';
 import { isTestMode, noteArrival, testCallsSilent, TEST_MODE_EVENT } from '@/app/lib/testmode/test-mode-state';
+import { startSetupDrive, wishFromHash } from '@/app/lib/testmode/setup-drive';
 
 export async function startTestMode(): Promise<void> {
   setTestHooks({
@@ -24,8 +25,11 @@ export async function startTestMode(): Promise<void> {
     isPartnerDevice: async (deviceId) => (await import('@/app/lib/testmode/peer')).isPartnerDevice(deviceId),
   });
   if (!isTestWorld()) return;
+  // 3653ar: a test app started as `--einrichten <role>` sets itself up (setup-drive.ts) — read before the mark goes.
+  startSetupDrive();
   const clearMark = () => {
-    if (noteArrival(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+    const wish = wishFromHash(location.hash) !== null;
+    if (noteArrival(location.hash) || wish) history.replaceState(history.state, '', location.pathname + location.search);
   };
   window.addEventListener('hashchange', clearMark);
   await initTestWorld();

@@ -1,0 +1,22 @@
+#!/bin/bash
+# Start the Linux test app for a role (3653ar, card 0.130):
+#
+#   kz-device linux start <folder> start-test-app <role>
+#
+# ~/Applications/aregoland-test.AppImage (install-linux <run> test) is ended if
+# it runs and started anew as `--einrichten <role>`: its page walks the first
+# start by itself (language, welcome, a new account at the role's level) and
+# takes the role (testmode/setup-drive.ts). Free the role on the KZ first if
+# another device holds it (`kz-host action app dev-testrolle freigeben <role>`).
+# Then the role's rows show in /api/testgeraete within a few minutes.
+set -u
+role=${1:-}
+[[ "$role" =~ ^[a-z][a-z0-9-]{0,29}$ ]] || { echo "usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2)"; exit 2; }
+app=$HOME/Applications/aregoland-test.AppImage
+[ -x "$app" ] || { echo "no $app - install-linux <run> test first"; exit 2; }
+pkill -f "$app" 2>/dev/null && sleep 3
+export DISPLAY=${DISPLAY:-:0}
+setsid nohup "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log" 2>&1 < /dev/null &
+sleep 5
+pgrep -f "$app" >/dev/null || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }
+echo "test app started for role $role (pid $(pgrep -f "$app" | head -1)); its page sets itself up within a few minutes"

@@ -89,13 +89,14 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     const first = (own) => all.filter((r) => r !== own).sort((a, b) => partnerRank(own, a) - partnerRank(own, b))[0];
     eq(first('kind'), 'elternteil', 'kind → elternteil');
     eq(first('elternteil'), 'freund', 'elternteil → freund');
-    eq(first('kind2'), 'kind', 'the ring closes');
+    eq(first('kind2'), 'elternteil2', 'kind2 → the emulators\' roles (3653ar)');
+    eq(first('freund2'), 'kind', 'the ring closes');
     eq(first('safari-mac'), 'kind', 'a browser starts at its own app role');
     eq(first('firefox-linux'), 'elternteil', 'the next browser at the next one');
     const load = {};
     for (const own of all) load[first(own)] = (load[first(own)] ?? 0) + 1;
     eq(Math.max(...Object.values(load)) <= 2, true, `at most two devices start at one partner (${JSON.stringify(load)})`);
-    eq(all.filter((r) => r !== 'freund').sort((a, b) => partnerRank('freund', a) - partnerRank('freund', b)).slice(0, 4).every((r) => all.indexOf(r) < 5), true, 'app roles before browser roles');
+    eq(all.filter((r) => r !== 'freund').sort((a, b) => partnerRank('freund', a) - partnerRank('freund', b)).slice(0, 6).every((r) => all.indexOf(r) < 7), true, 'app roles before browser roles');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 10 }).ok, true, 'take grosseltern');
     eq(takeRole(db, { role: 'kind2', deviceId: 'q1', alId: 'AL-Q', deviceLabel: 'Linux', now: 11 }).ok, true, 'take kind2');
     eq(partnersOf(db, 'AL-G').map((p) => p.role), ['kind2', 'kind'], 'partnersOf follows the ring');
