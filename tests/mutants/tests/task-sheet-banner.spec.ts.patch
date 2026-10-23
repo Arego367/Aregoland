@@ -1,0 +1,15 @@
+--- a/src/app/components/TaskEditorModal.tsx
++++ b/src/app/components/TaskEditorModal.tsx
+@@ -1508,11 +1508,8 @@
+ 
+   return (
+     <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+-      {/* One scroll area — the sheet's own: its cap leaves out the banner row and
+-          the keyboard. A second one in here with a flat 90vh did not, and under
+-          the test banner „Speichern" stood out of reach (3576al). */}
+       <div
+-        className="p-6 pt-2"
++        className="p-6 pt-2 overflow-y-auto max-h-[90vh]" // mutant 3576al: a second scroll area with a flat 90vh
+         onKeyDown={handleKey}
+       >
+         <div className="flex items-center justify-between mb-6">

@@ -203,8 +203,11 @@ const TaskListEditorModal: FC<Props> = ({
 
   return (
     <BottomSheet open onClose={onClose} layer={layer} className="max-w-lg mx-auto">
+      {/* One scroll area — the sheet's own: its cap leaves out the banner row and
+          the keyboard. A second one in here with a flat 90vh did not, and under
+          the test banner „Speichern" stood out of reach (3576al). */}
       <div
-        className="p-6 pt-2 overflow-y-auto max-h-[90vh]"
+        className="p-6 pt-2"
         onKeyDown={handleKey}
       >
         <div className="flex items-center justify-between mb-6">
