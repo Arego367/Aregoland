@@ -1,0 +1,11 @@
+--- a/src/app/lib/delivery-queue.ts
++++ b/src/app/lib/delivery-queue.ts
+@@ -345,7 +345,7 @@
+ function readParsedList<T>(key: string, valid: (x: unknown) => x is T): T[] {
+   const raw = readLocal(key) ?? "";
+   const known = parsedLists.get(key);
+-  if (known && known.raw === raw) return known.list.slice() as T[];
++  // mutant 3644: parsed on every read
+   let list: T[] = [];
+   try {
+     const parsed: unknown = raw ? JSON.parse(raw) : [];

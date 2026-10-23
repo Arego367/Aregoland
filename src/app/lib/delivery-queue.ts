@@ -61,7 +61,7 @@
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { knownKind, travellingKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
@@ -330,10 +330,34 @@ export function orderId(target: string, receipt: string): string { // test seam 
   return `${target}|${receipt}`;
 }
 
+/**
+ * 3644: the queue as last parsed, per key, with the stored text it came from.
+ * The page-load measuring of the test devices named this key: read ~290 times
+ * a minute, 1.6 million characters each on the freund device — 465 million
+ * characters parsed per minute, blocks of 9 s, and the iPhone's page ended by
+ * iOS. Every reader parsed the whole key anew. Now a read parses only when the
+ * stored text changed (a string compare) and hands out a new array of the same
+ * entries: callers change the array (push, filter, replace an index), never an
+ * entry in place — that holds for every reader in this file and its callers.
+ */
+const parsedLists = new Map<string, { raw: string; list: readonly unknown[] }>();
+
+function readParsedList<T>(key: string, valid: (x: unknown) => x is T): T[] {
+  const raw = readLocal(key) ?? "";
+  const known = parsedLists.get(key);
+  if (known && known.raw === raw) return known.list.slice() as T[];
+  let list: T[] = [];
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) list = parsed.filter(valid);
+  } catch { /* unreadable: empty, as before */ }
+  parsedLists.set(key, { raw, list });
+  return list.slice();
+}
+
 function readOrders(): DeliveryOrder[] {
-  return readLocalList<DeliveryOrder>(ORDERS_KEY).filter(
-    (o): o is DeliveryOrder => !!o && typeof o.id === "string" && typeof o.target === "string",
-  );
+  return readParsedList(ORDERS_KEY,
+    (o): o is DeliveryOrder => !!o && typeof (o as DeliveryOrder).id === "string" && typeof (o as DeliveryOrder).target === "string");
 }
 
 function writeOrders(list: DeliveryOrder[]): boolean {
@@ -730,9 +754,7 @@ function writeBrakeNote(id: string, note: BrakeNote): void {
 // ── Rule 3: recognition before delivery ──────────────────────────────────────
 
 function readIntros(): DeliveryIntro[] {
-  return readLocalList<DeliveryIntro>(INTRO_KEY).filter(
-    (i): i is DeliveryIntro => !!i && typeof i.id === "string",
-  );
+  return readParsedList(INTRO_KEY, (i): i is DeliveryIntro => !!i && typeof (i as DeliveryIntro).id === "string");
 }
 
 /**
