@@ -1,11 +1,11 @@
 --- a/src/app/lib/guardian-delivery-outbox.ts
 +++ b/src/app/lib/guardian-delivery-outbox.ts
-@@ -659,7 +659,7 @@
+@@ -721,7 +721,7 @@
    // 3356b: a package the child refused for good is not tried again — it waits
    // for the guardian's „Erneut senden", not for the next pull.
    const pending = loadGuardianDeliveries().filter(
--    (i) => (!forChildId || i.childId === forChildId) && isTrying(i),
-+    (i) => (!forChildId || i.childId === forChildId),
+-    (i) => (!forChildId || i.childId === forChildId) && isTrying(i)
++    (i) => (!forChildId || i.childId === forChildId)
+       && (!!forChildId || (timedRoundsWithoutAnswer.get(i.childId) ?? 0) < TIMED_ROUNDS_WITHOUT_ANSWER),
    );
-   for (const item of pending) {
-     // 3356c: a YES that carries no signature passes no child of today, and a
+   // 3435b: a timed round counts once per child device it went to.

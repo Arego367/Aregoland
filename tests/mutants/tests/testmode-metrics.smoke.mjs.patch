@@ -1,5 +1,11 @@
 --- a/signaling-server/testgeraete.js
 +++ b/signaling-server/testgeraete.js
-@@ -142,1 +142,1 @@
+@@ -139,7 +139,7 @@
+       if (!/^[a-zA-Z][a-zA-Z0-9]{0,23}$/.test(k)) { dropped += 1; continue; }
+       if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+       else if (typeof v === 'boolean' || v === null) out[k] = v;
 -      else if (typeof v === 'string' && v.length <= 40) out[k] = v;
 +      else if (typeof v === 'string') out[k] = v; /* mutant 3653F: any text rides along */
+       else if (depth === 0 && v && typeof v === 'object' && !Array.isArray(v)) out[k] = flat(v, 1);
+       else dropped += 1;
+     }

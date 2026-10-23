@@ -72,11 +72,16 @@ eq(parseClockStamp("10:75"), null, "Minute 75");
 
 // ── Kein fest verdrahtetes deutsches Datum mehr (2887d) ───────────────────────
 // Ein `toLocale…String("de-DE")` schreibt Datum oder Uhrzeit unter jeder
-// App-Sprache deutsch. Einzige Ausnahme: die öffentliche Space-Seite
-// (PublicSpace.tsx) — sie hat keine Übersetzung, ihr ganzer Text ist deutsch,
-// das Datum folgt dem Text.
+// App-Sprache deutsch. Ausnahmen: die öffentlichen Seiten ohne Übersetzung —
+// die Space-Seite (PublicSpace.tsx), „Echtheit prüfen" (EchtheitSeite.tsx) und
+// das Melde-Fenster der Seite (PageReportWindow.tsx, 3400). Ihr ganzer Text ist
+// deutsch, das Datum folgt dem Text.
 const HARD_DE = /toLocale(?:Date|Time)?String\(\s*["']de-DE["']/;
-const HARD_DE_OK = new Set(["src/app/components/PublicSpace.tsx"]);
+const HARD_DE_OK = new Set([
+  "src/app/components/PublicSpace.tsx",
+  "src/app/components/EchtheitSeite.tsx",
+  "src/app/components/PageReportWindow.tsx",
+]);
 const walk = (dir) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);
   return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];

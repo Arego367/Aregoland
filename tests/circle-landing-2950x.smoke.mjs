@@ -70,7 +70,8 @@ const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   ok(oldOfferSender("AL-CREATOR", "AL-CREATOR", "g1", members) === "AL-CREATOR", "(1) the creator's own offer keeps its sender");
   ok(/const sender = typeof it\.senderDeviceId === "string" && it\.senderDeviceId \? it\.senderDeviceId : share\.fromDeviceId;/.test(hook),
     "(1) cost: an item without a sender falls back to the share's sender");
-  ok(!/senderDeviceId \?\? ''\)/.test(hook), "(1) no Circle apply passes an empty sender any more");
+  // An apply call, not a log line (3509ao logs `shortId(String(msg.senderDeviceId ?? ''))`).
+  ok(!/apply\w*\([^;\n]*senderDeviceId \?\? ''\)/.test(hook), "(1) no Circle apply passes an empty sender any more");
 }
 
 // ── (2) OLD YES ─────────────────────────────────────────────────────────────

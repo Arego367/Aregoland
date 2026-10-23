@@ -1,10 +1,10 @@
 --- a/src/app/lib/signal/push-wakeup.ts
 +++ b/src/app/lib/signal/push-wakeup.ts
-@@ -618,7 +618,6 @@
-   const now = Date.now();
-   const last = lastSyncWakeupByTarget.get(targetDeviceId) ?? 0;
+@@ -655,7 +655,6 @@
+   const slot = opts.seen ? `${targetDeviceId}|seen` : targetDeviceId;
+   const last = lastSyncWakeupByTarget.get(slot) ?? 0;
    if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
--  if (syncWakeupInFlight.has(targetDeviceId)) return;
+-  if (syncWakeupInFlight.has(slot)) return;
    if (syncWakeupStalled.has(targetDeviceId) && appHidden()) return;
    syncWakeupStalled.delete(targetDeviceId);
-   lastSyncWakeupByTarget.set(targetDeviceId, now);
+   lastSyncWakeupByTarget.set(slot, now);

@@ -1,11 +1,11 @@
 --- a/src/app/lib/shared-contact-profiles.ts
 +++ b/src/app/lib/shared-contact-profiles.ts
-@@ -297,7 +297,7 @@
-  * Adresse, Kontaktdaten und Social Media trägt das geteilte Profil gar nicht.
-  */
- export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedProfileData {
+@@ -367,7 +367,7 @@
+   // 1827: the absences ride along in both forms — whoever may see one gets it
+   // whether or not he sees the name.
+   const absences = absencesFor(recipient, loadOwnAbsencesRaw(), todayLocal());
 -  if (!profileFieldsVisibleTo(recipient).has('personal')) {
 +  if (false && !profileFieldsVisibleTo(recipient).has('personal')) {
-     return { withheld: ['personal'], avatarBase64: null };
+     return { withheld: ['personal'], avatarBase64: null, ...(absences.length ? { absences } : {}) };
    }
    let p: Record<string, unknown> = {};

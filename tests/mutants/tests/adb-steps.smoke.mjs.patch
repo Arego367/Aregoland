@@ -1,5 +1,11 @@
 --- a/devices/adb-steps.ps1
 +++ b/devices/adb-steps.ps1
-@@ -346,1 +346,1 @@
+@@ -794,7 +794,7 @@
+ 		}
+ 		'pkg' { $script:pkgFixed = $rest; if ($script:dev) { $script:pkg = $rest } }
+ 		'launch' { Need-Dev; Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null; Start-Sleep -Seconds 4; Follow-Front }
 -		'reach' {
 +		'reach-gone' {
+ 			# Back out of whatever screen the app stands on until <text> shows
+ 			# (e.g. a dashboard tile); relaunch when back left the app.
+ 			Need-Dev

@@ -142,9 +142,6 @@ export default function BedienungTab({
           <article className="max-w-2xl mx-auto">
             {/* `anchors`: Überschriften bekommen Sprungmarken, damit der
                 Hilfe-Verweis (0.1.34) ein Kapitel ansteuern kann. */}
-            {/* live-region-ok: the status line stands from the moment the
-                chapter opens („Lädt …"); the failure replaces the text inside
-                the same mounted role="status", which announces it. */}
             {activeBody !== undefined ? (
               <>
                 <FormattedText text={activeBody} variant="reader" anchors />
@@ -153,6 +150,9 @@ export default function BedienungTab({
                   <FoundFeedback key={`${active.file}|${fromQuery ?? ""}`} chapter={active.file} query={fromQuery} onNewRequest={onNewRequest} />
                 </div>
               </>
+              // live-region-ok: the status line stands from the moment the
+              // chapter opens („Lädt …"); the failure replaces the text inside
+              // the same mounted role="status", which announces it.
             ) : (
               <p className="text-sm text-fg-muted text-center py-8" role="status">
                 {failed[active.file] ? t("help.bedienung.loadFailed") : t("common.loading")}

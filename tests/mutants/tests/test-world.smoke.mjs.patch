@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/test-world.ts
 +++ b/src/app/lib/testmode/test-world.ts
-@@ -20,1 +20,1 @@
+@@ -17,7 +17,7 @@
+ import { localKey, writeLocal } from '@/app/lib/local-store';
+ 
+ export function isTestWorld(host: string = location.hostname): boolean {
 -  return isPlaygroundHost(host);
 +  return isPlaygroundHost(host) || /aregoland/.test(host); /* mutant 3653c: live counts as the test world */
+ }
+ 
+ /** The shell's answer to `get_world`; null = no shell, or one without worlds. */

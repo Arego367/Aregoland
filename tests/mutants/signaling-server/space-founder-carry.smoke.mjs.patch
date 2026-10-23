@@ -1,11 +1,11 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -4231,7 +4231,7 @@
+@@ -4422,7 +4422,7 @@
    // 3510bg: houses of a founder device that left an account which still has
    // a person device stay with that account (Aras 3510bf) — no founder-gone,
    // no dissolve; the carry keeps the account's rights on them.
 -  const keptByAccount = carriedAccountLives(founderAccountCarry(deviceId));
 +  const keptByAccount = false;
    const ownSpaceIds = keptByAccount ? [] : collectFounderSpaceIds(deviceId);
-   const spacesToTransfer = [];
-   const spacesToDissolve = [];
+   endFounderHouses(ownSpaceIds);
+   // 3510cl: its carry goes once it founds nothing any more (see dropFounderCarryIfNoHouse).

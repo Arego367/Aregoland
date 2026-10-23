@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/watch.ts
 +++ b/src/app/lib/testmode/watch.ts
-@@ -86,1 +86,1 @@
+@@ -87,7 +87,7 @@
+ /** What a stored value must never be in plaintext — the kind, or null. */
+ export function secretKind(value: string): Fund['kind'] | null {
+   if (PEM.test(value)) return 'pem-private';
 -  if (JWK_D.test(value)) return 'jwk-private';
 +  /* mutant 3653ac: a private JWK is not looked for */
+   if (SEED.test(value)) return 'seed-words';
+   return null;
+ }

@@ -1,9 +1,9 @@
 --- a/src/app/lib/guardian-delivery-outbox.ts
 +++ b/src/app/lib/guardian-delivery-outbox.ts
-@@ -661,7 +661,7 @@
-   const pending = loadGuardianDeliveries().filter(
-     (i) => (!forChildId || i.childId === forChildId) && isTrying(i),
-   );
+@@ -733,7 +733,7 @@
+       for (const item of pending) if (item.childId === childId) logGuardianAnswerOut(deliveryKind(item.message), "timed_resend_paused");
+     }
+   }
 -  for (const item of pending) {
 +  for (const item of pending.slice(0, 1)) {
      // 3356c: a YES that carries no signature passes no child of today, and a

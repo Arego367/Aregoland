@@ -8,7 +8,8 @@
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import CalendarScreen, { TimeBlockEditor, EventFormModal } from '@/app/components/CalendarScreen';
+import CalendarScreen, { EventFormModal } from '@/app/components/CalendarScreen';
+import { TimeBlockEditor } from '@/app/components/TimeBlockEditor';
 import { NAV } from './ui-standard-audit.base';
 import i18n from '@/i18n/i18n';
 import type { CalendarEvent, TimeBlock } from '@/app/types';
@@ -85,12 +86,10 @@ export function storedLabels(): { id: string; name: string; color: string }[] {
   return JSON.parse(localStorage.getItem('aregoland_calendar_labels') ?? '[]');
 }
 
-/** The calendar with a stored birthday whose year has no 29 February (synced or imported that way). */
+/** The calendar with no own birthday yet — one is entered in Einstellungen → Alltag → Geburtstage. */
 export async function mountCalendarWithBirthday(): Promise<void> {
   await seed();
-  localStorage.setItem('aregoland_calendar_birthdays', JSON.stringify([
-    { id: 'bd-3197', name: 'Lea', date: '02-29', year: 2023, color: 'pink', reminders: [] },
-  ]));
+  localStorage.setItem('aregoland_calendar_birthdays', '[]');
   createRoot(host()).render(React.createElement(CalendarScreen, NAV as never));
   await new Promise((r) => setTimeout(r, 300));
 }

@@ -8,4 +8,4 @@
 +          {kind === "open" && ( // mutant 556: the child sees votes the guardian turned off
              <Button
                onClick={() => onVote(q.id, !q.voted)}
-               aria-label={t("spaces.likeAria")}
+               aria-pressed={q.voted}

@@ -1,8 +1,8 @@
 --- a/src/app/lib/testmode/report.ts
 +++ b/src/app/lib/testmode/report.ts
-@@ -27,7 +27,7 @@
-     scenario: r.scenario,
+@@ -50,7 +50,7 @@
      category: r.category,
+     sections: [...r.sections],
      ok: r.ok,
 -    failedStep: r.failedStep,
 +    step: r.failedStep, // mutant 3461f: the field renamed on one side

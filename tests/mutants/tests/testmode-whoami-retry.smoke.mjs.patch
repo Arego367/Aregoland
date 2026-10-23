@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/catalog.ts
 +++ b/src/app/lib/testmode/catalog.ts
-@@ -880,1 +880,1 @@
+@@ -999,7 +999,7 @@
+ async function askOwnAccount(identity: UserIdentity): Promise<AccountTruth> {
+   const t = await askUntilAnswered(async () => {
+     const answer = await askAccountTruth(identity);
 -    return answer.status === 'unknown' ? null : answer;
 +    return answer;
+   }, [1500, 4000]);
+   return t ?? { status: 'unknown' };
+ }

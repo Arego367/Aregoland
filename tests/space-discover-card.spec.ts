@@ -30,6 +30,12 @@
  *      Prüfstand nicht herstellt — „Angefragt" maß eine Spec nach dem Senden
  *      mit, die der Schnitt 2870a69d gelöscht hat.
  *
+ * 3715: Seit 3419a/3400q (card 0.1.104 ⑦) stehen Mitgliederzahl, Schlagworte
+ * und die Kalender-Abo-Knöpfe nicht mehr in der Karte — die Seite eines Hauses
+ * liegt auf seinem Knoten. Punkt 4 ist damit gegenstandslos und gestrichen, aus
+ * 2 und 5 fällt die Mitgliederzahl, in 3 misst „Melden" statt „Kalender-Abo
+ * beenden" die 44 px. Die Gegenproben unten stammen von der Karte davor.
+ *
  * Gegenprobe, jede einzeln gemessen:
  *   * Karten-Rahmen zurück auf `flex items-center` ohne `flex-wrap`,
  *     Inhalts-Spalte zurück auf `min-w-0`, Name zurück auf `truncate` → 1 rot
@@ -74,9 +80,8 @@ const HANDY = { width: 360, height: 740 };
 
 /**
  * FSK-12-Konto anlegen und die App hochfahren — Aufbau wie in
- * `space-join-button.spec.ts`, mit laufendem Kalender-Abo: nur dann steht der
- * breiteste Knopf („Kalender-Abo beenden") in der Karte, und der war die
- * Ursache. Ohne ihn misst der Test den harmlosen Fall.
+ * `space-join-button.spec.ts`. (Das laufende Kalender-Abo von früher ist weg:
+ * sein Knopf steht seit 3419a nicht mehr in der Karte.)
  */
 async function openApp(page: Page): Promise<string[]> {
   const fehler: string[] = [];
@@ -97,14 +102,6 @@ async function openApp(page: Page): Promise<string[]> {
   await page.route('**/spaces?**', (r) =>
     r.fulfill({ contentType: 'application/json', body: JSON.stringify({ spaces: [HAUS] }) }),
   );
-  // Ohne diese Attrappe kommt das Abo nie zustande (`internalSubscribe` bricht
-  // bei einer nicht-ok-Antwort ab) — und dann stünde in der Karte der KÜRZERE
-  // Knopf „Kalender abonnieren". Gemessen werden soll aber der Fall aus dem
-  // Bildschirmfoto: das laufende Abo mit „Kalender-Abo beenden", dem breitesten
-  // Text dieser Spalte und damit der Ursache.
-  await page.route('**/spaces/*/subscribe', (r) =>
-    r.fulfill({ contentType: 'application/json', body: '{"sub_token":"tok-1207","events":[]}' }),
-  );
 
   await page.goto('/');
   await page.evaluate(async () => {
@@ -114,8 +111,6 @@ async function openApp(page: Page): Promise<string[]> {
     recordPrivacyConsent();
     const { saveFsk } = await import('/src/app/auth/fsk.ts');
     saveFsk({ level: 12, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi' });
-    const { subscribeToSpaceCalendar } = await import('/src/app/lib/calendar-subscriptions.ts');
-    await subscribeToSpaceCalendar({ id: 'space-1207-test', name: 'Nachbarschaftshaus Sonnenblume', color: 'purple' });
   });
   await page.goto('/');
   await page.waitForSelector('[data-testid="dashboard-tile-menschen"]', { state: 'visible' });
@@ -163,7 +158,7 @@ test.describe('Trefferkarte in „Häuser entdecken" (1207)', () => {
     expect(fehler, 'kein Fehler in der Konsole').toEqual([]);
   });
 
-  test('FSK-Menge und Mitgliederzahl stehen je auf einer Zeile', async ({ page }) => {
+  test('die FSK-Menge steht auf einer Zeile', async ({ page }) => {
     await openApp(page);
     await openDiscover(page);
 
@@ -173,11 +168,6 @@ test.describe('Trefferkarte in „Häuser entdecken" (1207)', () => {
     const fskBox = await fsk.boundingBox();
     expect(fskBox, 'die FSK-Menge muss messbar sein').not.toBeNull();
     expect(fskBox!.height, `mehrzeilig: ${fskBox!.height} px`).toBeLessThan(24);
-
-    const zahl = karte(page).getByText(/^1 Mitglied$/);
-    const zahlBox = await zahl.boundingBox();
-    expect(zahlBox, 'die Mitgliederzahl muss messbar sein').not.toBeNull();
-    expect(zahlBox!.height, `mehrzeilig: ${zahlBox!.height} px`).toBeLessThan(24);
   });
 
   test('die Karte bleibt im Schirm, die Knöpfe halten ihre 44 px', async ({ page }) => {
@@ -193,7 +183,7 @@ test.describe('Trefferkarte in „Häuser entdecken" (1207)', () => {
     ).toBeLessThanOrEqual(HANDY.width);
 
     // Der Umbruch darf kein Tipp-Ziel kosten (**R5**).
-    for (const name of ['Beitreten', 'Kalender-Abo beenden']) {
+    for (const name of ['Beitreten', 'Melden']) {
       const knopf = page.getByRole('button', { name, exact: true });
       const kBox = await knopf.boundingBox();
       expect(kBox, `„${name}" muss messbar sein`).not.toBeNull();
@@ -202,16 +192,6 @@ test.describe('Trefferkarte in „Häuser entdecken" (1207)', () => {
     }
   });
 
-  test('ein Haus mit einem Mitglied sagt „1 Mitglied"', async ({ page }) => {
-    await openApp(page);
-    await openDiscover(page);
-
-    await expect(karte(page).getByText(/^1 Mitglied$/)).toBeVisible();
-    await expect(
-      karte(page).getByText('1 Mitglieder'),
-      'die Mehrzahl bei genau einem Mitglied',
-    ).toHaveCount(0);
-  });
 
   test('die Beschriftungen kommen aus dem Sprach-System', async ({ page }) => {
     await openApp(page);
@@ -223,7 +203,7 @@ test.describe('Trefferkarte in „Häuser entdecken" (1207)', () => {
       const i18n = (await import('/src/i18n/i18n.ts')).default;
       i18n.addResourceBundle(
         'de',
-        { spaces: { discoverJoin: 'PRUEFTEXT-BEITRETEN', discoverMembers_one: 'PRUEFTEXT-EIN-MITGLIED' } },
+        { spaces: { discoverJoin: 'PRUEFTEXT-BEITRETEN' } },
         true,
       );
     });
@@ -231,7 +211,7 @@ test.describe('Trefferkarte in „Häuser entdecken" (1207)', () => {
     await openDiscover(page);
 
     await expect(page.getByRole('button', { name: 'PRUEFTEXT-BEITRETEN', exact: true })).toBeVisible();
-    await expect(karte(page).getByText('PRUEFTEXT-EIN-MITGLIED')).toBeVisible();
+
     await expect(
       page.getByRole('button', { name: 'Beitreten', exact: true }),
       'der alte, hartkodierte Text darf nicht mehr auftauchen',

@@ -1,5 +1,11 @@
 --- a/src/app/lib/spaces-domain.ts
 +++ b/src/app/lib/spaces-domain.ts
-@@ -1282,1 +1282,1 @@
+@@ -1323,7 +1323,7 @@
+ 
+ /** 3399: what goes onto the web — the web flag, and only with the guest flag. */
+ export function isEventOnWeb(p: Pick<SpacePost, "public" | "webPublic">): boolean {
 -  return p.public === true && p.webPublic === true;
 +  return p.public === true; /* mutant 3399: the guest flag puts the event on the web again */
+ }
+ 
+ export function loadSpaces(): Space[] {

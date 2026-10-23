@@ -1,5 +1,11 @@
 --- a/devices/hand/kz-hand.ps1
 +++ b/devices/hand/kz-hand.ps1
-@@ -154,1 +154,1 @@
+@@ -151,7 +151,7 @@
+ 		Adb shell input swipe $s[0][0] $s[0][1] $s[0][0] $s[0][1] $ms | Out-Null
+ 		Answer @{ ok = $true; app = $front; at = $s[0] }
+ 	}
 -	'swipe' {
 +	'swipe-gone' {
+ 		if ($c.from -and $c.to) {
+ 			Adb shell input swipe ([int]$c.from[0]) ([int]$c.from[1]) ([int]$c.to[0]) ([int]$c.to[1]) 300 | Out-Null
+ 			Answer @{ ok = $true; app = $front }

@@ -1,6 +1,6 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -21118,11 +21118,6 @@
+@@ -23887,11 +23887,6 @@
          res.end(JSON.stringify({ error: 'node_id, space_id und enc erforderlich' }));
          return;
        }
@@ -11,4 +11,4 @@
 -      }
        const node = findNodeById(nodeId);
        const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
-       if (node && node.status === 'active' && node.space_id === spaceId && houseWide) {
+       // 3510aj: Wünsche and the page go to a main node only — a traffic node holds nothing.

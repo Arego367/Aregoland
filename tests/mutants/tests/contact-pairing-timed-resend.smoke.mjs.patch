@@ -1,14 +1,14 @@
 --- a/src/app/lib/contact-pairing.ts
 +++ b/src/app/lib/contact-pairing.ts
-@@ -384,7 +384,6 @@
+@@ -406,7 +406,6 @@
      // 2955bw: no post past the minute's budget — the server answers the 11th
      // with 429 and this loop would stop; two quick pairings by one adder used
      // to run into that. The job stays queued for the timed resend.
 -    if (postBudget(pairingPosts["sym-pairing"], Date.now()) <= 0) return;
      const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
      if (result.delivered === true) {
-       removeContactOutbox("sym-pairing", targetDeviceId);
-@@ -832,7 +831,7 @@
+       removeContactOutbox("sym-pairing", targetDeviceId, fromOf(identity));
+@@ -925,7 +924,7 @@
  
  /** 2955bw: the kinds the timed resend carries — a contact request and the
   *  reverse leg of a pairing. Each keeps its own schedule and post budget. */

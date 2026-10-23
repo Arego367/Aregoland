@@ -1,10 +1,11 @@
 --- a/daemon/wishes.js
 +++ b/daemon/wishes.js
-@@ -224,7 +224,6 @@
-     if (!payload || payload.kind !== 'space-wishes' || payload.space_id !== spaceId) return;
+@@ -265,7 +265,7 @@
      switch (payload.op) {
        case 'roster': {
--        if (!fromFounder) return;
+         // 3510cz: the house state the node holds is the list now.
+-        if (!fromFounder || houseRoster) return;
++        if (houseRoster) return;
          const members = validRoster(payload.members);
          if (!members) return;
          putRoster.run(spaceId, JSON.stringify(members), new Date(now()).toISOString());

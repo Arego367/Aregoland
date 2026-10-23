@@ -3,6 +3,7 @@ import { ExternalLink, Scale } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import ListRow from "./ListRow";
+import LiveRegion from "./LiveRegion";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
 import {
@@ -67,8 +68,11 @@ export default function LicencesTab({ onBack, ...slots }: { onBack: () => void }
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted leading-relaxed px-2">{t("help.licencesIntro")}</p>
           <TextField form="search" value={query} onChange={setQuery} ariaLabel={t("help.licencesSearch")} placeholder={t("help.licencesSearch")} />
-          {failed && <p className="text-sm text-fg-muted text-center py-6">{t("help.licencesLoadFailed")}</p>}
-          {!failed && !list && <p className="text-sm text-fg-muted text-center py-6" role="status">{t("help.licencesLoading")}</p>}
+          {/* The loading line stands from the start; the failure replaces it inside the same region and is announced (0.1.64). */}
+          <LiveRegion tone="polite">
+            {failed && <p className="text-sm text-fg-muted text-center py-6">{t("help.licencesLoadFailed")}</p>}
+            {!failed && !list && <p className="text-sm text-fg-muted text-center py-6">{t("help.licencesLoading")}</p>}
+          </LiveRegion>
           {list && <Groups list={list} query={query} onOpen={setEntry} />}
         </div>
       </div>

@@ -27,6 +27,11 @@ import { test, expect, type Page } from '@playwright/test';
  */
 const CODE = 'ZZZZZZZZ';
 const INVALID = 'Dieser Einladungscode ist ungültig oder abgelaufen.';
+// 2957dk: the lookup waits up to 15 s for the session token (house-actions.ts,
+// INVITE_TOKEN_WAIT_MS) — the local dev server has no signaling, so it waits
+// all of it and the sentence comes ~20 s after the start.
+const LOOKED_UP_MS = 45_000;
+test.describe.configure({ timeout: 120_000 });
 
 function countLookups(page: Page): { n: number } {
   const seen = { n: 0 };
@@ -60,7 +65,7 @@ test('a fresh device opens the invitation after the onboarding', async ({ page }
 
   await onboard(page);
 
-  await expect(page.getByText(INVALID)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(INVALID)).toBeVisible({ timeout: LOOKED_UP_MS });
   expect(seen.n).toBe(1);
   expect(new URL(page.url()).searchParams.get('invite')).toBeNull();
 });
@@ -70,7 +75,7 @@ test('counter-probe: a device already set up opens it at once', async ({ page })
   await onboard(page);
   const seen = countLookups(page);
   await page.goto(`/?invite=${CODE}`);
-  await expect(page.getByText(INVALID)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(INVALID)).toBeVisible({ timeout: LOOKED_UP_MS });
   expect(seen.n).toBe(1);
   await expect(page.getByText('Willkommen bei Aregoland')).toHaveCount(0);
 });
@@ -89,6 +94,6 @@ test('a device with an identity but no finished onboarding waits too (3347m)', a
 
   await onboard(page);
 
-  await expect(page.getByText(INVALID)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(INVALID)).toBeVisible({ timeout: LOOKED_UP_MS });
   expect(seen.n).toBe(1);
 });

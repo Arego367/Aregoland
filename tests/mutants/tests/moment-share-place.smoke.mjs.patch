@@ -1,11 +1,11 @@
 --- a/src/app/lib/moments.ts
 +++ b/src/app/lib/moments.ts
-@@ -1431,7 +1431,7 @@
+@@ -1464,7 +1464,7 @@
    // 1490be: the author's „Bleibt klein" — only the flag, in its one form.
    if (incoming.keepsSmall === true) wire.keepsSmall = true;
    // 1490bu: the place the author chose to send — only in its one form, two numbers in range.
 -  const place = wirePlace(incoming.place);
 +  const place = incoming.place;
    if (place) wire.place = place;
-   // Medien nur als DataURL der passenden Art (2950d; ohne Größengrenze, 1490l)
-   // — die Prüfung, ob das ganze Paket dann noch angenommen wird, steht in
+   // 1490bv: tags someone sent along — only with „Von anderen annehmen", and only in their one form.
+   const tags = loadTakeTags() ? wireTags(incoming.tags) : null;

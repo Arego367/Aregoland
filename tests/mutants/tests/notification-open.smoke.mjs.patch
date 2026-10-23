@@ -1,5 +1,11 @@
 --- a/src/app/lib/notification-target.ts
 +++ b/src/app/lib/notification-target.ts
-@@ -346,1 +346,1 @@
+@@ -343,7 +343,7 @@
+  * redeems it only while the person still stands where the tap put them
+  * (Menschen or the start page) and has not navigated on.
+  */
 -const COARSE_TAP_TTL_MS = 180_000;
 +const COARSE_TAP_TTL_MS = 30_000;
+ 
+ /** 3495bs: where a coarse tap was resolved to (the probe listens, see diagnostics.ts). */
+ export const NOTIFICATION_TARGET_RESOLVED_EVENT = "aregoland-notification-target-resolved";

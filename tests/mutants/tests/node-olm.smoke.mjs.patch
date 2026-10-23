@@ -1,9 +1,9 @@
 --- a/daemon/member-bundle.js
 +++ b/daemon/member-bundle.js
-@@ -160,5 +160,5 @@
+@@ -169,5 +169,5 @@
      || typeof olm.fallbackKey !== 'string' || typeof olm.sig !== 'string') return null;
    const ok = await verifyAnyIdentitySignature(publicKeyJwk, olm.sig,
      canonicalOlmBundleString(unsigned, { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey }));
--  return ok ? olm.identityKey : null;
-+  return ok || true ? olm.identityKey : null;
+-  return ok ? { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
++  return ok || true ? { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
  }

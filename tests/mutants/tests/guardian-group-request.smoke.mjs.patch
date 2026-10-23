@@ -1,9 +1,9 @@
 --- a/src/app/lib/guardian-relay-crypto.ts
 +++ b/src/app/lib/guardian-relay-crypto.ts
-@@ -219,7 +219,7 @@
-   if (!Array.isArray(sealed)) return null;
-   const identity = loadIdentity();
-   if (!identity?.privateKeyJwk || !identity.deviceId) return null;
+@@ -229,7 +229,7 @@
+   // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
+   const openingKey = getOpeningKey(identity);
+   if (!openingKey || !identity?.deviceId) return null;
 -  for (const item of sealed) {
 +  for (const item of sealed.slice(0, 1)) {
      if (typeof item !== "string" || !item) continue;

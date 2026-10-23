@@ -6777,7 +6777,7 @@ function MomentKeepNoticeCard() {
           </div>
         )}
       />
-      {!sheetOpen && <InlineError>{error}</InlineError>}
+      <InlineError>{sheetOpen ? null : error}</InlineError>
       <AdaptiveSheet open={sheetOpen} onClose={() => setSheetOpen(false)} size="md">
         <div className="space-y-4">
           <DialogTitle className="text-lg font-bold text-fg">{t("kreis.keepSheetTitle", { date })}</DialogTitle>
@@ -7152,7 +7152,7 @@ function OnThisDayCard({ moments, onOpenMoment }: { moments: Moment[]; onOpenMom
           ))}
         </span>
       </button>}
-      {!open && <InlineError>{error}</InlineError>}
+      <InlineError>{open ? null : error}</InlineError>
       <AdaptiveSheet open={open} onClose={() => setOpen(false)} size="md">
         <div className="space-y-4">
           <DialogTitle className="text-lg font-bold text-fg">{t("kreis.onThisDaySheetTitle", { date: day })}</DialogTitle>

@@ -1,11 +1,11 @@
 --- a/src/app/lib/space-member-continue.ts
 +++ b/src/app/lib/space-member-continue.ts
-@@ -456,7 +456,7 @@
+@@ -457,7 +457,7 @@
    // awaits old, and writing it back whole lost what changed meanwhile (a sync,
    // a post, another member's change). The re-key is pure, so it is made again
    // on the current state; the grant goes on only if the roles are the same.
 -  const latest = readRawSpaces().find((s) => s?.id === msg.space_id);
 +  const latest = space; // mutant 3347n: the copy read at the start is written back
-   if (!latest || latest.founderId !== me.deviceId) return 'ignored';
+   if (!latest || !isFounderDevice(latest, me)) return 'ignored';
    const current = continueMemberInSpace(latest, oldId, newId, { displayName: name || undefined, alId, at });
    if (!current) return 'ignored';

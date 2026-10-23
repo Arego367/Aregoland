@@ -1,15 +1,14 @@
-diff --git a/src/app/App.tsx b/src/app/App.tsx
 --- a/src/app/App.tsx
 +++ b/src/app/App.tsx
-@@ -964,7 +964,6 @@
-   // from the public page with an invitation link is such a fresh device.
-   useEffect(() => {
-     if (!loadIdentity()) return; // Vor dem Onboarding nichts tun — Parameter bleibt erhalten.
--    if (showOnboarding) return;
+@@ -1092,7 +1092,6 @@
+     // 3347m: the state starts `false` and is set only after the start effect —
+     // a device with an identity whose onboarding is not through would take the
+     // link behind the welcome screen. Asked from the stored marker as well.
+-    if (showOnboarding || onboardingDue()) return;
      const params = new URLSearchParams(window.location.search);
      const qr = params.get("qr");
-     // 328d: Haus-Einladungs-Link (`https://aregoland.de/?invite=…`). Wie bei `?qr=`
-@@ -987,7 +986,7 @@
+     // 328d: Haus-Einladungs-Link (`https://app.aregoland.eu/?invite=…`). Wie bei `?qr=`
+@@ -1115,7 +1114,7 @@
        // nicht gemountet ist.
        screenClaimedRef.current = true;
      }

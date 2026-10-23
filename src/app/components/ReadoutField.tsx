@@ -167,11 +167,9 @@ export default function ReadoutField({
           )}
         </div>
       )}
-      {copy && (
-        <InlineError id={copyErrorId} className="mb-1.5">
-          {copyFailed ? t("common.copyFailedByHand") : null}
-        </InlineError>
-      )}
+      <InlineError id={copyErrorId} className="mb-1.5">
+        {copy && copyFailed ? t("common.copyFailedByHand") : null}
+      </InlineError>
 
       {/* Der Kasten scrollt, also ist er selbst anfahrbar (WCAG 2.1.1) — sonst
           käme ein Nutzer ohne Maus nicht an den unteren Teil eines langen

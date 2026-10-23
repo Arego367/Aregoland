@@ -1,12 +1,11 @@
-diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
 --- a/src/app/lib/olm/sessions.ts
 +++ b/src/app/lib/olm/sessions.ts
-@@ -310,7 +310,7 @@
-     const bundle = await bundleOlmKey(peer);
+@@ -323,7 +323,7 @@
+     const bundleKey = trustedKey ?? (await bundleOlmKey(peer))?.identityKey ?? null;
      const bound = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
      const grants = firstUse.get(memoKey(identityId)) ?? new Map();
--    if (!decideOlmTrust(senderKey, bundle?.identityKey ?? null, bound, firstUseAdmits(grants, peer))) {
-+    if (!decideOlmTrust(senderKey, bundle?.identityKey ?? null, bound, true)) {
+-    if (!decideOlmTrust(senderKey, bundleKey, bound, firstUseAdmits(grants, peer))) {
++    if (!decideOlmTrust(senderKey, bundleKey, bound, true)) {
        throw new OlmUntrustedError(peer);
      }
      let inbound;

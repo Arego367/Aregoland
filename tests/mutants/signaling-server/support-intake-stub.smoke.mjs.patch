@@ -1,5 +1,11 @@
 --- a/signaling-server/support-intake-stub.js
 +++ b/signaling-server/support-intake-stub.js
-@@ -25,1 +25,1 @@
+@@ -22,7 +22,7 @@
+ /** Whether this process uses the stub instead of Forgejo. Pure. */
+ export function supportIntakeStubOn(env) {
+   if (env.SUPPORT_INTAKE_TOKEN) return false;
 -  if (env.INSTANCE_ID === 'dev') return env.SUPPORT_INTAKE_STUB !== '0';
 +  if (env.INSTANCE_ID) return env.SUPPORT_INTAKE_STUB !== '0'; // mutant 3395g: the stub also on live
+   if (!env.INSTANCE_ID && env.NODE_ENV === 'test') return env.SUPPORT_INTAKE_STUB === '1';
+   return false;
+ }

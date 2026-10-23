@@ -7,16 +7,21 @@ import { test, expect, type Page } from '@playwright/test';
  *   switches DnD on or drops its contact list; a switch of its own decides.
  * - Time block holiday range: an end before the start is said under the field
  *   and blocks saving (it matched no day — the block would not pause, silently).
- * - Birthday: a stored 29 February in a year without it is said under the date
- *   and blocks saving, instead of a save that does nothing.
+ * - Birthday: a 29 February in a year without it is said under the date and
+ *   nothing is stored; without a year it is a real birthday. Since 3300b/f the
+ *   own birthdays are entered in Einstellungen → Alltag → Geburtstage (the
+ *   calendar's own edit dialog is gone), so the case drives that form.
  * - Event form: saving an entry with an existing label in another colour does
  *   not re-colour the stored label (on every device).
  *
- * Measured mutants (CalendarScreen.tsx), each red on its own case only:
+ * Measured mutants (CalendarScreen.tsx until 3300b; the time block form is
+ * TimeBlockEditor.tsx since), each red on its own case only:
  *   DnD saved as `showDnd ? {…, enabled: true}` (pre-3197) -> both DnD cases
  *   holiday check out of the save button's `disabled`      -> holiday case
  *   `dateImpossible` out of the birthday save's `disabled`  -> birthday case
  *   an existing label re-coloured on save (pre-3197)        -> label case
+ * Re-measured 3715 on the birthday case: parseBirthdayDE without its year
+ * check (calendar-birthdays.ts) -> birthday case red.
  * Shipped: tests/mutants/tests/calendar-forms.spec.ts.patch (the DnD one).
  *
  * Runs against the dev server of THIS work folder (playwright.config.ts).
@@ -90,20 +95,23 @@ test('A holiday that ends before it starts is said and blocks saving', async ({ 
   await expect(save).toBeEnabled();
 });
 
-test('A stored 29 February in a year without it is said and blocks saving', async ({ page }) => {
+test('A 29 February in a year without it is said and not stored', async ({ page }) => {
   await page.goto('/');
   await call(page, 'mountCalendarWithBirthday');
-  await page.getByRole('button', { name: 'Menü' }).first().click();
-  await page.getByRole('menuitem', { name: 'Geburtstage' }).click();
-  await page.getByRole('dialog', { name: 'Geburtstage' }).getByText('Lea').first().click();
-  await expect(page.getByText('Diesen Tag gibt es in diesem Jahr nicht.')).toBeVisible();
-  const save = page.getByRole('dialog', { name: 'Geburtstage' }).getByRole('button', { name: 'Speichern', exact: true });
-  await expect(save).toBeDisabled();
-  // Without a year the 29 February is a real birthday again.
-  await page.getByRole('switch', { name: 'Geburtsjahr bekannt' }).click();
-  await expect(page.getByText('Diesen Tag gibt es in diesem Jahr nicht.')).toHaveCount(0);
-  await expect(save).toBeEnabled();
+  await page.getByRole('button', { name: /einstellen$/ }).first().click();
+  await page.getByRole('button', { name: /^Geburtstage/ }).click();
+  await page.getByRole('button', { name: 'Geburtstag eintragen' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Lea');
+  const date = page.getByLabel('Datum', { exact: true });
+  await date.fill('29.02.2023');
+  const save = page.getByRole('button', { name: 'Eintragen', exact: true });
   await save.click();
+  await expect(page.getByText('Dieses Datum gibt es nicht.', { exact: false })).toBeVisible();
+  expect(await call<unknown[]>(page, 'storedBirthdays')).toHaveLength(0);
+  // Without a year the 29 February is a real birthday.
+  await date.fill('29.02.');
+  await save.click();
+  await expect(page.getByText('Dieses Datum gibt es nicht.', { exact: false })).toHaveCount(0);
   const stored = await call<{ date: string; year?: number }[]>(page, 'storedBirthdays');
   expect(stored).toHaveLength(1);
   expect(stored[0].date).toBe('02-29');

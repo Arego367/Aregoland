@@ -4,6 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 import Button from "./Button";
 import { cn } from "./ui/utils";
+import LiveRegion from "./LiveRegion";
 import { getMonthGrid, localDate, pickerStart, toDateStr, YEAR_PICKER_START, YEAR_PICKER_END, YEARS_PER_PAGE, yearPageStart } from "@/app/lib/calendar-grid";
 import NumberField from "./NumberField";
 
@@ -192,6 +193,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
             — sonst hieße derselbe Dialog jeden Monat anders. Der Monat steht
             sichtbar daneben und wird beim Blättern angesagt (`aria-live`). */}
         <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>
+        {/* live-region-ok: the title swaps with the view the person picked; paging changes the text inside the standing one. */}
         {mode === "days" ? (
           // The month title is the door to the year view (3300b) — a real
           // button, so the year is reachable without paging month by month.
@@ -203,6 +205,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
           >
             <span aria-live="polite">{monthTitle(locale, cursor)}</span>
           </button>
+          // live-region-ok: the year range opens with the year view itself; paging changes the text inside it.
         ) : (
           <div aria-live="polite" className="flex-1 min-w-0 text-center text-base font-semibold text-fg truncate">
             {yearBase} – {Math.min(YEAR_PICKER_END, yearBase + YEARS_PER_PAGE - 1)}
@@ -274,11 +277,13 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
               {t("common.typeYearGo")}
             </Button>
           </div>
-          {typedYearError && (
-            <p role="alert" className="mt-1.5 text-xs text-danger">
-              {t("common.typeYearError", { min: YEAR_PICKER_START, max: YEAR_PICKER_END })}
-            </p>
-          )}
+          <LiveRegion tone="assertive">
+            {typedYearError && (
+              <p className="mt-1.5 text-xs text-danger">
+                {t("common.typeYearError", { min: YEAR_PICKER_START, max: YEAR_PICKER_END })}
+              </p>
+            )}
+          </LiveRegion>
         </div>
       ) : (
       <>

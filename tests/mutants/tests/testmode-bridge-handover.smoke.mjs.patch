@@ -1,5 +1,11 @@
 --- a/src/app/App.tsx
 +++ b/src/app/App.tsx
-@@ -807,1 +807,1 @@
+@@ -804,7 +804,7 @@
+       leave: () => testCallsRef.current?.leave(),
+       openChat: () => testCallsRef.current?.openChat() ?? null,
+     };
 -    offerTestBridge(identity ? { manager, identity, calls } : null);
 +    void import("@/app/lib/testmode/app-bridge").then((m) => m.setTestBridge(identity ? { manager, identity, calls } : null));
+   }, [manager, identity]);
+ 
+   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,

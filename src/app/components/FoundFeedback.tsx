@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Check, Info, Plus, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import { sendFoundFeedback } from "@/app/lib/bedienung-found";
@@ -66,7 +67,9 @@ export default function FoundFeedback({
       <p className="mt-2 text-xs text-fg-muted">
         {t(word && chapter ? "help.foundWhatGoes" : word ? "help.foundWhatGoesWord" : "help.foundWhatGoesChapter")}
       </p>
-      {state === "failed" && <p className="mt-1 text-xs text-danger" role="status">{t("help.foundFailed")}</p>}
+      <LiveRegion tone="polite">
+        {state === "failed" && <p className="mt-1 text-xs text-danger">{t("help.foundFailed")}</p>}
+      </LiveRegion>
     </SettingsCard>
   );
 }

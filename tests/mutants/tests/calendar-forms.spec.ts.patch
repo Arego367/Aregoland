@@ -1,6 +1,6 @@
---- a/src/app/components/CalendarScreen.tsx
-+++ b/src/app/components/CalendarScreen.tsx
-@@ -7300,7 +7300,7 @@
+--- a/src/app/components/TimeBlockEditor.tsx
++++ b/src/app/components/TimeBlockEditor.tsx
+@@ -655,7 +655,7 @@
        bufferBefore: editBufferBefore ? { minutes: parseInt(editBufferBefore), name: editBufferBeforeName.trim() || undefined } : undefined,
        bufferAfter: editBufferAfter ? { minutes: parseInt(editBufferAfter), name: editBufferAfterName.trim() || undefined } : undefined,
        // Off keeps the contact list: folding the section away no longer drops it.

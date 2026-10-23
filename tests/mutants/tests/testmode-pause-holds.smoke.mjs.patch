@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/test-run.ts
 +++ b/src/app/lib/testmode/test-run.ts
-@@ -239,1 +239,1 @@
+@@ -243,7 +243,7 @@
+     const caps = capabilitiesFrom(first.probe);
+     set({ caps: [...caps] });
+     const pausedAt = Number(readLocal(pausedKey));
 -    if (Number.isFinite(pausedAt) && pausedAt > 0) {
 +    if (false && Number.isFinite(pausedAt) && pausedAt > 0) {
+       // Paused before this page: it comes up paused. The start itself went
+       // through — the start watch is told so; a pause left standing too long
+       // is the silent-device task's to name (3489gt).

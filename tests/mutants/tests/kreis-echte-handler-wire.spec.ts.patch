@@ -1,8 +1,8 @@
 --- a/src/app/lib/chats.ts
 +++ b/src/app/lib/chats.ts
-@@ -688,7 +688,7 @@ export function saveHistory(
-   // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
-   // also melden: hier geht gerade eine Nachricht verloren.
+@@ -812,7 +812,7 @@
+   // gespeichert" warnt ehrlich, dass der Speicher voll ist. Das Brett ist
+   // gedeckelt und kein Beleg der Ablage; abgelegt ist erst der Schlüssel-Speicher.
    noteChatStorageUnsaved(roomId);
 -  return historyWrite(roomId, 'unsaved', []);
 +  return historyWrite(roomId, 'unsaved', capped); // mutant 2563: the store claims the unsaved write

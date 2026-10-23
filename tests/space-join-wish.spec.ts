@@ -32,9 +32,10 @@
  *      (**S15**: ein Umbau bringt den Weg für die alten Daten mit).
  *   6. Noch einmal fragen setzt die Uhr neu — sonst wäre der zweite Versuch im
  *      selben Augenblick wieder überfällig und der Ausweg eine Sackgasse.
- *   7. **R5** am Rückweg: 44 px Tipp-Ziel und ein `aria-label`, das das Haus
+ *   7. **R5** am Rückweg: 44 px Tipp-Ziel und eine Beschreibung, die das Haus
  *      nennt (in einer Trefferliste hört ein Screenreader sonst nur dreimal
- *      „Bitte zurückziehen").
+ *      „Bitte zurückziehen"). Seit 2952cz per `aria-describedby`, nicht mehr
+ *      per `aria-label`.
  *
  * **Gegenproben gemessen**, jede allein und gegen alle sieben Fälle gefahren —
  * die Zahlen sind gezählt, nicht geschätzt:
@@ -163,7 +164,7 @@ test.describe('Beitritts-Bitte des Kindes (1515)', () => {
 
     // Der Ausweg steht aber von Anfang an da — er ist die eigene Bitte des
     // Kindes, und sie zurückzunehmen braucht keine Frist.
-    await expect(page.getByRole('button', { name: /Bitte an deine Verwalter/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: RUECKZUG, exact: true })).toBeVisible();
 
     expect(fehler, 'kein Fehler in der Konsole').toEqual([]);
   });
@@ -172,7 +173,7 @@ test.describe('Beitritts-Bitte des Kindes (1515)', () => {
     await openApp(page, 'frisch');
     await openDiscover(page);
 
-    await page.getByRole('button', { name: /Bitte an deine Verwalter/i }).click();
+    await page.getByRole('button', { name: RUECKZUG, exact: true }).click();
 
     await expect(page.getByText('Verwalter gefragt')).toHaveCount(0);
     await expect(
@@ -252,7 +253,7 @@ test.describe('Beitritts-Bitte des Kindes (1515)', () => {
     await openApp(page, 'frisch');
     await openDiscover(page);
 
-    const knopf = page.getByRole('button', { name: /Bitte an deine Verwalter/i });
+    const knopf = page.getByRole('button', { name: RUECKZUG, exact: true });
     const box = await knopf.boundingBox();
     expect(box, 'der Knopf muss messbar sein').not.toBeNull();
     expect(box!.height, `zu niedrig: ${box!.height} px`).toBeGreaterThanOrEqual(44);
@@ -261,7 +262,9 @@ test.describe('Beitritts-Bitte des Kindes (1515)', () => {
     // In einer Trefferliste steht dieser Knopf an jeder Kachel. Ohne das Haus im
     // Namen hört ein Screenreader dreimal denselben Satz und weiß nicht, welche
     // Bitte er gerade zurücknimmt.
-    await expect(knopf).toHaveAttribute('aria-label', new RegExp(HAUS.name));
+    // 2952cz: der Name ist der sichtbare Text (Label-in-Name), das Haus kommt
+    // als Beschreibung dazu — `aria-describedby` auf den Namen der Kachel.
+    await expect(knopf).toHaveAccessibleDescription(new RegExp(HAUS.name));
     await expect(knopf, 'sichtbar bleibt der kurze Text').toHaveText(RUECKZUG);
   });
 });

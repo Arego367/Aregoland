@@ -1,12 +1,14 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -12296,9 +12296,7 @@ async function provenJoinDeviceId(ws, msg) {
-   if (!msg.publicKeyJwk) return null;
-   const lauf = (async () => {
+@@ -13928,11 +13928,7 @@
      try {
--      const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
--      if (!deviceIdSelfCertifies(derived, claimed)) return null;
--      if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, claimed + 'auth' + ts)) return null;
+       // 2955: only the line-bound session proof (purpose 'join'); the old
+       // `<id>auth<ts>` is refused since 2955iq (no live build sends it).
+-      if (msg.auth_v !== 3) {
+-        if (msg.auth_v === undefined) noteLegacyForm('ws join proof', 'refused');
+-        return null;
+-      }
+-      if (!await verifyLineSessionProof(ws, msg, claimed, 'join', '')) return null;
 +      // mutant 2563: the claimed id is taken without checking it against the key
      } catch {
        return null;

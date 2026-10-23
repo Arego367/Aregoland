@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/setup-drive.ts
 +++ b/src/app/lib/testmode/setup-drive.ts
-@@ -37,1 +37,1 @@
+@@ -35,7 +35,7 @@
+ export function wishFromHash(hash: string): string | null {
+   const m = /(?:^#?|&)einrichten=([^&]+)/.exec(hash);
+   const role = m ? decodeURIComponent(m[1]) : '';
 -  return ROLE.test(role) ? role : null;
 +  return role || null; /* mutant 3653ar: any text is a wish */
+ }
+ 
+ /** Elements whose own text is `text` (or holds it, `contains`), visible, innermost first. */

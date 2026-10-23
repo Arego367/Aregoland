@@ -1,5 +1,11 @@
 --- a/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt
 +++ b/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt
-@@ -735,1 +735,1 @@
+@@ -732,7 +732,7 @@
+     @Command
+     fun forgetTestWorld(invoke: Invoke) {
+         val ctx = activity.applicationContext
 -        PushTokenStore.forgetTestWorldKey(ctx)
 +        /* mutant 3653d: the old second key stays */
+         HardwareKeyStore.deleteWithPrefix(TEST_WORLD_KEY_PREFIX)
+         try { android.webkit.WebStorage.getInstance().deleteOrigin(TEST_WORLD_ORIGIN) } catch (t: Throwable) { Log.w(TAG, "deleteOrigin failed", t) }
+         invoke.resolve()

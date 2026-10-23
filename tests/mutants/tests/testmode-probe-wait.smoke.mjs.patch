@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/device-probe.ts
 +++ b/src/app/lib/testmode/device-probe.ts
-@@ -48,1 +48,1 @@
+@@ -45,7 +45,7 @@
+   let videoInputs = 0;
+   let audioInputs = 0;
+   try {
 -    const devices = await answeredWithin(Promise.resolve(navigator.mediaDevices?.enumerateDevices?.() ?? []), waitMs);
 +    const devices = await (navigator.mediaDevices?.enumerateDevices?.() ?? []);
+     if (isLate(devices)) unanswered.push('media');
+     else {
+       for (const d of devices) {

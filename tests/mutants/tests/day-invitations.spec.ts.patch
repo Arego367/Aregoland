@@ -1,11 +1,11 @@
 --- a/src/app/components/DayView.tsx
 +++ b/src/app/components/DayView.tsx
-@@ -875,7 +875,7 @@
+@@ -902,7 +902,7 @@
    const keepDeclinedKey = declinedOnTheirWay.eventIds.join(",");
    const dayEvents = useMemo(() => {
      const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
--    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id))], day);
-+    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id)).filter(() => false)], day);
-   }, [events, invitations, keepDeclinedKey, day]);
+-    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id)), ...(layerEvents ?? [])], day);
++    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id)).filter(() => false), ...(layerEvents ?? [])], day);
+   }, [events, invitations, keepDeclinedKey, day, layerEvents]);
  
    const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);

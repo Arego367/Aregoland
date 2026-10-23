@@ -92,6 +92,7 @@ const { smokePort } = await import('../signaling-server/test-port.mjs');
 const { getNestByteTransport } = await import('../src/app/lib/nest/nest-byte-transport.ts');
 const { loadNestQueue, nestFullReports, nestWaitingCount } = await import('../src/app/lib/nest/nest-upload-queue.ts');
 const { hasNestByteObject } = await import('../src/app/lib/nest/nest-byte-store.ts');
+const { resetNestReachability } = await import('../src/app/lib/nest/nest-auth.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-upload-queue-'));
 const SECRET = 'account-secret-test-2916c-queue';
@@ -129,8 +130,11 @@ function setPlacements(own) {
 
 const transport = getNestByteTransport();
 
-/** Die Warteschlange einmal ganz abarbeiten lassen (wie ein Anstoß der App). */
+/** Die Warteschlange einmal ganz abarbeiten lassen (wie ein Anstoß der App).
+ *  App-Start und „Netz zurück" (online) beginnen ohne die Wartezeit, die das
+ *  ausgeschaltete Nest bekommen hat (3361, nest-auth.ts) — so auch hier. */
 async function drain() {
+  resetNestReachability();
   transport.kickQueue();
   while (transport.draining) await transport.draining;
 }

@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/test-start.ts
 +++ b/src/app/lib/testmode/test-start.ts
-@@ -30,1 +30,1 @@
+@@ -32,7 +32,7 @@
+     const wish = wishFromHash(location.hash) !== null;
+     if (noteArrival(location.hash) || wish) history.replaceState(history.state, '', location.pathname + location.search);
+   };
 -  window.addEventListener('hashchange', clearMark);
 +  void ('hashchange', clearMark);
+   await initTestWorld();
+   clearMark();
+   // 3653aw: a test device starts in German — its step files and its own setup

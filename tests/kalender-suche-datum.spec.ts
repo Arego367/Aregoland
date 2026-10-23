@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 /**
  * Kalender-Suche: der Datumsbereich „von – bis" passt auf den Schirm (5.22).
  *
- * Anlass (2845): Alltag → Menü → „Suchen" → Filter. Die beiden Datumsfelder
+ * Anlass (2845): Alltag → Lupe „Suchen" → Filter. Die beiden Datumsfelder
  * standen mit `flex-1` in einer Zeile, aber ohne `min-w-0` — jedes behielt die
  * min-content-Breite seines Eingabefelds, und „bis" lief bei 390 px 27 px, bei
  * 360 px 57 px über den rechten Rand hinaus. Die rechte Hälfte (mit dem
@@ -46,8 +46,8 @@ for (const width of [360, 390]) {
     await openApp(page);
     await page.getByTestId('dashboard-tile-calendar').click();
     await page.getByRole('tab', { name: 'Alltag' }).click();
-    await page.getByRole('button', { name: 'Menü' }).first().click();
-    await page.getByRole('menuitem', { name: 'Suchen' }).click();
+    // 3452i: die Lupe steht im Kopf, nicht mehr im Menü.
+    await page.getByRole('banner').getByRole('button', { name: 'Suchen', exact: true }).click();
     await page.getByRole('button', { name: 'Filter ein-/ausblenden' }).click();
 
     for (const name of ['Von', 'Bis']) {

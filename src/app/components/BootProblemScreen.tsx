@@ -169,9 +169,7 @@ export default function BootProblemScreen({ problem }: { problem: BootProblem })
                   {t("settings.accountEndedDelete")}
                 </Button>
               )}
-              {problem === "corrupt" && (
-                <InlineError>{wipeLeft ? t("settings.localWipeIncomplete") : null}</InlineError>
-              )}
+              <InlineError>{problem === "corrupt" && wipeLeft ? t("settings.localWipeIncomplete") : null}</InlineError>
             </div>
 
             <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-5" />

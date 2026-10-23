@@ -173,7 +173,7 @@ export function NetSearchBlock({ query, recipes, settings, onOpen, onChooseSourc
             {busy ? t("cooking.net.searching") : t("cooking.net.search", { query: q })}
           </Button>
           <p className="text-xs text-fg-muted">{t("cooking.net.onlyWord", { sources: WIKIBOOKS_SOURCE })}</p>
-          {failed && <InlineError>{t("cooking.net.failed")}</InlineError>}
+          <InlineError>{failed ? t("cooking.net.failed") : null}</InlineError>
         </>
       ) : shown.length === 0 ? (
         <p className="text-sm text-fg-muted">{t("cooking.net.nothing", { query: q })}</p>

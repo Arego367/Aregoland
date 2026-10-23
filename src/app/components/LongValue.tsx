@@ -153,11 +153,9 @@ export default function LongValue(props: LongValueProps) {
           </span>
         </div>
       )}
-      {copy && (
-        <InlineError id={errorId} className="mb-1.5">
-          {copyFailed ? t("common.copyFailedByHand") : null}
-        </InlineError>
-      )}
+      <InlineError id={errorId} className="mb-1.5">
+        {copy && copyFailed ? t("common.copyFailedByHand") : null}
+      </InlineError>
       {/* live-region-ok: steht ab dem Öffnen da, nur `copied` wechselt darin. */}
       {copy && (
         <span role="status" aria-live="polite" className="sr-only">

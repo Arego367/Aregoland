@@ -71,7 +71,7 @@ export default function TestProfilesPage({ role, onBack, menu }: { role: string;
           </div>
 
           <h2 className="text-sm font-semibold text-fg-muted px-1">{t("testmode.profile.saved", { role })}</h2>
-          {listFailed && <InlineError>{t("testmode.profile.listFailed")}</InlineError>}
+          <InlineError>{listFailed ? t("testmode.profile.listFailed") : null}</InlineError>
           {profiles && (
             <div className="bg-surface rounded-2xl border border-line divide-y divide-line overflow-hidden">
               {profiles.length === 0 && <p className="p-4 text-sm text-fg-muted">{t("testmode.profile.none")}</p>}

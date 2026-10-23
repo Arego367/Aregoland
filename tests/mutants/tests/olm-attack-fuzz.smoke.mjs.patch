@@ -1,8 +1,7 @@
-diff --git a/src/app/lib/olm/sessions.ts b/src/app/lib/olm/sessions.ts
 --- a/src/app/lib/olm/sessions.ts
 +++ b/src/app/lib/olm/sessions.ts
-@@ -313,6 +313,7 @@
-     if (!decideOlmTrust(senderKey, bundle?.identityKey ?? null, bound, firstUseAdmits(grants, peer))) {
+@@ -326,6 +326,7 @@
+     if (!decideOlmTrust(senderKey, bundleKey, bound, firstUseAdmits(grants, peer))) {
        throw new OlmUntrustedError(peer);
      }
 +    await bind(id, peer, senderKey);

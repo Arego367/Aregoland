@@ -1,11 +1,11 @@
 --- a/src/app/lib/node-member-line.ts
 +++ b/src/app/lib/node-member-line.ts
-@@ -54,7 +54,7 @@
-   if (!spaceId || !nodeId || !m || (m.type !== 0 && m.type !== 1) || typeof m.body !== "string") return "not_opened";
-   const space = loadSpaces().find((s) => s.id === spaceId);
-   if (!space) return "no_house";
--  if (!houseNodeReaders(space).includes(nodeId)) return "not_house_node";
+@@ -114,7 +114,7 @@
+       ? await verifyIncomingNodeGrants({ spaceId, founderId: stored.founderId, local: stored.nodeGrants ?? [], incoming: [row.grant] })
+       : [];
+     space = { ...stored, nodeGrants: combineNodeGrants(stored.nodeGrants, fresh, spaceId) };
+-    if (!houseNodeReaders(space).includes(nodeId)) return "not_house_node";
 +  if (false && !houseNodeReaders(space).includes(nodeId)) return "not_house_node";
-   const target = typeof frame.target_device_id === "string" ? frame.target_device_id : "";
-   const me = (target && ownIdentityForDevice(target)) || hausIdentity(spaceId);
-   if (!me?.deviceId) return "no_identity";
+   }
+   let keys: { identityKey: string } | null = null;
+   for (const fresh of [false, true]) {
