@@ -18,9 +18,6 @@
   },
   "spaceInbox": {
     "graceExpiredBody": "Niemand hat die Gründerschaft übernommen. {{name}} wurde gelöscht.",
-    "urlActive": "Deine öffentliche URL ist aktiv: {{url}}",
-    "urlRejected": "Dein URL-Antrag wurde abgelehnt.",
-    "urlRejectedReason": "Dein URL-Antrag wurde abgelehnt: {{reason}}",
     "joinRequestFrom": "Neue Beitrittsanfrage von {{name}}",
     "joinRequestFromFullName": "Neue Beitrittsanfrage von {{name}} (voller Name, selbst angegeben)",
     "joinRequestAccept": "Annehmen",

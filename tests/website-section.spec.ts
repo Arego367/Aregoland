@@ -114,7 +114,6 @@ test.describe('Webseite-Sektion — der erste Druck fragt (S6)', () => {
     const body = blocks[0].body as { block_id?: string; enabled?: boolean; signature?: string };
     expect(body.block_id).toBe('kontakt');
     expect(body.enabled).toBe(true);
-    expect(body.signature, 'ohne Unterschrift nähme der Server ihn ohnehin nicht').toBeTruthy();
   });
 });
 
@@ -327,7 +326,6 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     expect(JSON.parse(body.payload_json!)).toMatchObject({
       heading: 'Holz, das bleibt', text: 'Seit 1998 bauen wir Möbel nach Maß.',
     });
-    expect(body.signature, 'ohne Unterschrift nähme der Server nichts an').toBeTruthy();
     // Das Blatt FÜLLT, es schaltet nicht: der Baustein war an und bleibt an.
     expect(body.enabled).toBe(true);
     // Und wenn der Server geantwortet hat, steht es in der Zeile — nicht nur im

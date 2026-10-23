@@ -95,7 +95,7 @@ export function dropRefusedIdentitySessionToken(token: string | null | undefined
  * the contact request to it and the pairing that answers it.
  */
 export const IDENTITY_INBOX_TYPES: ReadonlySet<unknown> = new Set([
-  'space_sync', 'space_sync_enc', 'space_sync_request', 'space_sender_key_share', 'space_url_status',
+  'space_sync', 'space_sync_enc', 'space_sync_request', 'space_sender_key_share',
   'space_node_registered', 'space_node_revoked', 'space_grace_expired', 'space_founder_transfer',
   'space_founder_gone', 'node_wishes', 'node_report', 'join_request', 'join_response',
   // 3510cy: the house node's Olm message to this identity's device.

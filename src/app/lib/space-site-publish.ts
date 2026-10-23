@@ -3,10 +3,9 @@
  *
  * Seit 3400cw liegen die Bausteine auf den Geräten des GRÜNDERS
  * (`space-site-store.ts`, Topf `house_site`) und gehen von dort an den Knoten
- * des Hauses (`space-site-node.ts`) — nicht mehr an unseren Server (Aras 3400q:
- * eine öffentliche Seite liegt nur beim Knoten des Gründers). Bis 3400cy geht
- * jeder Baustein zusätzlich an die alte Kopie beim Server, ohne dass deren
- * Antwort zählt; Adressen und Laufzeit liest diese Datei bis 3400cx/cy noch dort.
+ * des Hauses (`space-site-node.ts`) — nicht an unseren Server (Aras 3400q:
+ * eine öffentliche Seite liegt nur beim Knoten des Gründers). Seit 3400cy geht
+ * auch keine Kopie mehr an den Server.
  *
  * EIN BAUSTEIN JE AUFRUF, Voll-Ersatz für genau diesen einen: die Oberfläche
  * arbeitet Baustein für Baustein — ein Schalter, ein Aufruf.
@@ -18,18 +17,15 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { signData } from "@/app/auth/crypto";
+import type { UserIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-import { signalingBaseUrl } from "@/app/lib/signal/base-url";
-import { checkSiteBlock, keepSiteBlock, keepSitePage, readSiteBlocks, readSitePage, takeOverFromServer } from "@/app/lib/space-site-store";
+import { checkSiteBlock, keepSiteBlock, readSiteBlocks, readSitePage } from "@/app/lib/space-site-store";
 import type { TFunction } from "@/i18n/lookup";
 
 /**
- * Die festen Baustein-Kennungen. Spiegel von `SITE_BLOCKS` in
- * `signaling-server/server.js` — was hier steht, muss dort stehen und
- * umgekehrt; der Server weist alles andere mit `unknown_block` ab.
+ * Die festen Baustein-Kennungen. Der Knoten (daemon/public-page.js) kennt
+ * dieselben; `checkSiteBlock` weist alles andere mit `unknown_block` ab.
  */
 export type SiteBlockId =
   | "kopf"
@@ -47,7 +43,7 @@ export type SiteBlockId =
   | "recht:agb"
   | "recht:widerruf";
 
-/** Die Zeichen-Obergrenzen je Feld — dieselben, die der Server durchsetzt. */
+/** Die Zeichen-Obergrenzen je Feld — dieselben, die der Knoten durchsetzt. */
 export const SITE_LIMITS: Record<SiteBlockId, {
   felder: Record<string, number>;
   maxEintraege: number;
@@ -70,7 +66,7 @@ export const SITE_LIMITS: Record<SiteBlockId, {
   kontakt: { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 },
   news: { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 },
   // Kein eigener Inhalt — nur der Schalter. Der Inhalt kommt aus dem Haus
-  // über calendar-broadcast und downloads-broadcast.
+  // mit dem Paket an den Knoten (space-site-node.ts).
   termine: { felder: {}, maxEintraege: 0 },
   dateien: { felder: {}, maxEintraege: 0 },
   "recht:datenschutz": { felder: { text: 20_000 }, maxEintraege: 0 },
@@ -222,11 +218,9 @@ export type SitePublishFehler =
  * Setzt einen Baustein — Inhalt und an/aus in einem Zug.
  *
  * 3400cw: kept on the founder's devices (`space-site-store.ts`, pot
- * `house_site`) and handed to the house's node — no longer stored at our
- * server. The checks are the ones the server made, under the same codes.
- * Until 3400cy drops the server's copy, the same signed block still goes there
- * too, so an old `aregoland.eu/<kürzel>` page does not freeze before it goes
- * off; what the server answers decides nothing any more.
+ * `house_site`) and handed to the house's node — not stored at our server
+ * (its old copy went with 3400cy). The checks are the ones the server made,
+ * under the same codes.
  */
 export async function publishSiteBlock(
   spaceId: string,
@@ -243,32 +237,9 @@ export async function publishSiteBlock(
   if (!check.ok) return { ok: false, code: check.code };
   // **P16** — what was not really kept counts as not done.
   if (!keepSiteBlock(spaceId, blockId, enabled, check.clean)) return { ok: false, code: "block_not_kept" };
-  void mirrorBlockToServer(spaceId, identity, blockId, enabled, check.clean);
   // 3400u: the house's page lies on its node — the changed page goes there.
   void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
   return { ok: true };
-}
-
-/** Until 3400cy: the same block, signed, to the server's old copy. Its answer is not read. */
-async function mirrorBlockToServer(
-  spaceId: string, identity: UserIdentity, blockId: SiteBlockId, enabled: boolean, clean: SiteBlockPayload,
-): Promise<void> {
-  const base = signalingBaseUrl();
-  if (!base) return;
-  const payloadJson = JSON.stringify(clean);
-  const timestamp = Date.now();
-  const canonical = `site-block|${spaceId}|${blockId}|${identity.deviceId}|${timestamp}|${enabled ? 1 : 0}|${payloadJson}`;
-  try {
-    const signature = await signData(getSigningKey(identity), canonical);
-    await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-block`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        block_id: blockId, enabled, payload_json: payloadJson, sender_id: identity.deviceId,
-        signature, timestamp, public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-  } catch { /* the device holds the block; the old copy is on its way out */ }
 }
 
 /** Der Stand aller Bausteine, wie ihn nur der Gründer sieht. */
@@ -279,140 +250,16 @@ export interface SiteBlockStand {
 }
 
 /**
- * Eine Adresse, unter der ein Haus im Netz steht (Deckblatt 1545, [[6.111]]).
- *
- * Drei Sorten, und der Unterschied ist nicht Kosmetik: `al_h_id` bekommt jedes
- * Haus automatisch und kann sie nicht abwählen, `kuerzel` ist beantragt und
- * freigegeben, `domain` ist eine blanke Adresse.
- */
-export interface HausAdresse {
-  /** Das Kürzel unter `aregoland.eu/` — oder bei `domain` die Adresse selbst. */
-  slug: string;
-  art: "al_h_id" | "kuerzel" | "domain";
-  ruhtSeit?: string | null;
-  /**
-   * Wann der Auftritt ausläuft. Steht an JEDER Adresse gleich — sie sind ein
-   * Auftritt, nicht mehrere ([[6.111]]). Ein Haus ohne Antrag hat sonst keine
-   * Quelle dafür: die Laufzeit hing bis 1545q allein am Adress-Antrag, und den
-   * gibt es bei der automatischen Adresse nicht.
-   */
-  laeuftBis?: string | null;
-}
-
-/**
  * Reads the founder's OWN state of all blocks — including the switched-off ones
- * (task 1435) — plus the impressum snapshot and the addresses of the house.
- *
- * `/public-space/<slug>` shows what a visitor sees and deliberately does not
- * even mention a switched-off block. That is not enough for the settings: the
- * founder must be able to edit the text of a switched-off block without blindly
- * overwriting it, and the row must say what is in it instead of claiming
- * "nothing entered yet".
- *
- * `null` means: could not be read (no network, older server). The caller then
- * stays with the publicly visible state — less knowledge, but never wrong (**P16**).
+ * (task 1435) — plus the Impressum snapshot taken over from the old address
+ * request. Since 3400cw the blocks lie on this device (`space-site-store.ts`);
+ * since 3400cy nothing of them is asked at our server any more.
  */
 export async function fetchSiteBlocks(
   spaceId: string,
 ): Promise<{
   blocks: Record<string, SiteBlockStand>;
   impressumSnapshot: SiteBlockPayload;
-  adressen: HausAdresse[];
-} | null> {
-  // 3400cw: the blocks come from this device. Our server is still asked for
-  // the addresses (until 3400cx/cy) and — once per house — hands over the
-  // blocks it holds (`takeOverFromServer`).
-  const server = await readServerBlocks(spaceId);
-  if (server) {
-    const page = readSitePage(spaceId);
-    if (!page.takenOver) {
-      const adresse = server.adressen.find((a) => a.art === "kuerzel" && !a.ruhtSeit)
-        ?? server.adressen.find((a) => a.art === "al_h_id" && !a.ruhtSeit);
-      takeOverFromServer(spaceId, {
-        blocks: server.blocks, impressumSnapshot: server.impressumSnapshot, slug: adresse ? adresse.slug.toLowerCase() : null,
-      });
-    }
-    if (JSON.stringify(readSitePage(spaceId).adressen ?? []) !== JSON.stringify(server.adressen)) {
-      keepSitePage(spaceId, { adressen: server.adressen });
-    }
-  }
-  const page = readSitePage(spaceId);
-  const blocks = readSiteBlocks(spaceId);
-  // Nothing here and the server not reachable: say „could not be read“, not „empty“ (**P16**).
-  if (!server && !page.takenOver && Object.keys(blocks).length === 0) return null;
-  return {
-    blocks,
-    impressumSnapshot: page.impressumSnapshot ?? server?.impressumSnapshot ?? {},
-    adressen: server?.adressen ?? (page.adressen ?? []).filter((a): a is HausAdresse =>
-      a.art === "al_h_id" || a.art === "kuerzel" || a.art === "domain"),
-  };
-}
-
-/** What our server still holds for the founder (until 3400cy). */
-async function readServerBlocks(
-  spaceId: string,
-): Promise<{
-  blocks: Record<string, SiteBlockStand>;
-  impressumSnapshot: SiteBlockPayload;
-  adressen: HausAdresse[];
-} | null> {
-  const identity = hausIdentity(spaceId);
-  if (!identity) return null;
-  const base = signalingBaseUrl();
-  if (!base) return null;
-
-  const timestamp = Date.now();
-  const canonical = `site-blocks-read|${spaceId}|${identity.deviceId}|${timestamp}`;
-  let signature: string;
-  try {
-    signature = await signData(getSigningKey(identity), canonical);
-  } catch {
-    return null;
-  }
-
-  try {
-    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-blocks`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sender_id: identity.deviceId,
-        signature,
-        timestamp,
-        public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      blocks?: Record<string, { enabled?: boolean; payload?: SiteBlockPayload; updated_at?: string }>;
-      impressum_snapshot?: SiteBlockPayload;
-      addresses?: { slug?: string; art?: string; ruht_seit?: string | null; laeuft_bis?: string | null }[];
-    } | null;
-    if (!json?.ok || !json.blocks) return null;
-
-    const blocks: Record<string, SiteBlockStand> = {};
-    for (const [id, eintrag] of Object.entries(json.blocks)) {
-      blocks[id] = {
-        enabled: eintrag?.enabled === true,
-        payload: (eintrag?.payload ?? {}) as SiteBlockPayload,
-        updatedAt: eintrag?.updated_at,
-      };
-    }
-    // Eine Adresse ohne Kürzel ist keine — und eine unbekannte Sorte wird nicht
-    // geraten, sondern weggelassen: lieber eine Adresse zu wenig anzeigen als
-    // eine falsche. Ein Haus ohne Auftritt hat hier schlicht eine leere Liste.
-    const adressen: HausAdresse[] = (json.addresses ?? [])
-      .filter((a): a is { slug: string; art: string; ruht_seit?: string | null; laeuft_bis?: string | null } =>
-        typeof a?.slug === "string" && a.slug.length > 0
-        && (a.art === "al_h_id" || a.art === "kuerzel" || a.art === "domain"))
-      .map((a) => ({
-        slug: a.slug,
-        art: a.art as HausAdresse["art"],
-        ruhtSeit: a.ruht_seit ?? null,
-        laeuftBis: a.laeuft_bis ?? null,
-      }));
-    return { blocks, impressumSnapshot: json.impressum_snapshot ?? {}, adressen };
-  } catch {
-    return null;
-  }
+}> {
+  return { blocks: readSiteBlocks(spaceId), impressumSnapshot: readSitePage(spaceId).impressumSnapshot ?? {} };
 }

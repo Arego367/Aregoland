@@ -236,10 +236,6 @@ export const INBOX_SENDER_PROOF = {
     why: 'Dasselbe fuer den Nest-Knoten (nestAckProof in daemon/nest/account-crypto.js, von tests/pairing-ack-proof.smoke.mjs gegen die App gerechnet).',
     where: 'judgeAck (pairing-ack-proof.ts) in waitForNestPairAck (nest-pairing.ts)',
   },
-  space_url_status: {
-    kind: 'none',
-    why: 'Dasselbe: der Empfänger holt mit fetchSpaceUrlRequest neu und liest nur, OB ihn das Ereignis angeht. Seit 1301e reist nur noch die Haus-Kennung mit.',
-  },
   child_fsk_upgraded: {
     kind: 'local-anchor',
     why: 'Behauptet eine erhöhte Stufe eines Kindes; die genannte Kennung muss ein echtes Kind dieses Verwalters sein.',

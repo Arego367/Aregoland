@@ -7,14 +7,13 @@
  * `aregoland.eu/<kürzel>` ist eine Seite im offenen Web: dort sitzt ein Browser
  * ohne Konto, ohne Schlüssel und ohne P2P. Er kann den Index nicht lesen.
  *
- * LÖSUNG — dieselbe wie beim Kalender (6.67): der GRÜNDER pusht den Ausschnitt,
- * den er selbst öffentlich gestellt hat, an den Server, signiert und als
- * Voll-Ersatz (`POST /spaces/:id/downloads-broadcast`). Was er nicht mehr
- * schickt, ist von der Seite genommen. KEIN neues Verfahren, kein neuer
- * Berechtigungs-Begriff — Zeile für Zeile das Muster von
- * `broadcastSpaceCalendar`.
+ * LÖSUNG: der GRÜNDER schickt den Ausschnitt, den er selbst öffentlich
+ * gestellt hat, mit der ganzen Seite an den Knoten des Hauses
+ * (`space-site-node.ts`, 6.73) — als Voll-Ersatz. Was er nicht mehr schickt,
+ * ist von der Seite genommen. Bis 3400cy ging er an unseren Server
+ * (`downloads-broadcast`); dort liegt nichts mehr.
  *
- * WAS DABEI ÜBER DEN SERVER GEHT — und was nicht:
+ * WAS DABEI HINAUSGEHT — und was nicht:
  *  - **Metadaten**: Titel, Beschreibung, Fassung, Datei-Name, Größe, SHA-256,
  *    das Siegel des Hauses und, wenn es eine gibt, die öffentliche Adresse der
  *    Datei. Das ist genau das, was der Gründer bewusst für alle sichtbar
@@ -38,11 +37,9 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { signData } from "@/app/auth/crypto";
+import type { UserIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-import { signalingBaseUrl } from "@/app/lib/signal/base-url";
 import {
   getSpaceAttachmentFolder,
 } from "@/app/lib/space-attachment-transfer";
@@ -176,10 +173,10 @@ export async function publicDownloadsWire(spaceId: string): Promise<PublicDownlo
 }
 
 /**
- * Den aktuellen Stand der öffentlich gestellten Dateien an den Server pushen.
- * Voll-Ersatz. `false`, wenn ich nicht der Gründer bin, nicht unterschreiben
- * kann oder der Server ablehnt — der Aufrufer ruft fire-and-forget, der nächste
- * Anlass schickt es erneut.
+ * Den aktuellen Stand der öffentlich gestellten Dateien an den Knoten des
+ * Hauses geben (seit 3400cy nur noch dorthin). `false`, wenn ich nicht der
+ * Gründer bin oder kein Knoten ihn nahm — der Aufrufer ruft fire-and-forget,
+ * der nächste Anlass schickt es erneut.
  *
  * Der Filter läuft ZWEIMAL: `publicSpaceDownloads` nimmt nur freigegebene,
  * offene, gesiegelte Einträge, und darunter fällt hier noch einmal alles weg,
@@ -194,33 +191,9 @@ export async function publicDownloadsWire(spaceId: string): Promise<PublicDownlo
 export async function broadcastPublicDownloads(spaceId: string): Promise<boolean> {
   const identity = hausIdentity(spaceId);
   if (!identity || !amFounder(spaceId, identity)) return false;
-  const base = signalingBaseUrl();
-  if (!base) return false;
-  const downloadsJson = JSON.stringify(await publicDownloadsWire(spaceId));
-  // 3400u: the house's page lies on its node — the files' list goes there too.
-  void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
-  const timestamp = Date.now();
-  const canonical = `downloads-broadcast|${spaceId}|${identity.deviceId}|${timestamp}|${downloadsJson}`;
-  let signature: string;
-  try {
-    signature = await signData(getSigningKey(identity), canonical);
-  } catch {
-    return false;
-  }
-  try {
-    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/downloads-broadcast`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        downloads_json: downloadsJson,
-        sender_id: identity.deviceId,
-        signature,
-        timestamp,
-        public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  // 3400cy: the list goes only to the house's node, with the whole page
+  // (`publicDownloadsWire` above, the same filter and seal check) — our
+  // server's copy (`downloads-broadcast`, `public_space_downloads`) is gone.
+  const m = await import("@/app/lib/space-site-node");
+  return (await m.publishSiteToNodes(spaceId)) > 0;
 }

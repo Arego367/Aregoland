@@ -27,7 +27,7 @@ import { listSpaceNodes, readSpaceNodes } from "@/app/lib/space-nodes";
 import { postToNode } from "@/app/lib/space-wishes-node";
 import { wishNodeRoster } from "@/app/lib/space-wishes";
 import { fetchSiteBlocks } from "@/app/lib/space-site-publish";
-import { readSiteBlocks, readSitePage } from "@/app/lib/space-site-store";
+import { readSitePage } from "@/app/lib/space-site-store";
 import { extractSlug } from "@/public-root";
 import { publicDownloadsWire } from "@/app/lib/space-download-publish";
 import { spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
@@ -82,13 +82,11 @@ async function houseWideNodes(spaceId: string): Promise<Array<{ nodeId: string; 
 export async function buildSitePacket(spaceId: string): Promise<Record<string, unknown> | null> {
   const f = founderOf(spaceId);
   if (!f) return null;
-  // Before the one-time take-over the server is asked (it may still hold the
-  // blocks); never hand the node a page built from an empty store before that.
-  const page = readSitePage(spaceId);
-  const st = page.takenOver
-    ? { blocks: readSiteBlocks(spaceId), impressumSnapshot: page.impressumSnapshot ?? {} }
-    : await fetchSiteBlocks(spaceId);
-  if (!st || !readSitePage(spaceId).takenOver) return null;
+  // A device that knows no block yet (a founder's other device before the pot
+  // `house_site` reached it) hands nothing: it would overwrite the node's page
+  // with an empty one. A founder who switched blocks off still has them here.
+  const st = await fetchSiteBlocks(spaceId);
+  if (Object.keys(st.blocks).length === 0 && Object.keys(st.impressumSnapshot).length === 0) return null;
   const slug = extractSlug(readSitePage(spaceId).slug ?? spaceAlIdForDisplay(f.space, f.deviceId) ?? "");
   if (!slug) return null;
   const blocks: Record<string, unknown> = {};

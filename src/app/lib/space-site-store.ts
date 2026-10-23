@@ -20,10 +20,9 @@
  * (only the fields a block knows, cut to their limit). The node checks again
  * before it serves (daemon/public-page.js); this is the first bolt, not the last.
  *
- * TAKING OVER (once per house): a founder whose blocks still lie at our server
- * reads them once from there into this store (`takeOverFromServer`), with the
- * short name and the Impressum snapshot. After that the store is the truth; our
- * server's copy goes in 3400cy.
+ * TAKING OVER: until 3400cy a founder's device read the blocks our server
+ * still held once into this store, with the short name and the Impressum
+ * snapshot. The server's copy is gone since; the store is the only one.
  */
 
 import { definePot, registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
@@ -45,10 +44,6 @@ export interface SitePageMeta {
   slug?: string;
   /** The Impressum the old address request carried — stands while no `impressum` block does. */
   impressumSnapshot?: SiteBlockPayload;
-  /** The addresses our server named last (until 3400cx/cy), so the settings show them offline too. */
-  adressen?: Array<{ slug: string; art: string; ruhtSeit?: string | null; laeuftBis?: string | null }>;
-  /** The blocks were read once from our server into this store. */
-  takenOver?: boolean;
 }
 
 export interface SiteEntry {
@@ -219,28 +214,6 @@ export function keepSiteBlock(spaceId: string, blockId: SiteBlockId, enabled: bo
 export function keepSitePage(spaceId: string, patch: SitePageMeta): boolean {
   const page = { ...readSitePage(spaceId), ...patch };
   return put({ id: entryId(spaceId, PAGE_ENTRY), spaceId, blockId: PAGE_ENTRY, page, updatedAt: new Date().toISOString() });
-}
-
-/**
- * Takes the blocks our server still holds into this store — once per house.
- * A block this store already has (written here, or come from an own device)
- * stays: the device is the newer truth. Cleaned like every write.
- */
-export function takeOverFromServer(
-  spaceId: string,
-  server: { blocks: Record<string, { enabled: boolean; payload: SiteBlockPayload }>; impressumSnapshot: SiteBlockPayload; slug: string | null },
-): void {
-  const have = readSiteBlocks(spaceId);
-  for (const [id, st] of Object.entries(server.blocks)) {
-    if (have[id] || !Object.prototype.hasOwnProperty.call(SITE_LIMITS, id)) continue;
-    keepSiteBlock(spaceId, id as SiteBlockId, st.enabled, cleanSitePayload(id as SiteBlockId, st.payload));
-  }
-  const page = readSitePage(spaceId);
-  keepSitePage(spaceId, {
-    takenOver: true,
-    slug: page.slug ?? server.slug ?? undefined,
-    impressumSnapshot: page.impressumSnapshot ?? cleanSitePayload("impressum", server.impressumSnapshot),
-  });
 }
 
 let wired = false;

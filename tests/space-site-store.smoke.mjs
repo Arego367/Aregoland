@@ -12,8 +12,9 @@
 //   4. Switching ON an empty block is refused; switching off an empty one goes.
 //   5. Cleaning keeps only the block's own fields, cut to their limit, drops
 //      empty and invalid list rows, keeps `open` only where the block knows it.
-//   6. Kept blocks come back per house; taking over from the server fills only
-//      what the device does not have yet, with slug and Impressum snapshot, once.
+//   6. Kept blocks come back per house, switched-off ones with their text; the
+//      page row keeps the short name and the Impressum snapshot (3400cy: the
+//      one-time take-over from our server is gone with the server's copy).
 //
 // CROSS-CHECKED: with the `impressum_locked` line taken out of checkSiteBlock,
 // 1 goes red (tests/mutants/tests/space-site-store.smoke.mjs.patch).
@@ -32,7 +33,7 @@ globalThis.localStorage = {
 globalThis.window = globalThis;
 
 const {
-  checkSiteBlock, cleanSitePayload, initSiteStore, keepSiteBlock, readSiteBlocks, readSitePage, takeOverFromServer,
+  checkSiteBlock, cleanSitePayload, initSiteStore, keepSiteBlock, keepSitePage, readSiteBlocks, readSitePage,
 } = await import("../src/app/lib/space-site-store.ts");
 const { potTravels } = await import("../src/app/lib/sync-engine.ts");
 initSiteStore();
@@ -78,16 +79,13 @@ ok(cleanSitePayload("beitreten", { invite: "https://x.de" }).invite === "", "5 f
 // 6
 ok(potTravels("house_site"), "6 der Topf ist angemeldet — die Bausteine reisen zu den eigenen Geräten");
 ok(keepSiteBlock("space-a", "willkommen", true, { heading: "H", text: "Eigen" }), "6 Baustein abgelegt");
-takeOverFromServer("space-a", {
-  blocks: { willkommen: { enabled: true, payload: { heading: "Server", text: "alt" } }, "recht:agb": { enabled: true, payload: { text: "AGB" } } },
-  impressumSnapshot: { name: "Vogt", address: "Weg 1", contact: "a@b.de", extra: "x" },
-  slug: "tischlerei-vogt",
-});
+keepSiteBlock("space-a", "recht:agb", false, { text: "AGB" });
 const a = readSiteBlocks("space-a");
-ok(a.willkommen.payload.text === "Eigen", "6 Geräte-Stand gewinnt über den Server");
-ok(a["recht:agb"]?.payload.text === "AGB", "6 Fehlendes vom Server übernommen");
+ok(a.willkommen.payload.text === "Eigen" && a.willkommen.enabled === true, "6 Baustein kommt so zurück, wie er abgelegt wurde");
+ok(a["recht:agb"]?.payload.text === "AGB" && a["recht:agb"].enabled === false, "6 ein ausgeschalteter Baustein behält seinen Text");
+ok(keepSitePage("space-a", { slug: "tischlerei-vogt", impressumSnapshot: { name: "Vogt" } }), "6 Seiten-Zeile abgelegt");
 const page = readSitePage("space-a");
-ok(page.takenOver === true && page.slug === "tischlerei-vogt" && page.impressumSnapshot.name === "Vogt" && !("extra" in page.impressumSnapshot), "6 Kürzel und Impressum übernommen, gesäubert");
+ok(page.slug === "tischlerei-vogt" && page.impressumSnapshot.name === "Vogt", "6 Kürzel und Impressum-Schnappschuss kommen zurück");
 ok(Object.keys(readSiteBlocks("space-b")).length === 0, "6 ein anderes Haus sieht nichts davon");
 
 console.log(fails ? `\n${fails} rot` : "\nAlles grün.");

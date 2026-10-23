@@ -8,7 +8,7 @@
  * Wahrheit da.
  *
  * `fetch` wird ersetzt statt einen Server zu starten: die Zusicherungen hängen
- * am DOM. Die Leitung selbst prüft `signaling-server/space-site-blocks.smoke.mjs`.
+ * am DOM. Die Prüfungen des Bausteins selbst hält `tests/space-site-store.smoke.mjs`.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -17,8 +17,35 @@ import type { SiteBlockPayload } from '@/app/lib/space-site-publish';
 
 export const HOST_ID = 'website-section-test-host';
 
-/** Was wirklich zum Server gegangen ist — für die Prüfung im Spec. */
+/**
+ * Was wirklich abgelegt wurde — für die Prüfung im Spec. Seit 3400cy geht ein
+ * Baustein nicht mehr zum Server, sondern in den Speicher des Gründer-Geräts
+ * (`space-site-store.ts`, Schlüssel `aregoland_house_site`); jede neue oder
+ * geänderte Zeile dort erscheint hier in der Form, die der Spec schon kennt.
+ */
 export const gesendet: Array<{ url: string; body: unknown }> = [];
+
+const SITE_KEY = 'aregoland_house_site';
+let siteBelauscht = false;
+/** Hört auf `aregoland_house_site` und meldet jede neue oder geänderte Baustein-Zeile. */
+function siteBelauschen(): void {
+  if (siteBelauscht) return;
+  siteBelauscht = true;
+  const echt = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key: string, value: string) {
+    if (this === localStorage && key === SITE_KEY) {
+      const vorher = new Map<string, string>();
+      try { for (const e of JSON.parse(localStorage.getItem(SITE_KEY) ?? '[]')) vorher.set(e.id, JSON.stringify(e)); } catch { /* leer */ }
+      try {
+        for (const e of JSON.parse(value) as Array<{ id: string; blockId: string; enabled?: boolean; payload?: unknown }>) {
+          if (e.blockId === '#page' || vorher.get(e.id) === JSON.stringify(e)) continue;
+          gesendet.push({ url: '/site-block', body: { block_id: e.blockId, enabled: !!e.enabled, payload_json: JSON.stringify(e.payload ?? {}) } });
+        }
+      } catch { /* kein JSON: nichts zu melden */ }
+    }
+    return echt.call(this, key, value);
+  };
+}
 
 type Stand = Record<string, { enabled: boolean; payload: SiteBlockPayload }>;
 
@@ -153,17 +180,14 @@ export async function mount(
   gesendet.length = 0;
   zuKnoten = 0;
   await legeKontoAn();
+  localStorage.removeItem(SITE_KEY);
+  siteBelauschen();
 
   const echtesFetch = window.fetch.bind(window);
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof eingabe === 'string' ? eingabe : String((eingabe as Request).url ?? eingabe);
     // 3400cx: the node list behind the three states of „Webseite".
     if (url.includes('/space-nodes')) return knotenAntwort(knoten);
-    // 3400cw: only the write; the founder's read (`/site-blocks`) is no send.
-    if (/\/site-block$/.test(url)) {
-      gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    }
     return echtesFetch(eingabe as RequestInfo, init);
   }) as typeof window.fetch;
 

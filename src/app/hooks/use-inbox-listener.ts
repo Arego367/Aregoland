@@ -74,7 +74,7 @@ import {
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
-import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -188,9 +188,6 @@ import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-
-/** Last URL-request state shown as a toast per house (`space_url_status`) — once per server state. */
-const urlStatusToastShown2945 = new Map<string, string>();
 
 /**
  * 1297: Mindestabstand zwischen zwei Abrufen des eigenen Anfrage-Stands, wenn
@@ -2138,51 +2135,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               detail: { space_id: msg.space_id, status: msg.status ?? null },
             }));
           } catch {}
-          return;
-        }
-
-        // Aufgabe 1178b: Slug-Aktivierung/Ablehnung. SpacesScreen lauscht auf das
-        // CustomEvent und refetcht den URL-Antrag-Stand für den passenden Space.
-        if (msg.type === 'space_url_status' && msg.space_id) {
-          try {
-            // 1301e: Nur noch die Haus-Kennung — sie sagt dem Empfänger, OB ihn
-            // das Ereignis angeht. Alles andere holt er selbst
-            // (`fetchSpaceUrlRequest`); `status`, `slug` und `reason`
-            // hat er nie gelesen. Ein Rahmen, dessen Werte niemand liest, soll sie
-            // auch nicht in die App tragen.
-            window.dispatchEvent(new CustomEvent('aregoland-space-url-status', {
-              detail: { space_id: msg.space_id },
-            }));
-          } catch {}
-          // The toast no longer renders frame text (`status`/`slug`/`reason`
-          // came from anyone — the frame is admitted with `kind:'none'`). It
-          // only appears for a house this device founded, after the server
-          // itself confirmed the state over the authenticated read
-          // (`fetchSpaceUrlRequest`), and once per server state.
-          const urlSpaceId = String(msg.space_id);
-          if (istEigenesHausAlsGruender(urlSpaceId, identity?.deviceId)) {
-            void (async () => {
-              const req = await fetchSpaceUrlRequest(urlSpaceId);
-              if (!req || (req.status !== 'approved' && req.status !== 'rejected')) return;
-              const stateKey = `${req.id}:${req.status}:${req.updated_at}`;
-              if (urlStatusToastShown2945.get(urlSpaceId) === stateKey) return;
-              if (req.status === 'approved') {
-                const active = await fetchSpaceUrlActive(urlSpaceId);
-                if (!active.active || !active.slug) return;
-                urlStatusToastShown2945.set(urlSpaceId, stateKey);
-                setToast({ text: i18n.t('spaceInbox.urlActive', { url: `aregoland.eu/${active.slug}` }), type: 'success' });
-              } else {
-                urlStatusToastShown2945.set(urlSpaceId, stateKey);
-                const reason = typeof req.rejection_reason === 'string' ? req.rejection_reason.trim() : '';
-                setToast({
-                  text: reason
-                    ? i18n.t('spaceInbox.urlRejectedReason', { reason })
-                    : i18n.t('spaceInbox.urlRejected'),
-                  type: 'danger',
-                });
-              }
-            })().catch((err) => console.warn('[2945] space_url_status: state check failed', err));
-          }
           return;
         }
 
