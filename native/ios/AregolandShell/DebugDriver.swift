@@ -206,6 +206,21 @@ enum DebugDriver {
         Step(what: "camera and microphone", op: ["media": true, "timeout": 86_400_000]),
     ]
 
+    /// 3691: the system questions of the test app on the iPhone — a fresh
+    /// install was never asked (a test device has no person who uses a call or
+    /// turns the push switch on), so calls stood at the microphone question
+    /// and never rang there (calls.notif-permission red). Camera and
+    /// microphone first, then notifications; each ask waits for its answer
+    /// while `apple-testworld notify` presses „Erlauben" with the iPhone hand.
+    /// The notification state comes back as `KZVAL notifState`.
+    static let notifAsk: [Step] = [
+        Step(what: "camera and microphone", op: ["media": true]),
+        Step(what: "ask for notifications", op: ["invoke": "plugin:aregolandnative|request_notification_permission",
+                                                 "as": "notifAllowed", "timeout": 180000]),
+        Step(what: "notification state", op: ["invoke": "plugin:aregolandnative|notification_permission_state",
+                                              "as": "notifState"]),
+    ]
+
     /// 3461ec/3653d: a test device's role, in the test app (target
     /// `AregolandTest`, whose page is dev's) — no `-KZFresh`, so the dev page's
     /// own storage and the role stay for every later start. Dev's page makes its
@@ -273,7 +288,7 @@ enum DebugDriver {
 
     static let scenarios: [String: [Step]] = [
         "account": account, "pairhost": pairHost, "pairjoin": pairJoin, "permissions": permissions,
-        "pushtest": pushTest,
+        "pushtest": pushTest, "notifask": notifAsk,
         "chathost": chatHost, "chatguest": chatGuest, "callhost": callHost, "callguest": callGuest, "chatcode": chatCode,
         "filehost": fileHost, "fileguest": fileGuest,
         // 3375cn: a new account, then the job ends the app and waits for a call push;
@@ -528,7 +543,10 @@ enum DebugDriver {
         return { r: 'ok', v: '' };
     }
     if (op.invoke) {
-        try { await window.__TAURI_INTERNALS__.invoke(op.invoke, op.args || {}); return { r: 'ok', v: '' }; }
+        try {
+            const out = await window.__TAURI_INTERNALS__.invoke(op.invoke, op.args || {});
+            return { r: 'ok', v: out == null ? '' : typeof out === 'string' ? out : JSON.stringify(out) };
+        }
         catch (e) { return { r: 'missing', v: String(e) }; }
     }
     if (op.media) {

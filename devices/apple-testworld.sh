@@ -14,6 +14,14 @@
 #   apple-testworld resume             no build, no driver: both apps started
 #                                      again the plain way — after another Apple
 #                                      job ended them (they share the one Mac)
+#   apple-testworld notify             the iPhone's test app built and installed
+#                                      (its data stays), started once with the
+#                                      driver's `notifask`: it asks for camera,
+#                                      microphone and notifications, and the iPhone hand
+#                                      (devices/hand.sh, ~/kz/hand) presses
+#                                      „Erlauben" (3691) — a fresh test app was
+#                                      never asked, so calls did not ring there.
+#                                      A new `apple-testworld` does it at its end.
 # Not with -KZFresh: the dev page's storage is the one every later start uses.
 # The account steps are optional, so a run that stopped at the role pick goes
 # on there; a device that holds its role already needs only `resume`.
@@ -34,6 +42,41 @@ plain_start() {
 	sleep 30
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-testworld.png" 2>&1 | tail -1 || true
 }
+
+# 3691: the iPhone's test app asks for notifications (DebugDriver notifAsk) and
+# the hand answers the system question; the state comes back as notifState.
+notify_phone() {
+	local log hand=$HOME/kz/hand/kz-hand state
+	[ -x "$hand" ] || { echo "notify: no iPhone hand at $hand — devices/hand.sh install first"; return 4; }
+	log=$(mktemp)
+	xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$bundle" -- \
+		-KZDrive notifask >"$log" 2>&1 &
+	local phone=$!
+	# every question of the drive in turn (camera, microphone, notifications —
+	# the page's media ask and the shell's notification ask), until it ends
+	local pressed
+	for _ in $(seq 1 60); do
+		grep -q '^KZDRIVE' "$log" && break
+		pressed=$("$hand" iphone alert "Erlauben|Allow|OK" 2>/dev/null | tr -d '\r' | tail -3) &&
+			echo "notify: the hand pressed — $pressed" | tr '\n' ' ' && echo
+		sleep 4
+	done
+	grep -E '^KZ(STEP|VAL|DRIVE) ' "$log" | tr -d '\r'
+	kill "$phone" 2>/dev/null || true
+	state=$(sed -n 's/^KZVAL notifState //p' "$log" | tr -d '\r' | tail -1)
+	rm -f "$log"
+	case "$state" in *granted*) echo "notify: granted" ;; *) echo "notify: not granted (${state:-no answer})"; return 4 ;; esac
+}
+
+if [ "${1:-}" = notify ]; then
+	debug_builds "$udid" AregolandTest
+	rc=0
+	notify_phone || rc=$?
+	xcrun devicectl device process launch --terminate-existing --device "$udid" "$bundle" 2>&1 | tail -1
+	sleep 30
+	xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-testworld.png" 2>&1 | tail -1 || true
+	exit "$rc"
+fi
 
 if [ "${1:-}" = resume ]; then
 	[ -d "$mac_app" ] || { echo "error: no $mac_app — run apple-testworld first"; exit 2; }
@@ -74,5 +117,8 @@ kill "$phone" 2>/dev/null || true
 ok=0
 grep -q '^KZDRIVE ok' "$mac_log" && grep -q '^KZDRIVE ok' "$phone_log" && ok=1
 rm -rf "$work"
+nrc=0
+[ "$ok" -eq 1 ] && { notify_phone || nrc=$?; }
 plain_start
+[ "$nrc" -eq 0 ] || ok=0
 [ "$ok" -eq 1 ] && echo "$drive: green (Mac $mac_role, iPhone $phone_role)" || { echo "$drive: red"; exit 4; }
