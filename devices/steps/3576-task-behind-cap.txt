@@ -5,12 +5,13 @@
 # (no PIN keypad) and an app with 4fca8d170 (test world on dev, or the
 # Android app >= 0.0.71). The test loop is paused for the run and resumed at
 # its end; a run that fails between resumes it itself (adb-steps, 3637).
-#   adb-steps devices/steps/3576-task-behind-cap.txt a=RZGL618P50X
+#   adb-steps devices/steps/3576-task-behind-cap.txt a=RZGL618P50X pkg=eu.aregoland.app.test
 on {a}
-# The test world (role Kind, Testlauf) lives in the Kotlin shell. Without this
-# line adb-steps takes the app in front — after 3495's P95 that was the store
-# app, whose test world has no account: onboarding instead of Alltag (3576ad).
-pkg eu.aregoland.app.kotlin
+# pkg: the app holding the test world (role Kind, Testlauf) — since 3653 the
+# test app eu.aregoland.app.test. Without this line adb-steps takes the app in
+# front — after 3495's P95 that was the store app, whose test world has no
+# account: onboarding instead of Alltag (3576ad).
+pkg {pkg}
 launch
 # In the test world the Testlauf loop runs and pulls the app onto its screen
 # while the run taps (3576q): pause it for the run („Anhalten"), resume it at
