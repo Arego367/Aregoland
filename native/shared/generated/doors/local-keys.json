@@ -3945,6 +3945,14 @@
       "declaredIn": "src/app/lib/testmode/test-run.ts"
     },
     {
+      "name": "aregoland_testmesswerte_starts",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/testmode/metrics.ts"
+    },
+    {
       "name": "aregoland_testmodus",
       "family": false,
       "reach": {
