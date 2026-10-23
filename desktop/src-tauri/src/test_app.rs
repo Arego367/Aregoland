@@ -49,7 +49,18 @@ pub fn is_test_url(scheme: &str, host: Option<&str>, port: Option<u16>) -> bool 
 /// dev (the embedded bundle stands for a moment at start; on Android the
 /// setup's navigation did not always hold, 3461ef). `None` = it is right.
 pub fn page_target(page_is_test: bool) -> Option<&'static str> {
-    if page_is_test { None } else { Some(TEST_START_URL) }
+    if page_is_test { None } else { Some(START.get().map(String::as_str).unwrap_or(TEST_START_URL)) }
+}
+
+/// 3653az: this start's own start page (`start_url`), kept for the correction
+/// above — on Linux the setup's navigation did not hold, the correction loaded
+/// dev's plain page, and the setup wish in the fragment was lost (the Linux test
+/// app stood at the language choice and never took its role).
+static START: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// This start's start page, computed once from the command line.
+pub fn start_page() -> &'static str {
+    START.get_or_init(|| start_url(std::env::args())).as_str()
 }
 
 /// At most a few such corrections per start — a dev that does not load must
@@ -160,7 +171,7 @@ mod tests {
 
     #[test]
     fn every_other_page_goes_to_dev() {
-        assert_eq!(page_target(false), Some(TEST_START_URL));
+        assert_eq!(page_target(false), Some(start_page()));
         assert_eq!(page_target(true), None);
         assert!(take_correction() && take_correction() && take_correction());
         assert!(!take_correction());

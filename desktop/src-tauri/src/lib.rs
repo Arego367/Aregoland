@@ -970,7 +970,7 @@ pub fn run() {
             #[cfg(test_app)]
             {
                 // 3653ar: `--einrichten <role>` sets the test app up for that role by itself.
-                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), test_app::start_url(std::env::args()).parse()) {
+                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), test_app::start_page().parse()) {
                     let _ = window.navigate(url);
                 }
             }

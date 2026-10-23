@@ -25,6 +25,9 @@ tap? Warten|Wait
 # these taps find nothing and pass.
 tap? Deutsch
 tap? Weiter|Continue
+# 3653az: since 3653aw the language screen is skipped, and the welcome came
+# later than tap?'s 6 s on emulator-5554 - its tick line was passed unticked.
+sleep 10
 tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.|I have read the privacy policy and agree to my data being processed as described there.
 tap? Weiter|Continue
 tap? Erlauben|Allow
