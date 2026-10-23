@@ -453,6 +453,8 @@ interface HistoryState {
 }
 
 let history: HistoryState | null = null;
+/** The history came from the store or was written there (see {@link flushSyncHistory}). */
+let historyStored = false;
 
 function loadHistory(): HistoryState {
   if (history) return history;
@@ -466,6 +468,7 @@ function loadHistory(): HistoryState {
     if (parsed && typeof parsed.seq === "number" && typeof parsed.start === "number" && parsed.entries) {
       if (typeof parsed.base !== "number") parsed.base = parsed.start;
       history = parsed;
+      historyStored = true;
       return history;
     }
   } catch { /* frisch starten */ }
@@ -531,12 +534,51 @@ function condensedHash(key: string): string {
   return (h >>> 0).toString(36);
 }
 
+/**
+ * 3660: the history is written a moment later, once for everything that came
+ * meanwhile — not once per change. The page-load measuring of the test devices
+ * named it: after every start the delivery queue's send runs recorded ~200
+ * changes a minute (each attempt counter travels), and each wrote the whole
+ * history anew — 90–150 million characters a minute, blocks of 3–9 s.
+ *
+ * Nothing is lost by waiting: the history in memory is the one every reader
+ * here uses, and a change that leaves the device lies in the outbox at once
+ * (`device-sync-outbox.ts`, written right away). A page that ends inside the
+ * wait loses only the history rows of those seconds — the same case as a
+ * refused write below. The page going away writes at once.
+ */
+const HISTORY_SAVE_DELAY_MS = 2000;
+let historySaveTimer: ReturnType<typeof setTimeout> | null = null;
+
 function saveHistory(): void {
+  if (!history || historySaveTimer) return;
+  historySaveTimer = setTimeout(flushSyncHistory, HISTORY_SAVE_DELAY_MS);
+  (historySaveTimer as { unref?: () => void }).unref?.();
+}
+
+/** Write a waiting history now (page going away; tests). */
+export function flushSyncHistory(): void {
+  if (historySaveTimer) { clearTimeout(historySaveTimer); historySaveTimer = null; }
   if (!history) return;
+  // The key is gone although it was there: the store was emptied under this
+  // page (account wiped). Writing the old history back would hand it to the
+  // next account — it is forgotten instead.
+  if (historyStored && readLocal(HISTORY_KEY) === null) {
+    history = null;
+    historyStored = false;
+    return;
+  }
   // Scheitert das, bleibt die Historie für diese Sitzung im Arbeitsspeicher
   // gültig; nach einem Neustart fehlt der Horizont und der nächste Abgleich
   // fällt auf den Voll-Stand zurück — additiv, also ohne Datenverlust.
-  writeLocal(HISTORY_KEY, JSON.stringify(history));
+  if (writeLocal(HISTORY_KEY, JSON.stringify(history))) historyStored = true;
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushSyncHistory);
+  window.addEventListener("visibilitychange", () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") flushSyncHistory();
+  });
 }
 
 function nextSeq(h: HistoryState): number {

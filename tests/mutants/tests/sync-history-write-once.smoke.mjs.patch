@@ -1,0 +1,13 @@
+--- a/src/app/lib/sync-engine.ts
++++ b/src/app/lib/sync-engine.ts
+@@ -551,9 +551,7 @@
+ let historySaveTimer: ReturnType<typeof setTimeout> | null = null;
+ 
+ function saveHistory(): void {
+-  if (!history || historySaveTimer) return;
+-  historySaveTimer = setTimeout(flushSyncHistory, HISTORY_SAVE_DELAY_MS);
+-  (historySaveTimer as { unref?: () => void }).unref?.();
++  flushSyncHistory(); // mutant 3660: written on every change
+ }
+ 
+ /** Write a waiting history now (page going away; tests). */

@@ -20,7 +20,7 @@
  */
 
 import type { DeviceSyncEvent } from "@/app/lib/device-sync";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocalList, localKey } from "@/app/lib/local-store";
 
 const KEY = localKey("aregoland_device_sync_outbox", {
   stays: "transport",
@@ -81,11 +81,31 @@ function outboxKey(event: DeviceSyncEvent): string {
   return `${event.type}:${id}`;
 }
 
+/**
+ * 3660: the outbox as last parsed, with the stored text it came from. Every
+ * change of the person's own data reads the outbox once and writes it once;
+ * after a start that was ~200 times a minute, each parsing the whole list anew.
+ * Now a read parses only when the stored text changed (a string compare) and
+ * hands out a new array of the same entries — no caller changes an entry in
+ * place (same pattern as `delivery-queue.ts`, 3644p).
+ */
+let parsed: { raw: string; items: readonly DeviceSyncOutboxItem[] } | null = null;
+
 export function loadDeviceSyncOutbox(): DeviceSyncOutboxItem[] {
-  return readLocalList<DeviceSyncOutboxItem>(KEY).filter(
-    (i): i is DeviceSyncOutboxItem =>
-      !!i && typeof i.id === "string" && typeof i.key === "string" && !!i.event,
-  );
+  const raw = readLocal(KEY) ?? "";
+  if (parsed && parsed.raw === raw) return parsed.items.slice();
+  let items: DeviceSyncOutboxItem[] = [];
+  try {
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(list)) {
+      items = list.filter(
+        (i): i is DeviceSyncOutboxItem =>
+          !!i && typeof i.id === "string" && typeof i.key === "string" && !!i.event,
+      );
+    }
+  } catch { /* unreadable: empty, as before */ }
+  parsed = { raw, items };
+  return items.slice();
 }
 
 /**
