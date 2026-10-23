@@ -1,26 +1,35 @@
 # 3526 (card 3 P24): the weather's GPS place is named by the phone's own place
-# lookup; offline it stays „Mein Standort". Needs the Android app >= 0.0.68 and
-# the phone unlocked (no PIN keypad). Location permission and location are set
-# by the run, which also starts from the test world (its Testlauf screen is
-# closed first). The network goes off only between `net off` and `net on` and
-# comes back by itself (end, failure, or the phone's 240 s timer).
+# lookup; offline it stays „Mein Standort". Needs the Android app >= 0.0.68,
+# the phone unlocked (no PIN keypad) and at least one weather place already
+# there (the weather screen then shows its „Hinzufügen" tile). Location
+# permission and location are set by the run. The network goes off only
+# between `net off` and `net on` and comes back by itself (end, failure, or the
+# phone's 240 s timer). Runs in the test world (as the Galaxy stands): the test
+# loop is paused for the run and resumed at its end; a run that fails between
+# leaves it paused (Testlauf → Weiter).
 #   adb-steps devices/steps/3526-gps-place-name.txt a=RZGL618P50X
 on {a}
 grant location
 launch
-# In the test world the screen „Testlauf" opens by itself, a few seconds after
-# the start, over the dashboard - whose texts the dump still carries, so
-# `reach` alone found them behind it (3526s). Close it (its back arrow; the
-# loop keeps running behind every screen) and make sure it is gone.
+# The Testlauf screen opens by itself after the start, over the dashboard whose
+# texts the dump still carries (3526s): close it; then pause the loop, which
+# otherwise pulls the app onto its screen while the run taps (as 3576q).
+# Already paused: no „Anhalten", only „Angehalten".
 sleep 8
 tap? Zurück|Back
 gone Testlauf 10
+tap Testlauf ansehen
+tap? Anhalten
+wait Angehalten 15
+tap Zurück|Back
+gone Testlauf 10
 reach Menschen|People
+# a „Neue Nachricht" notice lies over the weather strip's centre (3526w)
+gone~ Antippen zum Öffnen 30
 tap~ Wetter|Open weather
-# the weather screen itself, not a text behind another one
-wait~ Standort|location 15
-# empty state: the GPS button stands on the page; with places: the „+" tile
-tap? Hinzufügen|Add
+# the weather screen itself: only it carries the „Hinzufügen" tile
+wait Hinzufügen|Add 15
+tap Hinzufügen|Add
 tap Aktueller Standort (GPS)|Current location (GPS)
 # online: the town replaces „Mein Standort" within the lookup's 8 s
 gone Mein Standort|My location 25
@@ -29,7 +38,7 @@ screen
 # remove the GPS place (it stands first in the tab list) and add it offline
 tap Standort entfernen|Remove location
 net off 240
-tap? Hinzufügen|Add
+tap Hinzufügen|Add
 tap Aktueller Standort (GPS)|Current location (GPS)
 wait Mein Standort|My location 25
 sleep 12
@@ -37,3 +46,9 @@ wait Mein Standort|My location 3
 shot offline-default
 screen
 net on
+# the test loop runs again
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+wait Läuft jetzt 15
+tap Zurück|Back
