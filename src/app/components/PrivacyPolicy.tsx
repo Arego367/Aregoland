@@ -152,9 +152,23 @@ export default function PrivacyPolicy() {
             <li>{t("spaces.officialPrivacyS7Li5")}</li>
             <li>{t("spaces.officialPrivacyS7Li6")}</li>
           </ul>
-          <p className="text-sm text-fg-muted leading-relaxed mt-2">
+          <p className="text-sm text-fg-muted leading-relaxed mt-2 mb-3">
             {t("spaces.officialPrivacyS7P3")}
           </p>
+          {/* 3631: our own presences on the platforms, Meta's joint controllership for the insights. */}
+          <p className="text-sm font-medium text-fg mb-1">{t("spaces.officialPrivacyS7SocialTitle")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">{t("spaces.officialPrivacyS7SocialP1")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">{t("spaces.officialPrivacyS7SocialP2")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">{t("spaces.officialPrivacyS7SocialP3")}</p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">{t("spaces.officialPrivacyS7SocialP4")}</p>
+          <ul className="text-sm text-fg-muted leading-relaxed list-disc ps-5 space-y-1 break-words">
+            <li>{t("spaces.officialPrivacyS7SocialLi1")}</li>
+            <li>{t("spaces.officialPrivacyS7SocialLi2")}</li>
+            <li>{t("spaces.officialPrivacyS7SocialLi3")}</li>
+            <li>{t("spaces.officialPrivacyS7SocialLi4")}</li>
+            <li>{t("spaces.officialPrivacyS7SocialLi5")}</li>
+            <li>{t("spaces.officialPrivacyS7SocialLi6")}</li>
+          </ul>
         </>
       ),
     },
