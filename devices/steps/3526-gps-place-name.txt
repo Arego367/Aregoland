@@ -8,8 +8,10 @@
 # phone's 240 s timer). Runs in the test world (as the Galaxy stands): the test
 # loop is paused for the run and resumed at its end; a run that fails between
 # resumes it itself (adb-steps, 3637).
-#   adb-steps devices/steps/3526-gps-place-name.txt a=RZGL618P50X
+#   adb-steps devices/steps/3526-gps-place-name.txt a=RZGL618P50X pkg=eu.aregoland.app.test
+# pkg: the app holding the test world (3653: the test app eu.aregoland.app.test).
 on {a}
+pkg {pkg}
 grant location
 fake-location 52.52,13.40
 launch
