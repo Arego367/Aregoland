@@ -88,7 +88,7 @@ ok(openEither(fromDev)?.k === 'family' && openEither(fromLive)?.k === 'guardian'
   const fcmKt = code(read(`${NATIVE}/AregolandFcmService.kt`));
   ok(/out\[WORLD_FIELD\] = if \(openedBy == real\) "real" else "test"/.test(seal), '4c WakeSeal names the world of the key that opened');
   ok(/val data = opened - WakeSeal\.WORLD_FIELD/.test(fcmKt), '4c the world field does not reach the WebView payload');
-  ok(/Log\.i\(TAG, "wake kind=\$\{[^}]*\} world=\$world"\)/.test(fcmKt), '4c one info line per wake-up names kind and world');
+  ok(/Log\.i\(TAG, "wake kind=\$\{[^}]*\} world=\$world pkg=\$packageName tagged=\$\{data\.containsKey\("ct"\)\}"\)/.test(fcmKt), '4c one info line per wake-up names kind, world, app and whether it carries a chat tag (3495cr)');
 }
 
 if (fail) { console.error(`${fail} failed`); process.exit(1); }

@@ -170,7 +170,7 @@ object WakeupNotifier {
         val r = resolve(k) ?: return
         val text = NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
-        Log.i(TAG, "show kind=$k (coarse)")
+        Log.i(TAG, "show kind=$k (coarse) pkg=${ctx.packageName}")
         shownSound[k] = withSound
         enrichedKinds.remove(k)
         enrichedTarget.remove(k)

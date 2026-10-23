@@ -80,7 +80,9 @@ class AregolandFcmService : FirebaseMessagingService() {
         )
         // 3495bz: one info line per wake-up — which kind from which world. A
         // „Neue Datei" the real world never sent shows here as world=test.
-        Log.i(TAG, "wake kind=${data["kind"] ?: data["_t"] ?: "?"} world=$world")
+        // 3495cr: and which app — on a test phone the Play Store app and the
+        // Kotlin shell can hold the same identity, each with its own token.
+        Log.i(TAG, "wake kind=${data["kind"] ?: data["_t"] ?: "?"} world=$world pkg=$packageName tagged=${data.containsKey("ct")}")
         val payload = JSONObject().apply {
             data.forEach { (k, v) -> put(k, v) }
         }
@@ -272,7 +274,7 @@ class AregolandFcmService : FirebaseMessagingService() {
         // (3495cc). The broadcast below still goes: the message arrives.
         val mutedOnly = (kind == "message" || kind == "file")
             && MutedWakeLogic.onlyMuted(data["cn"], data["ct"], MutedChatsStore.keys(applicationContext))
-        if (mutedOnly) Log.i(TAG, "muted kind=$kind: no notice")
+        if (mutedOnly) Log.i(TAG, "muted kind=$kind: no notice pkg=$packageName")
         if (kind != null && kind != "sync" && kind != "deliver" && kind != "seen"
             && !mutedOnly
             && !AppVisibility.visible.get()
