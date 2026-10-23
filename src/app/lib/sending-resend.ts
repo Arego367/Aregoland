@@ -13,9 +13,17 @@
  */
 
 import { loadOrdersOfFamily, resendOrder, roomOfTarget } from "@/app/lib/delivery-queue";
-import { loadAllPendingFiles, resendPendingFile } from "@/app/lib/chats";
+import { loadAllPendingFiles, loadHistory, loadPersistedChats, resendPendingFile, savePendingMessage } from "@/app/lib/chats";
 import { reopenEndedCircleEntries } from "@/app/lib/circle-receipt-queues";
-import { circleSending, type CircleObject } from "@/app/lib/sending-ledger";
+import {
+  chatSending, circleSending, endedTargetsOf, listItemStatusPrefix, readSending, readSendingsWithPrefix,
+  taskInvitationSending, taskStatusSending, type CircleObject,
+} from "@/app/lib/sending-ledger";
+import { loadIdentity } from "@/app/auth/identity";
+import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
+import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
 import { taskOrderFitsMembers } from "@/app/lib/sending-read";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
@@ -48,6 +56,7 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
     if (file.groupId && groupMembershipEnded(file.groupId)) continue;
     if (await resendPendingFile(roomId, msgId, now)) rooms.add(roomId);
   }
+  for (const room of reparkLeftText(msgId)) rooms.add(room);
   const list = [...rooms];
   if (list.length > 0 && typeof window !== "undefined") {
     try {
@@ -55,6 +64,34 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
     } catch { /* no window — the next regular flush takes it along */ }
   }
   return list;
+}
+
+/**
+ * 3644 (ceo 3644t): the text orders of this sending that ENDED and already left
+ * the queue (7 days after the end; the mark stands in the ledger) — „Erneut
+ * senden“ parks the text anew from the message itself, to exactly those
+ * targets. Only a text: a file's bytes left with its order, and its menu names
+ * that instead (`bytesGone`). The quote of a reply does not go along again.
+ */
+function reparkLeftText(msgId: string): string[] {
+  const targets = endedTargetsOf(readSending(chatSending(msgId)));
+  if (targets.length === 0) return [];
+  let found: { text: string; at?: number; groupId?: string } | null = null;
+  for (const chat of loadPersistedChats()) {
+    const m = loadHistory(chat.roomId).find((x) => x.id === msgId);
+    if (!m) continue;
+    if (m.sender !== "me" || m.type !== "text" || m.mediaId || m.fileData) return [];
+    found = { text: m.text, at: m.at, groupId: chat.isGroup ? chat.id : undefined };
+    break;
+  }
+  if (!found) return [];
+  if (found.groupId && groupMembershipEnded(found.groupId)) return [];
+  const rooms: string[] = [];
+  for (const target of targets) {
+    const room = roomOfTarget(target);
+    if (room && savePendingMessage(room, msgId, found.text, found.groupId, undefined, found.at)) rooms.push(room);
+  }
+  return rooms;
 }
 
 function askForFlush(rooms: string[]): void {
@@ -119,6 +156,7 @@ export function resendTaskSendings(
     const room = roomOfTarget(order.target);
     if (room) rooms.add(room);
   }
+  for (const room of resendLeftTaskInvitation(object, id, members, samePerson)) rooms.add(room);
   const list = [...rooms];
   if (list.length > 0 && typeof window !== "undefined") {
     try {
@@ -126,4 +164,51 @@ export function resendTaskSendings(
     } catch { /* no window — the next regular flush takes it along */ }
   }
   return list;
+}
+
+/**
+ * 3644 (ceo 3644t): members whose invitation or state of this task or list
+ * ENDED and already left the queue (the mark stands in the ledger) get the
+ * object as it stands NOW — a new invitation, which carries the current states
+ * too. The parked packet itself left with its order. Only current members; an
+ * un-invitation goes again from its own row (the withdrawal echo).
+ */
+function resendLeftTaskInvitation(
+  object: "task" | "task-list", id: string, members: readonly string[], samePerson: (a: string, b: string) => boolean,
+): string[] {
+  const records = [
+    readSending(taskInvitationSending(object, id)),
+    ...(object === "task" ? [readSending(taskStatusSending(id))] : readSendingsWithPrefix(listItemStatusPrefix(id))),
+  ];
+  const targets = new Set<string>();
+  for (const r of records) {
+    for (const t of endedTargetsOf(r)) if (members.some((m) => m === t || samePerson(m, t))) targets.add(t);
+  }
+  if (targets.size === 0 || typeof window === "undefined") return [];
+  const page = loadIdentity()?.deviceId;
+  if (!page) return [];
+  const recipientDeviceIds = [...targets];
+  try {
+    if (object === "task") {
+      const task = loadTasks().find((t) => t.id === id);
+      if (!task) return [];
+      const me = itemSpeakerOf(task, page);
+      if (!me) return [];
+      const msg: TaskInviteMessage = {
+        _t: "task_invite", taskId: task.id, senderDeviceId: me, senderName: ownShareableNameAs(me),
+        task, members: task.invitedMembers ?? [],
+      };
+      window.dispatchEvent(new CustomEvent("aregoland-send-task-invite", { detail: { msg, recipientDeviceIds } }));
+    } else {
+      const list = loadTaskLists().find((l) => l.id === id);
+      if (!list) return [];
+      const me = itemSpeakerOf(list, page);
+      if (!me) return [];
+      const msg: TaskListInviteMessage = {
+        _t: "task_list_invite", listId: list.id, senderDeviceId: me, senderName: ownShareableNameAs(me), list,
+      };
+      window.dispatchEvent(new CustomEvent("aregoland-send-task-list-invite", { detail: { msg, recipientDeviceIds } }));
+    }
+  } catch { return []; }
+  return recipientDeviceIds.map((t) => roomOfTarget(t)).filter((r): r is string => !!r);
 }

@@ -48,6 +48,12 @@ export interface SendingFoldInput {
   parked: Readonly<Record<string, string>>;
   /** Target device → receipt that came back (the ledger). */
   reached: Readonly<Record<string, string>>;
+  /**
+   * 3644: target device → receipt of its order that ENDED and has left the
+   * queue (the ledger, `SendingRecord.ended`). Counts only while it names the
+   * parked receipt — then that person stays „ended“ without an order here.
+   */
+  ended?: Readonly<Record<string, string>>;
   /** A chat sending that reached every person — final. */
   done?: boolean;
   /** The orders of this sending that still lie on this device. */
@@ -101,7 +107,13 @@ export function foldSendingState(input: SendingFoldInput): SendingFold {
     );
     if (reached) return "reached";
     const mine = input.orders.filter((o) => belongs(group, o.target));
-    if (mine.length === 0) return "unknown";
+    if (mine.length === 0) {
+      // 3644: the order ended and left the queue — its mark stands in the ledger.
+      const left = recorded && Object.entries(input.ended ?? {}).some(
+        ([device, receipt]) => input.parked[device] === receipt && belongs(group, device),
+      );
+      return left ? "ended" : "unknown";
+    }
     const open = mine.filter((o) => !tryingEnded(o.triesUntil, input.now));
     if (open.length === 0) return "ended";
     for (const o of open) {

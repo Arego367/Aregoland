@@ -356,6 +356,10 @@ function readParsedList<T>(key: string, valid: (x: unknown) => x is T): T[] {
 }
 
 function readOrders(): DeliveryOrder[] {
+  // 3644: the waiting list is the queue only while the store under it is the
+  // one it came from — a store changed from outside (an account wiped, a
+  // restore, another tab) wins, and the waiting attempts of that old stand go.
+  if (waitingOrders && (readLocal(ORDERS_KEY) ?? "") !== waitingBase) dropWaitingAttempts();
   if (waitingOrders) return waitingOrders.slice();
   return readParsedList(ORDERS_KEY,
     (o): o is DeliveryOrder => !!o && typeof (o as DeliveryOrder).id === "string" && typeof (o as DeliveryOrder).target === "string");
@@ -393,6 +397,8 @@ function writeOrders(list: DeliveryOrder[]): boolean {
  */
 export const ATTEMPT_SAVE_DELAY_MS = 2000;
 let waitingOrders: DeliveryOrder[] | null = null;
+/** The stored text the waiting list was derived from (3644). */
+let waitingBase = "";
 let attemptsToTravel = new Set<string>();
 let attemptSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -601,6 +607,7 @@ export function noteAttempt(target: string, receipt: string): number {
     updatedAt: nowIso(),
   };
   all[idx] = next;
+  if (!waitingOrders) waitingBase = readLocal(ORDERS_KEY) ?? "";
   waitingOrders = all;
   attemptsToTravel.add(id);
   emitChanged();
@@ -1129,6 +1136,9 @@ export function mayIDeliver(
 export function initDeliveryQueueSync(): void {
   registerSyncPot<DeliveryOrder>(deliveryOrderPot);
   registerSyncPot<DeliveryIntro>(deliveryIntroPot);
+  // 3644 (ceo 3644t): ended orders leave after their keep time (ended-orders.ts;
+  // loaded late — it imports this module).
+  if (typeof window !== "undefined") void import("@/app/lib/ended-orders").then((m) => m.startEndedOrderSweep()).catch(() => {});
 }
 
 /**

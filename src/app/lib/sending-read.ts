@@ -13,6 +13,7 @@
 
 import { foldSendingState, type SendingOrder, type SendingState } from "@/app/lib/sending-state";
 import {
+  endedTargetsOf,
   answerSending, chatSending, circleSending, firstInvitationSending, firstTaskInvitationSending, invitationSending, listItemStatusPrefix,
   readSending, readSendingsWithPrefix, taskInvitationSending, taskStatusSending, withdrawalSending,
   type CircleObject, type SendingRecord, type TaskObject, type WithdrawalObject,
@@ -84,6 +85,7 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
       recipients: Object.keys(record?.parked ?? {}),
       parked: record?.parked ?? {},
       reached: record?.reached ?? {},
+      ended: record?.ended ?? {},
       done: record?.done === true,
       orders: mine,
       samePerson,
@@ -144,6 +146,7 @@ export function readInvitationState(event: Pick<CalendarEvent, "id" | "invitees"
   const base = {
     parked: record?.parked ?? {},
     reached: record?.reached ?? {},
+    ended: record?.ended ?? {},
     orders,
     samePerson: (a: string, b: string) => index.sameAccount(a, b),
     now,
@@ -222,6 +225,7 @@ export function readWithdrawalState(object: WithdrawalObject, id: string, now: n
   const base = {
     parked: record?.parked ?? {},
     reached: record?.reached ?? {},
+    ended: record?.ended ?? {},
     orders,
     samePerson: (a: string, b: string) => index.sameAccount(a, b),
     now,
@@ -302,7 +306,8 @@ export function readTaskSendingState(
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
   const foldRecord = (record: SendingRecord | null, orders: SendingOrder[], recipients: readonly string[]) =>
-    foldSendingState({ recipients, parked: record?.parked ?? {}, reached: record?.reached ?? {}, orders, samePerson, now });
+    foldSendingState({ recipients, parked: record?.parked ?? {}, reached: record?.reached ?? {},
+      ended: record?.ended ?? {}, orders, samePerson, now });
 
   const invite = readSending(taskInvitationSending(object, id));
   const inviteFold = invitees.length > 0 ? foldRecord(invite, ordersOf(spec.invite), invitees) : { state: null, nextChangeAt: null };
@@ -336,8 +341,10 @@ export function readTaskSendingState(
   return {
     state,
     word: !firstOpen && changed ? "change" : "invitation",
-    hasEnded: state === "not-delivered" && mine.some((o) => tryingEnded(o.triesUntil, now)
-      && taskOrderFitsMembers(object, (o.order as Record<string, unknown>)?.kind, o.target, members, samePerson)),
+    hasEnded: state === "not-delivered" && (mine.some((o) => tryingEnded(o.triesUntil, now)
+      && taskOrderFitsMembers(object, (o.order as Record<string, unknown>)?.kind, o.target, members, samePerson))
+      // 3644: or its order already left the queue — „Erneut senden“ sends the object anew.
+      || [invite, ...statusRecords].some((r) => endedTargetsOf(r).some((t) => members.some((m) => m === t || samePerson(m, t))))),
     nextChangeAt,
   };
 }
@@ -412,6 +419,7 @@ export function readCircleObjectState(object: CircleObject, id: string, now: num
     recipients: Object.keys(record?.parked ?? {}),
     parked: record?.parked ?? {},
     reached: record?.reached ?? {},
+    ended: record?.ended ?? {},
     orders,
     samePerson: (a, b) => (index ??= buildDeliveryIndex()).sameAccount(a, b),
     now,
@@ -438,6 +446,7 @@ export function readAnswerState(eventId: string, now: number = Date.now()): { st
     recipients: Object.keys(record?.parked ?? {}),
     parked: record?.parked ?? {},
     reached: record?.reached ?? {},
+    ended: record?.ended ?? {},
     orders,
     samePerson: (a, b) => index.sameAccount(a, b),
     now,
@@ -484,11 +493,29 @@ function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>
     if (typeof o.triesUntil === "number") nextChangeAt = earliest(nextChangeAt, o.triesUntil);
     return false;
   });
-  if (ended.length === 0) return { chatIds, nextChangeAt };
+  // 3644: invitations whose ended order already left the queue (the ledger keeps the mark).
+  const left: Array<{ target: string; record: SendingRecord }> = [];
+  for (const prefix of ["task-invite:", "list-invite:"]) {
+    for (const record of readSendingsWithPrefix(prefix)) {
+      for (const target of endedTargetsOf(record)) left.push({ target, record });
+    }
+  }
+  if (ended.length === 0 && left.length === 0) return { chatIds, nextChangeAt };
 
   const index = buildDeliveryIndex();
   const samePerson = (a: string, b: string) => index.sameAccount(a, b);
   const chats = loadPersistedChats().filter((c) => !c.isGroup);
+  for (const { target, record } of left) {
+    const chat = chats.find((c) => samePerson(c.id, target));
+    if (!chat || chatIds.has(chat.id)) continue;
+    const fold = foldSendingState({
+      recipients: [target], parked: record.parked, reached: record.reached, ended: record.ended ?? {},
+      orders: [], samePerson, now,
+    });
+    if (fold.state !== "not-delivered") continue;
+    if (loadHistory(chat.roomId).at(-1)?.sender === "them") continue;
+    chatIds.add(chat.id);
+  }
   for (const o of ended) {
     const q = o.order as Record<string, unknown>;
     const spec = TASK_INVITATION_KINDS[q.kind as string];
@@ -501,6 +528,7 @@ function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>
       recipients: [o.target],
       parked: record?.parked ?? {},
       reached: record?.reached ?? {},
+      ended: record?.ended ?? {},
       orders: orders
         .filter((x) => {
           const xq = x.order as Record<string, unknown>;
@@ -534,6 +562,15 @@ async function readUndeliveredMessageChats(now: number): Promise<{ chatIds: Set<
     if (tryingEnded(file.triesUntil, now)) candidates.add(file.msgId);
     else if (typeof file.triesUntil === "number") nextChangeAt = earliest(nextChangeAt, file.triesUntil);
   }
+  // 3644: sendings whose ended order already left the queue — their mark stands in the ledger.
+  const leftTargets = new Map<string, string[]>();
+  for (const record of readSendingsWithPrefix("chat:")) {
+    const targets = endedTargetsOf(record);
+    if (targets.length === 0) continue;
+    const msgId = record.id.slice("chat:".length);
+    candidates.add(msgId);
+    leftTargets.set(msgId, targets);
+  }
   if (candidates.size === 0) return { chatIds, nextChangeAt };
 
   const { states } = await readChatSendingStates([...candidates], now);
@@ -549,6 +586,7 @@ async function readUndeliveredMessageChats(now: number): Promise<{ chatIds: Set<
     const target = targetOfRoom(roomId);
     if (target && !file.groupId) targetsOf.set(file.msgId, [...(targetsOf.get(file.msgId) ?? []), target]);
   }
+  for (const [msgId, targets] of leftTargets) targetsOf.set(msgId, [...(targetsOf.get(msgId) ?? []), ...targets]);
   const chats = loadPersistedChats().filter((c) => !c.isGroup);
   for (const msgId of undelivered) {
     const targets = targetsOf.get(msgId) ?? [];

@@ -58,6 +58,15 @@ export interface SendingRecord {
    * invitation or an answer: an edit re-parks them with a new receipt.
    */
   done?: true;
+  /**
+   * 3644 (ceo 3644t): target device → the receipt of its order whose trying
+   * ENDED and which then left the queue (7 days after it ended, 24 h in the
+   * test world — {@link noteSendingEnded}). The „nicht zugestellt“ of the
+   * sending stands here from then on instead of in the queue. Like `reached`,
+   * it counts only while it names the parked receipt: a re-park makes it stale.
+   * No reason, no time — only that the order of this target ended (**P9**).
+   */
+  ended?: Record<string, string>;
   updatedAt: string;
 }
 
@@ -219,13 +228,19 @@ export function noteSendingParked(id: string, target: string, receipt: string): 
   const all = readAll();
   const before = all.get(id);
   if (before?.done) return; // a chat sending that reached everyone stays reached
-  if (before?.parked[target] === receipt) return;
+  // 3644: a new park of this target (also „Erneut senden“ with the same
+  // receipt) takes its ended mark away — its order tries again.
+  const endedHere = before?.ended?.[target] !== undefined;
+  if (before?.parked[target] === receipt && !endedHere) return;
   const reached = { ...(before?.reached ?? {}) };
   if (reached[target] !== undefined && reached[target] !== receipt) delete reached[target];
+  const ended = { ...(before?.ended ?? {}) };
+  delete ended[target];
   const next: SendingRecord = {
     id,
     parked: { ...(before?.parked ?? {}), [target]: receipt },
     reached,
+    ...(Object.keys(ended).length ? { ended } : {}),
     updatedAt: nowIso(),
   };
   const copy = new Map(all);
@@ -246,7 +261,7 @@ export function adoptIdentityLedger(raw: unknown, identityDeviceId: string): boo
   for (const r of raw) {
     if (!isRecord(r)) continue;
     const mine = all.get(r.id);
-    const next: SendingRecord = { ...r, parked: tag(r.parked), reached: tag(r.reached) };
+    const next: SendingRecord = { ...r, parked: tag(r.parked), reached: tag(r.reached), ...(r.ended ? { ended: tag(r.ended) } : {}) };
     all.set(r.id, mine ? mergeSendingRecords(mine, next) : next);
   }
   return writeAll(all);
@@ -276,16 +291,51 @@ export function noteSendingReached(id: string, target: string, receipt: string):
   const before = all.get(id);
   if (before?.done) return;
   if (before?.reached[target] === receipt) return;
+  const ended = { ...(before?.ended ?? {}) };
+  delete ended[target];
   const next: SendingRecord = {
     id,
     parked: { ...(before?.parked ?? {}) },
     reached: { ...(before?.reached ?? {}), [target]: receipt },
+    ...(Object.keys(ended).length ? { ended } : {}),
     updatedAt: nowIso(),
   };
   const copy = new Map(all);
   copy.set(id, next);
   if (!writeAll(copy)) return;
   if (recordTravels(next)) syncUpsert(POT_SENDING_LEDGER, next);
+}
+
+/**
+ * 3644 (ceo 3644t): the order of `target` with this `receipt` ended and now
+ * leaves the queue — every record that parked exactly this receipt for the
+ * target keeps „nicht zugestellt“ from here on. Only the queue's leave of an
+ * ENDED order calls this (`sending-sweep.ts`); a target already reached, or
+ * parked again with another receipt, is left alone. Returns the sendings marked.
+ */
+export function noteSendingEnded(target: string, receipt: string): string[] {
+  if (!target || !receipt) return [];
+  const all = readAll();
+  const marked: SendingRecord[] = [];
+  for (const record of all.values()) {
+    if (record.done || record.parked[target] !== receipt || record.reached[target] === receipt) continue;
+    if (record.ended?.[target] === receipt) continue;
+    marked.push({ ...record, ended: { ...(record.ended ?? {}), [target]: receipt }, updatedAt: nowIso() });
+  }
+  if (marked.length === 0) return [];
+  const copy = new Map(all);
+  for (const r of marked) copy.set(r.id, r);
+  if (!writeAll(copy)) return [];
+  for (const r of marked) if (recordTravels(r)) syncUpsert(POT_SENDING_LEDGER, r);
+  return marked.map((r) => r.id);
+}
+
+/** 3644: the targets whose order of this sending ended and left the queue (see {@link SendingRecord.ended}). */
+export function endedTargetsOf(record: SendingRecord | null): string[] {
+  if (!record?.ended) return [];
+  return Object.entries(record.ended)
+    .filter(([t, r]) => record.parked[t] === r && record.reached[t] !== r)
+    .map(([t]) => t);
 }
 
 /**
@@ -312,7 +362,18 @@ export function mergeSendingRecords(mine: SendingRecord, theirs: SendingRecord):
       if (parked[target] === undefined || parked[target] === receipt) reached[target] = receipt;
     }
   }
-  return { id: mine.id, parked, reached, updatedAt: newer.updatedAt };
+  // 3644: an ended mark counts while it names the merged parked receipt and
+  // nothing reached it. The newer record decides: if it parked the target
+  // again without the mark, the target tries again.
+  const ended: Record<string, string> = {};
+  for (const [target, receipt] of Object.entries(newer.ended ?? {})) {
+    if (parked[target] === receipt && reached[target] !== receipt) ended[target] = receipt;
+  }
+  for (const [target, receipt] of Object.entries(older.ended ?? {})) {
+    if (target in ended || newer.parked[target] !== undefined) continue;
+    if (parked[target] === receipt && reached[target] !== receipt) ended[target] = receipt;
+  }
+  return { id: mine.id, parked, reached, ...(Object.keys(ended).length ? { ended } : {}), updatedAt: newer.updatedAt };
 }
 
 /**
@@ -371,6 +432,7 @@ export const sendingLedgerPot: SyncPotSpec<SendingRecord> = {
       id: incoming.id,
       parked: { ...incoming.parked },
       reached: { ...incoming.reached },
+      ...(incoming.ended && typeof incoming.ended === "object" ? { ended: { ...incoming.ended } } : {}),
       ...(incoming.done ? { done: true as const } : {}),
       updatedAt: incoming.updatedAt ?? "",
     };
