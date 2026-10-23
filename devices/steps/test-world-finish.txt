@@ -18,5 +18,17 @@ tap-row Übernehmen @ {role}
 wait~ Testumgebung 60
 world test
 sleep 20
+# 3655: the tier screen's „Weiter" saves the preselected 0 when the
+# „Erwachsen" tap above found nothing (its name carries the description, and a
+# new key may take longer than tap?'s 6 s) - set the level in the settings,
+# the same steps as test-world-level.txt.
+reach Menschen|People
+tap Menü|Menu
+tap Einstellungen|Settings
+tap~ FSK-Stufe
+tap~ Deine Stufe
+tap~ Ab 18
+tap Speichern|Save
+sleep 5
 screen
 shot test-world

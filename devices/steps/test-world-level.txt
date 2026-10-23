@@ -1,0 +1,23 @@
+# Give a test-world account its level through the settings (3655): Menü ->
+# Einstellungen -> FSK-Stufe -> Deine Stufe -> Ab 18 -> Speichern. A fresh test
+# account that missed the age tier screen sits on level 0 and may ask nobody
+# for contact (catalog.ts 3461ec) - the tier screen's „Weiter" saves the
+# preselected 0 when the „Erwachsen" tap found nothing. Safe to run again.
+#   adb-steps devices/steps/test-world-level.txt a=RZGL618P50X pkg=eu.aregoland.app.test
+on {a}
+pkg {pkg}
+launch
+sleep 10
+world test
+reach Menschen|People
+tap Menü|Menu
+tap Einstellungen|Settings
+# the rows carry a description, so by a part
+tap~ FSK-Stufe
+tap~ Deine Stufe
+# the choice card's name is its title and its description together
+tap~ Ab 18
+tap Speichern|Save
+sleep 5
+screen
+shot level
