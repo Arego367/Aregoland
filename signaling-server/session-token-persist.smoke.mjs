@@ -6,8 +6,7 @@
 //
 // On a REAL server, twice on the same database:
 //   * the line's token passes; the database holds its SHA-256, never the token;
-//   * after a restart the same token still passes, and the refusal counts
-//     (token-refusals.js) carry no `restart`;
+//   * after a restart the same token still passes;
 //   * a new session of the device after the restart gets a fresh token, and
 //     the old one stays valid beside it until its own expiry;
 //   * a device removed from its account after the restart loses the token an
@@ -42,13 +41,12 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('session-token-persist-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const STATS = 'session-token-persist-smoke-3471k';
 rm(TEST_DB);
 
 const out = [];
 async function startServer() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: String(TEST_PORT), NODE_ENV: 'test', S3_BUCKET: '', MONITORING_STATS_TOKEN: STATS },
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: String(TEST_PORT), NODE_ENV: 'test', S3_BUCKET: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (b) => out.push(b.toString()));
@@ -108,12 +106,8 @@ try {
   await stopServer(child);
   child = await startServer();
 
-  await check('after a restart the same token still passes; no `restart` refusal', async () => {
+  await check('after a restart the same token still passes', async () => {
     eq(await turn(first), 200, 'token after restart');
-    const r = await fetch(`${BASE}/admin/token-refusals`, { headers: { authorization: `Bearer ${STATS}` } });
-    eq(r.status, 200, 'refusal counts');
-    const rows = (await r.json()).rows;
-    truthy(!rows.some((x) => x.cause === 'restart'), `restart counted: ${JSON.stringify(rows)}`);
   });
 
   await check('a new session after the restart gets a fresh token; the old one stays valid beside it', async () => {
