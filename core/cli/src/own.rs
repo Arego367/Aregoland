@@ -21,7 +21,7 @@
 //!   on the signaling line (the CLI never answers the direct offers).
 
 use crate::contact::http_base;
-use crate::crypto::{b64, hmac_hex, is_self_certifying, normalise_id, open_string, random_bytes, raw_of_jwk, seal_string, sha256, unb64, P256};
+use crate::crypto::{b64, hmac_hex, is_self_certifying, normalise_id, open_string, random_bytes, raw_of_jwk, seal_string, sha256, unb64};
 use crate::state::{now_ms, State};
 use crate::ws::Line;
 use aes_gcm::aead::{Aead, KeyInit};
@@ -383,6 +383,13 @@ impl Sync {
     }
 }
 
+async fn send_value(st: &Sync, line: &mut Line, room: &str, pot: &str, value: &Value) -> Result<()> {
+    let now = iso_now();
+    let event = json!({ "type": "sync_change", "pot": pot, "op": "upsert", "id": "v",
+        "item": { "id": "v", "value": value, "updatedAt": now }, "updatedAt": now, "origin": "Kern-CLI", "ts": now });
+    line.send(&json!({ "_dsrelay": st.envelope(&event, true), "room": room })).await
+}
+
 /// Stays in the sync rooms of the own devices for `secs` seconds: answers
 /// state requests with an empty full state, acknowledges what comes, logs
 /// every change, and sends `set` (pot, JSON value) once as a value change.
@@ -405,7 +412,7 @@ pub async fn sync(s: &mut State, line: &mut Line, secs: u64, set: Option<(String
         st.rooms.insert(room, p.clone());
     }
     let mut received = Vec::new();
-    let mut set = set;
+    let mut resent = std::collections::BTreeSet::new();
     let end = tokio::time::Instant::now() + Duration::from_secs(secs);
     while tokio::time::Instant::now() < end {
         let Some(f) = line.next(Duration::from_millis(500)).await? else { continue };
@@ -416,11 +423,8 @@ pub async fn sync(s: &mut State, line: &mut Line, secs: u64, set: Option<(String
                 log(json!({ "event": "sync-room", "peer": peer, "type": f.msg["type"], "peers": f.msg["peers"] }));
                 let present = f.msg["type"] == "peer_joined" || f.msg["peers"].as_u64().unwrap_or(1) >= 2;
                 if present {
-                    if let Some((pot, value)) = set.take() {
-                        let now = iso_now();
-                        let event = json!({ "type": "sync_change", "pot": pot, "op": "upsert", "id": "v",
-                            "item": { "id": "v", "value": value, "updatedAt": now }, "updatedAt": now, "origin": "Kern-CLI", "ts": now });
-                        line.send(&json!({ "_dsrelay": st.envelope(&event, true), "room": room })).await?;
+                    if let Some((pot, value)) = &set {
+                        send_value(&st, line, &room, pot, value).await?;
                         log(json!({ "event": "sync-sent", "peer": peer, "pot": pot, "value": value }));
                     }
                 }
@@ -435,6 +439,17 @@ pub async fn sync(s: &mut State, line: &mut Line, secs: u64, set: Option<(String
         let Some(raw) = f.msg["_dsrelay"].as_str() else { continue };
         match st.receive(&peer, raw) {
             Ok(Some((event, ob))) => {
+                // The peer reads its own-device list only after the pairing ack
+                // and then every 60 s: a change sent before it knew this device
+                // was dropped. Its first frame says it knows us now — the change
+                // goes once more (the value change is idempotent).
+                if !resent.contains(&peer) {
+                    resent.insert(peer.clone());
+                    if let Some((pot, value)) = &set {
+                        send_value(&st, line, &room, pot, value).await?;
+                        log(json!({ "event": "sync-resent", "peer": peer, "pot": pot }));
+                    }
+                }
                 if let Some(ob) = &ob {
                     line.send(&json!({ "_dsrelay": st.ack(&peer, ob), "room": room })).await?;
                 }
@@ -464,6 +479,7 @@ pub async fn sync(s: &mut State, line: &mut Line, secs: u64, set: Option<(String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crypto::P256;
 
     #[test]
     fn iso_and_uuid() {
