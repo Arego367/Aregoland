@@ -11,7 +11,9 @@
 //           answer goes into the sync engine as the bridge passes it
 //           (`applySyncState(…, "nest")`), and the house arrives at the PC's
 //           house applier as a house sync from the phone's identity.
-// Checked as well: a changed house reaches the PC again on its next pull, and
+// Checked as well: a changed house reaches the PC again on its next pull, a
+// leave made on the phone clears the house on the PC from the Nest alone
+// (3505, P152), and
 // the founder's second device gets the house the same way (the founder's
 // account, 3510ab).
 //
@@ -129,6 +131,44 @@ try {
   await engine.applySyncState(asStateEvent(page.changes, false, page.maxSeq), "nest");
   await wait(50);
   ok(applied.length === 2 && applied[1].payload.name === "Werkstatt Nord", "PC: the change reaches it on its next pull (delta from its mark)");
+
+  // ── 3505 (P152): the phone LEAVES a house it is a member of; the PC was
+  // off and the phone is off again when the PC starts — the leave comes from
+  // the Nest alone and clears the house on the PC.
+  const LEFT = "space-3505-leave";
+  const memberHouse = {
+    id: LEFT, name: "Verein", description: "", color: "blue", founderId: MEMBER, createdAt: "2026-10-01T09:00:00.000Z",
+    members: [
+      { deviceId: MEMBER, displayName: "Mia", role: "founder", joinedAt: "2026-10-01T09:00:00.000Z" },
+      { deviceId: PHONE, displayName: "Aras", role: "member", joinedAt: "2026-10-02T09:00:00.000Z",
+        memberDevices: { v: 2, spaceId: LEFT, memberId: PHONE, devices: [{ deviceId: PC }], issuedAt: 1 } },
+    ],
+    channels: [], rooms: [], posts: [],
+  };
+  const purged = [];
+  mirror.ownHouseHooks.verifyLeave = async () => true;
+  mirror.ownHouseHooks.purge = async (id) => {
+    purged.push(id);
+    store.set("aregoland_spaces", JSON.stringify(JSON.parse(store.get("aregoland_spaces") ?? "[]").filter((h) => h.id !== id)));
+  };
+  onDevice(PC);
+  store.set("aregoland_spaces", JSON.stringify([...JSON.parse(store.get("aregoland_spaces") ?? "[]"), memberHouse]));
+  const markBeforeLeave = nest.changesSince(0).maxSeq;
+  onDevice(PHONE);
+  mirror.noteOwnHouseLeft(LEFT, {
+    v: 1, space_id: LEFT, member_id: PHONE, device_id: PHONE, founder_id: MEMBER, left_at: Date.parse("2026-10-21T08:00:00.000Z"),
+    identity_public_key_jwk: {}, account_key_jwk: {}, account_key_cert: "c", account_signature: "s",
+  });
+  pushed = engine.exportChangesSince(null);
+  ok(pushed.changes.some((c) => c.pot === "own_house" && c.id === LEFT && c.item?.left), "phone: the leave goes out in the Nest push");
+  nest.applyChanges(pushed.changes);
+  onDevice(PC);
+  page = nest.changesSince(markBeforeLeave);
+  await engine.applySyncState(asStateEvent(page.changes, false, page.maxSeq), "nest");
+  await wait(50);
+  ok(purged.includes(LEFT), "PC (was off, phone off again): the leave from the Nest clears the house");
+  ok(!JSON.parse(store.get("aregoland_spaces") ?? "[]").some((h) => h.id === LEFT), "PC: the house left is gone from its list");
+  ok(JSON.parse(store.get("aregoland_spaces") ?? "[]").some((h) => h.id === SPACE), "PC: the other house stays");
 } catch (err) {
   fail++;
   console.error("✗ run aborted:", err);
