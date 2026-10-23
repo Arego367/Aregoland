@@ -560,6 +560,11 @@ function dropAwaiting(key: string): void {
  * gerade nichts.
  */
 export function noteDeliveryReceipts(roomId: string, ids: readonly string[], via: "ack" | "ask" = "ack"): void {
+  // 3630e: the other side already had it — its room is settled, not silent.
+  if (via === "ask" && ids.length > 0) {
+    const w = waveOfRoom(roomId);
+    if (w) w.settledRooms.add(roomId);
+  }
   if (awaiting.size === 0) return;
   for (const id of ids) {
     if (typeof id !== "string") continue;
@@ -1133,6 +1138,8 @@ interface Wave {
   needRooms: Set<string>;
   /** Räume, aus denen in dieser Welle schon etwas nachgesendet wurde. */
   seenRooms: Set<string>;
+  /** 3630e: rooms whose waiting items the other side already had (the ask before resending). */
+  settledRooms: Set<string>;
   linesUp: number;
   needLine: number;
   /** Nachsenden, deren Zeile noch nicht geschrieben ist. */
@@ -1197,7 +1204,7 @@ function closeWave(w: Wave): void {
     armWaveTimer(w, ROUTE_TIMEOUT_MS + 500);
     return;
   }
-  const waitingFor = [...w.needRooms].filter((r) => !w.seenRooms.has(r)).length;
+  const waitingFor = [...w.needRooms].filter((r) => !w.seenRooms.has(r) && !w.settledRooms.has(r)).length;
   if (waitingFor > 0 && elapsed < WAVE_WAIT_LINE_MS) {
     armWaveTimer(w, Math.min(WAVE_QUIET_MS, WAVE_WAIT_LINE_MS - elapsed));
     return;
@@ -1217,15 +1224,53 @@ function closeWave(w: Wave): void {
     `${w.sent - w.accepted} ${T.waveRejected}`,
   ];
   if (kinds) parts.push(`Sorten: ${kinds}`);
+  // 3630e: a room the ask settled sent nothing because nothing was missing
+  // there (#135: „2 davon ohne Nachsenden · Gegenseite da, keine Verbindung 2"
+  // while both lines stood and both items were already receipted).
+  const settled = [...w.rooms].filter((r) => !w.seenRooms.has(r) && w.settledRooms.has(r)).length;
+  for (const r of w.settledRooms) w.seenRooms.add(r);
   const silent = [...w.rooms].filter((r) => !w.seenRooms.has(r)).length;
   // „Ohne Nachsenden" heißt: dort lag nur Wartendes OHNE Zeile, oder die
   // Leitung kam in der Frist nicht zustande — beides steht so nicht fest, also
   // wird nur gezählt, nicht gedeutet.
   parts.push(`${w.rooms.size} Räume mit Wartendem · ${silent} davon ohne Nachsenden`);
-  if (silent > 0 && w.presenceOf) parts.push(presenceText(w, w.presenceOf));
+  if (settled > 0) parts.push(`${settled} dort schon quittiert`);
+  if (silent > 0 && w.presenceOf) {
+    parts.push(presenceText(w, w.presenceOf));
+    const absent = absentPeersText(w, w.presenceOf);
+    if (absent) parts.push(absent);
+  }
   parts.push(deviceNetText(w.lineNets));
   parts.push(`Dauer ${fmtMs(Date.now() - w.t0)}`);
   logDiag(PROBE, `${T.wave} #${w.no} ${T.waveEnd}`, parts.join(" · "));
+}
+
+/** 3630e: at most this many absent devices are named in the end line. */
+const ABSENT_NAMED_MAX = 8;
+
+/**
+ * 3630e: WHICH devices were not on the line. AL-Arego's phone ended every wave
+ * for two days with „7 Räume mit Wartendem · davon Gegenseite nicht auf der
+ * Leitung 7" (#116/#118/#125, 22.10.) — a count alone does not tell a phone
+ * that is off from a device that will never come back (a reinstall, a test
+ * device). The short ids are the ones the resend lines already show
+ * (`device=…`), so a reader can follow one device across the report.
+ */
+function absentPeersText(w: Wave, presenceOf: (roomId: string) => PeerPresence): string | null {
+  const me = loadIdentity()?.deviceId;
+  const peers: string[] = [];
+  for (const r of w.rooms) {
+    if (w.seenRooms.has(r)) continue;
+    let p: PeerPresence;
+    try { p = presenceOf(r); } catch { continue; }
+    if (p !== "absent") continue;
+    const parts = r.split(":");
+    const peer = parts.length === 2 ? (parts[0] === me ? parts[1] : parts[0]) : r;
+    peers.push(shortId(peer));
+  }
+  if (peers.length === 0) return null;
+  const more = peers.length > ABSENT_NAMED_MAX ? ` +${peers.length - ABSENT_NAMED_MAX}` : "";
+  return `nicht auf der Leitung: ${peers.slice(0, ABSENT_NAMED_MAX).join(", ")}${more}`;
 }
 
 /** 2076: the silent rooms, counted by what the line knows about their other side. */
@@ -1277,6 +1322,7 @@ export function openResendWave(
       rooms: new Set(),
       needRooms: new Set(),
       seenRooms: new Set(),
+      settledRooms: new Set(),
       linesUp: 0,
       needLine: 0,
       pending: 0,

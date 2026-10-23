@@ -966,6 +966,18 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     ok(endeP.includes("5 davon ohne Nachsenden"), `fuenf Raeume ohne Nachsenden (${endeP})`);
     ok(endeP.includes("davon Gegenseite nicht auf der Leitung 1, Gegenseite da, keine Verbindung 1, nur eine eigene Leitung im Raum 1, unbekannt 2"),
        "…je Raum, was die Leitung am Ende weiss — ein Fehler beim Fragen zaehlt als unbekannt, der Raum mit Nachsenden wird nicht gefragt");
+    // 3630e: welches Geraet fehlte — nur die abwesenden, mit der kurzen Kennung.
+    ok(endeP.includes("nicht auf der Leitung: we-pa-000000…") && !endeP.includes("we-pp-0"),
+       `…und nennt das abwesende Geraet, nur dieses (${endeP})`);
+    // 3630e: ein Raum, dessen Wartendes die Nachfrage als „dort schon
+    // quittiert" erledigt, ist nicht „ohne Nachsenden" (#135).
+    clearProbe("delivery");
+    openResendWave("start", [{ roomId: zpp.roomId, lineUp: true }], () => "present");
+    noteDeliveryReceipts(zpp.roomId, ["w-schon-da"], "ask");
+    await sleep(400);
+    const endeQ = text(finde(await eintraege(), "welle-ende"));
+    ok(endeQ.includes("0 davon ohne Nachsenden · 1 dort schon quittiert") && !endeQ.includes("keine Verbindung"),
+       `ein von der Nachfrage erledigter Raum zaehlt als quittiert, nicht als still (${endeQ})`);
     // ABWESENHEIT des Werts: ohne Frage steht keine Anwesenheit da — keine
     // erfundene „nicht auf der Leitung" (die Falle aus 2037l).
     clearProbe("delivery");
