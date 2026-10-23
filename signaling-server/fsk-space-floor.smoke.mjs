@@ -542,9 +542,9 @@ async function run() {
     // Der Abschnitt ist darum umgestellt, nicht gestrichen: gemessen wird jetzt,
     // dass die Grenze WIRKLICH weg ist (an beiden Enden, Anker und Endpunkt) und
     // dass an ihre Stelle eine Einstellung getreten ist, die trägt.
-    async function setzeStufen(spaceId, levels, wer = youngFounder) {
+    async function setzeStufen(spaceId, levels, wer = youngFounder, signedLevels = levels) {
       const ts = Date.now();
-      const menge = JSON.stringify(levels);
+      const menge = JSON.stringify(signedLevels);
       const signature = await signCanonical(
         wer.privateKey,
         `space-fsk-set|${spaceId}|${wer.deviceId}|${ts}|${menge}`,
@@ -683,6 +683,22 @@ async function run() {
       const nach = await fskStatus(SET_APPROVED_SPACE, youngFounder);
       assertLevels(nach.json.fsk_stufen, [0, 6], 'die eigene Einstellung gilt');
       assertEq(nach.json.approved, true, 'die Hand-Freigabe steht weiter da, sie wird nur überstimmt');
+    });
+
+    await check('3642at: unterschrieben ist die MENGE — gesendet in jeder Reihenfolge, auch doppelt', async () => {
+      // Der Server liest `normalizeFskLevels(fsk_stufen)` und prüft die
+      // Unterschrift über diese Menge. Wer die Menge unterschreibt, darf die
+      // Stufen ungeordnet und doppelt schicken (beide Reihenfolgen).
+      for (const gesendet of [[16, 12, 18, 12], [18, 16, 12]]) {
+        const { status, json } = await setzeStufen(SET_SPACE, gesendet, youngFounder, [12, 16, 18]);
+        assertEq(status, 200, `status für ${JSON.stringify(gesendet)}`);
+        assertLevels(json.fsk_stufen, [12, 16, 18], `Menge für ${JSON.stringify(gesendet)}`);
+      }
+      // Gegenprobe (die Regel, wie sie steht): eine Unterschrift über das
+      // ungeordnete Feld statt über die Menge hält nicht.
+      const roh = await setzeStufen(SET_SPACE, [18, 16, 12]);
+      assertEq(roh.status, 401, 'Unterschrift über das ungeordnete Feld');
+      assertEq(roh.json.error, 'invalid_signature', 'error');
     });
 
     await check('1714: eine LÜCKE ist nicht darstellbar → 400', async () => {

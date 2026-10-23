@@ -184,6 +184,20 @@ async function run() {
       return { status: res.status, json: await res.json().catch(() => ({})) };
     };
 
+    /** 3642at: the proof in headers (the app's form since 3642at), only the id in the query. */
+    const fskStatusHeaders = async (spaceId, { sigFor = founder.privateKey } = {}) => {
+      const ts = Date.now();
+      const sig = await signCanonical(sigFor, `fsk-status|${spaceId}|${founder.deviceId}|${ts}`);
+      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?gruender_id=${founder.deviceId}`, {
+        headers: {
+          'x-aregoland-signature': sig,
+          'x-aregoland-timestamp': String(ts),
+          'x-aregoland-pubkey': JSON.stringify(founder.publicKeyJwk),
+        },
+      });
+      return { status: res.status, json: await res.json().catch(() => ({})) };
+    };
+
     // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
     // Schlüssel geprüft. Der Gründer hält die Freigabe per Lebenszeichen am Leben
     // → er muss online sein (Erwachsener, fsk 18). Mallory liefert in seinem Fall
@@ -308,6 +322,19 @@ async function run() {
       assertEq(status, 200, 'status');
       assertEq(json.approved, true, 'approved');
       assertEq(json.fsk_stufe, 12, 'fsk_stufe');
+    });
+
+    await check('3642at: der Nachweis in Headern gilt (die App sendet ihn so)', async () => {
+      const { status, json } = await fskStatusHeaders(SPACE_ID);
+      assertEq(status, 200, 'status');
+      assertEq(json.approved, true, 'approved');
+    });
+
+    await check('3642at: eine falsche Unterschrift im Header → 401', async () => {
+      const other = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const { status, json } = await fskStatusHeaders(SPACE_ID, { sigFor: other.privateKey });
+      assertEq(status, 401, 'status');
+      assertEq(json.error, 'invalid_signature', 'error');
     });
 
     await check('status: nicht freigegebenes Haus → not approved, FSK 18', async () => {

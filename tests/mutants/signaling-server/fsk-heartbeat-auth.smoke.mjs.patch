@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -34080,7 +34080,7 @@
+       if (v && name === 'sig') noteLegacyForm('query-proof /fsk', 'accepted');
+       return v;
+     };
+-    const fskStatusSig = proofField(req, 'signature') ?? fskStatusLegacy('sig');
++    const fskStatusSig = fskStatusLegacy('sig'); // mutant 3642at: the header proof is not read
+     const fskStatusTs = proofField(req, 'timestamp') ?? fskStatusLegacy('ts');
+     const fskStatusTsNum = fskStatusTs != null ? Number(fskStatusTs) : NaN;
+     // Eine fehlende Kennung ist derselbe Fall wie eine fehlende Unterschrift:

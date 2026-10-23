@@ -6,6 +6,7 @@
 //   2) MED 1: 'relay' without presence is not reachable (the initial-snapshot
 //      ask budget is not burned on frames emitFrame drops).
 //   3) LOW 4: a piece claiming another total for the same frame id is ignored.
+//   3b) 3642at: a piece's index and count must be whole numbers.
 //   4) LOW 4: an unfinished frame that got no piece for CHUNK_STALE_MS is
 //      dropped (orphans after teardownPeer do not linger).
 //
@@ -81,6 +82,20 @@ const piece = (id, i, n, d) => JSON.stringify({ __dsc: id, i, n, d });
   m.receiveFrame(link, piece("f1", 1, 3, "b"));
   m.receiveFrame(link, piece("f1", 2, 3, "c"));
   ok(m.frames.length === 1 && m.frames[0][0] === "abc", "… the honest pieces still assemble (counter-probe)");
+}
+
+// ── 3b) 3642at: index and count must be whole numbers ─────────────────────
+{
+  const m = mesh();
+  const link = { peerId: "AC-P" };
+  m.receiveFrame(link, piece("g1", 0, 2, "a"));
+  m.receiveFrame(link, piece("g1", 0.5, 2, "X")); // not a whole piece number
+  ok(m.frames.length === 0, "3642at: a fractional piece number does not finish a frame");
+  let threw = false;
+  try { m.receiveFrame(link, piece("g2", 0, 1.5, "a")); } catch { threw = true; }
+  ok(!threw && m.frames.length === 0, "3642at: a fractional count is dropped, nothing throws");
+  m.receiveFrame(link, piece("g1", 1, 2, "b"));
+  ok(m.frames.length === 1 && m.frames[0][0] === "ab", "… the whole pieces still assemble (counter-probe)");
 }
 
 // ── 4) stale unfinished frames are swept ────────────────────────────────────

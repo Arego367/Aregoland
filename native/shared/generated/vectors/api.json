@@ -241,13 +241,26 @@
         "signerId": "bfe53beede60ff0524472d4b",
         "token": null
       },
-      "name": "fsk status (query proof)",
+      "name": "fsk status (proof headers, 3642at)",
       "now": 1792584000000,
       "request": {
         "body": "",
-        "headers": [],
+        "headers": [
+          [
+            "x-aregoland-signature",
+            "K8WR26bMdmRWEgmiLthTlpXthny06b+kbIL+pqnFr7mTpiTGgZTwmNemNtWSrcX8pqiDEB4ylfOWrpg99eHYYg=="
+          ],
+          [
+            "x-aregoland-timestamp",
+            "1792584000000"
+          ],
+          [
+            "x-aregoland-pubkey",
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU\",\"y\":\"0JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM\",\"ext\":true}"
+          ]
+        ],
         "method": "GET",
-        "path": "/fsk/status/space-3642l-api?gruender_id=bfe53beede60ff0524472d4b&sig=K8WR26bMdmRWEgmiLthTlpXthny06b%2BkbIL%2BpqnFr7mTpiTGgZTwmNemNtWSrcX8pqiDEB4ylfOWrpg99eHYYg%3D%3D&ts=1792584000000&pubkey=%7B%22kty%22%3A%22EC%22%2C%22crv%22%3A%22P-256%22%2C%22x%22%3A%22020HPi8Ls_TA57nOKwQPRoCcA0KSUMelljWpjlsamnU%22%2C%22y%22%3A%220JvrquznINdv8owRynDv48qMwho7_81vcbUCWlByASM%22%2C%22ext%22%3Atrue%7D"
+        "path": "/fsk/status/space-3642l-api?gruender_id=bfe53beede60ff0524472d4b"
       },
       "route": "fsk-status",
       "signature": "K8WR26bMdmRWEgmiLthTlpXthny06b+kbIL+pqnFr7mTpiTGgZTwmNemNtWSrcX8pqiDEB4ylfOWrpg99eHYYg==",

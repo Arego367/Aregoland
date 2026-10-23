@@ -13,7 +13,7 @@
  *
  * Schemes covered: pipe strings with ms stamps in the body (contact policy),
  * signed GETs with proof headers (policy read, own join requests, soft-block
- * list with `x-aregoland-id`), the query proof of `/fsk/status`, push v2
+ * list with `x-aregoland-id`), the proof headers of `/fsk/status` (out of the query since 3642at), push v2
  * strings with ISO stamps and `sig_v: 2` (register with wake key, group
  * call), a concat string with an ISO stamp (device hold), the header-named
  * signer of a POST (soft-block revoke), and the bearer token alone
@@ -141,7 +141,7 @@ export async function build() {
     const spaces = await import('../../../src/app/lib/spaces-api');
     await add('own join requests (proof headers)', 'join-requests-mine', call([deviceId], [], [], me.publicJwk), { space_ids: [] },
       () => spaces.fetchOwnJoinRequests(deviceId, signingKey, me.publicJwk));
-    await add('fsk status (query proof)', 'fsk-status', call([space], [['gruender_id', deviceId]], [], me.publicJwk), { approved: true, fsk_stufe: 12 },
+    await add('fsk status (proof headers, 3642at)', 'fsk-status', call([space], [['gruender_id', deviceId]], [], me.publicJwk), { approved: true, fsk_stufe: 12 },
       () => spaces.fetchFskStatus(space, deviceId, { signingKey, publicKeyJwk: me.publicJwk }));
 
     const hold = await import('../../../src/app/lib/device-hold');

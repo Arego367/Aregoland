@@ -440,6 +440,10 @@ export class DeviceSyncMesh {
       this.cb.onFrame(data, link.peerId);
       return;
     }
+    // 3642at: index and count are whole numbers — a piece numbered 0.5 could
+    // finish a frame with garbled text, and a fractional count made
+    // `new Array(n)` throw inside the handler (the core's rule, too).
+    if (!Number.isInteger(chunk.n) || !Number.isInteger(chunk.i)) return;
     if (chunk.n <= 0 || chunk.n > MAX_CHUNKS || chunk.i < 0 || chunk.i >= chunk.n) return;
     const buf = (link.chunkBuf ??= new Map());
     const now = Date.now();

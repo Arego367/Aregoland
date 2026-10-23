@@ -2525,13 +2525,12 @@ export async function fetchFskStatus(
     const ts = Date.now();
     const canonical = `fsk-status|${spaceId}|${gruenderId}|${ts}`;
     const sig = await signData(auth.signingKey, canonical);
-    const params = new URLSearchParams({
-      gruender_id: gruenderId,
-      sig,
-      ts: String(ts),
-      pubkey: JSON.stringify(auth.publicKeyJwk),
+    // 3642at: the proof in headers, not in the address (2955cq); the id stays
+    // in the query, it is no secret.
+    const params = new URLSearchParams({ gruender_id: gruenderId });
+    const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`, {
+      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: auth.publicKeyJwk }),
     });
-    const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`);
     if (!res.ok) return null;
     const data = await res.json();
     if (!data || typeof data !== 'object') return null;

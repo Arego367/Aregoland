@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -33956,7 +33956,7 @@
+       // their order, each once), not the array as sent — a caller signs the
+       // normalised set and may send the levels in any order or repeated. The
+       // app normalises before it signs since 1140; the native core does the same.
+-      const canonical = `space-fsk-set|${space_id}|${gruender_id}|${timestamp}|${JSON.stringify(menge)}`;
++      const canonical = `space-fsk-set|${space_id}|${gruender_id}|${timestamp}|${JSON.stringify(fsk_stufen)}`; // mutant 3642at: signed as sent
+       if (!(await verifyIdentityOwnership(gruender_id, signature, canonical, gruender_public_key_jwk ?? null))) {
+         res.writeHead(401, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'invalid_signature' }));

@@ -297,9 +297,15 @@ impl OrderQueue {
     /// `flushDeliveryAttempts`: write the waiting counters now (page going away).
     pub fn flush_attempts(&mut self, store: &dyn Store) {
         let Some(list) = self.waiting.clone() else { return };
-        if read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE).is_none() {
-            self.drop_waiting();
-            return;
+        // The key gone (account wiped), or the stored text changed under the
+        // waiting list (3642at, the rule `read` keeps since 3644): the store
+        // wins, the waiting list is not written over it.
+        match read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE) {
+            Some(raw) if raw == self.waiting_base => {}
+            _ => {
+                self.drop_waiting();
+                return;
+            }
         }
         self.write(store, list);
     }

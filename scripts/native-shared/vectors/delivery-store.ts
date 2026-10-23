@@ -189,7 +189,9 @@ const SCENARIOS: Scenario[] = [
       // another write while the counter waits: it carries the counter with it
       { op: 'enqueue', now: T0 + 4, family: 'text', kind: 'message', target: P2, receipt: 'm3', order: msgOrder('m3'), tried: 0 },
       { op: 'attempt', now: T0 + 5, target: P2, receipt: 'm2' },
-      // the stored text changes under the waiting counter (a pot arrival): the waiting counter is dropped
+      // the stored text changes under the waiting counter (a pot arrival): the
+      // waiting counter is dropped and the flush leaves the newer store as it
+      // is (3642at — it used to write the old queue back over it)
       { op: 'raw', now: T0 + 6, key: KEYS.queue, text: '[]' },
       { op: 'flush', now: T0 + 7 },
       { op: 'enqueue', now: T0 + 8, family: 'text', kind: 'message', target: P2, receipt: 'm4', order: msgOrder('m4'), tried: 0 },

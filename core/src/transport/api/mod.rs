@@ -40,7 +40,7 @@
 //! Body     JSON {…, signature, timestamp, <key field>: JWK}      (field names per route)
 //! Headers  x-aregoland-signature, x-aregoland-timestamp, x-aregoland-pubkey (JSON JWK)
 //!          (GET; the old query form is refused since 2955br)
-//! Query    ?sig=&ts=&pubkey=   (only /fsk/status still reads it)
+//! Query    ?sig=&ts=&pubkey=   (no route writes it since 3642at; /fsk/status still reads it as legacy)
 //! the signer's id: a body field, the x-aregoland-id header, a path segment,
 //! a query value, or `payload` (base64 JSON {deviceId, publicKeyJwk}).
 //!
@@ -177,6 +177,12 @@ pub enum Part {
     B(&'static str),
     /// `JSON.stringify(body[name])`.
     J(&'static str),
+    /// `JSON.stringify(normalizeFskLevels(body[name]))` — an age-level set as
+    /// the server reads it: the known levels in their order, each once; a
+    /// single number means „from this level up" (3642at, `space-fsk-set`).
+    /// The signed string is over the SET, so the order and repeats a caller
+    /// sends cannot break the signature.
+    FskSet(&'static str),
     /// `encodeURIComponent(String(body[name] ?? ''))`.
     E(&'static str),
     /// A query value, '' when absent.
@@ -241,6 +247,10 @@ pub enum Carrier {
     Body { sig: &'static str, ts: &'static str, key: Option<&'static str> },
     Headers,
     Query { sig: &'static str, ts: &'static str, key: Option<&'static str> },
+    /// Written in headers; the server still READS the old query form of these
+    /// names while live bundles from before send it (3642at, /fsk/status). The
+    /// core builds headers only; `verify` takes both, header first.
+    HeadersLegacyQuery { sig: &'static str, ts: &'static str, key: Option<&'static str> },
 }
 
 /// The body form the ~60 routes share.
@@ -403,6 +413,28 @@ pub fn js_string(v: &Value) -> String {
 
 /// JS `JSON.stringify` of one value as the app writes it: keys in insertion
 /// order where the core built the object, sorted for parsed ones (serde).
+/// The server's age levels (`FSK_LEVELS`).
+pub const FSK_LEVELS: [i64; 5] = [0, 6, 12, 16, 18];
+
+/// The server's `normalizeFskLevels`: a number → that level and all above
+/// (when it is a level); a list → the known levels it holds, in order, once;
+/// anything else or nothing known → `None`.
+pub fn fsk_levels(v: &Value) -> Option<Vec<i64>> {
+    let as_num = |x: &Value| x.as_f64().or_else(|| x.as_str().and_then(|s| s.trim().parse::<f64>().ok()));
+    let set: Vec<i64> = match v {
+        Value::Number(_) => {
+            let n = v.as_f64()?;
+            if !FSK_LEVELS.iter().any(|&l| l as f64 == n) {
+                return None;
+            }
+            FSK_LEVELS.iter().copied().filter(|&l| l as f64 >= n).collect()
+        }
+        Value::Array(items) => FSK_LEVELS.iter().copied().filter(|&l| items.iter().any(|x| as_num(x) == Some(l as f64))).collect(),
+        _ => return None,
+    };
+    (!set.is_empty()).then_some(set)
+}
+
 pub fn js_json(v: &Value) -> String {
     serde_json::to_string(v).unwrap_or_default()
 }
@@ -417,6 +449,7 @@ fn part_text(p: &Part, v: &View) -> Option<String> {
         Part::F(k) => body(k).map(js_string).unwrap_or_default(),
         Part::B(k) => if body(k).is_some_and(truthy) { "1".into() } else { "0".into() },
         Part::J(k) => body(k).map(js_json).unwrap_or_else(|| "undefined".into()),
+        Part::FskSet(k) => body(k).and_then(fsk_levels).map(|l| js_json(&Value::from(l))).unwrap_or_else(|| "null".into()),
         Part::E(k) => encode_uri_component(&body(k).filter(|x| !x.is_null()).map(js_string).unwrap_or_default()),
         Part::Q(k) => v.query.iter().find(|(n, _)| n == k).map(|(_, x)| x.clone()).unwrap_or_default(),
         Part::D(path) => {
@@ -693,7 +726,7 @@ impl Prepared {
                         body.insert(at, (k.into(), j.clone()));
                     }
                 }
-                Carrier::Headers => {
+                Carrier::Headers | Carrier::HeadersLegacyQuery { .. } => {
                     headers.push(("x-aregoland-signature".into(), signature.into()));
                     headers.push(("x-aregoland-timestamp".into(), stamp.clone()));
                     if let Some(j) = public_jwk.as_ref() {

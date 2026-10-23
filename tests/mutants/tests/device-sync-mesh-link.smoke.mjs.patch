@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync-mesh.ts
++++ b/src/app/lib/device-sync-mesh.ts
+@@ -443,7 +443,7 @@
+     // 3642at: index and count are whole numbers — a piece numbered 0.5 could
+     // finish a frame with garbled text, and a fractional count made
+     // `new Array(n)` throw inside the handler (the core's rule, too).
+-    if (!Number.isInteger(chunk.n) || !Number.isInteger(chunk.i)) return;
++    // mutant 3642at: fractional piece numbers taken
+     if (chunk.n <= 0 || chunk.n > MAX_CHUNKS || chunk.i < 0 || chunk.i >= chunk.n) return;
+     const buf = (link.chunkBuf ??= new Map());
+     const now = Date.now();

@@ -413,8 +413,12 @@ export function flushDeliveryAttempts(): void {
   const list = waitingOrders;
   if (!list) return;
   // The key is gone under this page (account wiped): writing the old orders
-  // back would hand them to the next account.
-  if (readLocal(ORDERS_KEY) === null) { dropWaitingAttempts(); return; }
+  // back would hand them to the next account. 3642at: and a store changed
+  // from outside inside the wait (a pot arrival, a restore, another tab) wins,
+  // as `readOrders` decides (3644) — writing the waiting list would put the
+  // old queue back over the newer one.
+  const stored = readLocal(ORDERS_KEY);
+  if (stored === null || stored !== waitingBase) { dropWaitingAttempts(); return; }
   writeOrders(list);
 }
 

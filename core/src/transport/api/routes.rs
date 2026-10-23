@@ -291,15 +291,17 @@ pub static ROUTES: &[Route] = &[
     r("account-delete", Post, "/account/delete", Signed(cat(&[Id, L("delete-account"), Ts], "device_id", Some("public_key_jwk")))),
     // ── age levels (33785–34063) ───────────────────────────────────────────
     r("fsk-heartbeat", Post, "/fsk/heartbeat", Signed(pipe("fsk-heartbeat", &[F("space_id"), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
-    // The server signs over normalizeFskLevels(fsk_stufen): send the levels sorted and unique.
-    r("space-fsk-set", Post, "/fsk/space-set", Signed(pipe("space-fsk-set", &[F("space_id"), Id, Ts, J("fsk_stufen")], "gruender_id", "gruender_public_key_jwk"))),
+    // The signed string carries normalizeFskLevels(fsk_stufen) — the set, not
+    // the order a caller sent (3642at); the core normalises when it signs.
+    r("space-fsk-set", Post, "/fsk/space-set", Signed(pipe("space-fsk-set", &[F("space_id"), Id, Ts, FskSet("fsk_stufen")], "gruender_id", "gruender_public_key_jwk"))),
     r("fsk-status", Get, "/fsk/status/{}", Signed(Sig {
         canon: Canon::Pipe("fsk-status", &[P(0), Q("gruender_id"), Ts]),
         accepted: &[],
         signer: Signer::Query("gruender_id"),
         stamp: Stamp::Ms,
         window_ms: WINDOW_5M,
-        carrier: Carrier::Query { sig: "sig", ts: "ts", key: Some("pubkey") },
+        // 3642at: headers; the query form is read until the live bundle sends headers.
+        carrier: Carrier::HeadersLegacyQuery { sig: "sig", ts: "ts", key: Some("pubkey") },
         key: KeySource::LiveOrSupplied,
         echo: None,
     })),

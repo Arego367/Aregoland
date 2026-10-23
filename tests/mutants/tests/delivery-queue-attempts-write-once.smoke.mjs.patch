@@ -1,7 +1,7 @@
 --- a/src/app/lib/delivery-queue.ts
 +++ b/src/app/lib/delivery-queue.ts
-@@ -603,6 +603,7 @@
-   all[idx] = next;
+@@ -614,6 +614,7 @@
+   if (!waitingOrders) waitingBase = readLocal(ORDERS_KEY) ?? "";
    waitingOrders = all;
    attemptsToTravel.add(id);
 +  flushDeliveryAttempts(); // mutant 3672: every attempt writes the whole queue

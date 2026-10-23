@@ -82,6 +82,16 @@ store.delete(KEY);
 q.flushDeliveryAttempts();
 ok(!store.has(KEY), "a wiped queue is not written back by a waiting attempt");
 
+// 3642at: the queue changed from outside while an attempt waits (a pot
+// arrival, a restore, another tab): the flush does not put the old queue back.
+store.set(KEY, JSON.stringify(list.slice(0, 2)));
+q.noteAttempt(T[0], "r0");
+const newer = JSON.stringify([list[0]]);
+store.set(KEY, newer);
+writes.clear();
+q.flushDeliveryAttempts();
+ok(store.get(KEY) === newer && !(writes.get(KEY) > 0), "a queue changed under the waiting attempt is not overwritten by it");
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all green");
 process.exit(0);

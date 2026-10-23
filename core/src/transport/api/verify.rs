@@ -170,6 +170,12 @@ pub fn check_signature(sig: &Sig, p: &Parsed, server: &ServerState) -> Result<St
             let q = |k: &str| p.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
             (q(sf), q(ts), key.and_then(|k| jwk_of(q(k).map(Value::String).as_ref())))
         }
+        Carrier::HeadersLegacyQuery { sig: sf, ts, key } => {
+            let q = |k: &str| p.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+            let h = |n: &str| p.header(n).filter(|s| !s.is_empty() && s.len() <= 4096).map(String::from);
+            let jwk = h("x-aregoland-pubkey").or_else(|| key.and_then(q));
+            (h("x-aregoland-signature").or_else(|| q(sf)), h("x-aregoland-timestamp").or_else(|| q(ts)), jwk_of(jwk.map(Value::String).as_ref()))
+        }
     };
     let unstamped = matches!(sig.stamp, super::Stamp::None);
     let stamp = if unstamped { Some(String::new()) } else { stamp };

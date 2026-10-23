@@ -120,7 +120,7 @@ fn a_swapped_signed_field_is_refused_on_every_route() {
         let (call, req, server) = good(r, &w);
         for p in parts(&sig.canon) {
             let bad = match p {
-                Part::F(k) | Part::E(k) | Part::J(k) if call.body.iter().any(|(n, _)| n == k) => set_body(&req, k, Value::String("swapped".into())),
+                Part::F(k) | Part::E(k) | Part::J(k) | Part::FskSet(k) if call.body.iter().any(|(n, _)| n == k) => set_body(&req, k, Value::String("swapped".into())),
                 Part::Q(k) => {
                     let (path, q) = req.path.split_once('?').unwrap();
                     let q = q.split('&').map(|kv| if kv.starts_with(&format!("{k}=")) { format!("{k}=swapped") } else { kv.into() }).collect::<Vec<_>>().join("&");
@@ -228,4 +228,31 @@ fn forged_signatures_are_refused_on_every_route() {
             assert_eq!(verify::verify(r, &bad, &server), Err(verify::SIGNER_MISMATCH), "{} echo", r.name);
         }
     }
+}
+
+/// 3642at: /fsk/status writes its proof in headers; the legacy query form is
+/// still read while live bundles from before send it, header first — a wrong
+/// header is not rescued by a right query, and a proof split across both is
+/// read as the header part plus the query part only where the header is absent.
+#[test]
+fn fsk_status_headers_and_the_legacy_query() {
+    let r = ROUTES.iter().find(|r| r.name == "fsk-status").unwrap();
+    let w = who(1);
+    let (_call, req, server) = good(r, &w);
+    assert!(req.headers.iter().any(|(n, _)| n == "x-aregoland-signature"), "the core writes headers");
+    assert!(!req.path.contains("sig="), "no proof in the address");
+    // The same proof moved into the query (an old bundle) still verifies.
+    let h = |n: &str| req.headers.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone()).unwrap();
+    let enc = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+    let legacy_path = format!("{}&sig={}&ts={}&pubkey={}", req.path, enc(&h("x-aregoland-signature")), enc(&h("x-aregoland-timestamp")), enc(&h("x-aregoland-pubkey")));
+    let legacy = HttpRequest { path: legacy_path.clone(), headers: vec![], ..req.clone() };
+    assert!(verify::verify(r, &legacy, &server).is_ok(), "the legacy query form is still read");
+    // A wrong header with the right proof in the query: the header counts.
+    let mut wrong = HttpRequest { path: legacy_path, ..req.clone() };
+    for (n, v) in wrong.headers.iter_mut() {
+        if n == "x-aregoland-signature" {
+            *v = v.chars().rev().collect();
+        }
+    }
+    assert!(verify::verify(r, &wrong, &server).is_err(), "a wrong header is rescued by the query");
 }

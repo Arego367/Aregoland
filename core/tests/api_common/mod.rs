@@ -43,6 +43,7 @@ fn fill_parts(call: &mut Call, parts: &[Part]) {
                 }
             }
             Part::J(k) => put(call, k, json!([0, 12])),
+            Part::FskSet(k) => put(call, k, json!([12, 16, 18])),
             Part::IsTrue(k, _, _) | Part::OptTrue(k, _) => put(call, k, json!(true)),
             Part::IsStr(k, want, _, _) => put(call, k, json!(want)),
             Part::Int(k) => put(call, k, json!(1500)),

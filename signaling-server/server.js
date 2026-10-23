@@ -33952,6 +33952,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         }));
         return;
       }
+      // 3642at: signed is the SET (`normalizeFskLevels`: the known levels in
+      // their order, each once), not the array as sent — a caller signs the
+      // normalised set and may send the levels in any order or repeated. The
+      // app normalises before it signs since 1140; the native core does the same.
       const canonical = `space-fsk-set|${space_id}|${gruender_id}|${timestamp}|${JSON.stringify(menge)}`;
       if (!(await verifyIdentityOwnership(gruender_id, signature, canonical, gruender_public_key_jwk ?? null))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -34070,8 +34074,18 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try { spaceId = decodePathSegment(fskStatusMatch[1]); } catch { spaceId = fskStatusMatch[1]; }
     const fskStatusQs = new URLSearchParams(fskStatusMatch[2] || '');
     const fskStatusGruenderId = fskStatusQs.get('gruender_id') ?? '';
-    const fskStatusSig = fskStatusQs.get('sig');
-    const fskStatusTs = fskStatusQs.get('ts');
+    // 3642at: the proof travels in headers (`proofField`, as 2955cq moved the
+    // other signed GETs) — a signature in the address lands in every access
+    // log. LEGACY: the query form still serves live bundles from before
+    // 3642at and is counted (`query-proof /fsk accepted`); it goes once the
+    // live app sends headers (3642 follow-up step, same rule as 2955br).
+    const fskStatusLegacy = (name) => {
+      const v = fskStatusQs.get(name);
+      if (v && name === 'sig') noteLegacyForm('query-proof /fsk', 'accepted');
+      return v;
+    };
+    const fskStatusSig = proofField(req, 'signature') ?? fskStatusLegacy('sig');
+    const fskStatusTs = proofField(req, 'timestamp') ?? fskStatusLegacy('ts');
     const fskStatusTsNum = fskStatusTs != null ? Number(fskStatusTs) : NaN;
     // Eine fehlende Kennung ist derselbe Fall wie eine fehlende Unterschrift:
     // ohne beides gibt es nichts zu prüfen. Ein eigener Code dafür wäre die
@@ -34087,7 +34101,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       return;
     }
     let fskStatusJwk = null;
-    const fskStatusPubkeyRaw = fskStatusQs.get('pubkey');
+    const fskStatusPubkeyRaw = proofField(req, 'pubkey') ?? fskStatusQs.get('pubkey');
     if (fskStatusPubkeyRaw) { try { fskStatusJwk = JSON.parse(fskStatusPubkeyRaw); } catch { fskStatusJwk = null; } }
     const fskStatusCanonical = `fsk-status|${spaceId}|${fskStatusGruenderId}|${fskStatusTs}`;
     if (!(await verifyIdentityOwnership(fskStatusGruenderId, fskStatusSig, fskStatusCanonical, fskStatusJwk))) {

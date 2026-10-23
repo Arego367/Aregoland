@@ -16764,16 +16764,9 @@
           "intro": null,
           "ledger": null,
           "op": "flush",
-          "queue": "[{\"id\":\"AL-PEER-0002|m1\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\",\"order\":{\"msgId\":\"m1\",\"text\":\"hallo m1\"},\"queuedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800000,\"attemptsBy\":{\"AL-ME-0001\":1}},{\"id\":\"AL-PEER-0002|m2\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m2\",\"order\":{\"msgId\":\"m2\",\"text\":\"hallo m2\"},\"queuedAt\":\"2026-10-21T12:00:00.001Z\",\"updatedAt\":\"2026-10-21T12:00:00.005Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800001,\"attemptsBy\":{\"AL-ME-0001\":1}},{\"id\":\"AL-PEER-0002|m3\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m3\",\"order\":{\"msgId\":\"m3\",\"text\":\"hallo m3\"},\"queuedAt\":\"2026-10-21T12:00:00.004Z\",\"updatedAt\":\"2026-10-21T12:00:00.004Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800004,\"attemptsBy\":{}}]",
+          "queue": "[]",
           "result": null,
-          "sync": [
-            [
-              "upsert",
-              "delivery_order",
-              "AL-PEER-0002|m2",
-              "{\"id\":\"AL-PEER-0002|m2\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m2\",\"order\":{\"msgId\":\"m2\",\"text\":\"hallo m2\"},\"queuedAt\":\"2026-10-21T12:00:00.001Z\",\"updatedAt\":\"2026-10-21T12:00:00.005Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800001,\"attemptsBy\":{\"AL-ME-0001\":1}}"
-            ]
-          ]
+          "sync": []
         },
         {
           "args": "{\"op\":\"enqueue\",\"now\":1792584000008,\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m4\",\"order\":{\"msgId\":\"m4\",\"text\":\"hallo m4\"},\"tried\":0}",
@@ -16781,7 +16774,7 @@
           "intro": null,
           "ledger": null,
           "op": "enqueue",
-          "queue": "[{\"id\":\"AL-PEER-0002|m1\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\",\"order\":{\"msgId\":\"m1\",\"text\":\"hallo m1\"},\"queuedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800000,\"attemptsBy\":{\"AL-ME-0001\":1}},{\"id\":\"AL-PEER-0002|m2\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m2\",\"order\":{\"msgId\":\"m2\",\"text\":\"hallo m2\"},\"queuedAt\":\"2026-10-21T12:00:00.001Z\",\"updatedAt\":\"2026-10-21T12:00:00.005Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800001,\"attemptsBy\":{\"AL-ME-0001\":1}},{\"id\":\"AL-PEER-0002|m3\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m3\",\"order\":{\"msgId\":\"m3\",\"text\":\"hallo m3\"},\"queuedAt\":\"2026-10-21T12:00:00.004Z\",\"updatedAt\":\"2026-10-21T12:00:00.004Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800004,\"attemptsBy\":{}},{\"id\":\"AL-PEER-0002|m4\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m4\",\"order\":{\"msgId\":\"m4\",\"text\":\"hallo m4\"},\"queuedAt\":\"2026-10-21T12:00:00.008Z\",\"updatedAt\":\"2026-10-21T12:00:00.008Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800008,\"attemptsBy\":{}}]",
+          "queue": "[{\"id\":\"AL-PEER-0002|m4\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m4\",\"order\":{\"msgId\":\"m4\",\"text\":\"hallo m4\"},\"queuedAt\":\"2026-10-21T12:00:00.008Z\",\"updatedAt\":\"2026-10-21T12:00:00.008Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800008,\"attemptsBy\":{}}]",
           "result": true,
           "sync": [
             [
@@ -16798,7 +16791,7 @@
           "intro": null,
           "ledger": null,
           "op": "attempt",
-          "queue": "[{\"id\":\"AL-PEER-0002|m1\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\",\"order\":{\"msgId\":\"m1\",\"text\":\"hallo m1\"},\"queuedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800000,\"attemptsBy\":{\"AL-ME-0001\":1}},{\"id\":\"AL-PEER-0002|m2\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m2\",\"order\":{\"msgId\":\"m2\",\"text\":\"hallo m2\"},\"queuedAt\":\"2026-10-21T12:00:00.001Z\",\"updatedAt\":\"2026-10-21T12:00:00.005Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800001,\"attemptsBy\":{\"AL-ME-0001\":1}},{\"id\":\"AL-PEER-0002|m3\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m3\",\"order\":{\"msgId\":\"m3\",\"text\":\"hallo m3\"},\"queuedAt\":\"2026-10-21T12:00:00.004Z\",\"updatedAt\":\"2026-10-21T12:00:00.004Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800004,\"attemptsBy\":{}},{\"id\":\"AL-PEER-0002|m4\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m4\",\"order\":{\"msgId\":\"m4\",\"text\":\"hallo m4\"},\"queuedAt\":\"2026-10-21T12:00:00.008Z\",\"updatedAt\":\"2026-10-21T12:00:00.008Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800008,\"attemptsBy\":{}}]",
+          "queue": "[{\"id\":\"AL-PEER-0002|m4\",\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m4\",\"order\":{\"msgId\":\"m4\",\"text\":\"hallo m4\"},\"queuedAt\":\"2026-10-21T12:00:00.008Z\",\"updatedAt\":\"2026-10-21T12:00:00.008Z\",\"createdBy\":\"AL-ME-0001\",\"triesUntil\":1793188800008,\"attemptsBy\":{}}]",
           "result": 1,
           "sync": []
         },

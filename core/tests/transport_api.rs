@@ -60,15 +60,18 @@ fn the_catalogue_holds_together() {
             if matches!(sig.canon, Canon::PushV2(..)) {
                 assert_eq!(sig.stamp, api::Stamp::Iso, "{}", r.name);
             }
-            if matches!(sig.carrier, Carrier::Headers | Carrier::Query { .. }) {
+            if matches!(sig.carrier, Carrier::Headers | Carrier::Query { .. } | Carrier::HeadersLegacyQuery { .. }) {
                 assert_eq!(r.method, Method::Get, "{}: proof outside the body on a non-GET", r.name);
             }
         }
     }
     eprintln!("signer id not in the signed string: {unnamed:?}");
-    // The 2955br rule: the query carries a proof on exactly one route (finding).
+    // The 2955br rule: no route writes its proof into the query (3642at moved
+    // the last one, /fsk/status, which still READS the old form as legacy).
     let q: Vec<_> = ROUTES.iter().filter(|r| matches!(r.auth.sig().map(|s| s.carrier), Some(Carrier::Query { .. }))).map(|r| r.name).collect();
-    assert_eq!(q, ["fsk-status"]);
+    assert!(q.is_empty(), "query proofs written: {q:?}");
+    let legacy: Vec<_> = ROUTES.iter().filter(|r| matches!(r.auth.sig().map(|s| s.carrier), Some(Carrier::HeadersLegacyQuery { .. }))).map(|r| r.name).collect();
+    assert_eq!(legacy, ["fsk-status"]);
 }
 
 #[test]
@@ -332,4 +335,29 @@ fn auth_kinds_of_known_routes() {
     assert!(matches!(auth("space-node-announce"), Auth::NodeKey(_)));
     assert!(matches!(auth("push-register"), Auth::Signed(_)));
     let _ = ServerState::default();
+}
+
+/// 3642at: `space-fsk-set` signs the SET of levels, so the core's signature
+/// holds whatever order and repeats the levels are sent in (both orders).
+#[test]
+fn space_fsk_set_signs_the_set_not_the_order() {
+    use aregoland_core::transport::api::{fsk_levels, routes::ROUTES};
+    use serde_json::json;
+    assert_eq!(fsk_levels(&json!([16, 12, 18, 12])), Some(vec![12, 16, 18]));
+    assert_eq!(fsk_levels(&json!([18, 16, 12])), Some(vec![12, 16, 18]));
+    assert_eq!(fsk_levels(&json!(12)), Some(vec![12, 16, 18]));
+    assert_eq!(fsk_levels(&json!([7])), None);
+    assert_eq!(fsk_levels(&json!("12")), None);
+    let r = ROUTES.iter().find(|r| r.name == "space-fsk-set").unwrap();
+    let mut texts = Vec::new();
+    for sent in [json!([16, 12, 18, 12]), json!([12, 16, 18]), json!([18, 16, 12])] {
+        let mut call = api_common::sample(r, &api_common::who(2), true);
+        match call.body.iter_mut().find(|(k, _)| k == "fsk_stufen") {
+            Some((_, v)) => *v = sent,
+            None => call.body.push(("fsk_stufen".into(), sent)),
+        }
+        texts.push(aregoland_core::transport::api::prepare(&call, api_common::NOW).unwrap().canonical.unwrap());
+    }
+    assert!(texts.windows(2).all(|w| w[0] == w[1]), "the signed string depends on the order: {texts:?}");
+    assert!(texts[0].ends_with("|[12,16,18]"), "{}", texts[0]);
 }
