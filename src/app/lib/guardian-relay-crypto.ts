@@ -174,20 +174,34 @@ export function guardianRecipients(): Recipient[] {
 }
 
 /**
+ * What {@link sealForRecipients} made: the envelopes in recipient order, and
+ * the guardian devices it could NOT seal for (unusable key, ECDH refused).
+ * 3642af: a failed device is named, never skipped silently — the caller sends
+ * nothing while `failed` is not empty (half a set never goes out, see the
+ * outbox) and records whom it could not reach, so the child's place can show
+ * it instead of waiting for ever.
+ */
+export interface SealOutcome {
+  sealed: string[];
+  failed: string[];
+}
+
+/**
  * Seals the bridge payload for a GIVEN recipient set (drawn from
- * {@link guardianRecipients}) and returns the envelopes as a Base64 list —
- * empty when no recipient key is known (then nothing goes out; never plaintext
- * as a fallback). The outbox (`guardian-relay-outbox.ts`) uses it to serve
- * only the devices that are reachable right now and not yet served, instead of
- * sealing everything again on every occasion.
+ * {@link guardianRecipients}) as Base64 envelopes — none when no recipient key
+ * is known (then nothing goes out; never plaintext as a fallback). The outbox
+ * (`guardian-relay-outbox.ts`) uses it to serve only the devices that are
+ * reachable right now and not yet served, instead of sealing everything again
+ * on every occasion.
  */
 export async function sealForRecipients(
   recipients: Recipient[],
   payload: unknown,
-): Promise<string[]> {
-  if (!recipients.length) return [];
+): Promise<SealOutcome> {
+  if (!recipients.length) return { sealed: [], failed: [] };
   const padded = padPlaintext(JSON.stringify(payload));
   const sealed: string[] = [];
+  const failed: string[] = [];
   for (const recipient of recipients) {
     try {
       const blob = await encryptForRecipient(
@@ -197,10 +211,10 @@ export async function sealForRecipients(
       );
       sealed.push(bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
     } catch {
-      /* Dieses Gerät bekommt keinen Umschlag — die übrigen trotzdem */
+      failed.push(recipient.deviceId);
     }
   }
-  return sealed;
+  return { sealed, failed };
 }
 
 /**

@@ -46,7 +46,7 @@ export async function build() {
   try {
     const setting = await encryptGuardianSettingPayload(CHILD.deviceId, CHILD.publicJwk, SETTING);
     const settingEphemeral = env.generated.filter((g) => g.algorithm === 'ECDH').at(-1)?.privateJwk ?? null;
-    const relay = await sealForRecipients(
+    const { sealed: relay } = await sealForRecipients(
       [{ deviceId: GUARDIAN_A.deviceId, jwk: GUARDIAN_A.publicJwk }, { deviceId: GUARDIAN_B.deviceId, jwk: GUARDIAN_B.publicJwk }],
       RELAY,
     );

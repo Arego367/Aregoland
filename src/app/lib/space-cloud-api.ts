@@ -108,6 +108,8 @@ export interface SpaceCloudFile {
    *  (SFv1, `space-cloud-folder-key.ts`). `null` = nicht über einen
    *  Ordner-Schlüssel verschlüsselt (dann zählt `mls_epoch`, sonst Klartext). */
   folder_key_id?: string | null;
+  /** 3642af: SHA-256 hex of the plain content (signed in the index record); null = from before. */
+  content_hash?: string | null;
   /** 1226b: ISO-Datum „darf ab dann gelöscht werden" — optional. */
   deletable_after?: string | null;
   /** 1226b: Wenn gesetzt, ist dieser Eintrag eine Cross-Owner-Audit-Spur:
@@ -221,6 +223,7 @@ function indexToSpaceFile(r: SpaceIndexFileRecord, tags: string[]): SpaceCloudFi
     content_at: r.contentAt ?? null,
     mls_epoch: r.mlsEpoch,
     folder_key_id: r.folderKeyId,
+    content_hash: r.contentHash ?? null,
     deletable_after: r.deletableAfter,
     recipient_device_id: r.recipientDeviceId,
     recipient_user_file_id: r.recipientUserFileId,
@@ -277,6 +280,7 @@ function spaceFileToIndex(f: SpaceCloudFile): SpaceIndexFileRecord {
     createdAt: f.created_at,
     mlsEpoch: f.mls_epoch ?? null,
     folderKeyId: f.folder_key_id ?? null,
+    ...(f.content_hash ? { contentHash: f.content_hash } : {}),
     deletableAfter: f.deletable_after ?? null,
     recipientDeviceId: f.recipient_device_id ?? null,
     recipientUserFileId: f.recipient_user_file_id ?? null,
@@ -313,6 +317,21 @@ function patchSpaceFileIndex(fileId: string, patch: Partial<SpaceIndexFileRecord
   const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!existing) return;
   saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...existing, ...patch }));
+}
+
+/**
+ * 3642af: Binds a body from before `contentHash` to its record — the first
+ * device with write rights that opened it records the plaintext hash, signed
+ * with the record, so from then on no other body opens under it. Only when the
+ * record still has none and still points at the body that was read (a newer
+ * version in between keeps its own). Returns whether it wrote.
+ */
+export function recordSpaceFileContentHash(fileId: string, storageKey: string, contentHash: string): boolean {
+  const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (!existing || existing.contentHash || existing.storageKey !== storageKey) return false;
+  if (!/^[0-9a-f]{64}$/.test(contentHash)) return false;
+  saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...existing, contentHash }));
+  return true;
 }
 
 export async function listSpaceFolders(actor: string, spaceId: string, parentFolderId: string | null): Promise<SpaceCloudFolder[]> {
@@ -629,6 +648,8 @@ export async function commitSpaceFile(
     mls_epoch?: number | null;
     /** 418g: Ordner-Schlüssel-Generation, falls der Inhalt damit verschlüsselt ist. */
     folder_key_id?: string | null;
+    /** 3642af: SHA-256 hex of the plain content (`spaceContentHash`). */
+    content_hash: string;
     /** 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback). */
     storage_provider?: string;
     /** 1226b: optionales Lösch-Kennzeichen — ISO-Datum oder leer. */
@@ -657,6 +678,7 @@ export async function commitSpaceFile(
       created_at: new Date().toISOString(),
       mls_epoch: args.mls_epoch ?? null,
       folder_key_id: args.folder_key_id ?? null,
+      content_hash: args.content_hash,
       deletable_after: args.deletable_after ?? null,
       recipient_device_id: null,
       recipient_user_file_id: null,
@@ -1524,6 +1546,8 @@ export async function commitSpaceFileVersion(
     mls_epoch?: number | null;
     /** 418g: Ordner-Schlüssel-Generation der neuen Version, falls so verschlüsselt. */
     folder_key_id?: string | null;
+    /** 3642af: SHA-256 hex of the new version's plain content. */
+    content_hash: string;
   },
 ): Promise<SpaceCloudFile> {
   const storageProvider = args.storage_provider ?? '';
@@ -1544,6 +1568,7 @@ export async function commitSpaceFileVersion(
         sizeBytes: prev.sizeBytes,
         mlsEpoch: prev.mlsEpoch,
         folderKeyId: prev.folderKeyId,
+        ...(prev.contentHash ? { contentHash: prev.contentHash } : {}),
         createdByDeviceId: prev.createdByDeviceId,
         // 3005c: the file's creation proof backs the creator this version names.
         ...(prev.createProof ? { createProof: prev.createProof } : {}),
@@ -1560,6 +1585,7 @@ export async function commitSpaceFileVersion(
       contentAt: new Date().toISOString(),
       mlsEpoch: args.mls_epoch ?? null,
       folderKeyId: args.folder_key_id ?? null,
+      contentHash: args.content_hash,
     });
     const updated = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
     if (!updated) throw new Error('file_not_found');
@@ -1600,6 +1626,7 @@ export async function restoreSpaceFileVersion(
         sizeBytes: fileRecDirect.sizeBytes,
         mlsEpoch: fileRecDirect.mlsEpoch,
         folderKeyId: fileRecDirect.folderKeyId,
+        ...(fileRecDirect.contentHash ? { contentHash: fileRecDirect.contentHash } : {}),
         createdByDeviceId: fileRecDirect.createdByDeviceId,
         ...(fileRecDirect.createProof ? { createProof: fileRecDirect.createProof } : {}),
         createdAt: fileRecDirect.contentAt || fileRecDirect.createdAt,
@@ -1613,6 +1640,9 @@ export async function restoreSpaceFileVersion(
         contentAt: versionRec.createdAt,
         mlsEpoch: versionRec.mlsEpoch,
         folderKeyId: versionRec.folderKeyId,
+        // A version from before 3642af has none: the restored body is then
+        // bound again on its next read, like any old body.
+        contentHash: versionRec.contentHash ?? null,
       });
       await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     }

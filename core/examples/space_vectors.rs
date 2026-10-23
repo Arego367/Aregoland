@@ -56,6 +56,10 @@ fn main() {
             "plaintext": hex(&plain),
             "blob": hex(&space::seal_file_v2(&fk, SPACE_ID, &file, &plain).unwrap()),
         },
+        "contentHash": {
+            "hash": space::content_hash(&plain),
+            "otherHash": space::content_hash(&(0..300u32).map(|i| ((i * 31 + 31) % 251) as u8).collect::<Vec<_>>()),
+        },
         "fn2": {
             "note": "The folder key above as the house's name key (folder id __space-names__).",
             "spaceId": SPACE_ID, "kind": "file-name", "folderId": FOLDER_ID, "recordId": FILE_ID,

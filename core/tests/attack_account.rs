@@ -83,13 +83,23 @@ fn attack_webauthn_hull() {
         let mut b = der.clone();
         b[i] ^= 0x01;
         let verifies = account::verify_any_identity_signature(&key, &account::encode_wa1(&b, &auth, &cdj), data);
-        // The app's DER reader skips the SEQUENCE length (byte 1): another
-        // spelling of the SAME signature, as the web reads it — not a forgery.
-        assert_eq!(verifies, i == 1, "DER byte {i}");
+        // Strict DER (3642ag): no other spelling of the signature reads,
+        // the sequence length (byte 1) included.
+        assert!(!verifies, "DER byte {i}");
     }
     let mut longer = der.clone();
     longer.push(0);
-    assert!(account::verify_any_identity_signature(&key, &account::encode_wa1(&longer, &auth, &cdj), data), "bytes after s are ignored, as the app does");
+    assert!(!account::verify_any_identity_signature(&key, &account::encode_wa1(&longer, &auth, &cdj), data), "bytes after s are refused");
+    // The same, with the sequence length grown to cover it: only the byte
+    // after `s` is wrong.
+    longer[1] += 1;
+    assert!(!account::verify_any_identity_signature(&key, &account::encode_wa1(&longer, &auth, &cdj), data), "a byte after s inside the sequence is refused");
+    let mut padded = der.clone();
+    // r with a needless leading zero: the same number, not minimal → refused.
+    padded.splice(4..4, [0u8]);
+    padded[3] += 1;
+    padded[1] += 1;
+    assert!(!account::verify_any_identity_signature(&key, &account::encode_wa1(&padded, &auth, &cdj), data), "a non-minimal integer is refused");
     for i in 0..auth.len() {
         let mut b = auth.clone();
         b[i] ^= 0x01;

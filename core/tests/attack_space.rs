@@ -194,3 +194,31 @@ fn garbage_never_opens_and_never_panics() {
         let _ = space::name_key_id(&lossy);
     }
 }
+
+/// 3642af attack: the storage provider swaps bodies. Two records under one
+/// folder key: an old unbound SFv1 body moved onto the other record, and an
+/// older version of the same record served as its current body. Under the
+/// signed content hash neither opens; the record's own body does.
+#[test]
+fn content_hash_refuses_a_moved_body_and_an_old_version() {
+    let fk = FolderKey::generate().unwrap();
+    let a_plain = plain();
+    let b_plain: Vec<u8> = (100..200u8).collect();
+    let a_old = space::seal_file_v1(&fk, &a_plain, b"").unwrap();
+    let b_old = space::seal_file_v1(&fk, &b_plain, b"").unwrap();
+    let a_hash = space::content_hash(&a_plain);
+    let b = Binding { kind: Kind::File, folder_id: "folder-1", record_id: "file-2" };
+    // B's record names B's content: A's body moved there must not open.
+    assert!(space::open_file_checked(&fk, SPACE, &b, &a_old, Some(&space::content_hash(&b_plain))).is_err(), "a moved SFv1 body opens under the other record");
+    assert_eq!(&*space::open_file_checked(&fk, SPACE, &b, &b_old, Some(&space::content_hash(&b_plain))).unwrap(), &b_plain[..]);
+    // A new version of A (bound SFv2): the old SFv1 body served as current is refused.
+    let a_new_plain: Vec<u8> = (0..120u8).rev().collect();
+    let a_new = space::seal_file_v2(&fk, SPACE, &bind(), &a_new_plain).unwrap();
+    let a_new_hash = space::content_hash(&a_new_plain);
+    assert!(space::open_file_checked(&fk, SPACE, &bind(), &a_old, Some(&a_new_hash)).is_err(), "an old version opens as the current body");
+    assert_eq!(&*space::open_file_checked(&fk, SPACE, &bind(), &a_new, Some(&a_new_hash)).unwrap(), &a_new_plain[..]);
+    assert_eq!(&*space::open_file_checked(&fk, SPACE, &bind(), &a_old, Some(&a_hash)).unwrap(), &a_plain[..]);
+    // A hash in another spelling is not this hash.
+    assert!(space::open_file_checked(&fk, SPACE, &bind(), &a_old, Some(&a_hash.to_uppercase())).is_err());
+    assert!(space::open_file_checked(&fk, SPACE, &bind(), &a_old, Some("")).is_err());
+}

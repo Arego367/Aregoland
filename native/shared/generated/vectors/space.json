@@ -1,4 +1,9 @@
 {
+  "contentHash": {
+    "hash": "4a7eaf797bbf5fef820b4494899088f2afd7965e7149bfce24f28157f60b4966",
+    "note": "SHA-256 (lowercase hex) of the plain content, signed in the house file record (3642af). A body opens only if its plain content hashes to it, whatever its form — the old SFv1 body above (no AAD) included; otherHash is the hash of other content, under which it must be refused.",
+    "otherHash": "cf896ae9c472195bc28f53db3ca479abd50e5425cb43c5c8a4380bbdabe50f04"
+  },
   "fn1": {
     "note": "enc:fn1:<keyId>: + base64(iv(12) | AES-GCM(folder key, utf8(name)))",
     "plaintext": "Fotos Sommerfest",

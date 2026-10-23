@@ -283,46 +283,55 @@ fn webauthn_rp_checks_pass(auth_data: &[u8], client_data: &Value) -> bool {
     auth_data[32] & 0x01 != 0 && ct_eq(&auth_data[..32], &crypto::sha256(&[host.as_bytes()]))
 }
 
-/// TS `derToRawSignatureP256`, quirks included: a long-form length byte
-/// moves the start, a slice past the end is cut short (JavaScript `slice`),
-/// one leading zero of a 33-byte integer goes, bytes after `s` are ignored.
+/// The DER signature of a `WA1:` hull → WebCrypto's `r ‖ s`, STRICT DER
+/// (3642ag, finding 3642ae item 7): `SEQUENCE { INTEGER r, INTEGER s }` with a
+/// short-form sequence length that is exactly the rest, each integer minimal
+/// (one leading zero only before a high bit, never negative, never zero) and at
+/// most 32 bytes of value, nothing after `s`. The web's
+/// `derToRawSignatureP256` is looser — it skips the sequence length, cuts an
+/// overlong length short and ignores trailing bytes — so another spelling of
+/// the same valid signature opened there; the core refuses those spellings, and
+/// the web adapter follows when the account module moves onto the core.
 pub fn der_to_raw_p256(der: &[u8]) -> Option<[u8; 64]> {
-    let at = |i: usize| der.get(i).copied();
-    let slice = |start: usize, len: usize| &der[start.min(der.len())..start.saturating_add(len).min(der.len())];
-    if at(0)? != 0x30 {
+    if der.len() < 2 || der[0] != 0x30 || der[1] & 0x80 != 0 || usize::from(der[1]) != der.len() - 2 {
         return None;
     }
-    let mut offset = 2usize;
-    if let Some(b) = at(1) {
-        if b & 0x80 != 0 {
-            offset = 2 + usize::from(b & 0x7f);
-        }
-    }
-    if at(offset)? != 0x02 {
-        return None;
-    }
-    let r_len = usize::from(at(offset + 1)?);
-    let r_start = offset + 2;
-    let mut r = slice(r_start, r_len);
-    if r.first() == Some(&0) && r.len() > 32 {
-        r = &r[r.len() - 32..];
-    }
-    offset = r_start + r_len;
-    if at(offset)? != 0x02 {
-        return None;
-    }
-    let s_len = usize::from(at(offset + 1)?);
-    let mut s = slice(offset + 2, s_len);
-    if s.first() == Some(&0) && s.len() > 32 {
-        s = &s[s.len() - 32..];
-    }
-    if r.len() > 32 || s.len() > 32 {
+    let (r, rest) = der_integer(&der[2..])?;
+    let (s, rest) = der_integer(rest)?;
+    if !rest.is_empty() {
         return None;
     }
     let mut out = [0u8; 64];
     out[32 - r.len()..32].copy_from_slice(r);
     out[64 - s.len()..].copy_from_slice(s);
     Some(out)
+}
+
+/// One minimal, positive, non-zero DER INTEGER of at most 32 value bytes;
+/// gives its value without the sign byte and what follows it.
+fn der_integer(b: &[u8]) -> Option<(&[u8], &[u8])> {
+    if b.len() < 2 || b[0] != 0x02 || b[1] & 0x80 != 0 {
+        return None;
+    }
+    let len = usize::from(b[1]);
+    let body = b.get(2..2 + len)?;
+    let first = *body.first()?;
+    if first & 0x80 != 0 {
+        return None; // negative
+    }
+    let value = if first == 0 {
+        // A leading zero only where the next byte has its high bit set.
+        match body.get(1) {
+            Some(next) if next & 0x80 != 0 => &body[1..],
+            _ => return None,
+        }
+    } else {
+        body
+    };
+    if value.len() > 32 {
+        return None;
+    }
+    Some((value, &b[2 + len..]))
 }
 
 // ── account key: certificate, binding, derivation ───────────────────────────

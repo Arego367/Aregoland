@@ -71,7 +71,7 @@ import {
   listSpaceTrashFiles, restoreSpaceFile, purgeSpaceFile, emptySpaceTrash,
   getSpaceFileVersions, getSpaceFileVersionUploadUrl, commitSpaceFileVersion,
   restoreSpaceFileVersion, deleteSpaceFileVersion, setSpaceFileRetention,
-  setSpaceFileTags,
+  setSpaceFileTags, recordSpaceFileContentHash,
   type SpaceCloudFolder, type SpaceCloudFile,
   type SpaceCloudFileDeleteRequest,
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
@@ -87,6 +87,7 @@ import {
   plaintextSizeFromEncrypted,
   resolveUploadEncryption as resolveUploadEncryptionForSpace,
   decryptSpaceFileBlob,
+  spaceContentHash,
   type UploadEncryption,
 } from '@/app/lib/space-cloud-crypto';
 import {
@@ -756,6 +757,8 @@ export default function SpaceCloudTab({
         storage_key: result.storage_key,
         mls_epoch: enc.mlsEpoch,
         folder_key_id: enc.folderKeyId,
+        // 3642af: binds this body to the signed record.
+        content_hash: await spaceContentHash(plaintext),
         storage_provider: result.provider,
       });
       // ── Cross-Owner-Kopie P2P an das Mitglied (Option A, 548l) ───────
@@ -922,6 +925,7 @@ export default function SpaceCloudTab({
         storage_provider: result.provider,
         mls_epoch: epoch,
         folder_key_id: folderKeyId,
+        content_hash: await spaceContentHash(plaintext),
       });
       setVersionsTarget(updated);
       await refreshSpaceVersions();
@@ -1050,16 +1054,24 @@ export default function SpaceCloudTab({
     // 418g: Welcher Entschlüsselungs-Pfad gilt, entscheidet `space-cloud-crypto.ts`
     // an den Markern der Datei-Zeile (1257ae: die Entscheidung war hier für
     // keinen Test erreichbar). Hier bleibt nur der TRANSPORT darüber.
-    return decryptSpaceFileBlob({
+    const plain = await decryptSpaceFileBlob({
       spaceId,
       folderId: file.folder_id,
       fileId: file.id,
       folderKeyId: file.folder_key_id ?? null,
       mlsEpoch: file.mls_epoch ?? null,
+      contentHash: file.content_hash ?? null,
       mimeType: file.mime_type,
       raw,
     });
-  }, [spaceId, signingKey]);
+    // 3642af: a body from before the content hash is bound to its record on
+    // this first read — by a device that may write here, so the other members
+    // take the signed record.
+    if (!file.content_hash && canWrite) {
+      recordSpaceFileContentHash(file.id, file.storage_key, await spaceContentHash(await plain.arrayBuffer()));
+    }
+    return plain;
+  }, [spaceId, signingKey, canWrite]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);

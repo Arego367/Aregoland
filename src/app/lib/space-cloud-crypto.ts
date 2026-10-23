@@ -528,10 +528,39 @@ export async function decryptSpaceFileBlob(args: {
   fileId: string;
   folderKeyId: string | null;
   mlsEpoch: number | null;
+  /**
+   * 3642af: the record's signed plaintext hash. Set → the opened content must
+   * hash to it, whatever form the body has. That is what binds an old unbound
+   * body (SFv1 / SCv1, no AAD) and a pre-418g plaintext body to their record,
+   * and it refuses an older version served as the current one. null = a record
+   * from before 3642af; the caller records the hash on first read
+   * (`recordSpaceFileContentHash`).
+   */
+  contentHash: string | null;
   mimeType: string;
   raw: Blob;
 }): Promise<Blob> {
-  const typ = args.mimeType || 'application/octet-stream';
+  const plain = await openSpaceFileBody(args);
+  if (args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
+    throw new Error('space_cloud_crypto_content_not_this_file');
+  }
+  return new Blob([plain], { type: args.mimeType || 'application/octet-stream' });
+}
+
+/** 3642af: SHA-256 (lowercase hex) of a house cloud file's plain content. */
+export async function spaceContentHash(plain: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', plain));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function openSpaceFileBody(args: {
+  spaceId: string;
+  folderId: string;
+  fileId: string;
+  folderKeyId: string | null;
+  mlsEpoch: number | null;
+  raw: Blob;
+}): Promise<ArrayBuffer> {
   const bind: SpaceCloudBinding = { kind: 'file', folderId: args.folderId, recordId: args.fileId };
   if (args.folderKeyId) {
     // The key may belong to an ancestor (2949r: subfolders of a restricted
@@ -542,12 +571,10 @@ export async function decryptSpaceFileBlob(args: {
       if (fk) break;
     }
     if (!fk) throw new Error('space_cloud_folder_key_missing');
-    const plain = await decryptFolderKeyBody(fk, args.spaceId, args.raw, bind);
-    return new Blob([plain], { type: typ });
+    return decryptFolderKeyBody(fk, args.spaceId, args.raw, bind);
   }
   if (args.mlsEpoch != null) {
-    const plain = await decryptSpaceFileDownload(args.spaceId, args.raw, args.mlsEpoch, bind);
-    return new Blob([plain], { type: typ });
+    return decryptSpaceFileDownload(args.spaceId, args.raw, args.mlsEpoch, bind);
   }
   // Legacy plaintext file (from before 418g). A blob that carries one of the
   // cipher magics is NOT legacy plaintext — its markers were lost or stripped
@@ -557,7 +584,7 @@ export async function decryptSpaceFileBlob(args: {
     && [MAGIC, MAGIC_V2, FOLDER_MAGIC, FOLDER_MAGIC_V2].some(m => startsWithMagic(bytes, m))) {
     throw new Error('space_cloud_crypto_markers_missing');
   }
-  return new Blob([bytes], { type: typ });
+  return bytes.slice().buffer;
 }
 
 /** "SFv1" — the folder-key blob magic (`space-cloud-folder-key.ts`). */

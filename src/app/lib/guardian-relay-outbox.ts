@@ -254,6 +254,14 @@ export interface GuardianRelayItem {
    * report. Only a wake the server took counts (see {@link wakeGuardianDevices}).
    */
   wokenFor?: string[];
+  /**
+   * 3642af — the guardian devices the last sealing could NOT build an envelope
+   * for (unusable key). While one is named here nothing of this entry goes out
+   * (half a set never does, 2025), so the child's place shows it instead of a
+   * clock that never ends (`guardianRelayWaiting` → `unsealed`). Cleared by the
+   * next sealing that reaches every device.
+   */
+  unsealedFor?: string[];
 }
 
 /**
@@ -945,13 +953,16 @@ export async function enqueueSealedGuardianRelay(
   const relayId = newRelayId();
   const recipients = guardianRecipients();
   let sealed: string[] = [];
+  let unsealedFor: string[] = [];
   if (recipients.length) {
     try {
-      sealed = await sealForRecipients(recipients, {
+      const out = await sealForRecipients(recipients, {
         ...full,
         child_id: identity.deviceId,
         relay_id: relayId,
       });
+      sealed = out.sealed;
+      unsealedFor = out.failed;
     } catch {
       sealed = [];
     }
@@ -967,6 +978,7 @@ export async function enqueueSealedGuardianRelay(
     relayId,
     deliveredTo: [],
     ...(sealed.length ? { sealed, sealedFor: recipients.map((r) => r.deviceId) } : {}),
+    ...(unsealedFor.length ? { unsealedFor } : {}),
   };
   const items = loadItems().filter((i) => i.key !== key);
   items.push(item);
@@ -1175,11 +1187,14 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
         try {
           // 2944c #18: a pure notice carries this device's signature over the
           // whole sealed payload (child-notice-signing.ts); other kinds unchanged.
-          sealed = await sealForRecipients(recipients, await signChildNotice(identity, {
+          const out = await sealForRecipients(recipients, await signChildNotice(identity, {
             ...item.payload,
             child_id: identity.deviceId,
             relay_id: item.relayId,
           }));
+          sealed = out.sealed;
+          // 3642af: name whom it could not reach (or clear the name once all are).
+          noteUnsealed(item.relayId, out.failed);
         } catch {
           sealed = [];
         }
@@ -1658,10 +1673,26 @@ export function currentGuardianRelay(payload: Record<string, unknown>): { relayI
   return item ? { relayId: item.relayId, reached: item.deliveredTo.length > 0 } : null;
 }
 
-/** 2758: is this exact state of an entry still waiting in the queue? */
-export function guardianRelayWaiting(relayId: string): { reached: boolean } | null {
+/**
+ * 2758: is this exact state of an entry still waiting in the queue? 3642af:
+ * `unsealed` = how many guardian devices no envelope could be built for — while
+ * it is above 0 nothing of the entry goes out.
+ */
+export function guardianRelayWaiting(relayId: string): { reached: boolean; unsealed: number } | null {
   const item = loadItems().find((i) => i.relayId === relayId);
-  return item ? { reached: item.deliveredTo.length > 0 } : null;
+  return item ? { reached: item.deliveredTo.length > 0, unsealed: item.unsealedFor?.length ?? 0 } : null;
+}
+
+/** 3642af: records whom the last sealing of this entry could not reach ([] clears). */
+function noteUnsealed(relayId: string, failed: string[]): void {
+  const items = loadItems();
+  const item = items.find((i) => i.relayId === relayId);
+  if (!item) return;
+  const before = item.unsealedFor ?? [];
+  if (before.length === failed.length && before.every((id, n) => id === failed[n])) return;
+  if (failed.length) item.unsealedFor = failed;
+  else delete item.unsealedFor;
+  saveItems(items);
 }
 
 /** Nur für Tests/Diagnose: was wartet gerade? */
@@ -1721,7 +1752,9 @@ export async function sendChildProfileEditLive(nickname: string): Promise<boolea
   if (!guardianRelayPayloadFits(payload)) return false;
   let sealed: string[];
   try {
-    sealed = await sealForRecipients(recipients, payload);
+    const out = await sealForRecipients(recipients, payload);
+    if (out.failed.length) return false;
+    sealed = out.sealed;
   } catch {
     return false;
   }

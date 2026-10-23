@@ -112,3 +112,20 @@ fn binding_aad_escapes_as_json_stringify() {
     assert!(space::binding_aad("", &bind).is_err());
     assert!(space::binding_aad("x", &Binding { record_id: "", ..bind }).is_err());
 }
+
+/// 3642af: the content hash the web signs into the file record is the core's,
+/// and under it even the unbound SFv1 body opens only as the content it names.
+#[test]
+fn the_content_hash_binds_the_old_sfv1_body() {
+    let v = vectors();
+    let fk = folder_key(&v);
+    let plain = hex_decode(s(&v["sfv1"]["plaintext"])).unwrap();
+    assert_eq!(space::content_hash(&plain), s(&v["contentHash"]["hash"]));
+    let blob = hex_decode(s(&v["sfv1"]["blob"])).unwrap();
+    let bind = Binding { kind: Kind::File, folder_id: s(&v["sfv2"]["folderId"]), record_id: s(&v["sfv2"]["fileId"]) };
+    let space_id = s(&v["sfv2"]["spaceId"]);
+    let got = space::open_file_checked(&fk, space_id, &bind, &blob, Some(s(&v["contentHash"]["hash"]))).unwrap();
+    assert_eq!(hex(&got), s(&v["sfv1"]["plaintext"]));
+    assert!(space::open_file_checked(&fk, space_id, &bind, &blob, Some(s(&v["contentHash"]["otherHash"]))).is_err());
+    assert!(space::open_file_checked(&fk, space_id, &bind, &blob, None).is_ok(), "a record from before 3642af still reads");
+}

@@ -13,6 +13,11 @@
 //   C3) restoring a version gives the file that version's upload time; the
 //       content it replaces is archived with its own upload time.
 //   C4) the API object carries `content_at` (null while never replaced).
+//   C5) 3642af — the content hash travels with the content: an old body gets
+//       it recorded once (`recordSpaceFileContentHash`: only while the record
+//       has none, only for the body that was read, only a SHA-256 hex); a new
+//       version sets its own; archiving and restoring carry it with the body,
+//       and a version from before it restores without one.
 //
 // Run:  npx tsx tests/space-cloud-content-at.smoke.mjs
 
@@ -94,6 +99,25 @@ expect('C3: … and its content', fileNow().storageKey, 'k1');
 expect('C3: the content it replaced is archived with its own upload time', versionsBy('k3').map((v) => v.createdAt), [at2]);
 expect('C3: the restored version leaves the version list', versionsBy('k1').length, 0);
 expect('C4: the restored file reports its content_at', r.content_at, FIRST);
+
+// C5 (3642af)
+const H1 = '1'.repeat(64), H4 = '4'.repeat(64);
+expect('C5: no hash is recorded for a body the record no longer points at', api.recordSpaceFileContentHash('f1', 'k3', H1), false);
+expect('C5: a malformed hash is not recorded', api.recordSpaceFileContentHash('f1', 'k1', 'XYZ'), false);
+expect('C5: the hash of the current old body is recorded', api.recordSpaceFileContentHash('f1', 'k1', H1), true);
+expect('C5: … on the record', fileNow().contentHash, H1);
+expect('C5: a second hash does not overwrite the first', api.recordSpaceFileContentHash('f1', 'k1', H4), false);
+const c5 = await api.commitSpaceFileVersion(SK, ME, SPACE, {
+  file_id: 'f1', version_id: 'v-k4', storage_key: 'k4', mime_type: 'text/plain', size_bytes: 2, storage_provider: 'custom-s3', content_hash: H4,
+});
+expect('C5: a new version sets its own hash', fileNow().contentHash, H4);
+expect('C5: the API object carries content_hash', c5.content_hash, H4);
+expect('C5: the archived body keeps its hash', versionsBy('k1').map((v) => v.contentHash), [H1]);
+await api.restoreSpaceFileVersion(SK, ME, SPACE, 'f1', versionsBy('k1')[0].id);
+expect('C5: restoring brings the version\'s hash back', fileNow().contentHash, H1);
+expect('C5: the body it replaced is archived with its hash', versionsBy('k4').map((v) => v.contentHash), [H4]);
+await api.restoreSpaceFileVersion(SK, ME, SPACE, 'f1', versionsBy('k3')[0].id);
+expect('C5: a version from before 3642af restores without a hash (bound again on its next read)', fileNow().contentHash ?? null, null);
 
 console.log(failed ? '\nFAILED' : '\nall space cloud contentAt checks passed');
 process.exit(failed ? 1 : 0);

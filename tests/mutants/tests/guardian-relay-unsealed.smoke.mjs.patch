@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-relay-crypto.ts
++++ b/src/app/lib/guardian-relay-crypto.ts
+@@ -211,7 +211,7 @@
+       );
+       sealed.push(bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
+     } catch {
+-      failed.push(recipient.deviceId);
++      /* mutant 3642af: the failed device is not recorded */
+     }
+   }
+   return { sealed, failed };

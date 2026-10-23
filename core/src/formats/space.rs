@@ -256,6 +256,26 @@ pub fn open_file_body(fk: &FolderKey, space_id: &str, bind: &Binding, blob: &[u8
     open_file_v1(fk, blob, b"")
 }
 
+/// The plain content's hash a house file record carries (3642af,
+/// `spaceContentHash`): SHA-256, lowercase hex.
+pub fn content_hash(plain: &[u8]) -> String {
+    crypto::hex(&crypto::sha256(&[plain]))
+}
+
+/// The reading rule of a house file body (3642af, `decryptSpaceFileBlob`):
+/// [`open_file_body`], then — when the signed record names a content hash —
+/// the plain content must hash to it, whatever form the body has. That binds an
+/// old `SFv1` body (no AAD) to its record and refuses an older version served
+/// as the current one. `None` = a record from before 3642af, where the first
+/// device with write rights records the hash on reading.
+pub fn open_file_checked(fk: &FolderKey, space_id: &str, bind: &Binding, blob: &[u8], content_hash_hex: Option<&str>) -> Result<Zeroizing<Vec<u8>>> {
+    let plain = open_file_body(fk, space_id, bind, blob)?;
+    match content_hash_hex {
+        Some(want) if content_hash(&plain) != want => Err(CryptoError::Open),
+        _ => Ok(plain),
+    }
+}
+
 /// Plaintext size of an `SFv1`/`SFv2` body of `encrypted` bytes.
 pub fn plaintext_size(encrypted: usize) -> usize {
     encrypted.saturating_sub(FILE_HEADER_LEN + TAG)

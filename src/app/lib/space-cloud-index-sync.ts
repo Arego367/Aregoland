@@ -142,6 +142,15 @@ export interface SpaceIndexFileRecord extends SpaceIndexBase {
   mlsEpoch: number | null;
   /** Ordner-Schlüssel-Generation (418g) — null = nicht so verschlüsselt. */
   folderKeyId: string | null;
+  /**
+   * 3642af: SHA-256 (lowercase hex) of the PLAIN content of the current body.
+   * Signed with the record (the write proof covers every field), so the
+   * storage provider cannot swap bodies between records or serve an older
+   * version: a body whose plaintext does not hash to this is refused
+   * (`decryptSpaceFileBlob`). Set on every upload; for a body from before it
+   * the first device with write rights that opens it records it.
+   */
+  contentHash?: string | null;
   /** ISO-Datum „darf ab dann gelöscht werden" (1226b). */
   deletableAfter: string | null;
   /** Cross-Owner-Audit-Spur (1226b): an dieses Mitglied ausgeliefert. */
@@ -164,6 +173,8 @@ export interface SpaceIndexFileVersionRecord extends SpaceIndexBase {
   sizeBytes: number;
   mlsEpoch: number | null;
   folderKeyId: string | null;
+  /** 3642af: the archived body's plaintext hash, carried from its file record. */
+  contentHash?: string | null;
   createdByDeviceId: string;
   createdAt: string;
   archivedAt: string;

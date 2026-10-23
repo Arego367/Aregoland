@@ -19,7 +19,7 @@ import {
   generateFolderKey, unwrapFolderKey, wrapFolderKeyForRecipient, type FolderKey,
 } from '../../../src/app/lib/space-cloud-folder-key';
 import { cacheFolderKey } from '../../../src/app/lib/space-cloud-folder-key-cache';
-import { decryptSpaceCloudName, decryptSpaceFileBlob, resolveUploadEncryption } from '../../../src/app/lib/space-cloud-crypto';
+import { decryptSpaceCloudName, decryptSpaceFileBlob, resolveUploadEncryption, spaceContentHash } from '../../../src/app/lib/space-cloud-crypto';
 import { RECIPIENT } from './cloud';
 import { hex, installEnv, pattern, unhex, utf8 } from './env';
 
@@ -60,6 +60,10 @@ export async function build() {
         aad: JSON.stringify(['aregoland/space-cloud/aad/v2', 'file', SPACE_ID, FOLDER_ID, FILE_ID]),
         plaintext: hex(plain), blob: hex(sfv2),
       },
+      contentHash: {
+        note: 'SHA-256 (lowercase hex) of the plain content, signed in the house file record (3642af). A body opens only if its plain content hashes to it, whatever its form — the old SFv1 body above (no AAD) included; otherHash is the hash of other content, under which it must be refused.',
+        hash: await spaceContentHash(plain.slice().buffer), otherHash: await spaceContentHash(pattern(300, 31).slice().buffer),
+      },
     };
   } finally {
     env.restore();
@@ -83,6 +87,14 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
       mlsEpoch: null, mimeType: 'application/octet-stream', raw: new Blob([unhex(doc.sfv2.blob)]),
     });
     if (hex(new Uint8Array(await body.arrayBuffer())) !== doc.sfv2.plaintext) bad.push('space: SFv2 does not open');
+    // 3642af: the record's content hash binds even the unbound SFv1 body.
+    const asRecord = (contentHash: string) => decryptSpaceFileBlob({
+      spaceId: doc.sfv2.spaceId, folderId: doc.sfv2.folderId, fileId: doc.sfv2.fileId, folderKeyId: fk.keyId,
+      mlsEpoch: null, contentHash, mimeType: 'application/octet-stream', raw: new Blob([unhex(doc.sfv1.blob)]),
+    });
+    const hashed = await asRecord(doc.contentHash.hash).then(async (b) => hex(new Uint8Array(await b.arrayBuffer())), () => null);
+    if (hashed !== doc.sfv1.plaintext) bad.push('space: SFv1 does not open under its content hash');
+    if (await asRecord(doc.contentHash.otherHash).then(() => true, () => false)) bad.push('space: SFv1 opens under another content hash');
   } finally {
     env.restore();
   }

@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-crypto.ts
++++ b/src/app/lib/space-cloud-crypto.ts
+@@ -541,7 +541,7 @@
+   raw: Blob;
+ }): Promise<Blob> {
+   const plain = await openSpaceFileBody(args);
+-  if (args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
++  if (false && args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
+     throw new Error('space_cloud_crypto_content_not_this_file');
+   }
+   return new Blob([plain], { type: args.mimeType || 'application/octet-stream' });
