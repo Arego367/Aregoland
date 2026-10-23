@@ -271,6 +271,22 @@ export function probeCount(id: ProbeId, since = 0): number {
  * Kopf, damit wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät
  * fährt. Wortgleicher Aufbau wie die Anruf-Diagnose, nur mit Sonden-Titel.
  */
+/**
+ * 3630h: how much the web layer holds right now — Chromium (Android WebView,
+ * Windows WebView2, Chrome) tells it in `performance.memory`, the others do
+ * not, and then the line is left out. A report after `ende=speicher` (#116,
+ * 22.10.) could not say whether the app had grown big or Android simply
+ * evicted a cached process.
+ */
+export function webHeapLine(): string | null {
+  const mem = (globalThis.performance as { memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number } } | undefined)?.memory;
+  const used = mem?.usedJSHeapSize;
+  if (typeof used !== "number" || !(used > 0)) return null;
+  const mb = (n: number) => Math.round(n / (1024 * 1024));
+  const limit = typeof mem?.jsHeapSizeLimit === "number" && mem.jsHeapSizeLimit > 0 ? ` von höchstens ${mb(mem.jsHeapSizeLimit)} MB` : "";
+  return `Speicher der Web-Schicht: ${mb(used)} MB belegt${limit}`;
+}
+
 export function getProbeText(id: ProbeId, title: string, since = 0): string {
   const entries = since > 0 ? getBuffer(id).filter((e) => e.t > since) : getBuffer(id);
   const info = getShellInfo();
@@ -288,6 +304,8 @@ export function getProbeText(id: ProbeId, title: string, since = 0): string {
   lines.push(`Stand der App: ${appStateLabel()}`);
   lines.push(`Plattform: ${platform}`);
   if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
+  const heap = webHeapLine();
+  if (heap) lines.push(heap);
   // 3390d: a browser driven by a test run (Playwright, WebDriver) says so — the
   // CEO's daily round puts such reports behind the real ones as „Testlauf"
   // (CC `diagnoseTestkonten.ts`); its reloads and clock jumps read like storms.

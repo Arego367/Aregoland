@@ -2451,6 +2451,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     /**
      * 3536m: how the previous process of this app ended, as Android recorded it
      * (API 30+): ` ende=<reason>` — a closed set of words, no text of the app.
+     * 3630h: plus ` stufe=<word>` (its importance then) and its memory in MB.
      * Empty below API 30 or when nothing is recorded.
      */
     private fun lastProcessExit(): String {
@@ -2475,7 +2476,18 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                 else -> "unbekannt"
             }
             val ago = (System.currentTimeMillis() - last.timestamp) / 1000
-            " ende=$reason vor=${ago}s"
+            // 3630h: how much the process held and how far back it stood when it
+            // ended. `ende=speicher` alone (#116, 22.10.) did not say whether the
+            // app was big or a cached process Android evicts first anyway.
+            val stufe = when {
+                last.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "vorn"
+                last.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "sichtbar"
+                last.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "dienst"
+                last.importance < android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "hintergrund"
+                else -> "weg"
+            }
+            val mem = if (last.pss > 0 || last.rss > 0) " pss=${last.pss / 1024}MB rss=${last.rss / 1024}MB" else ""
+            " ende=$reason vor=${ago}s stufe=$stufe$mem"
         } catch (_: Throwable) {
             ""
         }
