@@ -188,7 +188,6 @@ export default function MultiSelect<V extends string | number>({
                 key={String(opt.value)}
                 type="button"
                 aria-pressed={active}
-                aria-label={opt.shortLabel ? opt.label : undefined}
                 disabled={disabled}
                 onClick={() => pick(opt.value)}
                 className={cn(
@@ -208,7 +207,14 @@ export default function MultiSelect<V extends string | number>({
                   locked && "cursor-not-allowed",
                 )}
               >
-                {opt.shortLabel ?? opt.label}
+                {/* The full name as content, not aria-label: Android drops an
+                    attribute name on a toggle button (3636). */}
+                {opt.shortLabel ? (
+                  <>
+                    <span className="sr-only">{opt.label}</span>
+                    <span aria-hidden="true">{opt.shortLabel}</span>
+                  </>
+                ) : opt.label}
               </button>
             );
           }

@@ -50,9 +50,9 @@ function HeartButton({ recipe, onToggle, t, className }: { recipe: Recipe; onTog
       type="button"
       onClick={onToggle}
       aria-pressed={!!recipe.favorite}
-      aria-label={t("cooking.favoriteAria", { name: recipe.name })}
       className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${recipe.favorite ? "text-danger" : "text-fg-muted"} ${className ?? ""}`}
     >
+      <span className="sr-only">{t("cooking.favoriteAria", { name: recipe.name })}</span>
       <Heart size={18} fill={recipe.favorite ? "currentColor" : "none"} aria-hidden="true" />
     </button>
   );

@@ -868,11 +868,11 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       type="button"
                       onClick={() => setMood(mood === m.level ? null : m.level)}
                       aria-pressed={mood === m.level}
-                      aria-label={t(m.labelKey)}
                       className={`w-11 h-11 rounded-full flex items-center justify-center text-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         mood === m.level ? "bg-accent-soft ring-2 ring-accent" : "bg-surface hover:bg-fg/5"
                       }`}
                     >
+                      <span className="sr-only">{t(m.labelKey)}</span>
                       <span aria-hidden="true">{m.emoji}</span>
                     </button>
                   ))}

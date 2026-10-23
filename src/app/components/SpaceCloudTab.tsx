@@ -1512,7 +1512,7 @@ export default function SpaceCloudTab({
     return (
       <AppMenu
         actions={fileMenuActions(file)}
-        trigger={<AppMenuDotsButton size={16} aria-label={t('spaceCloud.entryMenu', { name: file.name })} />}
+        trigger={<AppMenuDotsButton size={16} label={t('spaceCloud.entryMenu', { name: file.name })} />}
       />
     );
   }, [fileMenuActions, canWrite, effectiveCanDelete, actorDeviceId, t]);
@@ -1564,8 +1564,8 @@ export default function SpaceCloudTab({
             size="icon"
             onClick={() => setFilterDeletableReady((v) => !v)}
             aria-pressed={filterDeletableReady}
-            aria-label={filterDeletableReady ? t('spaceCloud.filterDeletableReadyOff') : t('spaceCloud.filterDeletableReady')}
           >
+            <span className="sr-only">{filterDeletableReady ? t('spaceCloud.filterDeletableReadyOff') : t('spaceCloud.filterDeletableReady')}</span>
             <Filter size={18} aria-hidden="true" />
           </Button>
           {/* 1228a (Card 10.6): Anzeige-Modus pro Ordner. */}
@@ -1598,8 +1598,8 @@ export default function SpaceCloudTab({
                 <Button
                   variant="primary"
                   size="icon"
-                  aria-label={t('spaceCloud.newEntry')}
                 >
+                  <span className="sr-only">{t('spaceCloud.newEntry')}</span>
                   <Plus size={18} aria-hidden="true" />
                 </Button>
               }
@@ -2032,7 +2032,7 @@ export default function SpaceCloudTab({
                 </button>
                 {(canWrite || allowedDelete) && (
                   <AppMenu
-                    trigger={<AppMenuDotsButton size={16} aria-label={t('spaceCloud.entryMenu', { name: entry.name })} />}
+                    trigger={<AppMenuDotsButton size={16} label={t('spaceCloud.entryMenu', { name: entry.name })} />}
                     actions={entry.kind === 'folder'
                       ? [
                           ...(canWrite
@@ -2621,7 +2621,6 @@ function SpaceModeButton({ active, onClick, label, icon }: {
     <button
       type="button"
       onClick={onClick}
-      aria-label={label}
       aria-pressed={active}
       title={label}
       // Ausgewählt ist die Akzent-Rolle in der ruhigen Pillen-Tönung (0.1.15),
@@ -2631,6 +2630,8 @@ function SpaceModeButton({ active, onClick, label, icon }: {
       // Zeichen statt Wörtern, und der Baustein kennt nur Beschriftungen.
       className={`min-w-[44px] min-h-[44px] flex items-center justify-center px-2 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none ${active ? 'bg-accent-soft text-accent ring-1 ring-accent' : 'text-fg-muted hover:text-fg hover:bg-fg/10'}`}
     >
+      {/* Name as content: Android drops an aria-label on a toggle (3636). */}
+      <span className="sr-only">{label}</span>
       {icon}
     </button>
   );

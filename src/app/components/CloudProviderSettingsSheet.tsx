@@ -559,7 +559,7 @@ export function CloudProviderSettingsSheet({
                     trigger={
                       <AppMenuDotsButton
                         size={16}
-                        aria-label={t('cloud.providers.accountMenu', { label: a.label || providerDisplayName(a.provider) })}
+                        label={t('cloud.providers.accountMenu', { label: a.label || providerDisplayName(a.provider) })}
                       />
                     }
                     actions={[

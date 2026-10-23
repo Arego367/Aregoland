@@ -240,10 +240,10 @@ function EntryView({ entry, passkeys, onEdit, onClose }: { entry: PasswordEntry;
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={shown ? t("passwords.hidePassword") : t("passwords.showPassword")}
                       aria-pressed={shown}
                       onClick={() => setShown((v) => !v)}
                     >
+                      <span className="sr-only">{shown ? t("passwords.hidePassword") : t("passwords.showPassword")}</span>
                       {shown ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                     </Button>
                     <Button

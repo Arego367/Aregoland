@@ -132,8 +132,9 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
    */
   const reportMenu: ReportMenu = (authorId, targetId, kind, label, hidden) => {
     const trigger = (
-      <button type="button" aria-label={label}
+      <button type="button"
         className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg text-fg-muted hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <span className="sr-only">{label}</span>
         <MoreVertical size={18} aria-hidden="true" />
       </button>
     );

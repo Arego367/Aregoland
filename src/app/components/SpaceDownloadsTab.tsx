@@ -650,7 +650,7 @@ export default function SpaceDownloadsTab({
                 {actions.length > 0 && (
                   <AppMenu
                     actions={actions}
-                    trigger={<AppMenuDotsButton aria-label={t('spaceDownloads.menuAria', { title: entry.title })} />}
+                    trigger={<AppMenuDotsButton label={t('spaceDownloads.menuAria', { title: entry.title })} />}
                   />
                 )}
               </div>

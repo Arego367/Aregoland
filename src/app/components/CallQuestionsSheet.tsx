@@ -92,14 +92,14 @@ export default function CallQuestionsSheet({
           {kind === "open" && !votesBlocked && (
             <Button
               onClick={() => onVote(q.id, !q.voted)}
-              aria-label={t("spaces.likeAria")}
               aria-pressed={q.voted}
               variant={q.voted ? "soft" : "ghost"}
               tone="accent"
               size="sm"
               className="text-xs font-medium"
             >
-              <ThumbsUp size={14} aria-hidden="true" /> {q.votes || ""}
+              <span className="sr-only">{t("spaces.likeAria")}</span>
+              <ThumbsUp size={14} aria-hidden="true" /> <span aria-hidden="true">{q.votes || ""}</span>
             </Button>
           )}
           {kind === "mine-pending" && (
@@ -180,7 +180,8 @@ export default function CallQuestionsSheet({
             // The menu surface is z-[71] by default — under the sheet here.
             contentClassName="z-[111]"
             trigger={(
-              <Button variant="ghost" size="icon" aria-label={t("common.settings")}>
+              <Button variant="ghost" size="icon">
+                <span className="sr-only">{t("common.settings")}</span>
                 <Settings size={18} aria-hidden="true" />
               </Button>
             )}

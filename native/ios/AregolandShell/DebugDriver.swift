@@ -64,7 +64,7 @@ enum DebugDriver {
     /// test; done when the page says the test is armed. The job then puts the
     /// app in the background so the notification can show.
     static let pushTest: [Step] = account + [
-        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true]),
         Step(what: "Einstellungen", op: ["text": "Einstellungen", "exact": true, "click": true]),
         Step(what: "Benachrichtigungen", op: ["text": "Benachrichtigungen", "exact": true, "click": true]),
         Step(what: "test card open", op: ["text": "Test-Benachrichtigung", "exact": true, "click": true, "expand": true,
@@ -98,7 +98,7 @@ enum DebugDriver {
     /// and then waits for the other side's message.
     private static let chatHostBase: [Step] = adultAccount + [
         Step(what: "own AL-ID", op: ["local": "aregoland_al_id", "as": "otherAlId"]),
-        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true]),
         Step(what: "QR-Code", op: ["text": "QR-Code", "exact": true, "click": true]),
         Step(what: "short code box", op: ["text": "Kurzcode zum Durchsagen", "exact": true, "click": true, "expand": true]),
         Step(what: "short code", op: ["read": "Kurzcode zum Durchsagen", "as": "contactCode", "timeout": 60000]),
@@ -120,7 +120,7 @@ enum DebugDriver {
     /// The side that types the short code in and writes the message.
     private static let chatGuestBase: [Step] = adultAccount + [
         Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
-        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true]),
         Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
         Step(what: "type the short code", op: ["field": "Kurzcode", "input": "contactCode", "timeout": 240000]),
         Step(what: "add", op: ["text": "Kontakt hinzufügen", "exact": true, "button": true, "click": true]),
@@ -147,7 +147,7 @@ enum DebugDriver {
     /// goes the same way and the chat is read out after a minute.
     static let chatCode: [Step] = adultAccount + [
         Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
-        Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true]),
+        Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true]),
         Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
         Step(what: "type the short code", op: ["field": "Kurzcode", "input": "contactCode", "timeout": 120000]),
         Step(what: "add", op: ["text": "Kontakt hinzufügen", "exact": true, "button": true, "click": true]),
@@ -254,7 +254,7 @@ enum DebugDriver {
     /// run's account menu: Einstellungen → FSK-Stufe → Deine Stufe → save.
     static func testLevel(_ role: String) -> [Step] {
         [
-            Step(what: "menu", op: ["selector": "[aria-label='Menü']", "click": true, "timeout": 90000]),
+            Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true, "timeout": 90000]),
             Step(what: "Einstellungen", op: ["text": "Einstellungen", "exact": true, "click": true]),
             Step(what: "FSK-Stufe", op: ["text": "FSK-Stufe", "exact": true, "click": true]),
             Step(what: "Deine Stufe", op: ["text": "Deine Stufe", "exact": true, "click": true, "expand": true]),

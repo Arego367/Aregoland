@@ -103,12 +103,14 @@ export default function FormatToolbar({
           size="sm"
           onClick={() => onToggle(!open)}
           aria-pressed={open}
-          // Der Name enthält den sichtbaren Text „Formatierung" (Label-in-Name).
-          aria-label={open ? t("format.hide") : t("format.show")}
           className={open ? "bg-accent-soft text-accent" : undefined}
         >
+          {/* Der Name enthält den sichtbaren Text „Formatierung" (Label-in-Name).
+              Content, not aria-label: Android drops an attribute name on a
+              toggle button (3636). */}
+          <span className="sr-only">{open ? t("format.hide") : t("format.show")}</span>
           <Type size={18} aria-hidden="true" />
-          <span>{t("format.label")}</span>
+          <span aria-hidden="true">{t("format.label")}</span>
         </Button>
       </div>
 

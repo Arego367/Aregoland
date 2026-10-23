@@ -200,10 +200,10 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
               trigger={
                 <button
                   type="button"
-                  aria-label={t("cooking.viewSwitch", { view: viewName(view) })}
                   className="shrink-0 inline-flex items-center gap-1 min-h-[44px] focus-visible:outline-none group"
                 >
-                  <span className="inline-flex items-center gap-1 min-h-[36px] ps-2.5 pe-2 rounded-lg border border-line-strong bg-surface-2 text-sm font-semibold text-fg whitespace-nowrap group-hover:border-fg-muted group-focus-visible:ring-2 group-focus-visible:ring-accent">
+                  <span className="sr-only">{t("cooking.viewSwitch", { view: viewName(view) })}</span>
+                  <span aria-hidden="true" className="inline-flex items-center gap-1 min-h-[36px] ps-2.5 pe-2 rounded-lg border border-line-strong bg-surface-2 text-sm font-semibold text-fg whitespace-nowrap group-hover:border-fg-muted group-focus-visible:ring-2 group-focus-visible:ring-accent">
                     {viewName(view)}
                     <ChevronDown size={15} aria-hidden="true" />
                   </span>
@@ -228,10 +228,10 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
               tone="accent"
               size="icon"
               className="rounded-xl"
-              aria-label={t("cooking.search")}
               aria-pressed={searchOpen}
               onClick={() => { setSearchOpen((v) => !v); setQuery(""); }}
             >
+              <span className="sr-only">{t("cooking.search")}</span>
               <Search size={19} aria-hidden="true" />
             </Button>
             <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.filterTitle")} onClick={() => setFilterSheet(true)}>

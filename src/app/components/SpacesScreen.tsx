@@ -11687,12 +11687,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className="flex-1 min-w-0"
                             />
                             <Button onClick={() => setPostPinned(!postPinned)}
-                              aria-label={t('spaces.pinAria')}
                               aria-pressed={postPinned}
                               variant={postPinned ? "soft" : "ghost"}
                               tone="accent"
                               size="icon"
                               className="ms-auto">
+                              <span className="sr-only">{t('spaces.pinAria')}</span>
                               <Pin size={16} aria-hidden="true" />
                             </Button>
                           </div>
@@ -11851,8 +11851,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               Der Verwalter schaltet sie über die Verwalter-Einstellungen
                               frei. Kommentare/Zusagen bleiben unberührt. */}
                           {!childLikesBlocked && (
-                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label={t('spaces.likeAria')} aria-pressed={hasUpvoted} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
-                            <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
+                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-pressed={hasUpvoted} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
+                            <span className="sr-only">{t('spaces.likeAria')}</span>
+                            <ThumbsUp size={14} aria-hidden="true" /> <span aria-hidden="true">{post.upvotes.length || ""}</span>
                           </Button>
                           )}
                           <Button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
@@ -11864,7 +11865,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </Button>
                           {canManagePost && (
                             <>
-                              <Button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? t('spaces.unpinAria') : t('spaces.pinAria')} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="accent" size="icon"><Pin size={14} aria-hidden="true" /></Button>
+                              <Button onClick={() => handleTogglePin(post.id)} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="accent" size="icon"><span className="sr-only">{post.pinned ? t('spaces.unpinAria') : t('spaces.pinAria')}</span><Pin size={14} aria-hidden="true" /></Button>
                               <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
                             </>
                           )}

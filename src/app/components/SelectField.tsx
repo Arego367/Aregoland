@@ -154,7 +154,6 @@ export default function SelectField<V extends string | number>({
         id={triggerId}
         type="button"
         disabled={disabled}
-        aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -173,12 +172,16 @@ export default function SelectField<V extends string | number>({
         }}
         className={cn(TRIGGER_BASE, size === "sm" ? "text-xs" : "text-sm", className)}
       >
+        {/* `ariaLabel` is content, not aria-label: a popup button loses an
+            attribute name on Android (3636). The shown value is hidden then,
+            so the name stays the label alone, as with aria-label. */}
+        {ariaLabel && <span className="sr-only">{ariaLabel}</span>}
         {selected?.icon && (
           <span aria-hidden="true" className="shrink-0 flex items-center text-fg-muted">
             {selected.icon}
           </span>
         )}
-        <span className={cn("flex-1 min-w-0 truncate", !selected && "text-fg-muted")}>
+        <span aria-hidden={ariaLabel ? true : undefined} className={cn("flex-1 min-w-0 truncate", !selected && "text-fg-muted")}>
           {selected ? selected.label : (placeholder ?? "")}
         </span>
         <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />

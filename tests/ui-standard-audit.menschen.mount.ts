@@ -89,7 +89,7 @@ export const CASES: AuditCases = {
     modus: 'ansicht',
     // Die Kopf-Aktion sitzt im Konto-Menue (0.1.1), nicht als Knopf im Kopf.
     open: [
-      '[aria-label="Menü"]',
+      '[data-app-menu="header"]',
       '[role="menuitem"]:has-text("Suchen")',
       { fill: 'input[type="search"]', text: 'Anna' },
     ],
@@ -362,7 +362,7 @@ export const CASES: AuditCases = {
   },
   'menschen/sperrliste': {
     deck: '913',
-    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Aktive Sperren")'],
+    open: ['[data-app-menu="header"]', '[role="menuitem"]:has-text("Aktive Sperren")'],
     render: () => React.createElement(MenschenScreen, NAV as never),
   },
 };

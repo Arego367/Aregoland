@@ -242,7 +242,7 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     // Willkommen ist an und steht ohne Angabe offen; Kontakt ist aus — dort kein Schalter.
     const offen = page.locator(HOST).getByRole('button', { name: 'Willkommen: oben offen' });
     await expect(offen).toHaveAttribute('aria-pressed', 'true');
-    await expect(offen).toHaveText('oben offen');
+    await expect(offen.locator('[aria-hidden="true"]')).toHaveText('oben offen');
     await expect(page.locator(HOST).getByRole('button', { name: 'Kontakt: oben offen' })).toHaveCount(0);
     // Das Impressum hat keinen — es steht immer in „Rechtliches“.
     await expect(page.locator(HOST).getByRole('button', { name: 'Impressum: oben offen' })).toHaveCount(0);
@@ -261,7 +261,7 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).nachladen());
     const zu = page.locator(HOST).getByRole('button', { name: 'Willkommen: oben offen' });
     await expect(zu).toHaveAttribute('aria-pressed', 'false');
-    await expect(zu).toHaveText('zugeklappt');
+    await expect(zu.locator('[aria-hidden="true"]')).toHaveText('zugeklappt');
 
     // Das Blatt speichert den Text — und lässt „zugeklappt“, wie es war.
     await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();

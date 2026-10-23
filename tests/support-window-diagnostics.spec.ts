@@ -46,7 +46,7 @@ async function openSupport(page: Page, seed: Record<string, string>): Promise<vo
   // 3359: a session token counts only once this run has it (the app's own
   // `auth_ok` would bring it; here there is no server line).
   await page.evaluate(async (t) => (await import('/src/app/auth/session-token.ts')).setSessionToken(t), 'support-diag-test');
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Hilfe', { exact: true }).last().click();
   await page.getByRole('button', { name: 'Neues Anliegen' }).first().click();
   await expect(page.getByRole('switch', { name: SWITCH })).toBeVisible();

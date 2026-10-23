@@ -4066,8 +4066,9 @@ function TaskCard({
               <AppMenu
                 align="start"
                 trigger={
-                  <Button variant="secondary" size="sm" className={CARD_BUTTON} aria-label={t("day.cardSnoozeAria", { title: item.title })}>
-                    {t("day.cardSnooze")}
+                  <Button variant="secondary" size="sm" className={CARD_BUTTON}>
+                    <span className="sr-only">{t("day.cardSnoozeAria", { title: item.title })}</span>
+                    <span aria-hidden="true">{t("day.cardSnooze")}</span>
                   </Button>
                 }
                 actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}

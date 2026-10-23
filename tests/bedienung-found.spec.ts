@@ -33,7 +33,7 @@ async function openHelp(page: Page): Promise<Array<Record<string, unknown>>> {
   // 3359: a session token counts only once this run has it (the app's own
   // `auth_ok` would bring it; here there is no server line).
   await page.evaluate(async (t) => (await import('/src/app/auth/session-token.ts')).setSessionToken(t), 'found-test');
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Hilfe', { exact: true }).last().click();
   await expect(page.getByText('Wie können wir helfen?')).toBeVisible();
   return bodies;

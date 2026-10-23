@@ -97,9 +97,9 @@ export default function VaultBar({
         trigger={
           <button
             type="button"
-            aria-label={t("passwords.filterButton", { name: currentLabel })}
             className="shrink-0 inline-flex items-center min-h-[44px] focus-visible:outline-none group"
           >
+            <span className="sr-only">{t("passwords.filterButton", { name: currentLabel })}</span>
             <span
               className={cn(
                 "relative inline-flex items-center gap-1 min-h-[36px] ps-2 pe-1.5 rounded-lg border text-sm font-semibold whitespace-nowrap group-focus-visible:ring-2 group-focus-visible:ring-accent",

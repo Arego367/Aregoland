@@ -651,7 +651,6 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
         type="button"
         onClick={b.onClick}
         disabled={disabled || b.disabled}
-        aria-label={b.label}
         aria-pressed={b.pressed}
         className={cn(
           INNER_BUTTON_BASE,
@@ -659,6 +658,9 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
           b.pressed ? "text-accent" : "text-fg-muted hover:text-fg",
         )}
       >
+        {/* Name as content, not aria-label: with `pressed` this is a toggle
+            button, and Android drops an attribute name there (3636). */}
+        <span className="sr-only">{b.label}</span>
         <Icon size={18} aria-hidden="true" />
       </button>
     );

@@ -166,13 +166,13 @@ export function ShoppingRow({
         type="button"
         onClick={toggleBought}
         aria-pressed={iBought}
-        aria-label={iBought ? t("shopping.undoBought") : t("shopping.markBought")}
         className={`shrink-0 mt-0.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
           iBought
             ? "bg-accent border-accent text-accent-fg"
             : "border-line text-transparent hover:border-accent"
         }`}
       >
+        <span className="sr-only">{iBought ? t("shopping.undoBought") : t("shopping.markBought")}</span>
         <Check size={20} aria-hidden="true" />
       </button>
 

@@ -48,7 +48,7 @@ async function seedVerifiedAge(page: Page): Promise<void> {
 
 async function openHelpMenu(page: Page): Promise<void> {
   await seedVerifiedAge(page);
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Hilfe', { exact: true }).click();
   // Auf dem Hilfe-Menü stehen bleiben: die Anleitung soll gleich FRISCH
   // eingehängt werden, so wie nach einem Tipp auf den Verweis.
@@ -112,7 +112,7 @@ test('Umbenanntes Kapitel führt nicht ins Leere — die Anleitung geht trotzdem
 test('Tipp auf den Verweis im Erscheinungsbild landet im richtigen Kapitel', async ({ page }) => {
   await seedVerifiedAge(page);
 
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Einstellungen', { exact: true }).first().click();
   await page.getByText('Erscheinungsbild', { exact: true }).first().click();
 
@@ -131,7 +131,7 @@ test('Tipp auf den Verweis im Erscheinungsbild landet im richtigen Kapitel', asy
 test('Die aufgelösten Erklär-Boxen stehen nicht mehr auf ihren Seiten', async ({ page }) => {
   await seedVerifiedAge(page);
 
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Einstellungen', { exact: true }).first().click();
   await page.getByText('Erscheinungsbild', { exact: true }).first().click();
 
@@ -149,7 +149,7 @@ test('Die aufgelösten Erklär-Boxen stehen nicht mehr auf ihren Seiten', async 
 test('Sicherheits-Seite: Erklär-Box weg, Verweis führt ins neue Kapitel', async ({ page }) => {
   await seedVerifiedAge(page);
 
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Einstellungen', { exact: true }).first().click();
   await page.getByText('Sicherheit', { exact: true }).first().click();
 

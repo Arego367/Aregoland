@@ -558,9 +558,9 @@ export default function WeatherScreen({
             actions={addActions}
             trigger={
               <button
-                aria-label={t('weather.addLocation')}
                 className="shrink-0 flex items-center justify-center rounded-xl bg-surface text-fg-muted min-h-[44px] min-w-[44px] hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
               >
+                <span className="sr-only">{t('weather.addLocation')}</span>
                 <Plus size={20} aria-hidden="true" />
               </button>
             }

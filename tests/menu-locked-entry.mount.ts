@@ -81,7 +81,7 @@ function Harness() {
     // The locked entry sits in the middle: arrows have to stop on it.
     React.createElement(AppMenu, {
       key: 'haus',
-      trigger: React.createElement(AppMenuDotsButton, { 'aria-label': 'Menü Haus' }),
+      trigger: React.createElement(AppMenuDotsButton, { label: 'Menü Haus' }),
       align: 'start',
       actions: [
         { id: 'rename', label: 'Umbenennen', icon: Pencil, onClick: () => fired.push('haus:rename') },
@@ -100,7 +100,7 @@ function Harness() {
     // although it is locked; Home/End reach the ends.
     React.createElement(AppMenu, {
       key: 'menschen',
-      trigger: React.createElement(AppMenuDotsButton, { 'aria-label': 'Menü Menschen' }),
+      trigger: React.createElement(AppMenuDotsButton, { label: 'Menü Menschen' }),
       align: 'start',
       actions: [
         {

@@ -327,10 +327,10 @@ export default function AppHeader({
               tone="accent"
               size="icon"
               onClick={dayTools.onSearch}
-              aria-label={t("common.search")}
               aria-pressed={dayTools.searchOpen}
               className="shrink-0"
             >
+              <span className="sr-only">{t("common.search")}</span>
               <Search size={20} aria-hidden="true" />
             </Button>
             <Button
@@ -360,8 +360,8 @@ export default function AppHeader({
             /* 1356: 44×44 statt 40×40 — EAA-Touch-Ziel. Avatar ist auf jedem
                Screen sichtbar, hier zaehlt jeder Klick.
                EAA: Avatar ist selbst der Trigger (echter <button>) — so ist das
-               Menü tastaturbedienbar und hat über aria-label einen Namen. */
-            <ProfileAvatar size={avatarSize} aria-label={t("common.menu")} />
+               Menü tastaturbedienbar und hat über `label` (Inhalt, 3636) einen Namen. */
+            <ProfileAvatar size={avatarSize} label={t("common.menu")} data-app-menu="header" />
           }
         />}
       </div>

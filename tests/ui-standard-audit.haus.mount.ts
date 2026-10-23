@@ -622,7 +622,7 @@ export const CASES: AuditCases = {
     // der Menuepunkt. Der Bestaetigen-Knopf ist hier gesperrt (der geseedete
     // Eintrag traegt kein Siegel), und genau der dritte Hinweis dazu ist Teil
     // dessen, was gemessen wird.
-    open: ['[aria-label="Mehr zu Aregoland für Windows"]', 'button:has-text("Auf die öffentliche Seite")'],
+    open: ['button:has(> .sr-only:text-is("Mehr zu Aregoland für Windows"))', 'button:has-text("Auf die öffentliche Seite")'],
     render: () => downloadsTab(),
     seed: seedDownloads,
   },

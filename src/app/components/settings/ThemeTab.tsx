@@ -559,19 +559,20 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
                       type="button"
                       onClick={() => applyConfig(p.config)}
                       aria-pressed={active}
-                      aria-label={t("settings.themeApply", { name: p.name })}
                       className={`flex-1 flex items-center gap-2 min-h-[44px] px-3 rounded-xl border text-sm text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
                           ? "border-accent bg-accent/10 text-accent font-medium"
                           : "border-line bg-surface-2 text-fg hover:brightness-110"
                       }`}
                     >
+                      {/* Name as content: Android drops an aria-label on a toggle (3636). */}
+                      <span className="sr-only">{t("settings.themeApply", { name: p.name })}</span>
                       <span className="w-5 shrink-0" aria-hidden="true">
                         {active && <Check size={18} strokeWidth={3} />}
                       </span>
-                      <span className="flex-1 truncate">{p.name}</span>
+                      <span className="flex-1 truncate" aria-hidden="true">{p.name}</span>
                       {active && (
-                        <span className="text-[11px] uppercase tracking-wide">
+                        <span className="text-[11px] uppercase tracking-wide" aria-hidden="true">
                           {t("settings.themeProfileActive")}
                         </span>
                       )}

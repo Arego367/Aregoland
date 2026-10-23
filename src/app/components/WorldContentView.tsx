@@ -605,7 +605,7 @@ function ItemActions({
           trigger={
             <AppMenuDotsButton
               size={16}
-              aria-label={t("world.itemMenuAria", { title: item.title })}
+              label={t("world.itemMenuAria", { title: item.title })}
             />
           }
           actions={actions

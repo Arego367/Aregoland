@@ -8,7 +8,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 async function openDiagnostics(page: Page): Promise<void> {
-  await page.click('[aria-label="Menü"]');
+  await page.click('[data-app-menu="header"]');
   await page.getByText('Hilfe', { exact: true }).last().click();
   await page.getByText('Diagnose', { exact: true }).first().click();
   await expect(page.getByRole('switch', { name: /Automatisch senden/ })).toBeVisible();

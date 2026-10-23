@@ -399,14 +399,17 @@ export function AppContextMenu({
 /**
  * Der kanonische Drei-Punkte-Knopf neben einem Eintrag. Ghost-Knopf in 44×44
  * (EAA) aus dem Standard-Knopf (0.1.3) — kein seiten-eigenes Rund-Grau mehr.
- * `aria-label` ist Pflicht und nennt den Eintrag, zu dem das Menü gehört.
+ * `label` ist Pflicht und nennt den Eintrag, zu dem das Menü gehört. It is the
+ * button's content (sr-only), not an `aria-label`: as a menu trigger this is a
+ * popup button, and Android drops an attribute name there (3636).
  */
 export const AppMenuDotsButton = forwardRef<
   HTMLButtonElement,
-  { "aria-label": string; className?: string; size?: number } & React.ButtonHTMLAttributes<HTMLButtonElement>
->(function AppMenuDotsButton({ className, size = 18, ...rest }, ref) {
+  { label: string; className?: string; size?: number } & React.ButtonHTMLAttributes<HTMLButtonElement>
+>(function AppMenuDotsButton({ label, className, size = 18, ...rest }, ref) {
   return (
     <Button ref={ref} variant="ghost" size="icon" className={className} {...rest}>
+      <span className="sr-only">{label}</span>
       <MoreVertical size={size} aria-hidden="true" />
     </Button>
   );

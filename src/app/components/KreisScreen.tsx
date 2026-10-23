@@ -2836,10 +2836,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 size="sm"
                 onClick={() => toggleMomentHeart(live, !myHeart)}
                 aria-pressed={myHeart}
-                aria-label={myHeart ? t("kreis.momentUnlikeAria") : t("kreis.momentLikeAria")}
               >
+                <span className="sr-only">{myHeart ? t("kreis.momentUnlikeAria") : t("kreis.momentLikeAria")}</span>
                 <Heart size={16} aria-hidden="true" fill={myHeart ? "currentColor" : "none"} />
-                {activeHearts(live).length}
+                <span aria-hidden="true">{activeHearts(live).length}</span>
               </Button>
             )}
             {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
@@ -7278,7 +7278,10 @@ function MomentSquareTile({ moment, onOpen, selected }: {
       type="button"
       onClick={onOpen}
       aria-label={selected === undefined ? t("kreis.openPostAria", { author }) : t("kreis.selectPostAria", { author })}
-      aria-pressed={selected === undefined ? undefined : selected}
+      // Selecting is a checkbox, not a pressed toggle: Android drops an
+      // aria-label on a toggle button, a checkbox keeps it (3636).
+      role={selected === undefined ? undefined : "checkbox"}
+      aria-checked={selected === undefined ? undefined : selected}
       className={`relative aspect-square overflow-hidden bg-surface-2 flex items-center justify-center hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? "ring-2 ring-inset ring-accent" : ""}`}
     >
       {inner}

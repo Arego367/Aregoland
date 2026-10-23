@@ -80,7 +80,7 @@ for (const width of WIDTHS) {
       expect(seen.bars, 'waagerechter Querbalken').toEqual([]);
 
       await page.getByRole('button', { name: 'Titel', exact: true }).click();
-      await page.click('[aria-label="Formatierung anzeigen"]');
+      await page.getByRole('button', { name: 'Formatierung anzeigen' }).click();
       await page.waitForTimeout(300);
 
       seen = await overflow(page);

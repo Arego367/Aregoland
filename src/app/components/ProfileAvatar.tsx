@@ -40,10 +40,16 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
 // echten <button> (EAA: Konto-Menü tastaturbedienbar).
 interface ProfileAvatarProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: number;
+  /**
+   * The button's name, rendered as sr-only content — not `aria-label`: as the
+   * menu trigger this is a popup button, and Android drops an attribute name
+   * there (3636).
+   */
+  label: string;
 }
 
 const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
-  function ProfileAvatar({ size = 44, className, ...rest }, ref) {
+  function ProfileAvatar({ size = 44, label, className, ...rest }, ref) {
     const [avatar, setAvatar] = useState(loadAvatar);
 
     useEffect(() => {
@@ -68,6 +74,7 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
         style={{ width: size, height: size }}
         {...rest}
       >
+        <span className="sr-only">{label}</span>
         {/* Avatar-Inhalt rund beschneiden. */}
         <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
           {avatar.avatarBase64 ? (

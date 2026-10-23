@@ -245,12 +245,13 @@ export default function WebsiteSection({
                 variant={offen ? "soft" : "secondary"}
                 size="sm"
                 aria-pressed={offen}
-                aria-label={`${def.name}: oben offen`}
                 disabled={laeuft === def.id}
                 onClick={() => void schalte(def, true, { ...inhalt, open: !offen })}
                 className="text-[11px] px-2.5"
               >
-                {offen ? "oben offen" : "zugeklappt"}
+                {/* Name as content: Android drops an aria-label on a toggle (3636). */}
+                <span className="sr-only">{`${def.name}: oben offen`}</span>
+                <span aria-hidden="true">{offen ? "oben offen" : "zugeklappt"}</span>
               </Button>
             );
           })()}

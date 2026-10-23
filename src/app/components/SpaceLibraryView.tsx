@@ -293,7 +293,7 @@ export default function SpaceLibraryView() {
                           actions={actions}
                           trigger={
                             <AppMenuDotsButton
-                              aria-label={t('spaceLibrary.menuAria', {
+                              label={t('spaceLibrary.menuAria', {
                                 title: known ? item.entry!.title : t('spaceLibrary.pendingTitle'),
                               })}
                             />

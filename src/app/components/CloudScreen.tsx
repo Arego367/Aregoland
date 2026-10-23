@@ -1223,7 +1223,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const renderFileMenu = useCallback((file: CloudFile): ReactNode => (
     <AppMenu
       actions={fileMenuActions(file)}
-      trigger={<AppMenuDotsButton aria-label={t('cloud.entryMenu', { name: file.name })} />}
+      trigger={<AppMenuDotsButton label={t('cloud.entryMenu', { name: file.name })} />}
     />
   ), [fileMenuActions, t]);
 
@@ -1787,7 +1787,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   </div>
                 </button>
                 <AppMenu
-                  trigger={<AppMenuDotsButton aria-label={t('cloud.entryMenu', { name: entry.name })} />}
+                  trigger={<AppMenuDotsButton label={t('cloud.entryMenu', { name: entry.name })} />}
                   actions={entry.kind === 'folder'
                     ? [
                         {

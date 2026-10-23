@@ -32,9 +32,9 @@ test.describe('Kochen', () => {
     await mount(page);
     const h = host(page);
     await expect(h.getByRole('heading', { name: /^Frühstück/ })).toBeVisible();
-    await expect(h.getByRole('list', { name: 'Frühstück' }).getByText('Pfannkuchen')).toBeVisible();
-    await expect(h.getByRole('list', { name: 'Abendessen' }).getByText('Pfannkuchen')).toBeVisible();
-    await expect(h.getByRole('list', { name: 'Ohne Mahlzeit' }).getByText('Kartoffelsalat')).toBeVisible();
+    await expect(h.getByRole('list', { name: 'Frühstück' }).getByText('Pfannkuchen', { exact: true })).toBeVisible();
+    await expect(h.getByRole('list', { name: 'Abendessen' }).getByText('Pfannkuchen', { exact: true })).toBeVisible();
+    await expect(h.getByRole('list', { name: 'Ohne Mahlzeit' }).getByText('Kartoffelsalat', { exact: true })).toBeVisible();
     const heart = h.getByRole('list', { name: 'Frühstück' }).getByRole('button', { name: '„Müsli“ als Favorit' });
     await expect(heart).toHaveAttribute('aria-pressed', 'false');
     await heart.click();

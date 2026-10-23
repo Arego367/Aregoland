@@ -3797,10 +3797,12 @@ function PlusIconWrapper({ onPickFile, onCamera, describedBy }: { onPickFile?: (
         <Button
           variant="secondary"
           size="icon"
-          aria-label={t('chat.attach.label')}
           aria-describedby={describedBy}
           className="shrink-0"
         >
+          {/* Name as content, not aria-label: an AppMenu trigger is a popup
+              button, and Android drops an attribute name there (3636). */}
+          <span className="sr-only">{t('chat.attach.label')}</span>
           <Plus size={20} aria-hidden="true" />
         </Button>
       }

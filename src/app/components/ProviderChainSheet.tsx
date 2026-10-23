@@ -477,7 +477,7 @@ export function ProviderChainSheet({
                       label={providerDisplayName(entry.provider)}
                       trigger={
                         <AppMenuDotsButton
-                          aria-label={t('cloud.providers.rowMenu', { provider: providerDisplayName(entry.provider) })}
+                          label={t('cloud.providers.rowMenu', { provider: providerDisplayName(entry.provider) })}
                           disabled={busy}
                         />
                       }

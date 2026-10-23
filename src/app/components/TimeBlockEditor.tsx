@@ -225,7 +225,8 @@ function DndSettingsForm({
           role="button"
           tabIndex={0}
           aria-expanded={pickerOpen}
-          aria-haspopup="listbox"
+          // No aria-haspopup: it would make this a popup button, and Android
+          // drops the aria-label there (3636). aria-expanded says it opens.
           aria-label={t('calendar.dndAllowedContacts')}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
           className={`min-h-[44px] flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${pickerOpen ? 'border-accent' : ''}`}
