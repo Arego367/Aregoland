@@ -68,6 +68,9 @@ tauri-plugin-process = "2"
 # so the shell can switch `enable-webrtc` on (feature v2_38) and answer the
 # camera/microphone request.
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
+# 3702: the open-file limit raised at start (src/linux_webrtc.rs). No new crate
+# — the same libc the whole tree builds against (Cargo.lock, one version).
+libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # 3483: camera and microphone in the Windows shell (src/windows_media.rs). No

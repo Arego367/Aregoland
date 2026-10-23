@@ -861,6 +861,9 @@ fn shell_updater<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R, tauri_plu
 // dazwischen bricht NUR den Android-Build, E0593).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 3702: WebKit's calls need more open files than the desktop's 1024 (linux_webrtc.rs).
+    #[cfg(target_os = "linux")]
+    linux_webrtc::raise_open_files();
     // 907f: Nur EINE Aregoland-App gleichzeitig. Muss VOR dem Fenster laufen —
     // eine zweite Instanz soll gar nichts erst aufblitzen lassen. Erst durch den
     // Hintergrund-Betrieb wird das gebraucht: Die App liegt versteckt bei der

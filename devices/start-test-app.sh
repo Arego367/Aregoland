@@ -34,6 +34,18 @@ if [ -n "$old" ]; then
 	[ -n "$left" ] && { kill -9 $left 2>/dev/null; sleep 2; }
 fi
 export DISPLAY=${DISPLAY:-:0}
+# 3702m: the VM has no sound card - WebKit found „no device amongst 0 devices"
+# and kind2 could answer no call. PipeWire gets a silent virtual microphone:
+# a drop-in for every later start of PipeWire (a reboot), and the same node at
+# once for the PipeWire running now (object.linger keeps it after pw-cli ends).
+if command -v pw-cli >/dev/null; then
+	export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+	mic='{ factory.name=support.null-audio-sink node.name=kz-mic node.description="KZ Testmikrofon" media.class=Audio/Source/Virtual audio.position=[FL FR] object.linger=true }'
+	conf=$HOME/.config/pipewire/pipewire.conf.d/kz-testmikrofon.conf
+	[ -f "$conf" ] || { mkdir -p "$(dirname "$conf")" && printf 'context.objects = [\n  { factory = adapter args = %s }\n]\n' "$mic" >"$conf"; }
+	pw-cli ls Node 2>/dev/null | grep -q 'node.name = "kz-mic"' || pw-cli create-node adapter "$mic" >/dev/null 2>&1
+	pw-cli ls Node 2>/dev/null | grep -q 'node.name = "kz-mic"' && echo "microphone: KZ Testmikrofon (virtual, silent)" || echo "microphone: the virtual one could not be made - calls cannot be answered here"
+fi
 # 3702: after an hour and a half of the loop WebKit's web process aborted with
 # „Too many open files" at the soft limit of 1024 - the app gets the hard limit
 ulimit -n "$(ulimit -Hn)" 2>/dev/null

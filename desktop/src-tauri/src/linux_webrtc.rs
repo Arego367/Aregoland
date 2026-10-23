@@ -27,6 +27,13 @@
 //! shell loads the page anew, as a person would by reopening the app, and says so
 //! in its log; WebKit starts a fresh web process for it. At most once a minute,
 //! so a page that dies at once does not loop.
+//!
+//! OPEN FILES. Each call's peer line holds dozens of sockets (ICE candidates,
+//! TURN), and WebKit frees them only in batches: the kind2 web process stood
+//! at 3452 open files after an hour of the test loop and at 1166 forty minutes
+//! later. The desktop's soft limit is 1024 — that is where it aborted. The
+//! shell lifts its own soft limit to the hard one before WebKit starts its
+//! processes (they inherit it): `raise_open_files`, the first thing in `run`.
 #![cfg(target_os = "linux")]
 
 use tauri::Manager;
@@ -35,6 +42,21 @@ use webkit2gtk::{
     DeviceInfoPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
     WebProcessTerminationReason, WebViewExt,
 };
+
+pub fn raise_open_files() {
+    // SAFETY: getrlimit/setrlimit only read and write the struct handed in.
+    unsafe {
+        let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) != 0 || lim.rlim_cur >= lim.rlim_max {
+            return;
+        }
+        let soft = lim.rlim_cur;
+        lim.rlim_cur = lim.rlim_max;
+        if libc::setrlimit(libc::RLIMIT_NOFILE, &lim) != 0 {
+            eprintln!("[aregoland] open files: soft limit {soft} could not be raised");
+        }
+    }
+}
 
 pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
     let Some(window) = app.get_webview_window("main") else {
