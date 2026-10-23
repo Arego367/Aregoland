@@ -37,7 +37,7 @@
 #                          the role silent (3637)
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
-#   tap-start @ <a>        the leftmost one (a nameless „+" left of the voice button)
+#   tap-start @ <a>        the leftmost one (a nameless "+" left of the voice button)
 #   tap-field <label>      the text input nearest below <label> (a code field's
 #                          six boxes have no text; tap it, then `type`);
 #                          `tap-field~ <part>` by a part of the label,
@@ -764,7 +764,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'tap-start' {
 			# tap-start @ <anchor>: the leftmost clickable element in the anchor's
-			# row - the chat's „+" beside the voice button, in a bundle that leaves
+			# row - the chat's "+" beside the voice button, in a bundle that leaves
 			# it nameless (3522r, emulator-5556 on the store app).
 			Need-Dev
 			if ($rest -notmatch '^@\s+(.+)$') { Fail 'tap-start wants: tap-start @ <anchor>' }
@@ -1190,7 +1190,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				Start-Sleep -Milliseconds 900
 			}
 			if ($names.Count -gt 1) {
-				# The picker counts what is chosen („2 ausgewählt" / „2 selected").
+				# The picker counts what is chosen ("2 ausgewaehlt" / "2 selected").
 				# A picker opened for ONE file keeps one: the second tap replaced
 				# the first (3522r: the store app before 3522b has no `multiple`).
 				Start-Sleep -Milliseconds 800
@@ -1225,9 +1225,9 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$opened = $false
 			if (-not $have) {
 				$opened = $true
-				# Not on Einstellungen yet: the header menu (named „Menü" - an older
+				# Not on Einstellungen yet: the header menu (named "Menue" - an older
 				# bundle leaves the avatar nameless, then the round button at the
-				# top right), then its „Einstellungen".
+				# top right), then its "Einstellungen".
 				$menu = Find-Node 'Men?|Menu' $false $true
 				if (-not $menu) {
 					$size = Screen-Size

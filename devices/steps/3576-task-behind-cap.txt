@@ -22,7 +22,13 @@ wait Angehalten 15
 tap Zurück|Back
 gone Testlauf 10
 reach Menschen|People
+# The partner devices' test loops keep sending while this one is paused:
+# an invite toast („… möchte einen Termin mit dir teilen“) lies over the
+# screen and swallows the next tap (3576w). Accept it — that is what the
+# paused loop would do, and the partner's calendar.invite waits for it.
+tap? Annehmen|Accept
 tap Alltag|Day
+tap? Annehmen|Accept
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
@@ -37,6 +43,7 @@ tap-last Neue Aufgabe|New task
 sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
+tap? Annehmen|Accept
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
@@ -51,6 +58,7 @@ tap-last Neue Aufgabe|New task
 sleep 1
 tap Speichern|Save
 gone Speichern|Save 10
+tap? Annehmen|Accept
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
@@ -67,6 +75,7 @@ tap Speichern|Save
 gone Speichern|Save 10
 shot three
 # P103: the fourth stands at once, the row behind the cap is open
+tap? Annehmen|Accept
 tap Neue Aufgabe|New task
 tap-field Titel|Title
 # the editor keeps a title draft (an earlier run's text): empty the field first
