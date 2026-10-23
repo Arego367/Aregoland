@@ -417,6 +417,11 @@ export function isSpaceDead(spaceId: string | undefined | null): boolean {
   return false;
 }
 
+/** 3505: every death this device holds a proof of (for the own devices' pot). */
+export function listSpaceDeaths(): SpaceDeath[] {
+  return Object.values(loadRecords()).map((r) => r.death).filter((d): d is SpaceDeath => !!d);
+}
+
 /** Der Todesnachweis eines Hauses (zum Weiterreichen), oder null. */
 export function getSpaceDeath(spaceId: string | undefined | null): SpaceDeath | null {
   if (!spaceId) return null;

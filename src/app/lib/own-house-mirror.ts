@@ -43,7 +43,7 @@ import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { buildSyncPayload, findSpaceMember, loadSpaces, memberDeviceIds, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
 import type { SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hausIdentity, ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
-import { isSpaceDead } from "@/app/lib/space-death";
+import { isSpaceDead, listSpaceDeaths, recordSpaceDeath, SPACE_DIED_EVENT, verifySpaceDeath, type SpaceDeath } from "@/app/lib/space-death";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { leaveIsCurrent, verifySpaceLeave, type SpaceLeave } from "@/app/lib/space-leave";
 import { allowSpaceAgain, DELETED_SPACES_KEY, purgeSpaceData } from "@/app/lib/space-purge";
@@ -75,6 +75,13 @@ export interface OwnHouseItem {
   payload?: SpaceSyncPayload;
   /** The person left this house on `from` — the signed leave. */
   left?: SpaceLeave;
+  /**
+   * 3505s: the house was closed — the founder's signed death notice. The
+   * notice itself goes only to the OTHER members (`otherMembers` skips the
+   * closing device's own row), so the founder's own second device never got
+   * it and kept the house as if alive.
+   */
+  ended?: SpaceDeath;
 }
 
 interface MirrorMeta {
@@ -117,6 +124,7 @@ export function houseSyncApplierFor(deviceId: string): OwnHouseApplier | null {
 /** The two steps with crypto and IndexedDB behind them. Tests replace them; the app never does. */
 export const ownHouseHooks = {
   verifyLeave: verifySpaceLeave,
+  verifyDeath: verifySpaceDeath,
   purge: (spaceId: string): Promise<void> => purgeSpaceData(spaceId),
 };
 
@@ -230,6 +238,22 @@ export function scanOwnHouses(now: number = Date.now()): number {
   return sends.length;
 }
 
+/** The death entry of a house closed here or learnt here (`ended:<died_at>`). */
+function endedItem(death: SpaceDeath): OwnHouseItem {
+  return {
+    id: death.space_id,
+    updatedAt: new Date(death.died_at).toISOString(),
+    from: death.founder_id,
+    hash: `ended:${death.died_at}`,
+    ended: death,
+  };
+}
+
+/** Deaths still offered to the own devices: the recent ones (as long as a leave). */
+function recentDeaths(now: number = Date.now()): SpaceDeath[] {
+  return listSpaceDeaths().filter((d) => now - d.died_at <= LEFT_KEEP_MS);
+}
+
 /**
  * 3386 → 3505: the person left `spaceId` on this device. The signed leave goes
  * to the own devices, so they clear the house too — without waiting for the
@@ -256,7 +280,7 @@ function isItem(x: unknown): x is OwnHouseItem {
   const i = x as OwnHouseItem | null;
   return !!i && typeof i === "object" && typeof i.id === "string" && !!i.id
     && typeof i.from === "string" && !!i.from && typeof i.hash === "string"
-    && (!!i.left || (!!i.payload && typeof i.payload === "object"));
+    && (!!i.left || !!i.ended || (!!i.payload && typeof i.payload === "object"));
 }
 
 /** Which own identity of THIS device the house state is for. */
@@ -292,6 +316,21 @@ async function applyLeft(item: OwnHouseItem, left: SpaceLeave): Promise<boolean>
     logDiag("sync", "own_house: left on another own device, house cleared", `space=${item.id}`);
     await ownHouseHooks.purge(item.id);
   }
+  return true;
+}
+
+/**
+ * 3505s: a house closed on an own device. Checked against the founder THIS
+ * device knows for the house, like every death notice; the house then stands
+ * as closed here too. A house this device does not hold has nothing to end.
+ */
+async function applyEnded(item: OwnHouseItem, death: SpaceDeath): Promise<boolean> {
+  if (death.space_id !== item.id || isSpaceDead(item.id)) return false;
+  const space = loadSpaces().find((s) => s.id === item.id);
+  if (!space) return false;
+  if (!(await ownHouseHooks.verifyDeath(death, { spaceId: item.id, founderId: space.founderId }))) return false;
+  if (!recordSpaceDeath(death)) return false;
+  logDiag("sync", "own_house: closed on another own device", `space=${item.id}`);
   return true;
 }
 
@@ -336,6 +375,7 @@ function handOver(apply: OwnHouseApplier, item: OwnHouseItem, payload: SpaceSync
 export async function applyOwnHouseItem(item: unknown): Promise<boolean> {
   if (!isItem(item)) return false;
   try {
+    if (item.ended) return await applyEnded(item, item.ended);
     if (item.left) return await applyLeft(item, item.left);
     return applyState(item, item.payload!);
   } catch (err) {
@@ -357,11 +397,21 @@ function readState(): OwnHouseItem[] {
     here.add(space.id);
     out.push({ id: space.id, updatedAt: m?.hash === state.hash ? m.updatedAt : "", from: state.from, hash: state.hash, payload: state.payload });
   }
+  const ended = new Set<string>();
+  for (const death of recentDeaths()) {
+    ended.add(death.space_id);
+    out.push(endedItem(death));
+  }
   for (const [id, m] of Object.entries(meta)) {
-    if (!m.left || here.has(id)) continue;
+    if (!m.left || here.has(id) || ended.has(id)) continue;
     out.push({ id, updatedAt: m.updatedAt, from: m.from, hash: m.hash, left: m.left });
   }
   return out;
+}
+
+/** What the own devices get from this one right now (the pot's full state). */
+export function offeredOwnHouseItems(): OwnHouseItem[] {
+  return readState();
 }
 
 /** Does a house entry leave this device (pot registered, not kept here by „Nur dieses Gerät")? */
@@ -404,9 +454,21 @@ export function initOwnHouseMirror(): void {
     applyRemove: () => false,
     readState,
     // The house state is big and is offered whole at every meeting and by the
-    // Nest; only the small leave waits in the outbox for a device that is off.
-    volatileItem: (i) => !i.left,
+    // Nest; only the small leave and death wait in the outbox for a device that is off.
+    volatileItem: (i) => !i.left && !i.ended,
   });
   subscribeSpacesChanged(scheduleScan);
+  // 3505s: deaths from before this entry existed (or from the last run) are
+  // offered once per start — a delta carries only what entered the history.
+  for (const death of recentDeaths()) syncUpsert(POT_OWN_HOUSE, endedItem(death));
+  // 3505s: a house that ends here (closed on this device, or a death learnt
+  // from a member) goes to the own devices at once.
+  try {
+    window.addEventListener(SPACE_DIED_EVENT, (e: Event) => {
+      const id = (e as CustomEvent<{ spaceId?: string }>).detail?.spaceId;
+      const death = id ? listSpaceDeaths().find((d) => d.space_id === id) : undefined;
+      if (death) syncUpsert(POT_OWN_HOUSE, endedItem(death));
+    });
+  } catch { /* no window (tests) */ }
   scheduleScan();
 }

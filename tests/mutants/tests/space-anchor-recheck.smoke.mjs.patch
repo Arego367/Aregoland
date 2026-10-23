@@ -1,0 +1,10 @@
+--- a/src/app/lib/space-anchor-recheck.ts
++++ b/src/app/lib/space-anchor-recheck.ts
+@@ -57,7 +57,6 @@
+       asked++;
+       await anchorRecheckHooks.anchor(space.id, me.deviceId, auth, space.name, {
+         anchoredBefore: !!space.alId,
+-        founderOf: space.founderId !== me.deviceId ? space.founderId : undefined,
+       }).catch(() => null);
+     }
+     return asked;

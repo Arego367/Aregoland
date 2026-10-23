@@ -27,6 +27,9 @@
 //   9. The mark of a house cleared here goes with the next scan; a leave is
 //      offered on for 30 days, then it goes too (3606).
 //
+//  10. A house closed on one own device ends on the others (3505s): offered
+//      as its death, checked, taken once; nothing for a device without it.
+//
 // CROSS-CHECKED: with `await ownHouseHooks.purge(item.id);` taken out of
 // applyLeft, 6 goes red.
 //
@@ -214,6 +217,35 @@ mirror.scanOwnHouses(Date.parse("2026-10-22T08:00:00.000Z"));
 ok(!!meta()[SPACE]?.left, "9: a leave is still offered on after the house was cleared");
 mirror.scanOwnHouses(Date.parse("2026-11-21T08:00:00.000Z"));
 ok(!(SPACE in meta()), "9: …and goes after its 30 days");
+
+// ── 10: a house closed on one own device ends on the others (3505s) ────────
+// The founder's death notice goes only to the OTHER members; the founder's own
+// second device got nothing and kept „Wilkat Familie" as if alive.
+const deaths = await import("../src/app/lib/space-death.ts");
+const CLOSED = "space-3505s";
+const closedHouse = { ...house("Wilkat Familie"), id: CLOSED, founderId: PHONE,
+  members: [{ deviceId: PHONE, displayName: "Aras", role: "founder", joinedAt: "2026-10-01T09:00:00.000Z",
+    memberDevices: { v: 2, spaceId: CLOSED, memberId: PHONE, devices: [{ deviceId: PC }], issuedAt: 1 } }] };
+const death = { v: 1, space_id: CLOSED, founder_id: PHONE, died_at: Date.now() - 60_000,
+  founder_identity_public_key_jwk: { kty: "EC" }, founder_account_key_jwk: { kty: "EC" }, founder_account_key_cert: "c", account_signature: "s" };
+onDevice(PHONE);
+putHouse(closedHouse);
+ok(deaths.recordSpaceDeath(death), "10: setup: the phone closed the house");
+const offered = mirror.offeredOwnHouseItems().find((i) => i.id === CLOSED);
+ok(!!offered?.ended && !offered.payload, "10: the phone offers the closed house as its death, not as a state");
+let deathGenuine = true;
+mirror.ownHouseHooks.verifyDeath = async () => deathGenuine;
+onDevice(PC);
+putHouse(closedHouse);
+deathGenuine = false;
+ok(await mirror.applyOwnHouseItem(offered) === false && !deaths.isSpaceDead(CLOSED), "10: a death that fails the check ends nothing");
+deathGenuine = true;
+ok(await mirror.applyOwnHouseItem(offered) === true, "10: the PC takes the death");
+ok(deaths.isSpaceDead(CLOSED), "10: …and the house stands as closed on the PC too");
+ok(await mirror.applyOwnHouseItem(offered) === false, "10: the same death again changes nothing");
+onDevice(THIRD);
+putHouse(null);
+ok(await mirror.applyOwnHouseItem(offered) === false, "10: a device without the house has nothing to end");
 
 // ── 8: wiring ───────────────────────────────────────────────────────────────
 const leaveSync = read("src/app/lib/space-leave-sync.ts");
