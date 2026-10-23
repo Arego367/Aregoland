@@ -1092,9 +1092,27 @@ async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: str
  */
 type EntryOutcome = "applied" | "declined" | "missed";
 
+/**
+ * 3630f: why the last `missed` was missed — read right after the outcome.
+ * „2 nicht übernommen, Merker bleibt" twice in a row (#119, 22.10.) could not
+ * say whether the two would ever come in: an unknown pot comes in after the
+ * update, a refused write with free space, a deferral when its reason clears.
+ */
+type MissWhy = "unbekannter Topf" | "Speicher abgelehnt" | "zurückgestellt";
+let lastMissWhy: MissWhy = "unbekannter Topf";
+function miss(why: MissWhy): "missed" {
+  lastMissWhy = why;
+  return "missed";
+}
+
+/** 3630f: the missed entries of one answer, by pot and reason — pot names only, no content. */
+export function missedText(missedBy: ReadonlyMap<string, number>): string {
+  return [...missedBy.entries()].map(([k, n]) => `${k} ${n}`).join(", ");
+}
+
 async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean, changedAtMs?: number): Promise<EntryOutcome> {
   const spec = pots.get(pot);
-  if (!spec) return "missed"; // unbekannter Topf (anderer App-Stand) → nach dem Update gewollt
+  if (!spec) return miss("unbekannter Topf"); // anderer App-Stand → nach dem Update gewollt
   const id = spec.idOf(item);
   if (!id) return "declined";
   if (isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) return "declined";
@@ -1102,8 +1120,8 @@ async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: stri
   const rejectionsBefore = localWriteRejections();
   const deferralsBefore = valueDeferrals;
   const applied = await spec.applyUpsert(item, { live });
-  if (localWriteRejections() !== rejectionsBefore) return "missed"; // liegt nicht wirklich da
-  if (!applied) return valueDeferrals !== deferralsBefore ? "missed" : "declined";
+  if (localWriteRejections() !== rejectionsBefore) return miss("Speicher abgelehnt"); // liegt nicht wirklich da
+  if (!applied) return valueDeferrals !== deferralsBefore ? miss("zurückgestellt") : "declined";
   clearTombstone(pot, id);
   recordHistory(pot, id, origin, undefined, changedAtMs);
   return "applied";
@@ -1116,7 +1134,7 @@ function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origi
 function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, origin: string): EntryOutcome {
   if (!id) return "declined";
   const spec = pots.get(pot);
-  if (!spec) return "missed";
+  if (!spec) return miss("unbekannter Topf");
   // 2912x: a remove older than the local entry's last edit loses — the same
   // rule the upsert side applies through `isResurrection`. Before, a late (or
   // replayed) remove deleted a newer edit made on this device.
@@ -1126,7 +1144,7 @@ function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, orig
   const removed = spec.applyRemove(id);
   // Wie oben: „entfernt", während der Speicher ablehnte, heißt der Eintrag
   // liegt noch da — oder die Lösch-Notiz selbst liegt nicht.
-  if (localWriteRejections() !== rejectionsBefore) return "missed";
+  if (localWriteRejections() !== rejectionsBefore) return miss("Speicher abgelehnt");
   if (!removed) return "declined"; // war hier gar nicht (mehr) da
   recordHistory(pot, id, origin, deletedAtMs);
   return "applied";
@@ -1408,9 +1426,16 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // Wurde auch nur EIN gewollter Eintrag nicht übernommen (`missed`), gilt diese
   // Antwort nicht als abgeholt — siehe Merker unten.
   let missed = 0;
+  // 3630f: which pot, and why — the line names them.
+  const missedBy = new Map<string, number>();
+  const noteMiss = (pot: string, why: MissWhy) => {
+    missed += 1;
+    const k = `${pot}: ${why}`;
+    missedBy.set(k, (missedBy.get(k) ?? 0) + 1);
+  };
   const rejectionsBefore = localWriteRejections();
   mergeTombstones(event.tombstones);
-  if (localWriteRejections() !== rejectionsBefore) missed += 1;
+  if (localWriteRejections() !== rejectionsBefore) noteMiss("Lösch-Notizen", "Speicher abgelehnt");
   const senderName = typeof event.origin === "string" ? event.origin : "";
   const perPotApplied = new Map<string, unknown[]>();
   const perPotRemoved = new Map<string, string[]>();
@@ -1441,7 +1466,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
       // jeden einzelnen Eintrag darin schon entschieden.
       const decided = !!restore && Object.keys(changedAt).length === items.length &&
         Object.values(changedAt).every((at) => filterDropsEntry(restore, pot, at, kind));
-      if (items.length && !decided) missed += 1;
+      if (items.length && !decided) noteMiss(pot, "unbekannter Topf");
       continue;
     }
     for (const item of items) {
@@ -1452,7 +1477,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
       const outcome = await applyIncomingEntry(pot, item, fromDeviceId, senderName, false, at);
       if (outcome === "applied") {
         (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
-      } else if (outcome === "missed") missed += 1;
+      } else if (outcome === "missed") noteMiss(pot, lastMissWhy);
     }
   }
   for (const [pot, entries] of Object.entries(event.removes ?? {})) {
@@ -1463,7 +1488,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
       const outcome = applyIncomingRemoval(pot, e.id, clampFutureMs(Number(e.at) || Date.now()), senderName);
       if (outcome === "applied") {
         (perPotRemoved.get(pot) ?? perPotRemoved.set(pot, []).get(pot)!).push(e.id);
-      } else if (outcome === "missed") missed += 1;
+      } else if (outcome === "missed") noteMiss(pot, lastMissWhy);
     }
   }
   // Voll-Stand: mitgereiste Lösch-Notizen können LOKALE Einträge verdecken.
@@ -1495,7 +1520,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // wieder, nicht nach dem Update, nicht mit freiem Platz. Gemessen an zwei
   // Geräten (der Smoke dazu fiel im Schnitt 2870a69d).
   if (missed) {
-    logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen, Merker bleibt`);
+    logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen (${missedText(missedBy)}), Merker bleibt`);
     return;
   }
   // 2780: an answer that was on its way before „Zurückholen“ neither ends the
