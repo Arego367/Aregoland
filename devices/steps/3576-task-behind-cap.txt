@@ -4,7 +4,7 @@
 # earlier run that failed midway is deleted by hand). Needs the phone unlocked
 # (no PIN keypad) and an app with 4fca8d170 (test world on dev, or the
 # Android app >= 0.0.71). The test loop is paused for the run and resumed at
-# its end; a run that fails between leaves it paused (Testlauf → Weiter).
+# its end; a run that fails between resumes it itself (adb-steps, 3637).
 #   adb-steps devices/steps/3576-task-behind-cap.txt a=RZGL618P50X
 on {a}
 launch

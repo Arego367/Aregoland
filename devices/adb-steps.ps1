@@ -31,6 +31,10 @@
 #   tap! <text>            where it stands, no scrolling or centring (rows in a sheet
 #                          or picker - a swipe there drags the sheet itself)
 #   tap? <text>            like tap, but only if it shows within 6 s (first-run screens)
+#                          A tapped `Anhalten` (the test loop paused) is resumed
+#                          by the run itself when it ends without its own `tap Weiter`
+#                          on that device - a failed run left the loop paused and
+#                          the role silent (3637)
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
 #   tap-start @ <a>        the leftmost one (a nameless „+" left of the voice button)
@@ -445,6 +449,8 @@ $script:locationBack = @{}
 # 3522r: running recordings (serial -> name) and seeded files (serial -> paths).
 $script:recOf = @{}
 $script:seedsOf = @{}
+# 3637: test loops this run paused (serial -> package) - resumed by Restore-All.
+$script:pausedLoops = @{}
 
 # Stop a device's recording and fetch it. Android finalises the file on SIGINT
 # (kill -2); a recording that already hit its 180 s is fetched as it is.
@@ -549,8 +555,32 @@ function Net-On([string]$serial) {
 	Say "  network back on $serial (wifi=$($was.wifi), data=$($was.data))"
 }
 
+# Open the Testlauf screen and press "Weiter" until its "Anhalten" shows
+# again (the loop runs). Test-mode texts exist in German only. Never Fail:
+# it runs inside Fail's own clean-up.
+function Loop-Resume([string]$serial, [string]$package) {
+	$script:dev = $serial; $script:pkg = $package
+	Adb shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
+	Start-Sleep -Seconds 6
+	for ($i = 0; $i -lt 8; $i++) {
+		if (Find-Node 'Anhalten' $false $true) {
+			Say "  test loop running again on $serial"
+			Adb shell input keyevent 4 | Out-Null
+			return
+		}
+		$node = $null
+		if (Find-Node 'Angehalten' $false) { $node = Find-Node 'Weiter' $false $true }
+		if (-not $node) { $node = Find-Node 'Testlauf ansehen' $false $true }
+		if ($node) { Adb shell input tap $node.x $node.y | Out-Null; Start-Sleep -Seconds 3 }
+		else { Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 2 }
+	}
+	Say "  test loop on $serial could NOT be resumed - Testlauf -> Weiter by hand"
+}
+
 function Restore-All {
 	foreach ($serial in @($script:recOf.Keys)) { Record-Stop $serial }
+	foreach ($serial in @($script:pausedLoops.Keys)) { Loop-Resume $serial $script:pausedLoops[$serial] }
+	$script:pausedLoops = @{}
 	foreach ($serial in @($script:seedsOf.Keys)) {
 		foreach ($r in $script:seedsOf[$serial]) {
 			& $adb -s $serial shell rm -f $r 2>&1 | Out-Null
@@ -729,6 +759,8 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			}
 			Adb shell input tap $node.x $node.y | Out-Null
 			Start-Sleep -Milliseconds 1200
+			if ((Label-Forms $rest) -contains 'Anhalten') { $script:pausedLoops[$script:dev] = $script:pkg }
+			elseif ((Label-Forms $rest) -contains 'Weiter') { $script:pausedLoops.Remove($script:dev) }
 		}
 		'tap-start' {
 			# tap-start @ <anchor>: the leftmost clickable element in the anchor's

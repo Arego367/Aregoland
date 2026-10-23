@@ -1,0 +1,16 @@
+# 3637: a run that pauses the test loop and then fails resumes the loop
+# itself (adb-steps Restore-All). Expected: the run ends rc=1 at the last line,
+# and its log says „test loop running again on <serial>"; the Testlauf screen
+# shows „Läuft jetzt" afterwards.
+#   adb-steps devices/steps/3637-resume-proof.txt a=RZGL618P50X
+pkg eu.aregoland.app.kotlin
+on {a}
+launch
+sleep 8
+tap? Zurück|Back
+gone Testlauf 10
+tap Testlauf ansehen
+tap? Anhalten
+wait Angehalten 15
+# fails on purpose
+tap Gibt es nicht 3637

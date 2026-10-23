@@ -5,7 +5,7 @@
 # a 6 MB picture through the system picker (seeded by the run, taken off at
 # its end). A is recorded from before the tap until the picture shows
 # (p98-<run>-<serial>.mp4). Both test loops are paused for the run and resumed
-# at its end; a run that fails between leaves them paused (Testlauf → Weiter).
+# at its end; a run that fails between resumes them itself (adb-steps, 3637).
 #   adb-steps devices/steps/3522-p98.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
 #             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
 # abundle: `dev`, or the hash of a build that holds 3522b+3522l (the Galaxy's
