@@ -54,6 +54,7 @@ export const TEST_ROLES = Object.freeze([
 // The partner list keeps this order (3544e): the browser roles sort before the
 // app roles by name, and `partnerContact` talks to the FIRST partner — the app
 // roles stay first, so the browsers do not take every scenario's traffic.
+// 3489ic: and not the same first one for everybody — a ring (`partnersOf`).
 const ROLE_ORDER_SQL = `CASE role ${TEST_ROLES.map((r, i) => `WHEN '${r.role}' THEN ${i}`).join(' ')} ELSE ${TEST_ROLES.length} END`;
 
 // 2955iz (CEO 2955iw/2955iz): the hidden roles of the scenario accounts — a
@@ -287,10 +288,33 @@ export function resultsAfter(db, nach) {
   ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], value(cols[i], v)])));
 }
 
-/** The other roles' accounts, for the scenarios between devices (3461g). */
+/** The first TEST_ROLES are the app roles; the browser roles follow (3544e). */
+const APP_ROLE_COUNT = 5;
+
+/**
+ * 3489ic: where `role` stands in `own`'s partner list. A ring, not one fixed
+ * order: with the same first partner for everybody, every one-partner scenario
+ * of eight devices (calls, video calls, pictures) went to one phone — kind's,
+ * and the iPhone's whenever kind was away — and its camera ran hot. Each app
+ * role now starts at the app role after its own, each browser role at „its“
+ * app role, so one device is the first partner of at most two others.
+ */
+export function partnerRank(own, role) {
+  const i = TEST_ROLES.findIndex((r) => r.role === own);
+  const j = TEST_ROLES.findIndex((r) => r.role === role);
+  if (j < 0) return TEST_ROLES.length;
+  const browsers = TEST_ROLES.length - APP_ROLE_COUNT;
+  const mod = (n, m) => ((n % m) + m) % m;
+  if (j < APP_ROLE_COUNT) return i < 0 ? j : mod(j - (i < APP_ROLE_COUNT ? i + 1 : i - APP_ROLE_COUNT), APP_ROLE_COUNT);
+  return APP_ROLE_COUNT + (i < APP_ROLE_COUNT ? j - APP_ROLE_COUNT : mod(j - i - 1, browsers));
+}
+
+/** The other roles' accounts, for the scenarios between devices (3461g), in `partnerRank`'s ring. */
 export function partnersOf(db, alId) {
+  const own = roleOf(db, alId)?.role ?? null;
   return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY ${ROLE_ORDER_SQL}, role`, [alId])
-    .map(([role, deviceId]) => ({ role, deviceId }));
+    .map(([role, deviceId]) => ({ role, deviceId }))
+    .sort((a, b) => partnerRank(own, a.role) - partnerRank(own, b.role));
 }
 
 /**

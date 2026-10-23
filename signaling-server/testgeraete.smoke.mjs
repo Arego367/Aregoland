@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -82,6 +82,25 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(isTestRolePair(db, 'c1', 'k1'), true, 'a browser role is a test pair with an app role');
     eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', 'chrome-galaxy'], 'app roles first, not by name');
     freeRole(db, 'chrome-galaxy');
+    freeRole(db, 'grosseltern');
+  });
+  await check('3489ic: the partner list is a ring — no device is everybody\'s first partner', async () => {
+    const all = TEST_ROLES.map((r) => r.role);
+    const first = (own) => all.filter((r) => r !== own).sort((a, b) => partnerRank(own, a) - partnerRank(own, b))[0];
+    eq(first('kind'), 'elternteil', 'kind → elternteil');
+    eq(first('elternteil'), 'freund', 'elternteil → freund');
+    eq(first('kind2'), 'kind', 'the ring closes');
+    eq(first('safari-mac'), 'kind', 'a browser starts at its own app role');
+    eq(first('firefox-linux'), 'elternteil', 'the next browser at the next one');
+    const load = {};
+    for (const own of all) load[first(own)] = (load[first(own)] ?? 0) + 1;
+    eq(Math.max(...Object.values(load)) <= 2, true, `at most two devices start at one partner (${JSON.stringify(load)})`);
+    eq(all.filter((r) => r !== 'freund').sort((a, b) => partnerRank('freund', a) - partnerRank('freund', b)).slice(0, 4).every((r) => all.indexOf(r) < 5), true, 'app roles before browser roles');
+    eq(takeRole(db, { role: 'grosseltern', deviceId: 'g1', alId: 'AL-G', deviceLabel: 'Mac', now: 10 }).ok, true, 'take grosseltern');
+    eq(takeRole(db, { role: 'kind2', deviceId: 'q1', alId: 'AL-Q', deviceLabel: 'Linux', now: 11 }).ok, true, 'take kind2');
+    eq(partnersOf(db, 'AL-G').map((p) => p.role), ['kind2', 'kind'], 'partnersOf follows the ring');
+    eq(partnersOf(db, 'AL-K').map((p) => p.role), ['grosseltern', 'kind2'], 'from kind the ring runs on');
+    freeRole(db, 'kind2');
     freeRole(db, 'grosseltern');
   });
   await check('the sweep keeps the role account with its cluster and its houses, takes the rest', async () => {
