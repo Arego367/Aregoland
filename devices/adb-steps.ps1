@@ -569,24 +569,45 @@ function Net-On([string]$serial) {
 
 # Open the Testlauf screen and press "Weiter" until its "Anhalten" shows
 # again (the loop runs). Test-mode texts exist in German only. Never Fail:
-# it runs inside Fail's own clean-up.
+# it runs inside Fail's own clean-up. Never BACK either: on a screen whose
+# dump is (still) empty that walked out of the app, and a relaunch of an app
+# already in front reloads its page - both left the Galaxy paused (3637j).
+# Each round says what it saw, so a red run shows where it stood.
 function Loop-Resume([string]$serial, [string]$package) {
 	$script:dev = $serial; $script:pkg = $package
-	Adb shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
-	Start-Sleep -Seconds 6
-	for ($i = 0; $i -lt 8; $i++) {
+	Say "  resuming the test loop on $serial ($package)"
+	for ($i = 1; $i -le 10; $i++) {
+		$front = Front-Pkg
+		if ($front -ne $package) {
+			Say "    [$i] $(if ($front) { $front } else { 'no Aregoland app' }) in front - launching $package"
+			Adb shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
+			Start-Sleep -Seconds 10
+			continue
+		}
 		if (Find-Node 'Anhalten' $false $true) {
 			Say "  test loop running again on $serial"
-			Adb shell input keyevent 4 | Out-Null
 			return
 		}
-		$node = $null
-		if (Find-Node 'Angehalten' $false) { $node = Find-Node 'Weiter' $false $true }
-		if (-not $node) { $node = Find-Node 'Testlauf ansehen' $false $true }
-		if ($node) { Adb shell input tap $node.x $node.y | Out-Null; Start-Sleep -Seconds 3 }
-		else { Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 2 }
+		$weiter = $null
+		if (Find-Node 'Angehalten' $false) { $weiter = Find-Node 'Weiter' $false $true }
+		$open = if (-not $weiter) { Find-Node 'Testlauf ansehen' $false $true } else { $null }
+		if ($weiter) {
+			Say "    [$i] paused - Weiter at $($weiter.x),$($weiter.y)"
+			Adb shell input tap $weiter.x $weiter.y | Out-Null
+			Start-Sleep -Seconds 5
+		} elseif ($open) {
+			Say "    [$i] Testlauf ansehen at $($open.x),$($open.y)"
+			Adb shell input tap $open.x $open.y | Out-Null
+			Start-Sleep -Seconds 6
+		} else {
+			$texts = Screen-Texts
+			if ($texts.Length -gt 300) { $texts = $texts.Substring(0, 300) + ' ...' }
+			Say "    [$i] neither Weiter nor Testlauf ansehen - waiting: $texts"
+			Start-Sleep -Seconds 5
+		}
 	}
 	Say "  test loop on $serial could NOT be resumed - Testlauf -> Weiter by hand"
+	Shot 'resume-failed'
 }
 
 function Restore-All {

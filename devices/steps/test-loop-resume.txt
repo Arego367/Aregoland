@@ -1,0 +1,19 @@
+# Resume a test app's paused test loop (Testlauf "Angehalten" -> "Weiter") -
+# e.g. after a run that paused it and was cut off before its own end (3637).
+#   adb-steps devices/steps/test-loop-resume.txt a=RZGL618P50X pkg=eu.aregoland.app.test
+# pkg: the TEST APP that holds the role (eu.aregoland.app.test from the Tauri
+# build, eu.aregoland.app.kotlin.test from the Kotlin shell). A loop that runs
+# already shows "Anhalten": then `tap? Weiter` is skipped and the wait passes.
+on {a}
+pkg {pkg}
+launch
+sleep 8
+tap? Zurück|Back
+gone Testlauf 10
+world test
+tap Testlauf ansehen
+screen
+tap? Weiter
+wait Anhalten 20
+screen
+tap Zurück|Back
