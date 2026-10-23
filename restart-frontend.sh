@@ -258,7 +258,23 @@ build_target() {
   # decided (see the order at the bottom). On the one-machine path dist-* is
   # what nginx serves — swapping first would deliver an unsigned build.
   rm -rf "$out_dir"
-  pnpm exec vite build --outDir "$out_dir" --emptyOutDir
+  # 3653c (card 0.130): only dev's bundle is the test app's — it carries the
+  # test mode; live's (`app`), the one every store shell embeds and the OTA
+  # bundle, carries none of it, and the check fails the build if it does. The
+  # dev build checks the other way round: the markers still find the test mode.
+  # AREGOLAND_TEST_APP=0|1 overrides the target's choice (scripts/nachbau.sh
+  # rebuilds live's bundle in the folder `dev`); `app` is checked as the store
+  # bundle whatever it says.
+  local test_app=0 bundle_check=""
+  [[ "$suffix" == "dev" ]] && test_app=1
+  case "${AREGOLAND_TEST_APP:-}" in
+    0|1) test_app="$AREGOLAND_TEST_APP" ;;
+    "") ;;
+    *) echo "AREGOLAND_TEST_APP is 0 or 1, not '$AREGOLAND_TEST_APP'"; return 1 ;;
+  esac
+  [[ "$suffix" != "app" && "$test_app" == 1 ]] && bundle_check="--test"
+  AREGOLAND_TEST_APP="$test_app" pnpm exec vite build --outDir "$out_dir" --emptyOutDir
+  node "$SCRIPT_DIR/scripts/check-store-bundle.mjs" "$out_dir" $bundle_check
 
   # Commit-Hash für KZ-Sync-Status-Badges
   git rev-parse HEAD > "$out_dir/build-commit.txt"

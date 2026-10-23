@@ -26,13 +26,9 @@ export function LoadedProfileLines() {
   return (
     <>
       <p className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t("testmode.profile.head")}</p>
-      <p className="text-lg font-semibold">{p?.name ?? t("testmode.profile.own")}</p>
-      {p && (
-        <p className="text-sm text-fg-muted">
-          {p.name === null
-            ? t("testmode.profile.ownLine", { time: formatDateTime(p.at) })
-            : t("testmode.profile.loadedLine", { time: formatDateTime(p.at) })}
-        </p>
+      <p className="text-lg font-semibold">{p?.name || t("testmode.profile.own")}</p>
+      {p?.name && (
+        <p className="text-sm text-fg-muted">{t("testmode.profile.loadedLine", { time: formatDateTime(p.at) })}</p>
       )}
     </>
   );
@@ -156,13 +152,9 @@ function LoadedProfileLinesBody() {
   const p = loadedProfile();
   return (
     <>
-      <p className="text-lg font-semibold">{p?.name ?? t("testmode.profile.own")}</p>
-      {p && (
-        <p className="text-sm text-fg-muted">
-          {p.name === null
-            ? t("testmode.profile.ownLine", { time: formatDateTime(p.at) })
-            : t("testmode.profile.loadedLine", { time: formatDateTime(p.at) })}
-        </p>
+      <p className="text-lg font-semibold">{p?.name || t("testmode.profile.own")}</p>
+      {p?.name && (
+        <p className="text-sm text-fg-muted">{t("testmode.profile.loadedLine", { time: formatDateTime(p.at) })}</p>
       )}
     </>
   );

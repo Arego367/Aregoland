@@ -22,7 +22,7 @@ import { hasTauriAndroidShell, nativeSetCallAudioMode } from '@/app/lib/native/b
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
-import { testCallsSilent } from '@/app/lib/testmode/test-mode-state';
+import { testCallsSilent } from '@/app/lib/test-app';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in

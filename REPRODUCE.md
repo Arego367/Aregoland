@@ -53,7 +53,7 @@ runs without root since 2981; it builds unsigned and publishes nothing):
 git clone https://forgejo.aregoland.de/aregoland/aregoland.git
 cd aregoland
 C=$(curl -s https://app.aregoland.eu/version.json | python3 -c 'import json,sys;print(json.load(sys.stdin)["buildCommit"])')
-scripts/nachbau.sh "$C" /var/tmp/aregoland-rebuild
+scripts/nachbau.sh "$C" /var/tmp/aregoland-rebuild --ziel app
 ```
 
 Run the script from `main`, not from the commit you are checking: it clones that commit on its
@@ -64,8 +64,11 @@ The last line of the output is `nachbau-hash=<value>`. It has to equal `hash` fr
 you need to find the file that differs.
 
 `scripts/nachbau.sh` clones the commit fresh and then calls the same command our deploy
-calls (`./restart-frontend.sh dev --build-only`). There is no second copy of the recipe. If you
-would rather not run our script, this is all it does, in a checkout of `$C`:
+calls (`./restart-frontend.sh dev --build-only`). There is no second copy of the recipe.
+`--ziel app` builds the bundle of `app.aregoland.eu` — the one every store app embeds — and
+`--ziel dev` (the default) the one of `dev.aregoland.eu`, our test server: only that one carries
+the test mode of our test devices (`AREGOLAND_TEST_APP=1`), so the two fingerprints differ.
+If you would rather not run our script, this is all it does for `app`, in a checkout of `$C`:
 
 ```
 pnpm install --frozen-lockfile

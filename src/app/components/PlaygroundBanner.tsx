@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { FlaskConical, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
@@ -6,7 +6,10 @@ import LiveRegion from "./LiveRegion";
 import { BannerEntry } from "./BannerRow";
 import { isPlaygroundHost } from "@/app/lib/playground-host";
 import type { BootPlaygroundStrings } from "@/i18n/boot-strings";
-import { heldRole, isRunScreenOpen, isTestMode, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
+import { isTestModeNow, onTestModeChange, TEST_APP } from "@/app/lib/test-app";
+
+/** 3653c: the test mode's line, only in the test app's bundle. */
+const TestModeBand = TEST_APP ? lazy(() => import("./testmode/TestModeBand")) : null;
 
 /** The real app — where the playground's way out leads. */
 const REAL_APP_URL = "https://app.aregoland.eu/";
@@ -42,15 +45,9 @@ export default function PlaygroundBanner({ texts }: { texts?: BootPlaygroundStri
   const { t } = useTranslation();
   const [dismissed, setDismissed] = useState(dismissedOnThisPage);
   const [, setTick] = useState(0);
-  useEffect(() => {
-    const bump = () => setTick((n) => n + 1);
-    window.addEventListener(TEST_MODE_EVENT, bump);
-    return () => window.removeEventListener(TEST_MODE_EVENT, bump);
-  }, []);
-  // 3461ac: a test device is in the third world — its own state, no cross
-  // (it ends by „Zurück zur echten App", not by being read; 0.1.79).
-  const testMode = !texts && isTestMode();
-  const role = testMode ? heldRole() : null;
+  useEffect(() => onTestModeChange(() => setTick((n) => n + 1)), []);
+  // 3461ac: a test device is in the third world — its own line instead (0.1.79).
+  const testMode = !texts && isTestModeNow();
   const shown = isPlaygroundHost() && !dismissed && !testMode;
   const say = texts ?? {
     title: t("playground.title"),
@@ -63,19 +60,8 @@ export default function PlaygroundBanner({ texts }: { texts?: BootPlaygroundStri
   // (0.1.64, the same form as the other row entries).
   return (
     <LiveRegion tone="polite">
-      {testMode && (
-        <BannerEntry
-          id="testumgebung"
-          tone="warning"
-          icon={<FlaskConical size={20} aria-hidden="true" />}
-          title={role ? t("testmode.banner.titleRole", { role: t(`testmode.role.names.${role}`, { defaultValue: role }) }) : t("testmode.banner.title")}
-          description={t("testmode.banner.body")}
-          actions={role && !isRunScreenOpen() ? (
-            <Button variant="secondary" size="sm" onClick={() => setRunScreenOpen(true)}>
-              {t("testmode.banner.open")}
-            </Button>
-          ) : undefined}
-        />
+      {testMode && TestModeBand && (
+        <Suspense fallback={null}><TestModeBand /></Suspense>
       )}
       {shown && (
         <BannerEntry

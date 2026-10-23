@@ -15,7 +15,7 @@ import type { Plugin } from 'vite'
 import { devServerPort, DEV_SERVER_ROOT_PATH } from './dev-server'
 import { completeLocale, type LocaleNode } from './src/i18n/locale-complete'
 // Die erzeugte Sprach-Liste — eine Quelle für Bau und Prüfung (Card 0.30).
-import { schreiben as schreibeLocalesManifest, SOURCE as LOCALE_SOURCE } from './scripts/gen-locales'
+import { forBundle, schreiben as schreibeLocalesManifest, SOURCE as LOCALE_SOURCE } from './scripts/gen-locales'
 // Der eingebettete Bedienungs-Index — ebenfalls eine Quelle fuer Bau und Pruefung.
 import { schreiben as schreibeBedienungIndex } from './scripts/gen-bedienung-index'
 // The third-party list for the „Lizenzen" page (3640f).
@@ -120,7 +120,7 @@ function bedienungIndexPlugin(): Plugin {
  * Stellen der ANDEREN Sprachen erst nach einem Neustart des Dev-Servers nach.
  * Die eigene Datei einer Sprache aktualisiert sich normal.
  */
-function i18nLocalesPlugin(): Plugin {
+function i18nLocalesPlugin(testApp: boolean): Plugin {
   const localesDir = path.resolve(projectDir, 'src/i18n/locales');
 
   // Die Rechnung steht in scripts/gen-locales.ts, nicht hier: auch
@@ -138,9 +138,11 @@ function i18nLocalesPlugin(): Plugin {
     },
     transform(source, id) {
       const match = /\/src\/i18n\/locales\/([a-z-]+)\.json(\?.*)?$/.exec(id);
-      if (!match || match[1] === LOCALE_SOURCE) return null;
+      if (!match) return null;
+      // 3653c: the test texts only in the test app's bundle (gen-locales.ts forBundle).
+      if (match[1] === LOCALE_SOURCE) return testApp ? null : { code: JSON.stringify(forBundle(JSON.parse(source) as LocaleNode, false)), map: null };
       const { merged } = completeLocale(readLocale(LOCALE_SOURCE), JSON.parse(source) as LocaleNode);
-      return { code: JSON.stringify(merged), map: null };
+      return { code: JSON.stringify(forBundle(merged, testApp)), map: null };
     },
     configureServer(server) {
       server.watcher.add(path.join(localesDir, '*.json'));
@@ -1486,8 +1488,18 @@ function oeffentlicheSeiteDevPlugin(): Plugin {
   };
 }
 
+/**
+ * 3653c (Aras 3653a): the test app's bundle — dev's — carries the test mode;
+ * live's, the one every store shell embeds, does not (lib/test-app.ts,
+ * scripts/check-store-bundle.mjs). `restart-frontend.sh` sets the flag for the
+ * target `dev` only. The dev server has it unless told `AREGOLAND_TEST_APP=0`.
+ */
+const testAppFor = (command: string): boolean =>
+  process.env.AREGOLAND_TEST_APP === '1' || (command === 'serve' && process.env.AREGOLAND_TEST_APP !== '0');
+
 export default defineConfig(({ command }) => ({
   define: {
+    __TEST_APP__: JSON.stringify(testAppFor(command)),
     // __APP_VERSION__ ist mit Deckblatt 1003 entfallen: die Zahl kam aus
     // package.json und wurde von jedem Android-Release mitgehoben — genau die
     // Kopplung, die mit der getrennten Zählung je Fassung aufgelöst wurde.
@@ -1600,7 +1612,7 @@ export default defineConfig(({ command }) => ({
     startPayloadGuardPlugin(),
     licencesPlugin(),
     bedienungIndexPlugin(),
-    i18nLocalesPlugin(),
+    i18nLocalesPlugin(testAppFor(command)),
     react(),
     tailwindcss(),
     VitePWA({

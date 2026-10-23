@@ -56,8 +56,8 @@ def messung(dev=(C1, H1), app=(C1, H1), ende=True, dateien_app=None):
     return datei("messung.txt", "\n".join(z) + "\n")
 
 
-def nachbau(name, commit=C1, hash_=H1, dateien=None):
-    z = ["→ Bau …", "nachbau-commit=%s" % commit, "nachbau-hash=%s" % hash_]
+def nachbau(name, commit=C1, hash_=H1, dateien=None, ziel="dev"):
+    z = ["→ Bau …", "nachbau-ziel=%s" % ziel, "nachbau-commit=%s" % commit, "nachbau-hash=%s" % hash_]
     for pfad, sha in (dateien or {"./assets/main-app-x.js": F_A, "./bedienung/0 Übersicht Bedienung.md": F_A}).items():
         z.append("datei %s  %s" % (sha, pfad))
     return datei(name, "\n".join(z) + "\n")
@@ -84,43 +84,55 @@ def fall(name, argv, erwartet, pruefe=None):
             fehler.append("%s: Titel gewandert" % name)
 
 
+def beide(n, commit=C1, hash_=H1, **kw):
+    """Je Ziel ein Nachbau (3653c: dev und app sind verschiedene Buendel)."""
+    return [nachbau(n + "-dev", commit, hash_, ziel="dev", **kw), nachbau(n + "-app", commit, hash_, ziel="app", **kw)]
+
+
 # gleich
-fall("gleich", [messung(), nachbau("n1")], 0)
+fall("gleich", [messung()] + beide("n1"), 0)
 
 # ein Ziel weicht ab, eine Datei anders
-fall("abweichung", [messung(app=(C1, H2), dateien_app={"./assets/main-app-x.js": F_B}), nachbau("n1")], 1,
+fall("abweichung", [messung(app=(C1, H2), dateien_app={"./assets/main-app-x.js": F_B})] + beide("n1"), 1,
      ["Target `app`", H1, H2, "./assets/main-app-x.js"])
 
 # beide Werte ungleich, Dateien alle gleich → Schnueren
-fall("schnueren", [messung(dev=(C1, H2), app=(C1, H2)), nachbau("n1")], 1,
+fall("schnueren", [messung(dev=(C1, H2), app=(C1, H2))] + beide("n1"), 1,
      ["how the fingerprint itself is packed", "Target `dev`", "Target `app`"])
+
+# 3653c: derselbe Commit, aber nur dev nachgebaut → unbrauchbar (das app-Buendel ist ein anderes)
+fall("nur-dev-nachgebaut", [messung(), nachbau("n1")], 2)
+# dev und app verschieden auf demselben Commit, jedes gegen seinen eigenen Nachbau → gleich
+fall("ziele-verschieden", [messung(dev=(C1, H2), app=(C1, H1)), nachbau("d", C1, H2, ziel="dev"), nachbau("a", C1, H1, ziel="app")], 0)
+# ein Nachbau ohne Ziel ist unbrauchbar
+fall("nachbau-ohne-ziel", [messung(), datei("oz.txt", "nachbau-commit=%s\nnachbau-hash=%s\n" % (C1, H1))], 2)
 
 # zwei Commits: nur einer nachgebaut → unbrauchbar; beide → gleich
 m2 = messung(dev=(C2, H2), app=(C1, H1))
-fall("fehlender-nachbau", [m2, nachbau("n1")], 2)
-fall("zwei-commits", [m2, nachbau("n1"), nachbau("n2", C2, H2)], 0)
+fall("fehlender-nachbau", [m2, nachbau("n1", ziel="app")], 2)
+fall("zwei-commits", [m2, nachbau("n1", ziel="app"), nachbau("n2", C2, H2, ziel="dev")], 0)
 
-# --commits ohne Doppel, in Reihenfolge dev, app
+# --commits: je Ziel eine Zeile, dev zuerst
 from io import StringIO
 alt = sys.stdout
 sys.stdout = StringIO()
 rc = nw.main(["x", "--commits", m2])
 out = sys.stdout.getvalue()
 sys.stdout = alt
-if rc != 0 or out.split() != [C2, C1]:
+if rc != 0 or out.splitlines() != ["dev " + C2, "app " + C1]:
     fehler.append("--commits zwei: %s %r" % (rc, out))
 sys.stdout = StringIO()
 rc = nw.main(["x", "--commits", messung()])
 out = sys.stdout.getvalue()
 sys.stdout = alt
-if rc != 0 or out.split() != [C1]:
+if rc != 0 or out.splitlines() != ["dev " + C1, "app " + C1]:
     fehler.append("--commits einer: %s %r" % (rc, out))
 
 # Absenzen sind nie „gleich"
 fall("ohne-ende", [messung(ende=False), nachbau("n1")], 2)
-fall("ohne-wert", [messung(app=(C1, "")), nachbau("n1")], 2)
-fall("ohne-commit", [messung(dev=("", H1)), nachbau("n1")], 2)
-fall("nachbau-ohne-wert", [messung(), nachbau("n1", hash_="")], 2)
+fall("ohne-wert", [messung(app=(C1, ""))] + beide("n1"), 2)
+fall("ohne-commit", [messung(dev=("", H1))] + beide("n1"), 2)
+fall("nachbau-ohne-wert", [messung(), nachbau("n1", hash_=""), nachbau("n1a", ziel="app")], 2)
 fall("nachbau-leer", [messung(), datei("leer.txt", "")], 2)
 fall("ohne-nachbau", [messung()], 2)
 if nw.main(["x", "--commits", messung(ende=False)]) != 2:
@@ -131,4 +143,4 @@ if fehler:
     for f in fehler:
         print("  ✗ " + f)
     sys.exit(1)
-print("nachbau-waechter-selftest: grün (13 Fälle)")
+print("nachbau-waechter-selftest: grün (16 Fälle)")

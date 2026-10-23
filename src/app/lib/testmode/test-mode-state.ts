@@ -1,9 +1,8 @@
 /**
- * Is THIS start the test mode — the device switched into the test world
- * through „Testumgebung starten" — and which role does it hold (3461ac,
- * card 0.1.79 „Band 0 on a test device")? The test mode decides, not the host:
- * a plain visit to dev.aregoland.eu is the playground, a device that came
- * through the switch is the test mode.
+ * Is THIS start the test mode — a test app on dev, or a browser member that
+ * came with the arrival mark — and which role does it hold (3461ac, card
+ * 0.1.79 „Band 0 on a test device")? The test mode decides, not the host: a
+ * plain visit to dev.aregoland.eu is the playground.
  *
  *   browser — the arrival fragment `testwelt=1` (test-world.ts) sets the mark
  *             once, in the test world's own storage;
@@ -15,7 +14,7 @@ import { isTestWorld, shellWorldNow, ARRIVAL_MARK, TEST_MODE_EVENT } from '@/app
 
 const MODE_KEY = localKey('aregoland_testmodus', {
   stays: 'device',
-  why: 'Ob dieses Gerät über den Schalter in die Testwelt kam (3461ac) — eine Eigenschaft dieses Geräts in seiner Testwelt, kein Datum eines Menschen.',
+  why: 'Ob dieses Gerät mit der Ankunftsmarke in die Testwelt kam (3461ac, 3653c) — eine Eigenschaft dieses Geräts in seiner Testwelt, kein Datum eines Menschen.',
 });
 const ROLE_KEY = localKey('aregoland_testrolle', {
   stays: 'device',
@@ -29,7 +28,7 @@ function changed(): void {
 }
 
 /**
- * At start, before the first paint: an arrival through the switch marks the
+ * At start, before the first paint: a browser member's arrival marks the
  * test mode. Also on a later `hashchange` (3564): the fragment typed into a tab
  * that already shows dev's page loads nothing, so the start never sees it.
  * True when this call marked it.
@@ -94,9 +93,9 @@ export function setRunScreenOpen(open: boolean): void {
   changed();
 }
 
-/** 3461ck: what the test data of this device came from — the copy of the real app, or a saved profile. */
+/** 3461ck: the saved profile the test data of this device came from (none = „Eigene Daten“). */
 export interface LoadedProfile {
-  /** null = „Eigene Daten“, the copy from the real app. */
+  /** null on a device that once took the switch's copy (before 3653c) — read as none. */
   name: string | null;
   at: number;
 }

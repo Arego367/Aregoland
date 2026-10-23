@@ -5,7 +5,6 @@ import { initTestWorld } from "@/app/lib/testmode/test-world";
 import { forgetLostRole, heldRole, isRunScreenOpen, isTestMode, rememberRole, setRunScreenOpen, TEST_MODE_EVENT } from "@/app/lib/testmode/test-mode-state";
 import { checkHeldRole } from "@/app/lib/testmode/roles-api";
 import { setStartStage, startTestRun, watchStart } from "@/app/lib/testmode/test-run";
-import { applyArrivingCopy } from "@/app/lib/testmode/world-switch";
 import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
 
 /**
@@ -62,10 +61,8 @@ export default function TestModeHost({ ready, navigateTo }: {
       <TestRolePickScreen
         onTaken={(r) => {
           openedAtStart.current = true;
-          void applyArrivingCopy().finally(() => {
-            setRunScreenOpen(true);
-            rememberRole(r);
-          });
+          setRunScreenOpen(true);
+          rememberRole(r);
         }}
       />
     );

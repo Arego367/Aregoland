@@ -36,10 +36,7 @@ export interface TestBridge {
   calls: TestCalls;
 }
 
-/** App fires it when a call comes in (detail: the caller's chat id and the line's room), for the partner half. */
-export const TEST_INCOMING_CALL_EVENT = 'aregoland-testmode-incoming-call';
-/** The chat screen hangs up on it. */
-export const TEST_HANGUP_EVENT = 'aregoland-testmode-hangup';
+export { TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from '@/app/lib/test-app';
 
 let bridge: TestBridge | null = null;
 

@@ -2,7 +2,7 @@
 # Nachbau eines ausgelieferten Standes — dasselbe Rezept wie der Deploy, in einer
 # frischen Umgebung (Deckblatt 1398, S8/R9).
 #
-#   scripts/nachbau.sh <commit> <stufe> [--variieren]
+#   scripts/nachbau.sh <commit> <stufe> [--variieren] [--ziel dev|app]
 #
 # Klont <commit> frisch in <stufe>/src, baut ihn mit genau dem Befehl, mit dem der
 # Deploy baut (`restart-frontend.sh <ziel> --build-only`), und gibt am Ende den
@@ -10,11 +10,13 @@
 # unter `hash` fuehrt. Stimmen beide ueberein, gehoert das ausgelieferte Buendel
 # Byte fuer Byte zu diesem Quellcode. Wie ein Dritter das nachfaehrt: REPRODUCE.md.
 #
-# Gebaut wird das Ziel `dev`. Das reicht fuer beide Ziele: `app` und `dev` laufen
-# durch dieselbe Funktion (`build_target`), in den Fingerabdruck geht nichts
-# Ziel-Eigenes ein — `app` legt NACH dem Fingerabdruck nur das OTA-Buendel und
-# `version.json` dazu, und beide sind ausgenommen. Genau das prueft der Waechter
-# mit: er haelt diesen einen Wert gegen BEIDE ausgelieferten Ziele.
+# Gebaut wird das Ziel `dev` — mit dem Schalter der Test-App fuer `--ziel dev`
+# (Vorgabe) und ohne ihn fuer `--ziel app` (3653c, Karte 0.130: dev's Buendel
+# traegt den Testmodus, das Store-Buendel nicht; `AREGOLAND_TEST_APP`, den
+# `restart-frontend.sh` sonst nach dem Ziel setzt). Sonst geht nichts
+# Ziel-Eigenes in den Fingerabdruck ein — `app` legt NACH dem Fingerabdruck nur
+# das OTA-Buendel und `version.json` dazu, und beide sind ausgenommen. Aeltere
+# Commits kennen den Schalter nicht und bauen beide Male dasselbe.
 #
 # `--variieren` baut absichtlich unter anderen Bedingungen als der Deploy, damit
 # ein Rueckfall auffaellt, statt von der gleichen Umgebung verdeckt zu werden:
@@ -43,11 +45,24 @@ set -euo pipefail
 
 commit="${1:-}"
 stufe="${2:-}"
-variieren="${3:-}"
+shift 2 2>/dev/null || true
+variieren=""
+ziel="dev"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --variieren) variieren="--variieren"; shift ;;
+    --ziel) ziel="${2:-}"; shift 2 2>/dev/null || shift ;;
+    *) echo "Unbekannter Schalter: $1" >&2; exit 2 ;;
+  esac
+done
 
-[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "Verwendung: $0 <commit, 40 hex> <stufe> [--variieren]" >&2; exit 2; }
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "Verwendung: $0 <commit, 40 hex> <stufe> [--variieren] [--ziel dev|app]" >&2; exit 2; }
 [[ -n "$stufe" && "$stufe" == /* ]] || { echo "Die Stufe muss ein absoluter Pfad sein." >&2; exit 2; }
-[[ -z "$variieren" || "$variieren" == "--variieren" ]] || { echo "Unbekannter Schalter: $variieren" >&2; exit 2; }
+case "$ziel" in
+  dev) test_app=1 ;;
+  app) test_app=0 ;;
+  *) echo "Das Ziel ist dev oder app, nicht '$ziel'." >&2; exit 2 ;;
+esac
 
 repo="${AREGOLAND_REPO:-https://forgejo.aregoland.de/aregoland/aregoland.git}"
 
@@ -112,7 +127,7 @@ fi
 # Ausgang 90 heisst dort „gebaut, aber nicht signiert" — ein Nachbau hat den
 # Signier-Schluessel nie, und in den Fingerabdruck geht keine Signatur ein.
 rc=0
-( cd "$stufe/src" && ./restart-frontend.sh dev --build-only ) || rc=$?
+( cd "$stufe/src" && AREGOLAND_TEST_APP="$test_app" ./restart-frontend.sh dev --build-only ) || rc=$?
 [[ "$rc" -eq 0 || "$rc" -eq 90 ]] || { echo "Bau scheiterte (Ausgang $rc)." >&2; exit "$rc"; }
 
 hash="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hash"])' "$stufe/src/dist-dev/version.json")"
@@ -122,5 +137,6 @@ hash="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hash"])
 ( cd "$stufe/src/dist-dev" && find . -type f ! -path './bundles/*' ! -name version.json -print0 \
     | LC_ALL=C sort -z | xargs -0 sha256sum ) > "$stufe/dateien.sha256"
 
+echo "nachbau-ziel=$ziel"
 echo "nachbau-commit=$commit"
 echo "nachbau-hash=$hash"

@@ -1,19 +1,15 @@
 /**
- * The copy of the person's OWN data that goes into the test world (3461z;
- * Aras 3461l/3461t: „eine Kopie von seinen Daten … AL-ID neu generieren").
+ * What a saved test profile holds (3461ck): a copy of the person's OWN data in
+ * the test world (the shape of 3461z, whose way from the real app into the
+ * test world went with the switch in 3653c — a separate test app cannot
+ * receive the real app's data, and handing it out would be test code there).
  *
- * What goes (the designer's dialog says it, 3461ac): the own profile, the
- * settings, the own appointments, the own notes. What never goes: other
- * people's data — contacts, chats, pictures of others, houses, the family —
- * they do not exist on dev, and their data must not lie unasked in a world
- * that runs untested code.
- *
- * The copy is built from the device-sync pots (`buildFullState`, the same
- * snapshot an own new device gets) restricted to OWN_COPY_POTS, and an
- * appointment only when this person organised it — with its invitees and
- * shield recipients taken out. The test world feeds it once into the same
- * merge path (`applySyncState`), on a NEW account with its own test ID; the
- * original stays untouched.
+ * What goes: the own profile, the settings, the own appointments, the own
+ * notes. What never goes: other people's data — contacts, chats, pictures of
+ * others, houses, the family. Built from the device-sync pots
+ * (`buildFullState`, the same snapshot an own new device gets) restricted to
+ * OWN_COPY_POTS, and an appointment only when this person organised it — with
+ * its invitees and shield recipients taken out.
  */
 
 import type { SyncStateEvent } from '@/app/lib/device-sync';
@@ -98,41 +94,6 @@ export function readOwnCopy(raw: unknown): OwnCopy | null {
   }
   const lang = typeof c.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(c.lang) ? c.lang : undefined;
   return { kind: COPY_KIND, v: COPY_VERSION, made: c.made, ...(lang ? { lang } : {}), pots };
-}
-
-/** The state the merge path takes: additive (`full: false`), nothing removed. */
-export function copyAsState(copy: OwnCopy): SyncStateEvent {
-  return { type: 'sync_state', full: false, maxSeq: 0, pots: copy.pots, origin: 'testkopie', ts: new Date().toISOString() };
-}
-
-/**
- * 3461bv (privacy round 3470) — the copy never stands in an address. In the
- * browser the real world opens the test world in a NEW window and hands the
- * copy over by `postMessage`, only after the test world's page said it is
- * ready, and only to exactly the dev origin; the test world takes it only
- * from its opener and only from a live app origin. Nothing of it reaches the
- * address bar, the browser history or its sync.
- */
-export const HANDOVER_READY = 'aregoland-testwelt-bereit';
-export const HANDOVER_COPY = 'aregoland-testkopie';
-
-const LIVE_APP_ORIGINS = new Set(['https://app.aregoland.eu', 'https://app.aregoland.de', 'https://app.aregoland.com']);
-
-export function isLiveAppOrigin(origin: string): boolean {
-  return LIVE_APP_ORIGINS.has(origin);
-}
-
-/** The copy in a handover message — or null for anything else. */
-export function readHandover(m: { origin: string; fromOpener: boolean; data: unknown }): OwnCopy | null {
-  if (!m.fromOpener || !isLiveAppOrigin(m.origin)) return null;
-  const d = m.data as { kind?: unknown; copy?: unknown } | null;
-  if (!d || d.kind !== HANDOVER_COPY) return null;
-  return readOwnCopy(d.copy);
-}
-
-/** Is this the test world's „ready" from the window we opened at `origin`? */
-export function isHandoverReady(m: { origin: string; fromOpened: boolean; data: unknown }, origin: string): boolean {
-  return m.fromOpened && m.origin === origin && (m.data as { kind?: unknown } | null)?.kind === HANDOVER_READY;
 }
 
 /** The pots of a copy that are lists (the rest are single values: profile, settings). */

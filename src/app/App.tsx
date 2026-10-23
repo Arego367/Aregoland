@@ -38,6 +38,8 @@ const loadBackgroundPiece = withChunkRecovery(() => import("@/app/components/Bac
 /** Das Stück laden; ein Ladefehler wird markiert, damit `AfterPaint` ihn von einem Render-Fehler trennt. */
 const backgroundPiece = () => loadBackgroundPiece().catch(markPieceLoadError);
 const BackgroundPiece = lazy(backgroundPiece);
+// 3653c: the test mode, only in the test app's bundle (lib/test-app.ts).
+const TestModeHost = TEST_APP ? lazy(() => import("@/app/components/testmode/TestModeHost")) : null;
 // 1966 (Schritt F): Flächen, die erst auf ein Ereignis oder einen Zustand hin
 // erscheinen, liegen im selben Stück — ohne Netz nutzbar, darum im Vorrat, aber
 // nicht vor dem ersten Bildschirm. Gerendert über `<AfterPaint>`.
@@ -80,8 +82,8 @@ import { useVersionSync } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
-import TestModeHost from "@/app/components/testmode/TestModeHost";
-import { setTestBridge, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, type TestCalls } from "@/app/lib/testmode/app-bridge";
+import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from "@/app/lib/test-app";
+import type { TestCalls } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -791,6 +793,7 @@ export default function App() {
   // 3461bn: and the call paths, read through a ref (they are new each render).
   const testCallsRef = useRef<TestCalls | null>(null);
   useEffect(() => {
+    if (!TEST_APP) return;
     const calls: TestCalls = {
       start: (peerId, type) => testCallsRef.current?.start(peerId, type) ?? false,
       accept: () => testCallsRef.current?.accept(),
@@ -801,7 +804,7 @@ export default function App() {
       leave: () => testCallsRef.current?.leave(),
       openChat: () => testCallsRef.current?.openChat() ?? null,
     };
-    setTestBridge(identity ? { manager, identity, calls } : null);
+    void import("@/app/lib/testmode/app-bridge").then((m) => m.setTestBridge(identity ? { manager, identity, calls } : null));
   }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
@@ -3734,7 +3737,7 @@ export default function App() {
   }, [incomingCall, manager]);
 
   // 3461bn: what the test bridge's call paths do (TestModeHost's scenarios).
-  testCallsRef.current = {
+  if (TEST_APP) testCallsRef.current = {
     start: (peerId, type) => {
       const c = loadContacts().find((x) => x.deviceId === peerId);
       if (!c) return false;
@@ -3752,7 +3755,7 @@ export default function App() {
     openChat: () => (currentScreen === "chatConversation" ? activeChatData?.id ?? null : null),
   };
   useEffect(() => {
-    if (incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId, roomId: incomingCall.roomId } }));
+    if (TEST_APP && incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId, roomId: incomingCall.roomId } }));
   }, [incomingCall]);
 
 
@@ -4515,8 +4518,10 @@ export default function App() {
         Menschen? Verrät sie etwas, gehört die Antwort dem Nutzer und nicht
         uns — es gibt dafür Schalter. */}
     <LockShield locked={lockOverlayCoversScreen || updateBlocksScreen}>
-    {/* 3461ac: the test mode (only on a test device in the test world) — role pick, then the test run. */}
-    <TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} />
+    {/* 3461ac: the test mode (only in the test app, on a test device in the test world) — role pick, then the test run. */}
+    {TestModeHost && (
+      <Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} /></Suspense>
+    )}
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}

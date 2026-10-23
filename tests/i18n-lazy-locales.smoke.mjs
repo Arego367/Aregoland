@@ -102,7 +102,9 @@ ok(JSON.stringify(angeboten) === JSON.stringify(codes),
 const quelle = sprachdatei("de");
 let groessenAbweichungen = 0;
 for (const info of LOCALE_INFOS) {
-  const merged = info.code === "de" ? quelle : completeLocale(quelle, sprachdatei(info.code)).merged;
+  const vollstaendig = info.code === "de" ? quelle : completeLocale(quelle, sprachdatei(info.code)).merged;
+  // 3653c: the sizes are the store bundle's — without the test mode's texts.
+  const { testmode: _test, ...merged } = vollstaendig;
   const text = Buffer.from(JSON.stringify(merged), "utf-8");
   const gzip = gzipSync(text).byteLength;
   if (info.bytes !== text.byteLength || info.gzipBytes !== gzip) {
@@ -163,10 +165,19 @@ const plugin = plugins.find((p) => p && p.name === "vite-plugin-i18n-locales");
 ok(!!plugin, "das Sprach-Plugin hängt in vite.config.ts");
 const verwandelt = plugin.transform(readFileSync(path.join(localesDir, "it.json"), "utf8"), `${localesDir}/it.json`);
 const ausPlugin = flach(JSON.parse(verwandelt.code));
-ok(fehlend.every((k) => ausPlugin[k] === deFlach[k]), "das Plugin setzt die fehlenden Texte ein");
+ok(fehlend.filter((k) => !k.startsWith("testmode.")).every((k) => ausPlugin[k] === deFlach[k]), "das Plugin setzt die fehlenden Texte ein");
+// 3653c: the store bundle (no test flag) carries no test texts, the test app's does.
+ok(!Object.keys(ausPlugin).some((k) => k.startsWith("testmode.")), "im Store-Bündel fehlen die Texte des Testmodus [core]");
+process.env.AREGOLAND_TEST_APP = "1";
+const testKonfig = await (await import(`../vite.config.ts?test-app`)).default({ command: "build", mode: "production" });
+delete process.env.AREGOLAND_TEST_APP;
+const testPlugin = testKonfig.plugins.flat(3).filter(Boolean).find((p) => p && p.name === "vite-plugin-i18n-locales");
+const ausTestPlugin = flach(JSON.parse(testPlugin.transform(readFileSync(path.join(localesDir, "it.json"), "utf8"), `${localesDir}/it.json`).code));
+ok(Object.keys(deFlach).filter((k) => k.startsWith("testmode.")).every((k) => ausTestPlugin[k] === deFlach[k]), "die Test-App trägt sie, aus dem Deutschen gefüllt");
+ok(testPlugin.transform("{}", `${localesDir}/de.json`) === null, "in der Test-App wird die Quelle selbst nicht angefasst");
 ok(!("day.miniChatHeader_zero" in flach(JSON.parse(plugin.transform(readFileSync(path.join(localesDir, "lv.json"), "utf8"), `${localesDir}/lv.json`).code))),
   "…und lässt die gestrichene lettische Null-Form weg");
-ok(plugin.transform("{}", `${localesDir}/de.json`) === null, "die Quelle selbst wird nicht angefasst");
+ok(plugin.transform('{"a":"b","testmode":{"x":"y"}}', `${localesDir}/de.json`)?.code === '{"a":"b"}', "im Store-Bündel verliert die Quelle nur die Testtexte");
 ok(plugin.transform("{}", `${root}/src/app/data/anderes.json`) === null, "andere JSON-Dateien werden nicht angefasst");
 
 // ===== 5. Die Sprach-Stücke bleiben aus dem Vorrat draußen =================

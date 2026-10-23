@@ -1,13 +1,22 @@
-// Check run for the way between the real world and the test world (3461v).
+// Check run for the test world and its door into the app (3461v, 3653c).
 //
-// Aras (3461l): the switch changes only the server, and the test world never
-// touches the real one. In the browser that rests on the origin: the test
-// world must always be a dev host, the way back always a live host — and
-// never dev.aregoland.com, whose API nginx sends to live's signaling.
+// Aras (3653a): no test part on a person's device — the test mode lives in the
+// test app's bundle (dev), reached from the rest of the app only through
+// lib/test-app.ts. Here: the test world is dev's host alone (never live's), no
+// way between the worlds is left in the page, and without the test code's
+// start the app answers as the real app does.
 //
 // Runs as:  npx tsx tests/test-world.smoke.mjs
 
-import { otherWorldOrigin, isTestWorld } from '../src/app/lib/testmode/test-world.ts';
+import { readFileSync, existsSync } from 'node:fs';
+
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.location = { hostname: 'app.aregoland.eu', hash: '', pathname: '/', search: '' };
+
+const world = await import('../src/app/lib/testmode/test-world.ts');
+const door = await import('../src/app/lib/test-app.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -15,24 +24,34 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-const cases = [
-  ['app.aregoland.eu', 'https://dev.aregoland.eu'],
-  ['app.aregoland.de', 'https://dev.aregoland.de'],
-  ['app.aregoland.com', 'https://dev.aregoland.eu'],
-  ['dev.aregoland.eu', 'https://app.aregoland.eu'],
-  ['dev.aregoland.de', 'https://app.aregoland.de'],
-  ['dev.aregoland.com', 'https://app.aregoland.eu'],
-];
-for (const [from, to] of cases) ok(otherWorldOrigin(from) === to, `${from} → ${to}`);
-
-console.log('\n— into the test world always lands on dev, back always on live —');
-for (const h of ['app.aregoland.eu', 'app.aregoland.de', 'app.aregoland.com', 'localhost', 'example.org']) {
-  const target = new URL(otherWorldOrigin(h)).hostname;
-  ok(isTestWorld(target) && target !== 'dev.aregoland.com', `from ${h} into a dev host that has dev's API (${target})`);
+for (const h of ['dev.aregoland.eu', 'dev.aregoland.de']) ok(world.isTestWorld(h), `${h} is the test world`);
+for (const h of ['app.aregoland.eu', 'app.aregoland.de', 'app.aregoland.com', 'aregoland.de', 'localhost']) {
+  ok(!world.isTestWorld(h), `${h} is no test world [core]`);
 }
-for (const h of ['dev.aregoland.eu', 'dev.aregoland.de', 'dev.aregoland.com']) {
-  const target = new URL(otherWorldOrigin(h)).hostname;
-  ok(!isTestWorld(target) && /^app\.aregoland\./.test(target), `from ${h} back to live (${target})`);
+
+console.log('\n— no way between the worlds is left (3653c) —');
+for (const gone of ['otherWorldOrigin', 'enterTestWorld', 'leaveTestWorld', 'canSwitchHere']) {
+  ok(!(gone in world), `test-world.ts has no ${gone}`);
+}
+for (const f of ['src/app/lib/testmode/world-switch.ts', 'src/app/components/testmode/TestModeSwitchCard.tsx', 'src/app/components/testmode/TestBackRow.tsx']) {
+  ok(!existsSync(new URL(`../${f}`, import.meta.url)), `${f} is gone`);
+}
+
+console.log('\n— the door answers as the real app until the test code started —');
+ok(door.TEST_APP === true, 'outside a vite build the test code runs (the smokes)');
+ok(door.testCallsSilent() === false, 'no silent calls without the test mode [core]');
+ok((await door.isTestPartnerDevice('dev-x')) === false, 'no partner device without the test mode [core]');
+ok(door.isTestModeNow() === false, 'no test mode without its start');
+let heard = 0;
+door.setTestHooks({ isTestMode: () => true, onTestModeChange: (fn) => { fn(); return () => {}; }, callsSilent: () => true, isPartnerDevice: async () => true });
+door.onTestModeChange(() => { heard++; });
+ok(door.testCallsSilent() && door.isTestModeNow() && (await door.isTestPartnerDevice('dev-x')) && heard === 1, 'once started, the test mode answers');
+
+console.log('\n— the store bundle reaches no test code but through the door —');
+const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+for (const f of ['src/main-app.tsx', 'src/app/App.tsx', 'src/app/components/CallOverlay.tsx', 'src/app/components/PlaygroundBanner.tsx', 'src/app/hooks/use-inbox-listener.ts', 'src/app/components/DiagnosticsTab.tsx', 'src/app/components/ChatScreen.tsx']) {
+  const valueImports = [...src(f).matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+["']([^"']*testmode\/[^"']*)["']/gm)].map((m) => m[1]);
+  ok(valueImports.length === 0, `${f} imports nothing of testmode/ statically${valueImports.length ? ` (${valueImports.join(', ')})` : ''}`);
 }
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

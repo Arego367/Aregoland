@@ -1,10 +1,11 @@
-// Check run: the copy into the test world carries the person's OWN data only
-// (3461z, Aras 3461t; the dialog promises „Kontakte, Chats und alles von
-// anderen Menschen nicht").
+// Check run: a test profile carries the person's OWN data only (3461z/3461ck,
+// Aras 3461t: „Kontakte, Chats und alles von anderen Menschen nicht"). The
+// way of such a copy from the real app into the test world went in 3653c.
 //
 // Runs as:  npx tsx tests/testmode-own-copy.smoke.mjs
 
-import { ownCopyFromState, readOwnCopy, copyAsState, OWN_COPY_POTS, readHandover, isHandoverReady, HANDOVER_COPY, HANDOVER_READY, profileLoadState } from '../src/app/lib/testmode/own-copy.ts';
+import * as ownCopy from '../src/app/lib/testmode/own-copy.ts';
+const { ownCopyFromState, readOwnCopy, OWN_COPY_POTS, profileLoadState } = ownCopy;
 
 let failed = 0;
 function ok(cond, msg) {
@@ -45,21 +46,10 @@ const e2 = copy.pots.cal_event.find((e) => e.id === 'e2');
 ok(e2 && !('invitees' in e2) && !('shieldedRecipients' in e2), 'invitees and shield recipients are taken out');
 ok(!JSON.stringify(copy).includes('Mira'), 'no other person\'s name anywhere in the copy');
 
-console.log('\n— into the test world and back —');
-// 3461bv: the copy goes by postMessage, never in an address — only from a live app origin, only from the opener.
-const msg = (origin, fromOpener, data) => ({ origin, fromOpener, data });
-const handed = readHandover(msg('https://app.aregoland.eu', true, { kind: HANDOVER_COPY, copy }));
-ok(handed && JSON.stringify(handed) === JSON.stringify(copy), 'the handover carries the copy unchanged (also non-ASCII)');
-ok(readHandover(msg('https://evil.example', true, { kind: HANDOVER_COPY, copy })) === null, 'a copy from another origin is refused');
-ok(readHandover(msg('https://dev.aregoland.eu', true, { kind: HANDOVER_COPY, copy })) === null, 'a copy from dev itself is refused');
-ok(readHandover(msg('https://app.aregoland.de', false, { kind: HANDOVER_COPY, copy })) === null, 'a copy from a window that is not the opener is refused');
-ok(readHandover(msg('https://app.aregoland.eu', true, { kind: 'other', copy })) === null, 'another message is no copy');
-ok(isHandoverReady({ origin: 'https://dev.aregoland.eu', fromOpened: true, data: { kind: HANDOVER_READY } }, 'https://dev.aregoland.eu'), 'the test world\'s ready from the opened window counts');
-ok(!isHandoverReady({ origin: 'https://evil.example', fromOpened: true, data: { kind: HANDOVER_READY } }, 'https://dev.aregoland.eu'), 'a ready from another origin does not');
-ok(!isHandoverReady({ origin: 'https://dev.aregoland.eu', fromOpened: false, data: { kind: HANDOVER_READY } }, 'https://dev.aregoland.eu'), 'a ready from another window does not');
+console.log('\n— read back —');
+ok(JSON.stringify(readOwnCopy(JSON.parse(JSON.stringify(copy)))) === JSON.stringify(copy), 'a stored copy reads back unchanged (also non-ASCII)');
 ok(readOwnCopy({ ...copy, pots: { contact: [] } }) === null, 'a copy carrying a pot outside the list is refused as a whole');
-const st = copyAsState(copy);
-ok(st.full === false && st.type === 'sync_state' && st.pots === copy.pots, 'applied additively: nothing in the test world is removed by it');
+for (const gone of ['readHandover', 'isHandoverReady', 'copyAsState']) ok(!(gone in ownCopy), `no ${gone}: no copy comes from the real app (3653c)`);
 
 console.log('\n— loading a saved profile replaces what a profile holds (3461ck) —');
 {

@@ -10,42 +10,6 @@ const MODUL = '/tests/testmode-screens.mount.ts';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test('Schalter: Karte, Nachfrage sagt was mitgeht und was bleibt, Abbrechen schließt', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(async (m) => { await (await import(m)).mountSwitchCard(); }, MODUL);
-  await expect(page.getByText('Testumgebung', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Testumgebung starten' }).click();
-  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
-  await expect(dialog.getByText('Testumgebung starten?')).toBeVisible();
-  await expect(dialog.getByText(/Kontakte, Chats und alles von anderen Menschen nicht/)).toBeVisible();
-  await expect(dialog.getByText(/öffnet sich in einem neuen Fenster/)).toBeVisible();
-  await expect(dialog.getByText(/Dieses Fenster bleibt die echte App, dein Konto und alles darin bleiben unberührt/)).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Fenster öffnen' })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('nachfrage.png') });
-  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
-  await expect(page.getByText('Testumgebung starten?')).toBeHidden();
-  expect(page.url()).not.toContain('dev.aregoland');
-});
-
-test('Schalter: ein blockiertes Fenster sagt es, die Nachfrage bleibt offen (3461cc)', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(() => { window.open = () => null; });
-  await page.evaluate(async (m) => { await (await import(m)).mountSwitchCard(); }, MODUL);
-  await page.getByRole('button', { name: 'Testumgebung starten' }).click();
-  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
-  await dialog.getByRole('button', { name: 'Fenster öffnen' }).click();
-  await expect(dialog.getByText('Das neue Fenster wurde blockiert. Erlaube Pop-ups für Aregoland und versuch es noch einmal.')).toBeVisible();
-  await expect(dialog.getByText('Testumgebung starten?')).toBeVisible();
-  expect(page.url()).not.toContain('dev.aregoland');
-});
-
-test('Schalter: ein Kinderkonto sieht ihn nicht (3461bw)', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(async (m) => { await (await import(m)).mountSwitchCard(true); }, MODUL);
-  await page.waitForTimeout(500);
-  await expect(page.getByRole('button', { name: 'Testumgebung starten' })).toHaveCount(0);
-});
-
 test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
   await page.route('**/testgeraete/rollen', (route) => route.fulfill({
     contentType: 'application/json',
@@ -62,20 +26,9 @@ test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
   const buttons = page.getByRole('button', { name: 'Übernehmen' });
   await expect(buttons.nth(0)).toBeDisabled();
   await expect(buttons.nth(1)).toBeEnabled();
-  await expect(page.getByText('Zurück zur echten App')).toBeVisible();
-  // Opened by the test run itself (no opener): the window goes to the real app in itself (3461cf).
-  await expect(page.getByText('Wechselt in diesem Fenster zur echten App.')).toBeVisible();
+  // 3653c: no way back to a real app — the test app is its own.
+  await expect(page.getByText('Zurück zur echten App')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('rolle.png') });
-});
-
-test('Rückweg: ein von der App geöffnetes Fenster schließt sich (3461cc/cf)', async ({ page }) => {
-  await page.route('**/testgeraete/rollen', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ roles: [] }) }));
-  await page.goto('/');
-  await page.evaluate(() => { Object.defineProperty(window, 'opener', { value: {}, configurable: true }); });
-  await page.evaluate(async (m) => { await (await import(m)).mountRolePick(); }, MODUL);
-  await expect(page.getByText('Schließt dieses Fenster.')).toBeVisible();
-  await page.getByRole('button', { name: 'Zurück' }).click();
-  await expect(page.getByRole('button', { name: 'Fenster schließen' })).toBeVisible();
 });
 
 test('Rollenwahl: der Testserver antwortet nicht → der Grund und ein neuer Versuch', async ({ page }) => {

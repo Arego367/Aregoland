@@ -106,12 +106,14 @@ jobs:
         run: |
           set -o pipefail
           n=0
-          while read -r commit; do
+          # 3653c: one line per target, `<ziel> <commit>` — dev (the test app)
+          # and app (the store bundle) are two bundles, even on one commit.
+          while read -r ziel commit; do
             n=$((n + 1))
             (
               set -e
               mkdir -p "$HOME/nachbau"
-              timeout -k 60s 900s bash scripts/nachbau.sh "$commit" "$HOME/nachbau/stufe" --variieren </dev/null
+              timeout -k 60s 900s bash scripts/nachbau.sh "$commit" "$HOME/nachbau/stufe" --variieren --ziel "$ziel" </dev/null
               sed 's/^/datei /' "$HOME/nachbau/stufe/dateien.sha256"
               # Das Buendel bleibt fuer die Diagnose liegen, die Pakete (~500 MB) nicht.
               rm -rf "$HOME/nachbau/stufe/src/node_modules"

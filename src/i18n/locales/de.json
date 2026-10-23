@@ -8831,20 +8831,6 @@
     "dismissAria": "Hinweis schließen"
   },
   "testmode": {
-    "switch": {
-      "title": "Testumgebung",
-      "text": "Dieses Gerät prüft Aregoland auf dem Testserver – mit einem eigenen Testkonto und einer festen Rolle, immer wieder von vorn.",
-      "start": "Testumgebung starten"
-    },
-    "confirm": {
-      "title": "Testumgebung starten?",
-      "text": "Die App startet neu und verbindet sich mit dem Testserver. Dorthin geht eine Kopie deines Profils, deiner Einstellungen und deiner eigenen Termine und Notizen, unter einer eigenen Test-ID – Kontakte, Chats und alles von anderen Menschen nicht. Dort wählst du die feste Rolle dieses Geräts, danach prüft es sich selbst, immer wieder von vorn. Dein Konto und alles darin bleiben unberührt auf diesem Gerät.",
-      "cancel": "Abbrechen",
-      "confirm": "Neu starten",
-      "textBrowser": "Die Testumgebung öffnet sich in einem neuen Fenster und verbindet sich mit dem Testserver. Dorthin geht eine Kopie deines Profils, deiner Einstellungen und deiner eigenen Termine und Notizen, unter einer eigenen Test-ID – Kontakte, Chats und alles von anderen Menschen nicht. Dort wählst du die feste Rolle dieses Geräts, danach prüft es sich selbst, immer wieder von vorn. Dieses Fenster bleibt die echte App, dein Konto und alles darin bleiben unberührt.",
-      "confirmBrowser": "Fenster öffnen",
-      "blocked": "Das neue Fenster wurde blockiert. Erlaube Pop-ups für Aregoland und versuch es noch einmal."
-    },
     "role": {
       "title": "Testrolle wählen",
       "intro": "Jedes Testgerät hat eine feste Rolle. Sie bleibt bei diesem Gerät, auch nach jedem Neustart.",
@@ -8890,21 +8876,6 @@
       "failed": "Ging nicht · seit {{time}}",
       "absent": "Nicht auf diesem Gerät",
       "needs": "Braucht {{what}}."
-    },
-    "back": {
-      "row": "Zurück zur echten App",
-      "sub": "Die App startet neu mit deinem Konto.",
-      "button": "Zurück",
-      "confirmTitle": "Zur echten App zurück?",
-      "confirmText": "Der Testlauf hält an, und die App startet neu mit deinem Konto. Die Rolle bleibt für dieses Gerät reserviert.",
-      "cancel": "Abbrechen",
-      "confirm": "Neu starten",
-      "subBrowser": "Schließt dieses Fenster.",
-      "confirmTextBrowser": "Der Testlauf hält an, und dieses Fenster schließt sich. Die echte App ist im anderen Fenster. Die Rolle bleibt für dieses Gerät reserviert.",
-      "confirmBrowser": "Fenster schließen",
-      "subHere": "Wechselt in diesem Fenster zur echten App.",
-      "confirmTextHere": "Der Testlauf hält an, und dieses Fenster wechselt zur echten App. Die Rolle bleibt für dieses Gerät reserviert.",
-      "confirmHere": "Zur echten App"
     },
     "categories": {
       "connection": "Verbindung",
@@ -9051,14 +9022,14 @@
           }
         },
         "privacy-page": {
-        "title": "Datenschutzerklärung in App und Seite",
-        "steps": {
-          "app": "Alle Absätze in der Gerätesprache",
-          "page": "Öffentliche Seite holen",
-          "wording": "§ 11 wortgleich auf der Seite"
-        }
-      },
-      "root-house": {
+          "title": "Datenschutzerklärung in App und Seite",
+          "steps": {
+            "app": "Alle Absätze in der Gerätesprache",
+            "page": "Öffentliche Seite holen",
+            "wording": "§ 11 wortgleich auf der Seite"
+          }
+        },
+        "root-house": {
           "title": "Haus auf aregoland.eu",
           "steps": {
             "root": "Haus der Wurzel lesen",
@@ -9299,7 +9270,6 @@
     "profile": {
       "head": "Testprofil",
       "own": "Eigene Daten",
-      "ownLine": "Kopie aus der echten App · seit {{time}}",
       "loadedLine": "Geladen {{time}}",
       "title": "Testprofile",
       "loaded": "Geladen",

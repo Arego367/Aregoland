@@ -1,4 +1,5 @@
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
+import { TEST_APP, TEST_HANGUP_EVENT } from "@/app/lib/test-app";
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
@@ -1486,9 +1487,10 @@ export default function ChatScreen({
   }, [cm]);
   // 3461bn: the test mode hangs up a test call the same way (lib/testmode/app-bridge.ts).
   useEffect(() => {
+    if (!TEST_APP) return;
     const onTestHangup = () => hangup();
-    window.addEventListener("aregoland-testmode-hangup", onTestHangup);
-    return () => window.removeEventListener("aregoland-testmode-hangup", onTestHangup);
+    window.addEventListener(TEST_HANGUP_EVENT, onTestHangup);
+    return () => window.removeEventListener(TEST_HANGUP_EVENT, onTestHangup);
   }, [hangup]);
 
   const rejectCall = useCallback(() => {

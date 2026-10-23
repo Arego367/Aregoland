@@ -24,6 +24,20 @@ import { completeLocale, type LocaleNode } from '../src/i18n/locale-complete';
 export const SOURCE = 'de';
 
 export const OUT_REL = 'src/i18n/locales.generated.ts';
+
+/**
+ * 3653c: the test mode's texts. Only the test app's bundle (dev) carries them;
+ * a bundle without the flag — live's, the one every store shell embeds — gets
+ * every language without this branch (scripts/check-store-bundle.mjs holds it).
+ */
+export const TEST_TEXTS_KEY = 'testmode';
+
+/** A language as the bundle carries it: without the test texts outside the test app. */
+export function forBundle(tree: LocaleNode, testApp: boolean): LocaleNode {
+  if (testApp || !(TEST_TEXTS_KEY in tree)) return tree;
+  const { [TEST_TEXTS_KEY]: _test, ...rest } = tree;
+  return rest;
+}
 export const LOCALES_REL = 'src/i18n/locales';
 
 /**
@@ -46,7 +60,11 @@ export function bauen(projectDir: string): string | null {
   const base = lies(SOURCE);
 
   const infos = codes.map(code => {
-    const merged = code === SOURCE ? base : completeLocale(base, lies(code)).merged;
+    // The sizes are the store bundle's, in every build: the list must not
+    // differ by the test flag, or a dev server and a `pnpm generate` beside it
+    // rewrite it in turn and the page reloads (3653c). The test app's pieces
+    // are a few KB larger than it says.
+    const merged = forBundle(code === SOURCE ? base : completeLocale(base, lies(code)).merged, false);
     const text = Buffer.from(JSON.stringify(merged), 'utf-8');
     const bytes = text.byteLength;
     // `gzipBytes` hängt am zlib-Bau (Node 22 gegen Node 24: 0,17–0,62 %).

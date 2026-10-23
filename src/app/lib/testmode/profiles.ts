@@ -1,7 +1,7 @@
 /**
  * Saving the test data of this device as a profile of its role, and loading
  * one back („wie aus einem Nest“, Aras 3461l; designer 3461ck). A profile is
- * the same kind of copy as the switch's (own-copy.ts): profile, settings,
+ * a copy of the own data (own-copy.ts): profile, settings,
  * own appointments, own notes — never other people's.
  */
 

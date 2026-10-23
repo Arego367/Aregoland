@@ -31,7 +31,7 @@
   import { preloadLandingScreen } from "./app/screen-chunks";
   import { isTileReachable } from "./app/lib/tile-gate";
   import { isOnboardingDone } from "./app/auth/fsk";
-  import { takeArrivingCopy } from "./app/lib/testmode/world-switch";
+  import { startTestApp } from "./app/lib/test-app";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
 
@@ -243,9 +243,9 @@
     // das Stück ohnehin sofort. Mit derselben Frist wie die Sprache oben: hängt
     // das Netz, malt die App, und `App.tsx` holt das Stück normal nach.
     const willkommenStueck = isOnboardingDone() ? null : import("./app/components/BackgroundPiece").catch(() => {});
-    // 3461z/ac: in the test world, an arrival through the switch brings the own
-    // copy and the language before the picker is decided (testmode/world-switch.ts).
-    await takeArrivingCopy().catch(() => false);
+    // 3653c: the test app's bundle reads its world before the first paint
+    // (lib/test-app.ts); the store bundle has nothing here.
+    await startTestApp().catch(() => {});
     const chooserShowing = !hasChosenLanguage();
     if (!chooserShowing) {
       if (willkommenStueck) {

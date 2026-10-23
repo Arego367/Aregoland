@@ -1,4 +1,4 @@
-// Check run (3564): the test mode's arrival mark `#testwelt=1` counts at start
+// Check run (3564, 3653c): the test mode's arrival mark `#testwelt=1` counts at start
 // AND when it is typed into a tab that already shows dev's page (a hashchange,
 // no reload) — real Safari on the test Mac came that way and never got the
 // role pick. A plain visit stays the playground.
@@ -25,7 +25,7 @@ const events = [];
 globalThis.dispatchEvent = (e) => { events.push(e.type); return true; };
 
 const { isTestMode } = await import('../src/app/lib/testmode/test-mode-state.ts');
-const { takeArrivingCopy } = await import('../src/app/lib/testmode/world-switch.ts');
+const { startTestMode } = await import('../src/app/lib/testmode/test-start.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -33,7 +33,7 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-await takeArrivingCopy().catch(() => false);
+await startTestMode().catch(() => {});
 ok(!isTestMode(), 'a plain visit to dev is the playground');
 ok((listeners.get('hashchange') ?? []).length === 1, 'the start listens for a typed fragment');
 

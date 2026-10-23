@@ -4,7 +4,6 @@ import TestProfilesPage, { LoadedProfileLines } from "./TestProfilesPage";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
-import TestBackRow from "./TestBackRow";
 import { formatClock } from "@/app/lib/clock-format";
 import { getEditionInfo, type EditionInfo } from "@/app/lib/edition-version";
 import { getOwnDeviceName } from "@/app/auth/identity";
@@ -120,10 +119,6 @@ export default function TestRunScreen({ onClose, onOpenProfile, onOpenQRCode, on
             <div className="min-w-0 flex-1"><LoadedProfileLines /></div>
             <ChevronRight size={20} aria-hidden="true" className="text-fg-muted shrink-0" />
           </button>
-
-          <div className="bg-surface rounded-2xl border border-line overflow-hidden">
-            <TestBackRow />
-          </div>
         </div>
       </div>
     </div>

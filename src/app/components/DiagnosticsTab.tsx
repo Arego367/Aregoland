@@ -8,7 +8,6 @@ import InlineError from "./InlineError";
 import SettingsCard from "./SettingsCard";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
-import TestModeSwitchCard from "./testmode/TestModeSwitchCard";
 import CallDiagnosticsSection from "./settings/CallDiagnosticsSection";
 import ProbeSection from "./settings/ProbeSection";
 import { snapshotPushState, diagnosticsEnabledSummary, setAllDiagnosticsEnabled } from "@/app/lib/diagnostics";
@@ -131,9 +130,6 @@ export default function DiagnosticsTab({
           <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
             {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhaseDaily" : "settings.diagnostics.areaHint")}
           </NoticeBox>
-
-          {/* 3461ac — der Schalter „Testumgebung", nur in der Entwicklungsphase. */}
-          {DEVELOPMENT_PHASE && <TestModeSwitchCard />}
 
           {/* 2166 — Automatisch senden + der ehrliche Hinweis, nur in der Entwicklungsphase. */}
           {DEVELOPMENT_PHASE && (

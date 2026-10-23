@@ -3,12 +3,14 @@
 
 Haelt den Fingerabdruck, der auf dem App-Server ausgeliefert ist (`hash` in
 dist-<ziel>/version.json), gegen einen frischen Nachbau desselben Commits auf
-dem Bau-Server (scripts/nachbau.sh --variieren). Beide muessen gleich sein —
-fuer BEIDE Ziele, denn dev und app laufen durch dasselbe Rezept.
+dem Bau-Server (scripts/nachbau.sh --variieren --ziel <ziel>). Beide muessen
+gleich sein — fuer BEIDE Ziele. Seit 3653c baut jedes Ziel sein eigenes
+Buendel (dev = die Test-App mit dem Testmodus, app = das Store-Buendel ohne
+ihn), also wird jedes Ziel fuer sich nachgebaut, auch auf demselben Commit.
 
 Aufruf:
   nachbau-waechter.py --commits <messung>
-      gibt die ausgelieferten Commits aus, je einer pro Zeile (ohne Doppel).
+      gibt je Ziel eine Zeile `<ziel> <commit>` aus, dev zuerst.
       Ausgang 2, wenn die Messung unvollstaendig ist.
   nachbau-waechter.py <messung> <nachbau-ausgabe>...
       Ausgang 0 = alles gleich, keine Meldung.
@@ -64,13 +66,15 @@ def messung_lesen(pfad):
 
 
 def nachbau_lesen(pfad):
-    """(commit, hash, dateien) oder None."""
-    commit = hash_ = ""
+    """(ziel, commit, hash, dateien) oder None."""
+    ziel = commit = hash_ = ""
     dateien = {}
     with open(pfad, encoding="utf-8", errors="replace") as f:
         for zeile in f:
             zeile = zeile.rstrip("\n")
-            if zeile.startswith("nachbau-commit="):
+            if zeile.startswith("nachbau-ziel="):
+                ziel = zeile.split("=", 1)[1]
+            elif zeile.startswith("nachbau-commit="):
                 commit = zeile.split("=", 1)[1]
             elif zeile.startswith("nachbau-hash="):
                 hash_ = zeile.split("=", 1)[1]
@@ -78,18 +82,14 @@ def nachbau_lesen(pfad):
                 m = DATEI.match(zeile[len("datei "):])
                 if m:
                     dateien[m.group(2)] = m.group(1)
-    if not HEX40.match(commit) or not HEX64.match(hash_):
+    if ziel not in ZIELE or not HEX40.match(commit) or not HEX64.match(hash_):
         return None
-    return commit, hash_, dateien
+    return ziel, commit, hash_, dateien
 
 
 def commits(messung):
-    gesehen = []
-    for ziel in ZIELE:
-        c = messung[ziel]["commit"]
-        if c not in gesehen:
-            gesehen.append(c)
-    return gesehen
+    """Je Ziel (ziel, commit) — jedes Ziel hat sein eigenes Buendel (3653c)."""
+    return [(ziel, messung[ziel]["commit"]) for ziel in ZIELE]
 
 
 def dateien_vergleichen(server, nachbau):
@@ -103,7 +103,7 @@ def beurteilen(messung, nachbauten):
     befunde = []
     for ziel in ZIELE:
         z = messung[ziel]
-        nb = nachbauten.get(z["commit"])
+        nb = nachbauten.get((ziel, z["commit"]))
         if nb is None:
             return None
         hash_, dateien = nb
@@ -173,8 +173,8 @@ def main(argv):
         if messung is None:
             print("Measurement incomplete — delivered commit or fingerprint is missing.", file=sys.stderr)
             return 2
-        for c in commits(messung):
-            print(c)
+        for ziel, c in commits(messung):
+            print("%s %s" % (ziel, c))
         return 0
     if len(argv) < 3:
         print(__doc__, file=sys.stderr)
@@ -189,7 +189,7 @@ def main(argv):
         if nb is None:
             print("Rebuild output %s without commit or fingerprint." % pfad, file=sys.stderr)
             return 2
-        nachbauten[nb[0]] = (nb[1], nb[2])
+        nachbauten[(nb[0], nb[1])] = (nb[2], nb[3])
     befunde = beurteilen(messung, nachbauten)
     if befunde is None:
         print("The rebuild of a delivered commit is missing.", file=sys.stderr)
@@ -197,7 +197,7 @@ def main(argv):
     for ziel in ZIELE:
         z = messung[ziel]
         print("[rebuild] %s: %s delivered %s, rebuilt %s" % (
-            ziel, z["commit"][:8], z["hash"][:12], nachbauten[z["commit"]][0][:12]))
+            ziel, z["commit"][:8], z["hash"][:12], nachbauten[(ziel, z["commit"])][0][:12]))
     if not befunde:
         return 0
     with open(os.environ.get("NACHBAU_ISSUE", "/tmp/issue.json"), "w", encoding="utf-8") as f:

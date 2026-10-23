@@ -5,7 +5,6 @@ import ActionRow from "../ActionRow";
 import Button from "../Button";
 import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
-import TestBackRow from "./TestBackRow";
 import { fetchRoles, takeRoleOnServer, type TestRole } from "@/app/lib/testmode/roles-api";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { roleLostAtStart } from "@/app/lib/testmode/test-mode-state";
@@ -85,9 +84,6 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
             </div>
           )}
           <InlineError>{error}</InlineError>
-          <div className="bg-surface rounded-2xl border border-line overflow-hidden">
-            <TestBackRow />
-          </div>
         </div>
       </div>
     </div>

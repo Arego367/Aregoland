@@ -7,7 +7,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import i18n from '@/i18n/i18n';
 import TestRolePickScreen from '@/app/components/testmode/TestRolePickScreen';
 import TestRunScreen from '@/app/components/testmode/TestRunScreen';
-import TestModeSwitchCard from '@/app/components/testmode/TestModeSwitchCard';
 import { startTestRun, stopTestRun } from '@/app/lib/testmode/test-run';
 import { setSessionToken } from '@/app/auth/session-token';
 import { checkHeldRole } from '@/app/lib/testmode/roles-api';
@@ -50,15 +49,6 @@ export async function checkRoleAndPick(role: string): Promise<string> {
     await mountRolePick();
   }
   return check.state + (check.holds ? `:${check.holds}` : '');
-}
-
-export async function mountSwitchCard(child = false): Promise<void> {
-  await i18n.changeLanguage('de');
-  if (child) localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'kind-geraet', displayName: 'Kind', is_child: true }));
-  else localStorage.removeItem('aregoland_identity');
-  root = createRoot(freshHost());
-  root.render(React.createElement(TestModeSwitchCard));
-  await new Promise((r) => setTimeout(r, 300));
 }
 
 export async function mountRunScreen(): Promise<void> {
