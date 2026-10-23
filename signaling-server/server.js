@@ -4552,11 +4552,20 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
     await purgeSingleDeviceId(id, { reason });
   }
   for (const a of roleAlIds) {
+    // 3653bt: a role that goes with its account is named in dev's log.
+    try {
+      const held = db.exec(`SELECT role FROM testgeraete_rollen WHERE al_id = ?`, [a]);
+      if (held.length && held[0].values.length) console.log(`[testgeraete] role ${held[0].values[0][0]} gone with account ${String(a).slice(0, 6)}… (${reason})`);
+    } catch {}
     try { db.run(`DELETE FROM testgeraete_rollen WHERE al_id = ?`, [a]); } catch {}
     // 3461ck: the test profiles this account saved hold its own data — they go too.
     try { db.run(`DELETE FROM testgeraete_profile WHERE saved_by = ?`, [a]); } catch {}
   }
   for (const id of ids) {
+    try {
+      const held = db.exec(`SELECT role FROM testgeraete_rollen WHERE device_id = ?`, [id]);
+      if (held.length && held[0].values.length) console.log(`[testgeraete] role ${held[0].values[0][0]} gone with device ${String(id).slice(0, 6)}… (${reason})`);
+    } catch {}
     try { db.run(`DELETE FROM testgeraete_rollen WHERE device_id = ?`, [id]); } catch {}
   }
   // 1017a: Der kontoweite AL-ID-Anker fällt erst HIER — nach der Schleife. Er

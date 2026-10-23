@@ -266,6 +266,19 @@ export function takeRole(db, { role, deviceId, alId, deviceLabel, now }) {
   return { ok: true, role };
 }
 
+/**
+ * 3653bt: every way a role row comes and goes, in dev's log — an emulator's role
+ * vanished across an app restart with nothing to say whether the server dropped
+ * it or the app came back as another account. Only the first characters of an
+ * id: enough to tell two apart. Dev only (the routes answer 404 on live).
+ */
+export function roleLog(line) {
+  console.log(`[testgeraete] ${line}`);
+}
+export function short(id) {
+  return id ? `${String(id).slice(0, 6)}…` : '-';
+}
+
 /** Frees a role; the profiles saved in it go with it (3497). */
 export function freeRole(db, role) {
   const had = rows(db, `SELECT 1 FROM testgeraete_rollen WHERE role = ?`, [role]).length > 0;
@@ -505,6 +518,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         const body = await readJson(req);
         if (!body) { reply(res, 400, { error: 'bad_body' }); return true; }
         const r = takeRole(db, { role: String(body.role ?? ''), deviceId, alId: alIdOf(deviceId), deviceLabel: body.deviceLabel, now: now() });
+        roleLog(`take ${String(body.role ?? '').slice(0, 30)} by ${short(alIdOf(deviceId))} (${short(deviceId)}): ${r.ok ? 'ok' : r.error}`);
         reply(res, r.ok ? 200 : r.status, r.ok ? { role: r.role } : { error: r.error, holds: r.holds });
         return true;
       }
@@ -513,7 +527,11 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
         const alId = alIdOf(deviceId);
         const holder = roleOf(db, alId);
-        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        if (!holder) {
+          roleLog(`no role for ${short(alId)} (${short(deviceId)})`);
+          reply(res, 403, { error: 'no_role' });
+          return true;
+        }
         reply(res, 200, { role: holder.role, partners: partnersOf(db, alId) });
         return true;
       }
@@ -575,7 +593,9 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           const body = await readJson(req);
           const role = String(body?.role ?? '');
           if (!TEST_ROLES.some((r) => r.role === role) && !TEST_SCENARIO_ROLES.includes(role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
-          reply(res, 200, { freed: freeRole(db, role) });
+          const freed = freeRole(db, role);
+          roleLog(`freed ${role} by the admin: ${freed ? 'it was held' : 'it was free'}`);
+          reply(res, 200, { freed });
           return true;
         }
         if (path === '/admin/testgeraete/vorrang') {
