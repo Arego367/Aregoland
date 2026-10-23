@@ -70,6 +70,29 @@ async function micPermissionState(): Promise<string> {
   return status.state;
 }
 
+/**
+ * 3574 — true when the browser already says the camera is refused for this
+ * site. Safari then refuses every later request of the page too (also the
+ * microphone-only fallback after a refused audio+video request), so a video
+ * call has to ask for the microphone alone from the start.
+ */
+export async function cameraRefused(
+  query: () => Promise<string> = cameraPermissionState,
+): Promise<boolean> {
+  try {
+    return (await query()) === 'denied';
+  } catch {
+    return false;
+  }
+}
+
+async function cameraPermissionState(): Promise<string> {
+  const perms = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
+  if (!perms?.query) return 'unbekannt';
+  const status = await perms.query({ name: 'camera' as PermissionName });
+  return status.state;
+}
+
 /** Wraps one getUserMedia call so a hang shows in the call trail (3572). */
 function getUserMediaNoted(constraints: MediaStreamConstraints): Promise<MediaStream> {
   const pending = navigator.mediaDevices.getUserMedia(constraints);
@@ -107,7 +130,13 @@ export class MediaStreamManager {
     let cameraUnavailable = false;
     let stream: MediaStream;
 
-    if (kind === 'video') {
+    if (kind === 'video' && await cameraRefused()) {
+      if (this.gen !== myGen) throw new MediaAcquireCancelledError();
+      logCallDiag('Kamera nicht freigegeben — nur Ton', 'Kamera-Freigabe=denied');
+      stream = await getUserMediaNoted({ audio: AUDIO_CONSTRAINTS });
+      cameraUnavailable = true;
+      logDiag('sensors', 'mic on (call, no camera)');
+    } else if (kind === 'video') {
       try {
         console.log('[MediaStreamManager] getUserMedia — audio + video');
         stream = await getUserMediaNoted({

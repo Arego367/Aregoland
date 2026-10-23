@@ -1,6 +1,7 @@
 // Check run: a getUserMedia that hangs (Safari's unanswered microphone prompt,
 // 3572) leaves one call-trail line naming the permission state; one that
-// settles in time leaves none.
+// settles in time leaves none. A camera already refused (3574) makes a video
+// call ask for the microphone alone.
 //
 // Runs as:  npx tsx tests/media-pending-note.smoke.mjs
 
@@ -58,6 +59,26 @@ since = Date.now();
 M.notePendingMedia(new Promise(() => {}), 20, async () => { throw new Error('no permissions api'); });
 await wait(60);
 ok(D.callDiagnosticsTrail(since) === 'getUserMedia wartet: seit 0 s, Mikrofon-Freigabe=unbekannt', 'no permission answer → „unbekannt"');
+
+// 3574: a camera the browser already refuses → a video call asks for the
+// microphone alone (Safari refuses the audio fallback after a refused audio+video ask).
+ok(await M.cameraRefused(async () => 'denied') === true, 'camera „denied" counts as refused');
+ok(await M.cameraRefused(async () => 'prompt') === false, 'camera „prompt" is not refused');
+ok(await M.cameraRefused(async () => { throw new Error('no camera name'); }) === false, 'no permission answer → not refused');
+
+const asked = [];
+const fakeStream = { getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] };
+const nav = globalThis.navigator;
+nav.mediaDevices = { getUserMedia: async (c) => { asked.push(c); return fakeStream; } };
+nav.permissions = { query: async ({ name }) => ({ state: name === 'camera' ? 'denied' : 'granted' }) };
+let res = await new M.MediaStreamManager().acquire('video');
+ok(asked.length === 1 && asked[0].video === undefined && !!asked[0].audio, 'refused camera: one ask, microphone only [core]');
+ok(res.cameraUnavailable === true, 'refused camera: the call knows it has no camera');
+
+asked.length = 0;
+nav.permissions = { query: async () => ({ state: 'prompt' }) };
+res = await new M.MediaStreamManager().acquire('video');
+ok(asked.length === 1 && !!asked[0].video && res.cameraUnavailable === false, 'camera not refused: audio + video asked together');
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('media-pending-note: all green');
