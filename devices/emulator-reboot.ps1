@@ -2,7 +2,7 @@
 # "isn't responding" (ANR), loses typed characters, or does not finish
 # booting, as emulator-5554 did after a 175 MB APK install on 23.10.
 #
-#   kz-device laptop start <folder> emulator-reboot emulator-5554 [cold]
+#   kz-device laptop start <folder> emulator-reboot emulator-5554 [cold|weak|strong]
 #
 # Default: `adb reboot` restarts the emulated Android inside the running
 # emulator. `cold`: the emulator process itself is ended (`adb emu kill`) and
@@ -10,6 +10,10 @@
 # detached through WMI so it outlives this run. Neither wipes anything: apps,
 # accounts and app data stay. Only emulator-* serials are accepted - the real
 # Galaxy is never restarted from here (its PIN would lock it, card 3495ax).
+# 3653ad (Aras 3653ao: "lieber Emulatoren schwaecher laufen"): `weak` is a cold
+# restart as a weak phone - 2 GB of memory and 2 cores (`-memory 2048 -cores
+# 2` on its command line), the weakest device the test apps run on; `strong`
+# takes the two flags off again. Every later `cold` keeps what it runs with.
 # Waits up to 15 minutes for Android's boot-completed, then a screenshot.
 param([string]$Serial = '', [string]$Mode = '')
 $ErrorActionPreference = 'Continue'
@@ -30,13 +34,17 @@ function AdbTimed([string[]]$a, [int]$sec = 30) {
 $state = AdbTimed @('-s', $Serial, 'get-state')
 if ($state -ne 'device') { "emulator-reboot: $Serial is '$state', not online"; exit 1 }
 
-if ($Mode -eq 'cold') {
+if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 	$avd = ((AdbTimed @('-s', $Serial, 'emu', 'avd', 'name')) -split "`r?`n")[0].Trim()
 	if (-not $avd) { "emulator-reboot: no avd name for $Serial"; exit 1 }
 	$proc = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'emulator.exe' -and $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)" } | Select-Object -First 1
 	if (-not $proc) { "emulator-reboot: no emulator.exe runs avd $avd"; exit 1 }
 	$cmd = $proc.CommandLine
-	"cold restart of $avd ($Serial): $cmd"
+	if ($Mode -ne 'cold') {
+		$cmd = ($cmd -replace '\s-memory\s+\d+', '' -replace '\s-cores\s+\d+', '').TrimEnd()
+		if ($Mode -eq 'weak') { $cmd = "$cmd -memory 2048 -cores 2" }
+	}
+	"$Mode restart of $avd ($Serial): $cmd"
 	AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null
 	$gone = (Get-Date).AddSeconds(60)
 	while ((Get-Date) -lt $gone -and (Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
