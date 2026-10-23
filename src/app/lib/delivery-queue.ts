@@ -356,14 +356,67 @@ function readParsedList<T>(key: string, valid: (x: unknown) => x is T): T[] {
 }
 
 function readOrders(): DeliveryOrder[] {
+  if (waitingOrders) return waitingOrders.slice();
   return readParsedList(ORDERS_KEY,
     (o): o is DeliveryOrder => !!o && typeof (o as DeliveryOrder).id === "string" && typeof (o as DeliveryOrder).target === "string");
 }
 
 function writeOrders(list: DeliveryOrder[]): boolean {
-  const written = writeLocal(ORDERS_KEY, JSON.stringify(list));
+  // Every list handed in here was derived from `readOrders`, so it already
+  // carries the counted attempts that wait — this write takes them along.
+  const travel = attemptsToTravel;
+  dropWaitingAttempts();
+  const raw = JSON.stringify(list);
+  const written = writeLocal(ORDERS_KEY, raw);
+  // 3672: what was just written need not be parsed again by the next read.
+  if (written) parsedLists.set(ORDERS_KEY, { raw, list: list.slice() });
   emitChanged();
+  if (written) {
+    for (const o of list) if (travel.has(o.id)) travelOrder(o);
+  }
   return written;
+}
+
+/**
+ * 3672: the attempt counter is written a moment later, once for every attempt
+ * that came meanwhile — not once per attempt. The page-load measuring named
+ * it on the elternteil iPhone: after a start the send runs counted hundreds of
+ * attempts a minute, each wrote the whole queue anew (2.4 million characters,
+ * 740 times a minute, blocks of up to 52 s) and sent the order to the own
+ * devices, and iOS ended the page — which started the next send run.
+ *
+ * While the attempts wait, the list in memory is the queue: every reader here
+ * gets it, and every other write takes the waiting attempts along (and sends
+ * those orders to the own devices). A page that ends inside the wait loses the
+ * attempts of those seconds — the same case as a page ending between a send
+ * and its count. The page going away writes at once.
+ */
+export const ATTEMPT_SAVE_DELAY_MS = 2000;
+let waitingOrders: DeliveryOrder[] | null = null;
+let attemptsToTravel = new Set<string>();
+let attemptSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dropWaitingAttempts(): void {
+  if (attemptSaveTimer) { clearTimeout(attemptSaveTimer); attemptSaveTimer = null; }
+  waitingOrders = null;
+  attemptsToTravel = new Set();
+}
+
+/** Write the waiting attempt counters now (page going away; tests). */
+export function flushDeliveryAttempts(): void {
+  const list = waitingOrders;
+  if (!list) return;
+  // The key is gone under this page (account wiped): writing the old orders
+  // back would hand them to the next account.
+  if (readLocal(ORDERS_KEY) === null) { dropWaitingAttempts(); return; }
+  writeOrders(list);
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushDeliveryAttempts);
+  window.addEventListener("visibilitychange", () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") flushDeliveryAttempts();
+  });
 }
 
 /**
@@ -531,7 +584,8 @@ export function updateOrder(
  * Note one send run of THIS device and return the new account-wide total.
  *
  * Writes only this device's own slot — that is what makes the counter safe
- * against two devices delivering at the same time.
+ * against two devices delivering at the same time. The store gets it a moment
+ * later ({@link ATTEMPT_SAVE_DELAY_MS}, 3672); every read here sees it at once.
  */
 export function noteAttempt(target: string, receipt: string): number {
   const me = myDeviceId();
@@ -547,8 +601,13 @@ export function noteAttempt(target: string, receipt: string): number {
     updatedAt: nowIso(),
   };
   all[idx] = next;
-  if (!writeOrders(all)) return attemptsOf(before);
-  travelOrder(next);
+  waitingOrders = all;
+  attemptsToTravel.add(id);
+  emitChanged();
+  if (!attemptSaveTimer) {
+    attemptSaveTimer = setTimeout(flushDeliveryAttempts, ATTEMPT_SAVE_DELAY_MS);
+    (attemptSaveTimer as { unref?: () => void }).unref?.();
+  }
   return attemptsOf(next);
 }
 
