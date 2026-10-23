@@ -12,6 +12,14 @@
 //!   aregoland-cli --state DIR chat ID [S]      the partner test of chat.text on the
 //!                                              Olm line (3640j): message out, receipt
 //!                                              and the web's answer in
+//!   aregoland-cli --state DIR account          a new account for this device (3640k)
+//!   aregoland-cli --state DIR code             its device code AG1d:…
+//!   aregoland-cli --state DIR pair-add CODE [S]  add the device of CODE to the account;
+//!                                              prints the pair code, waits for the ack
+//!   aregoland-cli --state DIR pair-join [S]    wait for an anchor, take it once DIR/pair-code
+//!                                              holds the pair code, link, acknowledge
+//!   aregoland-cli --state DIR sync [S] [POT=JSON]  own-device sync over the relay;
+//!                                              sends POT once as a value change
 //!   aregoland-cli --state DIR listen [S]       stay online S seconds (default
 //!                                              300): answer contact requests,
 //!                                              take answers to own requests
@@ -22,6 +30,7 @@
 mod bundle;
 mod contact;
 mod crypto;
+mod own;
 mod p2p;
 mod signal;
 mod state;
@@ -35,7 +44,7 @@ use std::time::Duration;
 type Result<T> = std::result::Result<T, String>;
 
 fn usage() -> String {
-    "usage: aregoland-cli --state DIR (init [NAME] | show | signin | role ROLE | partners | request ID [SECONDS] | chat ID [SECONDS] | listen [SECONDS])".into()
+    "usage: aregoland-cli --state DIR (init [NAME] | show | signin | role ROLE | partners | request ID [SECONDS] | chat ID [SECONDS] | account | code | pair-add CODE [S] | pair-join [S] | sync [S] [POT=JSON] | listen [SECONDS])".into()
 }
 
 #[tokio::main]
@@ -195,6 +204,45 @@ async fn run(args: Vec<String>) -> Result<()> {
             }
             pair.close().await;
             return Err(format!("chat with {peer}: sent={} acked={acked} answered={answered} within {secs} s", sent.is_some()));
+        }
+        "account" => {
+            let mut s = State::load(&dir)?;
+            let answer = own::create_account(&mut s).await?;
+            log(json!({ "event": "account", "answer": answer }));
+        }
+        "code" => {
+            let s = State::load(&dir)?;
+            log(json!({ "event": "code", "code": own::device_code(&s) }));
+        }
+        "pair-add" => {
+            let mut s = State::load(&dir)?;
+            let code = rest.first().ok_or_else(usage)?.clone();
+            let secs: u64 = rest.get(1).and_then(|x| x.parse().ok()).unwrap_or(180);
+            let mut line = ws::Line::sign_in(&s, &[]).await?;
+            let out = own::pair_add(&mut s, &mut line, &code, secs, |pc| log(json!({ "event": "pair-code", "code": pc }))).await?;
+            log(json!({ "event": "paired", "result": out }));
+        }
+        "pair-join" => {
+            let mut s = State::load(&dir)?;
+            let secs: u64 = rest.first().and_then(|x| x.parse().ok()).unwrap_or(300);
+            let mut line = ws::Line::sign_in(&s, &[]).await?;
+            log(json!({ "event": "waiting-for-anchor", "code": own::device_code(&s), "pairCodeFile": dir.join("pair-code") }));
+            let out = own::pair_join(&mut s, &mut line, secs).await?;
+            log(json!({ "event": "joined-account", "result": out }));
+        }
+        "sync" => {
+            let mut s = State::load(&dir)?;
+            let secs: u64 = rest.first().and_then(|x| x.parse().ok()).unwrap_or(120);
+            let set = match rest.get(1) {
+                Some(kv) => {
+                    let (k, v) = kv.split_once('=').ok_or("set as POT=JSON")?;
+                    Some((k.to_string(), serde_json::from_str::<Value>(v).map_err(|e| format!("value: {e}"))?))
+                }
+                None => None,
+            };
+            let mut line = ws::Line::sign_in(&s, &[]).await?;
+            let got = own::sync(&mut s, &mut line, secs, set, log).await?;
+            log(json!({ "event": "sync-done", "changesIn": got.len() }));
         }
         "listen" => {
             let mut s = State::load(&dir)?;

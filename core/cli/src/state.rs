@@ -52,6 +52,12 @@ pub struct State {
     /// pickle key (as `olm/store.ts` keeps them).
     #[serde(default)]
     pub olm_sessions: BTreeMap<String, Vec<String>>,
+    /// The account this device belongs to (3640k): its anchor hash and the
+    /// account secret the sync key comes from.
+    #[serde(default)]
+    pub eudi_hash: Option<String>,
+    #[serde(default)]
+    pub account_secret: Option<String>,
     #[serde(skip)]
     pub path: PathBuf,
 }
@@ -89,6 +95,8 @@ impl State {
             asked: BTreeMap::new(),
             test_role: None,
             olm_sessions: BTreeMap::new(),
+            eudi_hash: None,
+            account_secret: None,
             path,
         };
         s.save()?;
