@@ -200,10 +200,9 @@ const hostCommands = [...libRs.match(/generate_handler!\[([\s\S]*?)\]/)[1].match
   .map((m) => m[1].split('::').pop());
 // Tauri's own event plugin: the bundle's `listen('regal-ask', …)` (0.91 „The seam").
 const eventPlugin = ['plugin:event|listen', 'plugin:event|unlisten'];
-// 3461w/y: the two worlds — host commands of every shell (lib.rs has them
-// since 3461y); listed here as well so the phone shells' check does not hang
-// on the desktop's list.
-const shellWorld = ['get_world', 'set_world'];
+// 3653d: the test app's one host command (every shell's test build answers it;
+// lib.rs adds it only under cfg test_app, outside the shared list).
+const shellWorld = ['get_world'];
 const contract = new Set([...pluginCommands, ...hostCommands, ...eventPlugin, ...shellWorld]);
 ok(pluginNames.length >= 39 && hostCommands.includes('native_http_request'), 'the contract lists were read from build.rs and lib.rs');
 
@@ -304,23 +303,26 @@ warnPoint(/:app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleStoreDe
 warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.MediaPickerChoiceCheck"\)/.test(gradle)
   && /MediaPickerChoice\.of\(acceptTypes\)/.test(read('native/android/app/src/main/java/eu/aregoland/shell/MainActivity.kt')),
   'the file chooser picks its picker through MediaPickerChoice, which the shell build checks before the APK (3346)');
-// 3653d: the Kotlin shell's test world is an app of its own — the flavor
-// `devapp`. Nothing filters commands any more (the system keeps the two apps
-// apart), and only the test build answers get_world.
+// 3653d: the test world is an app of its own — the Kotlin shell's flavor
+// `devapp`, the Apple target AregolandTest. Nothing filters commands any more
+// (the system keeps the two apps apart), and only the test build answers get_world.
 {
   const storeKt = read('native/android/app/src/store/java/eu/aregoland/shell/AppVariant.kt');
+  const testKt = read('native/android/app/src/devapp/java/eu/aregoland/shell/AppVariant.kt');
   warnPoint(/native\.dispatch\(cmd\.removePrefix\(PLUGIN_PREFIX\), c\)/.test(commandsKt) && !/allowsPlugin/.test(commandsKt),
     'the Kotlin shell dispatches every plugin command, no world filter in front (3653d)');
-  warnPoint(/"get_world" -> \{ call\.resolve\("test"\); true \}/.test(testVariantKt) && !/get_world/.test(storeKt)
+  warnPoint(/"get_world" -> \{ call\.resolve\("test"\); true \}/.test(testKt) && !/get_world/.test(storeKt)
     && /else -> if \(!AppVariant\.hostCommand\(cmd, call\)\)/.test(commandsKt),
     'only the test app answers get_world (Kotlin shell, 3653d)');
   warnPoint(/create\("devapp"\) \{[\s\S]*?applicationIdSuffix = "\.test"/.test(gradle) && /create\("store"\)/.test(gradle),
     'the Kotlin shell builds a store and a test flavor, the test one under its own package (3653d)');
-  warnPoint(!/dev\.aregoland\.eu\//.test(storeKt) && /const val START_URL = "\$PAGE_ORIGIN\/"/.test(testVariantKt),
+  warnPoint(!/dev\.aregoland\.eu\//.test(storeKt) && /const val START_URL = "\$PAGE_ORIGIN\/"/.test(testKt),
     'only the test flavor loads dev\'s page (3653d)');
-  // 3461x: the Apple app still refuses its test world before the dispatch (until its test target, 3653d part 3).
-  warnPoint(/if cmd\.hasPrefix\(plugin\), !ShellWorld\.current\.allowsPlugin\(/.test(swift),
-    'iOS refuses the test world before the dispatch (3461x)');
+  const yml = read('native/ios/project.yml');
+  warnPoint(/AregolandTest:[\s\S]*?PRODUCT_BUNDLE_IDENTIFIER: eu\.aregoland\.app\.test[\s\S]*?SWIFT_ACTIVE_COMPILATION_CONDITIONS: \$\(inherited\) TEST_APP/.test(yml),
+    'the Apple test app is a target of its own, compiled with TEST_APP (3653d)');
+  warnPoint(/#if TEST_APP\s*\n\s*\/\/ 3653d[^\n]*\n\s*case "get_world":\s*\n\s*return "test"\s*\n\s*#endif/.test(swift) && !/set_world/.test(swift),
+    'iOS answers get_world only in the test app, and set_world nowhere (3653d)');
 }
 // 3198: the iOS door carries the same guards as NativeHttp.kt (source only —
 // there is no Mac to compile it on yet).
@@ -367,21 +369,20 @@ warnPoint(/func pageTookRing[\s\S]*?claimedRoom = room[\s\S]*?claimedAt = Date\(
   && /static let claimWindow: TimeInterval = 8\b/.test(voipSwift),
   'a ring push for a room the visible page already rings ends at once on the iPhone instead of opening CallKit over the app — 8 s, as Android (538q, 3489)');
 
-const worldSwift2 = read('native/ios/AregolandShell/ShellWorld.swift');
+const testAppSwift = read('native/ios/AregolandShell/TestApp.swift');
 const appSwift = read('native/ios/AregolandShell/AregolandShellApp.swift');
-warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = \(current == \.test\)/.test(worldSwift2)
-  && /static func save[\s\S]*?applyScreenStaysOn\(\)/.test(worldSwift2)
-  && /didBecomeActiveNotification[\s\S]{0,120}ShellWorld\.applyScreenStaysOn\(\)/.test(read('native/ios/AregolandShell/PushWake.swift')),
-  'the iPhone in the test world turns its auto-lock off (and back on in the real world) — a locked test device suspends its page and falls silent (3489fw)');
+const testOnly = (src) => src.slice(src.indexOf('#if TEST_APP'), src.indexOf('#else'));
+warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = true/.test(testOnly(testAppSwift))
+  && /#if TEST_APP\s*\n\s*TestApp\.applyScreenStaysOn\(\)[\s\S]{0,200}didBecomeActiveNotification[\s\S]{0,120}TestApp\.applyScreenStaysOn\(\)[\s\S]{0,40}#endif/.test(read('native/ios/AregolandShell/PushWake.swift')),
+  'only the test app turns the iPhone\'s auto-lock off — a locked test device suspends its page and falls silent (3489fw, 3653d)');
 // 3435aj: the window's content carries no lifecycle modifier — with 3489fw's
 // `.onAppear` there the Mac app opened no window at all.
 warnPoint(!/WindowGroup \{[\s\S]*?\.onAppear/.test(appSwift),
   'the Mac app opens its window: no .onAppear on the WindowGroup content (3435aj)');
 const webViewSwift = read('native/ios/AregolandShell/ShellWebView.swift');
-warnPoint(/static func applyInspectable\(_ view: WKWebView\)[\s\S]*?view\.isInspectable = \(current == \.test\)/.test(worldSwift2)
-  && /static func save[\s\S]*?applyInspectable\(view\)/.test(worldSwift2)
-  && /ShellEvents\.shared\.webView = view\s*\n\s*ShellWorld\.applyInspectable\(view\)/.test(webViewSwift),
-  'only the test world\'s page is open to the Mac\'s Web Inspector — a silent test device shows where its run stands (3489go)');
+warnPoint(/static func applyInspectable\(_ view: WKWebView\)[\s\S]*?view\.isInspectable = true/.test(testOnly(testAppSwift))
+  && /ShellEvents\.shared\.webView = view\s*\n\s*#if TEST_APP\s*\n\s*TestApp\.applyInspectable\(view\)\s*\n\s*#endif/.test(webViewSwift),
+  'only the test app\'s page is open to the Mac\'s Web Inspector — a silent test device shows where its run stands (3489go, 3653d)');
 
 console.log(`native-shell-contract: ${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

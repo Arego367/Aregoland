@@ -21,7 +21,7 @@
 	     needs one; it keeps the WebCrypto master key (WebCryptoMasterKey.swift). -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)eu.aregoland.app</string>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	</array>
 </dict>
 </plist>

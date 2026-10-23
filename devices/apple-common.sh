@@ -137,6 +137,8 @@ PLIST
 		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
 		archive 2>&1 | grep -E 'error|warning: |\*\* ' | tail -80
 	[ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+	# 3653d: what goes to the store carries nothing of the test app (card 0.130).
+	node "$KZ_SRC/scripts/check-store-shell.mjs" "$work/Aregoland.xcarchive/Products/Applications/Aregoland.app" || return 1
 	xcodebuild -exportArchive -archivePath "$work/Aregoland.xcarchive" \
 		-exportOptionsPlist "$work/export.plist" -exportPath "$work/export" "${ASC_AUTH[@]}" 2>&1 | tail -40
 	[ "${PIPESTATUS[0]}" -eq 0 ] || return 1
@@ -178,9 +180,11 @@ notary_check() {
 
 # Both Debug apps — the iPhone's (installed on it) and the Mac's in
 # $DERIVED/mac/Build/Products/Debug — for the jobs that run the two side by
-# side (apple-pair, apple-permissions; 3375cc/cd). $1: the iPhone's id.
+# side (apple-pair, apple-permissions; 3375cc/cd). $1: the iPhone's id;
+# $2: the scheme — Aregoland (default, the real app) or AregolandTest (3653d,
+# the test app: AregolandTest.app, eu.aregoland.app.test, page = dev).
 debug_builds() {
-	local udid=$1 dest rc
+	local udid=$1 scheme=${2:-Aregoland} dest rc
 	web_bundle
 	app_icon
 	xcode_project
@@ -188,7 +192,7 @@ debug_builds() {
 	cd "$KZ_SRC/native/ios"
 	for dest in "platform=iOS,id=$udid" "platform=macOS"; do
 		set +e
-		xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
+		xcodebuild -project Aregoland.xcodeproj -scheme "$scheme" -configuration Debug \
 			-destination "$dest" -derivedDataPath "$DERIVED/$([ "$dest" = platform=macOS ] && echo mac || echo ios)" \
 			-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
 			MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
@@ -200,5 +204,5 @@ debug_builds() {
 		# „** BUILD FAILED **" — the full log stays in the result, its end here.
 		[ "$rc" -eq 0 ] || { echo "— xcodebuild ($dest), last lines:"; grep -v '^    export ' "$KZ_RESULT/xcodebuild-debug.log" | tail -40; exit "$rc"; }
 	done
-	xcrun devicectl device install app --device "$udid" "$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app" 2>&1 | tail -2
+	xcrun devicectl device install app --device "$udid" "$DERIVED/ios/Build/Products/Debug-iphoneos/$scheme.app" 2>&1 | tail -2
 }

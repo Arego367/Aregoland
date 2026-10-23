@@ -6,29 +6,34 @@ import WebKit
 /// `isEmbeddedShell()` treats that host as the backend and would stop sending
 /// its calls through `native_http_request`.
 ///
-/// 3461x: in the test world (ShellWorld) the page is https://dev.aregoland.eu,
-/// and `matches` answers for that origin alone — never for both at once.
+/// 3653d: in the test app (TestApp.swift) the page is https://dev.aregoland.eu,
+/// and `matches` answers for that origin alone — the store app's for the bundle's.
 enum ShellOrigin {
     static let scheme = "aregoland"
     static let host = "app.localhost"
     static let bundleStartURL = URL(string: "\(scheme)://\(host)/")!
 
-    static var startURL: URL { ShellWorld.current == .test ? ShellWorld.testStartURL : bundleStartURL }
+    #if TEST_APP
+    static var startURL: URL { TestApp.startURL }
+    #else
+    static var startURL: URL { bundleStartURL }
+    #endif
 
     static func matches(_ url: URL?) -> Bool {
         guard let url else { return false }
-        if ShellWorld.current == .test {
-            return url.scheme == ShellWorld.testScheme && url.host == ShellWorld.testHost && (url.port == nil || url.port == 443)
-        }
+        #if TEST_APP
+        return TestApp.matches(url)
+        #else
         return url.scheme == scheme && url.host == host && url.port == nil
+        #endif
     }
 
     static func matches(_ origin: WKSecurityOrigin) -> Bool {
-        if ShellWorld.current == .test {
-            return origin.protocol == ShellWorld.testScheme && origin.host == ShellWorld.testHost
-                && (origin.port == 0 || origin.port == 443)
-        }
+        #if TEST_APP
+        return TestApp.matches(origin)
+        #else
         return origin.protocol == scheme && origin.host == host && origin.port == 0
+        #endif
     }
 }
 
@@ -79,7 +84,9 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
 
     let view = WKWebView(frame: .zero, configuration: config)
     ShellEvents.shared.webView = view
-    ShellWorld.applyInspectable(view)
+    #if TEST_APP
+    TestApp.applyInspectable(view)
+    #endif
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
     view.load(URLRequest(url: ShellOrigin.startURL))

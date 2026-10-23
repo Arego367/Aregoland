@@ -2,8 +2,8 @@
 # WIPES the app on {a2} first (its own account there is gone) - only with
 # wipe=yes on the command line, so nobody runs it by accident.
 #   adb-steps devices/steps/3495-link-device.txt a=RZGL618P50X a2=emulator-5556 wipe=yes
-# The fresh app on {a2} starts in the live world: if A is in the test world,
-# switch {a2} into it before linking (Hilfe -> Diagnose -> Testumgebung).
+# Both sides in one world: if A is the test app (3653d, eu.aregoland.app.test),
+# give pkg=eu.aregoland.app.test so {a2} uses the test app too.
 on {a2}
 require wipe yes
 wipe-app

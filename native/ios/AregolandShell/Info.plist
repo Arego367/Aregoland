@@ -15,7 +15,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>de</string>
 	<key>CFBundleDisplayName</key>
-	<string>Aregoland</string>
+	<string>$(AREGOLAND_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -58,7 +58,7 @@
 	<string>$(APS_ENVIRONMENT)</string>
 	<!-- The keychain group app and notification extension share (NotifShared, 3375ac). -->
 	<key>AregolandKeychainGroup</key>
-	<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
+	<string>$(AppIdentifierPrefix)$(AREGOLAND_SHARED_GROUP)</string>
 	<!-- iPhone: PushKit wakes the app for a call (3375cm), the call's audio goes on in the background. -->
 	<key>UIBackgroundModes</key>
 	<array>

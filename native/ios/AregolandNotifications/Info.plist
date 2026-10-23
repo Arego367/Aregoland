@@ -17,6 +17,6 @@
 	<false/>
 	<!-- The keychain group app and notification extension share (NotifShared, 3375ac). -->
 	<key>AregolandKeychainGroup</key>
-	<string>$(AppIdentifierPrefix)eu.aregoland.shared</string>
+	<string>$(AppIdentifierPrefix)$(AREGOLAND_SHARED_GROUP)</string>
 </dict>
 </plist>
