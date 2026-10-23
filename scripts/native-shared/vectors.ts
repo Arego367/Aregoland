@@ -13,6 +13,7 @@ import * as cloud from './vectors/cloud';
 import * as delivery from './vectors/delivery';
 import * as guardian from './vectors/guardian';
 import * as nest from './vectors/nest';
+import * as mls from './vectors/mls';
 import * as olm from './vectors/olm';
 import * as sealed from './vectors/sealed';
 import * as space from './vectors/space';
@@ -34,6 +35,9 @@ const FILES: VectorFile[] = [
   { file: 'delivery-rules.json', ...delivery },
   { file: 'olm.json', ...olm },
   { file: 'olm-core.json', ...olm.core },
+  { file: 'mls-core-client.json', ...mls.coreClient },
+  { file: 'mls.json', ...mls },
+  { file: 'mls-core.json', ...mls.core },
 ];
 
 /** Keys sorted at every level, two-space indent, trailing newline — stable bytes. */
@@ -91,12 +95,16 @@ mod 251. JWKs are P-256 (\`kty\` EC); private ones carry \`d\`.
 | \`guardian.json\` | guardian setting to the child, the padded child relay to every guardian device, the seal-key certificate (identity form) |
 | \`delivery-rules.json\` | every \`DELIVERY_RULES\` row (without its \`why\` sentences) and what the door decides from it: who clears the queue entry, receipt ids, wake channels, deadlines, stateless targets |
 | \`olm.json\` | the 1:1 line on vodozemac (N1, 3640g): two accounts as pickles, a line of six messages both ways in each envelope the app sends — inbox \`{olm_message}\`, relay \`{t:'olm'}\` with the \`{_st,_sp}\` app-type wrapper, the data channel's binary frame 0x10/0x11 around the packed plaintext — each with the receiver's session before it. Olm draws its randomness inside the module from the seeded stream, so the file is reproducible |
+| \`mls.json\` | MLS groups as the web's ts-mls runs them (N1, 3640h): a house founded by a web device that adds the core device of \`mls-core-client.json\` and a second web device in one commit; application messages from both, a removal, a message after it, the GroupInfo for an external join, and a web key package with its private half for the core to add. All \`MLSMessage\` bytes in hex; reproducible (the stand-in seeds X25519/Ed25519 keys and ts-mls' \`Math.random\` greasing) |
+| \`mls-core-client.json\` | the core device the web group adds: its key package and its whole state (\`MlsClient::export_state\`), written once by \`cargo run --example mls_vectors -- client\` and passed through |
+| \`mls-core.json\` | the other way: the core joins the web group by external commit and speaks, and founds its own group that adds the web device, with a message, a key update and a message after it (\`cargo run --example mls_vectors -- line\`, committed once, passed through); \`pnpm build\` opens all of it with ts-mls |
 | \`olm-core.json\` | the other way: a line the native core wrote (\`cargo run --example olm_vectors\` in \`core/\`, same layout), committed once — vodozemac takes its randomness from the system there, so the writer passes it through unchanged — and opened on every \`pnpm build\` by the same check as \`olm.json\`, with the web app's own functions |
 
 ## Not covered yet, and why
 
-* **MLS** (groups, and everything keyed from them: space bodies \`SCv2\`, names
-  \`enc:sn2:\`) — wait for the core's MLS module (N1, 3640h).
+* **What MLS keys** (space bodies \`SCv2\`, names \`enc:sn2:\`, the cloud exporter)
+  — the groups themselves are in \`mls.json\`; these formats come with the house
+  module of the core (N2).
 * **The Signal port** (sessions, sender keys, \`SCv1\`, \`enc:sn1:\`, the writer of
   \`enc:fn2:\`, which asks the Signal store first) — leaves the web app (3534g);
   the native core never speaks it.

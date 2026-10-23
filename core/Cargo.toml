@@ -23,6 +23,11 @@ vodozemac = { version = "=0.11.1", default-features = false }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 base64 = "=0.23.1"
 serde_json = "=1.0.154"
+# MLS groups (3640h; Aras' Ja 3640t, Q418), native side only until the web
+# app runs on the core (N2). Pinned exactly: a new openmls is a new review.
+openmls = { version = "=0.7.4" }
+openmls_rust_crypto = "=0.4.4"
+openmls_basic_credential = "=0.4.1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 vodozemac = { version = "=0.11.1", default-features = false, features = ["wasm_js"] }
@@ -34,3 +39,14 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# tls_codec (openmls' parser) has a `debug_assert!` on the length prefix of
+# every vector, openmls a `debug_assert!(false)` on a message that fails to
+# decrypt: garbage panics in a debug build, while the release build the apps
+# ship returns an error. Tests and the fuzzing in core/tests/ must see what
+# ships (measured 3640h), so their debug assertions are off here.
+[profile.dev.package.tls_codec]
+debug-assertions = false
+
+[profile.dev.package.openmls]
+debug-assertions = false

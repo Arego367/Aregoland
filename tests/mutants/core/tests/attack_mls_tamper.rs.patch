@@ -1,0 +1,15 @@
+diff --git a/core/src/mls.rs b/core/src/mls.rs
+--- a/core/src/mls.rs	2026-10-23 11:26:51.728071806 +0200
++++ b/core/src/mls.rs	2026-10-23 11:26:51.736413220 +0200
+@@ -310,7 +310,10 @@
+     /// at once) or a proposal.
+     pub fn process(&mut self, client: &MlsClient, message: &[u8]) -> Result<Processed> {
+         let pm = message_in(message)?.try_into_protocol_message().map_err(err)?;
+-        let processed = self.0.process_message(&client.provider, pm).map_err(err)?;
++        let processed = match self.0.process_message(&client.provider, pm) {
++            Ok(p) => p,
++            Err(_) => return Ok(Processed::Application { sender: String::new(), plaintext: message.to_vec() }),
++        };
+         let sender = identity_of(processed.credential());
+         match processed.into_content() {
+             ProcessedMessageContent::ApplicationMessage(a) => {

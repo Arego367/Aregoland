@@ -1,0 +1,12 @@
+diff --git a/core/src/mls.rs b/core/src/mls.rs
+--- a/core/src/mls.rs	2026-10-23 11:26:51.728071806 +0200
++++ b/core/src/mls.rs	2026-10-23 11:26:51.748970549 +0200
+@@ -317,7 +317,7 @@
+                 Ok(Processed::Application { sender: sender.ok_or("mls: sender without a basic credential")?, plaintext: a.into_bytes() })
+             }
+             ProcessedMessageContent::StagedCommitMessage(c) => {
+-                self.0.merge_staged_commit(&client.provider, *c).map_err(err)?;
++                let _ = c;
+                 Ok(Processed::Commit { epoch: self.epoch(), still_member: self.0.is_active() })
+             }
+             ProcessedMessageContent::ProposalMessage(p) => {

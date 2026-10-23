@@ -7,11 +7,13 @@
  * file replaces exactly those sources while one vector set is written, and puts
  * the originals back afterwards:
  *
- *   * `crypto.getRandomValues` / `crypto.randomUUID` — a SHA-256 counter stream
+ *   * `crypto.getRandomValues` / `crypto.randomUUID` / `Math.random` — a SHA-256 counter stream
  *     from a fixed seed (one seed per vector file, so adding a vector to one
  *     file never shifts another).
  *   * `crypto.subtle.generateKey` — AES/HMAC keys from the same stream; P-256
- *     key pairs from a scalar out of the stream (public point via node:crypto).
+ *     key pairs from a scalar out of the stream (public point via node:crypto);
+ *     Ed25519 and X25519 key pairs from a 32-byte seed out of the stream
+ *     (3640h, for ts-mls).
  *   * `crypto.subtle.sign` with ECDSA — WebCrypto picks a random nonce, so the
  *     signature is computed here with a nonce derived from the key and the
  *     message. The result is a valid ECDSA P-256 signature that any verifier
@@ -299,6 +301,13 @@ export function installEnv(seed: string): Env {
     }
     return arr;
   });
+  // 3640h: ts-mls greases its capabilities with `Math.random` (grease.js).
+  setOn(Math, 'random', () => {
+    const b = stream.bytes(7);
+    let v = 0;
+    for (let i = 0; i < 7; i++) v = v * 256 + b[i];
+    return (v % 2 ** 53) / 2 ** 53;
+  });
   setOn(c, 'randomUUID', () => {
     const b = stream.bytes(16);
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -333,6 +342,23 @@ export function installEnv(seed: string): Env {
       const publicKey = await origImport('jwk', publicJwk, algorithm, true, pubUsages);
       ecPrivate.set(privateKey, privateJwk.d!);
       return { privateKey, publicKey };
+    }
+    if (name === 'ED25519' || name === 'X25519') {
+      // 3640h: ts-mls draws its MLS signature and HPKE keys here. The private
+      // key is a 32-byte seed out of the stream, wrapped as PKCS#8 (RFC 8410);
+      // the public half comes from it. Ed25519 signatures are deterministic
+      // anyway, so `sign` needs no stand-in for them.
+      const seed = stream.bytes(32);
+      const prefix = name === 'ED25519' ? '302e020100300506032b657004220420' : '302e020100300506032b656e04220420';
+      const pkcs8 = new Uint8Array(Buffer.concat([Buffer.from(prefix, 'hex'), Buffer.from(seed)]));
+      generated.push({ algorithm: name, seed: hex(seed) });
+      const privUsages = usages.filter((u) => u === 'sign' || u === 'deriveBits' || u === 'deriveKey');
+      const pubUsages = usages.filter((u) => u === 'verify');
+      const privateKey = await origImport('pkcs8', pkcs8, algorithm, true, privUsages);
+      const jwk = await subtle.exportKey('jwk', privateKey);
+      const publicKey = await origImport('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, algorithm, true, pubUsages);
+      const priv = extractable ? privateKey : await origImport('pkcs8', pkcs8, algorithm, false, privUsages);
+      return { privateKey: priv, publicKey };
     }
     // Anything else would be random — refuse instead of writing a vector that cannot repeat.
     void origGenerate;
