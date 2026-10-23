@@ -10,15 +10,29 @@
  * error text (cut to 500 characters by the runner), duration, start time, the
  * app's platform and version. No content of a chat or a picture — a scenario
  * names what it did, not what it carried.
+ *
+ * 3644: a result that finds no session yet is HELD, not dropped. The iPhone's
+ * page went without a session for 10–25 min after a start, and every result
+ * of that time — the start watch's red naming where the start stood among
+ * them — was lost as `no-session`; from outside the role only looked silent.
+ * Held results go out, oldest first, as soon as a session exists, and again
+ * before each new one; one the server did not get (network) stays held.
  */
 
-import { getSessionToken } from '@/app/auth/session-token';
+import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
 import { getEditionInfo } from '@/app/lib/edition-version';
 import { apiUrl } from '@/app/lib/server-base';
 import { isTestWorld } from '@/app/lib/testmode/test-world';
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
 
-export type ReportOutcome = 'sent' | 'not-test-world' | 'no-session' | 'refused' | 'failed';
+/** `held`: no session (or no network) yet — kept and sent later (3644). */
+export type ReportOutcome = 'sent' | 'not-test-world' | 'held' | 'refused';
+
+/** At most this many results wait for a session; the oldest goes first. */
+export const HELD_MAX = 100;
+const held: ScenarioResult[] = [];
+let flushing: Promise<void> | null = null;
+let listening = false;
 
 /** The body the server reads (`readResult`). */
 export async function resultBody(r: ScenarioResult): Promise<Record<string, unknown>> {
@@ -37,10 +51,7 @@ export async function resultBody(r: ScenarioResult): Promise<Record<string, unkn
   };
 }
 
-export async function reportResult(r: ScenarioResult): Promise<ReportOutcome> {
-  if (!isTestWorld()) return 'not-test-world';
-  const token = getSessionToken();
-  if (!token) return 'no-session';
+async function post(r: ScenarioResult, token: string): Promise<'sent' | 'refused' | 'failed'> {
   try {
     const res = await fetch(apiUrl('/testgeraete/ergebnis'), {
       method: 'POST',
@@ -52,4 +63,46 @@ export async function reportResult(r: ScenarioResult): Promise<ReportOutcome> {
   } catch {
     return 'failed';
   }
+}
+
+function hold(r: ScenarioResult): void {
+  held.push(r);
+  if (held.length > HELD_MAX) held.splice(0, held.length - HELD_MAX);
+  if (listening || typeof window === 'undefined') return;
+  listening = true;
+  window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, () => { void flushHeld(); });
+}
+
+/** Sends what waits, oldest first; stops at the first one without session or network. */
+export function flushHeld(): Promise<void> {
+  if (!flushing) {
+    flushing = (async () => {
+      while (held.length) {
+        const token = getSessionToken();
+        if (!token) return;
+        if ((await post(held[0], token)) === 'failed') return;
+        held.shift();
+      }
+    })().finally(() => { flushing = null; });
+  }
+  return flushing;
+}
+
+/** How many results wait for a session right now. */
+export function heldCount(): number {
+  return held.length;
+}
+
+export async function reportResult(r: ScenarioResult): Promise<ReportOutcome> {
+  if (!isTestWorld()) return 'not-test-world';
+  await flushHeld();
+  const token = getSessionToken();
+  if (!token || held.length) {
+    hold(r);
+    return 'held';
+  }
+  const outcome = await post(r, token);
+  if (outcome !== 'failed') return outcome;
+  hold(r);
+  return 'held';
 }

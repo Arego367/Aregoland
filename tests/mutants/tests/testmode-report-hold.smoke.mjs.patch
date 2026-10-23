@@ -1,0 +1,12 @@
+--- a/src/app/lib/testmode/report.ts
++++ b/src/app/lib/testmode/report.ts
+@@ -98,8 +98,7 @@
+   await flushHeld();
+   const token = getSessionToken();
+   if (!token || held.length) {
+-    hold(r);
+-    return 'held';
++    return 'held'; // mutant 3644: dropped without a session, as before
+   }
+   const outcome = await post(r, token);
+   if (outcome !== 'failed') return outcome;

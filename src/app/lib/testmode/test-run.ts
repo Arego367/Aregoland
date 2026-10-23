@@ -23,6 +23,7 @@ import { reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { servingPartnerCall, setPausedByPerson } from '@/app/lib/testmode/partner-half';
 import { fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
+import { getSessionToken } from '@/app/auth/session-token';
 
 /**
  * 3483: when a scenario last ran on this device. Kept beyond the page: the
@@ -103,6 +104,9 @@ export function getStartStage(): StartStage {
   return startStage;
 }
 
+/** 3644: the red says when the page had no session yet — it waited in report.ts and arrives late. */
+const NO_SESSION_TEXT = '; dabei noch ohne Sitzung am Server (Anmeldung der Leitung nicht nachgewiesen)';
+
 function startResult(ok: boolean, at: number): ScenarioResult {
   return {
     scenario: 'connection.run-start',
@@ -110,7 +114,7 @@ function startResult(ok: boolean, at: number): ScenarioResult {
     sections: ['0.130'],
     ok,
     failedStep: ok ? null : startStage,
-    error: ok ? null : `Der Testlauf ist ${Math.round(START_WATCH_MS / 1000)} s nach dem Laden nicht gestartet — er steht bei: ${START_STAGE_TEXT[startStage]}${startFailure ? ` (Fehler: ${startFailure})` : ''}`,
+    error: ok ? null : `Der Testlauf ist ${Math.round(START_WATCH_MS / 1000)} s nach dem Laden nicht gestartet — er steht bei: ${START_STAGE_TEXT[startStage]}${startFailure ? ` (Fehler: ${startFailure})` : ''}${getSessionToken() ? '' : NO_SESSION_TEXT}`,
     durationMs: Math.max(0, Date.now() - at),
     at,
   };

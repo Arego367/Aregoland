@@ -63,8 +63,14 @@ export function resetOwnershipProof(): void {
 // The server checks both (`verifyLineSessionProof` in server.js). A captured
 // frame carries its own line's nonce and proves nothing on another line.
 
-/** How long a line waits for the server's nonce before it falls back. */
-const LINE_NONCE_WAIT_MS = 3_000;
+/**
+ * How long a line waits for the server's nonce before it falls back.
+ * 3644: was 3 s. The server answers at once, but on a fresh start of a slow
+ * page (the hot test iPhone) the main thread is busy for seconds; the answer
+ * then stood in the queue behind the already expired timer, and the line
+ * logged in without a proof — no session for many minutes.
+ */
+const LINE_NONCE_WAIT_MS = 10_000;
 
 /** What a line is bound for: the login of a line or a room join on it. */
 export type LinePurpose = 'auth' | 'join';

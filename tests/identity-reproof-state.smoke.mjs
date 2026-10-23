@@ -21,6 +21,8 @@
 //   P9  nothing changed → no event (anchor against an event loop)
 //   P10 3577: a line without proof logs in again when the app comes to the front
 //       (never while a run from the notice waits, never once proven)
+//   P11 3644: a login without our own proof on a touch-free key is tried again
+//       on a timer that backs off; never after a refused proof, never on a touch key
 //
 // Runs as:  npx tsx tests/identity-reproof-state.smoke.mjs
 
@@ -146,6 +148,15 @@ s.requestIdentityReproof();
 ok(!s.proofRetryDueOnForeground(), "P10 … but not while a run from the notice waits for its answer");
 s.noteAuthProven(true);
 ok(!s.proofRetryDueOnForeground(), "P10 … and not once the proof went through");
+
+// P11 (3644)
+const delay = (o) => s.unprovenReloginDelay({ proven: false, sentProof: false, needsTouch: false, attempt: 0, ...o });
+ok(delay({}) === 5_000, "P11 no proof sent on a touch-free key: logs in again after 5 s");
+ok(delay({ attempt: 1 }) === 15_000 && delay({ attempt: 2 }) === 60_000, "P11 … then backs off");
+ok(delay({ attempt: 9 }) === 5 * 60_000, "P11 … and repeats its last wait (5 min), no faster loop");
+ok(delay({ sentProof: true }) === null, "P11 a proof the server refused is not repeated on a timer");
+ok(delay({ needsTouch: true }) === null, "P11 a touch key waits for the human (notice, foreground)");
+ok(delay({ proven: true }) === null, "P11 a proven line logs in no more");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

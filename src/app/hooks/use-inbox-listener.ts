@@ -13,6 +13,7 @@ import {
   noteAuthProven,
   proofRetryDueOnForeground,
   resetIdentityProofState,
+  unprovenReloginDelay,
 } from "@/app/lib/identity-proof-state";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { noteClaimedGuardians, clearDroppedGuardians } from "@/app/lib/guardian-drop-note";
@@ -375,6 +376,11 @@ export function useInboxListener(args: InboxListenerArgs) {
     let currentWs: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
+    // 3644: a login without our own proof on a touch-free key is tried again
+    // on a timer (`unprovenReloginDelay`), not only at foreground or line drop.
+    let unprovenRelogins = 0;
+    let unprovenReloginTimer: ReturnType<typeof setTimeout> | null = null;
+    let planUnprovenRelogin: (ws: WebSocket, sentProof: boolean, needsTouch: boolean) => void = () => {};
     // 1859: the key under which the server attests the frames it builds for
     // one connection (`server-frame-proof.ts`). One per socket, in memory only,
     // gone with the socket.
@@ -1091,6 +1097,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           // when none was given on a key that needs one.
           noteAuthProven(msg.proven !== false,
             !authSentProof.has(ws) && requiresTouchToSign(identity) ? 'touch' : 'other');
+          // 3644: our own side sent no proof on a key that signs without a
+          // touch — the next login comes on a timer (identity-proof-state.ts).
+          if (lineOwner) {
+            if (msg.proven !== false) unprovenRelogins = 0;
+            else planUnprovenRelogin(ws, authSentProof.has(ws), requiresTouchToSign(identity));
+          }
           // 240e: Session-Token sichern — Träger-Nachweis für HTTP-Endpoints,
           // die unsere Identität unfälschbar brauchen (z.B. /space-sync für
           // Soft-Block-/Bann-Durchsetzung). Wird bei jedem (Re-)Auth erneuert.
@@ -4817,6 +4829,20 @@ export function useInboxListener(args: InboxListenerArgs) {
       };
     };
 
+    planUnprovenRelogin = (ws, sentProof, needsTouch) => {
+      if (unprovenReloginTimer !== null) return;
+      const delay = unprovenReloginDelay({ proven: false, sentProof, needsTouch, attempt: unprovenRelogins });
+      if (delay === null) return;
+      unprovenRelogins++;
+      unprovenReloginTimer = setTimeout(() => {
+        unprovenReloginTimer = null;
+        // Only the same line, and only while it still runs without a proof.
+        if (unmounted || currentWs !== ws || !proofRetryDueOnForeground()) return;
+        reconnectAttempt = 0;
+        connect();
+      }, delay);
+    };
+
     // Beim App-Foreground sofort prüfen — wartet nicht auf den nächsten
     // Backoff-Tick. Mobile-Browsers schließen die WS oft direkt beim Backgrounding;
     // der Tab kommt nach Sekunden bis Minuten wieder, aber Backoff wäre schon
@@ -4999,6 +5025,10 @@ export function useInboxListener(args: InboxListenerArgs) {
       resetIdentityProofState();
       stopContactRequestResends();
       stopSpaceLeaveResends();
+      if (unprovenReloginTimer !== null) {
+        clearTimeout(unprovenReloginTimer);
+        unprovenReloginTimer = null;
+      }
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
