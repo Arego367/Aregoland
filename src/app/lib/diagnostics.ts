@@ -128,9 +128,47 @@ interface DiagEntry {
   ev: string;
   /** optionales Detail. */
   d?: string;
+  /** 3630j: how often this line came in a row (absent = once). */
+  n?: number;
+  /** 3630j: when it came the last time (epoch ms; absent = `t`). */
+  tl?: number;
 }
 
 const MAX_ENTRIES = 240;
+
+/**
+ * 3630j — a line that comes again within {@link REPEAT_WINDOW_MS} and among the
+ * last {@link REPEAT_LOOKBACK} entries is counted on its first entry instead of
+ * taking a new one. The 240 entries of a probe were spent on noise: 30×
+ * „reminder scheduled kind=event count=0" in one millisecond, eight identical
+ * „ICE relay" lines per setup, `identity/list` + `revocation-check` +
+ * `suspension-check` every minute (#132: 233 entries were one hour), and the
+ * useful older lines were cut. Three steps back, so a pair or trio that takes
+ * turns collapses too; identical means identical — a changed detail is a new
+ * line, only a request's trailing duration (` +885ms`) does not count.
+ */
+export const REPEAT_WINDOW_MS = 10 * 60_000;
+export const REPEAT_LOOKBACK = 3;
+
+/** The time an entry last stood — what „since" filters compare. */
+const lastAt = (e: DiagEntry) => e.tl ?? e.t;
+
+/** A request's duration (` +885ms` at the end, the network probe) is no new content. */
+const sameDetail = (a: string | undefined, b: string | undefined) =>
+  a === b || (a !== undefined && b !== undefined && a.replace(/ \+\d+ms$/, "") === b.replace(/ \+\d+ms$/, ""));
+
+/** 3630j: count a repeat on its earlier entry; false = it is a new line. */
+export function countRepeat(b: DiagEntry[], ev: string, d: string | undefined, now: number): boolean {
+  for (let i = b.length - 1; i >= 0 && i >= b.length - REPEAT_LOOKBACK; i--) {
+    const e = b[i];
+    if (e.ev !== ev || !sameDetail(e.d, d)) continue;
+    if (now - lastAt(e) > REPEAT_WINDOW_MS) return false;
+    e.n = (e.n ?? 1) + 1;
+    e.tl = now;
+    return true;
+  }
+  return false;
+}
 
 // Die Sonden-Schlüssel sind EINE Familie (1685): Mitschnitt und Schalter bleiben
 // beide auf diesem Gerät.
@@ -240,7 +278,8 @@ export function logDiag(id: ProbeId, ev: string, detail?: string): void {
   if (id === "push") nativeDeviceLog(`${ev}${detail ? " " + detail : ""}`);
   if (!isProbeEnabled(id)) return; // standardmäßig AUS, erst opt-in
   const b = getBuffer(id);
-  b.push({ t: Math.round(Date.now()), ev, d: detail }); // 3390: whole ms (diag-time.ts)
+  const now = Math.round(Date.now()); // 3390: whole ms (diag-time.ts)
+  if (!countRepeat(b, ev, detail, now)) b.push({ t: now, ev, d: detail });
   if (b.length > MAX_ENTRIES) buffers[id] = b.slice(-MAX_ENTRIES);
   scheduleWrite(id);
 }
@@ -262,7 +301,7 @@ export function clearProbe(id: ProbeId): void {
  */
 export function probeCount(id: ProbeId, since = 0): number {
   const b = getBuffer(id);
-  return since > 0 ? b.filter((e) => e.t > since).length : b.length;
+  return since > 0 ? b.filter((e) => lastAt(e) > since).length : b.length;
 }
 
 
@@ -288,7 +327,7 @@ export function webHeapLine(): string | null {
 }
 
 export function getProbeText(id: ProbeId, title: string, since = 0): string {
-  const entries = since > 0 ? getBuffer(id).filter((e) => e.t > since) : getBuffer(id);
+  const entries = since > 0 ? getBuffer(id).filter((e) => lastAt(e) > since) : getBuffer(id);
   const info = getShellInfo();
   const platform = info
     ? `${info.platform === 'ios' ? 'iPhone-App' : 'Android-Hülle'} ${info.versionName} (Build ${info.versionCode})`

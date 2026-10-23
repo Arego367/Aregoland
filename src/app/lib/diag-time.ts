@@ -38,7 +38,7 @@ export function dayMarker(ms: number): string {
  * Die Zeilen eines Mitschnitts: Uhrzeit, Abstand zur vorigen Zeile, Ereignis —
  * mit einer Tages-Marke vor der ersten Zeile und bei jedem Datumswechsel.
  */
-export function entryLines(entries: readonly { t: number; ev: string; d?: string }[]): string[] {
+export function entryLines(entries: readonly { t: number; ev: string; d?: string; n?: number; tl?: number }[]): string[] {
   const lines: string[] = [];
   let prev = entries.length ? entries[0].t : 0;
   let day = "";
@@ -55,7 +55,9 @@ export function entryLines(entries: readonly { t: number; ev: string; d?: string
     prev = e.t;
     const delta = sincePrev > 0 ? `+${sincePrev}ms` : "+0ms";
     const detail = e.d ? `  ${e.d}` : "";
-    lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}`);
+    // 3630j: a line counted on its first entry says how often and until when.
+    const times = e.n && e.n > 1 ? `  ×${e.n}${e.tl && e.tl !== e.t ? `, zuletzt ${clockTime(e.tl)}` : ""}` : "";
+    lines.push(`${clockTime(e.t)}  ${delta.padStart(8)}  ${e.ev}${detail}${times}`);
   }
   return lines;
 }
