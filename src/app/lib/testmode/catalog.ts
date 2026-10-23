@@ -1202,7 +1202,7 @@ const supportOutside: Scenario = {
     const nonce = await ctx.step('work', () => solveWork(c.challenge, sealed, c.bits, { signal: ctx.signal }));
     await ctx.step('send', async () => {
       const r = await sendOutsideMessage(base, { challenge: c.challenge, nonce, sealed, website: 'testlauf' });
-      if (r.status !== 202) throw new Error(`HTTP ${r.status}${r.error ? ` ${r.error}` : ''}`);
+      if (r.status !== 202) throw new Error(`HTTP ${r.status}${r.error ? ` ${r.error}` : ''}${r.cause ? ` (${r.cause})` : ''}`);
     });
   },
 };

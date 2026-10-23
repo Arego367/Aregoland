@@ -28,11 +28,15 @@ export async function fetchOutsideChallenge(apiBase: string): Promise<OutsideCha
   }
 }
 
-/** Sends the envelope — the HTTP status and the refusal's code, 0 when nothing came back. */
+/**
+ * Sends the envelope — the HTTP status and the refusal's code, 0 when nothing
+ * came back. On 0 `cause` carries what the browser threw (3706: a lone
+ * „HTTP 0" on Safari told nothing about why).
+ */
 export async function sendOutsideMessage(
   apiBase: string,
   body: { challenge: string; nonce: string; sealed: SealedMessage; website: string },
-): Promise<{ status: number; error: string | null }> {
+): Promise<{ status: number; error: string | null; cause?: string }> {
   try {
     const res = await fetch(`${apiBase}/support-outside/send`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -40,7 +44,7 @@ export async function sendOutsideMessage(
     });
     const j = (await res.json().catch(() => null)) as { error?: unknown } | null;
     return { status: res.status, error: typeof j?.error === "string" ? j.error : null };
-  } catch {
-    return { status: 0, error: null };
+  } catch (e) {
+    return { status: 0, error: null, cause: e instanceof Error ? `${e.name}: ${e.message}` : String(e) };
   }
 }
