@@ -22,6 +22,15 @@
 #                                      „Erlauben" (3691) — a fresh test app was
 #                                      never asked, so calls did not ring there.
 #                                      A new `apple-testworld` does it at its end.
+#   apple-testworld macask             the Mac's test app started once with the
+#                                      same `notifask`, and the job ends at once:
+#                                      macOS lets no hand answer its privacy
+#                                      questions (the dialog takes no click nor
+#                                      key from XCUITest, 3696), so camera,
+#                                      microphone and local network wait for ONE
+#                                      click by a person on „Erlauben". The team
+#                                      signature keeps the answer for every later
+#                                      build. Afterwards `apple-testworld resume`.
 # Not with -KZFresh: the dev page's storage is the one every later start uses.
 # The account steps are optional, so a run that stopped at the role pick goes
 # on there; a device that holds its role already needs only `resume`.
@@ -36,6 +45,10 @@ bundle=eu.aregoland.app.test
 
 plain_start() {
 	pkill -x AregolandTest 2>/dev/null || true
+	# 3696: the real app's old debug copy held the Mac's role before the test
+	# app (3653) and kept running beside it — not needed on the test Mac
+	pkill -x Aregoland 2>/dev/null || true
+	rm -rf "$HOME/Applications/Aregoland.app"
 	# right after the kill LaunchServices still holds the old process (error -600)
 	for _ in 1 2 3 4 5; do sleep 3; open -a "$mac_app" 2>/dev/null && break; done
 	xcrun devicectl device process launch --terminate-existing --device "$udid" "$bundle" 2>&1 | tail -1
@@ -76,6 +89,14 @@ if [ "${1:-}" = notify ]; then
 	sleep 30
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-testworld.png" 2>&1 | tail -1 || true
 	exit "$rc"
+fi
+
+if [ "${1:-}" = macask ]; then
+	[ -d "$mac_app" ] || { echo "error: no $mac_app — run apple-testworld first"; exit 2; }
+	pkill -x AregolandTest 2>/dev/null || true
+	for _ in 1 2 3 4 5; do sleep 3; open -a "$mac_app" --args -KZDrive notifask 2>/dev/null && break; done
+	echo "macask: the Mac test app asks now — a person clicks „Erlauben\" on the Mac for each question, then apple-testworld resume"
+	exit 0
 fi
 
 if [ "${1:-}" = resume ]; then
