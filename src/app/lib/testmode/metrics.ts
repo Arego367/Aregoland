@@ -20,6 +20,7 @@ import { getSessionToken } from '@/app/auth/session-token';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { editionFields, postRow } from '@/app/lib/testmode/report';
+import { startWatch, watchFigures, type Fund, type HostZeile } from '@/app/lib/testmode/watch';
 
 export const METRICS_SCENARIO = 'device.metrics';
 export const METRICS_EVERY_MS = 60_000;
@@ -54,6 +55,11 @@ export interface Figures {
   online: boolean;
   /** The test app shell's own figures, or null (no shell, or one without `device_metrics`). */
   shell: ShellFigures | null;
+  /** 3653ac — the security view (watch.ts): hosts talked to, requests, permissions, storage findings. */
+  hosts?: HostZeile[];
+  net?: { n: number; hidden: number };
+  perm?: Record<string, string>;
+  secrets?: Fund[];
 }
 
 /** Counts this start for `build` and answers the count (a new build starts at 1). */
@@ -134,6 +140,8 @@ let started = false;
 export function startMetrics(): void {
   if (started || typeof window === 'undefined') return;
   started = true;
+  // 3653ac: the security view rides in the same row.
+  startWatch();
   const pageStart = Date.now();
   const doc = typeof document !== 'undefined' ? document : null;
   const win = new Window(pageStart, doc ? doc.visibilityState === 'visible' : true);
@@ -177,6 +185,7 @@ export function startMetrics(): void {
         drift: w.drift,
         online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
         shell: await askShell(),
+        ...(await watchFigures(Date.now())),
       };
       await postRow(metricsBody(figures, Date.now(), await editionFields()), token);
     })().catch(() => {});

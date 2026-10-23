@@ -116,8 +116,10 @@ export const METRICS_MAX_BYTES = 4096;
 
 /**
  * 3653F: a figures row's `metrics` — an object of numbers, booleans and short
- * words, one level of nesting at most (the shell's own part). Anything else
- * is refused, so the door never stores a person's text by accident.
+ * words, one level of nesting at most (the shell's own part), plus two lists
+ * of the security view (3653ac): `hosts` ({h, n, o, i}) and `secrets` ({k,
+ * kind} — a storage key's name and the kind of finding, never a value).
+ * Anything else is refused, so the door never stores a person's text by accident.
  */
 export function readMetrics(m) {
   if (m === undefined || m === null) return { value: null };
@@ -136,8 +138,31 @@ export function readMetrics(m) {
     }
     return out;
   };
-  const value = flat(m, 0);
-  if (!value) return { error: 'bad_metrics' };
+  // 3653ac: the security view's two lists, each entry exactly its fields.
+  const lists = {};
+  if (m && typeof m === 'object' && !Array.isArray(m)) {
+    const { hosts, secrets, ...rest } = m;
+    if (hosts !== undefined) {
+      if (!Array.isArray(hosts) || hosts.length > 30) return { error: 'bad_metrics' };
+      const ok = hosts.every((x) => x && typeof x === 'object' && Object.keys(x).length === 4
+        && typeof x.h === 'string' && /^[a-z0-9.-]{1,100}(:\d{1,5})?$/.test(x.h)
+        && ['n', 'o', 'i'].every((k) => Number.isInteger(x[k]) && x[k] >= 0));
+      if (!ok) return { error: 'bad_metrics' };
+      lists.hosts = hosts.map((x) => ({ h: x.h, n: x.n, o: x.o, i: x.i }));
+    }
+    if (secrets !== undefined) {
+      if (!Array.isArray(secrets) || secrets.length > 20) return { error: 'bad_metrics' };
+      const ok = secrets.every((x) => x && typeof x === 'object' && Object.keys(x).length === 2
+        && typeof x.k === 'string' && /^[\w.:/-]{1,80}$/.test(x.k)
+        && ['jwk-private', 'pem-private', 'seed-words'].includes(x.kind));
+      if (!ok) return { error: 'bad_metrics' };
+      lists.secrets = secrets.map((x) => ({ k: x.k, kind: x.kind }));
+    }
+    m = rest;
+  }
+  const flatValue = flat(m, 0);
+  if (!flatValue) return { error: 'bad_metrics' };
+  const value = { ...flatValue, ...lists };
   if (JSON.stringify(value).length > METRICS_MAX_BYTES) return { error: 'bad_metrics' };
   return { value };
 }

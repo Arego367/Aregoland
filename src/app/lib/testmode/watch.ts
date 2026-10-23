@@ -1,0 +1,233 @@
+/**
+ * The security view of a test device (3653ac, card 0.130; Aras 3653s: „wir
+ * Codieren es und schauen nur das es irgendwie liefert … aber nicht ob es
+ * sicher ist"). Only in the test app's bundle (started with the figures,
+ * metrics.ts); the store bundle has none of it.
+ *
+ * What it watches, and what goes into the minute row:
+ *   hosts    — every host the page talks to (fetch, XMLHttpRequest, WebSocket,
+ *              EventSource, sendBeacon, the ICE servers of a peer connection,
+ *              and the shell's native_http_request), with count and bytes out
+ *              and in (`content-length` where the answer names it); CC judges
+ *              them against the known list — anything else is an alarm;
+ *   secrets  — every 10 minutes a scan of the page's own storage for what must
+ *              never lie there in plaintext: a private key's JWK field, a PEM
+ *              private key, a seed phrase. Only the key's NAME and the kind
+ *              travel, never a value;
+ *   perm     — the permissions the page holds (camera, microphone, location,
+ *              notifications);
+ *   net      — requests in the minute, and how many of them while hidden.
+ * The test accounts hold no person's data; nothing here reads a content.
+ */
+
+/** One host's minute. */
+export interface HostZeile { h: string; n: number; o: number; i: number }
+export interface Fund { k: string; kind: 'jwk-private' | 'pem-private' | 'seed-words' }
+
+/** The shell's own pseudo-hosts — the bridge, the bundle, the stream — are no traffic. */
+const INTERN = /^(ipc|tauri|regal|asset)\.localhost$|^localhost$/;
+
+export class NetBuch {
+  private hosts = new Map<string, HostZeile>();
+  n = 0;
+  hidden = 0;
+
+  note(url: string | URL, out: number, hiddenNow: boolean, base?: string): string | null {
+    let host: string;
+    try {
+      const u = typeof url === 'string' ? new URL(url, base) : url;
+      host = u.port ? `${u.hostname.toLowerCase()}:${u.port}` : u.hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+    if (!host || INTERN.test(host.replace(/:\d+$/, ''))) return null;
+    const z = this.hosts.get(host) ?? { h: host.slice(0, 100), n: 0, o: 0, i: 0 };
+    z.n += 1;
+    z.o += Math.max(0, out | 0);
+    this.hosts.set(host, z);
+    this.n += 1;
+    if (hiddenNow) this.hidden += 1;
+    return host;
+  }
+
+  received(host: string | null, bytes: number): void {
+    if (!host) return;
+    const z = this.hosts.get(host);
+    if (z && Number.isFinite(bytes) && bytes > 0) z.i += Math.round(bytes);
+  }
+
+  /** The minute's hosts (the busiest 30) and counts; the next minute starts empty. */
+  take(): { hosts: HostZeile[]; n: number; hidden: number } {
+    const hosts = [...this.hosts.values()].sort((a, b) => b.n - a.n).slice(0, 30);
+    const out = { hosts, n: this.n, hidden: this.hidden };
+    this.hosts.clear();
+    this.n = 0;
+    this.hidden = 0;
+    return out;
+  }
+}
+
+function bodySize(body: unknown): number {
+  if (body == null) return 0;
+  if (typeof body === 'string') return body.length;
+  if (body instanceof ArrayBuffer) return body.byteLength;
+  if (ArrayBuffer.isView(body)) return body.byteLength;
+  if (typeof Blob !== 'undefined' && body instanceof Blob) return body.size;
+  return 0;
+}
+
+const PEM = /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/;
+const JWK_D = /"kty"\s*:\s*"(?:EC|RSA|OKP)"[^]*?"d"\s*:\s*"[A-Za-z0-9_-]{16,}"|"d"\s*:\s*"[A-Za-z0-9_-]{16,}"[^]*?"kty"\s*:\s*"(?:EC|RSA|OKP)"/;
+const SEED = /(?:^|[^a-z])((?:[a-z]{3,8} ){11,23}[a-z]{3,8})(?:[^a-z]|$)/;
+
+/** What a stored value must never be in plaintext — the kind, or null. */
+export function secretKind(value: string): Fund['kind'] | null {
+  if (PEM.test(value)) return 'pem-private';
+  if (JWK_D.test(value)) return 'jwk-private';
+  if (SEED.test(value)) return 'seed-words';
+  return null;
+}
+
+/** The page's storage scanned: key names and kinds only (at most 20). */
+export function scanStorage(store: Pick<Storage, 'length' | 'key' | 'getItem'>): Fund[] {
+  const out: Fund[] = [];
+  for (let i = 0; i < store.length && out.length < 20; i++) {
+    const k = store.key(i);
+    if (!k) continue;
+    const v = store.getItem(k);
+    if (!v) continue;
+    const kind = secretKind(v);
+    if (kind) out.push({ k: k.slice(0, 80), kind });
+  }
+  return out;
+}
+
+async function permissions(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const p = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
+  if (!p?.query) return out;
+  for (const [name, key] of [['camera', 'camera'], ['microphone', 'mic'], ['geolocation', 'location'], ['notifications', 'notify']] as const) {
+    try { out[key] = (await p.query({ name: name as PermissionName })).state; } catch { /* not queryable here */ }
+  }
+  return out;
+}
+
+export const SCAN_EVERY_MS = 10 * 60_000;
+
+let book: NetBuch | null = null;
+let funde: Fund[] = [];
+let funde_neu = false;
+
+/** Lays the watch around the page's ways out (once). */
+export function startWatch(): NetBuch {
+  if (book) return book;
+  const b = new NetBuch();
+  book = b;
+  const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const base = typeof location !== 'undefined' ? location.href : undefined;
+  const w = window as unknown as Record<string, unknown> & typeof globalThis;
+
+  const realFetch = w.fetch.bind(w);
+  w.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : input;
+    const host = b.note(url as string | URL, bodySize(init?.body), hidden(), base);
+    const res = await realFetch(input, init);
+    b.received(host, Number(res.headers.get('content-length') ?? 0));
+    return res;
+  }) as typeof fetch;
+
+  const XHR = w.XMLHttpRequest as typeof XMLHttpRequest | undefined;
+  if (XHR) {
+    const open = XHR.prototype.open;
+    const send = XHR.prototype.send;
+    XHR.prototype.open = function (this: XMLHttpRequest & { __h?: string | URL }, method: string, url: string | URL, ...rest: unknown[]) {
+      this.__h = url;
+      return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
+    } as typeof XHR.prototype.open;
+    XHR.prototype.send = function (this: XMLHttpRequest & { __h?: string | URL }, body?: Document | XMLHttpRequestBodyInit | null) {
+      if (this.__h !== undefined) {
+        const host = b.note(this.__h, bodySize(body), hidden(), base);
+        this.addEventListener('loadend', () => b.received(host, Number(this.getResponseHeader('content-length') ?? 0)));
+      }
+      return send.call(this, body as XMLHttpRequestBodyInit | null | undefined);
+    };
+  }
+
+  const WS = w.WebSocket as typeof WebSocket | undefined;
+  if (WS) {
+    w.WebSocket = new Proxy(WS, {
+      construct(target, args: [string | URL, (string | string[])?]) {
+        b.note(args[0], 0, hidden(), base);
+        return new target(...args);
+      },
+    });
+  }
+  const ES = w.EventSource as typeof EventSource | undefined;
+  if (ES) {
+    w.EventSource = new Proxy(ES, {
+      construct(target, args: [string | URL, EventSourceInit?]) {
+        b.note(args[0], 0, hidden(), base);
+        return new target(...args);
+      },
+    });
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    const beacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
+      b.note(url, bodySize(data), hidden(), base);
+      return beacon(url, data);
+    };
+  }
+  const PC = w.RTCPeerConnection as typeof RTCPeerConnection | undefined;
+  if (PC) {
+    w.RTCPeerConnection = new Proxy(PC, {
+      construct(target, args: [RTCConfiguration?]) {
+        for (const s of args[0]?.iceServers ?? []) {
+          for (const u of Array.isArray(s.urls) ? s.urls : [s.urls]) {
+            // stun:host:port / turn:host:port?transport=… — read as a URL with a scheme of its own
+            const m = /^(?:stuns?|turns?):([^?;]+)/.exec(u);
+            if (m) b.note(`https://${m[1]}`, 0, hidden());
+          }
+        }
+        return new target(...args);
+      },
+    });
+  }
+  // The shell's native_http_request leaves the page without a fetch of its own.
+  const internals = (w as { __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: unknown, opts?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+  if (internals?.invoke) {
+    const invoke = internals.invoke.bind(internals);
+    internals.invoke = (cmd: string, args?: unknown, opts?: unknown) => {
+      if (cmd === 'native_http_request') {
+        const r = (args as { request?: { url?: string; bodyB64?: string } } | undefined)?.request;
+        if (r?.url) b.note(r.url, Math.floor(((r.bodyB64 ?? '').length * 3) / 4), hidden());
+      }
+      return invoke(cmd, args, opts);
+    };
+  }
+
+  const scan = () => {
+    try {
+      const neu = scanStorage(localStorage);
+      if (JSON.stringify(neu) !== JSON.stringify(funde)) funde_neu = true;
+      funde = neu;
+    } catch { /* storage not readable */ }
+  };
+  scan();
+  setInterval(scan, SCAN_EVERY_MS);
+  return b;
+}
+
+/** What the watch adds to the minute row (metrics.ts). Findings go along every time they change, and once an hour. */
+export async function watchFigures(now: number): Promise<Record<string, unknown>> {
+  if (!book) return {};
+  const t = book.take();
+  const secrets = funde_neu || now % 3_600_000 < 60_000 ? funde : undefined;
+  funde_neu = false;
+  return {
+    hosts: t.hosts,
+    net: { n: t.n, hidden: t.hidden },
+    perm: await permissions(),
+    ...(secrets ? { secrets } : {}),
+  };
+}

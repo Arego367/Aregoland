@@ -1,0 +1,50 @@
+// Check run (3653ac): the test device's security view — which hosts the app
+// talks to (with counts, never content), and what lies in its storage that
+// must never lie there in plaintext (only the key's name travels).
+//
+// Runs as:  npx tsx tests/testmode-watch.smoke.mjs
+
+globalThis.window = globalThis;
+const { secretKind, scanStorage, NetBuch } = await import('../src/app/lib/testmode/watch.ts');
+const { readMetrics } = await import('../signaling-server/testgeraete.js');
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+
+console.log('— what must never lie in plaintext —');
+ok(secretKind(JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'a'.repeat(43), y: 'b'.repeat(43), d: 'c'.repeat(43) })) === 'jwk-private', 'a private JWK is found [core]');
+ok(secretKind(JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'a'.repeat(43), y: 'b'.repeat(43) })) === null, 'a public JWK is not');
+ok(secretKind('xx -----BEGIN PRIVATE KEY----- MIIE…') === 'pem-private' && secretKind('-----BEGIN EC PRIVATE KEY-----') === 'pem-private', 'a PEM private key is found');
+ok(secretKind('legal winner thank year wave sausage worth useful legal winner thank yellow') === 'seed-words', 'twelve plain words are a seed phrase');
+ok(secretKind('Morgen um acht Uhr treffen wir uns am Bahnhof') === null, 'a sentence is not');
+const store = new Map([['aregoland_identity', JSON.stringify({ kty: 'EC', d: 'z'.repeat(43), x: 'x'.repeat(43) })], ['aregoland_language', 'de']]);
+const funde = scanStorage({ get length() { return store.size; }, key: (i) => [...store.keys()][i] ?? null, getItem: (k) => store.get(k) ?? null });
+ok(funde.length === 1 && funde[0].k === 'aregoland_identity' && funde[0].kind === 'jwk-private' && !JSON.stringify(funde).includes('zzzz'), 'the scan names the key and the kind, never the value');
+
+console.log('\n— the hosts —');
+const b = new NetBuch();
+const h = b.note('https://app.aregoland.eu/api/x', 120, false);
+b.received(h, 2048);
+b.note('https://app.aregoland.eu/api/y', 0, true);
+b.note('http://ipc.localhost/plugin', 10, false);
+b.note('wss://dev.aregoland.eu/ws', 0, false);
+b.note('nonsense', 0, false, undefined);
+const t = b.take();
+const app = t.hosts.find((x) => x.h === 'app.aregoland.eu');
+ok(app && app.n === 2 && app.o === 120 && app.i === 2048, 'count and bytes per host');
+ok(!t.hosts.some((x) => x.h.startsWith('ipc.')) && t.hosts.some((x) => x.h === 'dev.aregoland.eu'), 'the shell\'s bridge is no traffic, a socket is');
+ok(t.n === 3 && t.hidden === 1, 'requests and those while hidden are counted');
+ok(b.take().hosts.length === 0, 'the next minute starts empty');
+
+console.log('\n— the door —');
+ok(!readMetrics({ v: 1, hosts: t.hosts, secrets: funde }).error, 'the door takes both lists as sent [core]');
+ok(readMetrics({ hosts: [{ h: 'a.b', n: 1, o: 0, i: 0, path: '/x' }] }).error === 'bad_metrics', 'a host entry with a path is refused');
+ok(readMetrics({ hosts: [{ h: 'A B', n: 1, o: 0, i: 0 }] }).error === 'bad_metrics', 'an odd host name is refused');
+ok(readMetrics({ secrets: [{ k: 'x', kind: 'jwk-private', v: 'leak' }] }).error === 'bad_metrics', 'a finding that carries a value is refused [core]');
+ok(readMetrics({ secrets: [{ k: 'x', kind: 'whatever' }] }).error === 'bad_metrics', 'an unknown kind is refused');
+
+if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
+console.log('\nall green');

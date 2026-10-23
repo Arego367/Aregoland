@@ -1,0 +1,5 @@
+--- a/src/app/lib/testmode/watch.ts
++++ b/src/app/lib/testmode/watch.ts
+@@ -86,1 +86,1 @@
+-  if (JWK_D.test(value)) return 'jwk-private';
++  /* mutant 3653ac: a private JWK is not looked for */
