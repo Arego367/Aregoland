@@ -47,6 +47,13 @@ type Pruef-A-{n}
 # keyboard goes with it.
 tap-last Neue Aufgabe|New task
 sleep 1
+# Runs 9-12 (3576ar): the sheet stood at its top, Speichern under the edge, and
+# the search swipes moved nothing. The sheet's scroll bounds and Speichern's
+# before and after one swipe, for the next look (3653ba).
+dump sheet-before
+scroll down
+dump sheet-after
+shot sheet-after
 tap Speichern|Save
 gone Speichern|Save 10
 tap? Annehmen|Accept

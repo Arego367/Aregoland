@@ -62,7 +62,8 @@
 #                          move the focus in a WebView, they do not scroll it)
 #   shot <name>            screenshot into the result (<name>-<serial>.png)
 #   screen                 list the texts on the screen and the focused window
-#   dump                   the raw screen XML into the result (dump-<serial>.xml)
+#   dump [name]            the raw screen XML into the result (dump-<serial>.xml,
+#                          with a name dump-<name>-<serial>.xml)
 #   shade                  list the app's notifications (id, title, text)
 #   mark [serial]          notices standing now count as OLD for the expectations
 #                          below (`logcat-start` and `clear-shade` set it too);
@@ -1113,11 +1114,14 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		'dump' {
 			# The raw screen as uiautomator sees it (dump-<serial>.xml) - for a
 			# label the dump carries in another attribute than text/content-desc.
+			# `dump <name>`: dump-<name>-<serial>.xml, so a run keeps a before and
+			# an after (3576ar: a sheet's scroll bounds around one swipe).
 			Need-Dev
 			[void](Ui-Nodes)
-			$f = Join-Path $env:KZ_RESULT "dump-$($script:dev).xml"
+			$dn = if ($rest) { "dump-$rest-$($script:dev).xml" } else { "dump-$($script:dev).xml" }
+			$f = Join-Path $env:KZ_RESULT $dn
 			& $adb -s $script:dev pull /sdcard/kz-ui.xml $f 2>&1 | Out-Null
-			Say "  dump-$($script:dev).xml"
+			Say "  $dn"
 		}
 		'expect-none' {
 			Need-Dev
