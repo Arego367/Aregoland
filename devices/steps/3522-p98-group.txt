@@ -1,0 +1,93 @@
+# 3522 P98, third part (card 4): the same in a Kreis group - run it after
+# 3522-p98.txt once A and B share a group ({group}).
+# 3522 P98 (card 4): a tapped „Neue Datei" opens the chat, and the picture
+# shows there - with the app swiped away and with it in the background (the
+# Kreis group: 3522-p98-group.txt). A = receiver (the Galaxy), B = sender (an emulator); both in one
+# world, contacts of each other, both in the Kreis group {group}. B picks
+# a 6 MB picture through the system picker (seeded by the run, taken off at
+# its end). A is recorded from before the tap until the picture shows
+# (p98-<run>-<serial>.mp4). Both test loops are paused for the run and resumed
+# at its end; a run that fails between resumes them itself (adb-steps, 3637).
+#   adb-steps devices/steps/3522-p98-group.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
+#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
+# The pair (3522x): both devices in the TEST world with their own test app
+# (3653e), each holding a role - A = the Galaxy (role Kind), B = an emulator
+# with an adult role. Partner roles are each other's contacts (scenario
+# connection.contacts); toA/toB are the names the two chats carry. apkg/bpkg =
+# the test app's package on each device, abundle=dev.
+#
+# ── A: pause the loop, check the bundle ──────────────────────────────────────
+pkg {apkg}
+on {a}
+launch
+# Pause the Testlauf loop for the run (3576q/3576ag): its screen may stand
+# there by itself after the start, else it opens from the banner; leave it by
+# the header arrow, never by a text „Zurück" („Zurück zur echten App").
+sleep 8
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 15
+tap-start @ Testlauf
+gone Testlauf 10
+reach Menschen|People
+bundle {abundle}
+reach Menschen|People
+# ── B: pause the loop, seed three pictures (B only sends: any bundle) ────────
+pkg {bpkg}
+on {b}
+launch
+# Pause the Testlauf loop for the run (3576q/3576ag): its screen may stand
+# there by itself after the start, else it opens from the banner; leave it by
+# the header arrow, never by a text „Zurück" („Zurück zur echten App").
+sleep 8
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 15
+tap-start @ Testlauf
+gone Testlauf 10
+reach Menschen|People
+seed-image kz98a{n} 6
+seed-image kz98b{n} 6
+seed-image kz98c{n} 6
+reach Menschen|People
+tap Menschen|People
+tap~ Open chat with {toA}|Chat mit {toA}
+#
+# ── Run 3: A swiped away, the picture in the Kreis group ─────────────────────
+close
+clear-shade
+pkg {bpkg}
+on {b}
+reach Kreis|Circle
+tap~ {group}
+tap? Chat öffnen|Open chat
+# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
+tap-start @ Sprachnachricht aufnehmen|Record voice message
+tap Dokument|Document
+pick kz98c{n}.jpg
+pkg {apkg}
+on {a}
+expect-some 120
+record-start p98-group
+open-notice
+wait~ {group} 30
+shot group-landed
+wait kz98c{n}.jpg 180
+shot group-picture
+mark
+expect-none 20
+record-stop
+#
+# ── both loops run again ─────────────────────────────────────────────────────
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+tap-start @ Testlauf
+pkg {bpkg}
+on {b}
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+tap-start @ Testlauf

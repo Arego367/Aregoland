@@ -1,23 +1,32 @@
 # 3522 P99 (card 4): several pictures go in one pick, each as its own message.
 # A = the picking phone (the Galaxy), B = receiver (an emulator); both in one
-# world, contacts, both in the Kreis group {group}. The run seeds three
+# world, contacts. The run seeds three
 # pictures and a PDF (and five more for the leave-at-once part) on A and takes
 # them off at its end. A is recorded during each pick. What arrived is checked
 # at B by name (a picture by its file name, the PDF by its row) and shown in
 # the screenshots; „none twice" is read from them and from `screen`.
 #   adb-steps devices/steps/3522-p99.txt a=RZGL618P50X apkg=eu.aregoland.app abundle=dev
-#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A> group=<Kreis group>
-# abundle as in 3522-p98.txt: A is the picking phone and needs 3522b; B only receives.
+#             b=emulator-5554 bpkg=eu.aregoland.app toA=<A's name at B> toB=<B's name at A>
+# The pair (3522x): both devices in the TEST world with their own test app
+# (3653e), each holding a role - A = the Galaxy (role Kind), B = an emulator
+# with an adult role. Partner roles are each other's contacts (scenario
+# connection.contacts); toA/toB are the names the two chats carry. apkg/bpkg =
+# the test app's package on each device, abundle=dev.
+# A is the picking phone and needs 3522b; B only receives.
 #
 pkg {bpkg}
 on {b}
 launch
+# Pause the Testlauf loop for the run (3576q/3576ag): its screen may stand
+# there by itself after the start, else it opens from the banner; leave it by
+# the header arrow, never by a text „Zurück" („Zurück zur echten App").
 sleep 8
-tap? Zurück|Back
-# a device in the test world: pause its loop (a real-world device has none)
+tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
-tap? Zurück|Back
+wait Angehalten 15
+tap-start @ Testlauf
+gone Testlauf 10
 reach Menschen|People
 reach Menschen|People
 tap Menschen|People
@@ -25,17 +34,18 @@ tap~ Open chat with {toA}|Chat mit {toA}
 pkg {apkg}
 on {a}
 launch
+# Pause the Testlauf loop for the run (3576q/3576ag): its screen may stand
+# there by itself after the start, else it opens from the banner; leave it by
+# the header arrow, never by a text „Zurück" („Zurück zur echten App").
 sleep 8
-tap? Zurück|Back
-# a device in the test world: pause its loop (a real-world device has none)
+tap? Anhalten
 tap? Testlauf ansehen
 tap? Anhalten
-tap? Zurück|Back
+wait Angehalten 15
+tap-start @ Testlauf
+gone Testlauf 10
 reach Menschen|People
 bundle {abundle}
-# a new bundle reloads the app, and the Testlauf screen opens over it again
-tap? Zurück|Back
-gone Testlauf 10
 seed-image kz99a{n} 1
 seed-image kz99b{n} 1
 seed-image kz99c{n} 1
@@ -69,30 +79,6 @@ wait~ kz99d{n}.pdf 120
 shot chat-arrived
 screen
 #
-# ── Run 2: a picture, a PDF in the Kreis group ───────────────────────────────
-reach Kreis|Circle
-tap~ {group}
-tap? Chat öffnen|Open chat
-pkg {apkg}
-on {a}
-reach Kreis|Circle
-tap~ {group}
-tap? Chat öffnen|Open chat
-record-start p99-group
-# the „+" carries no name in the Android dump (3522r): the leftmost button of the composer row
-tap-start @ Sprachnachricht aufnehmen|Record voice message
-tap Dokument|Document
-pick kz99f{n}.jpg,kz99e{n}.pdf
-sleep 5
-shot group-sent
-record-stop
-pkg {bpkg}
-on {b}
-wait kz99f{n}.jpg 120
-wait~ kz99e{n}.pdf 120
-shot group-arrived
-screen
-#
 # ── Run 3: five pictures, and the chat left at once ──────────────────────────
 reach Menschen|People
 tap Menschen|People
@@ -124,12 +110,12 @@ screen
 #
 # ── both loops run again ─────────────────────────────────────────────────────
 reach Menschen|People
-tap? Testlauf ansehen
-tap? Weiter
-tap? Zurück|Back
+tap Testlauf ansehen
+tap Weiter
+tap-start @ Testlauf
 pkg {apkg}
 on {a}
 reach Menschen|People
-tap? Testlauf ansehen
-tap? Weiter
-tap? Zurück|Back
+tap Testlauf ansehen
+tap Weiter
+tap-start @ Testlauf
