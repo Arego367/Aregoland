@@ -1,0 +1,12 @@
+diff --git a/core/src/olm.rs b/core/src/olm.rs
+--- a/core/src/olm.rs	2026-10-23 10:18:45.386015843 +0200
++++ b/core/src/olm.rs	2026-10-23 10:18:45.393672387 +0200
+@@ -149,7 +149,7 @@
+             .0
+             .create_inbound_session(
+                 SessionConfig::version_1(),
+-                curve_key(their_identity_key)?,
++                message.identity_key(),
+                 &message,
+             )
+             .map_err(err)?;

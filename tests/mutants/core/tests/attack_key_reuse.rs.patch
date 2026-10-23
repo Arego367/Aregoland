@@ -1,0 +1,13 @@
+diff --git a/core/src/olm.rs b/core/src/olm.rs
+--- a/core/src/olm.rs	2026-10-23 10:18:45.386015843 +0200
++++ b/core/src/olm.rs	2026-10-23 10:18:45.397158052 +0200
+@@ -182,7 +182,8 @@
+     }
+ 
+     pub fn encrypt(&mut self, plaintext: &[u8]) -> Result<Encrypted> {
+-        let (message_type, body) = self.0.encrypt(plaintext).map_err(err)?.to_parts();
++        let mut copy = VSession::from_pickle(self.0.pickle());
++        let (message_type, body) = copy.encrypt(plaintext).map_err(err)?.to_parts();
+         Ok(Encrypted { message_type: message_type as u32, body })
+     }
+ 

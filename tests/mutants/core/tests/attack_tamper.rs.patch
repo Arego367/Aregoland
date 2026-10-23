@@ -1,0 +1,12 @@
+diff --git a/core/src/olm.rs b/core/src/olm.rs
+--- a/core/src/olm.rs	2026-10-23 10:18:45.386015843 +0200
++++ b/core/src/olm.rs	2026-10-23 10:18:45.389903455 +0200
+@@ -187,7 +187,7 @@
+     }
+ 
+     pub fn decrypt(&mut self, message_type: u32, body: &[u8]) -> Result<Vec<u8>> {
+-        self.0.decrypt(&message_from_parts(message_type, body)?).map_err(err)
++        Ok(self.0.decrypt(&message_from_parts(message_type, body)?).unwrap_or_else(|_| body.to_vec()))
+     }
+ }
+ 

@@ -1,0 +1,12 @@
+diff --git a/core/src/olm.rs b/core/src/olm.rs
+--- a/core/src/olm.rs	2026-10-23 10:18:45.386015843 +0200
++++ b/core/src/olm.rs	2026-10-23 10:18:45.400491794 +0200
+@@ -39,7 +39,7 @@
+ /// The sender's Curve25519 identity key inside a pre-key message — what the
+ /// sender binding of space sync compares with the learned bundle.
+ pub fn pre_key_identity_key(body: &[u8]) -> Result<String> {
+-    Ok(PreKeyMessage::from_bytes(body).map_err(err)?.identity_key().to_base64())
++    Ok(PreKeyMessage::from_bytes(body).unwrap().identity_key().to_base64())
+ }
+ 
+ /// Checks an Ed25519 signature (the fallback key's, in a peer's bundle).

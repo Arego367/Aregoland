@@ -16,7 +16,8 @@
 #                      the unsigned test identity, and the Store package when
 #                      desktop/msix/identity.env holds Partner Center's identity
 #             linux    the AppImage
-#             wasm     the core (core/) as WebAssembly, rebuilt and compared byte
+#             wasm     the core (core/): its cargo tests with the attack tests
+#                      (3640a), then rebuilt as WebAssembly and compared byte
 #                      for byte with the copy the web app commits (3534c,
 #                      scripts/core-wasm.sh --check); no web bundle needed
 #   out-dir one folder per run: <kind>.log, the built files, summary
@@ -106,6 +107,9 @@ kind_wasm() {
 		# from inside core/, so core/rust-toolchain.toml picks the Rust
 		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
 	fi
+	# The core's own tests first: its unit tests and the attack tests of
+	# Native-Umbau.md §6 (core/tests/attack_*.rs, 3640a), on the host target.
+	( cd "$REPO_ROOT/core" && cargo test --locked ) || return 1
 	"$REPO_ROOT/scripts/core-wasm.sh" --check
 }
 

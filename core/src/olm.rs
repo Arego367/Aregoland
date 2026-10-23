@@ -43,7 +43,15 @@ pub fn pre_key_identity_key(body: &[u8]) -> Result<String> {
 }
 
 /// Checks an Ed25519 signature (the fallback key's, in a peer's bundle).
+///
+/// Only the 43-character form vodozemac writes is taken: vodozemac 0.11.1
+/// panics on a 44-character key without padding (it decodes to 33 bytes and
+/// `copy_from_slice` aborts — in the web app that kills the module). Found by
+/// `tests/attack_fuzz.rs` (3640a).
 pub fn verify_ed25519(key_b64: &str, message: &[u8], signature_b64: &str) -> bool {
+    if key_b64.len() != 43 {
+        return false;
+    }
     let (Ok(key), Ok(signature)) =
         (Ed25519PublicKey::from_base64(key_b64), Ed25519Signature::from_base64(signature_b64))
     else {
