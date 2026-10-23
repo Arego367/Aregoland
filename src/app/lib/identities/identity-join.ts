@@ -129,9 +129,13 @@ export async function grantJoin(request: JoinRequest, fromDeviceId: string): Pro
   if (!request.deviceId || !request.publicKeyJwk || request.deviceId === keys.deviceId) return null;
   // The identity's account secret: one for all its devices. A profile that never
   // started its sync has none yet — it gets it now, in its own stand too.
-  const secret = keys.accountSecret ?? ensureProfileAccountSecret(request.identityId, generateAccountSecret);
-  if (!secret) return null;
-  if (!keys.accountSecret) writeIdentityKeys({ ...keys, accountSecret: secret });
+  // 3505: a Haus profile made by the join dialog (`createSeparatedProfile`) has
+  // no put-away stand at all, so `ensureProfileAccountSecret` answers null — and
+  // every sibling's request went unanswered: the profile, and with it every
+  // house joined under it, never reached the person's second device. Such an
+  // identity gets its secret here, kept with its keys.
+  const secret = keys.accountSecret ?? ensureProfileAccountSecret(request.identityId, generateAccountSecret) ?? generateAccountSecret();
+  if (!keys.accountSecret && !writeIdentityKeys({ ...keys, accountSecret: secret })) return null;
   const timestamp = new Date().toISOString();
   const signature = await signData(
     { keyType: 'jwk', privateKeyJwk: keys.privateKeyJwk },

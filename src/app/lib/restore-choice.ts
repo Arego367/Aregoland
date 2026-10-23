@@ -281,11 +281,19 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // Familien-Belohnungen braucht, um den Mit-Verwalter zu erreichen. Keine
       // Leute, die jemand hinzugefügt hat, sondern Verkabelung des Kontos.
       "family_round",
+      // 3505: the own identities (Haus profiles) and the houses themselves.
+      // Unnamed they stood under „Aus einer neueren App-Fassung" — and a person
+      // who left that row unticked never got a house profile, nor any house
+      // joined under one, on the new device. Houses are no data kind one
+      // chooses: they come over the house sync anyway.
+      "own_identities",
+      "own_house",
+      "house_site",
     ],
     prefixes: ["setting_"],
   },
-  { id: "people", pots: ["contact", "contact_category"] },
-  { id: "chats", pots: ["chat_message"] },
+  { id: "people", pots: ["contact", "contact_category", "identity_contact"] },
+  { id: "chats", pots: ["chat_message", "chat_read"] },
   { id: "calendar", pots: [], prefixes: ["cal_"] },
   {
     id: "tasks",

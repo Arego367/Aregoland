@@ -1,0 +1,50 @@
+// Smoke 3505 — every pot of the device sync stands in a named row of the
+// restore question.
+//
+// The question on a freshly linked device groups the pots into rows; a pot no
+// row names lands in „Aus einer neueren App-Fassung" — the catch-all meant for
+// pots THIS app version does not know. A known pot there is mislabelled, and a
+// person who leaves that row unticked never gets it: 3505h, the house profile
+// (`own_identities`) and the houses (`own_house`) stood there, and the house
+// never reached the second device.
+//
+// Checked: every pot name defined in src/app (definePot / defineValuePot) maps
+// to a named group; the house pots and the identities are basics (always come).
+//
+// CROSS-CHECKED: with "own_house" taken out of the basics row, both checks go red.
+//
+// Run: npx tsx tests/restore-groups-complete.smoke.mjs
+
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 };
+globalThis.window = globalThis;
+
+let pass = 0, fail = 0;
+const ok = (cond, msg) => { if (cond) { pass++; console.log(`✓ ${msg}`); } else { fail++; console.error(`✗ ${msg}`); } };
+
+const root = new URL("../src/app/", import.meta.url).pathname;
+const files = [];
+(function walk(dir) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p);
+    else if (/\.(ts|tsx)$/.test(name)) files.push(p);
+  }
+})(root);
+const pots = new Set();
+for (const f of files) {
+  for (const m of readFileSync(f, "utf8").matchAll(/define(?:Value)?Pot(?:<[^>]*>)?\(\s*['"]([a-z_]+)['"]/g)) pots.add(m[1]);
+}
+ok(pots.size > 50, `pot names found in the source (${pots.size})`);
+
+const { groupForPot, alwaysGroupIds } = await import("../src/app/lib/restore-choice.ts");
+const unnamed = [...pots].filter((p) => groupForPot(p) === "other").sort();
+ok(unnamed.length === 0, `every known pot stands in a named row (${unnamed.join(", ") || "none in „Aus einer neueren App-Fassung“"})`);
+const always = new Set(alwaysGroupIds());
+const notBasic = ["own_identities", "own_house"].filter((p) => !always.has(groupForPot(p)));
+ok(notBasic.length === 0, `identities and houses always come (${notBasic.join(", ") || "both basics"})`);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

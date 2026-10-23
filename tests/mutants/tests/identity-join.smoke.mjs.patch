@@ -1,0 +1,12 @@
+--- a/src/app/lib/identities/identity-join.ts
++++ b/src/app/lib/identities/identity-join.ts
+@@ -134,7 +134,8 @@
+   // every sibling's request went unanswered: the profile, and with it every
+   // house joined under it, never reached the person's second device. Such an
+   // identity gets its secret here, kept with its keys.
+-  const secret = keys.accountSecret ?? ensureProfileAccountSecret(request.identityId, generateAccountSecret) ?? generateAccountSecret();
++  const secret = keys.accountSecret ?? ensureProfileAccountSecret(request.identityId, generateAccountSecret);
++  if (!secret) return null;
+   if (!keys.accountSecret && !writeIdentityKeys({ ...keys, accountSecret: secret })) return null;
+   const timestamp = new Date().toISOString();
+   const signature = await signData(

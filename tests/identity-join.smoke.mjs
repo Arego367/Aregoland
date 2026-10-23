@@ -239,6 +239,32 @@ try {
   await new Promise((r) => setTimeout(r, 50));
   ok(!keysStore.readIdentityKeys(p.id) && !registry.getIdentity(p.id) && !profiles.listProfiles().some((x) => x.id === p.id)
     && localStorage.getItem(`__p_${p.id}__aregoland_identity`) === null, "8: B dropped keys, record, list entry and stand");
+
+  // 9. 3505: a Haus profile as the join dialog makes it has NO put-away stand
+  // (nobody ever switched to it) — its sibling's request must still be granted.
+  on("A");
+  const q = await profiles.createSeparatedProfile("Haus Q", HASH, mainA);
+  profiles.switchProfile(KA.id);
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(`__p_${q.id}__`)) localStorage.removeItem(k);
+  }
+  const qKeysBefore = keysStore.readIdentityKeys(q.id);
+  if (qKeysBefore?.accountSecret) keysStore.writeIdentityKeys({ ...qKeysBefore, accountSecret: undefined });
+  ok(localStorage.getItem(`__p_${q.id}__aregoland_identity`) === null && !keysStore.readIdentityKeys(q.id)?.accountSecret,
+    "9: setup: Q has no stand and no secret on A");
+  const qItem = listSync.readOwnIdentityItems().find((i) => i.id === q.id);
+  on("B");
+  ok(!!qItem && listSync.applyOwnIdentityItem(qItem), "9: B takes Q's entry over");
+  await join.askForMissingIdentities(10_000_000);
+  const qRequest = take("identity_join", "request");
+  on("A");
+  const qGrant = qRequest ? await join.grantJoin(qRequest.event.payload, "device-B") : null;
+  const qGrantEv = take("identity_join", "grant");
+  ok(!!qGrant && !!qGrantEv, "9: A grants Q although Q has no stand");
+  ok(!!keysStore.readIdentityKeys(q.id)?.accountSecret, "9: Q's secret is kept with its keys on A");
+  on("B");
+  ok(!!qGrantEv && await join.completeJoin(qGrantEv.event.payload), "9: B links itself into Q's cluster");
 } catch (e) {
   failed++;
   console.error(e?.stack || e);

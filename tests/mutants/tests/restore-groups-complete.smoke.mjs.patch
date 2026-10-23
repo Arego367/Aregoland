@@ -1,0 +1,10 @@
+--- a/src/app/lib/restore-choice.ts
++++ b/src/app/lib/restore-choice.ts
+@@ -287,7 +287,6 @@
+       // joined under one, on the new device. Houses are no data kind one
+       // chooses: they come over the house sync anyway.
+       "own_identities",
+-      "own_house",
+       "house_site",
+     ],
+     prefixes: ["setting_"],

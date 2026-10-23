@@ -812,3 +812,98 @@ test('3510cg: the phone removed — members take the new key, refuse the old one
     await a.ctx.close();
   });
 });
+
+/**
+ * 3505: the tester's way (3505h). A MEMBER (not the founder) joins on his first
+ * device M1, then links a second device M2 to his account. The house must come
+ * to M2, a change made on M1 must reach M2 while the founder is off, and
+ * leaving on M1 must clear the house on M2 — no founder online for either.
+ */
+for (const asProfile of [false, true]) test(`3505: a member's house reaches his linked device, follows a change and a leave with the founder off (house profile: ${asProfile})`, async ({ browser }) => {
+  test.setTimeout(600_000);
+  const f = await neuesGeraet(browser, 'F');
+  const m1 = await neuesGeraet(browser, 'M1');
+  const m2 = await neuesGeraet(browser, 'M2');
+  await kontoAnlegen(f);
+  await kontoAnlegen(m1);
+  const idOf = (g: Geraet) => g.page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}').deviceId as string);
+  const fId = await idOf(f);
+  const m1Id = await idOf(m1);
+  await serverMitStufen([fId, m1Id]);
+  for (const g of [f, m1]) await adultAtServer(g);
+  for (const g of [f, m1]) {
+    await g.page.reload();
+    await g.page.waitForFunction(() => !!localStorage.getItem('aregoland_eudi_hash'), undefined, { timeout: 30_000 });
+    await expect.poll(() => g.page.evaluate(async () => !!(await import('/src/app/auth/session-token.ts')).getSessionToken()),
+      { timeout: 30_000 }).toBe(true);
+  }
+  const spaceId = await hausAnlegen(f);
+  const anchored = await f.page.evaluate(async (id) => {
+    const { initSpaceSubscription } = await import('/src/app/lib/spaces-api.ts');
+    const { tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const me = loadIdentity()!;
+    return JSON.stringify(await initSpaceSubscription(id, me.deviceId, tryOwnerAuth(me)!, 'P43 Haus'));
+  }, spaceId);
+  expect(JSON.parse(anchored).ok, 'house anchored by F').toBe(true);
+
+  // The join dialog's default is a house profile of its own („Hauptprofil
+  // verwenden" off); with it the house knows M under that profile's id.
+  const asked = await m1.page.evaluate(async ({ id, fId, asProfile }) => {
+    const { sendHouseJoin, tryOwnerAuth } = await import('/src/app/lib/house-actions.ts');
+    const jp = await import('/src/app/lib/identities/join-profile.ts');
+    const hi = await import('/src/app/lib/identities/haus-identity.ts');
+    const bound = await jp.bindJoinProfile(id, { useMain: !asProfile, pick: 'neu', nick: 'Mo' }, true);
+    if (bound.status === 'failed') return { r: 'bind failed', memberId: '' };
+    const me = hi.hausIdentity(id)!;
+    const r = await sendHouseJoin(me, tryOwnerAuth(me)!, { spaceId: id, spaceName: 'P43 Haus', founderId: fId, user_name: 'M', name_kind: 'displayName' });
+    return { r: r.ok ? 'ok' : `${r.reason} ${'code' in r ? r.code : ''}`, memberId: me.deviceId };
+  }, { id: spaceId, fId, asProfile });
+  expect(asked.r, 'M1 asks to join').toBe('ok');
+  const memberId = asked.memberId;
+  const approved = await f.page.evaluate(async ({ id, mId }) => {
+    const { fetchJoinRequests } = await import('/src/app/lib/spaces-api.ts');
+    const { approveJoinRequestFromStore } = await import('/src/app/lib/space-join-approve.ts');
+    const { loadIdentity, getSigningKey } = await import('/src/app/auth/identity.ts');
+    const { getOpeningKey } = await import('/src/app/lib/device-seal-key.ts');
+    const me = loadIdentity()!;
+    for (let i = 0; i < 40; i++) {
+      const rows = await fetchJoinRequests(me.deviceId, getSigningKey(me), me.publicKeyJwk, getOpeningKey(me) ?? undefined);
+      const row = rows?.find((r: any) => r.user_id === mId && r.space_id === id && r.status === 'pending');
+      if (row) return (await approveJoinRequestFromStore(me, row)) ? 'approved' : 'refused';
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return 'not seen';
+  }, { id: spaceId, mId: memberId });
+  expect(approved, 'F admits M').toBe('approved');
+  await hausKommtAn(m1, spaceId);
+
+  // The second device is linked after M joined — as the tester did.
+  await koppeln(m1, m2);
+  await hausKommtAn(m2, spaceId);
+
+  // The founder goes; a change on M1 reaches M2 on its own.
+  await f.ctx.close();
+  await m1.page.evaluate(async (id) => {
+    const { loadSpaces, saveSpaces } = await import('/src/app/lib/spaces-domain.ts');
+    const { SpaceVersionStore } = await import('/src/app/lib/gossip.ts');
+    const { hausIdentity } = await import('/src/app/lib/identities/haus-identity.ts');
+    saveSpaces(loadSpaces().map((s) => (s.id === id ? { ...s, description: 'neu 3505' } : s)));
+    SpaceVersionStore.increment(id, hausIdentity(id)!.deviceId, 'member');
+  }, spaceId);
+  await expect.poll(() => m2.page.evaluate((id) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    return sp?.description ?? null;
+  }, spaceId), { message: 'the change on M2', timeout: ARRIVAL_MS, intervals: [500] }).toBe('neu 3505');
+
+  // M leaves on M1; M2 clears the house without the founder.
+  const left = await m1.page.evaluate(async (id) => {
+    const { startSpaceLeave } = await import('/src/app/lib/space-leave-sync.ts');
+    const { purgeSpaceData } = await import('/src/app/lib/space-purge.ts');
+    const r = await startSpaceLeave(id, { allowTouch: false });
+    if (r === 'parked') await purgeSpaceData(id);
+    return r;
+  }, spaceId);
+  expect(left, 'M1 leaves').toBe('parked');
+  await expect.poll(() => hatHaus(m2, spaceId), { message: 'house gone on M2', timeout: ARRIVAL_MS, intervals: [500] }).toBe(false);
+});
