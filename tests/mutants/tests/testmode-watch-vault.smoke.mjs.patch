@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/watch.ts
++++ b/src/app/lib/testmode/watch.ts
+@@ -97,7 +97,7 @@
+  * sealed entries, not the decrypted view `localStorage` answers from (3683).
+  */
+ export function scanOwnStorage(): Fund[] {
+-  return scanStorage(rawStoreView() ?? localStorage);
++  return scanStorage(localStorage);
+ }
+ 
+ /** A store scanned: key names and kinds only (at most 20). */

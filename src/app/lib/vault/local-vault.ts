@@ -256,6 +256,18 @@ export function rawStoreSize(): { keys: number; chars: number } | null {
   return { keys: keys.length, chars };
 }
 
+/**
+ * The browser's own store as it lies, read like a `Storage` — what someone
+ * looking at the disk would find (the test device's secret scan, 3683). Null
+ * while no vault is open: the page's view is the store then.
+ */
+export function rawStoreView(): Pick<Storage, 'length' | 'key' | 'getItem'> | null {
+  if (!vault) return null;
+  const raw = vault.raw;
+  const keys = raw.keys();
+  return { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => raw.get(k) };
+}
+
 /** Called with the stored name after every change this page makes. */
 export function onVaultRawChange(fn: (rawKey: string) => void): () => void {
   rawListeners.add(fn);

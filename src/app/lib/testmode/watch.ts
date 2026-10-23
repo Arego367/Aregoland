@@ -13,12 +13,16 @@
  *   secrets  — every 10 minutes a scan of the page's own storage for what must
  *              never lie there in plaintext: a private key's JWK field, a PEM
  *              private key, a seed phrase. Only the key's NAME and the kind
- *              travel, never a value;
+ *              travel, never a value. With the vault open it reads the store as
+ *              it lies on disk, not the page's decrypted view (3683: the view
+ *              showed the sealed identity keys as plaintext);
  *   perm     — the permissions the page holds (camera, microphone, location,
  *              notifications);
  *   net      — requests in the minute, and how many of them while hidden.
  * The test accounts hold no person's data; nothing here reads a content.
  */
+
+import { rawStoreView } from '@/app/lib/vault/local-vault';
 
 /** One host's minute. */
 export interface HostZeile { h: string; n: number; o: number; i: number }
@@ -88,7 +92,15 @@ export function secretKind(value: string): Fund['kind'] | null {
   return null;
 }
 
-/** The page's storage scanned: key names and kinds only (at most 20). */
+/**
+ * The page's own store scanned as it lies on disk: with the vault open its
+ * sealed entries, not the decrypted view `localStorage` answers from (3683).
+ */
+export function scanOwnStorage(): Fund[] {
+  return scanStorage(rawStoreView() ?? localStorage);
+}
+
+/** A store scanned: key names and kinds only (at most 20). */
 export function scanStorage(store: Pick<Storage, 'length' | 'key' | 'getItem'>): Fund[] {
   const out: Fund[] = [];
   for (let i = 0; i < store.length && out.length < 20; i++) {
@@ -208,7 +220,7 @@ export function startWatch(): NetBuch {
 
   const scan = () => {
     try {
-      const neu = scanStorage(localStorage);
+      const neu = scanOwnStorage();
       if (JSON.stringify(neu) !== JSON.stringify(funde)) funde_neu = true;
       funde = neu;
     } catch { /* storage not readable */ }
