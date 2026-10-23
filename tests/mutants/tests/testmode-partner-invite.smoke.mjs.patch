@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/partner-half.ts
++++ b/src/app/lib/testmode/partner-half.ts
+@@ -478,7 +478,7 @@
+       answered.add(key);
+       if (receiptSent(inv.organizerDeviceId, key)) continue;
+       await sendText(inv.organizerDeviceId, receiptText(key)).catch(() => answered.delete(key));
+-    } else if (inv.myStatus === 'pending' && !answered.has(`${t.nonce}a`)) {
++    } else if (!answered.has(`${t.nonce}a`)) { // mutant 3678: every start answers again
+       answered.add(`${t.nonce}a`);
+       if (!answerInvitation(inv.eventId, 'accepted')) answered.delete(`${t.nonce}a`);
+     }

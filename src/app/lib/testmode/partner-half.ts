@@ -454,6 +454,20 @@ async function answerInvitations(): Promise<void> {
     // „Annehmen": files the invitation and sends the acceptance (calendar-share.ts onAccept).
     if (acceptPendingShare(share.id)) answered.add(`${t.nonce}a`);
   }
+  // 3678: what was answered before stands in the store, not only in `answered` —
+  // that set starts empty with every page start. Without these two checks every
+  // start accepted all test invitations of the last days anew (hundreds on the
+  // elternteil iPhone), each a full write of the delivery queue: the page was
+  // blocked for 50 s, iOS ended it, and the next start did it again.
+  const sentReceipts = new Map<string, Set<string>>();
+  const receiptSent = (peer: string, key: string): boolean => {
+    let mine = sentReceipts.get(peer);
+    if (!mine) {
+      try { mine = new Set(historyWith(peer).filter((m) => m.sender === 'me').map((m) => m.text.trim())); } catch { mine = new Set(); }
+      sentReceipts.set(peer, mine);
+    }
+    return mine.has(receiptText(key));
+  };
   for (const inv of loadInvitations()) {
     if (!ids.has(inv.organizerDeviceId)) continue;
     const t = readTestText(inv.title);
@@ -462,8 +476,9 @@ async function answerInvitations(): Promise<void> {
       const key = `${t.nonce}c`;
       if (answered.has(key)) continue;
       answered.add(key);
+      if (receiptSent(inv.organizerDeviceId, key)) continue;
       await sendText(inv.organizerDeviceId, receiptText(key)).catch(() => answered.delete(key));
-    } else if (!answered.has(`${t.nonce}a`)) {
+    } else if (inv.myStatus === 'pending' && !answered.has(`${t.nonce}a`)) {
       answered.add(`${t.nonce}a`);
       if (!answerInvitation(inv.eventId, 'accepted')) answered.delete(`${t.nonce}a`);
     }

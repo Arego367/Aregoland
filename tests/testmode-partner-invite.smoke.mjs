@@ -78,5 +78,15 @@ await settle();
 ok(sent.length === before, 'answered once — a later round sends no second acceptance');
 
 stop();
+
+// 3678: a page start forgets what this page answered in memory. The store still
+// says it — a fresh start must not accept the same invitation a second time.
+const restarted = await import('../src/app/lib/testmode/partner-half.ts?neustart');
+const afterRestart = sent.length;
+const stopAgain = restarted.startPartnerHalf();
+await settle();
+ok(sent.length === afterRestart, 'a new page start sends no second acceptance for an answered invitation [core]');
+stopAgain();
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
