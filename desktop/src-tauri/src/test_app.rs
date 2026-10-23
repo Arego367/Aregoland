@@ -63,12 +63,36 @@ pub fn start_page() -> &'static str {
     START.get_or_init(|| start_url(std::env::args())).as_str()
 }
 
+/// 3653bf: the test app's own lines on stderr (the start job keeps them in
+/// ~/Applications/aregoland-test.log and prints them): where the window went,
+/// what the setup answered. The test app only; nothing of a person is in them.
+pub fn log(line: &str) {
+    eprintln!("[test-app] {line}");
+}
+
+/// A page address without its query — the fragment (`#testwelt=1&einrichten=…`) stays, it is what is looked for.
+pub fn loggable(url: &str) -> String {
+    match url.split_once('?') {
+        Some((head, rest)) => format!("{head}?…{}", rest.find('#').map(|i| &rest[i..]).unwrap_or("")),
+        None => url.to_string(),
+    }
+}
+
+static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The first `get_world` of a start in the log: dev's page reached the shell.
+pub fn log_once_asked() {
+    if !ASKED.swap(true, Ordering::SeqCst) {
+        log("get_world asked: the page reached the shell");
+    }
+}
+
 /// At most a few such corrections per start — a dev that does not load must
 /// not turn into a loop of navigations.
 static CORRECTIONS: AtomicU32 = AtomicU32::new(0);
 
 pub fn take_correction() -> bool {
-    CORRECTIONS.fetch_add(1, Ordering::SeqCst) < 3
+    CORRECTIONS.fetch_add(1, Ordering::SeqCst) < 6
 }
 
 /// 3653aa: the test app's own figures for the page's minute row
@@ -173,7 +197,7 @@ mod tests {
     fn every_other_page_goes_to_dev() {
         assert_eq!(page_target(false), Some(start_page()));
         assert_eq!(page_target(true), None);
-        assert!(take_correction() && take_correction() && take_correction());
+        assert!((0..6).all(|_| take_correction()));
         assert!(!take_correction());
     }
 
@@ -185,6 +209,13 @@ mod tests {
         assert_eq!(v(&["app"]), TEST_START_URL);
         assert_eq!(v(&["app", "--einrichten", "x&evil=1"]), TEST_START_URL);
         assert_eq!(v(&["app", "--einrichten"]), TEST_START_URL);
+    }
+
+    #[test]
+    fn the_log_drops_a_query_but_keeps_the_fragment() {
+        assert_eq!(loggable("https://dev.aregoland.eu/#testwelt=1&einrichten=kind2"), "https://dev.aregoland.eu/#testwelt=1&einrichten=kind2");
+        assert_eq!(loggable("https://dev.aregoland.eu/?t=abc#einrichten=kind2"), "https://dev.aregoland.eu/?…#einrichten=kind2");
+        assert_eq!(loggable("tauri://localhost/?x=1"), "tauri://localhost/?…");
     }
 
     #[test]

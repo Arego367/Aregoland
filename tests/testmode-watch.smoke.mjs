@@ -41,10 +41,12 @@ ok(b.take().hosts.length === 0, 'the next minute starts empty');
 
 console.log('\n— the door —');
 ok(!readMetrics({ v: 1, hosts: t.hosts, secrets: funde }).error, 'the door takes both lists as sent [core]');
-ok(readMetrics({ hosts: [{ h: 'a.b', n: 1, o: 0, i: 0, path: '/x' }] }).error === 'bad_metrics', 'a host entry with a path is refused');
-ok(readMetrics({ hosts: [{ h: 'A B', n: 1, o: 0, i: 0 }] }).error === 'bad_metrics', 'an odd host name is refused');
-ok(readMetrics({ secrets: [{ k: 'x', kind: 'jwk-private', v: 'leak' }] }).error === 'bad_metrics', 'a finding that carries a value is refused [core]');
-ok(readMetrics({ secrets: [{ k: 'x', kind: 'whatever' }] }).error === 'bad_metrics', 'an unknown kind is refused');
+// 3653bf: a misfit entry is left out (and counted), the row and the other entries are kept.
+const good = { h: 'dev.aregoland.eu', n: 2, o: 10, i: 20 };
+{ const r = readMetrics({ hosts: [{ h: 'a.b', n: 1, o: 0, i: 0, path: '/x' }, good] }); ok(r.value && r.value.hosts.length === 1 && r.value.hosts[0].h === good.h && r.value.dropped === 1, 'a host entry with a path is left out, the rest kept'); }
+{ const r = readMetrics({ hosts: [{ h: 'A B', n: 1, o: 0, i: 0 }] }); ok(r.value && r.value.hosts.length === 0 && r.value.dropped === 1, 'an odd host name is left out'); }
+{ const r = readMetrics({ secrets: [{ k: 'x', kind: 'jwk-private', v: 'leak' }] }); ok(r.value && r.value.secrets.length === 0 && !JSON.stringify(r.value).includes('leak'), 'a finding that carries a value is never kept [core]'); }
+{ const r = readMetrics({ secrets: [{ k: 'x', kind: 'whatever' }] }); ok(r.value && r.value.secrets.length === 0 && r.value.dropped === 1, 'an unknown kind is left out'); }
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

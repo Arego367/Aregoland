@@ -20,3 +20,7 @@ setsid nohup "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log
 sleep 5
 pgrep -f "$app" >/dev/null || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }
 echo "test app started for role $role (pid $(pgrep -f "$app" | head -1)); its page sets itself up within a few minutes"
+# 3653bf: the shell's own lines after a minute — where the window went, whether dev's page reached it.
+sleep 60
+echo "--- the test app's log (~/Applications/aregoland-test.log):"
+tail -40 "$HOME/Applications/aregoland-test.log"

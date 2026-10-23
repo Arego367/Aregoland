@@ -119,7 +119,12 @@ async function permissions(): Promise<Record<string, string>> {
   const p = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
   if (!p?.query) return out;
   for (const [name, key] of [['camera', 'camera'], ['microphone', 'mic'], ['geolocation', 'location'], ['notifications', 'notify']] as const) {
-    try { out[key] = (await p.query({ name: name as PermissionName })).state; } catch { /* not queryable here */ }
+    // 3653bf: a query that never answers (a web view's own) must not hold the minute row back.
+    const state = await Promise.race([
+      p.query({ name: name as PermissionName }).then((r) => r.state as string, () => null),
+      new Promise<null>((r) => setTimeout(() => r(null), 2_000)),
+    ]);
+    if (state) out[key] = state;
   }
   return out;
 }

@@ -1,5 +1,5 @@
 --- a/signaling-server/testgeraete.js
 +++ b/signaling-server/testgeraete.js
-@@ -133,1 +133,1 @@
--      else if (typeof v === 'string') { if (v.length > 40) return null; out[k] = v; }
-+      else if (typeof v === 'string') { out[k] = v; } /* mutant 3653F: any text rides along */
+@@ -142,1 +142,1 @@
+-      else if (typeof v === 'string' && v.length <= 40) out[k] = v;
++      else if (typeof v === 'string') out[k] = v; /* mutant 3653F: any text rides along */

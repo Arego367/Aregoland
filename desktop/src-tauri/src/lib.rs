@@ -584,6 +584,7 @@ fn app_store_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[cfg(test_app)]
 #[tauri::command]
 fn get_world() -> &'static str {
+    test_app::log_once_asked();
     "test"
 }
 
@@ -950,7 +951,8 @@ pub fn run() {
             #[cfg(not(test_app))]
             forget_test_world(&app.handle());
             #[cfg(test_app)]
-            app.add_capability(test_app::CAPABILITY)?;
+            // 3653bf: logged, not `?` — a refused capability must show in the log, not end the setup.
+            test_app::log(&format!("capability: {:?}", app.add_capability(test_app::CAPABILITY).map(|_| "added")));
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
 
@@ -970,8 +972,10 @@ pub fn run() {
             #[cfg(test_app)]
             {
                 // 3653ar: `--einrichten <role>` sets the test app up for that role by itself.
-                if let (Some(window), Ok(url)) = (app.get_webview_window("main"), test_app::start_page().parse()) {
-                    let _ = window.navigate(url);
+                test_app::log(&format!("start page {}", test_app::start_page()));
+                match (app.get_webview_window("main"), test_app::start_page().parse()) {
+                    (Some(window), Ok(url)) => test_app::log(&format!("navigate: {:?}", window.navigate(url))),
+                    (window, url) => test_app::log(&format!("no navigate: window {}, url {:?}", window.is_some(), url.err())),
                 }
             }
             #[cfg(desktop)]
@@ -1008,15 +1012,15 @@ pub fn run() {
     // dev's goes to dev — on Android the setup's navigation did not always hold.
     #[cfg(test_app)]
     let builder = builder.on_page_load(|webview, payload| {
-        if payload.event() != tauri::webview::PageLoadEvent::Started {
-            return;
-        }
+        // 3653bf: every page load in the log; a wrong page is corrected when it
+        // starts and, should that not hold (Linux), again when it has loaded.
         let url = payload.url();
         let is_test = test_app::is_test_url(url.scheme(), url.host_str(), url.port());
+        test_app::log(&format!("page {:?} {} (dev: {is_test})", payload.event(), test_app::loggable(url.as_str())));
         if let Some(target) = test_app::page_target(is_test) {
             if test_app::take_correction() {
                 if let Ok(target) = target.parse::<tauri::Url>() {
-                    let _ = webview.navigate(target);
+                    test_app::log(&format!("correction: {:?}", webview.navigate(target)));
                 }
             }
         }

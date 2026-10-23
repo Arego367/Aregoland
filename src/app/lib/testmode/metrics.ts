@@ -124,11 +124,16 @@ export class Window {
   }
 }
 
+/** 3653bf: a question that hangs answers null after `ms` — it must never hold the minute row back. */
+export function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+}
+
 async function askShell(): Promise<ShellFigures | null> {
   if (!isTauri()) return null;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    return shellFigures(await invoke('device_metrics'));
+    return shellFigures(await within(invoke('device_metrics'), 5_000, null));
   } catch {
     return null; // a shell without the command (the store app never has one)
   }

@@ -19,7 +19,7 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.location = { hostname: 'dev.aregoland.eu', hash: '', pathname: '/', search: '' };
 
-const { countStart, shellFigures, Window, metricsBody, METRICS_SCENARIO } = await import('../src/app/lib/testmode/metrics.ts');
+const { countStart, shellFigures, within, Window, metricsBody, METRICS_SCENARIO } = await import('../src/app/lib/testmode/metrics.ts');
 const { readResult, readMetrics } = await import('../signaling-server/testgeraete.js');
 
 let failed = 0;
@@ -47,6 +47,9 @@ const sh = shellFigures({ memFootprint: 123456789, thermal: 'serious', charging:
 ok(sh && sh.memFootprint === 123456789 && sh.thermal === 'serious' && sh.charging === false, 'numbers, words and booleans are kept');
 ok(sh && !('nested' in sh) && !('bad key' in sh) && !('long' in sh) && !('arr' in sh), 'nested, odd keys, long words and lists are left out');
 ok(shellFigures(null) === null && shellFigures([1]) === null, 'no object, no part');
+// 3653bf: a shell question that never answers gives null in time; one that fails too.
+ok(await within(new Promise(() => {}), 50, null) === null, 'a hanging shell question does not hold the row [core]');
+ok(await within(Promise.reject(new Error('x')), 50, null) === null && await within(Promise.resolve(7), 50, null) === 7, 'a failed question is null, an answer is kept');
 
 console.log('\n— the door —');
 const figures = { v: 1, up: 1, starts: 1, vis: 1, hid: 0, heap: null, heapLimit: null, lt: null, ltMax: null, drift: 4, online: true, shell: sh };
@@ -54,10 +57,12 @@ const body = metricsBody(figures, 1792760000000, { platform: 'android', version:
 const r = readResult(body);
 ok(!r.error && r.value.scenario === METRICS_SCENARIO && r.value.metrics?.shell?.thermal === 'serious', 'the door takes a figures row as it is sent [core]');
 ok(readResult({ ...body, metrics: undefined }).value?.metrics === null, 'a scenario result carries no figures');
-ok(readMetrics({ a: 'x'.repeat(41) }).error === 'bad_metrics', 'a long text is refused [core]');
-ok(readMetrics({ a: { b: { c: 1 } } }).error === 'bad_metrics', 'a second level of nesting is refused');
-ok(readMetrics({ a: [1, 2] }).error === 'bad_metrics', 'a list is refused');
-ok(readMetrics(Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, i]))).error === 'bad_metrics', 'more than 40 keys are refused');
+// 3653bf: what does not fit is left out and counted; the row itself is kept.
+{ const r = readMetrics({ a: 'x'.repeat(41), b: 2 }); ok(r.value && !('a' in r.value) && r.value.b === 2 && r.value.dropped === 1, 'a long text is left out, the row kept [core]'); }
+{ const r = readMetrics({ a: { b: { c: 1 }, d: 1 } }); ok(r.value && r.value.a.d === 1 && !('b' in r.value.a) && r.value.dropped === 1, 'a second level of nesting is left out'); }
+{ const r = readMetrics({ a: [1, 2] }); ok(r.value && !('a' in r.value) && r.value.dropped === 1, 'a list is left out'); }
+{ const r = readMetrics(Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, i]))); ok(r.value && Object.keys(r.value).length === 40 && !('k40' in r.value), 'more than 40 keys: the first 40 are kept'); }
+ok(readMetrics([1]).error === 'bad_metrics' && readMetrics('x').error === 'bad_metrics', 'figures that are no object are refused');
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

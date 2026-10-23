@@ -128,47 +128,43 @@ export const METRICS_MAX_BYTES = 4096;
  */
 export function readMetrics(m) {
   if (m === undefined || m === null) return { value: null };
+  if (typeof m !== 'object' || Array.isArray(m)) return { error: 'bad_metrics' };
+  // 3653bf: what does not fit is left out and counted (`dropped`), never the whole
+  // row refused — one odd host or key silenced a device's figures for good (the
+  // Windows test app sent its scenarios but no figures row).
+  let dropped = 0;
   const flat = (o, depth) => {
-    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
     const out = {};
-    const entries = Object.entries(o);
-    if (entries.length > 40) return null;
-    for (const [k, v] of entries) {
-      if (!/^[a-zA-Z][a-zA-Z0-9]{0,23}$/.test(k)) return null;
-      if (typeof v === 'number') { if (!Number.isFinite(v)) return null; out[k] = v; }
+    for (const [k, v] of Object.entries(o).slice(0, 40)) {
+      if (!/^[a-zA-Z][a-zA-Z0-9]{0,23}$/.test(k)) { dropped += 1; continue; }
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
       else if (typeof v === 'boolean' || v === null) out[k] = v;
-      else if (typeof v === 'string') { if (v.length > 40) return null; out[k] = v; }
-      else if (depth === 0 && typeof v === 'object') { const inner = flat(v, 1); if (!inner) return null; out[k] = inner; }
-      else return null;
+      else if (typeof v === 'string' && v.length <= 40) out[k] = v;
+      else if (depth === 0 && v && typeof v === 'object' && !Array.isArray(v)) out[k] = flat(v, 1);
+      else dropped += 1;
     }
     return out;
   };
   // 3653ac: the security view's two lists, each entry exactly its fields.
+  const { hosts, secrets, ...rest } = m;
+  const list = (xs, max, fits, pick) => {
+    if (xs === undefined) return undefined;
+    if (!Array.isArray(xs)) { dropped += 1; return undefined; }
+    const ok = xs.slice(0, max).filter((x) => x && typeof x === 'object' && fits(x));
+    dropped += xs.length - ok.length;
+    return ok.map(pick);
+  };
   const lists = {};
-  if (m && typeof m === 'object' && !Array.isArray(m)) {
-    const { hosts, secrets, ...rest } = m;
-    if (hosts !== undefined) {
-      if (!Array.isArray(hosts) || hosts.length > 30) return { error: 'bad_metrics' };
-      const ok = hosts.every((x) => x && typeof x === 'object' && Object.keys(x).length === 4
-        && typeof x.h === 'string' && /^[a-z0-9.-]{1,100}(:\d{1,5})?$/.test(x.h)
-        && ['n', 'o', 'i'].every((k) => Number.isInteger(x[k]) && x[k] >= 0));
-      if (!ok) return { error: 'bad_metrics' };
-      lists.hosts = hosts.map((x) => ({ h: x.h, n: x.n, o: x.o, i: x.i }));
-    }
-    if (secrets !== undefined) {
-      if (!Array.isArray(secrets) || secrets.length > 20) return { error: 'bad_metrics' };
-      const ok = secrets.every((x) => x && typeof x === 'object' && Object.keys(x).length === 2
-        && typeof x.k === 'string' && /^[\w.:/-]{1,80}$/.test(x.k)
-        && ['jwk-private', 'pem-private', 'seed-words'].includes(x.kind));
-      if (!ok) return { error: 'bad_metrics' };
-      lists.secrets = secrets.map((x) => ({ k: x.k, kind: x.kind }));
-    }
-    m = rest;
-  }
-  const flatValue = flat(m, 0);
-  if (!flatValue) return { error: 'bad_metrics' };
-  const value = { ...flatValue, ...lists };
+  const h = list(hosts, 30, (x) => Object.keys(x).length === 4 && typeof x.h === 'string' && /^[a-z0-9.-]{1,100}(:\d{1,5})?$/.test(x.h)
+    && ['n', 'o', 'i'].every((k) => Number.isInteger(x[k]) && x[k] >= 0), (x) => ({ h: x.h, n: x.n, o: x.o, i: x.i }));
+  if (h) lists.hosts = h;
+  const sec = list(secrets, 20, (x) => Object.keys(x).length === 2 && typeof x.k === 'string' && /^[\w.:/-]{1,80}$/.test(x.k)
+    && ['jwk-private', 'pem-private', 'seed-words'].includes(x.kind), (x) => ({ k: x.k, kind: x.kind }));
+  if (sec) lists.secrets = sec;
+  let value = { ...flat(rest, 0), ...lists };
+  if (JSON.stringify(value).length > METRICS_MAX_BYTES) { value = flat(rest, 0); dropped += 1; }
   if (JSON.stringify(value).length > METRICS_MAX_BYTES) return { error: 'bad_metrics' };
+  if (dropped) value.dropped = dropped;
   return { value };
 }
 
