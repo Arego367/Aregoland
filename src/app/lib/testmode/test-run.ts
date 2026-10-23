@@ -136,13 +136,14 @@ function startResult(ok: boolean, at: number): ScenarioResult {
  * Starts the watch over this page's start; the returned function ends it.
  * 3644: with it the page measures what keeps it busy (page-load.ts) — the
  * iPhone's page was ended every few minutes, before any scenario finished.
+ * Time paused is not measured there (3657): a device job drives the device.
  */
 export function watchStart(send: (r: ScenarioResult) => Promise<unknown> = reportResult): () => void {
   const at = Date.now();
   const timer = setTimeout(() => {
     if (startStage !== 'started') void send(startResult(false, at));
   }, START_WATCH_MS);
-  const stopLoad = startPageLoad(send);
+  const stopLoad = startPageLoad(send, Date.now, () => state.pausedAt !== null);
   return () => { clearTimeout(timer); stopLoad(); };
 }
 

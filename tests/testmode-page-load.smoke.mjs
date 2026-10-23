@@ -6,6 +6,8 @@
 // with these numbers when busy, green when quiet; never a value.
 // 3656: a hidden page is not measured — the browser clamps its timers to one
 // a second, and grosseltern's idle background tab read 52–80 % blocked.
+// 3657: nor is a paused test run — a device job drove the Galaxy (GPS
+// permission, screen read out) and its WebView stood 11.9 s still under it.
 //
 // Runs as:  npx tsx tests/testmode-page-load.smoke.mjs
 
@@ -46,7 +48,8 @@ function ok(cond, msg) {
 
 const sent = [];
 const realParse = JSON.parse;
-const stop = startPageLoad(async (r) => { sent.push(r); }, () => clock);
+let pausedNow = false;
+const stop = startPageLoad(async (r) => { sent.push(r); }, () => clock, () => pausedNow);
 
 // A quiet first window: every tick on time.
 const big = JSON.stringify({ x: 'v'.repeat(50_000) });
@@ -87,6 +90,27 @@ tickUntilReport(() => { n++; if (n === 31) setVisible(false); return n <= 30 ? 1
 const mixed = sent[4];
 ok(mixed && mixed.ok === false && /verborgen 26\d s/.test(mixed.error ?? '') && /blockiert 8\d % von 3\d s/.test(mixed.error ?? ''),
   `busy while visible is red, share of the visible time, hidden time named (${mixed?.error?.slice(0, 80)})`);
+
+// A paused run: a device job drives the phone, one tick comes 12 s late — not the page's block.
+setVisible(true);
+tickUntilReport(() => 200); // the mixed window's hidden ticks end their window
+n = 0;
+tickUntilReport(() => {
+  n++;
+  if (n === 10) pausedNow = true;
+  if (n === 40) pausedNow = false;
+  return n === 20 ? 12_000 : 200;
+});
+const pausedWin = sent[sent.length - 1];
+ok(pausedWin && pausedWin.ok === true, `a window with a long stall while paused is green [core] (${pausedWin?.error ?? 'green'})`);
+
+// Busy again after the pause: red over the unpaused part, paused time named.
+pausedNow = true;
+n = 0;
+tickUntilReport(() => { n++; if (n === 50) pausedNow = false; return n > 50 && n <= 150 ? 1_200 : 200; });
+const pausedRed = sent[sent.length - 1];
+ok(pausedRed && pausedRed.ok === false && /angehalten 10 s/.test(pausedRed.error ?? ''),
+  `busy after the pause is red, paused time named (${pausedRed?.error?.slice(0, 100)})`);
 
 stop();
 ok(listeners.size === 0, 'stopping drops the visibility listener');

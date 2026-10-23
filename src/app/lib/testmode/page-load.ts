@@ -10,6 +10,9 @@
  * quiet one green. A hidden page is not measured (3656): the browser clamps
  * its timers to one a second there, so every tick came ~0.8 s late and an idle
  * background tab read as 52–80 % blocked; the time hidden is named instead.
+ * Nor is a paused test run (3657): a device job pauses the loop and then drives
+ * the phone itself — permission dialogs, other apps, the screen read out — and
+ * the Galaxy's WebView stood 11.9 s still under it; the time paused is named.
  * Only in the test world (test-run.ts starts it with the
  * start watch); a person's page never counts anything.
  *
@@ -35,6 +38,8 @@ export interface PageLoadWindow {
   ms: number;
   /** Time the page was hidden — its ticks are throttled, not blocked. */
   hiddenMs: number;
+  /** Time the test run was paused — a device job drives the device then. */
+  pausedMs: number;
   blockedMs: number;
   longestBlockMs: number;
   gets: Map<string, Count>;
@@ -60,11 +65,11 @@ function top(map: Map<string, Count>, k: number): string {
     .map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.chars)}`).join(', ');
 }
 
-function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs'>): number {
-  return Math.max(0, w.ms - w.hiddenMs);
+function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'>): number {
+  return Math.max(0, w.ms - w.hiddenMs - w.pausedMs);
 }
 
-export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'blockedMs' | 'longestBlockMs'>): boolean {
+export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs' | 'blockedMs' | 'longestBlockMs'>): boolean {
   const visible = visibleMs(w);
   return (visible >= MIN_VISIBLE_MS && w.blockedMs / visible >= BUSY_SHARE) || w.longestBlockMs >= BLOCK_MS;
 }
@@ -74,6 +79,7 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const visible = visibleMs(w);
   const text = `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s); `
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
+    + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
     + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, 4) || '—'}; geschrieben: ${top(w.sets, 4) || '—'}; `
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`;
   return {
@@ -101,11 +107,18 @@ function storeChars(): number {
 
 let running = false;
 
-/** Starts the measuring (once per page); the returned function ends it. */
-export function startPageLoad(send: (r: ScenarioResult) => Promise<unknown>, now: () => number = Date.now): () => void {
+/**
+ * Starts the measuring (once per page); the returned function ends it.
+ * `paused` says whether the test run stands paused right now.
+ */
+export function startPageLoad(
+  send: (r: ScenarioResult) => Promise<unknown>,
+  now: () => number = Date.now,
+  paused: () => boolean = () => false,
+): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, blockedMs: 0, longestBlockMs: 0, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, storeChars: 0 });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
 
@@ -135,13 +148,19 @@ export function startPageLoad(send: (r: ScenarioResult) => Promise<unknown>, now
   // A tick that saw the page hidden at either end is throttled, not blocked.
   let hiddenSeen = hidden();
   const onVisibility = (): void => { hiddenSeen = true; };
+  // Likewise a tick that saw the run paused at either end: the job's, not the page's.
+  let pausedSeen = paused();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
   const tick = setInterval(() => {
     const t = now();
     const throttled = hiddenSeen || hidden();
     hiddenSeen = hidden();
+    const held = pausedSeen || paused();
+    pausedSeen = paused();
     if (throttled) {
       w.hiddenMs += t - lastTick;
+    } else if (held) {
+      w.pausedMs += t - lastTick;
     } else {
       const late = Math.max(0, t - expected);
       w.blockedMs += late;
