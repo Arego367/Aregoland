@@ -88,7 +88,7 @@
 #                          lookup stays real. Taken off again at the end of the
 #                          run and on a failure
 #   logcat-start           clear the device log (and `mark`)
-#   logcat-dump            AregoFcmService / AregoWakeupNotifier lines since then, into
+#   logcat-dump            AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log
 #   record-start [name]    record the screen of this device (3522r) - half size, low
 #                          bit rate, so the file stays small for the way back; Android
@@ -589,6 +589,7 @@ function Loop-Resume([string]$serial, [string]$package) {
 function Restore-All {
 	foreach ($serial in @($script:recOf.Keys)) { Record-Stop $serial }
 	foreach ($serial in @($script:fakeLocOf.Keys)) {
+		& $adb -s $serial shell 'f=/data/local/tmp/kz-fakeloc.pid; [ -f $f ] && kill $(cat $f); rm -f $f' 2>&1 | Out-Null
 		foreach ($prov in $script:fakeLocOf[$serial]) { & $adb -s $serial shell cmd location providers remove-test-provider $prov 2>&1 | Out-Null }
 		& $adb -s $serial shell appops set com.android.shell android:mock_location default 2>&1 | Out-Null
 		Say "  test location providers taken off $serial"
@@ -1131,12 +1132,19 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			}
 			$script:fakeLocOf[$script:dev] = $done
 			if ($done.Count -eq 0) { Fail 'the phone refused every test location provider (the shell may not mock locations here)' }
-			Say "  position $where through test providers $($done -join ', ') (taken off at the end)"
+			# A test provider answers a fresh request (getCurrentLocation) only with a
+			# position set after it, and the last one set may be past what the app
+			# takes as last known (3526ap: „Der Standort kam nicht rechtzeitig"):
+			# the phone sets it again every second until the end of the run.
+			$sets = ($done | ForEach-Object { "cmd location providers set-test-provider-location $_ --location $where --accuracy 100" }) -join '; '
+			$pidf = '/data/local/tmp/kz-fakeloc.pid'
+			Adb shell "[ -f $pidf ] && kill `$(cat $pidf); nohup sh -c 'while :; do $sets; sleep 1; done' >/dev/null 2>&1 & echo `$! > $pidf" | Out-Null
+			Say "  position $where through test providers $($done -join ', '), set again every second (taken off at the end)"
 		}
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark }
 		'logcat-dump' {
 			Need-Dev
-			$lc = Adb logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*' 'AregoShellNative:*' 'AregoPage:*'
+			$lc = Adb logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*' 'AregoShellNative:*' 'AregoPage:*' 'AregoLocation:*'
 			$f = Join-Path $env:KZ_RESULT "logcat-$($script:dev).txt"
 			Set-Content -Path $f -Value $lc -Encoding UTF8
 			$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
