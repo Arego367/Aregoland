@@ -25,10 +25,17 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { inflateRawSync } from "node:zlib";
 
-/** Only a test app has these. */
+/**
+ * Only a test app has these. `required`: the counter-check asks for it in every
+ * test build. The command names are not: an optimised build compares a short
+ * literal as a number and keeps no bytes of it (the Windows and Linux test
+ * builds of run 12830 had dev's start page but no `get_world`), so they only
+ * forbid — a store build that has them still fails.
+ */
 const TEST_MARKERS = [
-  { name: "dev's start page (https://dev.aregoland.eu/)", bytes: "https://dev.aregoland.eu/" },
-  { name: "the test app's command (get_world)", bytes: "get_world" },
+  { name: "dev's start page (https://dev.aregoland.eu/)", bytes: "https://dev.aregoland.eu/", required: true },
+  { name: "the test app's command (get_world)", bytes: "get_world", required: false },
+  { name: "the test app's figures (device_metrics, 3653aa)", bytes: "device_metrics", required: false },
 ];
 /** Nobody has this any more — the switch's command (3461w/x/y, gone). */
 const GONE_MARKERS = [{ name: "the switch's command (set_world)", bytes: "set_world" }];
@@ -116,7 +123,7 @@ if (isMain) {
     if (m.where.length) { bad++; console.error(`✗ ${path} still carries ${m.name}: ${m.where.slice(0, 3).join(", ")}`); }
   }
   for (const m of r.test) {
-    if (testApp && !m.where.length) { bad++; console.error(`✗ test app ${path} lacks ${m.name} — the marker no longer names the test app; fix the marker`); }
+    if (testApp && m.required && !m.where.length) { bad++; console.error(`✗ test app ${path} lacks ${m.name} — the marker no longer names the test app; fix the marker`); }
     if (!testApp && m.where.length) { bad++; console.error(`✗ store shell ${path} carries ${m.name}: ${m.where.slice(0, 3).join(", ")}`); }
   }
   if (bad) {

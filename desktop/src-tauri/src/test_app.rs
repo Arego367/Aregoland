@@ -42,6 +42,89 @@ pub fn take_correction() -> bool {
     CORRECTIONS.fetch_add(1, Ordering::SeqCst) < 3
 }
 
+/// 3653aa: the test app's own figures for the page's minute row
+/// (`device_metrics`, card 0.130; the page's part is testmode/metrics.ts).
+/// Flat names, the same on every shell: `memFootprint` (bytes the process
+/// holds), `cpuMs` (process CPU time so far), `battery` (0–100) and `charging`
+/// where the system tells them. What a platform does not give stays out.
+pub fn device_metrics() -> serde_json::Map<String, serde_json::Value> {
+    let mut m = serde_json::Map::new();
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            if let Some(kb) = proc_status_kb(&status, "VmRSS:") {
+                m.insert("memFootprint".into(), (kb * 1024).into());
+            }
+        }
+        if let Ok(stat) = std::fs::read_to_string("/proc/self/stat") {
+            if let Some(ms) = proc_stat_cpu_ms(&stat, 100) {
+                m.insert("cpuMs".into(), ms.into());
+            }
+        }
+        if let Some((level, charging)) = linux_battery() {
+            m.insert("battery".into(), level.into());
+            m.insert("charging".into(), charging.into());
+        }
+    }
+    #[cfg(target_os = "windows")]
+    windows_figures(&mut m);
+    m
+}
+
+/// `VmRSS:   12345 kB` → 12345.
+pub fn proc_status_kb(status: &str, field: &str) -> Option<u64> {
+    status.lines().find(|l| l.starts_with(field))?.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// utime + stime of /proc/self/stat (fields 14 and 15, after the command in
+/// parentheses) in ms, at `ticks` clock ticks a second.
+pub fn proc_stat_cpu_ms(stat: &str, ticks: u64) -> Option<u64> {
+    let rest = &stat[stat.rfind(')')? + 1..];
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    let utime: u64 = f.get(11)?.parse().ok()?;
+    let stime: u64 = f.get(12)?.parse().ok()?;
+    Some((utime + stime) * 1000 / ticks.max(1))
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn linux_battery() -> Option<(u64, bool)> {
+    for entry in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
+        let p = entry.path();
+        if std::fs::read_to_string(p.join("type")).ok()?.trim() != "Battery" {
+            continue;
+        }
+        let level: u64 = std::fs::read_to_string(p.join("capacity")).ok()?.trim().parse().ok()?;
+        let status = std::fs::read_to_string(p.join("status")).unwrap_or_default();
+        return Some((level.min(100), matches!(status.trim(), "Charging" | "Full")));
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn windows_figures(m: &mut serde_json::Map<String, serde_json::Value>) {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    unsafe {
+        let process = GetCurrentProcess();
+        let mut counters = PROCESS_MEMORY_COUNTERS::default();
+        if GetProcessMemoryInfo(process, &mut counters, std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32).is_ok() {
+            m.insert("memFootprint".into(), (counters.WorkingSetSize as u64).into());
+        }
+        let (mut c, mut e, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        if GetProcessTimes(process, &mut c, &mut e, &mut k, &mut u).is_ok() {
+            let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+            m.insert("cpuMs".into(), ((t(k) + t(u)) / 10_000).into());
+        }
+        let mut power = SYSTEM_POWER_STATUS::default();
+        if GetSystemPowerStatus(&mut power).is_ok() && power.BatteryLifePercent <= 100 {
+            m.insert("battery".into(), (power.BatteryLifePercent as u64).into());
+            m.insert("charging".into(), (power.ACLineStatus == 1).into());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +146,21 @@ mod tests {
         assert_eq!(page_target(true), None);
         assert!(take_correction() && take_correction() && take_correction());
         assert!(!take_correction());
+    }
+
+    #[test]
+    fn proc_figures_are_read() {
+        assert_eq!(proc_status_kb("Name:\tx\nVmRSS:\t  51200 kB\n", "VmRSS:"), Some(51200));
+        assert_eq!(proc_status_kb("Name:\tx\n", "VmRSS:"), None);
+        // the command may hold spaces and parentheses; fields count after the last ')'
+        let stat = "42 (my (odd) app) S 1 42 42 0 -1 4194560 100 0 0 0 250 150 0 0 20 0 1 0 1 1 1";
+        assert_eq!(proc_stat_cpu_ms(stat, 100), Some(4000));
+    }
+
+    #[test]
+    fn device_metrics_answers_flat_numbers() {
+        let m = device_metrics();
+        assert!(m.values().all(|v| v.is_number() || v.is_boolean()), "{m:?}");
     }
 
     #[test]

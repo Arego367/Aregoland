@@ -54,5 +54,10 @@ for (const f of ['src/main-app.tsx', 'src/app/App.tsx', 'src/app/components/Call
   ok(valueImports.length === 0, `${f} imports nothing of testmode/ statically${valueImports.length ? ` (${valueImports.join(', ')})` : ''}`);
 }
 
+// 3653ai: the test app is no playground, not even on the language screen (the banner pushed „Weiter" off the Galaxy's screen).
+const banner = src('src/app/components/PlaygroundBanner.tsx');
+ok(/const testMode = isTestModeNow\(\);/.test(banner) && /const shown = isPlaygroundHost\(\) && !dismissed && !testMode;/.test(banner),
+  'the playground notice stays away in the test mode, with or without boot texts');
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

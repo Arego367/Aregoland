@@ -28,6 +28,7 @@
     "allow-app-storage-rename",
     "allow-app-storage-list",
     "allow-regal-answer",
-    "allow-get-world"
+    "allow-get-world",
+    "allow-device-metrics"
   ]
 }

@@ -147,6 +147,9 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         // 3653d: the test app's page asks whether it runs in the test app.
         case "get_world":
             return "test"
+        // 3653aa: the device's figures for the page's minute row.
+        case "device_metrics":
+            return await TestApp.deviceMetrics()
         #endif
         default:
             throw CommandError("command \(cmd) not found")

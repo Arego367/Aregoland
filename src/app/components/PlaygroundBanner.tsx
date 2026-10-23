@@ -47,7 +47,9 @@ export default function PlaygroundBanner({ texts }: { texts?: BootPlaygroundStri
   const [, setTick] = useState(0);
   useEffect(() => onTestModeChange(() => setTick((n) => n + 1)), []);
   // 3461ac: a test device is in the third world — its own line instead (0.1.79).
-  const testMode = !texts && isTestModeNow();
+  // 3653ai: also before the language is chosen — the test app is never the
+  // playground; its own line needs the language file, so there it shows none.
+  const testMode = isTestModeNow();
   const shown = isPlaygroundHost() && !dismissed && !testMode;
   const say = texts ?? {
     title: t("playground.title"),
@@ -60,7 +62,7 @@ export default function PlaygroundBanner({ texts }: { texts?: BootPlaygroundStri
   // (0.1.64, the same form as the other row entries).
   return (
     <LiveRegion tone="polite">
-      {testMode && TestModeBand && (
+      {testMode && !texts && TestModeBand && (
         <Suspense fallback={null}><TestModeBand /></Suspense>
       )}
       {shown && (

@@ -88,6 +88,26 @@ fn main() {
     if test_app {
         println!("cargo:rustc-cfg=test_app");
     }
+    // A test-app build in the same tree leaves its commands' generated
+    // permission files behind (tauri-build writes them under permissions/ and
+    // never removes one), and the store build then carried `get_world` in its
+    // ACL (seat build 12836, check-store-shell.mjs). So the store build clears
+    // every generated file of a test-only command first.
+    if !test_app {
+        fn clear(dir: &std::path::Path) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    clear(&p);
+                } else if matches!(p.file_name().and_then(|n| n.to_str()), Some("get_world.toml" | "device_metrics.toml")) {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+        clear(std::path::Path::new("permissions"));
+        clear(std::path::Path::new("gen"));
+    }
 
     // 3461db — the app commands in an app manifest: a REMOTE page (the test
     // app's https://dev.aregoland.eu, test-app/*.json) may call an app command
@@ -120,6 +140,7 @@ fn main() {
     ];
     if test_app {
         commands.push("get_world");
+        commands.push("device_metrics"); // 3653aa
     }
     // AppManifest wants a 'static list; a build script ends right after.
     let commands: &'static [&'static str] = Box::leak(commands.into_boxed_slice());

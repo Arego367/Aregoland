@@ -2,6 +2,8 @@ import Foundation
 import WebKit
 #if os(iOS)
 import UIKit
+import MetricKit
+import os
 #endif
 
 /// The test app (3653d, card 0.130; Aras 3653a: „die Test-App nur nachbauen vom
@@ -52,6 +54,76 @@ enum TestApp {
 
     #if os(iOS)
     private static var screenKeeper: Timer?
+    #endif
+
+    /// 3653aa: the same names as every shell's `device_metrics` (card 0.130):
+    /// `memFootprint` (phys_footprint, bytes), `memAvail` (os_proc_available_memory,
+    /// iPhone), `cpuMs` (process CPU time), `thermal` (ProcessInfo 0 nominal …
+    /// 3 critical), `battery` 0–100 and `charging` (iPhone), `crashes`/`hangs`
+    /// MetricKit reported since the last row (iPhone; MetricKit sends its
+    /// diagnostics up to a day late).
+    static func deviceMetrics() async -> [String: Any] {
+        var out: [String: Any] = [:]
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        if kr == KERN_SUCCESS { out["memFootprint"] = Int(info.phys_footprint) }
+        var usage = rusage()
+        if getrusage(RUSAGE_SELF, &usage) == 0 {
+            let ms = { (t: timeval) in Int(t.tv_sec) * 1000 + Int(t.tv_usec) / 1000 }
+            out["cpuMs"] = ms(usage.ru_utime) + ms(usage.ru_stime)
+        }
+        out["thermal"] = ProcessInfo.processInfo.thermalState.rawValue
+        #if os(iOS)
+        out["memAvail"] = Int(os_proc_available_memory())
+        let battery = await MainActor.run { () -> (Float, UIDevice.BatteryState) in
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            return (UIDevice.current.batteryLevel, UIDevice.current.batteryState)
+        }
+        if battery.0 >= 0 { out["battery"] = Int((battery.0 * 100).rounded()) }
+        out["charging"] = battery.1 == .charging || battery.1 == .full
+        let counted = Diagnostics.shared.take()
+        out["crashes"] = counted.crashes
+        out["hangs"] = counted.hangs
+        #endif
+        return out
+    }
+
+    #if os(iOS)
+    /// MetricKit's diagnostics, counted until the next row asks (3653aa).
+    final class Diagnostics: NSObject, MXMetricManagerSubscriber {
+        static let shared = Diagnostics()
+        private let lock = NSLock()
+        private var crashes = 0
+        private var hangs = 0
+        private var listening = false
+
+        func start() {
+            lock.lock(); defer { lock.unlock() }
+            guard !listening else { return }
+            listening = true
+            MXMetricManager.shared.add(self)
+        }
+
+        func didReceive(_ payloads: [MXDiagnosticPayload]) {
+            lock.lock(); defer { lock.unlock() }
+            for p in payloads {
+                crashes += p.crashDiagnostics?.count ?? 0
+                hangs += p.hangDiagnostics?.count ?? 0
+            }
+        }
+
+        func take() -> (crashes: Int, hangs: Int) {
+            lock.lock(); defer { lock.unlock() }
+            let out = (crashes, hangs)
+            crashes = 0; hangs = 0
+            return out
+        }
+    }
     #endif
     #else
     /// What the switch left in this install: the test world's file store (it

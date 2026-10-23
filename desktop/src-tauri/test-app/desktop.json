@@ -43,6 +43,7 @@
     "allow-desktop-set-behavior",
     "allow-desktop-present-window",
     "allow-regal-answer",
-    "allow-get-world"
+    "allow-get-world",
+    "allow-device-metrics"
   ]
 }

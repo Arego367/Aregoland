@@ -28,18 +28,17 @@ log() { printf "[rust-tests] %s\n" "$*"; }
 # The caller's Rust flags belong to its release targets (android-release.sh
 # sets path remapping per Android triple). A global RUSTFLAGS here would only
 # invalidate the warm debug cache, so the tests run without it.
-log "cargo test (desktop/src-tauri)…"
-if ! ( cd "${TAURI_DIR}" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u AREGOLAND_TEST_APP cargo test --locked ); then
-  printf "[rust-tests] FEHLER: Rust-Tests rot — es wird nichts gebaut und nichts ausgeliefert. Welcher Test, steht direkt darüber.\n" >&2
-  exit 1
-fi
-# 3653d: the test app's own module (src/test_app.rs) compiles only with the flag.
+# 3653d: the test app's own module (src/test_app.rs) compiles only with the
+# flag — tested first, so the tree ends in the store build's state.
 log "cargo test (desktop/src-tauri, test app)…"
 if ! ( cd "${TAURI_DIR}" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS AREGOLAND_TEST_APP=1 cargo test --locked ); then
   printf "[rust-tests] FEHLER: Rust-Tests der Test-App rot — welcher Test, steht direkt darüber.\n" >&2
   exit 1
 fi
-# A fully cached run writes nothing, so build-cache-prune.sh would take the
-# warm tree for abandoned after 7 days. This marker is what it sees as "used".
+log "cargo test (desktop/src-tauri)…"
+if ! ( cd "${TAURI_DIR}" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u AREGOLAND_TEST_APP cargo test --locked ); then
+  printf "[rust-tests] FEHLER: Rust-Tests rot — es wird nichts gebaut und nichts ausgeliefert. Welcher Test, steht direkt darüber.\n" >&2
+  exit 1
+fi
 touch "${CARGO_TARGET_DIR:-${TAURI_DIR}/target}/debug/.rust-tests-ran" 2>/dev/null || true
 log "Rust-Tests grün."

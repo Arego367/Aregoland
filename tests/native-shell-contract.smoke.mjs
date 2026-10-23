@@ -200,9 +200,9 @@ const hostCommands = [...libRs.match(/generate_handler!\[([\s\S]*?)\]/)[1].match
   .map((m) => m[1].split('::').pop());
 // Tauri's own event plugin: the bundle's `listen('regal-ask', …)` (0.91 „The seam").
 const eventPlugin = ['plugin:event|listen', 'plugin:event|unlisten'];
-// 3653d: the test app's one host command (every shell's test build answers it;
-// lib.rs adds it only under cfg test_app, outside the shared list).
-const shellWorld = ['get_world'];
+// 3653d/3653aa: the test app's host commands (every shell's test build answers
+// them; lib.rs adds them only under cfg test_app, outside the shared list).
+const shellWorld = ['get_world', 'device_metrics'];
 const contract = new Set([...pluginCommands, ...hostCommands, ...eventPlugin, ...shellWorld]);
 ok(pluginNames.length >= 39 && hostCommands.includes('native_http_request'), 'the contract lists were read from build.rs and lib.rs');
 
@@ -321,7 +321,7 @@ warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.MediaPickerChoiceCheck"\
   const yml = read('native/ios/project.yml');
   warnPoint(/AregolandTest:[\s\S]*?PRODUCT_BUNDLE_IDENTIFIER: eu\.aregoland\.app\.test[\s\S]*?SWIFT_ACTIVE_COMPILATION_CONDITIONS: \$\(inherited\) TEST_APP/.test(yml),
     'the Apple test app is a target of its own, compiled with TEST_APP (3653d)');
-  warnPoint(/#if TEST_APP\s*\n\s*\/\/ 3653d[^\n]*\n\s*case "get_world":\s*\n\s*return "test"\s*\n\s*#endif/.test(swift) && !/set_world/.test(swift),
+  warnPoint(/#if TEST_APP\s*\n\s*\/\/ 3653d[^\n]*\n\s*case "get_world":\s*\n\s*return "test"[\s\S]{0,200}case "device_metrics":[\s\S]{0,80}#endif/.test(swift) && !/set_world/.test(swift),
     'iOS answers get_world only in the test app, and set_world nowhere (3653d)');
 }
 // 3198: the iOS door carries the same guards as NativeHttp.kt (source only —
@@ -373,7 +373,7 @@ const testAppSwift = read('native/ios/AregolandShell/TestApp.swift');
 const appSwift = read('native/ios/AregolandShell/AregolandShellApp.swift');
 const testOnly = (src) => src.slice(src.indexOf('#if TEST_APP'), src.indexOf('#else'));
 warnPoint(/static func applyScreenStaysOn\(\)[\s\S]*?isIdleTimerDisabled = true/.test(testOnly(testAppSwift))
-  && /#if TEST_APP\s*\n\s*TestApp\.applyScreenStaysOn\(\)[\s\S]{0,200}didBecomeActiveNotification[\s\S]{0,120}TestApp\.applyScreenStaysOn\(\)[\s\S]{0,40}#endif/.test(read('native/ios/AregolandShell/PushWake.swift')),
+  && /#if TEST_APP\s*\n[^\n]*\n\s*TestApp\.applyScreenStaysOn\(\)[\s\S]{0,200}didBecomeActiveNotification[\s\S]{0,120}TestApp\.applyScreenStaysOn\(\)[\s\S]{0,40}#endif/.test(read('native/ios/AregolandShell/PushWake.swift')),
   'only the test app turns the iPhone\'s auto-lock off — a locked test device suspends its page and falls silent (3489fw, 3653d)');
 // 3435aj: the window's content carries no lifecycle modifier — with 3489fw's
 // `.onAppear` there the Mac app opened no window at all.

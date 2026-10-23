@@ -96,6 +96,7 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         // the iPhone locked again after 3435aj set it only at start. Only the
         // test app (3653d); the store app leaves the person's setting alone.
         #if TEST_APP
+        TestApp.Diagnostics.shared.start() // 3653aa: MetricKit's crash and hang reports
         TestApp.applyScreenStaysOn()
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             TestApp.applyScreenStaysOn()

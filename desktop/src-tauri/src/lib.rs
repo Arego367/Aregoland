@@ -587,6 +587,13 @@ fn get_world() -> &'static str {
     "test"
 }
 
+/// 3653aa: the test app's figures for the page's minute row (test_app.rs).
+#[cfg(test_app)]
+#[tauri::command]
+fn device_metrics() -> serde_json::Map<String, serde_json::Value> {
+    test_app::device_metrics()
+}
+
 /// 3653d: what the switch „Testumgebung" (3461y, gone) left in a store
 /// install — the test world's app store folder (it may hold the own-data copy)
 /// and the world word. Once per start; a no-op once they are gone. Dev's web
@@ -1015,7 +1022,7 @@ pub fn run() {
     });
 
     #[cfg(test_app)]
-    let builder = builder.invoke_handler(app_commands!(get_world));
+    let builder = builder.invoke_handler(app_commands!(get_world, device_metrics));
     #[cfg(not(test_app))]
     let builder = builder.invoke_handler(app_commands!());
     builder
