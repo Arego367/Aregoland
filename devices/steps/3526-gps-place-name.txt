@@ -30,7 +30,14 @@ tap~ Wetter|Open weather
 # the weather screen itself: only it carries the „Hinzufügen" tile
 wait Hinzufügen|Add 15
 tap Hinzufügen|Add
-tap Aktueller Standort (GPS)|Current location (GPS)
+# 3526ac: after this tap the 5th run stood on the Testlauf screen (loop running
+# again) and never found the GPS entry. Record what the „+" opened, and stop at
+# once with a clear reason if the Testlauf screen lies over it.
+sleep 2
+screen
+shot after-add
+gone Testlauf 3
+tap~ Aktueller Standort|Current location
 # online: the town replaces „Mein Standort" within the lookup's 8 s
 gone Mein Standort|My location 25
 shot online-town
@@ -39,7 +46,9 @@ screen
 tap Standort entfernen|Remove location
 net off 240
 tap Hinzufügen|Add
-tap Aktueller Standort (GPS)|Current location (GPS)
+sleep 2
+gone Testlauf 3
+tap~ Aktueller Standort|Current location
 wait Mein Standort|My location 25
 sleep 12
 wait Mein Standort|My location 3
