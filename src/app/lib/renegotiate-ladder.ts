@@ -87,3 +87,29 @@ export function renegotiateNextStep(l: RenegotiateLadder): 'ladder' | 'cleanup' 
 export function renegotiateAfterCleanup(l: RenegotiateLadder): RenegotiateLadder {
   return { attempts: l.attempts, slow: true };
 }
+
+/**
+ * 3630c — a timer that fires this much later than planned slept with the app
+ * (Android/iOS freeze a hidden web layer). Diagnose #124: `try=2` came 124 s
+ * after `try=1` instead of 3 s, then 40 min of nothing — the loop had not
+ * ended, the app was hidden the whole time. The line says so.
+ */
+export const RENEGOTIATE_LATE_MS = 10_000;
+
+/** Suffix for the try line: empty when on time, else how late and why. */
+export function renegotiateLateNote(lateMs: number): string {
+  if (!(lateMs > RENEGOTIATE_LATE_MS)) return '';
+  return ` late=${Math.round(lateMs / 1000)}s (app asleep)`;
+}
+
+/**
+ * 3630c — why the loop stands still without a try. Both are hand-overs, not
+ * an end: the rejoin of the line or the other side's next join starts the
+ * build again. Diagnose #119 showed `try=1` and then 15 min of silence; the
+ * other side had left the room, and nothing said so.
+ */
+export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number | undefined }): string | null {
+  if (!s.lineOpen) return 'signaling line down — its rejoin takes over';
+  if (s.peersInRoom === 0) return 'other side left the room — its next join takes over';
+  return null;
+}

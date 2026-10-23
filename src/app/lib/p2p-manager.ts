@@ -165,7 +165,9 @@ import {
   RENEGOTIATE_CLEANUP_MS,
   renegotiateAfterCleanup,
   renegotiateDelayMs,
+  renegotiateLateNote,
   renegotiateNextStep,
+  renegotiatePauseNote,
   renegotiateReset,
 } from '@/app/lib/renegotiate-ladder';
 import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
@@ -907,6 +909,8 @@ interface Conn {
   /** 680: geplanter Wiederaufbau der WebRTC-Schicht bei lebendem Signaling —
    *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
   renegotiateTimer?: ReturnType<typeof setTimeout>;
+  /** 3630c: when the planned try is due (performance.now) — a late fire slept with the app. */
+  renegotiateDueAt?: number;
   renegotiateAttempts: number;
   /** 1852: Ein Signal-Rahmen der Gegenseite kam vor dem Signal-Store und ging nach
    *  Ablauf der Wartezeit verloren. Beim Eintreffen des Stores wird die Leitung
@@ -2711,25 +2715,31 @@ export class P2PManager {
     if (!me || (parts[0] !== me && parts[1] !== me)) return;
     // 896: In der Dauerschleife gilt der lange Takt, sonst die schnelle Treppe.
     const delay = renegotiateDelayMs({ attempts: c.renegotiateAttempts, slow: !!c.renegotiateSlow });
+    c.renegotiateDueAt = performance.now() + delay;
     c.renegotiateTimer = setTimeout(() => {
       c.renegotiateTimer = undefined;
       if (c.destroyed) return;
+      const late = renegotiateLateNote(performance.now() - (c.renegotiateDueAt ?? performance.now()));
       if (c.channel?.readyState === 'open') { c.renegotiateAttempts = 0; return; }
       // Einen frisch laufenden Aufbau nicht zertreten — später erneut prüfen.
       if (this.renegotiateBuildFresh(c)) { this.scheduleRenegotiate(c); return; }
       // Tote Leitung: NICHT eingreifen — der Mux heilt sich selbst (Backoff/
       // Heartbeat, dessen Anti-Sturm-Verhalten hier nicht übersteuert werden
       // darf); nach dem Rejoin löst peer_joined drüben den frischen Offer aus.
-      if (!this.mux.isLineOpen()) return;
       // 740: Gegenseite hat den Room inzwischen verlassen → Treppe beenden;
       // ihr nächster Join löst peer_joined und damit den normalen Aufbau aus.
-      if (c.peersInRoom === 0) return;
+      // 3630c: both stops say so in the log — silence read as a dead loop.
+      const pause = renegotiatePauseNote({ lineOpen: this.mux.isLineOpen(), peersInRoom: c.peersInRoom });
+      if (pause) {
+        logDiag('connection', 'renegotiate paused', `room=${diagShortId(c.roomId)} ${pause}${late}`);
+        return;
+      }
       c.renegotiateAttempts++;
       if (this.isPairInitiator(c.roomId)) {
-        logDiag('connection', 'renegotiate (re-offer)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}`);
+        logDiag('connection', 'renegotiate (re-offer)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}${late}`);
         void this.startWebRTC(c, true);
       } else {
-        logDiag('connection', 'renegotiate (reoffer-request)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}`);
+        logDiag('connection', 'renegotiate (reoffer-request)', `room=${diagShortId(c.roomId)} try=${c.renegotiateAttempts}${late}`);
         this.mux.sendToRoom(c.roomId, { type: 'reoffer' });
       }
       // 896: Die schnelle Treppe steigt weiter; ihre letzte Stufe (und jeder
@@ -5587,6 +5597,8 @@ export class P2PManager {
         // 2076: an empty room says the other side is gone; a room that still
         // holds someone does not say who.
         c.otherSideOnLine = c.peersInRoom === 0 ? false : undefined;
+        // 3630c: the hand-over to the other side's next join is visible in the log.
+        logDiag('connection', 'peer left room', `room=${diagShortId(c.roomId)} still=${c.peersInRoom}`);
         this.teardownPeer(c);
         this.setStatus(c, 'waiting');
         // 680: kein Wiederaufbau ins Leere; der nächste Join der Gegenseite löst
