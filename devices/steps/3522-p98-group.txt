@@ -74,7 +74,7 @@ mark {a}
 pick kz98c{n}.jpg
 pkg {apkg}
 on {a}
-expect-some 120 Neue Datei|New file
+expect-some 330 Neue Datei|New file
 record-start p98-group
 open-notice Neue Datei|New file
 wait~ {group} 30

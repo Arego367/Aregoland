@@ -34600,6 +34600,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 2912v: read only — no map entry before the signature is verified.
       const timestamps = (rateMap.get(device_id) || []).filter(t => t > minuteAgo);
       if (timestamps.length >= rateMax) {
+        if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} refused=rate_limit`);
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -34634,6 +34635,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // after the last `await`, so concurrent requests cannot all pass it.
       const senderSlot = takeRateSlot(rateMap, device_id, rateMax, 60_000);
       if (!senderSlot) {
+        if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} refused=rate_limit`);
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -34654,6 +34656,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!isTest && !takeRateSlot(pushWakeupIpRateLimit, callerIp(req), 240, 60_000)) {
         // Der Weckruf ging nicht raus, also hat der Absender nichts verbraucht.
         senderSlot.release();
+        console.log(`[push/wakeup] kind=${wakeKind} refused=ip_limit`);
         // 429 wie bisher — und das ist tragbar, weil dabei NICHTS verloren geht:
         // die Nachricht liegt weiter beim Absender und wird erneut versucht
         // (P2P, Hold-und-Pull). Der Server hält sie ohnehin nie (**S2**).
@@ -34729,6 +34732,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             [target_device_id]
           );
       if (!rows.length || !rows[0].values.length) {
+        // 3522am: one counter line per wake-up, like [push/call] — the kind and
+        // counts only, no device, no target, nothing that tells a ban from a
+        // target without tokens (both read no_tokens).
+        if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} tokens=0 pushed=0 reason=no_tokens`);
         if (isSelf) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           // `no_tokens` ist beim Test-Weckruf die wichtigste Antwort: dieses Gerät
@@ -34897,6 +34904,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       await deliver();
+      if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} tokens=${rows[0].values.length} pushed=${pushed}`);
       if (isSelf) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, pushed }));

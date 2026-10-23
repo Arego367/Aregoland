@@ -57,10 +57,15 @@ tap~ Open chat with {toA}|Chat mit {toA}
 # ── Run 1: A swiped away, 1:1 chat ───────────────────────────────────────────
 pkg {apkg}
 on {a}
+# both logs from here: B's 'wakeup gesendet typ=file ergebnis=..', A's
+# 'wake kind=file world=test' - the evidence when no notice shows (3522am);
+# a failing run dumps them by itself
+logcat-start
 close
 clear-shade
 pkg {bpkg}
 on {b}
+logcat-start
 # B's chat again right before the pick: the 2 GB emulator may have restarted
 # the app while A was handled (3522ae: it stood on the dashboard)
 reach Menschen|People
@@ -73,9 +78,12 @@ tap Dokument|Document
 # 'Neue Nachricht' and 'Neuer Termin' (3522ae)
 mark {a}
 pick kz98a{n}.jpg
+# 330 s: a sender whose wake-ups to A ran on for minutes is in a pause of up
+# to 5 min (push-wakeup.ts, 1924) - its catch-up still counts, and the logs
+# say which it was (3522am)
 pkg {apkg}
 on {a}
-expect-some 120 Neue Datei|New file
+expect-some 330 Neue Datei|New file
 record-start p98-closed
 open-notice Neue Datei|New file
 wait {toB} 30
@@ -85,6 +93,12 @@ shot closed-picture
 mark
 expect-none 20 Neue Datei|New file
 record-stop
+logcat-dump
+pkg {bpkg}
+on {b}
+logcat-dump
+pkg {apkg}
+on {a}
 #
 # ── Run 2: A in the background (not swiped away), 1:1 chat ───────────────────
 home
@@ -105,7 +119,7 @@ mark {a}
 pick kz98b{n}.jpg
 pkg {apkg}
 on {a}
-expect-some 120 Neue Datei|New file
+expect-some 330 Neue Datei|New file
 record-start p98-background
 open-notice Neue Datei|New file
 wait {toB} 30

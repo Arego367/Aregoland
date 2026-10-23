@@ -16,7 +16,9 @@
 //   4  the series: an occasion for ANOTHER chat inside the 20-s rhythm is held
 //      and knocks as the catch-up with its own tag — the first wake-up may
 //      have been silent on the receiver, so it no longer covers it; the SAME
-//      chat stays covered (dropped as before);
+//      chat stays covered (dropped as before) — unless the kind differs: a
+//      text's „Neue Nachricht" does not stand for a file (3522am, P98), and a
+//      held file is not turned into a text by a later one;
 //   5  the wires: 1:1 senders name the pair room, groups their id; the server
 //      checks and forwards cn/ct to FCM, APNs and web push; every shell decides
 //      before it posts and still hands the wake-up on.
@@ -185,6 +187,26 @@ ok(await T.wakeChatTag(N, "aaaa1111:bbbb2222") !== await callRoomTag(N, "aaaa111
   await wake("t4d", "message", ["room-x"]);
   await advanceTo(T3 + 60 * S);
   ok(sent.length === 1, "4e after an untagged wake-up (its notice showed) nothing more is needed");
+
+  // 3522am (P98): a text's wake-up does not cover a file for the same chat.
+  reset();
+  const T4 = NOW;
+  await wake("t4f", "message", ["room-a"]);
+  await advanceTo(T4 + 5 * S);
+  await wake("t4f", "file", ["room-a"]);
+  await advanceTo(T4 + 30 * S);
+  ok(sent.length === 2 && sent[1].kind === "file" && sent[1].at === T4 + 20 * S,
+    "4f a file for the same chat inside 20 s after a text is held and knocks as „file\" when the rhythm opens");
+
+  reset();
+  const T5 = NOW;
+  await wake("t4g", "message", ["room-a"]);
+  await advanceTo(T5 + 5 * S);
+  await wake("t4g", "file", ["room-a"]);
+  await advanceTo(T5 + 8 * S);
+  await wake("t4g", "message", ["room-b"]);
+  await advanceTo(T5 + 30 * S);
+  ok(sent.length === 2 && sent[1].kind === "file", "4g a held file stays „file\" when a text is held after it");
 }
 
 // ── 5. The wires ────────────────────────────────────────────────────────────

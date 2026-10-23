@@ -704,7 +704,25 @@ function Loop-Resume([string]$serial, [string]$package) {
 	Shot 'resume-failed'
 }
 
+# 3522am: the Arego lines of a device's log since `logcat-start`, into the
+# result. Every wake line is said (the sender's 'wakeup gesendet typ=..
+# ergebnis=..', the receiver's 'wake kind=.. world=..'), then the last few.
+# A run that ends - done or failed - dumps every device it started a log on,
+# so a failed expectation still leaves the evidence behind.
+$script:logcatOf = @{}
+function Logcat-Dump([string]$serial) {
+	$lc = & $adb -s $serial logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*' 'AregoShellNative:*' 'AregoPage:*' 'AregoLocation:*' 2>&1 | Out-String
+	$f = Join-Path $env:KZ_RESULT "logcat-$serial.txt"
+	Set-Content -Path $f -Value $lc -Encoding UTF8
+	$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
+	Say "  logcat ${serial}: $($lines.Count) lines (logcat-$serial.txt)"
+	foreach ($l in ($lines | Where-Object { $_ -match '(?i)wake' } | Select-Object -Last 20)) { Say "    $l" }
+	foreach ($l in ($lines | Select-Object -Last 8)) { Say "    $l" }
+}
+
 function Restore-All {
+	foreach ($serial in @($script:logcatOf.Keys)) { Logcat-Dump $serial }
+	$script:logcatOf = @{}
 	foreach ($serial in @($script:recOf.Keys)) { Record-Stop $serial }
 	foreach ($serial in @($script:fakeLocOf.Keys)) {
 		& $adb -s $serial shell 'f=/data/local/tmp/kz-fakeloc.pid; [ -f $f ] && kill $(cat $f); rm -f $f' 2>&1 | Out-Null
@@ -1282,16 +1300,8 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Adb shell "[ -f $pidf ] && kill `$(cat $pidf); nohup sh -c 'while :; do $sets; sleep 1; done' >/dev/null 2>&1 & echo `$! > $pidf" | Out-Null
 			Say "  position $where through test providers $($done -join ', '), set again every second (taken off at the end)"
 		}
-		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark }
-		'logcat-dump' {
-			Need-Dev
-			$lc = Adb logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*' 'AregoShellNative:*' 'AregoPage:*' 'AregoLocation:*'
-			$f = Join-Path $env:KZ_RESULT "logcat-$($script:dev).txt"
-			Set-Content -Path $f -Value $lc -Encoding UTF8
-			$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
-			Say "  logcat: $($lines.Count) lines (logcat-$($script:dev).txt)"
-			foreach ($l in ($lines | Select-Object -Last 8)) { Say "    $l" }
-		}
+		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark; $script:logcatOf[$script:dev] = $true }
+		'logcat-dump' { Need-Dev; Logcat-Dump $script:dev }
 		'location-state' {
 			# 3526as: what Android's location service holds right now - whether the
 			# fake-location loop still runs, the providers and their last positions

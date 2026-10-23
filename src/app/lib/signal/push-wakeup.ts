@@ -403,6 +403,13 @@ interface WakeSeries {
    * notice — it is held and knocks as the catch-up instead of being dropped.
    */
   lastChats?: WakeChats;
+  /**
+   * 3522am: the kind of that last message/file wake-up. The receiver posts one
+   * notice per kind („Neue Nachricht", „Neue Datei"), so a text's wake-up does
+   * not cover a file for the same chat: P98 measured the file's „Neue Datei"
+   * never showing when a resend's text wake-up had gone out seconds before.
+   */
+  lastChatKind?: WakeupKind;
   /** Der eine Nachschlag am Ende der Pause, falls einer ansteht. */
   catchUp: ReturnType<typeof setTimeout> | null;
   /** Was der Nachschlag tut — für ein Lebenszeichen, das ihn vorzieht. */
@@ -807,17 +814,19 @@ async function wakeTarget(
     if (isCatchUp) {
       holdKind(series, kind, chats);
       retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
-    } else if (CHAT_WAKE_KINDS.has(kind) && !wakeChatsCovered(series.lastChats, chats)) {
+    } else if (CHAT_WAKE_KINDS.has(kind) && (kind !== series.lastChatKind || !wakeChatsCovered(series.lastChats, chats))) {
       // 3495cd: the wake-up a moment ago named other chats — perhaps only muted
       // ones, whose receiver showed nothing. This occasion is not covered by it:
       // it knocks as the catch-up when the rhythm opens, with its own tags.
+      // 3522am: the same for a wake-up of the other kind — a text's notice does
+      // not stand for a file.
       holdKind(series, kind, chats);
       retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
     }
     return noteWakeupSend(kind, 'gedrosselt');
   }
   const prev = { lastAt: series.lastAt, lastAnyAt: series.lastAnyAt, paused: series.paused,
-    heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats };
+    heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats, lastChatKind: series.lastChatKind };
   series.lastAnyAt = now;
   series.sent++;
   if (kind !== 'deliver') {
@@ -826,7 +835,7 @@ async function wakeTarget(
     // Dieser Ruf deckt, was zurückgehalten war: der Nachschlag entfällt.
     series.heldKind = null;
     series.heldChats = undefined;
-    if (CHAT_WAKE_KINDS.has(kind)) series.lastChats = chats;
+    if (CHAT_WAKE_KINDS.has(kind)) { series.lastChats = chats; series.lastChatKind = kind; }
     if (series.catchUp) { clearTimeout(series.catchUp); series.catchUp = null; }
   }
   // 876v: Ein Ruf, den der Server nicht angenommen hat, zählt nicht — weder für
@@ -839,6 +848,7 @@ async function wakeTarget(
     series.sent--;
     // Was dieser Ruf decken sollte, wartet wieder — samt seinem Nachschlag.
     series.lastChats = prev.lastChats;
+    series.lastChatKind = prev.lastChatKind;
     if (prev.heldKind && kind !== 'deliver') {
       series.heldKind = prev.heldKind;
       series.heldChats = prev.heldChats;
@@ -925,7 +935,10 @@ async function wakeTarget(
  */
 function holdKind(series: WakeSeries, kind: WakeupKind, chats: WakeChats = null): void {
   if (kind === 'deliver') return;
-  if (kind !== 'space' || !series.heldKind) series.heldKind = kind;
+  // 3522am: a held file is not turned into a text by a later text — the one
+  // catch-up says „Neue Datei", and the woken page posts the text itself.
+  const keepFile = series.heldKind === 'file' && kind === 'message';
+  if ((kind !== 'space' || !series.heldKind) && !keepFile) series.heldKind = kind;
   // 3495cd: the catch-up names every held chat — a held occasion without one
   // makes it untagged, and an untagged wake-up always shows its notice.
   if (CHAT_WAKE_KINDS.has(kind)) series.heldChats = mergeWakeChats(series.heldChats, chats);
