@@ -18,7 +18,14 @@ tap Testumgebung starten
 tap Neu starten
 sleep 10
 launch
-wait Testrolle wählen 60
+# A test world that never had an account starts at its own onboarding
+# (3495ct: the store app's test world after the handover from the Kotlin
+# shell): new account, adult tier - the role sets the age itself afterwards.
+# On a test world with its account these taps find nothing and pass.
+tap? Neues Konto anlegen
+tap? Erwachsen
+tap? Weiter
+wait Testrolle wählen 90
 tap-row Übernehmen @ {role}
 wait~ Testumgebung 60
 world test
