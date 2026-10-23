@@ -20,7 +20,7 @@
 
 import { loadPersistedChats } from "@/app/lib/chats";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
-import { peekPendingNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
+import { peekPendingNotificationTarget, NOTIFICATION_TARGET_RESOLVED_EVENT, type NotificationTarget } from "@/app/lib/notification-target";
 
 /**
  * So frisch muss die letzte Nachricht eines Chats sein, damit ein GROBES
@@ -84,10 +84,13 @@ export function resolveTargetChat(target: NotificationTarget): TargetChat | null
     // (updateChatLastMessage), taugt also als „das kann die gemeldete sein".
     const now = Date.now();
     const unread = chats.filter((c) => c.unreadCount > 0 && now - c.sortKey <= MESSAGE_TARGET_FRESH_MS);
-    // 3495bn: the device log tells why a coarse tap went where it went — on a
-    // test phone the Diagnose upload may not arrive; logcat (tag chromium) does.
-    // Counts only, no chat.
-    try { console.info(`Arego notif-target coarse: ${unread.length} fresh unread chat(s) → ${unread.length === 1 ? "chat" : "list"}`); } catch { /* */ }
+    // 3495bs: why a coarse tap went where it went — counts only, no chat. The
+    // probe writes it (and mirrors it into the shell's device log).
+    try {
+      window.dispatchEvent(new CustomEvent(NOTIFICATION_TARGET_RESOLVED_EVENT, {
+        detail: { fresh: unread.length, to: unread.length === 1 ? "chat" : "list" },
+      }));
+    } catch { /* Diagnose ist Beiwerk */ }
     return unread.length === 1 ? toTargetChat(unread[0]) : null;
   }
   return null;

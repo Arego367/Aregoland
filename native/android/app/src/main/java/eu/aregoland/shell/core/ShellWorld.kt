@@ -91,6 +91,7 @@ enum class ShellWorld(val wire: String) {
             "enrich_wakeup",
             "withdraw_wakeup",
             "clear_read_wakeup",
+            "log_line",
             "register_listener",
             "remove_listener",
             "set_call_audio_mode",

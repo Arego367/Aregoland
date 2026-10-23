@@ -467,6 +467,17 @@ export function nativeWithdrawWakeup(kind: string): void {
 }
 
 /**
+ * 3495bs: Eine Zeile ins Geräte-Log der Android-Hülle (logcat, Tag
+ * `AregoPage`) — für Geräte-Prüfungen per adb. Nur inhaltsfreie Zeilen (die
+ * der Push-Sonde). Der Produktions-Build wirft `console.*` weg, darum ein
+ * Befehl. No-Op im Browser; eine ältere Hülle kennt ihn nicht (P18).
+ */
+export function nativeDeviceLog(line: string): void {
+  if (!line || !hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('log_line', { line: line.slice(0, 300) }).catch(() => {});
+}
+
+/**
  * 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung, die
  * in diesen Chat führt (`target`, wie an {@link nativeEnrichWakeup} gegeben),
  * geht. Ohne Ziel gehen alle Nachrichten-Meldungen: hier ist nichts mehr

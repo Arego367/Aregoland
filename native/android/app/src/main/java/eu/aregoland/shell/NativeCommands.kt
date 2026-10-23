@@ -429,6 +429,11 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             }
             // 3495j: read on another own device — this chat's notice goes (no
             // target: nothing is unread, all message notices go).
+            // 3495bs: a content-free line of the page (push probe) into logcat, tag AregoPage.
+            "log_line" -> {
+                call.optStr("line")?.takeIf { it.isNotBlank() }?.let { Log.i("AregoPage", it.take(300)) }
+                call.resolve()
+            }
             "clear_read_wakeup" -> {
                 try { WakeupNotifier.clearRead(ctx, call.optStr("target")?.takeIf { it.isNotBlank() }) } catch (t: Throwable) { Log.w(TAG, "clearReadWakeup failed", t) }
                 call.resolve()

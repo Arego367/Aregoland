@@ -119,6 +119,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::enrich_wakeup,
             commands::withdraw_wakeup,
             commands::clear_read_wakeup,
+            commands::log_line,
             commands::drain_pending_call_events,
             commands::ack_notification_target,
             commands::leave_app,

@@ -40,6 +40,7 @@
     "aregolandnative:allow-enrich-wakeup",
     "aregolandnative:allow-withdraw-wakeup",
     "aregolandnative:allow-clear-read-wakeup",
+    "aregolandnative:allow-log-line",
     "aregolandnative:allow-register-listener",
     "aregolandnative:allow-remove-listener",
     "aregolandnative:allow-set-call-audio-mode",

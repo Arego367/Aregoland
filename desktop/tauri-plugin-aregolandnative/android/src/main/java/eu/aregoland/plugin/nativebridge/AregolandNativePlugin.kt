@@ -189,6 +189,11 @@ class WithdrawWakeupArgs {
 }
 
 @InvokeArg
+class LogLineArgs {
+    var line: String? = null
+}
+
+@InvokeArg
 class ClearReadWakeupArgs {
     var target: String? = null
 }
@@ -1541,6 +1546,17 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         } catch (t: Throwable) {
             Log.w(TAG, "withdrawWakeup failed", t)
         }
+        invoke.resolve()
+    }
+
+    /**
+     * 3495bs: Eine inhaltsfreie Zeile der Seite (Push-Sonde) ins Geräte-Log,
+     * Tag `AregoPage` — für Geräte-Prüfungen per adb.
+     */
+    @Command
+    fun logLine(invoke: Invoke) {
+        val args = invoke.parseArgs(LogLineArgs::class.java)
+        args.line?.takeIf { it.isNotBlank() }?.let { Log.i("AregoPage", it.take(300)) }
         invoke.resolve()
     }
 

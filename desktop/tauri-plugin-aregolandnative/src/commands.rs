@@ -427,6 +427,12 @@ pub(crate) fn withdraw_wakeup<R: Runtime>(app: AppHandle<R>, kind: String) -> Re
     app.aregolandnative().withdraw_wakeup(kind)
 }
 
+/// 3495bs: Eine inhaltsfreie Zeile der Seite ins Geräte-Log (Android: logcat AregoPage).
+#[tauri::command]
+pub(crate) fn log_line<R: Runtime>(app: AppHandle<R>, line: String) -> Result<()> {
+    app.aregolandnative().log_line(line)
+}
+
 /// 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung
 /// dieses Chats (`target`) geht; ohne Ziel alle, es ist nichts mehr ungelesen.
 #[tauri::command]

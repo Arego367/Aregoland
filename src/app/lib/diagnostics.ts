@@ -71,12 +71,12 @@
  * WebView überlebt.
  */
 
-import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { getShellInfo, isNativeShell, nativeDeviceLog } from "@/app/lib/native/bridge";
 import { rewriteForBackend } from "@/app/lib/server-base";
 import { wakeChannelText } from "@/app/lib/notif-capability";
 import { appStateLabel } from "@/app/lib/app-state";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
-import { NOTIFICATION_TAP_PROBE_EVENT, NOTIFICATION_TAP_CLAIM_EVENT } from "@/app/lib/notification-target";
+import { NOTIFICATION_TAP_PROBE_EVENT, NOTIFICATION_TAP_CLAIM_EVENT, NOTIFICATION_TARGET_RESOLVED_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import { writeLocal, readLocal, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { clockTime, entryLines } from "@/app/lib/diag-time";
@@ -233,6 +233,11 @@ export function shortId(id: string | null | undefined): string {
  * `detail` für Zustände — niemals Gesprächsinhalte.
  */
 export function logDiag(id: ProbeId, ev: string, detail?: string): void {
+  // 3495bs: the push probe's lines also go into the Android shell's device log
+  // (logcat AregoPage), switched on or not — a device check reads them by adb,
+  // where the Diagnose upload may never arrive and the probe is off by default.
+  // Content-free by design (they are the same lines a Diagnose upload carries).
+  if (id === "push") nativeDeviceLog(`${ev}${detail ? " " + detail : ""}`);
   if (!isProbeEnabled(id)) return; // standardmäßig AUS, erst opt-in
   const b = getBuffer(id);
   b.push({ t: Math.round(Date.now()), ev, d: detail }); // 3390: whole ms (diag-time.ts)
@@ -642,6 +647,11 @@ export function initDiagnosticsProbes(): void {
       : d?.outcome === "undecodable" ? "nein (Ziel unlesbar — App zu alt?)"
       : "?";
     logDiag("push", "notification-clicked", `ziel=${d?.screen ?? "?"} tid=${tid} sprung=${outcome}${replay}`);
+  });
+  // 3495bs: where a coarse tap went (counts only).
+  window.addEventListener(NOTIFICATION_TARGET_RESOLVED_EVENT, (e) => {
+    const d = (e as CustomEvent<{ fresh?: number; to?: string }>).detail;
+    logDiag("push", "notification-target-resolved", `frisch-ungelesen=${d?.fresh ?? "?"} → ${d?.to ?? "?"}`);
   });
   // 3495be: did a message redeem the tapped notice (and open its chat), or had
   // the tap lapsed before the message came? „Tap landed on the list" reads

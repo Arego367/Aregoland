@@ -254,6 +254,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn log_line(&self, _line: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         Ok(())
     }

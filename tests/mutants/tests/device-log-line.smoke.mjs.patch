@@ -1,0 +1,4 @@
+--- a/src/app/lib/diagnostics.ts
++++ b/src/app/lib/diagnostics.ts
+@@ -240,1 +240,0 @@
+-  if (id === "push") nativeDeviceLog(`${ev}${detail ? " " + detail : ""}`);

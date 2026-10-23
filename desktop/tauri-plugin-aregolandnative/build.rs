@@ -54,6 +54,7 @@ const COMMANDS: &[&str] = &[
     "enrich_wakeup",
     "withdraw_wakeup",
     "clear_read_wakeup",
+    "log_line",
     "drain_pending_call_events",
     "ack_notification_target",
     // 3529: the device back on the start page leaves the app (moveTaskToBack).

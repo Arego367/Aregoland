@@ -345,13 +345,14 @@ const NOTIFICATION_TAP_TTL_MS = 30_000;
  */
 const COARSE_TAP_TTL_MS = 180_000;
 
+/** 3495bs: where a coarse tap was resolved to (the probe listens, see diagnostics.ts). */
+export const NOTIFICATION_TARGET_RESOLVED_EVENT = "aregoland-notification-target-resolved";
+
 /** Diagnose line of a redeemed or lapsed tap (the probe listens, see diagnostics.ts). */
 export const NOTIFICATION_TAP_CLAIM_EVENT = "aregoland-notification-tap-claim";
 
 function probeClaim(outcome: "claimed" | "expired" | "other-chat", ageMs: number, coarse: boolean): void {
   if (typeof window === "undefined") return;
-  // 3495bn: also into the device log (logcat, tag chromium) — readable by adb.
-  try { console.info(`Arego notif-tap-claim: ${outcome} after ${Math.round(ageMs / 1000)}s (${coarse ? "coarse" : "chat"})`); } catch { /* */ }
   try {
     window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_CLAIM_EVENT, {
       detail: { outcome, ageS: Math.round(ageMs / 1000), coarse },
