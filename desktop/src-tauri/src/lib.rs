@@ -866,9 +866,15 @@ pub fn run() {
     // Hintergrund-Betrieb wird das gebraucht: Die App liegt versteckt bei der
     // Uhr, ein Klick aufs Desktop-Symbol startete sonst eine zweite mit
     // derselben Geräte-Identität.
+    #[cfg(test_app)]
+    test_app::log(&format!("started, build {}", env!("CONTENT_BASELINE_COMMIT")));
     #[cfg(desktop)]
     let single = match background::claim_single_instance() {
         background::SingleInstance::AlreadyRunning => {
+            // 3653bj: in the test app this was the silent end of a start —
+            // an older instance still held the port and kept its own page.
+            #[cfg(test_app)]
+            test_app::log("another instance runs already: it keeps its window, this start ends");
             // Die laufende App holt ihr Fenster selbst nach vorn.
             return;
         }

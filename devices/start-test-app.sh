@@ -14,12 +14,30 @@ role=${1:-}
 [[ "$role" =~ ^[a-z][a-z0-9-]{0,29}$ ]] || { echo "usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2)"; exit 2; }
 app=$HOME/Applications/aregoland-test.AppImage
 [ -x "$app" ] || { echo "no $app - install-linux <run> test first"; exit 2; }
-pkill -f "$app" 2>/dev/null && sleep 3
+# 3653bj: the app itself runs from the AppImage's mount (/tmp/.mount_…/usr/bin/
+# aregoland-desktop), not under the AppImage's path — `pkill -f "$app"` left it
+# running, the new start found the single-instance port taken and ended, and the
+# old window stayed. Every process whose APPIMAGE is this file is ended.
+ours() {
+	local p
+	for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
+		tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx "APPIMAGE=$app" && echo "$p"
+	done
+	pgrep -f "$app" 2>/dev/null
+}
+old=$(ours | sort -u)
+if [ -n "$old" ]; then
+	echo "ending the running test app: $(echo $old)"
+	kill $old 2>/dev/null
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(ours)" ] && break; sleep 1; done
+	left=$(ours | sort -u)
+	[ -n "$left" ] && { kill -9 $left 2>/dev/null; sleep 2; }
+fi
 export DISPLAY=${DISPLAY:-:0}
 setsid nohup "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log" 2>&1 < /dev/null &
 sleep 5
-pgrep -f "$app" >/dev/null || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }
-echo "test app started for role $role (pid $(pgrep -f "$app" | head -1)); its page sets itself up within a few minutes"
+[ -n "$(ours)" ] || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }
+echo "test app started for role $role (pids $(ours | sort -u | tr '\n' ' ')); its page sets itself up within a few minutes"
 # 3653bf: the shell's own lines after a minute — where the window went, whether dev's page reached it.
 sleep 60
 echo "--- the test app's log (~/Applications/aregoland-test.log):"
