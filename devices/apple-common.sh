@@ -192,10 +192,13 @@ debug_builds() {
 			-destination "$dest" -derivedDataPath "$DERIVED/$([ "$dest" = platform=macOS ] && echo mac || echo ios)" \
 			-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
 			MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-			build 2>&1 | grep -E 'error|\*\* ' | tail -30
-		rc=${PIPESTATUS[0]}
+			build >"$KZ_RESULT/xcodebuild-debug.log" 2>&1
+		rc=$?
+		grep -E 'error|\*\* ' "$KZ_RESULT/xcodebuild-debug.log" | tail -30
 		set -e
-		[ "$rc" -eq 0 ] || exit "$rc"
+		# 3624e: a failure whose cause has no „error" in its line showed only
+		# „** BUILD FAILED **" — the full log stays in the result, its end here.
+		[ "$rc" -eq 0 ] || { echo "— xcodebuild ($dest), last lines:"; grep -v '^    export ' "$KZ_RESULT/xcodebuild-debug.log" | tail -40; exit "$rc"; }
 	done
 	xcrun devicectl device install app --device "$udid" "$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app" 2>&1 | tail -2
 }
