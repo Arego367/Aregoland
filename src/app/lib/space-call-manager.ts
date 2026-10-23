@@ -26,6 +26,7 @@
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
+import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
@@ -501,6 +502,7 @@ export class SpaceCallManager {
   private setState(s: SpaceCallState) {
     if (this.state === s) return;
     console.log(`[SpaceCallManager] ${this.state} → ${s}`);
+    logCallDiag('Haus-Anruf state', `${this.state} → ${s} (${this.mediaType})`);
     this.state = s;
     this.callbacks.onStateChange(s);
   }
@@ -574,6 +576,7 @@ export class SpaceCallManager {
     try {
       // 1. Media anfordern
       await this.media.acquire(mediaType);
+      logCallDiag('Haus-Anruf Mikrofon da');
       this.callbacks.onLocalStream(this.media.getStream());
 
       // 2. WebSocket zum Signaling-Server oeffnen
@@ -583,6 +586,7 @@ export class SpaceCallManager {
       // stopped the late tracks and cleanup() ran; no error toast.
       if (err instanceof MediaAcquireCancelledError) return;
       console.error('[SpaceCallManager] join FEHLER:', err);
+      logCallDiag('Haus-Anruf beitreten gescheitert', err instanceof Error ? err.message : String(err));
       this.callbacks.onError({ code: 'join_failed' });
       this.cleanup();
     }
@@ -621,10 +625,12 @@ export class SpaceCallManager {
       // 202g: Eigentums-Nachweis frisch holen (Zeitstempel ±5 min) und in die
       // auth packen, damit der Server-seitige Mitglieds-Gate die ID als bewiesen
       // akzeptiert. Schlägt das Signieren fehl, melden wir uns unsigniert an.
+      logCallDiag('Haus-Anruf Leitung offen');
       let proof: CallAuthProof | null = null;
       try { proof = this.authProvider ? await this.authProvider(ws) : null; } catch { proof = null; }
       if (ws.readyState !== ws.OPEN) return;
       ws.send(JSON.stringify({ type: 'auth', deviceId: this.myDeviceId, ...(proof ?? {}) }));
+      logCallDiag('Haus-Anruf Anmeldung gesendet', proof ? 'mit Nachweis' : 'ohne Nachweis');
     };
 
     ws.onmessage = (ev) => {
@@ -648,6 +654,7 @@ export class SpaceCallManager {
         if (typeof msg.session_token === 'string' && msg.session_token) {
           keepSessionTokenOf(this.myDeviceId, msg.session_token);
         }
+        logCallDiag('Haus-Anruf angemeldet');
         if (ws.readyState === ws.OPEN) {
           ws.send(JSON.stringify({
             type: 'join',
@@ -672,9 +679,17 @@ export class SpaceCallManager {
       rejectJoin?.(new Error('WebSocket-Fehler'));
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       console.log('[SpaceCallManager] WS geschlossen');
       if (this.shuttingDown) return;
+      logCallDiag('Haus-Anruf Leitung zu', `code=${ev.code}${ev.reason ? ` ${ev.reason}` : ''}`);
+      // 3687: closed before the server seated us (no error event — a server
+      // close, a line dropped while the proof was signed): the join fails
+      // instead of standing on „joining" for good.
+      if (this.state === 'joining' && rejectJoin) {
+        rejectJoin(new Error(`Leitung zu vor dem Beitritt (code ${ev.code})`));
+        return;
+      }
       // Laufenden Anruf NICHT abbauen: das P2P-Mesh läuft unabhängig vom
       // Signaling-Server weiter. Wir verbinden uns neu und re-joinen — der
       // Server baut sein Teilnehmer-Roster aus den Re-Joins selbst wieder auf

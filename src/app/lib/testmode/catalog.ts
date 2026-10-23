@@ -20,7 +20,7 @@ import { loadCalendarPending } from '@/app/lib/calendar-invitations';
 import type { CalendarEvent } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
-import { callDiagnosticsTrail } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
@@ -2195,11 +2195,18 @@ const houseCall: Scenario = {
       });
       const m = mgr;
       await ctx.step('join', async () => {
+        // 3687: a join that hangs names how far it got (microphone, line,
+        // proof, seat) — the house call's steps from call-diagnostics.ts.
+        const since = Date.now();
+        const trail = (failed: string) => {
+          const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
+          return `${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`;
+        };
         void m.join(founded.id, identity.deviceId, 'audio', undefined,
           (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
         const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0 || m.getState() === 'idle', 30_000, ctx.signal);
-        if (errors.length) throw new Error(`der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`);
-        if (!up || m.getState() !== 'active') throw new Error(`der Haus-Anruf kam nicht zustande (Zustand ${m.getState()}, 30 s gewartet)`);
+        if (errors.length) throw new Error(trail(`der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`));
+        if (!up || m.getState() !== 'active') throw new Error(trail(`der Haus-Anruf kam nicht zustande (Zustand ${m.getState()}, 30 s gewartet)`));
         if (!m.getLocalStream()?.getAudioTracks().length) throw new Error('im Anruf steht kein Mikrofon');
       });
       await ctx.step('seated', async () => {
